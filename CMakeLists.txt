@@ -41,6 +41,7 @@ add_library(ghostane_core STATIC
   src/gemma_gguf_converter.cpp
   src/gemma_safetensors_converter.cpp
   src/gemma_task_prompt.cpp
+  src/gemma_text_buckets.cpp
   src/gemma_vision.mm
   src/gguf.cpp
   src/health.cpp
@@ -235,6 +236,16 @@ if(BUILD_TESTING)
             "$<IF:$<BOOL:${GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>,${GHOSTANE_TIMEOUT_TEST_CACHE_DIR},$ENV{GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>")
   set_tests_properties(http_timeout_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  add_executable(cli_long_text_tests tests/cli_long_text_tests.cpp)
+  target_link_libraries(cli_long_text_tests PRIVATE ghostane_core)
+  target_compile_options(cli_long_text_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME cli_long_text COMMAND cli_long_text_tests)
+
+  add_executable(gemma_text_buckets_tests tests/gemma_text_buckets_tests.cpp)
+  target_link_libraries(gemma_text_buckets_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_text_buckets_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_text_buckets COMMAND gemma_text_buckets_tests)
+
   add_executable(model_metadata_tests tests/model_metadata_tests.cpp)
   target_link_libraries(model_metadata_tests PRIVATE ghostane_core)
   target_compile_options(model_metadata_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -253,6 +264,23 @@ if(BUILD_TESTING)
   target_link_libraries(metrics_tests PRIVATE ghostane_core)
   target_compile_options(metrics_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME metrics COMMAND metrics_tests)
+
+  # T09a: -np/--parallel concurrency isolation unit tests (loopback server).
+  add_executable(concurrency_tests tests/concurrency_tests.cpp)
+  target_link_libraries(concurrency_tests PRIVATE ghostane_core)
+  target_compile_options(concurrency_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME concurrency COMMAND concurrency_tests)
+
+  # T09a: real-service concurrent request isolation and metrics evidence.
+  add_executable(concurrency_blackbox_tests tests/concurrency_blackbox_tests.cpp)
+  target_link_libraries(concurrency_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(concurrency_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME concurrency_blackbox
+    COMMAND concurrency_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>,${GHOSTANE_TIMEOUT_TEST_CACHE_DIR},$ENV{GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images")
+  set_tests_properties(concurrency_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
   add_executable(metrics_blackbox_tests tests/metrics_blackbox_tests.cpp)
   target_link_libraries(metrics_blackbox_tests PRIVATE ghostane_core)
@@ -395,6 +423,22 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
   set_tests_properties(gemma_cache_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # T13b: independent offline pre-packaging (--pack-only) unit and real-process
+  # black-box acceptance tests.
+  add_executable(pack_only_tests tests/pack_only_tests.cpp)
+  target_link_libraries(pack_only_tests PRIVATE ghostane_core)
+  target_compile_options(pack_only_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME pack_only COMMAND pack_only_tests)
+
+  add_executable(pack_only_blackbox_tests tests/pack_only_blackbox_tests.cpp)
+  target_link_libraries(pack_only_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(pack_only_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME pack_only_blackbox
+    COMMAND pack_only_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
+  set_tests_properties(pack_only_blackbox PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
   add_executable(gemma_vision_blackbox_tests tests/gemma_vision_blackbox_tests.cpp)
   target_link_libraries(gemma_vision_blackbox_tests PRIVATE ghostane_core)
   target_compile_options(gemma_vision_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -404,6 +448,16 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/references/google-embeddinggemma-2"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images")
   set_tests_properties(gemma_vision_blackbox PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
+  # T07: EmbeddingGemma 2 long-text length buckets, -c/--ctx-size and --allow-truncate.
+  add_executable(gemma_long_text_blackbox_tests tests/gemma_long_text_blackbox_tests.cpp)
+  target_link_libraries(gemma_long_text_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_long_text_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_long_text_blackbox
+    COMMAND gemma_long_text_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
+  set_tests_properties(gemma_long_text_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
 
   add_executable(ane_quant_tests tests/ane_quant_tests.cpp)
   target_link_libraries(ane_quant_tests PRIVATE ghostane_core)
@@ -431,6 +485,26 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
             "${WEMM_REFERENCE_DIR}")
   set_tests_properties(ane_quant_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+  # T12: shared offline self-check CLI contract and real Gemma Core ML / ANE
+  # golden-vector self-check acceptance. The optional warm compiled Core ML
+  # cache directory is cloned/reused read-only by tests; model and golden
+  # reference directories are always read-only inputs.
+  set(GHOSTANE_OFFLINE_SELFCHECK_TEST_CACHE_DIR "" CACHE PATH "Warm compiled Core ML cache directory reused by T12 Gemma self-check tests")
+  add_executable(selfcheck_cli_tests tests/selfcheck_cli_tests.cpp)
+  target_link_libraries(selfcheck_cli_tests PRIVATE ghostane_core)
+  target_compile_options(selfcheck_cli_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME selfcheck_cli COMMAND selfcheck_cli_tests)
+
+  add_executable(offline_selfcheck_tests tests/offline_selfcheck_tests.cpp)
+  target_link_libraries(offline_selfcheck_tests PRIVATE ghostane_core)
+  target_compile_options(offline_selfcheck_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME offline_selfcheck
+    COMMAND offline_selfcheck_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
+            "$<IF:$<BOOL:${GHOSTANE_OFFLINE_SELFCHECK_TEST_CACHE_DIR}>,${GHOSTANE_OFFLINE_SELFCHECK_TEST_CACHE_DIR},$ENV{GHOSTANE_OFFLINE_SELFCHECK_TEST_CACHE_DIR}>")
+  set_tests_properties(offline_selfcheck PROPERTIES TIMEOUT 1500 SKIP_RETURN_CODE 77)
 
   add_executable(instance_alias_tests tests/instance_alias_tests.cpp)
   target_link_libraries(instance_alias_tests PRIVATE ghostane_core)

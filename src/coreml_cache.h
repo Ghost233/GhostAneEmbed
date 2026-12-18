@@ -163,6 +163,13 @@ bool publish_coreml_cache_entry(const CoreMlCachePaths &paths,
 
 void discard_coreml_staging(const std::string &staging_artifact_path);
 
+// Marks an existing prepared cache entry unusable by removing manifest.json
+// first (so an interruption cannot leave it valid) and then the compiled
+// artifact directory. Absent entries are a no-op. Used when preparation fails
+// or a cached model cannot be loaded so an incomplete pack is never left
+// marked valid.
+bool invalidate_coreml_cache_entry(const CoreMlCachePaths &paths, std::string *error);
+
 bool write_coreml_manifest_atomic(const std::string &manifest_path,
                                   const CoreMlCacheManifest &manifest,
                                   std::string *error);

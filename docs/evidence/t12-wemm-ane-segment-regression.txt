@@ -1,0 +1,244 @@
+
+[help]
+ok   --help exits 0
+ok   --help mentions --self-check
+ok   --help mentions --ane-segment
+ok   --help mentions -m, --model
+ok   --help mentions --reference-dir
+ok   --help mentions --self-check-output
+ok   --help mentions cpu-fp32-reference
+ok   --help mentions ane_used=false
+ok   --help mentions formal_ane_success=false
+ok   --help mentions CPU
+ok   --help mentions reference path only
+ok   --help mentions without listening
+ok   --help mentions private
+ok   --help mentions AppleNeuralEngine
+ok   --help mentions IOSurface
+
+[cli rejections]
+ok   --ane-segment without --self-check is rejected
+ok   rejection names --self-check
+ok   --self-check --ane-segment without -m is rejected
+ok   missing model diagnostic mentions model
+
+[unavailable private backend diagnostics and T20 isolation]
+ok   unavailable ANE framework path exits non-zero without crashing (code 2)
+ok   unavailable framework diagnostic names stage=dlopen
+ok   unavailable framework diagnostic names the library path
+ok   unavailable framework diagnostic names ANE
+ok   library without ANE classes exits non-zero without crashing (code 2)
+ok   missing classes diagnostic names stage=resolve_classes
+ok   missing classes diagnostic names required class _ANEInMemoryModel
+ok   missing classes diagnostic names required class _ANEClient
+ok   T20 --self-check still succeeds with unavailable ANE library
+ok   T20 summary remains CPU FP32 reference
+ok   T20 report remains cpu-fp32-reference / ane_used=false
+
+[positive: real weights, real private ANE backend, golden references]
+ok   positive ANE segment self-check exits 0 (code 0)
+ok   summary reports PASSED
+ok   summary names ANE
+ok   ANE segment report JSON parses
+ok   report mode is ane-segment-self-check
+ok   report status passed
+ok   report device is ane+cpu
+ok   report profile names ANE FP16 l0 GDN segment
+ok   report ane_used is true
+ok   report formal_ane_success stays false (offline segment only)
+ok   report reference_only is false
+ok   scope_note marks offline segment self-check
+ok   report names official model id
+ok   report records official revision
+ok   report source_read_only true
+ok   recorded weights sha256 matches official manifest
+ok   reference manifest sha256 recorded
+ok   ane_backend.available true
+ok   ane_backend records AppleNeuralEngine framework path
+ok   ane_backend uses isolated RTLD_LOCAL loading
+ok   ane_backend _ANEClient sharedConnection is live
+ok   ane_backend lists all resolved private classes
+ok   device_info.has_ane true
+ok   device_info.num_anes > 0
+ok   device_info.num_ane_cores > 0
+ok   device_info.architecture_type recorded
+ok   device_info.product_name recorded
+ok   execution linear_projection is on ANE
+ok   execution GDN recurrence reuses T20 CPU FP32
+ok   execution output_projection is on ANE
+ok   execution cpu_fallback is false
+ok   execution runs 2 ANE projection kernels
+ok   execution covers 1 GDN layer segment
+ok   execution GDN state dtype fp32
+ok   execution names layer 0 linear_attention
+ok   threshold cosine_min 0.999
+ok   threshold profile fp16
+ok   summary all_passed
+ok   report has no failures
+ok   checks count matches summary
+ok   timings record model load and total
+ok   timings record ANE compile and evaluate
+ok   results contain 3 layer-0 mixer outputs
+ok   report contains case text-en-basic
+ok   case text-en-basic passed
+ok   case text-en-basic ends with <embedding>
+ok   case text-en-basic records 2 ANE kernels
+ok   case text-en-basic records layer 0
+ok   check exists: text-en-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   check passed: text-en-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   finite values: text-en-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   cosine >= 0.999000: text-en-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   threshold recorded: text-en-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   max_abs_diff recorded: text-en-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   cosine_gap recorded: text-en-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   check exists: text-en-basic / ane/out_proj_vs_cpu_fp32
+ok   check passed: text-en-basic / ane/out_proj_vs_cpu_fp32
+ok   finite values: text-en-basic / ane/out_proj_vs_cpu_fp32
+ok   cosine >= 0.999000: text-en-basic / ane/out_proj_vs_cpu_fp32
+ok   threshold recorded: text-en-basic / ane/out_proj_vs_cpu_fp32
+ok   max_abs_diff recorded: text-en-basic / ane/out_proj_vs_cpu_fp32
+ok   cosine_gap recorded: text-en-basic / ane/out_proj_vs_cpu_fp32
+ok   check exists: text-en-basic / segment/mixer_vs_cpu_fp32
+ok   check passed: text-en-basic / segment/mixer_vs_cpu_fp32
+ok   finite values: text-en-basic / segment/mixer_vs_cpu_fp32
+ok   cosine >= 0.999000: text-en-basic / segment/mixer_vs_cpu_fp32
+ok   threshold recorded: text-en-basic / segment/mixer_vs_cpu_fp32
+ok   max_abs_diff recorded: text-en-basic / segment/mixer_vs_cpu_fp32
+ok   cosine_gap recorded: text-en-basic / segment/mixer_vs_cpu_fp32
+ok   check exists: text-en-basic / segment/mixer_vs_official
+ok   check passed: text-en-basic / segment/mixer_vs_official
+ok   finite values: text-en-basic / segment/mixer_vs_official
+ok   cosine >= 0.999000: text-en-basic / segment/mixer_vs_official
+ok   threshold recorded: text-en-basic / segment/mixer_vs_official
+ok   max_abs_diff recorded: text-en-basic / segment/mixer_vs_official
+ok   cosine_gap recorded: text-en-basic / segment/mixer_vs_official
+ok   recurrence gated input check passed for text-en-basic
+ok   segment mixer L2 norm check passed for text-en-basic
+ok   independent official layer_00 mixer present for text-en-basic
+ok   result output present for text-en-basic
+ok   result names recurrence/layer_00.mixer for text-en-basic
+ok   result vector length matches official checkpoint for text-en-basic
+ok   official result vector is finite for text-en-basic
+ok   independent cosine vs official >= 0.999 for text-en-basic (got 0.999974)
+ok   reported official cosine matches independent calculation for text-en-basic
+ok   candidate mixer has positive finite L2 norm for text-en-basic
+ok   candidate L2 norm close to official checkpoint for text-en-basic
+ok   report contains case text-zh-basic
+ok   case text-zh-basic passed
+ok   case text-zh-basic ends with <embedding>
+ok   case text-zh-basic records 2 ANE kernels
+ok   case text-zh-basic records layer 0
+ok   check exists: text-zh-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   check passed: text-zh-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   finite values: text-zh-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   cosine >= 0.999000: text-zh-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   threshold recorded: text-zh-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   max_abs_diff recorded: text-zh-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   cosine_gap recorded: text-zh-basic / ane/in_proj_qkv_vs_cpu_fp32
+ok   check exists: text-zh-basic / ane/out_proj_vs_cpu_fp32
+ok   check passed: text-zh-basic / ane/out_proj_vs_cpu_fp32
+ok   finite values: text-zh-basic / ane/out_proj_vs_cpu_fp32
+ok   cosine >= 0.999000: text-zh-basic / ane/out_proj_vs_cpu_fp32
+ok   threshold recorded: text-zh-basic / ane/out_proj_vs_cpu_fp32
+ok   max_abs_diff recorded: text-zh-basic / ane/out_proj_vs_cpu_fp32
+ok   cosine_gap recorded: text-zh-basic / ane/out_proj_vs_cpu_fp32
+ok   check exists: text-zh-basic / segment/mixer_vs_cpu_fp32
+ok   check passed: text-zh-basic / segment/mixer_vs_cpu_fp32
+ok   finite values: text-zh-basic / segment/mixer_vs_cpu_fp32
+ok   cosine >= 0.999000: text-zh-basic / segment/mixer_vs_cpu_fp32
+ok   threshold recorded: text-zh-basic / segment/mixer_vs_cpu_fp32
+ok   max_abs_diff recorded: text-zh-basic / segment/mixer_vs_cpu_fp32
+ok   cosine_gap recorded: text-zh-basic / segment/mixer_vs_cpu_fp32
+ok   check exists: text-zh-basic / segment/mixer_vs_official
+ok   check passed: text-zh-basic / segment/mixer_vs_official
+ok   finite values: text-zh-basic / segment/mixer_vs_official
+ok   cosine >= 0.999000: text-zh-basic / segment/mixer_vs_official
+ok   threshold recorded: text-zh-basic / segment/mixer_vs_official
+ok   max_abs_diff recorded: text-zh-basic / segment/mixer_vs_official
+ok   cosine_gap recorded: text-zh-basic / segment/mixer_vs_official
+ok   recurrence gated input check passed for text-zh-basic
+ok   segment mixer L2 norm check passed for text-zh-basic
+ok   independent official layer_00 mixer present for text-zh-basic
+ok   result output present for text-zh-basic
+ok   result names recurrence/layer_00.mixer for text-zh-basic
+ok   result vector length matches official checkpoint for text-zh-basic
+ok   official result vector is finite for text-zh-basic
+ok   independent cosine vs official >= 0.999 for text-zh-basic (got 0.999979)
+ok   reported official cosine matches independent calculation for text-zh-basic
+ok   candidate mixer has positive finite L2 norm for text-zh-basic
+ok   candidate L2 norm close to official checkpoint for text-zh-basic
+ok   report contains case text-mixed-short
+ok   case text-mixed-short passed
+ok   case text-mixed-short ends with <embedding>
+ok   case text-mixed-short records 2 ANE kernels
+ok   case text-mixed-short records layer 0
+ok   check exists: text-mixed-short / ane/in_proj_qkv_vs_cpu_fp32
+ok   check passed: text-mixed-short / ane/in_proj_qkv_vs_cpu_fp32
+ok   finite values: text-mixed-short / ane/in_proj_qkv_vs_cpu_fp32
+ok   cosine >= 0.999000: text-mixed-short / ane/in_proj_qkv_vs_cpu_fp32
+ok   threshold recorded: text-mixed-short / ane/in_proj_qkv_vs_cpu_fp32
+ok   max_abs_diff recorded: text-mixed-short / ane/in_proj_qkv_vs_cpu_fp32
+ok   cosine_gap recorded: text-mixed-short / ane/in_proj_qkv_vs_cpu_fp32
+ok   check exists: text-mixed-short / ane/out_proj_vs_cpu_fp32
+ok   check passed: text-mixed-short / ane/out_proj_vs_cpu_fp32
+ok   finite values: text-mixed-short / ane/out_proj_vs_cpu_fp32
+ok   cosine >= 0.999000: text-mixed-short / ane/out_proj_vs_cpu_fp32
+ok   threshold recorded: text-mixed-short / ane/out_proj_vs_cpu_fp32
+ok   max_abs_diff recorded: text-mixed-short / ane/out_proj_vs_cpu_fp32
+ok   cosine_gap recorded: text-mixed-short / ane/out_proj_vs_cpu_fp32
+ok   check exists: text-mixed-short / segment/mixer_vs_cpu_fp32
+ok   check passed: text-mixed-short / segment/mixer_vs_cpu_fp32
+ok   finite values: text-mixed-short / segment/mixer_vs_cpu_fp32
+ok   cosine >= 0.999000: text-mixed-short / segment/mixer_vs_cpu_fp32
+ok   threshold recorded: text-mixed-short / segment/mixer_vs_cpu_fp32
+ok   max_abs_diff recorded: text-mixed-short / segment/mixer_vs_cpu_fp32
+ok   cosine_gap recorded: text-mixed-short / segment/mixer_vs_cpu_fp32
+ok   check exists: text-mixed-short / segment/mixer_vs_official
+ok   check passed: text-mixed-short / segment/mixer_vs_official
+ok   finite values: text-mixed-short / segment/mixer_vs_official
+ok   cosine >= 0.999000: text-mixed-short / segment/mixer_vs_official
+ok   threshold recorded: text-mixed-short / segment/mixer_vs_official
+ok   max_abs_diff recorded: text-mixed-short / segment/mixer_vs_official
+ok   cosine_gap recorded: text-mixed-short / segment/mixer_vs_official
+ok   recurrence gated input check passed for text-mixed-short
+ok   segment mixer L2 norm check passed for text-mixed-short
+ok   independent official layer_00 mixer present for text-mixed-short
+ok   result output present for text-mixed-short
+ok   result names recurrence/layer_00.mixer for text-mixed-short
+ok   result vector length matches official checkpoint for text-mixed-short
+ok   official result vector is finite for text-mixed-short
+ok   independent cosine vs official >= 0.999 for text-mixed-short (got 0.999976)
+ok   reported official cosine matches independent calculation for text-mixed-short
+ok   candidate mixer has positive finite L2 norm for text-mixed-short
+ok   candidate L2 norm close to official checkpoint for text-mixed-short
+
+[negative: tampered official checkpoint]
+ok   tampered mixer-offset fails with exit code 1 (got 1)
+ok   tampered mixer-offset prints FAILED summary
+ok   tampered mixer-offset summary names ANE segment profile
+ok   tampered mixer-offset summary names failing bucket
+ok   tampered mixer-offset status failed
+ok   tampered mixer-offset keeps device/profile/ANE fields
+ok   tampered mixer-offset failure names case/bucket
+ok   tampered mixer-offset failure names model
+ok   tampered mixer-offset failure names profile
+ok   tampered mixer-offset has deviation
+ok   tampered mixer-offset reports cosine_gap
+ok   tampered mixer-nonfinite fails with exit code 1 (got 1)
+ok   tampered mixer-nonfinite prints FAILED summary
+ok   tampered mixer-nonfinite summary names ANE segment profile
+ok   tampered mixer-nonfinite summary names failing bucket
+ok   tampered mixer-nonfinite status failed
+ok   tampered mixer-nonfinite keeps device/profile/ANE fields
+ok   tampered mixer-nonfinite failure names case/bucket
+ok   tampered mixer-nonfinite failure names model
+ok   tampered mixer-nonfinite failure names profile
+ok   tampered mixer-nonfinite has deviation
+ok   tampered mixer-nonfinite reports non-finite reference
+ok   tampered mixer-nonfinite reports null cosine instead of invalid JSON
+
+[source directory read-only]
+ok   source checkpoint directory is unchanged after ANE segment runs (read-only)
+
+229 checks, 0 failures
+exit=0

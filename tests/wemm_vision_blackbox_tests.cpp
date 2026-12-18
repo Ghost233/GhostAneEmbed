@@ -40,6 +40,7 @@
 #include "wemm_npz.h"
 #include "wemm_tokenizer.h"
 #include "wemm_vision.h"
+#include "wemm_weights.h"
 
 extern char **environ;
 namespace fs = std::filesystem;
@@ -105,6 +106,25 @@ double cosine(const std::vector<double> &a, const std::vector<double> &b) {
 }
 double l2_norm(const std::vector<double> &v) {
   double s = 0; for (double x : v) s += x*x; return std::sqrt(s);
+}
+// T25b: bf16_prefix output values are exactly bfloat16-representable.
+bool bf16_exact(const std::vector<double> &values) {
+  if (values.empty()) return false;
+  for (const double value : values) {
+    const float f = static_cast<float>(value);
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &f, sizeof(bits));
+    if ((bits & 0xffffu) != 0) return false;
+  }
+  return true;
+}
+std::string expected_mrl_signature(const std::string &weight_source_sha256, const std::string &profile,
+                                   const std::string &compute_units, std::size_t dimensions) {
+  const std::string preimage =
+      "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=" +
+      std::to_string(dimensions) + "|normalization=bf16_prefix|weight_source_sha256=" +
+      weight_source_sha256 + "|profile=" + profile + "|compute_units=" + compute_units;
+  return ghostane::sha256_bytes(preimage);
 }
 double cosine_rows(const float *a, const float *b, int rows, int cols) {
   double dot = 0, na = 0, nb = 0;
@@ -397,13 +417,19 @@ bool run_service_tests(const std::string &exe, const std::string &model_dir, con
   const HttpResult models = http_request(svc.port, "GET", "/v1/models", "");
   const HttpResult props2 = http_request(svc.port, "GET", "/props", "");
   check(props.status == 200 && props.body == props2.body, "GET /props 200 and repeat deterministic");
-  bool props_ok = false, models_ok = false;
+  bool props_ok = false, models_ok = false, mrl_props_ok = false;
   try {
     const ghostane::Json p = ghostane::Json::parse(props.body);
     const auto &mods = p.at("modalities").as_array();
     props_ok = p.at("id").as_string() == "wemm-embedding-omni-0.9b" && mods.size() == 2 &&
                mods[0].as_string() == "text" && mods[1].as_string() == "image" &&
                p.at("compute_units").as_string() == "privateANE+CPU";
+    const auto &mdims = p.at("mrl_dimensions").as_array();
+    mrl_props_ok = p.at("output_dimensions").as_int() == 1024 &&
+                    p.at("normalization").as_string() == "bf16_prefix" && mdims.size() == 5 &&
+                    mdims[0].as_int() == 64 && mdims[1].as_int() == 128 && mdims[2].as_int() == 256 &&
+                    mdims[3].as_int() == 512 && mdims[4].as_int() == 1024 &&
+                    p.at("index_signatures").as_object().size() == 5;
     const ghostane::Json m = ghostane::Json::parse(models.body);
     const ghostane::Json &item = m.at("data").as_array()[0];
     models_ok = item.at("modalities").as_array().size() == 2 &&
@@ -412,7 +438,8 @@ bool run_service_tests(const std::string &exe, const std::string &model_dir, con
   } catch (const std::exception &e) { std::printf("FAIL parsing /props or /v1/models: %s\n", e.what()); }
   check(props_ok, "/props declares modalities [text,image] for vision-bearing checkpoint");
   check(models_ok && models.status == 200, "/v1/models declares modalities [text,image]");
-  service_ok = service_ok && props_ok && models_ok;
+  check(mrl_props_ok, "T25b /props on the vision-bearing checkpoint reports bf16_prefix MRL dimensions and five signatures");
+  service_ok = service_ok && props_ok && models_ok && mrl_props_ok;
 
   const std::string text_body = "{\"input\":\"hello\"}";
   const HttpResult text_before = http_request(svc.port, "POST", "/v1/embeddings", text_body);
@@ -481,6 +508,81 @@ bool run_service_tests(const std::string &exe, const std::string &model_dir, con
           id + ": data:image/...;base64 URI returns byte-identical response to local path");
   }
 
+  // T25b: multimodal MRL dimensions on the real image+text template. The
+  // official reference stores the 1024-d final vector; its leading d direction
+  // is the official bf16_prefix MRL direction, so cosine against the normalized
+  // leading d validates the live MRL vector alongside bf16-representability and
+  // the truncate-before-normalize invariant.
+  {
+    const ghostane::Json &first = manifest.at("cases").as_array()[0];
+    const ghostane::Json props_doc = ghostane::Json::parse(props.body);
+    const std::string wsha = props_doc.at("weight_source_sha256").as_string();
+    const std::string profile = props_doc.at("effective_profile").as_string();
+    const std::string units = props_doc.at("compute_units").as_string();
+    const auto npz0 = ghostane::read_npz(ref_dir + "/" + first.at("vector_file").as_string());
+    const std::vector<double> official_native = float_vector(npz0.at("final").values);
+    std::vector<double> live_native;
+    {
+      const ghostane::Json parsed = ghostane::Json::parse(first_local_body);
+      for (const ghostane::Json &x : parsed.at("data").as_array()[0].at("embedding").as_array()) {
+        live_native.push_back(x.as_number());
+      }
+    }
+    bool mrl_ok = true;
+    for (const int dim : {64, 128, 256, 512, 1024}) {
+      ghostane::Json request = ghostane::Json::object();
+      request.set("input", resolve_request(first.at("http_input"), false, resolve_request));
+      request.set("dimensions", ghostane::Json(dim));
+      const HttpResult r = http_request(svc.port, "POST", "/v1/embeddings", request.dump(-1));
+      bool item_ok = r.status == 200;
+      double cos_official = -2.0, norm = 0.0, gap = 0.0;
+      bool bf16_ok = false, sig_ok = false, fields_ok = false;
+      if (item_ok) {
+        try {
+          const ghostane::Json root = ghostane::Json::parse(r.body);
+          std::vector<double> values;
+          for (const auto &x : root.at("data").as_array()[0].at("embedding").as_array()) {
+            values.push_back(x.as_number());
+          }
+          fields_ok = values.size() == static_cast<std::size_t>(dim) && root.at("dimensions").as_int() == dim &&
+                      root.at("normalization").as_string() == "bf16_prefix" &&
+                      root.at("model").as_string() == "wemm-embedding-omni-0.9b" &&
+                      root.at("usage").at("prompt_tokens").as_int() == first.at("token_count").as_int();
+          sig_ok = root.at("index_signature").as_string() ==
+                   expected_mrl_signature(wsha, profile, units, static_cast<std::size_t>(dim));
+          norm = l2_norm(values);
+          bool finite = true;
+          for (const double v : values) if (!std::isfinite(v)) finite = false;
+          bf16_ok = bf16_exact(values);
+          std::vector<double> ref_prefix(official_native.begin(), official_native.begin() + dim);
+          const double rn = l2_norm(ref_prefix);
+          for (double &v : ref_prefix) v /= rn;
+          cos_official = cosine(values, ref_prefix);
+          if (dim < 1024) {
+            std::vector<double> renorm(live_native.begin(), live_native.begin() + dim);
+            const double ln = l2_norm(renorm);
+            for (double &v : renorm) v /= ln;
+            for (std::size_t i = 0; i < renorm.size(); ++i) {
+              gap = std::max(gap, std::fabs(values[i] - renorm[i]));
+            }
+          }
+          item_ok = fields_ok && sig_ok && finite && bf16_ok && std::fabs(norm - 1.0) <= 0.005 &&
+                    cos_official >= 0.999 && (dim == 1024 ? r.body == first_local_body : gap > 1e-4);
+        } catch (const std::exception &e) {
+          std::printf("FAIL multimodal MRL parse dim=%d: %s\n", dim, e.what());
+          item_ok = false;
+        }
+      }
+      check(item_ok, "T25b multimodal " + first.at("id").as_string() + " dimensions=" +
+                        std::to_string(dim) + ": HTTP 200 " + std::to_string(dim) +
+                        "-d bf16_prefix, signature=" + std::to_string(sig_ok) + ", norm=" +
+                        std::to_string(norm) + ", cosine_vs_official_prefix=" + std::to_string(cos_official) +
+                        ", bf16=" + std::to_string(bf16_ok) + ", gap_vs_renorm=" + std::to_string(gap));
+      mrl_ok = mrl_ok && item_ok;
+    }
+    service_ok = service_ok && mrl_ok;
+  }
+
   std::vector<std::pair<std::string, HttpResult>> rejected;
   auto expect_reject = [&](const std::string &name, const std::string &body, int status,
                            const std::vector<std::string> &needles) {
@@ -498,6 +600,17 @@ bool run_service_tests(const std::string &exe, const std::string &model_dir, con
   const std::string duplicated = "{\"input\":{\"image\":[\"" + images_dir + "/square_gradient_96x96.png\",\"" +
                                  images_dir + "/square_gradient_96x96.png\"]}}";
   expect_reject("multiple-images", duplicated, 400, {"multiple images"});
+  {
+    ghostane::Json bad = ghostane::Json::object();
+    bad.set("input", resolve_request(manifest.at("cases").as_array()[0].at("http_input"), false, resolve_request));
+    bad.set("dimensions", ghostane::Json(2048));
+    expect_reject("invalid-dimensions-integer", bad.dump(-1), 400, {"dimensions", "[64, 128, 256, 512, 1024]"});
+    ghostane::Json bad_string = ghostane::Json::object();
+    bad_string.set("input", resolve_request(manifest.at("cases").as_array()[0].at("http_input"), false,
+                                                   resolve_request));
+    bad_string.set("dimensions", ghostane::Json("256"));
+    expect_reject("invalid-dimensions-string", bad_string.dump(-1), 400, {"dimensions", "integer"});
+  }
   const std::string first_request = ghostane::Json::parse("{\"input\":" + resolve_request(manifest.at("cases").as_array()[0].at("http_input"), false, resolve_request).dump(-1) + "}").dump(-1);
   const HttpResult recovered = http_request(svc.port, "POST", "/v1/embeddings", first_request);
   check(recovered.status == 200 && recovered.body == first_local_body,

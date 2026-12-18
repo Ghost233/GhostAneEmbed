@@ -99,6 +99,8 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.show_version = true;
     } else if (argument == "--self-check") {
       result.options.self_check = true;
+    } else if (argument == "--pack-only") {
+      result.options.pack_only = true;
     } else if (argument == "--ane-segment") {
       result.options.ane_segment = true;
     } else if (argument == "--embedding" || argument == "--embeddings") {
@@ -121,6 +123,21 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.alias = value;
     } else if (argument == "--metrics") {
       result.options.metrics = true;
+    } else if (argument == "-np" || argument == "--parallel") {
+      if (index + 1 >= args.size() || args[index + 1].empty()) {
+        result.error = "option '" + argument + "' requires a value";
+        return result;
+      }
+      if (result.options.parallel_explicit) {
+        result.error = "option '--parallel' cannot be given more than once";
+        return result;
+      }
+      const std::string &value = args[++index];
+      if (!parse_bounded_int(value, kMinParallelism, kMaxParallelism, &result.options.parallelism)) {
+        result.error = "invalid value for '--parallel': '" + value + "' (expected integer 1-64)";
+        return result;
+      }
+      result.options.parallel_explicit = true;
     } else if (argument == "--chunk-state-check") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '--chunk-state-check' requires a value";
@@ -146,6 +163,41 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       }
       result.options.ane_quant = quant.mode;
       result.options.ane_quant_explicit = true;
+    } else if (argument == "--allow-truncate") {
+      result.options.allow_truncate = true;
+    } else if (argument == "-c" || argument == "--ctx-size" || argument.rfind("--ctx-size=", 0) == 0 ||
+               argument.rfind("-c=", 0) == 0 || (argument.size() > 2 && argument.rfind("-c", 0) == 0)) {
+      if (result.options.ctx_size_explicit) {
+        result.error = "option '-c' / '--ctx-size' cannot be given more than once";
+        return result;
+      }
+      std::string value;
+      if (argument == "-c" || argument == "--ctx-size") {
+        if (index + 1 >= args.size() || args[index + 1].empty()) {
+          result.error = "option '" + argument + "' requires a value";
+          return result;
+        }
+        value = args[++index];
+      } else if (argument.rfind("--ctx-size=", 0) == 0) {
+        value = argument.substr(std::string("--ctx-size=").size());
+      } else if (argument.rfind("-c=", 0) == 0) {
+        value = argument.substr(std::string("-c=").size());
+      } else {
+        value = argument.substr(2);
+      }
+      if (value.empty()) {
+        result.error = "option '-c' / '--ctx-size' requires a value";
+        return result;
+      }
+      int parsed_ctx = 0;
+      if (!parse_bounded_int(value, 0, kMaxContextTokens, &parsed_ctx)) {
+        result.error = "invalid value for '-c' / '--ctx-size': '" + value +
+                       "' (expected integer 0-" + std::to_string(kMaxContextTokens) +
+                       "; 0 selects the model default)";
+        return result;
+      }
+      result.options.ctx_size = static_cast<std::size_t>(parsed_ctx);
+      result.options.ctx_size_explicit = true;
     } else if (argument == "--pooling" || argument.rfind("--pooling=", 0) == 0) {
       std::string value;
       if (argument == "--pooling") {
@@ -303,7 +355,8 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
   }
   if (result.options.show_help || result.options.show_version) return result;
   if ((!result.options.api_keys.empty() || !result.options.api_key_file.empty()) &&
-      (result.options.self_check || !result.options.chunk_state_check.empty())) {
+      (result.options.self_check || !result.options.chunk_state_check.empty() ||
+       result.options.pack_only)) {
     result.error = "options '--api-key' / '--api-key-file' are only valid in serving mode";
     return result;
   }
@@ -311,7 +364,20 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     result.error = "option '--ane-segment' is only valid with '--self-check'";
     return result;
   }
+  if (result.options.pack_only && result.options.self_check) {
+    result.error = "options '--pack-only' and '--self-check' are mutually exclusive";
+    return result;
+  }
+  if ((result.options.ctx_size_explicit || result.options.allow_truncate) &&
+      (result.options.self_check || !result.options.chunk_state_check.empty() || result.options.pack_only)) {
+    result.error = "options '-c' / '--ctx-size' and '--allow-truncate' are only valid in serving mode";
+    return result;
+  }
   const bool chunk_state_mode = !result.options.chunk_state_check.empty();
+  if (result.options.pack_only && chunk_state_mode) {
+    result.error = "options '--pack-only' and '--chunk-state-check' are mutually exclusive";
+    return result;
+  }
   if (result.options.ane_quant_explicit &&
       (result.options.self_check || chunk_state_mode)) {
     result.error = "option '--ane-quant' is only valid in serving mode";
@@ -334,10 +400,9 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "options '--chunk-sizes' / '--chunk-reference-dir' are only valid with '--chunk-state-check'";
       return result;
     }
-    if (!result.options.cache_dir.empty()) {
-      result.error = "option '--cache-dir' is only valid in serving mode";
-      return result;
-    }
+    // T12: --cache-dir is allowed with --self-check so the Gemma Core ML
+    // self-check can select its compiled-model cache root (the WeMM CPU path
+    // rejects it at runtime because it does not use a compiled cache).
     if (result.options.embeddings_flag) {
       result.error = "option '--embedding' / '--embeddings' is only valid in serving mode";
       return result;
@@ -352,6 +417,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (result.options.metrics) {
       result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.parallel_explicit) {
+      result.error = "option '-np' / '--parallel' is only valid in serving mode";
       return result;
     }
   } else if (chunk_state_mode) {
@@ -391,6 +460,51 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--metrics' is only valid in serving mode";
       return result;
     }
+    if (result.options.parallel_explicit) {
+      result.error = "option '-np' / '--parallel' is only valid in serving mode";
+      return result;
+    }
+  } else if (result.options.pack_only) {
+    if (result.options.model.empty()) {
+      result.error = "option '--pack-only' requires '-m' / '--model <model-path>'";
+      return result;
+    }
+    if (!result.options.reference_dir.empty()) {
+      result.error = "option '--reference-dir' is only valid with '--self-check'";
+      return result;
+    }
+    if (!result.options.self_check_output.empty()) {
+      result.error = "option '--self-check-output' is only valid with '--self-check'";
+      return result;
+    }
+    if (result.options.chunk_size != 0) {
+      result.error = "option '--chunk-size' is only valid with '--self-check'";
+      return result;
+    }
+    if (!result.options.chunk_sizes.empty() || !result.options.chunk_reference_dir.empty()) {
+      result.error = "options '--chunk-sizes' / '--chunk-reference-dir' are only valid with '--chunk-state-check'";
+      return result;
+    }
+    if (result.options.embeddings_flag) {
+      result.error = "option '--embedding' / '--embeddings' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.metrics) {
+      result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
+    if (!result.options.alias.empty()) {
+      result.error = "option '--alias' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.parallel_explicit) {
+      result.error = "option '-np' / '--parallel' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.pooling_explicit) {
+      result.error = "option '--pooling' is only valid in serving mode";
+      return result;
+    }
   } else {
     if (!result.options.reference_dir.empty()) {
       result.error = "option '--reference-dir' is only valid with '--self-check'";
@@ -422,7 +536,8 @@ std::string help_text() {
          "  -m, --model <path>         Model path (read-only): EmbeddingGemma 2 GGUF file in serving\n"
          "                             mode (tokenizer endpoints only; /health stays 503 not_loaded),\n"
          "                             a compatible Core ML package directory (EmbeddingGemma2Text.mlpackage,\n"
-         "                             embeddings.bf16, tokenizer.json) for real embed_64 text embeddings,\n"
+         "                             embeddings.bf16, tokenizer.json) for real EmbeddingGemma 2 text\n"
+         "                             embeddings up to 8192 tokens (lazy length buckets, -c/--ctx-size),\n"
          "                             or an official read-only EmbeddingGemma 2 safetensors directory\n"
          "                             (config.json, model.safetensors, tokenizer.json; auto-detected):\n"
          "                             native C++/ObjC++ conversion emits EmbeddingGemma2Text.mlpackage\n"
@@ -461,6 +576,10 @@ std::string help_text() {
          "                             weights (<dir>/wemm-ane-fp16). Precedence: --cache-dir >\n"
          "                             GHOST_ANE_EMBED_CACHE_DIR > $HOME/Library/Caches/GhostAneEmbed\n"
          "                             (default independent user cache; source model stays read-only)\n"
+         "                             Accepted in serving mode and with Gemma Core ML --self-check\n"
+         "                             (the offline self-check compiles/loads the same Core ML cache);\n"
+         "                             rejected with exit code 2 for --chunk-state-check and WeMM\n"
+         "                             CPU --self-check, which do not use a compiled cache.\n"
          "      --ane-quant <mode>      Serving quantization request mode (default: original).\n"
          "                             Implemented modes: original (preserve source values; required\n"
          "                             dequantization/layout/compile conversions only, no proactive\n"
@@ -524,14 +643,32 @@ std::string help_text() {
          "                             request without exactly one valid Authorization: Bearer\n"
          "                             credential receives HTTP 401 with 'WWW-Authenticate: Bearer'\n"
          "                             and JSON body {\"error\":\"missing or invalid API key\"}.\n"
-         "      --self-check           Run offline golden-vector self-check and exit\n"
+         "      --pack-only            Offline pre-packaging: prepare (convert/compile/publish) the\n"
+         "                             reusable model artifacts in the selected cache root, verify\n"
+         "                             source and cache-entry integrity, print a structured JSON\n"
+         "                             report to stdout and exit without binding or listening on\n"
+         "                             any service port. Accepts -m/--model, --cache-dir,\n"
+         "                             GHOST_ANE_EMBED_CACHE_DIR, --ane-quant (original/fp16),\n"
+         "                             -mm/--mmproj and ignores --host/--port. A complete pack\n"
+         "                             is reused directly by a later serving process\n"
+         "                             (cache decision=hit action=load compile_calls=0); an\n"
+         "                             incomplete or failed source/cache pack exits 1 with a\n"
+         "                             status=error valid=false report and leaves no valid\n"
+         "                             manifest.json. Media towers stay lazy in serving mode.\n"
+         "                             Exit codes: 0 = pack prepared/reused and integrity-verified;\n"
+         "                             1 = source validation, conversion, compilation or cache\n"
+         "                             verification failed; 2 = usage error.\n"
+         "      --self-check           Run offline golden-vector self-check and exit (does not listen):\n"
+         "                             WeMM-Embedding-Omni-0.9B CPU FP32 reference, or EmbeddingGemma 2\n"
+         "                             Core ML fp16 ML Program (embed_64) on the cpuAndNeuralEngine path\n"
          "      --ane-segment          With --self-check, run the T22 WeMM layer-0 GDN ANE compute\n"
          "                             segment: private AppleNeuralEngine.framework dynamic load,\n"
          "                             MIL 1x1 projections over IOSurface, T20 CPU FP32 GDN\n"
          "                             recurrence reused, output projection on ANE\n"
-         "      --reference-dir <dir>  Golden reference directory (default: repo tools/wemm_reference/references)\n"
+         "      --reference-dir <dir>  Golden reference directory (default: repo tools/wemm_reference/references\n"
+         "                             for WeMM, tools/gemma_embedding_reference/references for Gemma; auto-detected)\n"
          "      --self-check-output <path>  Write the JSON self-check report to <path> (default: stdout)\n"
-         "      --chunk-size <tokens>  Run --self-check cases through chunked stateful execution (1-32768)\n"
+         "      --chunk-size <tokens>  Run WeMM --self-check cases through chunked stateful execution (1-32768)\n"
          "      --chunk-state-check <cases.json>  Run long-sequence chunk-state continuity check on explicit cases\n"
          "      --chunk-sizes <n[,n...]>  Chunk sizes to exercise with --chunk-state-check (1-32768)\n"
          "      --chunk-reference-dir <dir>  Optional saved official long-sequence vectors for --chunk-state-check\n"
@@ -546,20 +683,71 @@ std::string help_text() {
          "                             request is served; timeout never truncates a normal response.\n"
          "                             Zero, negative, non-integer, out-of-range, missing or\n"
          "                             duplicate values are usage errors and exit code 2.\n"
+         "  -c, --ctx-size <n>         EmbeddingGemma 2 serving context size in tokens. 0 (default)\n"
+         "                             selects the model default: the largest text length bucket present\n"
+         "                             in the package (8192 for the full multi-function package; 64 for\n"
+         "                             an embed_64-only generated package). Explicit values are\n"
+         "                             integers 0-8192 and may not exceed the package maximum.\n"
+         "                             Inputs longer than the effective context (real evaluated tokens\n"
+         "                             including <bos>/<eos>) are rejected with HTTP 400 reporting the\n"
+         "                             real token count; they are never silently truncated.\n"
+         "                             Missing/negative/non-integer/out-of-range/duplicate values or\n"
+         "                             use outside serving mode exit with code 2.\n"
+         "      --allow-truncate       EmbeddingGemma 2 serving only: explicitly allow truncating an\n"
+         "                             overlong input token sequence to the effective context limit.\n"
+         "                             Keeps <bos> and <eos> and the leading prefix content tokens;\n"
+         "                             usage.prompt_tokens/total_tokens report the actual evaluated\n"
+         "                             count and the response marks truncated=true with original_tokens.\n"
+         "                             Inputs already within context are unchanged (truncated=false).\n"
+         "                             Without this flag overlong inputs stay HTTP 400.\n"
+         "  -np, --parallel <n>        Maximum number of concurrent POST /v1/embeddings requests\n"
+         "                             executed by dispatch worker threads (integer 1-64, default: 1).\n"
+         "                             Connections are read/written concurrently on bounded I/O\n"
+         "                             threads; fully parsed embedding requests wait in-process for\n"
+         "                             one of n dispatch workers, which runs the handler and writes\n"
+         "                             the response. With 1 embedding inference is serial; with n>1\n"
+         "                             up to n embedding handler lanes execute concurrently (WeMM\n"
+         "                             serializes its stateful shared ANE kernels internally).\n"
+         "                             /health, /props,\n"
+         "                             /v1/models, /tokenize, /detokenize and /metrics run directly\n"
+         "                             on connection threads so slow readers and saturated embedding\n"
+         "                             lanes never block them. In-flight counts requests currently\n"
+         "                             executing in any handler; queue-depth counts only parsed\n"
+         "                             requests waiting for one of the n dispatch workers. Slow\n"
+         "                             response writes remain bounded by -to/--timeout. Zero,\n"
+         "                             negative, non-integer, out-of-range, missing or duplicate\n"
+         "                             values are usage errors and exit code 2. Serving mode only\n"
+         "                             (rejected with --self-check / --chunk-state-check).\n"
          "  -h, --help                 Show this help and exit\n"
          "      --version              Show version and exit\n"
          "\n"
-         "Self-check semantics (shared with offline T12 self-checks):\n"
-         "  Runs <model-dir> through the CPU FP32 reference path (GDN FP32 recurrence,\n"
-         "  full attention, last <embedding> token, bf16_prefix MRL pooling) and\n"
-         "  validates tokenization, layered checkpoints and final vectors against the\n"
-         "  golden reference set. It exits without listening on any port.\n"
-         "  Exit codes: 0 = reference check passed; 1 = validation failed;\n"
+         "Self-check semantics (shared with offline T12 self-checks; no listening socket):\n"
+         "  Runs <model-dir> through the model-appropriate offline path and validates\n"
+         "  finite values, L2 normalization, tokenization and per-bucket golden vectors,\n"
+         "  then exits without listening on any port. The report is structured JSON with\n"
+         "  model/case/bucket/profile/deviation fields, checks/failures and\n"
+         "  results:[{case,dimension,embedding}]. Exit codes: 0 = self-check passed;\n"
+         "  1 = validation failed (finite/L2/tokenization/cosine mismatch);\n"
          "  2 = usage, missing input or malformed config/reference.\n"
-         "  The report keeps results:[{case,dimension,embedding}] for\n"
-         "  wemm_reference compare and states device=cpu, profile=cpu-fp32-reference,\n"
-         "  ane_used=false, formal_ane_success=false. CPU reference path only: passing\n"
-         "  is not a formal ANE acceleration result.\n"
+         "  WeMM CPU reference path: WeMM-Embedding-Omni-0.9B runs GDN FP32 recurrence,\n"
+         "  full attention, last <embedding> token and bf16_prefix MRL pooling; states\n"
+         "  device=cpu, profile=cpu-fp32-reference, ane_used=false,\n"
+         "  formal_ane_success=false. CPU reference path only: passing is not a formal\n"
+         "  ANE acceleration result.\n"
+         "\n"
+         "Gemma Core ML self-check (EmbeddingGemma 2 package, --self-check):\n"
+         "  Runs the real Core ML fp16 ML Program function embed_64 (64-token bucket)\n"
+         "  with MLComputeUnitsCPUAndNeuralEngine through the same native engine as the\n"
+         "  service, then checks raw finite/unit-norm outputs, tokenization and every\n"
+         "  official golden vector at native 768 and MRL 128/256/512/768 buckets.\n"
+         "  Thresholds: cosine >= 0.999 against official PyTorch BF16/FP32 references\n"
+         "  (high-precision source FP16), normalized |L2-1| <= 1e-5, raw |L2-1| <= 0.005.\n"
+         "  Report states device=coreml-cpuAndNeuralEngine, profile=fp16,\n"
+         "  requested_quant=original, ane_used=true, formal_ane_success=false,\n"
+         "  offline_self_check=true, reference_only=false, plus the Core ML compute plan\n"
+         "  and cache details. coreml offline self-check only: no runtime hardware\n"
+         "  trace is collected and passing does not establish formal service or runtime\n"
+         "  ANE occupancy. --ane-segment and --chunk-size are WeMM-only.\n"
          "\n"
          "ANE segment self-check (--self-check --ane-segment, T22):\n"
          "  Runs WeMM layer 0 in_proj_qkv on the private AppleNeuralEngine.framework backend\n"
@@ -577,8 +765,9 @@ std::string help_text() {
          "  -m <dir> selects the single WeMM model per process (same --embedding / --embeddings\n"
          "  compatibility flags and omitted flag behave identically).\n"
          "  Tokenization uses the native WeMM tokenizer/user-turn template with the trailing\n"
-         "  <embedding> marker (id 248077); the native bf16_prefix L2-normalized output is\n"
-         "  1024-dimensional (MRL dimensions are not implemented in this build).\n"
+         "  <embedding> marker (id 248077); bf16_prefix output is 1024-d by default and\n"
+         "  supports the config-declared MRL dimensions 64, 128, 256, 512 and 1024: the\n"
+         "  bf16 prefix is truncated to the requested d first, then L2-normalized in bf16.\n"
          "  All 24 mixed layers (18 GDN + 6 gated full attention) execute heavy linear\n"
          "  projections and MLP on the private AppleNeuralEngine backend as 96 persistent\n"
          "  FP16 MIL/IOSurface kernels; GDN FP32 recurrence state, full-attention softmax,\n"
@@ -590,10 +779,12 @@ std::string help_text() {
          "  use distinct keys, index files and manifests and never reuse each other's blobs.\n"
          "  Only the 64-token short-text bucket is served (single raw string). Longer inputs\n"
          "  return HTTP 400 with the real token count and are never silently truncated; batch\n"
-         "  arrays, messages, non-raw input_type, prompt_name, dimensions/MRL and other\n"
-         "  encodings are 400 (WeMM task semantics are not implemented in this build).\n"
-         "  POST /v1/embeddings returns 503 while loading and 200 with a 1024-d vector once\n"
-         "  ready; GET /health is 503 {\"status\":\"loading\"} then 200 {\"status\":\"ok\"}.\n"
+         "  arrays, messages, non-raw input_type, prompt_name and other encodings are 400\n"
+         "  (WeMM task semantics are not implemented in this build); unsupported dimensions\n"
+         "  values are 400 naming the supported [64, 128, 256, 512, 1024] set.\n"
+         "  POST /v1/embeddings returns 503 while loading and 200 with a 1024-d vector by\n"
+         "  default (or the requested supported MRL dimension) once ready; GET /health is\n"
+         "  503 {\"status\":\"loading\"} then 200 {\"status\":\"ok\"}.\n"
          "  /tokenize and /detokenize are not implemented for WeMM serving in this build\n"
          "  (HTTP 501 with an explicit diagnostic).\n"
          "  If the private ANE backend is unavailable (e.g. dlopen/resolve_classes failure)\n"
@@ -602,8 +793,15 @@ std::string help_text() {
          "\n"
          "EmbeddingGemma 2 serving mode (Core ML package directory):\n"
          "  Loads tokenizer.json, the external BF16 embedding table and the fp16 ML Program\n"
-         "  function embed_64 with MLComputeUnitsCPUAndNeuralEngine. Only the 64-token short\n"
-         "  bucket is implemented: longer inputs are rejected with HTTP 400 (no truncation).\n"
+         "  with MLComputeUnitsCPUAndNeuralEngine. embed_64 is loaded at startup; longer text\n"
+         "  length buckets discovered in the same multi-function package (embed_128/256/512/768/\n"
+         "  1024/1280, winp1536/2048_b512, winl3072/4096/6144/8192_b512) are loaded lazily on\n"
+         "  first use. Each request picks the smallest available bucket covering its evaluated\n"
+         "  token count. -c/--ctx-size caps the evaluated context (0 = model default, up to\n"
+         "  8192); overlong inputs return HTTP 400 with the real token count unless\n"
+         "  --allow-truncate is given, in which case the explicit truncation policy above applies\n"
+         "  and usage reports the actual evaluated token count. /props lists every available\n"
+         "  length bucket, the effective context_length, max_context_length and allow_truncate.\n"
          "  Startup compiles/caches the package under the selected cache root; /health answers 503\n"
          "  loading during that time and 200 {\"status\":\"ok\"} once the ANE plan is loaded.\n"
          "  Cache entries are content-addressed by the read-only source file SHA-256 fingerprint,\n"

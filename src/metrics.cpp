@@ -215,10 +215,13 @@ std::string MetricsRegistry::render_prometheus() const {
   heading("ghostane_embedding_total_tokens_total", "counter",
           "Sum of actual encoded total tokens reported by successful POST /v1/embeddings responses "
           "(usage.total_tokens).");
-  heading("ghostane_requests_in_flight", "gauge", "Application requests currently executing in the HTTP handler.");
+  heading("ghostane_requests_in_flight", "gauge",
+          "Application requests currently executing in an HTTP handler (blocking POST /v1/embeddings requests run "
+          "on the -np dispatch workers; lightweight control endpoints run directly on connection threads).");
   heading("ghostane_request_queue_depth", "gauge",
-          "Requests observed as queued in-process for handler dispatch. This single-threaded HTTP server dispatches "
-          "accepted requests synchronously, so the gauge is normally zero; OS listen backlog is not claimed.");
+          "Fully parsed POST /v1/embeddings requests queued in-process waiting for one of the dispatch workers "
+          "selected by -np/--parallel. HTTP connection readers, direct control endpoints and the OS listen "
+          "backlog are not counted.");
   heading("ghostane_process_resident_memory_bytes", "gauge",
           "Live process resident set size in bytes from mach_task_basic_info.resident_size (same quantity as "
           "ps -o rss=, which reports KiB).");
