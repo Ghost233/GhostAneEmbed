@@ -715,6 +715,8 @@ bool GemmaVisionTower::Impl::ensure_loaded_locked(bool preload, std::string *err
     CoreMlCacheConfig config;
     config.model_name = "embeddinggemma-2-vision";
     config.function_name = kGemmaVisionFunctionName;
+    constexpr int kSoftTokens = kGemmaVisionMaxSoftTokens;
+    constexpr int kMaxPatches = kSoftTokens * kPoolingKernel * kPoolingKernel;
     config.bucket_tokens = kSoftTokens;
     config.compute_units = "cpuAndNeuralEngine";
     config.profile = "fp16";
@@ -824,7 +826,7 @@ bool GemmaVisionTower::Impl::ensure_loaded_locked(bool preload, std::string *err
       return fail(description_error);
     }
     std::string plan_error;
-    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, &info, &plan_error)) {
+    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, kGemmaVisionFunctionName, &info, &plan_error)) {
       load_error = plan_error;
       return fail(plan_error);
     }
