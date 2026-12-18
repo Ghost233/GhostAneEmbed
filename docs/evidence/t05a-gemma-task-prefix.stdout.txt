@@ -1,0 +1,4 @@
+T05a evidence written: /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t05a-gemma-task-prefix/docs/evidence/t05a-gemma-task-prefix.md and /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t05a-gemma-task-prefix/docs/evidence/t05a-gemma-task-prefix.json
+summary: checks_total=49 passed=49 failed=0 all_passed=True
+positive=17 min_cosine=0.9999848615951781 max_abs_diff=0.0005958070985792926
+ane_observed=True shutdown_exit_code=0 model_source_unchanged=True

@@ -1,0 +1,1 @@
+converted bucket=512 model_bytes=372673 weight_bytes=586417088 ops=3069 blobs=277 report=/tmp/t36-final-conv/conversion_report.json

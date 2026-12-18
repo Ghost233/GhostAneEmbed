@@ -1,0 +1,29 @@
+{
+  "format": "ghostane-embed-gemma-audio-conversion-report/1",
+  "model_name": "embeddinggemma-2",
+  "function_name": "audio_512",
+  "bucket_tokens": 512,
+  "bucket_frames": 2048,
+  "profile": "fp16",
+  "target_compute_units": "cpuAndNeuralEngine",
+  "source_directory_is_read_only": true,
+  "source_safetensors_sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79",
+  "source_config_sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3",
+  "weights": {
+    "tensors": 248,
+    "elements": 293026592,
+    "bf16_tensors": 248,
+    "overflow_count": 0,
+    "nonfinite_count": 0,
+    "max_abs": 106
+  },
+  "package": {
+    "operations": 3069,
+    "weight_blobs": 277,
+    "model_mlmodel_bytes": 372673,
+    "model_mlmodel_sha256": "a9474fc0ee8afe6425e0652a252513ffb3e617de41dcb7ec77c576b01ff0c393",
+    "weight_bin_bytes": 586417088,
+    "weight_bin_sha256": "ca72661f4ca0cd7cd6f191e5eeb6b5f9f1ecc1cc07f1380e5f1e40cf65baea2e"
+  }
+}
+

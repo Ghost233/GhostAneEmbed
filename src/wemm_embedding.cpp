@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -99,6 +100,11 @@ struct WemmEmbeddingEngine::Impl {
   ModelMetadata metadata;
   WemmTokenizer tokenizer;
   std::unique_ptr<WemmAneModel> model;
+  // WeMM's persistent ANE kernels and their request scratch buffers are a
+  // single shared stateful engine. Serialize embed calls so concurrent HTTP
+  // lanes (-np > 1) cannot cross-contaminate each other's activations/timings;
+  // connection handling and control endpoints still run concurrently.
+  mutable std::mutex inference_mutex;
   std::shared_ptr<const WemmVisionTower> vision;
 };
 
@@ -197,6 +203,13 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.default_dimensions = static_cast<std::size_t>(cfg.output_dimension);
   s.metadata.mrl_dimensions = {};
   s.metadata.normalization = "bf16_prefix";
+  // T05b: real native pooling is last over the final valid token, which the
+  // request path requires to be the trailing <embedding> marker; normalization
+  // follows the checkpoint's embedding_inference.pooling_normalization.
+  s.metadata.pooling = "last";
+  s.metadata.pooling_normalization = cfg.pooling_normalization;
+  s.metadata.pooling_marker = "<embedding>";
+  s.metadata.pooling_marker_token_id = cfg.embedding_token_id;
   s.metadata.profile = quant_policy.effective_profile;
   s.metadata.compute_units = "privateANE+CPU";
   s.metadata.requested_quant = quant_policy.requested_quant;
@@ -284,6 +297,7 @@ const WemmConfig &WemmEmbeddingEngine::config() const { return impl_->model->con
 EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, EmbeddingVector *out,
                                                     std::string *error) const {
   Impl &s = *impl_;
+  std::lock_guard<std::mutex> inference_lock(s.inference_mutex);
   const double request_start = now_ms();
   std::vector<int> token_ids;
   std::string tokenize_error;
@@ -339,6 +353,11 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, Emb
   out->values = std::move(values);
   out->token_count = static_cast<std::size_t>(token_count);
   const double total_ms = now_ms() - request_start;
+  std::fprintf(stderr,
+               "%s: wemm native pooling: strategy=last marker=%s marker_token_id=%d final_token_id=%d "
+               "final_token_matches=true normalization=%s\n",
+               kProgramName, s.metadata.pooling_marker.c_str(), s.info.embedding_token_id,
+               static_cast<int>(token_ids.back()), s.metadata.pooling_normalization.c_str());
   const double accounted = stats.ane_eval_ms + stats.ane_pack_ms + stats.ane_unpack_ms +
                            stats.cpu_aux_ms + stats.embedding_lookup_ms +
                            stats.final_norm_pool_ms;
@@ -360,6 +379,7 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
                                                       EmbeddingVector *out,
                                                       std::string *error) const {
   Impl &s = *impl_;
+  std::lock_guard<std::mutex> inference_lock(s.inference_mutex);
   if (!s.vision || !s.info.vision_available) {
     if (error) {
       *error = "image input is not available: this WeMM model directory has no vision weights "

@@ -30,6 +30,13 @@ struct ModelMetadata {
   std::size_t default_dimensions = 768;
   std::vector<std::size_t> mrl_dimensions = {128, 256, 512, 768};
   std::string normalization = "l2";
+  // T05b native pooling capability: the real strategy name (same vocabulary
+  // as --pooling), its post-pooling normalization, and for last-token
+  // pooling over a dedicated marker token the marker text and token id.
+  std::string pooling = "mean";
+  std::string pooling_normalization = "l2";
+  std::string pooling_marker;
+  int pooling_marker_token_id = -1;
   std::string weight_source_sha256;
   std::vector<std::pair<std::string, std::string>> weight_source_files;
   std::string profile = "fp16";

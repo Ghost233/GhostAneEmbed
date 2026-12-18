@@ -1,0 +1,7 @@
+health_http=200 body={"status":"ok"}
+props_modalities=['text']
+models_modalities=['text']
+audio_request: {"error":"audio input is not available: this model instance has no audio resources (EmbeddingGemma2Audio.mlpackage or convertible official audio_tower/embed_audio weights). Start with -m <model-dir> containing the audio pack, pass -mm/--mmproj <audio-package-dir>, or use raw official safetensors; text and image requests remain available where supported"} HTTP=501
+remote_url_request: {"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"} HTTP=400
+text_after_reject: HTTP=200
+text_dimensions=768 norm=0.9999999947803724

@@ -1,0 +1,1 @@
+ghost-ane-embed: option '--pooling' value 'last' is rejected: it changes pooling semantics; model 'embeddinggemma-2' only supports its native 'mean' pooling (mean over all real sequence tokens). Omit '--pooling' or pass '--pooling mean'.

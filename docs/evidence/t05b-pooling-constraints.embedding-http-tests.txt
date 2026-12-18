@@ -1,0 +1,164 @@
+
+[routing and readiness]
+ok   non-embedding paths are left to other handlers
+ok   GET /v1/embeddings is 405
+ok   loading backend returns 503 loading
+ok   unloaded backend returns 503 not loaded
+ok   missing backend never reports embedding success
+ok   unready requests never call the backend
+
+[success response shape]
+ok   valid raw input returns 200
+ok   backend receives the raw text unchanged
+ok   response is strict JSON: 
+ok   response model defaults to the model id
+ok   response object is 'list'
+ok   response has usage object
+ok   usage.prompt_tokens is the evaluated token count
+ok   usage.total_tokens equals prompt_tokens
+ok   single input returns exactly one data entry
+ok   data[0] exists
+ok   data[0].index is 0
+ok   data[0].object is 'embedding'
+ok   float response does not add a nonstandard encoding_format field
+ok   embedding has 768 finite numbers
+ok   omitted dimensions defaults to 768 in the response
+ok   response reports the l2 normalization protocol
+ok   response carries the 768-dimension index signature
+ok   embedding[0] is the re-normalized leading dimension
+ok   embedding[1] round-trips float32 after host normalization
+
+[request options]
+ok   explicit model, encoding_format=float and input_type=raw are accepted
+ok   request model is echoed like llama-server
+ok   model must be a string when present
+ok   empty model is rejected
+ok   query input_type is explicitly rejected in this build
+
+[request rejections]
+ok   empty body -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: unexpected end of JSON input at offset 0"})
+ok   malformed JSON -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: expected JSON string at offset 1"})
+ok   non-object body -> 400 error mentioning 'JSON object' (got 400 {"error":"request body must be a JSON object"})
+ok   missing input -> 400 error mentioning 'input' (got 400 {"error":"'input' is required and must be a string"})
+ok   batch string array rejected -> 400 error mentioning 'single string' (got 400 {"error":"'input' must be a single string; batch input arrays are rejected in this build"})
+ok   empty array rejected -> 400 error mentioning 'single string' (got 400 {"error":"'input' must be a single string; batch input arrays are rejected in this build"})
+ok   numeric input rejected -> 400 error mentioning 'string' (got 400 {"error":"'input' must be a string or a flat image/image+text object"})
+ok   base64 encoding rejected -> 400 error mentioning 'only 'float'' (got 400 {"error":"encoding_format 'base64' is not supported; only 'float' is supported"})
+ok   unknown encoding rejected -> 400 error mentioning 'encoding_format' (got 400 {"error":"encoding_format 'hex' is not supported; only 'float' is supported"})
+ok   non-string encoding_format rejected -> 400 error mentioning 'string' (got 400 {"error":"'encoding_format' must be a string"})
+ok   unsupported MRL dimensions rejected -> 400 error mentioning 'dimensions' (got 400 {"error":"'dimensions' value 384 is not supported; supported dimensions are [128, 256, 512, 768]"})
+ok   unknown field rejected -> 400 error mentioning 'unknown field' (got 400 {"error":"unknown field 'bogus'"})
+ok   document input_type rejected -> 400 error mentioning 'raw' (got 400 {"error":"'input_type' 'document' is not supported in this build; only 'raw' is supported (task prefixes are not implemented)"})
+ok   rejected requests never reach the backend
+
+[MRL dimensions and signatures]
+ok   dimensions=128: explicit dimensions returns 200
+ok   dimensions=128: embedding has exactly 128 numbers
+ok   dimensions=128: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=128: returned vector has unit L2 norm
+ok   dimensions=128: response dimensions echoes 128
+ok   dimensions=128: response normalization is l2
+ok   dimensions=128: response carries the dimension-specific index signature
+ok   dimensions=128: model id is unchanged
+ok   dimensions=128: usage reports real token count
+ok   dimensions=256: explicit dimensions returns 200
+ok   dimensions=256: embedding has exactly 256 numbers
+ok   dimensions=256: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=256: returned vector has unit L2 norm
+ok   dimensions=256: response dimensions echoes 256
+ok   dimensions=256: response normalization is l2
+ok   dimensions=256: response carries the dimension-specific index signature
+ok   dimensions=256: model id is unchanged
+ok   dimensions=256: usage reports real token count
+ok   dimensions=512: explicit dimensions returns 200
+ok   dimensions=512: embedding has exactly 512 numbers
+ok   dimensions=512: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=512: returned vector has unit L2 norm
+ok   dimensions=512: response dimensions echoes 512
+ok   dimensions=512: response normalization is l2
+ok   dimensions=512: response carries the dimension-specific index signature
+ok   dimensions=512: model id is unchanged
+ok   dimensions=512: usage reports real token count
+ok   dimensions=768: explicit dimensions returns 200
+ok   dimensions=768: embedding has exactly 768 numbers
+ok   dimensions=768: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=768: returned vector has unit L2 norm
+ok   dimensions=768: response dimensions echoes 768
+ok   dimensions=768: response normalization is l2
+ok   dimensions=768: response carries the dimension-specific index signature
+ok   dimensions=768: model id is unchanged
+ok   dimensions=768: usage reports real token count
+ok   omitted dimensions defaults to 768 and matches explicit dimensions=768 exactly
+ok   response signature follows the backend source fingerprint
+
+[invalid dimensions]
+ok   valid dimensions=128 baseline succeeds
+ok   baseline request reached the backend once
+ok   dimensions=zero is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -1 is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=below range 64 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 64 and 128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 256 and 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=unsupported 384 is rejected with HTTP 400 naming dimensions
+ok   dimensions=above 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=beyond native 1024 is rejected with HTTP 400 naming dimensions
+ok   dimensions=float literal 128.0 is rejected with HTTP 400 naming dimensions
+ok   dimensions=fractional 256.5 is rejected with HTTP 400 naming dimensions
+ok   dimensions=string 256 is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean true is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean false is rejected with HTTP 400 naming dimensions
+ok   dimensions=null is rejected with HTTP 400 naming dimensions
+ok   dimensions=array [256] is rejected with HTTP 400 naming dimensions
+ok   dimensions=object is rejected with HTTP 400 naming dimensions
+ok   dimensions=very large integer is rejected with HTTP 400 naming dimensions
+ok   dimensions=int64 overflow is rejected with HTTP 400 naming dimensions
+ok   all invalid dimensions are rejected before calling the backend
+ok   valid request recovers exactly after dimension rejections
+
+[backend failures]
+ok   backend token-limit rejection becomes HTTP 400 with the diagnostic
+ok   backend inference failure becomes HTTP 500
+ok   non-finite model output is rejected instead of emitting invalid JSON
+ok   non-768 embedding is rejected
+ok   zero-norm native output cannot be L2-normalized and returns 500
+ok   non-finite native output is rejected before MRL truncation
+
+[WeMM 1024-dimension backend contract]
+ok   1024-dimension WeMM backend returns 200
+ok   WeMM response model defaults to wemm-embedding-omni-0.9b
+ok   WeMM response embeds 1024 finite values
+ok   768-dimension response from a 1024-dimension backend is rejected
+ok   WeMM backend overlong rejection maps to HTTP 400 with real token count and bucket
+
+[native pooling constraints at HTTP]
+ok   Gemma baseline request without pooling succeeds exactly once
+ok   Gemma explicit pooling=mean matches omitted pooling: HTTP 200 body byte-identical to baseline
+ok   matching pooling keeps exactly one vector for the one input (data[0].index=0)
+ok   Gemma pooling=last is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=cls is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=none is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=rank is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=bogus is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=MEAN is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=empty string is rejected with HTTP 400 naming native mean pooling
+ok   non-string pooling value null is rejected with HTTP 400
+ok   non-string pooling value 1 is rejected with HTTP 400
+ok   non-string pooling value true is rejected with HTTP 400
+ok   non-string pooling value false is rejected with HTTP 400
+ok   non-string pooling value [] is rejected with HTTP 400
+ok   non-string pooling value {} is rejected with HTTP 400
+ok   all rejected pooling overrides are refused before reaching the backend
+ok   valid request recovers exactly after pooling rejections
+ok   WeMM baseline request without pooling succeeds
+ok   WeMM explicit pooling=last matches omitted pooling: HTTP 200 body byte-identical to baseline
+ok   WeMM matching pooling still returns exactly one 1024-d vector for one input
+ok   WeMM pooling=mean is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=cls is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=none is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=rank is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=bogus is rejected with HTTP 400 naming native last over <embedding>
+ok   rejected WeMM pooling overrides never reach the backend
+ok   WeMM valid request recovers exactly after pooling rejections
+
+144 checks, 0 failures

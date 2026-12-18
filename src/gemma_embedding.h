@@ -58,6 +58,15 @@ struct GemmaEmbeddingInfo {
   std::string vision_package_path;
   std::string vision_position_embeddings_path;
   std::string vision_function = "vision_280";
+  // T36 audio front end: lazy Core ML audio tower (audio_512) and native mel.
+  bool audio_available = false;
+  std::string audio_state = "unavailable";
+  std::string audio_source;
+  std::string audio_detail;
+  std::string audio_package_path;
+  std::string audio_function = "audio_512";
+  int audio_bucket_tokens = 512;
+  int audio_last_valid_tokens = 0;
   // T14 native safetensors -> Core ML conversion diagnostics.
   bool raw_safetensors_mode = false;
   bool gguf_mode = false;
@@ -99,6 +108,9 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
   const ModelMetadata &metadata() const override;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
+  bool supports_text_batches() const override { return true; }
+  EmbedResultKind embed_text(const TextRequest &request, EmbeddingVector *out,
+                             std::string *error) const override;
   EmbedResultKind embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
                                    std::string *error) const override;
 

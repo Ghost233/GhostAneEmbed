@@ -25,6 +25,7 @@
 #include "json_dom.h"
 #include "metrics.h"
 #include "model_metadata.h"
+#include "pooling.h"
 #include "readiness.h"
 #include "self_check.h"
 #include "signals.h"
@@ -32,6 +33,7 @@
 #include "tokenizer_http.h"
 #include "wemm_chunk_check.h"
 #include "wemm_embedding.h"
+#include "wemm_model.h"
 
 int main(int argc, char **argv) {
   const std::vector<std::string> args(argv + 1, argv + argc);
@@ -97,6 +99,8 @@ int main(int argc, char **argv) {
   bool model_directory_mode = false;
   bool gguf_model_file_mode = false;
   bool wemm_model_directory_mode = false;
+  bool pooling_model_available = false;
+  ghostane::PoolingConstraint pooling_constraint;
   std::string model_dir;
   std::string cache_dir;
   ghostane::CacheDirResolution cache_resolution;
@@ -136,12 +140,54 @@ int main(int argc, char **argv) {
           std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
           return 1;
         }
-      } else if (!ghostane::validate_gemma_model_directory(model_dir, &error)) {
-        std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
+        // The native WeMM marker id comes from the validated read-only config.
+        try {
+          const ghostane::WemmConfig wemm_config = ghostane::load_wemm_config(model_dir);
+          pooling_constraint = ghostane::wemm_pooling_constraint(wemm_config.embedding_token_id);
+        } catch (const std::exception &config_error) {
+          std::fprintf(stderr, "%s: invalid WeMM model configuration: %s\n", ghostane::kProgramName,
+                       config_error.what());
+          return 1;
+        }
+      } else {
+        if (!ghostane::validate_gemma_model_directory(model_dir, &error)) {
+          std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
+          return 1;
+        }
+        pooling_constraint = ghostane::gemma_pooling_constraint();
+      }
+      pooling_model_available = true;
+      // T05b: validate --pooling against the model's real native strategy
+      // before any cache preparation, model preparation or port binding.
+      const ghostane::PoolingDecision pooling_decision = ghostane::resolve_pooling_constraint(
+          pooling_constraint, parsed.options.pooling_explicit, parsed.options.pooling);
+      if (!pooling_decision.ok) {
+        std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, pooling_decision.error.c_str());
         return 1;
       }
+      std::fprintf(stderr,
+                   "%s: pooling constraint: model=%s native=%s normalization=%s requested=%s action=%s",
+                   ghostane::kProgramName, pooling_constraint.model.c_str(),
+                   ghostane::pooling_mode_name(pooling_decision.effective),
+                   pooling_constraint.normalization.c_str(),
+                   parsed.options.pooling_explicit
+                       ? ghostane::pooling_mode_name(parsed.options.pooling)
+                       : "omitted",
+                   parsed.options.pooling_explicit ? "accepted-explicit-native" : "accepted-native");
+      if (!pooling_constraint.marker.empty()) {
+        std::fprintf(stderr, " marker=%s marker_token_id=%d", pooling_constraint.marker.c_str(),
+                     pooling_constraint.marker_token_id);
+      }
+      std::fprintf(stderr, "\n");
       resolve_cache_directory();
     } else {
+      if (parsed.options.pooling_explicit) {
+        std::fprintf(stderr,
+                     "%s: option '--pooling' is only valid with a loaded embedding model directory "
+                     "(EmbeddingGemma 2 Core ML or WeMM-Embedding-Omni-0.9B)\n",
+                     ghostane::kProgramName);
+        return 1;
+      }
       std::string error;
       const std::optional<ghostane::gguf::Metadata> metadata =
           ghostane::gguf::read_metadata(parsed.options.model, &error);
@@ -172,6 +218,13 @@ int main(int argc, char **argv) {
         resolve_cache_directory();
       }
     }
+  }
+  if (parsed.options.pooling_explicit && !pooling_model_available) {
+    std::fprintf(stderr,
+                 "%s: option '--pooling' is only valid with a loaded embedding model directory "
+                 "(EmbeddingGemma 2 Core ML or WeMM-Embedding-Omni-0.9B)\n",
+                 ghostane::kProgramName);
+    return 1;
   }
 
   ghostane::install_shutdown_handlers();
@@ -247,7 +300,11 @@ int main(int argc, char **argv) {
         timer.finish(response);
         return response;
       },
-      parsed.options.timeout_seconds);
+      parsed.options.timeout_seconds, parsed.options.parallelism,
+      ghostane::HttpServerHooks{
+          [&metrics] { metrics.enqueue_request(); },
+          [&metrics] { metrics.dequeue_request(); },
+          [](const ghostane::HttpRequest &request) { return request.path() != "/v1/embeddings"; }});
 
   try {
     server.listen();
@@ -369,6 +426,20 @@ int main(int argc, char **argv) {
                      "explicit 501 diagnostic)\n",
                      ghostane::kProgramName, info.vision_source.c_str(), info.vision_detail.c_str());
       }
+      if (info.audio_available) {
+        std::fprintf(stderr,
+                     "%s: gemma audio tower: state=lazy-unloaded available=yes function=%s profile=fp16 "
+                     "compute_units=cpuAndNeuralEngine bucket_tokens=%d source=%s package=%s detail=\"%s\" "
+                     "modalities=[text%s] (audio compiles/loads lazily on the first audio request)\n",
+                     ghostane::kProgramName, info.audio_function.c_str(), info.audio_bucket_tokens,
+                     info.audio_source.c_str(), info.audio_package_path.c_str(), info.audio_detail.c_str(),
+                     info.vision_available ? ",image,audio" : ",audio");
+      } else {
+        std::fprintf(stderr,
+                     "%s: gemma audio tower: state=unavailable available=no source=%s reason=\"%s\" "
+                     "(audio requests return HTTP 501; other modalities remain available where supported)\n",
+                     ghostane::kProgramName, info.audio_source.c_str(), info.audio_detail.c_str());
+      }
       if (info.raw_safetensors_mode) {
         std::fprintf(stderr,
                      "%s: gemma raw conversion decision=%s calls=%d conversion_ms=%.3f report=%s "
@@ -411,20 +482,23 @@ int main(int argc, char **argv) {
                    ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
                    md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
     });
-    std::fprintf(stderr, "%s listening on http://%s:%u (loading %s; /health returns 503; read/write timeout=%ds)\n",
+    std::fprintf(stderr,
+                 "%s listening on http://%s:%u (loading %s; /health returns 503; read/write timeout=%ds; "
+                 "parallelism=%d)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
                  wemm_model_directory_mode
                      ? "WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux)"
                       : (gguf_model_file_mode
                              ? "EmbeddingGemma 2 high-precision GGUF native conversion (F16/BF16 -> Core ML embed_64)"
                              : "EmbeddingGemma 2 Core ML model"),
-                  server.timeout_seconds());
+                  server.timeout_seconds(), server.parallelism());
   } else {
     std::fprintf(stderr,
                  "%s listening on http://%s:%u (%s; inference model not loaded; /health returns 503; "
-                 "read/write timeout=%ds)\n",
+                 "read/write timeout=%ds; parallelism=%d)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
-                 gguf_tokenizer ? "tokenizer loaded" : "tokenizer not loaded", server.timeout_seconds());
+                 gguf_tokenizer ? "tokenizer loaded" : "tokenizer not loaded", server.timeout_seconds(),
+                 server.parallelism());
   }
 
   int exit_code = 0;

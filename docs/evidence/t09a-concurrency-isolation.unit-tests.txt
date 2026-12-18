@@ -1,0 +1,106 @@
+
+[CLI -np/--parallel contract]
+ok   default parallelism is 1 and not explicit
+ok   -np 4 selects four dispatch lanes
+ok   boundary parallelism accepted: 1
+ok   boundary parallelism accepted: 64
+ok   --parallel 4 selects four dispatch lanes
+ok   boundary parallelism accepted: 1
+ok   boundary parallelism accepted: 64
+ok   invalid -np value is a usage error (exit 2): zero
+ok   invalid -np value is a usage error (exit 2): negative
+ok   invalid -np value is a usage error (exit 2): text
+ok   invalid -np value is a usage error (exit 2): fractional
+ok   invalid -np value is a usage error (exit 2): unit suffix
+ok   invalid -np value is a usage error (exit 2): above range
+ok   invalid -np value is a usage error (exit 2): overflow
+ok   invalid --parallel value is a usage error (exit 2): zero
+ok   invalid --parallel value is a usage error (exit 2): negative
+ok   invalid --parallel value is a usage error (exit 2): text
+ok   invalid --parallel value is a usage error (exit 2): fractional
+ok   invalid --parallel value is a usage error (exit 2): unit suffix
+ok   invalid --parallel value is a usage error (exit 2): above range
+ok   invalid --parallel value is a usage error (exit 2): overflow
+ok   missing parallelism value is a usage error (exit 2): -np
+ok   missing parallelism value is a usage error (exit 2): --parallel
+ok   missing parallelism value is a usage error (exit 2): -np
+ok   missing parallelism value is a usage error (exit 2): --parallel
+ok   duplicate parallelism options are a usage error (exit 2)
+ok   duplicate parallelism options are a usage error (exit 2)
+ok   parallelism composes with timeout, port and metrics options
+ok   -np is rejected outside serving mode (--self-check)
+ok   --parallel is rejected outside serving mode (--chunk-state-check)
+ok   --help documents -np/--parallel
+ok   --help documents the default parallelism 1
+ok   --help documents the accepted parallelism range
+ok   --help scopes parallelism to concurrent embedding requests
+ok   --help documents that direct control requests do not inflate queue depth
+ok   --help documents the invalid parallelism exit code 2
+
+[parallel dispatch: two workers execute handlers simultaneously]
+ok   server reports configured parallelism 2
+ok   both parallel requests answer HTTP 200
+ok   both handlers observed each other in flight (true concurrent dispatch)
+ok   peak concurrent handler executions is exactly 2
+ok   server loop stayed healthy: 
+
+[default parallelism 1: handlers stay serialized]
+ok   default server reports parallelism 1
+ok   all four requests succeed under default parallelism 1
+ok   default parallelism 1 never runs more than one handler at once
+ok   server loop stayed healthy: 
+
+[metrics: real dispatch queue and in-flight gauges while requests wait]
+ok   five waiting requests observe in-flight=2 and queue-depth=3 with two lanes
+     observed max_in_flight=2 max_queue_depth=3
+ok   in-flight never exceeds the configured lane count
+ok   Prometheus exposition reports in-flight=2 while handlers are blocked
+ok   Prometheus exposition reports queue_depth=3 while three requests wait
+ok   all five requests complete with their own successful response
+ok   exactly two handlers were simultaneously active
+ok   in-flight and queue-depth gauges drain to zero after all requests finish
+ok   drained exposition reports zero in-flight and zero queue depth
+ok   drained exposition contains the zero queue sample
+ok   all five completed requests were recorded exactly once
+ok   server loop stayed healthy: 
+
+[direct control endpoints stay responsive while inference lanes are saturated]
+ok   two inference lanes are busy and two more requests wait in the queue
+ok   health handler runs directly while all inference lanes are blocked
+ok   health is not queued behind inference: elapsed_ms=0
+ok   after health finishes only the two blocked inference handlers remain in flight
+ok   the direct /health request did not inflate queue depth (still 2 queued)
+ok   only the two inference workers executed blocked handlers
+ok   all four queued inference requests complete with their own responses
+ok   gauges drain after direct and queued requests finish
+ok   server loop stayed healthy: 
+
+[slow readers never occupy dispatch workers, even at default parallelism 1]
+ok   two slow connections accepted
+ok   health succeeds while two slow readers hang
+ok   health latency is not held to the 1s read timeout: elapsed_ms=0
+     health elapsed_ms=0 while slow readers attached
+http_server: connection timeout phase=request_headers timeout_s=1 elapsed_ms=1000; closing connection
+http_server: connection timeout phase=request_headers timeout_s=1 elapsed_ms=1000; closing connection
+ok   both slow readers are closed without a response body
+ok   slow reader A still obeys the configured 1s timeout: 876ms
+ok   slow reader B still obeys the configured 1s timeout: 876ms
+ok   health recovers after timeout
+ok   server loop stayed healthy: 
+
+[slow writer occupies one dispatch lane; another lane serves health]
+ok   slow writer requested a large response and stops reading
+ok   health succeeds on the second lane while the slow writer fills one lane
+ok   health is not blocked behind the slow writer: elapsed_ms=0
+     health elapsed_ms=0 while slow writer blocked one of two lanes
+ok   slow writer is aborted and closed at the write deadline
+ok   server loop stayed healthy: 
+
+[concurrent request/response pairs stay isolated]
+ok   24 concurrent clients each received their own response body without cross-wiring
+ok   server loop stayed healthy: 
+
+[shutdown joins parallel readers promptly]
+ok   server stop with three attached slow readers completes promptly: 80ms
+
+concurrency_tests: 81 checks, 0 failure(s)
