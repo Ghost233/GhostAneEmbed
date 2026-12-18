@@ -34,6 +34,7 @@ add_library(ghostane_core STATIC
   src/tokenizer.cpp
   src/tokenizer_http.cpp
   src/wemm_attention.cpp
+  src/wemm_chunk_check.cpp
   src/wemm_gdn.cpp
   src/wemm_model.cpp
   src/wemm_npz.cpp
@@ -107,4 +108,14 @@ if(BUILD_TESTING)
       "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
       "${WEMM_REFERENCE_DIR}")
   set_tests_properties(wemm_selfcheck PROPERTIES TIMEOUT 300)
+
+  add_executable(wemm_chunk_state_tests tests/wemm_chunk_state_tests.cpp)
+  target_link_libraries(wemm_chunk_state_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_chunk_state_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_chunk_state
+    COMMAND wemm_chunk_state_tests
+      $<TARGET_FILE:ghost-ane-embed>
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+      "${WEMM_REFERENCE_DIR}")
+  set_tests_properties(wemm_chunk_state PROPERTIES TIMEOUT 300)
 endif()

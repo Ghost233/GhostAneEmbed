@@ -75,6 +75,26 @@ T02 仅加载分词器，尚未加载推理模型，因此 `GET /health` 仍返�
 逐项输入/预期/实际结果见
 [tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/report.md](tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/report.md)。
 
+## WeMM 分块状态连续性（T21）
+
+WeMM-Embedding-Omni-0.9B 的 CPU FP32 参考路径支持分块长序列执行：`--self-check`
+可附加 `--chunk-size <tokens>` 用分块路径复跑黄金向量；`--chunk-state-check <cases.json>`
+以每个请求全新的状态逐块跑显式 token 序列，跨块保持 18 层 GDN conv1d 状态缓冲/FP32
+递推矩阵、RoPE 绝对位置偏移和 6 层全注意力 KV 缓存，并验证 64、512、2048、8192、
+32768 token 长度边界、块边界对齐及连续请求之间状态彻底清空。示例：
+
+```bash
+./build/ghost-ane-embed -m /path/to/WeMM-Embedding-Omni-0.9B \
+  --chunk-state-check tools/wemm_reference/cases/long-sequence.json \
+  --chunk-sizes 512,3000 \
+  --chunk-reference-dir tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B-long-state \
+  --self-check-output /tmp/t21-long.json
+```
+
+官方长序列参考由外部 `tools/wemm_reference` 的 `chunk-reference` / `chunk-compare`
+采集和独立复核；原生引擎运行时零 Python 依赖。逐项证据见
+[docs/evidence/t21-wemm-chunk-state.md](docs/evidence/t21-wemm-chunk-state.md)。
+
 ## 测试
 
 ```bash

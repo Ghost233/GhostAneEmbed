@@ -20,6 +20,32 @@ bool parse_port(const std::string &value, std::uint16_t *port) {
   return true;
 }
 
+bool parse_bounded_int(const std::string &value, int low, int high, int *out) {
+  int parsed = 0;
+  const char *const begin = value.data();
+  const char *const end = begin + value.size();
+  const auto [position, error] = std::from_chars(begin, end, parsed);
+  if (error != std::errc() || position != end || parsed < low || parsed > high) return false;
+  *out = parsed;
+  return true;
+}
+
+bool parse_chunk_sizes(const std::string &value, std::vector<int> *sizes) {
+  sizes->clear();
+  if (value.empty()) return false;
+  std::size_t start = 0;
+  while (start <= value.size()) {
+    const std::size_t comma = value.find(',', start);
+    const std::string item = value.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+    int parsed = 0;
+    if (!parse_bounded_int(item, 1, 32768, &parsed)) return false;
+    sizes->push_back(parsed);
+    if (comma == std::string::npos) break;
+    start = comma + 1;
+  }
+  return !sizes->empty();
+}
+
 }  // namespace
 
 CliParseResult parse_cli(const std::vector<std::string> &args) {
@@ -32,8 +58,16 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.show_version = true;
     } else if (argument == "--self-check") {
       result.options.self_check = true;
+    } else if (argument == "--chunk-state-check") {
+      if (index + 1 >= args.size() || args[index + 1].empty()) {
+        result.error = "option '--chunk-state-check' requires a value";
+        return result;
+      }
+      result.options.chunk_state_check = args[++index];
     } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model" ||
-               argument == "--reference-dir" || argument == "--self-check-output") {
+               argument == "--reference-dir" || argument == "--self-check-output" ||
+               argument == "--chunk-size" || argument == "--chunk-sizes" ||
+               argument == "--chunk-reference-dir") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '" + argument + "' requires a value";
         return result;
@@ -56,6 +90,19 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
         result.options.reference_dir = value;
       } else if (argument == "--self-check-output") {
         result.options.self_check_output = value;
+      } else if (argument == "--chunk-size") {
+        if (!parse_bounded_int(value, 1, 32768, &result.options.chunk_size)) {
+          result.error = "invalid value for '--chunk-size': '" + value + "' (expected 1-32768)";
+          return result;
+        }
+      } else if (argument == "--chunk-sizes") {
+        if (!parse_chunk_sizes(value, &result.options.chunk_sizes)) {
+          result.error = "invalid value for '--chunk-sizes': '" + value +
+                         "' (expected comma-separated positive integers 1-32768)";
+          return result;
+        }
+      } else if (argument == "--chunk-reference-dir") {
+        result.options.chunk_reference_dir = value;
       }
     } else if (!argument.empty() && argument[0] == '-') {
       result.error = "unknown option '" + argument + "'";
@@ -66,9 +113,35 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
   }
   if (result.options.show_help || result.options.show_version) return result;
+  const bool chunk_state_mode = !result.options.chunk_state_check.empty();
+  if (result.options.self_check && chunk_state_mode) {
+    result.error = "options '--self-check' and '--chunk-state-check' are mutually exclusive";
+    return result;
+  }
   if (result.options.self_check) {
     if (result.options.model.empty()) {
       result.error = "option '--self-check' requires '-m' / '--model <model-dir>'";
+      return result;
+    }
+    if (!result.options.chunk_sizes.empty() || !result.options.chunk_reference_dir.empty()) {
+      result.error = "options '--chunk-sizes' / '--chunk-reference-dir' are only valid with '--chunk-state-check'";
+      return result;
+    }
+  } else if (chunk_state_mode) {
+    if (result.options.model.empty()) {
+      result.error = "option '--chunk-state-check' requires '-m' / '--model <model-dir>'";
+      return result;
+    }
+    if (result.options.chunk_sizes.empty()) {
+      result.error = "option '--chunk-state-check' requires '--chunk-sizes <n[,n...]>'";
+      return result;
+    }
+    if (!result.options.reference_dir.empty()) {
+      result.error = "option '--reference-dir' is only valid with '--self-check'";
+      return result;
+    }
+    if (result.options.chunk_size != 0) {
+      result.error = "option '--chunk-size' is only valid with '--self-check'";
       return result;
     }
   } else {
@@ -78,6 +151,14 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (!result.options.self_check_output.empty()) {
       result.error = "option '--self-check-output' is only valid with '--self-check'";
+      return result;
+    }
+    if (result.options.chunk_size != 0) {
+      result.error = "option '--chunk-size' is only valid with '--self-check'";
+      return result;
+    }
+    if (!result.options.chunk_sizes.empty() || !result.options.chunk_reference_dir.empty()) {
+      result.error = "options '--chunk-sizes' / '--chunk-reference-dir' are only valid with '--chunk-state-check'";
       return result;
     }
   }
@@ -97,6 +178,10 @@ std::string help_text() {
          "      --self-check           Run offline golden-vector self-check and exit\n"
          "      --reference-dir <dir>  Golden reference directory (default: repo tools/wemm_reference/references)\n"
          "      --self-check-output <path>  Write the JSON self-check report to <path> (default: stdout)\n"
+         "      --chunk-size <tokens>  Run --self-check cases through chunked stateful execution (1-32768)\n"
+         "      --chunk-state-check <cases.json>  Run long-sequence chunk-state continuity check on explicit cases\n"
+         "      --chunk-sizes <n[,n...]>  Chunk sizes to exercise with --chunk-state-check (1-32768)\n"
+         "      --chunk-reference-dir <dir>  Optional saved official long-sequence vectors for --chunk-state-check\n"
          "      --host <addr>          Listen address (default: 127.0.0.1)\n"
          "      --port <port>          Listen port (default: 8080)\n"
          "  -h, --help                 Show this help and exit\n"

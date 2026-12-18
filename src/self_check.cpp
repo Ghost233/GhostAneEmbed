@@ -560,7 +560,11 @@ int run_impl(const SelfCheckOptions &options) {
     const auto forward_start = std::chrono::steady_clock::now();
     WemmForwardTrace trace;
     try {
-      model->forward(token_ids, trace);
+      if (options.chunk_size > 0) {
+        model->forward_chunked(token_ids, options.chunk_size, trace);
+      } else {
+        model->forward(token_ids, trace);
+      }
     } catch (const std::exception &error) {
       throw Error("forward pass failed for case '" + case_id + "': " + std::string(error.what()));
     }
@@ -711,6 +715,15 @@ int run_impl(const SelfCheckOptions &options) {
     for (const int id : token_ids) token_ids_json.push(Json(id));
     case_json.set("token_ids", std::move(token_ids_json));
     case_json.set("final_token_id", Json(token_ids.back()));
+    if (options.chunk_size > 0) {
+      const int chunk_count = (L + options.chunk_size - 1) / options.chunk_size;
+      case_json.set("chunk_size", Json(options.chunk_size));
+      case_json.set("chunk_count", Json(chunk_count));
+      Json boundaries = Json::array();
+      for (int end = options.chunk_size; end < L; end += options.chunk_size) boundaries.push(Json(end));
+      boundaries.push(Json(L));
+      case_json.set("chunk_boundaries", std::move(boundaries));
+    }
     case_json.set("passed", Json(case_passed));
     case_json.set("min_layer_cosine", number_or_null(min_layer_cosine));
     case_json.set("min_vector_cosine", number_or_null(min_vector_cosine));
@@ -828,7 +841,13 @@ int run_impl(const SelfCheckOptions &options) {
   execution.set("linear_projection", Json("cpu-fp32-accelerate-sgemm"));
   execution.set("gdn_recurrence", Json("cpu-fp32-recurrent-state"));
   execution.set("gdn_state_dtype", Json("fp32"));
-  execution.set("full_attention", Json("cpu-fp32-causal-gqa"));
+  execution.set("full_attention", Json(options.chunk_size > 0 ? "cpu-fp32-causal-gqa-kv-cache" : "cpu-fp32-causal-gqa"));
+  execution.set("execution_mode", Json(options.chunk_size > 0 ? "chunked-recurrent-state" : "whole-sequence"));
+  if (options.chunk_size > 0) {
+    execution.set("chunk_size", Json(options.chunk_size));
+    execution.set("gdn_conv_state", Json("cpu-fp32-causal-conv-history"));
+    execution.set("rope_positions", Json("absolute-offset"));
+  }
   execution.set("pooling", Json("cpu-bf16-prefix"));
   execution.set("tokenizer", Json("native-cpp-bpe"));
   execution.set("linear_attention_layers", Json(cfg.linear_layers()));
@@ -876,6 +895,7 @@ int run_impl(const SelfCheckOptions &options) {
   summary_text << "model: " << model_id << " @ " << model_revision << "\n";
   summary_text << "source: " << options.model_dir << " (read-only)\n";
   summary_text << "device: cpu   profile: " << kProfile << "   ane_used: false   formal_ane_success: false\n";
+  if (options.chunk_size > 0) summary_text << "execution_mode: chunked-recurrent-state   chunk_size: " << options.chunk_size << "\n";
   summary_text << "scope: CPU FP32 reference only; passing does not establish formal ANE acceleration.\n";
   for (const Json &case_json : report.at("cases").as_array()) {
     const std::string cid = case_json.at("case").as_string();
