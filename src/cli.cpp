@@ -32,8 +32,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.show_version = true;
     } else if (argument == "--self-check") {
       result.options.self_check = true;
+    } else if (argument == "--embedding" || argument == "--embeddings") {
+      result.options.embeddings_flag = true;
     } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model" ||
-               argument == "--reference-dir" || argument == "--self-check-output") {
+               argument == "--reference-dir" || argument == "--self-check-output" || argument == "--cache-dir") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '" + argument + "' requires a value";
         return result;
@@ -56,6 +58,8 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
         result.options.reference_dir = value;
       } else if (argument == "--self-check-output") {
         result.options.self_check_output = value;
+      } else if (argument == "--cache-dir") {
+        result.options.cache_dir = value;
       }
     } else if (!argument.empty() && argument[0] == '-') {
       result.error = "unknown option '" + argument + "'";
@@ -69,6 +73,14 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
   if (result.options.self_check) {
     if (result.options.model.empty()) {
       result.error = "option '--self-check' requires '-m' / '--model <model-dir>'";
+      return result;
+    }
+    if (!result.options.cache_dir.empty()) {
+      result.error = "option '--cache-dir' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.embeddings_flag) {
+      result.error = "option '--embedding' / '--embeddings' is only valid in serving mode";
       return result;
     }
   } else {
@@ -93,7 +105,13 @@ std::string help_text() {
          "Options:\n"
          "  -m, --model <path>         Model path (read-only): EmbeddingGemma 2 GGUF file in serving\n"
          "                             mode (tokenizer endpoints only; /health stays 503 not_loaded),\n"
+         "                             a compatible Core ML package directory (EmbeddingGemma2Text.mlpackage,\n"
+         "                             embeddings.bf16, tokenizer.json) for real embed_64 text embeddings,\n"
          "                             or official model directory when combined with --self-check.\n"
+         "      --embedding             Compatibility flag (llama-server); embeddings are always enabled\n"
+         "      --embeddings            Compatibility flag; equivalent to --embedding and omitting it.\n"
+         "      --cache-dir <dir>       Compiled Core ML cache root (default: $HOME/Library/Caches/GhostAneEmbed,\n"
+         "                             or GHOST_ANE_EMBED_CACHE_DIR when set)\n"
          "      --self-check           Run offline golden-vector self-check and exit\n"
          "      --reference-dir <dir>  Golden reference directory (default: repo tools/wemm_reference/references)\n"
          "      --self-check-output <path>  Write the JSON self-check report to <path> (default: stdout)\n"
@@ -114,9 +132,27 @@ std::string help_text() {
          "  ane_used=false, formal_ane_success=false. CPU reference path only: passing\n"
          "  is not a formal ANE acceleration result.\n"
          "\n"
+         "EmbeddingGemma 2 serving mode (Core ML package directory):\n"
+         "  Loads tokenizer.json, the external BF16 embedding table and the fp16 ML Program\n"
+         "  function embed_64 with MLComputeUnitsCPUAndNeuralEngine. Only the 64-token short\n"
+         "  bucket is implemented: longer inputs are rejected with HTTP 400 (no truncation).\n"
+         "  Startup compiles/caches the package under --cache-dir; /health answers 503 loading\n"
+         "  during that time and 200 {\"status\":\"ok\"} once the ANE plan is loaded.\n"
+         "\n"
          "Endpoints (serving mode):\n"
          "  GET  /health        Readiness probe: 200 {\"status\":\"ok\"} once the model is\n"
          "                      loaded, 503 while it is not loaded or still loading\n"
+         "  POST /v1/embeddings {\"input\": \"raw text\", \"model\": \"embeddinggemma-2\",\n"
+         "                       \"encoding_format\": \"float\"} -> 768-d L2-normalized embedding\n"
+         "                      for one raw input string (mean pooling + projection + L2 norm\n"
+         "                      natively in the Core ML graph). Default model is embeddinggemma-2;\n"
+         "                      a supplied model string is echoed like llama-server. Only\n"
+         "                      encoding_format=float is supported (base64 is rejected with 400).\n"
+         "                      Response: model, object=list, usage.prompt_tokens/total_tokens\n"
+         "                      (real evaluated token count including <bos>/<eos>), data[0] with\n"
+         "                      object=embedding, index=0 and embedding[768]. Batch arrays,\n"
+         "                      dimensions/MRL, messages and non-raw input_type are rejected in\n"
+         "                      this build; /v1/embeddings returns 503 while loading or unloaded.\n"
          "  POST /tokenize      {\"content\": \"text\", \"add_special\": true, \"parse_special\": true,\n"
          "                       \"with_pieces\": false} -> {\"tokens\": [ids]}\n"
          "                      Defaults match the official EmbeddingGemma 2 tokenizer:\n"

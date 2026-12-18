@@ -38,6 +38,11 @@ class GemmaTokenizer {
   static std::shared_ptr<const GemmaTokenizer> load_from_gguf(const std::string &path,
                                                                std::string *error);
 
+  // Loads the official EmbeddingGemma 2 tokenizer.json (BPE, byte fallback,
+  // Gemma added-token splitting and <bos>/<eos> post-processing).
+  static std::shared_ptr<const GemmaTokenizer> load_from_tokenizer_json(const std::string &path,
+                                                                         std::string *error);
+
   std::vector<int64_t> encode(std::string_view text, const TokenizeOptions &options = {}) const;
   // Decodes ids; the caller validates ids are within [0, vocabulary_size()).
   std::string decode(const std::vector<int64_t> &ids, const DecodeOptions &options = {}) const;

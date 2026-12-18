@@ -1,10 +1,19 @@
+#include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <memory>
+#include <mutex>
+#include <pwd.h>
 #include <string>
+#include <thread>
+#include <unistd.h>
 #include <vector>
 
 #include "cli.h"
+#include "embedding_http.h"
+#include "gemma_embedding.h"
 #include "health.h"
 #include "http_server.h"
 #include "readiness.h"
@@ -12,6 +21,24 @@
 #include "signals.h"
 #include "tokenizer.h"
 #include "tokenizer_http.h"
+
+namespace {
+
+std::string resolve_cache_dir(const std::string &cli_cache_dir) {
+  if (!cli_cache_dir.empty()) return cli_cache_dir;
+  if (const char *env = std::getenv("GHOST_ANE_EMBED_CACHE_DIR"); env != nullptr && *env != '\0') {
+    return env;
+  }
+  if (const char *home = std::getenv("HOME"); home != nullptr && *home != '\0') {
+    return std::string(home) + "/Library/Caches/GhostAneEmbed";
+  }
+  if (const passwd *entry = ::getpwuid(::getuid()); entry != nullptr && entry->pw_dir != nullptr) {
+    return std::string(entry->pw_dir) + "/Library/Caches/GhostAneEmbed";
+  }
+  return "/tmp/GhostAneEmbed";
+}
+
+}  // namespace
 
 int main(int argc, char **argv) {
   const std::vector<std::string> args(argv + 1, argv + argc);
@@ -40,30 +67,57 @@ int main(int argc, char **argv) {
     return ghostane::run_self_check(options);
   }
 
-  // T02 loads only the tokenizer from GGUF metadata. No inference model is
-  // loaded yet, so the readiness gate stays at not_loaded and /health keeps
-  // answering 503: tokenizer availability never synthesizes inference
-  // readiness for the real service.
-  std::shared_ptr<const ghostane::GemmaTokenizer> tokenizer;
+  // Serving mode. A GGUF file loads only the native tokenizer (T02); a model
+  // directory containing a compatible EmbeddingGemma 2 Core ML package loads
+  // the real embedding engine asynchronously while /health answers 503.
+  std::shared_ptr<const ghostane::GemmaTokenizer> gguf_tokenizer;
+  bool model_directory_mode = false;
+  std::string model_dir;
+  std::string cache_dir;
   if (!parsed.options.model.empty()) {
-    std::string error;
-    tokenizer = ghostane::GemmaTokenizer::load_from_gguf(parsed.options.model, &error);
-    if (!tokenizer) {
-      std::fprintf(stderr, "%s: failed to load tokenizer from '%s': %s\n", ghostane::kProgramName,
-                   parsed.options.model.c_str(), error.c_str());
-      return 1;
+    std::error_code ec;
+    model_directory_mode = std::filesystem::is_directory(parsed.options.model, ec);
+    if (model_directory_mode) {
+      model_dir = parsed.options.model;
+      std::string error;
+      if (!ghostane::validate_gemma_model_directory(model_dir, &error)) {
+        std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
+        return 1;
+      }
+      cache_dir = resolve_cache_dir(parsed.options.cache_dir);
+    } else {
+      std::string error;
+      gguf_tokenizer = ghostane::GemmaTokenizer::load_from_gguf(parsed.options.model, &error);
+      if (!gguf_tokenizer) {
+        std::fprintf(stderr, "%s: failed to load tokenizer from '%s': %s\n", ghostane::kProgramName,
+                     parsed.options.model.c_str(), error.c_str());
+        return 1;
+      }
+      std::fprintf(stderr, "%s: tokenizer loaded from '%s' (gemma4, vocab=%zu, merges=%zu, added=%zu)\n",
+                   ghostane::kProgramName, parsed.options.model.c_str(), gguf_tokenizer->vocabulary_size(),
+                   gguf_tokenizer->merge_count(), gguf_tokenizer->added_token_count());
     }
-    std::fprintf(stderr, "%s: tokenizer loaded from '%s' (gemma4, vocab=%zu, merges=%zu, added=%zu)\n",
-                 ghostane::kProgramName, parsed.options.model.c_str(), tokenizer->vocabulary_size(),
-                 tokenizer->merge_count(), tokenizer->added_token_count());
   }
 
   ghostane::install_shutdown_handlers();
   ghostane::ReadinessGate readiness;
+  if (model_directory_mode) {
+    // The loading state is visible as soon as the socket accepts connections.
+    if (!readiness.transition_to(ghostane::ReadinessState::kLoading)) {
+      std::fprintf(stderr, "%s: invalid readiness transition to loading\n", ghostane::kProgramName);
+      return 1;
+    }
+  }
+
+  std::mutex engine_mutex;
+  std::shared_ptr<const ghostane::GemmaEmbeddingEngine> engine;
+  std::atomic<bool> load_failed{false};
+  std::string load_error;
 
   ghostane::HttpServer server(
       parsed.options.host, parsed.options.port,
-      [&readiness, &tokenizer](const ghostane::HttpRequest &request) -> ghostane::HttpResponse {
+      [&readiness, &gguf_tokenizer, &engine_mutex, &engine](const ghostane::HttpRequest &request)
+          -> ghostane::HttpResponse {
         if (request.path() == "/health") {
           if (request.method != "GET" && request.method != "HEAD") {
             return {405, "application/json", R"({"error":"method not allowed"})"};
@@ -71,7 +125,17 @@ int main(int argc, char **argv) {
           const ghostane::HealthPayload payload = ghostane::make_health_payload(readiness.state());
           return {payload.http_status, "application/json", payload.body};
         }
-        if (auto response = ghostane::handle_tokenizer_request(request, tokenizer.get())) {
+        std::shared_ptr<const ghostane::GemmaEmbeddingEngine> current_engine;
+        {
+          std::lock_guard<std::mutex> lock(engine_mutex);
+          current_engine = engine;
+        }
+        const ghostane::GemmaTokenizer *tokenizer =
+            current_engine ? current_engine->tokenizer() : gguf_tokenizer.get();
+        if (auto response = ghostane::handle_tokenizer_request(request, tokenizer)) {
+          return *response;
+        }
+        if (auto response = ghostane::handle_embedding_request(request, current_engine.get(), readiness.state())) {
           return *response;
         }
         return {404, "application/json", R"({"error":"not found"})"};
@@ -84,16 +148,69 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  std::fprintf(stderr,
-               "%s listening on http://%s:%u (%s; inference model not loaded; /health returns 503)\n",
-               ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
-               tokenizer ? "tokenizer loaded" : "tokenizer not loaded");
+  std::thread loader;
+  if (model_directory_mode) {
+    loader = std::thread([&readiness, &engine_mutex, &engine, &load_failed, &load_error, model_dir,
+                          cache_dir]() {
+      ghostane::GemmaEmbeddingOptions options;
+      options.model_dir = model_dir;
+      options.cache_dir = cache_dir;
+      std::string error;
+      std::shared_ptr<const ghostane::GemmaEmbeddingEngine> loaded =
+          ghostane::GemmaEmbeddingEngine::load(options, &error);
+      if (!loaded) {
+        std::lock_guard<std::mutex> lock(engine_mutex);
+        load_error = error;
+        load_failed.store(true, std::memory_order_release);
+        return;
+      }
+      {
+        std::lock_guard<std::mutex> lock(engine_mutex);
+        engine = loaded;
+      }
+      if (!readiness.transition_to(ghostane::ReadinessState::kReady)) {
+        std::lock_guard<std::mutex> lock(engine_mutex);
+        load_error = "invalid readiness transition to ready";
+        load_failed.store(true, std::memory_order_release);
+        return;
+      }
+      const ghostane::GemmaEmbeddingInfo &info = loaded->info();
+      std::fprintf(stderr,
+                   "%s: embedding model loaded: model=%s function=%s bucket=%zu tokens package=%s "
+                   "tokenizer=tokenizer.json (vocab=%zu, merges=%zu, added=%zu)\n",
+                   ghostane::kProgramName, info.model_name.c_str(), info.function_name.c_str(),
+                   info.bucket_tokens, info.package_path.c_str(), loaded->tokenizer()->vocabulary_size(),
+                   loaded->tokenizer()->merge_count(), loaded->tokenizer()->added_token_count());
+      std::fprintf(stderr, "%s: compiled Core ML model cache: %s\n", ghostane::kProgramName,
+                   info.compiled_model_path.c_str());
+      std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, loaded->compute_plan_summary().c_str());
+      std::fprintf(stderr,
+                   "%s: embedding engine ready: model=%s compute_units=cpuAndNeuralEngine profile=fp16 "
+                   "bucket=64 tokens (/health 200 ok)\n",
+                   ghostane::kProgramName, info.model_name.c_str());
+    });
+    std::fprintf(stderr,
+                 "%s listening on http://%s:%u (loading EmbeddingGemma 2 Core ML model; /health returns 503)\n",
+                 ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()));
+  } else {
+    std::fprintf(stderr,
+                 "%s listening on http://%s:%u (%s; inference model not loaded; /health returns 503)\n",
+                 ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
+                 gguf_tokenizer ? "tokenizer loaded" : "tokenizer not loaded");
+  }
 
+  int exit_code = 0;
   try {
-    server.serve([] { return ghostane::shutdown_requested(); });
+    server.serve([&load_failed] { return ghostane::shutdown_requested() || load_failed.load(); });
   } catch (const std::exception &error) {
     std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.what());
+    exit_code = 1;
+  }
+  if (loader.joinable()) loader.join();
+  if (load_failed.load()) {
+    std::fprintf(stderr, "%s: failed to load embedding model from '%s': %s\n", ghostane::kProgramName,
+                 model_dir.c_str(), load_error.c_str());
     return 1;
   }
-  return 0;
+  return exit_code;
 }
