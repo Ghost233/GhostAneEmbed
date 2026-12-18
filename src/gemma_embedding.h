@@ -27,6 +27,21 @@ struct GemmaEmbeddingInfo {
   double compute_plan_neural_engine_weight = 0.0;
   std::size_t compute_plan_unassigned_ops = 0;
   double compute_plan_unassigned_weight = 0.0;
+  // T13a compiled Core ML cache diagnostics. The cache manifest and compiled
+  // artifact live under a content-addressed entry selected by cache_key.
+  std::string cache_key;
+  std::string cache_source_fingerprint;
+  std::string cache_manifest_path;
+  std::string cache_decision;  // hit | miss | invalid
+  std::string cache_action;    // load | compile
+  std::string cache_reason;
+  std::string cache_profile = "fp16";
+  std::string cache_compute_units = "cpuAndNeuralEngine";
+  double cache_validate_ms = 0.0;
+  double cache_compile_ms = 0.0;
+  double cache_load_ms = 0.0;
+  double cache_total_ms = 0.0;
+  int cache_compile_calls = 0;
 };
 
 // Fast, read-only validation of a compatible EmbeddingGemma 2 Core ML model

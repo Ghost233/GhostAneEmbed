@@ -1,0 +1,3 @@
+ghost-ane-embed: Core ML cache root: /Volumes/外挂/cache/ghostane-t13a-evidence/cache-path-blocking-file (source=cli:--cache-dir)
+ghost-ane-embed listening on http://127.0.0.1:64403 (loading EmbeddingGemma 2 Core ML model; /health returns 503)
+ghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane': cannot create Core ML cache directory '/Volumes/外挂/cache/ghostane-t13a-evidence/cache-path-blocking-file/coreml/a44bb1c8f15f48df871fcaeb951de222a1f2215c5df428bbf75e19030420c25d' under cache root '/Volumes/外挂/cache/ghostane-t13a-evidence/cache-path-blocking-file': Not a directory (check --cache-dir / GHOST_ANE_EMBED_CACHE_DIR writability)

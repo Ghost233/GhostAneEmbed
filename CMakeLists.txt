@@ -28,6 +28,7 @@ find_library(ICU_CORE_LIBRARY icucore REQUIRED)
 add_library(ghostane_core STATIC
   src/ane_private.mm
   src/cli.cpp
+  src/coreml_cache.cpp
   src/embedding_http.cpp
   src/gemma_embedding.mm
   src/gguf.cpp
@@ -163,6 +164,11 @@ if(BUILD_TESTING)
   target_compile_options(gemma_tokenizer_json_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME gemma_tokenizer_json COMMAND gemma_tokenizer_json_tests)
 
+  add_executable(gemma_cache_tests tests/gemma_cache_tests.cpp)
+  target_link_libraries(gemma_cache_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_cache_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_cache COMMAND gemma_cache_tests)
+
   # Read-only compatible EmbeddingGemma 2 Core ML package directory used by the
   # live-service embedding tests; override with -DGHOSTANE_GEMMA_COREML_DIR=<dir>
   # or the GHOSTANE_GEMMA_COREML_DIR environment variable.
@@ -176,4 +182,13 @@ if(BUILD_TESTING)
             "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
   set_tests_properties(embedding_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  add_executable(gemma_cache_blackbox_tests tests/gemma_cache_blackbox_tests.cpp)
+  target_link_libraries(gemma_cache_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_cache_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_cache_blackbox
+    COMMAND gemma_cache_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
+  set_tests_properties(gemma_cache_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 endif()
