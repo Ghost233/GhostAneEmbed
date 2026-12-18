@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "error": null,
+  "single_records": 18,
+  "batches": 26,
+  "rejections": 13,
+  "source_unchanged": true,
+  "log_checks": {
+    "prepared_line_present": true,
+    "per_item_fresh_state_marker": true,
+    "all_dims_batch_logged": true,
+    "official_trio_summary_logged": true,
+    "every_forward_24_layers_96_kernels": true,
+    "rejected_indices_logged": true,
+    "rejected_real_token_counts_gt64_limit64": true,
+    "peak_rss_logged": true
+  },
+  "performance_batches": 26
+}

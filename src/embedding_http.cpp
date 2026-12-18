@@ -354,13 +354,15 @@ bool parse_messages(const json::Value &messages, MessagesInput *out, std::string
 
 EmbedResultKind EmbeddingBackend::embed_raw_text_batch(const std::vector<std::string> &texts,
                                                     std::vector<EmbeddingVector> *out,
-                                                    std::string *error) const {
+                                                    std::string *error,
+                                                    std::size_t dimensions) const {
   out->clear();
   out->reserve(texts.size());
   for (std::size_t i = 0; i < texts.size(); ++i) {
     EmbeddingVector item;
     std::string item_error;
-    const EmbedResultKind kind = embed_raw_text(texts[i], &item, &item_error);
+    const TextRequest request{texts[i], TextInputType::kRaw, std::string{}, dimensions};
+    const EmbedResultKind kind = embed_text(request, &item, &item_error);
     if (kind != EmbedResultKind::kOk) {
       if (error) {
         if (item_error.empty()) {
@@ -690,9 +692,12 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
                                std::string(text_input_type_name(effective_input_type)) +
                                "'; omit 'input_type' (default raw) when selecting a configured model prompt_name");
     }
-    if (effective_input_type == TextInputType::kRaw && prompt_name.empty() &&
-        !(metadata.normalization == "bf16_prefix" && requested_dimensions != metadata.default_dimensions)) {
-      kind = backend->embed_raw_text_batch(raw_texts, &results, &backend_error);
+    if (effective_input_type == TextInputType::kRaw && prompt_name.empty()) {
+      // T25c: raw-text batches carry the validated MRL width through the
+      // backend batch seam. Native bf16_prefix backends (WeMM) evaluate all
+      // elements at that width in one isolated batch; l2 backends return their
+      // native width and the HTTP layer applies its MRL rule below.
+      kind = backend->embed_raw_text_batch(raw_texts, &results, &backend_error, requested_dimensions);
     } else {
       results.clear();
       results.reserve(raw_texts.size());
