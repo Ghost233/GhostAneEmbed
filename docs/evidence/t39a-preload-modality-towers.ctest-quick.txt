@@ -1,0 +1,17 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t39a-preload-modality-towers/build
+    Start 11: embedding_http
+1/6 Test #11: embedding_http ...................   Passed    0.01 sec
+    Start 15: model_metadata
+2/6 Test #15: model_metadata ...................   Passed    0.01 sec
+    Start 16: pooling
+3/6 Test #16: pooling ..........................   Passed    0.01 sec
+    Start 17: metrics
+4/6 Test #17: metrics ..........................   Passed    0.01 sec
+    Start 34: ane_quant
+5/6 Test #34: ane_quant ........................   Passed    0.02 sec
+    Start 39: modality_preload
+6/6 Test #39: modality_preload .................   Passed    0.01 sec
+
+100% tests passed out of 6
+
+Total Test time (real) =   0.07 sec

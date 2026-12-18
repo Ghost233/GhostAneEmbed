@@ -134,6 +134,17 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
     body += json::quote(metadata.modalities[i]);
   }
   body += "]";
+  body += ",\"modality_towers\":{";
+  for (std::size_t i = 0; i < metadata.modality_towers.size(); ++i) {
+    const ModalityTowerStatus &tower = metadata.modality_towers[i];
+    if (i != 0) body += ",";
+    body += json::quote(tower.name) + ":{";
+    body += "\"available\":" + std::string(tower.available ? "true" : "false");
+    body += ",\"loaded\":" + std::string(tower.loaded ? "true" : "false");
+    body += ",\"state\":" + json::quote(tower.state);
+    body += "}";
+  }
+  body += "}";
   body += ",\"output_dimensions\":" + std::to_string(metadata.default_dimensions);
   body += ",\"mrl_dimensions\":[";
   for (std::size_t i = 0; i < metadata.mrl_dimensions.size(); ++i) {

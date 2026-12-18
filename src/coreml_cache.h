@@ -49,7 +49,7 @@ struct CoreMlCacheConfig {
   // and manifest so the two request modes never share compiled entries even
   // when both resolve to the same actual fp16 Core ML execution profile.
   std::string requested_quant = "original";
-  // Optional T15 source dtype (for example f16-gguf or bf16-gguf). Empty for
+  // Optional T15/T16a source dtype (f16-gguf, bf16-gguf or q8_0-gguf). Empty for
   // legacy package/safetensors modes to keep their cache keys unchanged; when
   // non-empty it is bound into the key and manifest config.
   std::string source_dtype;
@@ -91,10 +91,17 @@ bool compute_coreml_source_fingerprint(const std::string &model_dir,
 bool compute_gemma_raw_source_fingerprint(const std::string &model_dir, CoreMlSourceFingerprint *out,
                                           std::string *error);
 
-// Fingerprints one read-only high-precision GGUF file by basename, size and
+// Fingerprints one read-only GGUF file (high-precision or Q8_0) by basename, size and
 // SHA-256 using the same aggregate scheme as the other source modes.
 bool compute_gemma_gguf_source_fingerprint(const std::string &gguf_path, CoreMlSourceFingerprint *out,
                                            std::string *error);
+
+// Fingerprints a read-only MLX affine quantized source directory (config.json,
+// model.safetensors, tokenizer.json and any other regular files) using the
+// sorted-file aggregate scheme, so any weight/config/tokenizer change selects
+// a new cache entry.
+bool compute_gemma_mlx_source_fingerprint(const std::string &model_dir, CoreMlSourceFingerprint *out,
+                                          std::string *error);
 
 // SHA-256 over format version, source fingerprint, model, function, bucket,
 // compute units, actual profile, requested_quant and OS version.
@@ -162,6 +169,13 @@ bool publish_coreml_cache_entry(const CoreMlCachePaths &paths,
                                 std::string *error);
 
 void discard_coreml_staging(const std::string &staging_artifact_path);
+
+// Marks an existing prepared cache entry unusable by removing manifest.json
+// first (so an interruption cannot leave it valid) and then the compiled
+// artifact directory. Absent entries are a no-op. Used when preparation fails
+// or a cached model cannot be loaded so an incomplete pack is never left
+// marked valid.
+bool invalidate_coreml_cache_entry(const CoreMlCachePaths &paths, std::string *error);
 
 bool write_coreml_manifest_atomic(const std::string &manifest_path,
                                   const CoreMlCacheManifest &manifest,

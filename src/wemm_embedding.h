@@ -51,6 +51,17 @@ struct WemmEmbeddingInfo {
   std::size_t vision_weight_bytes_fp32 = 0;
   std::size_t vision_peak_rss_bytes = 0;
   double vision_load_ms = 0.0;
+  bool audio_available = false;
+  std::string audio_state = "unavailable";
+  std::string audio_detail;
+  std::string audio_profile = "cpu-fp32";
+  std::string audio_compute_units = "cpu";
+  int audio_whisper_layers = 0;
+  int audio_qformer_layers = 0;
+  std::size_t audio_weight_tensors = 0;
+  std::size_t audio_weight_bytes_fp32 = 0;
+  std::size_t audio_peak_rss_bytes = 0;
+  double audio_load_ms = 0.0;
   double ane_compile_ms = 0.0;
   double ane_load_ms = 0.0;
   double total_prepare_ms = 0.0;
@@ -87,16 +98,19 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   std::size_t embedding_dimension() const;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
-  // T25b: raw text at the requested MRL dimension (request.dimensions). The
-  // non-raw/prompt_name task-routing rejection stays delegated to the base
-  // EmbeddingBackend contract (WeMM task prefixes are not implemented, T25a).
+  // T25a + T25b: data-driven WeMM task semantics (unwrapping rendered user
+  // turns with official _plain_text() rules and applying configured
+  // query/document/prompt_name instructions once) at request.dimensions MRL.
   EmbedResultKind embed_text(const TextRequest &request, EmbeddingVector *out,
                              std::string *error) const override;
-  // One flat single-image or image+text sample: CPU FP32 WeMM vision tower +
-  // merger/projector, native WeMM <|vision_start|><|image_pad|>*N
-  // <|vision_end|> template, then the 24-layer private ANE text trunk in
-  // stateful 64-token chunks with 3-D MRoPE positions and masked-scatter image
-  // embeddings. Image decoding uses the shared ImageIO/CoreGraphics module.
+  // One flat single-image/image+text or single-audio/audio+text sample.
+  // Image: CPU FP32 WeMM vision tower + merger/projector, native WeMM
+  // <|vision_start|><|image_pad|>*N<|vision_end|> template. Audio: CPU FP32
+  // Whisper encoder + Q-Former + audio_proj, native <|audio|> template with
+  // standalone grouping timestamps. Both then run the 24-layer private ANE
+  // text trunk in stateful 64-token chunks with 3-D MRoPE positions and
+  // masked-scatter image/audio embeddings. Image decoding uses the shared
+  // ImageIO/CoreGraphics module; audio uses AudioToolbox via audio_decode.
   EmbedResultKind embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
                                    std::string *error) const override;
 
@@ -107,6 +121,9 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   WemmEmbeddingEngine();
   EmbedResultKind embed_raw_text_at_dimension(const std::string &text, std::size_t dimension,
                                               EmbeddingVector *out, std::string *error) const;
+  // T41: one flat audio-only or audio+text sample. Caller holds inference_mutex.
+  EmbedResultKind embed_audio_request(const MultimodalRequest &request, std::size_t requested_dimension,
+                                      EmbeddingVector *out, std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

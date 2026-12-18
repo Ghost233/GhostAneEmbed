@@ -1,0 +1,16 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "coreml-gemma",
+  "model_source": "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-weight",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-no-weight",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "'/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-weight': Core ML package is missing 'Data/com.apple.CoreML/weights/weight.bin'",
+  "timings_ms": {
+    "process": 1.515583
+  }
+}
+

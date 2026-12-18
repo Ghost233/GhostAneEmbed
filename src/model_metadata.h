@@ -15,6 +15,18 @@ namespace ghostane {
 
 class EmbeddingBackend;
 
+// T39a: per-modality tower lifecycle status reported by the model driver at
+// /props, /v1/models and /metrics. `state` uses the T11 vocabulary
+// (unavailable/unloaded/loading/loaded/unloading); `loaded` is true only
+// while the tower is actually loaded/resident. Missing towers are explicit
+// unavailable/false rather than omitted or claimed loaded.
+struct ModalityTowerStatus {
+  std::string name;
+  bool available = false;
+  bool loaded = false;
+  std::string state = "unavailable";
+};
+
 // Capability description of the single loaded embedding model. It is also the
 // input to the deterministic IndexSignature: model id, output dimensions,
 // normalization protocol, read-only weight source fingerprint, execution
@@ -38,6 +50,8 @@ struct ModelMetadata {
   std::vector<ModelLengthBucket> length_buckets;  // available text length buckets, ascending
   bool allow_truncate = false;  // explicit --allow-truncate serving policy
   std::vector<std::string> modalities = {"text"};
+  // T39a lifecycle observation only; never part of IndexSignature preimages.
+  std::vector<ModalityTowerStatus> modality_towers;
   std::size_t default_dimensions = 768;
   std::vector<std::size_t> mrl_dimensions = {128, 256, 512, 768};
   std::string normalization = "l2";
