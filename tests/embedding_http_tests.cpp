@@ -41,6 +41,10 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
     if (kind != ghostane::EmbedResultKind::kOk) return kind;
     out->values = values;
     out->token_count = token_count;
+    out->original_token_count = original_token_count;
+    out->truncated = truncated;
+    out->function_name = function_name;
+    out->bucket_tokens = bucket_tokens;
     return kind;
   }
 
@@ -53,6 +57,10 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
     return v;
   }();
   std::size_t token_count = 6;
+  std::size_t original_token_count = 0;
+  bool truncated = false;
+  std::string function_name;
+  std::size_t bucket_tokens = 0;
   ghostane::EmbedResultKind kind = ghostane::EmbedResultKind::kOk;
   std::string error_message = "rejected by backend";
   mutable int calls = 0;
@@ -460,6 +468,45 @@ void test_weMM_backend_dimension() {
         "WeMM backend overlong rejection maps to HTTP 400 with real token count and bucket");
 }
 
+
+void test_t07_observed_bucket_and_truncation_fields() {
+  std::printf("\n[T07: observed function/bucket/truncation fields in embedding response]\n");
+  FakeBackend backend;
+  backend.token_count = 128;
+  backend.original_token_count = 129;
+  backend.truncated = true;
+  backend.function_name = "embed_128";
+  backend.bucket_tokens = 128;
+  const auto response = post(R"({"input":"long text"})", &backend);
+  check(response.status == 200, "truncated Gemma backend response returns 200");
+  std::string error;
+  const auto root = ghostane::json::parse(response.body, &error);
+  check(root.has_value(), "truncation response is strict JSON: " + error);
+  if (!root.has_value()) return;
+  const auto *usage = root->find("usage");
+  check(usage && usage->find("prompt_tokens") && usage->find("prompt_tokens")->integer == 128 &&
+            usage->find("total_tokens")->integer == 128,
+        "usage.prompt_tokens/total_tokens report the actual evaluated (truncated) token count 128");
+  check(root->find("function") && root->find("function")->string == "embed_128" &&
+            root->find("bucket_tokens") && root->find("bucket_tokens")->integer == 128,
+        "response records the actually executed function and bucket");
+  check(root->find("truncated") && root->find("truncated")->type == ghostane::json::Value::Type::Boolean &&
+            root->find("truncated")->boolean,
+        "response explicitly marks truncated=true");
+  check(root->find("original_tokens") && root->find("original_tokens")->integer == 129,
+        "response records original_tokens=129 alongside evaluated usage=128");
+  FakeBackend wemm;
+  wemm.name = "wemm-embedding-omni-0.9b";
+  wemm.metadata_.model = "wemm-embedding-omni-0.9b";
+  wemm.metadata_.default_dimensions = 1024;
+  wemm.metadata_.normalization = "bf16_prefix";
+  wemm.metadata_.mrl_dimensions = {};
+  wemm.values.assign(1024, 0.03125f);
+  const auto wemm_response = post(R"({"input":"hello world"})", &wemm);
+  check(wemm_response.status == 200 && !contains(wemm_response.body, "\"function\""),
+        "backends that do not report a selected bucket omit the Gemma bucket fields");
+}
+
 }  // namespace
 
 int main() {
@@ -472,6 +519,7 @@ int main() {
   test_invalid_dimensions();
   test_backend_failures();
   test_weMM_backend_dimension();
+  test_t07_observed_bucket_and_truncation_fields();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }

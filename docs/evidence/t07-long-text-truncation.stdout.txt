@@ -1,0 +1,33 @@
+embed_64-lower-2: status=200 fn=embed_64 usage=2 cos=0.999999558859016 wall_ms=7.873
+embed_64-upper-64: status=200 fn=embed_64 usage=64 cos=0.9999926325985372 wall_ms=4.141
+embed_128-lower-65: status=200 fn=embed_128 usage=65 cos=0.9999931051707545 wall_ms=19747.103
+embed_128-upper-128: status=200 fn=embed_128 usage=128 cos=0.9999938430210714 wall_ms=6.925
+embed_256-lower-129: status=200 fn=embed_256 usage=129 cos=0.9999796565100296 wall_ms=47953.023
+embed_256-upper-256: status=200 fn=embed_256 usage=256 cos=0.9999762095232847 wall_ms=11.932
+embed_512-lower-257: status=200 fn=embed_512 usage=257 cos=0.9999759787715141 wall_ms=1874.428
+embed_512-upper-512: status=200 fn=embed_512 usage=512 cos=0.9999687141893957 wall_ms=27.761
+embed_768-lower-513: status=200 fn=embed_768 usage=513 cos=0.9999650710417124 wall_ms=2312.001
+embed_768-upper-768: status=200 fn=embed_768 usage=768 cos=0.9999689910447279 wall_ms=47.356
+embed_1024-lower-769: status=200 fn=embed_1024 usage=769 cos=0.9999711832964195 wall_ms=60436.148
+embed_1024-upper-1024: status=200 fn=embed_1024 usage=1024 cos=0.9999682371215439 wall_ms=73.358
+embed_1280-lower-1025: status=200 fn=embed_1280 usage=1025 cos=0.9999586670063576 wall_ms=1906.438
+embed_1280-upper-1280: status=200 fn=embed_1280 usage=1280 cos=0.9999662247936469 wall_ms=96.314
+winp1536_b512-lower-1281: status=200 fn=winp1536_b512 usage=1281 cos=0.9999675212084536 wall_ms=2368.934
+winp1536_b512-upper-1536: status=200 fn=winp1536_b512 usage=1536 cos=0.9999543795962152 wall_ms=118.75
+winp2048_b512-lower-1537: status=200 fn=winp2048_b512 usage=1537 cos=0.9999546278270381 wall_ms=2056.836
+winp2048_b512-upper-2048: status=200 fn=winp2048_b512 usage=2048 cos=0.9999398348313073 wall_ms=176.151
+winl3072_b512-lower-2049: status=200 fn=winl3072_b512 usage=2049 cos=0.9999873023351148 wall_ms=2432.915
+winl3072_b512-upper-3072: status=200 fn=winl3072_b512 usage=3072 cos=0.9999751078809352 wall_ms=304.586
+winl4096_b512-lower-3073: status=200 fn=winl4096_b512 usage=3073 cos=0.9999742184162779 wall_ms=3899.743
+winl4096_b512-upper-4096: status=200 fn=winl4096_b512 usage=4096 cos=0.9999678188015463 wall_ms=450.299
+winl6144_b512-lower-4097: status=200 fn=winl6144_b512 usage=4097 cos=0.9999687040938218 wall_ms=4281.551
+winl6144_b512-upper-6144: status=200 fn=winl6144_b512 usage=6144 cos=0.9999485185747704 wall_ms=733.675
+winl8192_b512-lower-6145: status=200 fn=winl8192_b512 usage=6145 cos=0.9999478709604457 wall_ms=3626.215
+winl8192_b512-upper-8192: status=200 fn=winl8192_b512 usage=8192 cos=0.9999266654170272 wall_ms=1086.862
+service A done: ready_wall_ms=7593.88 peak_rss_kb=1712880 lazy={'embed_64': 0, 'embed_128': 1, 'embed_256': 1, 'embed_512': 1, 'embed_768': 1, 'embed_1024': 1, 'embed_1280': 1, 'winp1536_b512': 1, 'winp2048_b512': 1, 'winl3072_b512': 1, 'winl4096_b512': 1, 'winl6144_b512': 1, 'winl8192_b512': 1}
+service B truncate: status=200 usage=8192 original=8302 cos=0.9999266654170272
+service C/D ctx128: accepted_cos=0.9999938430210714 overflow_status=400 truncated_usage=128 original=200 cos=0.9999938430210714
+wrote docs/evidence/t07-long-text-truncation.json (718694 bytes)
+wrote docs/evidence/t07-long-text-truncation.md (24454 bytes)
+summary.all_passed=True min_cosine=0.9999266654170272
+EXIT=0

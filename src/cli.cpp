@@ -97,6 +97,41 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       }
       result.options.ane_quant = quant.mode;
       result.options.ane_quant_explicit = true;
+    } else if (argument == "--allow-truncate") {
+      result.options.allow_truncate = true;
+    } else if (argument == "-c" || argument == "--ctx-size" || argument.rfind("--ctx-size=", 0) == 0 ||
+               argument.rfind("-c=", 0) == 0 || (argument.size() > 2 && argument.rfind("-c", 0) == 0)) {
+      if (result.options.ctx_size_explicit) {
+        result.error = "option '-c' / '--ctx-size' cannot be given more than once";
+        return result;
+      }
+      std::string value;
+      if (argument == "-c" || argument == "--ctx-size") {
+        if (index + 1 >= args.size() || args[index + 1].empty()) {
+          result.error = "option '" + argument + "' requires a value";
+          return result;
+        }
+        value = args[++index];
+      } else if (argument.rfind("--ctx-size=", 0) == 0) {
+        value = argument.substr(std::string("--ctx-size=").size());
+      } else if (argument.rfind("-c=", 0) == 0) {
+        value = argument.substr(std::string("-c=").size());
+      } else {
+        value = argument.substr(2);
+      }
+      if (value.empty()) {
+        result.error = "option '-c' / '--ctx-size' requires a value";
+        return result;
+      }
+      int parsed_ctx = 0;
+      if (!parse_bounded_int(value, 0, kMaxContextTokens, &parsed_ctx)) {
+        result.error = "invalid value for '-c' / '--ctx-size': '" + value +
+                       "' (expected integer 0-" + std::to_string(kMaxContextTokens) +
+                       "; 0 selects the model default)";
+        return result;
+      }
+      result.options.ctx_size = static_cast<std::size_t>(parsed_ctx);
+      result.options.ctx_size_explicit = true;
     } else if (argument == "--api-key" || argument.rfind("--api-key=", 0) == 0) {
       std::string value;
       if (argument == "--api-key") {
@@ -235,6 +270,11 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     result.error = "option '--ane-segment' is only valid with '--self-check'";
     return result;
   }
+  if ((result.options.ctx_size_explicit || result.options.allow_truncate) &&
+      (result.options.self_check || !result.options.chunk_state_check.empty())) {
+    result.error = "options '-c' / '--ctx-size' and '--allow-truncate' are only valid in serving mode";
+    return result;
+  }
   const bool chunk_state_mode = !result.options.chunk_state_check.empty();
   if (result.options.ane_quant_explicit &&
       (result.options.self_check || chunk_state_mode)) {
@@ -326,7 +366,8 @@ std::string help_text() {
          "  -m, --model <path>         Model path (read-only): EmbeddingGemma 2 GGUF file in serving\n"
          "                             mode (tokenizer endpoints only; /health stays 503 not_loaded),\n"
          "                             a compatible Core ML package directory (EmbeddingGemma2Text.mlpackage,\n"
-         "                             embeddings.bf16, tokenizer.json) for real embed_64 text embeddings,\n"
+         "                             embeddings.bf16, tokenizer.json) for real EmbeddingGemma 2 text\n"
+         "                             embeddings up to 8192 tokens (lazy length buckets, -c/--ctx-size),\n"
          "                             or an official read-only EmbeddingGemma 2 safetensors directory\n"
          "                             (config.json, model.safetensors, tokenizer.json; auto-detected):\n"
          "                             native C++/ObjC++ conversion emits EmbeddingGemma2Text.mlpackage\n"
@@ -400,6 +441,23 @@ std::string help_text() {
          "                             request is served; timeout never truncates a normal response.\n"
          "                             Zero, negative, non-integer, out-of-range, missing or\n"
          "                             duplicate values are usage errors and exit code 2.\n"
+         "  -c, --ctx-size <n>         EmbeddingGemma 2 serving context size in tokens. 0 (default)\n"
+         "                             selects the model default: the largest text length bucket present\n"
+         "                             in the package (8192 for the full multi-function package; 64 for\n"
+         "                             an embed_64-only generated package). Explicit values are\n"
+         "                             integers 0-8192 and may not exceed the package maximum.\n"
+         "                             Inputs longer than the effective context (real evaluated tokens\n"
+         "                             including <bos>/<eos>) are rejected with HTTP 400 reporting the\n"
+         "                             real token count; they are never silently truncated.\n"
+         "                             Missing/negative/non-integer/out-of-range/duplicate values or\n"
+         "                             use outside serving mode exit with code 2.\n"
+         "      --allow-truncate       EmbeddingGemma 2 serving only: explicitly allow truncating an\n"
+         "                             overlong input token sequence to the effective context limit.\n"
+         "                             Keeps <bos> and <eos> and the leading prefix content tokens;\n"
+         "                             usage.prompt_tokens/total_tokens report the actual evaluated\n"
+         "                             count and the response marks truncated=true with original_tokens.\n"
+         "                             Inputs already within context are unchanged (truncated=false).\n"
+         "                             Without this flag overlong inputs stay HTTP 400.\n"
          "  -h, --help                 Show this help and exit\n"
          "      --version              Show version and exit\n"
          "\n"
@@ -455,8 +513,15 @@ std::string help_text() {
          "\n"
          "EmbeddingGemma 2 serving mode (Core ML package directory):\n"
          "  Loads tokenizer.json, the external BF16 embedding table and the fp16 ML Program\n"
-         "  function embed_64 with MLComputeUnitsCPUAndNeuralEngine. Only the 64-token short\n"
-         "  bucket is implemented: longer inputs are rejected with HTTP 400 (no truncation).\n"
+         "  with MLComputeUnitsCPUAndNeuralEngine. embed_64 is loaded at startup; longer text\n"
+         "  length buckets discovered in the same multi-function package (embed_128/256/512/768/\n"
+         "  1024/1280, winp1536/2048_b512, winl3072/4096/6144/8192_b512) are loaded lazily on\n"
+         "  first use. Each request picks the smallest available bucket covering its evaluated\n"
+         "  token count. -c/--ctx-size caps the evaluated context (0 = model default, up to\n"
+         "  8192); overlong inputs return HTTP 400 with the real token count unless\n"
+         "  --allow-truncate is given, in which case the explicit truncation policy above applies\n"
+         "  and usage reports the actual evaluated token count. /props lists every available\n"
+         "  length bucket, the effective context_length, max_context_length and allow_truncate.\n"
          "  Startup compiles/caches the package under the selected cache root; /health answers 503\n"
          "  loading during that time and 200 {\"status\":\"ok\"} once the ANE plan is loaded.\n"
          "  Cache entries are content-addressed by the read-only source file SHA-256 fingerprint,\n"

@@ -1,0 +1,215 @@
+ok   long reference pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e
+ok   reference threshold is at least 0.999
+ok   long reference has 26 boundary cases across 13 buckets
+ok   reference defines an overlong >8192 input and explicit 8192 truncation limit
+
+[T07 CLI: help and invalid context sizes]
+ok   --help exits 0
+ok   --help lists -c/--ctx-size and --allow-truncate
+ok   --help explains 8192 bound, default rejection and evaluated usage under explicit truncation
+ok   real process rejects -c 8193 with exit code 2 and ctx-size diagnostic
+ok   real process rejects -c -1 with exit code 2 and ctx-size diagnostic
+ok   real process rejects -c abc with exit code 2 and ctx-size diagnostic
+ok   real process rejects -c 1.5 with exit code 2 and ctx-size diagnostic
+ok   --ctx-size without value exits 2
+
+[T07 service A: default -c 0 -> 8192, all 26 bucket boundaries, overlong 400]
+ok   default-context service becomes ready
+ok   /props returns 200
+ok   /props is strict JSON: 
+ok   -c 0 reports model default context_length=8192
+ok   /props reports max_context_length=8192
+ok   startup primary function/bucket remains embed_64/64
+ok   default serving declares allow_truncate=false and reject-overlong policy
+ok   /props reports actual fp16 profile and cpuAndNeuralEngine compute units
+ok   /props length_buckets lists all 13 functions and token sizes in ascending order
+ok   startup loads only primary embed_64 and logs its neural_engine compute plan
+ok   no longer bucket is loaded before its first request
+ok   startup log records effective context, max context and truncation policy
+ok   embed_64-lower-2 [lower]: HTTP 200 (function=embed_64, tokens=2)
+ok   embed_64-lower-2 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_64-lower-2 [lower]: usage reports real evaluated tokens 2
+ok   embed_64-lower-2 [lower]: response names executed function/bucket, truncated=false, original_tokens=2
+ok   embed_64-lower-2 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 1.000000)
+ok   embed_64-upper-64 [upper]: HTTP 200 (function=embed_64, tokens=64)
+ok   embed_64-upper-64 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_64-upper-64 [upper]: usage reports real evaluated tokens 64
+ok   embed_64-upper-64 [upper]: response names executed function/bucket, truncated=false, original_tokens=64
+ok   embed_64-upper-64 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999993)
+ok   embed_128-lower-65 [lower]: HTTP 200 (function=embed_128, tokens=65)
+ok   embed_128-lower-65 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_128-lower-65 [lower]: usage reports real evaluated tokens 65
+ok   embed_128-lower-65 [lower]: response names executed function/bucket, truncated=false, original_tokens=65
+ok   embed_128-lower-65 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999993)
+ok   embed_128-upper-128 [upper]: HTTP 200 (function=embed_128, tokens=128)
+ok   embed_128-upper-128 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_128-upper-128 [upper]: usage reports real evaluated tokens 128
+ok   embed_128-upper-128 [upper]: response names executed function/bucket, truncated=false, original_tokens=128
+ok   embed_128-upper-128 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999994)
+ok   embed_256-lower-129 [lower]: HTTP 200 (function=embed_256, tokens=129)
+ok   embed_256-lower-129 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_256-lower-129 [lower]: usage reports real evaluated tokens 129
+ok   embed_256-lower-129 [lower]: response names executed function/bucket, truncated=false, original_tokens=129
+ok   embed_256-lower-129 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999980)
+ok   embed_256-upper-256 [upper]: HTTP 200 (function=embed_256, tokens=256)
+ok   embed_256-upper-256 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_256-upper-256 [upper]: usage reports real evaluated tokens 256
+ok   embed_256-upper-256 [upper]: response names executed function/bucket, truncated=false, original_tokens=256
+ok   embed_256-upper-256 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999976)
+ok   embed_512-lower-257 [lower]: HTTP 200 (function=embed_512, tokens=257)
+ok   embed_512-lower-257 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_512-lower-257 [lower]: usage reports real evaluated tokens 257
+ok   embed_512-lower-257 [lower]: response names executed function/bucket, truncated=false, original_tokens=257
+ok   embed_512-lower-257 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999976)
+ok   embed_512-upper-512 [upper]: HTTP 200 (function=embed_512, tokens=512)
+ok   embed_512-upper-512 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_512-upper-512 [upper]: usage reports real evaluated tokens 512
+ok   embed_512-upper-512 [upper]: response names executed function/bucket, truncated=false, original_tokens=512
+ok   embed_512-upper-512 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999969)
+ok   embed_768-lower-513 [lower]: HTTP 200 (function=embed_768, tokens=513)
+ok   embed_768-lower-513 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_768-lower-513 [lower]: usage reports real evaluated tokens 513
+ok   embed_768-lower-513 [lower]: response names executed function/bucket, truncated=false, original_tokens=513
+ok   embed_768-lower-513 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999965)
+ok   embed_768-upper-768 [upper]: HTTP 200 (function=embed_768, tokens=768)
+ok   embed_768-upper-768 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_768-upper-768 [upper]: usage reports real evaluated tokens 768
+ok   embed_768-upper-768 [upper]: response names executed function/bucket, truncated=false, original_tokens=768
+ok   embed_768-upper-768 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999969)
+ok   embed_1024-lower-769 [lower]: HTTP 200 (function=embed_1024, tokens=769)
+ok   embed_1024-lower-769 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_1024-lower-769 [lower]: usage reports real evaluated tokens 769
+ok   embed_1024-lower-769 [lower]: response names executed function/bucket, truncated=false, original_tokens=769
+ok   embed_1024-lower-769 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999971)
+ok   embed_1024-upper-1024 [upper]: HTTP 200 (function=embed_1024, tokens=1024)
+ok   embed_1024-upper-1024 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_1024-upper-1024 [upper]: usage reports real evaluated tokens 1024
+ok   embed_1024-upper-1024 [upper]: response names executed function/bucket, truncated=false, original_tokens=1024
+ok   embed_1024-upper-1024 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999968)
+ok   embed_1280-lower-1025 [lower]: HTTP 200 (function=embed_1280, tokens=1025)
+ok   embed_1280-lower-1025 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_1280-lower-1025 [lower]: usage reports real evaluated tokens 1025
+ok   embed_1280-lower-1025 [lower]: response names executed function/bucket, truncated=false, original_tokens=1025
+ok   embed_1280-lower-1025 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999959)
+ok   embed_1280-upper-1280 [upper]: HTTP 200 (function=embed_1280, tokens=1280)
+ok   embed_1280-upper-1280 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   embed_1280-upper-1280 [upper]: usage reports real evaluated tokens 1280
+ok   embed_1280-upper-1280 [upper]: response names executed function/bucket, truncated=false, original_tokens=1280
+ok   embed_1280-upper-1280 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999966)
+ok   winp1536_b512-lower-1281 [lower]: HTTP 200 (function=winp1536_b512, tokens=1281)
+ok   winp1536_b512-lower-1281 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   winp1536_b512-lower-1281 [lower]: usage reports real evaluated tokens 1281
+ok   winp1536_b512-lower-1281 [lower]: response names executed function/bucket, truncated=false, original_tokens=1281
+ok   winp1536_b512-lower-1281 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999968)
+ok   winp1536_b512-upper-1536 [upper]: HTTP 200 (function=winp1536_b512, tokens=1536)
+ok   winp1536_b512-upper-1536 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   winp1536_b512-upper-1536 [upper]: usage reports real evaluated tokens 1536
+ok   winp1536_b512-upper-1536 [upper]: response names executed function/bucket, truncated=false, original_tokens=1536
+ok   winp1536_b512-upper-1536 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999954)
+ok   winp2048_b512-lower-1537 [lower]: HTTP 200 (function=winp2048_b512, tokens=1537)
+ok   winp2048_b512-lower-1537 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   winp2048_b512-lower-1537 [lower]: usage reports real evaluated tokens 1537
+ok   winp2048_b512-lower-1537 [lower]: response names executed function/bucket, truncated=false, original_tokens=1537
+ok   winp2048_b512-lower-1537 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999955)
+ok   winp2048_b512-upper-2048 [upper]: HTTP 200 (function=winp2048_b512, tokens=2048)
+ok   winp2048_b512-upper-2048 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   winp2048_b512-upper-2048 [upper]: usage reports real evaluated tokens 2048
+ok   winp2048_b512-upper-2048 [upper]: response names executed function/bucket, truncated=false, original_tokens=2048
+ok   winp2048_b512-upper-2048 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999940)
+ok   winl3072_b512-lower-2049 [lower]: HTTP 200 (function=winl3072_b512, tokens=2049)
+ok   winl3072_b512-lower-2049 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   winl3072_b512-lower-2049 [lower]: usage reports real evaluated tokens 2049
+ok   winl3072_b512-lower-2049 [lower]: response names executed function/bucket, truncated=false, original_tokens=2049
+ok   winl3072_b512-lower-2049 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999987)
+ok   winl3072_b512-upper-3072 [upper]: HTTP 200 (function=winl3072_b512, tokens=3072)
+ok   winl3072_b512-upper-3072 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   winl3072_b512-upper-3072 [upper]: usage reports real evaluated tokens 3072
+ok   winl3072_b512-upper-3072 [upper]: response names executed function/bucket, truncated=false, original_tokens=3072
+ok   winl3072_b512-upper-3072 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999975)
+ok   winl4096_b512-lower-3073 [lower]: HTTP 200 (function=winl4096_b512, tokens=3073)
+ok   winl4096_b512-lower-3073 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   winl4096_b512-lower-3073 [lower]: usage reports real evaluated tokens 3073
+ok   winl4096_b512-lower-3073 [lower]: response names executed function/bucket, truncated=false, original_tokens=3073
+ok   winl4096_b512-lower-3073 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999974)
+ok   winl4096_b512-upper-4096 [upper]: HTTP 200 (function=winl4096_b512, tokens=4096)
+ok   winl4096_b512-upper-4096 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   winl4096_b512-upper-4096 [upper]: usage reports real evaluated tokens 4096
+ok   winl4096_b512-upper-4096 [upper]: response names executed function/bucket, truncated=false, original_tokens=4096
+ok   winl4096_b512-upper-4096 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999968)
+ok   winl6144_b512-lower-4097 [lower]: HTTP 200 (function=winl6144_b512, tokens=4097)
+ok   winl6144_b512-lower-4097 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   winl6144_b512-lower-4097 [lower]: usage reports real evaluated tokens 4097
+ok   winl6144_b512-lower-4097 [lower]: response names executed function/bucket, truncated=false, original_tokens=4097
+ok   winl6144_b512-lower-4097 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999969)
+ok   winl6144_b512-upper-6144 [upper]: HTTP 200 (function=winl6144_b512, tokens=6144)
+ok   winl6144_b512-upper-6144 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   winl6144_b512-upper-6144 [upper]: usage reports real evaluated tokens 6144
+ok   winl6144_b512-upper-6144 [upper]: response names executed function/bucket, truncated=false, original_tokens=6144
+ok   winl6144_b512-upper-6144 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999949)
+ok   winl8192_b512-lower-6145 [lower]: HTTP 200 (function=winl8192_b512, tokens=6145)
+ok   winl8192_b512-lower-6145 [lower]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   winl8192_b512-lower-6145 [lower]: usage reports real evaluated tokens 6145
+ok   winl8192_b512-lower-6145 [lower]: response names executed function/bucket, truncated=false, original_tokens=6145
+ok   winl8192_b512-lower-6145 [lower]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999948)
+ok   winl8192_b512-upper-8192 [upper]: HTTP 200 (function=winl8192_b512, tokens=8192)
+ok   winl8192_b512-upper-8192 [upper]: 768 finite values, L2 norm within 0.005 of 1 (norm=1.000000)
+ok   winl8192_b512-upper-8192 [upper]: usage reports real evaluated tokens 8192
+ok   winl8192_b512-upper-8192 [upper]: response names executed function/bucket, truncated=false, original_tokens=8192
+ok   winl8192_b512-upper-8192 [upper]: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999927)
+ok   all 26 boundary vectors are 768-d finite and L2-normalized
+ok   all 26 boundary responses report actual usage equal to boundary token count
+ok   all 26 boundary responses report the selected bucket function/bucket and no truncation
+  min_cosine embed_1024       0.999968237
+  min_cosine embed_128        0.999993105
+  min_cosine embed_1280       0.999958667
+  min_cosine embed_256        0.999976210
+  min_cosine embed_512        0.999968714
+  min_cosine embed_64         0.999992633
+  min_cosine embed_768        0.999965071
+  min_cosine winl3072_b512    0.999975108
+  min_cosine winl4096_b512    0.999967819
+  min_cosine winl6144_b512    0.999948519
+  min_cosine winl8192_b512    0.999926665
+  min_cosine winp1536_b512    0.999954380
+  min_cosine winp2048_b512    0.999939835
+ok   each of the 12 longer bucket functions is lazily loaded exactly once from the shared compiled artifact
+ok   /tokenize independently reports the real overflow token count 8302
+  overflow default response: 400 {"error":"input is too long: 8302 tokens exceeds the configured 8192-token context limit; start the service with --allow-truncate to explicitly truncate the input"}
+ok   default overlong 8302 tokens returns HTTP 400 naming real count, 8192-token context limit and --allow-truncate
+ok   overlong diagnostic names the 8192-token configured context limit
+ok   valid request recovers after overlong rejection with the cached embed_64 path
+ok   default-context service shuts down cleanly on SIGTERM
+
+[T07 service B: default context 8192 + --allow-truncate]
+ok   --allow-truncate service becomes ready
+ok   /props reports context 8192, allow_truncate=true and explicit-truncate-to-context-limit policy
+  truncated response: status=200 function=winl8192_b512 bucket=8192 usage=8192 original=8302 truncated=1 cosine=0.999926665
+ok   8302-token input with --allow-truncate returns HTTP 200
+ok   truncated response has 768 finite L2-normalized values
+ok   truncated 8192 evaluated tokens select winl8192_b512
+ok   usage.prompt_tokens/total_tokens report actual evaluated count 8192 (not original 8302)
+ok   response explicitly marks truncated=true and original_tokens=8302
+ok   truncated response cosine vs official reference of the explicitly truncated [bos]+8190 prefix+[eos] sequence >= 0.999 (actual 0.999927)
+ok   --allow-truncate leaves an input already within context untouched (truncated=false)
+ok   --allow-truncate service shuts down cleanly on SIGTERM
+
+[T07 service C: explicit -c 128 without truncation]
+ok   -c 128 service becomes ready
+ok   -c 128 /props reports effective context 128, model max 8192, allow_truncate=false
+ok   -c 128 accepts exactly 128 tokens using embed_128 with official cosine >= 0.999
+  -c 128 overflow response: 400 {"error":"input is too long: 129 tokens exceeds the configured 128-token context limit; start the service with --allow-truncate to explicitly truncate the input"}
+ok   -c 128 rejects 129 tokens with HTTP 400 naming real 129-token count, 128-token limit and --allow-truncate
+ok   -c 128 service recovers after rejection and uses embed_64 for a short input
+ok   -c 128 service shuts down cleanly on SIGTERM
+
+[T07 service D: explicit -c 128 + --allow-truncate]
+ok   -c 128 --allow-truncate service becomes ready
+  -c 128 truncated: status=200 function=embed_128 bucket=128 usage=128 original=200 truncated=1 cosine=0.999993843
+ok   -c 128 --allow-truncate truncates a 200-token input and returns a valid 200 response
+ok   truncated input selects embed_128 bucket 128
+ok   explicit truncation reports actual evaluated usage 128, original_tokens=200 and truncated=true
+ok   -c 128 truncated vector matches official reference of [bos]+126 prefix+[eos] (cosine 0.999994)
+ok   -c 128 --allow-truncate service shuts down cleanly on SIGTERM
+
+185 checks, 0 failures
+EXIT=0

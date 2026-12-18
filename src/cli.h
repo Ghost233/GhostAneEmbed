@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,9 @@ constexpr std::uint16_t kDefaultPort = 8080;
 constexpr int kDefaultTimeoutSeconds = 600;
 constexpr int kMinTimeoutSeconds = 1;
 constexpr int kMaxTimeoutSeconds = 86400;
+// EmbeddingGemma 2 serving context size (-c/--ctx-size). 0 selects the model
+// default (largest length bucket actually present in the package).
+constexpr int kMaxContextTokens = 8192;
 
 struct CliOptions {
   std::string host = kDefaultHost;
@@ -39,6 +43,9 @@ struct CliOptions {
   std::string chunk_reference_dir;  // --chunk-reference-dir <dir> (optional official vectors)
   AneQuantMode ane_quant = AneQuantMode::kOriginal;  // --ane-quant <mode> (serving)
   bool ane_quant_explicit = false;   // true when --ane-quant was supplied
+  std::size_t ctx_size = 0;       // -c/--ctx-size <tokens>; 0 = model default
+  bool ctx_size_explicit = false; // true when -c/--ctx-size was supplied
+  bool allow_truncate = false;    // --allow-truncate (serving mode)
   bool show_help = false;
   bool show_version = false;
 };

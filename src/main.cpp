@@ -105,6 +105,20 @@ int main(int argc, char **argv) {
       wemm_model_directory_mode =
           !gemma_safetensors_mode && ghostane::looks_like_wemm_model_directory(model_dir);
       if (wemm_model_directory_mode) {
+        if (parsed.options.allow_truncate) {
+          std::fprintf(stderr,
+                       "%s: option '--allow-truncate' is only supported for EmbeddingGemma 2 serving; "
+                       "WeMM serving keeps the fixed 64-token short bucket and rejects overlong inputs\n",
+                       ghostane::kProgramName);
+          return 1;
+        }
+        if (parsed.options.ctx_size_explicit && parsed.options.ctx_size != 0 && parsed.options.ctx_size != 64) {
+          std::fprintf(stderr,
+                       "%s: -c/--ctx-size %zu is only supported for EmbeddingGemma 2 serving; "
+                       "WeMM serving keeps the fixed 64-token short bucket\n",
+                       ghostane::kProgramName, parsed.options.ctx_size);
+          return 1;
+        }
         if (!parsed.options.mmproj.empty()) {
           std::fprintf(stderr, "%s: option '--mmproj' is only supported for EmbeddingGemma 2 models\n",
                        ghostane::kProgramName);
@@ -219,9 +233,11 @@ int main(int argc, char **argv) {
   std::thread loader;
   if (model_directory_mode) {
     const ghostane::AneQuantMode quant_mode = parsed.options.ane_quant;
+    const std::size_t ctx_size = parsed.options.ctx_size;
+    const bool allow_truncate = parsed.options.allow_truncate;
     loader = std::thread([&readiness, &engine_mutex, &gemma_engine, &wemm_engine, &load_failed,
                           &load_error, model_dir, cache_dir, mmproj = parsed.options.mmproj,
-                          wemm_model_directory_mode, quant_mode]() {
+                          wemm_model_directory_mode, quant_mode, ctx_size, allow_truncate]() {
       if (wemm_model_directory_mode) {
         ghostane::WemmEmbeddingOptions options;
         options.model_dir = model_dir;
@@ -265,6 +281,8 @@ int main(int argc, char **argv) {
       options.cache_dir = cache_dir;
       options.mmproj = mmproj;
       options.quant = quant_mode;
+      options.ctx_size = ctx_size;
+      options.allow_truncate = allow_truncate;
       std::string error;
       std::shared_ptr<const ghostane::GemmaEmbeddingEngine> loaded =
           ghostane::GemmaEmbeddingEngine::load(options, &error);
@@ -336,8 +354,21 @@ int main(int argc, char **argv) {
       }
       std::fprintf(stderr,
                    "%s: embedding engine ready: model=%s compute_units=cpuAndNeuralEngine profile=fp16 "
-                   "bucket=64 tokens (/health 200 ok)\n",
-                   ghostane::kProgramName, info.model_name.c_str());
+                   "bucket=%zu tokens (/health 200 ok)\n",
+                   ghostane::kProgramName, info.model_name.c_str(), info.bucket_tokens);
+      {
+        std::string bucket_functions;
+        for (const ghostane::GemmaTextBucket &bucket : info.text_buckets) {
+          if (!bucket_functions.empty()) bucket_functions += ",";
+          bucket_functions += bucket.function + ":" + std::to_string(bucket.tokens);
+        }
+        std::fprintf(stderr,
+                     "%s: gemma text context: context_length=%zu tokens max_context_length=%zu tokens "
+                     "buckets=[%s] allow_truncate=%s truncation_policy=%s\n",
+                     ghostane::kProgramName, info.context_limit, info.max_context_length,
+                     bucket_functions.c_str(), info.allow_truncate ? "true" : "false",
+                     info.allow_truncate ? "explicit-truncate-to-context-limit" : "reject-overlong");
+      }
       const ghostane::ModelMetadata &md = loaded->metadata();
       std::fprintf(stderr,
                    "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "

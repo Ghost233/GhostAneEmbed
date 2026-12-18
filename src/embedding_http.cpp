@@ -302,6 +302,14 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   body += ",\"profile\":" + json::quote(metadata.profile);
   body += ",\"weight_conversion\":" + json::quote(metadata.weight_conversion);
   body += ",\"index_signature\":" + json::quote(compute_index_signature(metadata, requested_dimensions));
+  if (!result.function_name.empty() || result.bucket_tokens != 0) {
+    body += ",\"function\":" + json::quote(result.function_name);
+    body += ",\"bucket_tokens\":" + std::to_string(result.bucket_tokens);
+    body += ",\"truncated\":";
+    body += result.truncated ? "true" : "false";
+    body += ",\"original_tokens\":" +
+            std::to_string(result.original_token_count != 0 ? result.original_token_count : result.token_count);
+  }
   body += ",\"object\":\"list\",\"usage\":{\"prompt_tokens\":" + std::to_string(tokens) +
           ",\"total_tokens\":" + std::to_string(tokens) + "},\"data\":[{\"object\":\"embedding\",";
   body += "\"index\":0,\"embedding\":[";

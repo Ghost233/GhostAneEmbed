@@ -474,8 +474,11 @@ Service start_service(const std::string &exe, const std::string &model_dir, cons
   service.home_dir = home_dir;
   service.tmp_dir = tmp_dir;
   service.port = reserve_free_port();
+  // T03/T06 keep their legacy 64-token short-bucket contract under an explicit
+  // -c 64; T07's gemma_long_text_blackbox covers the new default (-c 0 -> 8192),
+  // all length buckets and explicit truncation.
   std::vector<std::string> args = {"-m", model_dir, "--host", "127.0.0.1", "--port", std::to_string(service.port),
-                                   "--cache-dir", cache_dir};
+                                   "--cache-dir", cache_dir, "-c", "64"};
   args.insert(args.end(), extra_args.begin(), extra_args.end());
   service.child = spawn_child(exe, args, build_env(service.home_dir, service.tmp_dir));
   return service;

@@ -383,6 +383,62 @@ void test_metadata_handler() {
   }
 }
 
+
+void test_t07_bucket_and_truncation_metadata() {
+  std::printf("\n[T07: length buckets, context limit and truncation metadata]\n");
+  ghostane::ModelMetadata metadata = fixture_metadata();
+  metadata.context_length = 128;
+  metadata.max_context_length = 8192;
+  metadata.allow_truncate = true;
+  metadata.length_buckets = {
+      {"embed_64", 64, 8, "packed_square"},
+      {"embed_128", 128, 8, "packed_square"},
+      {"winl8192_b512", 8192, 1, "long_window"},
+  };
+  const std::string body = ghostane::render_model_metadata_json(metadata);
+  std::string error;
+  const auto root = ghostane::json::parse(body, &error);
+  check(root.has_value(), "T07 metadata JSON parses: " + error);
+  if (!root.has_value()) return;
+  check(is_int_value(root->find("context_length"), 128), "context_length reports the effective -c limit (128)");
+  check(is_int_value(root->find("max_context_length"), 8192), "max_context_length reports the model maximum (8192)");
+  check(root->find("allow_truncate") && root->find("allow_truncate")->type == ghostane::json::Value::Type::Boolean &&
+            root->find("allow_truncate")->boolean,
+        "allow_truncate reports the serving mode flag");
+  check(is_string_value(root->find("truncation_policy"), "explicit-truncate-to-context-limit"),
+        "truncation_policy reports explicit truncation when --allow-truncate is active");
+  const auto *buckets = root->find("length_buckets");
+  check(buckets && buckets->type == ghostane::json::Value::Type::Array && buckets->array.size() == 3,
+        "length_buckets lists every discovered bucket");
+  if (buckets && buckets->type == ghostane::json::Value::Type::Array && buckets->array.size() == 3) {
+    const auto &first = buckets->array[0];
+    const auto &last = buckets->array[2];
+    check(is_string_value(first.find("function"), "embed_64") && is_int_value(first.find("tokens"), 64) &&
+              is_int_value(first.find("slots"), 8) && is_string_value(first.find("schedule"), "packed_square"),
+          "length_buckets[0] records function/tokens/slots/schedule for embed_64");
+    check(is_string_value(last.find("function"), "winl8192_b512") && is_int_value(last.find("tokens"), 8192) &&
+              is_int_value(last.find("slots"), 1) && is_string_value(last.find("schedule"), "long_window"),
+          "length_buckets[last] records winl8192_b512");
+  }
+  metadata.allow_truncate = false;
+  const auto reject_root = ghostane::json::parse(ghostane::render_model_metadata_json(metadata), &error);
+  check(reject_root && reject_root->find("allow_truncate") && !reject_root->find("allow_truncate")->boolean &&
+            is_string_value(reject_root->find("truncation_policy"), "reject-overlong"),
+        "default truncation_policy is reject-overlong when --allow-truncate is off");
+  // The same capability document is carried inside /v1/models.
+  const auto list_root = ghostane::json::parse(ghostane::render_model_list_json(metadata), &error);
+  const auto *data = list_root ? list_root->find("data") : nullptr;
+  check(data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 1 &&
+            data->array[0].find("length_buckets") && data->array[0].find("max_context_length") &&
+            data->array[0].find("allow_truncate"),
+        "/v1/models data[0] carries length_buckets, max_context_length and allow_truncate");
+  // WeMM/default metadata without Gemma length buckets stays free of Gemma bucket fields.
+  const ghostane::ModelMetadata plain = fixture_metadata();
+  const auto plain_root = ghostane::json::parse(ghostane::render_model_metadata_json(plain), &error);
+  check(plain_root && plain_root->find("length_buckets") == nullptr,
+        "metadata without declared buckets does not emit Gemma bucket fields");
+}
+
 }  // namespace
 
 int main() {
@@ -393,6 +449,7 @@ int main() {
   test_mrl_normalization();
   test_metadata_documents();
   test_metadata_handler();
+  test_t07_bucket_and_truncation_metadata();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }
