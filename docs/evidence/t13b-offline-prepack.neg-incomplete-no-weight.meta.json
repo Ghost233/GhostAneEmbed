@@ -1,0 +1,30 @@
+{
+  "command": [
+    "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build/ghost-ane-embed",
+    "--pack-only",
+    "-m",
+    "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-weight",
+    "--cache-dir",
+    "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-no-weight"
+  ],
+  "exit_code": 1,
+  "timed_out": false,
+  "ever_connected": false,
+  "polled_port": null,
+  "elapsed_ms": 32.55212499999516,
+  "report": {
+    "mode": "pack-only",
+    "status": "error",
+    "valid": false,
+    "pack_complete": false,
+    "listened": false,
+    "backend": "coreml-gemma",
+    "model_source": "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-weight",
+    "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-no-weight",
+    "cache_root_source": "cli:--cache-dir",
+    "error": "'/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-weight': Core ML package is missing 'Data/com.apple.CoreML/weights/weight.bin'",
+    "timings_ms": {
+      "process": 1.515583
+    }
+  }
+}

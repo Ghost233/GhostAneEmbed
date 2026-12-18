@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16a-rejects-54680/nonfinite-scale.gguf': GGUF tensor 'blk.0.attn_q.weight' non-finite Q8_0 scale at block 0 (raw fp16 0x7c00)

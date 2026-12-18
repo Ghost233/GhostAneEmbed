@@ -16,6 +16,7 @@
 
 #include "json_dom.h"
 #include "mlprogram_writer.h"
+#include "gguf.h"
 
 namespace ghostane {
 namespace {
@@ -539,16 +540,24 @@ bool convert_raw_tensor_to_fp16(const std::string &name, const GemmaTensorDescri
     return false;
   };
   const std::uint64_t elements = static_cast<std::uint64_t>(product(info.shape));
-  std::uint64_t element_bytes = 0;
-  if (info.dtype == "F32") element_bytes = 4;
-  else if (info.dtype == "F16" || info.dtype == "BF16") element_bytes = 2;
-  else {
+  std::uint64_t expected_bytes = 0;
+  if (info.dtype == "F32") {
+    expected_bytes = elements * 4;
+  } else if (info.dtype == "F16" || info.dtype == "BF16") {
+    expected_bytes = elements * 2;
+  } else if (info.dtype == "Q8_0") {
+    if (elements % gguf::kQ8_0BlockElements != 0) {
+      return fail("tensor '" + name + "' Q8_0 element count " + std::to_string(elements) +
+                  " is not a multiple of 32");
+    }
+    expected_bytes = (elements / gguf::kQ8_0BlockElements) * gguf::kQ8_0BlockBytes;
+  } else {
     return fail("tensor '" + name + "' has unsupported dtype '" + info.dtype +
-                "' (expected F32, F16 or BF16)");
+                "' (expected F32, F16, BF16 or Q8_0)");
   }
-  if (raw.size() != elements * element_bytes) {
+  if (raw.size() != expected_bytes) {
     return fail("tensor '" + name + "' raw byte size " + std::to_string(raw.size()) +
-                " does not match " + std::to_string(elements * element_bytes) + " bytes for " +
+                " does not match " + std::to_string(expected_bytes) + " bytes for " +
                 info.dtype + " shape " + shape_string(info.shape));
   }
   GemmaWeightStats local;
@@ -557,43 +566,19 @@ bool convert_raw_tensor_to_fp16(const std::string &name, const GemmaTensorDescri
   s.weight_elements += elements;
   if (info.dtype == "BF16") ++s.bf16_tensors;
   else if (info.dtype == "F16") ++s.f16_tensors;
+  else if (info.dtype == "Q8_0") ++s.q8_0_tensors;
   else ++s.f32_tensors;
   bits->clear();
   bits->reserve(static_cast<std::size_t>(elements));
   std::uint64_t overflow = 0;
   std::uint64_t nonfinite = 0;
-  for (std::uint64_t i = 0; i < elements; ++i) {
-    float value = 0.0f;
-    if (info.dtype == "F32") {
-      std::uint32_t raw_bits = 0;
-      std::memcpy(&raw_bits, raw.data() + i * 4, 4);
-      std::memcpy(&value, &raw_bits, 4);
-    } else {
-      const std::uint16_t raw_bits = static_cast<std::uint16_t>(raw[i * 2] |
-                                                                (static_cast<std::uint16_t>(raw[i * 2 + 1]) << 8));
-      if (info.dtype == "BF16") {
-        const std::uint32_t widened = static_cast<std::uint32_t>(raw_bits) << 16;
-        std::memcpy(&value, &widened, 4);
-      } else {
-        if ((raw_bits & 0x7c00u) == 0x7c00u) {
-          ++nonfinite;
-          ++s.nonfinite_count;
-          if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
-          bits->push_back(0x7e00u);
-          continue;
-        }
-        value = float16_bits_to_float(raw_bits);
-        s.max_abs = std::max(s.max_abs, static_cast<double>(std::fabs(value)));
-        bits->push_back(raw_bits);
-        continue;
-      }
-    }
+  auto consume = [&](float value) {
     if (!std::isfinite(value)) {
       ++nonfinite;
       ++s.nonfinite_count;
       if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
       bits->push_back(0x7e00u);
-      continue;
+      return;
     }
     s.max_abs = std::max(s.max_abs, static_cast<double>(std::fabs(value)));
     const std::uint16_t converted = float32_to_float16_bits(value);
@@ -603,6 +588,47 @@ bool convert_raw_tensor_to_fp16(const std::string &name, const GemmaTensorDescri
       if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
     }
     bits->push_back(converted);
+  };
+  if (info.dtype == "F16") {
+    for (std::uint64_t i = 0; i < elements; ++i) {
+      const std::uint16_t raw_bits = static_cast<std::uint16_t>(raw[i * 2] |
+                                                                (static_cast<std::uint16_t>(raw[i * 2 + 1]) << 8));
+      if ((raw_bits & 0x7c00u) == 0x7c00u) {
+        ++nonfinite;
+        ++s.nonfinite_count;
+        if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
+        bits->push_back(0x7e00u);
+        continue;
+      }
+      const float value = float16_bits_to_float(raw_bits);
+      s.max_abs = std::max(s.max_abs, static_cast<double>(std::fabs(value)));
+      bits->push_back(raw_bits);
+    }
+  } else if (info.dtype == "Q8_0") {
+    const std::uint64_t blocks = elements / gguf::kQ8_0BlockElements;
+    for (std::uint64_t block = 0; block < blocks; ++block) {
+      float block_values[gguf::kQ8_0BlockElements];
+      std::string block_error;
+      if (!gguf::q8_0_decode_block(raw.data() + block * gguf::kQ8_0BlockBytes, block_values, &block_error)) {
+        return fail("tensor '" + name + "' failed Q8_0 decode: " + block_error);
+      }
+      for (std::size_t i = 0; i < gguf::kQ8_0BlockElements; ++i) consume(block_values[i]);
+    }
+  } else {
+    for (std::uint64_t i = 0; i < elements; ++i) {
+      float value = 0.0f;
+      if (info.dtype == "F32") {
+        std::uint32_t raw_bits = 0;
+        std::memcpy(&raw_bits, raw.data() + i * 4, 4);
+        std::memcpy(&value, &raw_bits, 4);
+      } else {
+        const std::uint16_t raw_bits = static_cast<std::uint16_t>(raw[i * 2] |
+                                                                  (static_cast<std::uint16_t>(raw[i * 2 + 1]) << 8));
+        const std::uint32_t widened = static_cast<std::uint32_t>(raw_bits) << 16;
+        std::memcpy(&value, &widened, 4);
+      }
+      consume(value);
+    }
   }
   if (overflow != 0 || nonfinite != 0) {
     std::string message = "tensor '" + name + "' failed FP16 conversion:";
@@ -638,7 +664,7 @@ bool convert_embedding_table(const GemmaWeightSource &source, const Architecture
   GemmaTensorDescriptor info;
   std::vector<std::uint8_t> raw;
   if (!source.read_raw(name, expected, &raw, &info, error)) return false;
-  if (info.dtype != "BF16" && info.dtype != "F16" && info.dtype != "F32") {
+  if (info.dtype != "BF16" && info.dtype != "F16" && info.dtype != "F32" && info.dtype != "Q8_0") {
     if (error) *error = "embedding table '" + name + "' has unsupported dtype '" + info.dtype + "'";
     return false;
   }
@@ -682,6 +708,38 @@ bool convert_embedding_table(const GemmaWeightSource &source, const Architecture
       const std::uint16_t converted = float32_to_bfloat16_bits(value);
       (*out)[static_cast<std::size_t>(i) * 2] = static_cast<std::uint8_t>(converted & 0xffu);
       (*out)[static_cast<std::size_t>(i) * 2 + 1] = static_cast<std::uint8_t>(converted >> 8);
+    }
+  } else if (info.dtype == "Q8_0") {
+    const std::uint64_t count = static_cast<std::uint64_t>(elements);
+    if (count % gguf::kQ8_0BlockElements != 0) {
+      if (error) *error = "embedding table Q8_0 element count is not a multiple of 32";
+      return false;
+    }
+    const std::uint64_t blocks = count / gguf::kQ8_0BlockElements;
+    if (raw.size() != blocks * gguf::kQ8_0BlockBytes) {
+      if (error) *error = "embedding table byte size mismatch";
+      return false;
+    }
+    out->resize(static_cast<std::size_t>(count) * 2);
+    for (std::uint64_t block = 0; block < blocks; ++block) {
+      float values[gguf::kQ8_0BlockElements];
+      std::string block_error;
+      if (!gguf::q8_0_decode_block(raw.data() + block * gguf::kQ8_0BlockBytes, values, &block_error)) {
+        if (error) *error = "embedding table '" + name + "' (" + info.dtype + ") failed Q8_0 decode: " + block_error;
+        return false;
+      }
+      for (std::size_t j = 0; j < gguf::kQ8_0BlockElements; ++j) {
+        const float value = values[j];
+        if (!std::isfinite(value)) {
+          ++nonfinite;
+          continue;
+        }
+        max_abs = std::max(max_abs, static_cast<double>(std::fabs(value)));
+        const std::uint16_t converted = float32_to_bfloat16_bits(value);
+        const std::size_t index = static_cast<std::size_t>(block * gguf::kQ8_0BlockElements + j);
+        (*out)[index * 2] = static_cast<std::uint8_t>(converted & 0xffu);
+        (*out)[index * 2 + 1] = static_cast<std::uint8_t>(converted >> 8);
+      }
     }
   } else {
     if (raw.size() != static_cast<std::size_t>(elements) * 4) {
@@ -924,6 +982,13 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
                                         const CoreMlSourceFingerprint *source_fingerprint,
                                         GemmaPackageReport *report_out, std::string *error) {
   try {
+    const int bucket = options.bucket_tokens;
+    const int slots = options.slots;
+    const std::string &function_name = options.function_name;
+    const std::string &package_dir_name = options.package_dir_name;
+    if (bucket <= 0 || slots <= 0 || function_name.empty() || package_dir_name.empty()) {
+      throw std::runtime_error("invalid text bucket package parameters");
+    }
     const Architecture arch = parse_architecture(config);
     validate_inventory(arch, source);
 
@@ -1009,16 +1074,16 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
       if (layer.sliding) theta_swa = layer.rope_theta;
       else theta_glb = layer.rope_theta;
     }
-    const mlp::Value cos_swa = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(kBucket, 256, theta_swa, true)), {kBucket, 256}, "tcos");
-    const mlp::Value sin_swa = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(kBucket, 256, theta_swa, false)), {kBucket, 256}, "tsin");
-    const mlp::Value cos_glb = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(kBucket, 512, theta_glb, true)), {kBucket, 512}, "tcos");
-    const mlp::Value sin_glb = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(kBucket, 512, theta_glb, false)), {kBucket, 512}, "tsin");
+    const mlp::Value cos_swa = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(bucket, 256, theta_swa, true)), {bucket, 256}, "tcos");
+    const mlp::Value sin_swa = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(bucket, 256, theta_swa, false)), {bucket, 256}, "tsin");
+    const mlp::Value cos_glb = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(bucket, 512, theta_glb, true)), {bucket, 512}, "tcos");
+    const mlp::Value sin_glb = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(bucket, 512, theta_glb, false)), {bucket, 512}, "tsin");
 
     // ---------- embed_64 ML Program graph ----------
-    const mlp::Value x0{"inputs_embeds", mlp::kDataTypeFloat16, {1, kBucket, kHidden}};
-    const mlp::Value global_bias{"global_bias", mlp::kDataTypeFloat16, {1, 1, kBucket, kBucket}};
-    const mlp::Value local_bias{"local_bias", mlp::kDataTypeFloat16, {1, 1, kBucket, kBucket}};
-    const mlp::Value pool{"pool", mlp::kDataTypeFloat16, {kSlots, kBucket}};
+    const mlp::Value x0{"inputs_embeds", mlp::kDataTypeFloat16, {1, bucket, kHidden}};
+    const mlp::Value global_bias{"global_bias", mlp::kDataTypeFloat16, {1, 1, bucket, bucket}};
+    const mlp::Value local_bias{"local_bias", mlp::kDataTypeFloat16, {1, 1, bucket, bucket}};
+    const mlp::Value pool{"pool", mlp::kDataTypeFloat16, {slots, bucket}};
     mlp::Value x = x0;
     for (int i = 0; i < arch.layers; ++i) {
       const LayerArch &layer_arch = arch.layer_arch[static_cast<std::size_t>(i)];
@@ -1030,15 +1095,15 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
       const bool sliding = layer_arch.sliding;
       const mlp::Value h = graph.rms(x, lv.input_layernorm);
       mlp::Value q = graph.linear(h, lv.q_proj, hd == 256 ? z1024 : z2048);
-      q = graph.reshape(q, {1, kBucket, nh, hd});
+      q = graph.reshape(q, {1, bucket, nh, hd});
       q = graph.transpose(q, {0, 2, 1, 3});
       q = graph.rms(q, lv.q_norm);
       mlp::Value k = graph.linear(h, lv.k_proj, z512);
-      k = graph.reshape(k, {1, kBucket, kvh, hd});
+      k = graph.reshape(k, {1, bucket, kvh, hd});
       k = graph.transpose(k, {0, 2, 1, 3});
       k = graph.rms(k, lv.k_norm);
       mlp::Value v = graph.linear(h, lv.v_proj, z512);
-      v = graph.reshape(v, {1, kBucket, kvh, hd});
+      v = graph.reshape(v, {1, bucket, kvh, hd});
       v = graph.transpose(v, {0, 2, 1, 3});
       v = graph.rms(v, std::nullopt);
       const mlp::Value &cos_table = sliding ? cos_swa : cos_glb;
@@ -1046,26 +1111,26 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
       auto rope = [&](mlp::Value t) {
         const int half = hd / 2;
         const mlp::Value scaled = graph.mul(t, cos_table);
-        const std::vector<std::int32_t> dims = {1, nh, kBucket, hd};
+        const std::vector<std::int32_t> dims = {1, nh, bucket, hd};
         mlp::Value first = graph.slice_by_index(t, {0, 0, 0, half}, dims, {true, true, true, true}, nullptr);
         first = graph.mul(first, graph.program.const_f16_bits({0xbc00u}, {}));
-        mlp::Value second = graph.slice_by_index(t, {0, 0, 0, 0}, {1, nh, kBucket, half}, {true, true, true, false}, nullptr);
+        mlp::Value second = graph.slice_by_index(t, {0, 0, 0, 0}, {1, nh, bucket, half}, {true, true, true, false}, nullptr);
         mlp::Value rotated = graph.concat_last({first, second});
         rotated = graph.mul(rotated, sin_table);
         return graph.add(scaled, rotated);
       };
       const mlp::Value q_rot = rope(q);
       const mlp::Value k_rot = rope(k);
-      mlp::Value qf = graph.reshape(q_rot, {1, kvh, static_cast<std::int64_t>(gfold) * kBucket, hd});
+      mlp::Value qf = graph.reshape(q_rot, {1, kvh, static_cast<std::int64_t>(gfold) * bucket, hd});
       mlp::Value scores = graph.matmul(qf, k_rot, false, true);
-      scores = graph.reshape(scores, {1, nh, kBucket, kBucket});
+      scores = graph.reshape(scores, {1, nh, bucket, bucket});
       scores = graph.add(scores, sliding ? local_bias : global_bias);
       mlp::Value attn_weights = graph.softmax(scores);
-      attn_weights = graph.reshape(attn_weights, {1, kvh, static_cast<std::int64_t>(gfold) * kBucket, kBucket});
+      attn_weights = graph.reshape(attn_weights, {1, kvh, static_cast<std::int64_t>(gfold) * bucket, bucket});
       mlp::Value att = graph.matmul(attn_weights, v, false, false);
-      att = graph.reshape(att, {1, nh, kBucket, hd});
+      att = graph.reshape(att, {1, nh, bucket, hd});
       att = graph.transpose(att, {0, 2, 1, 3});
-      att = graph.reshape(att, {1, kBucket, static_cast<std::int64_t>(nh) * hd});
+      att = graph.reshape(att, {1, bucket, static_cast<std::int64_t>(nh) * hd});
       const mlp::Value o = graph.linear(att, lv.o_proj, z512);
       const mlp::Value attn_out = graph.rms(o, lv.post_attention_layernorm);
       const mlp::Value x1 = graph.add(x, attn_out);
@@ -1089,7 +1154,7 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     }
     mlp::Value hn = graph.rms(x, w_norm);
     const std::vector<bool> head_squeeze = {true, false, false};
-    mlp::Value hs = graph.slice_by_index(hn, {0, 0, 0}, {1, kBucket, kHidden}, {false, true, true}, &head_squeeze);
+    mlp::Value hs = graph.slice_by_index(hn, {0, 0, 0}, {1, bucket, kHidden}, {false, true, true}, &head_squeeze);
     mlp::Value pooled = graph.matmul(pool, hs, false, false);
     mlp::Value e = graph.linear(pooled, w_proj, z768);
     mlp::Value emax = graph.reduce_last("reduce_max", graph.abs(e));
@@ -1101,16 +1166,16 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     mlp::Value en = graph.mul(ediv, eroot);
     const mlp::Value dtype_value = graph.program.const_string("fp32");
     (void)graph.program.op("cast", {{"x", {en}}, {"dtype", {dtype_value}}}, mlp::kDataTypeFloat32,
-                            {kSlots, kEmbedding}, "embedding");
+                            {slots, kEmbedding}, "embedding");
 
     mlp::ModelSpec spec;
-    spec.function_name = kFunctionName;
+    spec.function_name = function_name;
     spec.opset = "CoreML8";
-    spec.inputs = {{"inputs_embeds", 65552, {1, kBucket, kHidden}},
-                   {"global_bias", 65552, {1, 1, kBucket, kBucket}},
-                   {"local_bias", 65552, {1, 1, kBucket, kBucket}},
-                   {"pool", 65552, {kSlots, kBucket}}};
-    spec.outputs = {{"embedding", 65568, {kSlots, kEmbedding}}};
+    spec.inputs = {{"inputs_embeds", 65552, {1, bucket, kHidden}},
+                   {"global_bias", 65552, {1, 1, bucket, bucket}},
+                   {"local_bias", 65552, {1, 1, bucket, bucket}},
+                   {"pool", 65552, {slots, bucket}}};
+    spec.outputs = {{"embedding", 65568, {slots, kEmbedding}}};
     const std::string model_bytes = graph.program.serialize_model(spec);
     const std::string weight_bytes = graph.blobs.serialize();
 
@@ -1122,7 +1187,7 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     }
 
     // ---------- write package + assets into the output directory ----------
-    const std::string package_path = output_dir + "/" + kPackageDirName;
+    const std::string package_path = output_dir + "/" + package_dir_name;
     const std::string coreml_path = package_path + "/Data/com.apple.CoreML";
     fs::create_directories(coreml_path + "/weights");
     const std::string model_path = coreml_path + "/model.mlmodel";
@@ -1178,8 +1243,8 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     Json doc = Json::object();
     doc.set("format", Json("ghostane-embed-gemma-conversion-report/1"));
     doc.set("model_name", Json("embeddinggemma-2"));
-    doc.set("function_name", Json(kFunctionName));
-    doc.set("bucket_tokens", Json(kBucket));
+    doc.set("function_name", Json(function_name));
+    doc.set("bucket_tokens", Json(bucket));
     doc.set("profile", Json("fp16"));
     doc.set("target_compute_units", Json("cpuAndNeuralEngine"));
     doc.set("source_directory_is_read_only", Json(true));
@@ -1209,6 +1274,7 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     weights_doc.set("bf16_tensors", Json(static_cast<long long>(report.weights.bf16_tensors)));
     weights_doc.set("f16_tensors", Json(static_cast<long long>(report.weights.f16_tensors)));
     weights_doc.set("f32_tensors", Json(static_cast<long long>(report.weights.f32_tensors)));
+    weights_doc.set("q8_0_tensors", Json(static_cast<long long>(report.weights.q8_0_tensors)));
     weights_doc.set("overflow_count", Json(static_cast<long long>(report.weights.overflow_count)));
     weights_doc.set("nonfinite_count", Json(static_cast<long long>(report.weights.nonfinite_count)));
     weights_doc.set("max_abs", Json(report.weights.max_abs));
@@ -1240,9 +1306,9 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     package.set("weight_bin_sha256", Json(report.weight_sha256));
     doc.set("package", std::move(package));
     Json outputs = Json::array();
-    std::vector<std::string> output_files = {std::string(kPackageDirName) + "/Manifest.json",
-                                             std::string(kPackageDirName) + "/Data/com.apple.CoreML/model.mlmodel",
-                                             std::string(kPackageDirName) + "/Data/com.apple.CoreML/weights/weight.bin",
+    std::vector<std::string> output_files = {package_dir_name + "/Manifest.json",
+                                             package_dir_name + "/Data/com.apple.CoreML/model.mlmodel",
+                                             package_dir_name + "/Data/com.apple.CoreML/weights/weight.bin",
                                              std::string("embeddings.bf16")};
     if (!options.tokenizer_source_path.empty()) output_files.push_back("tokenizer.json");
     for (const std::string &relative : output_files) {
@@ -1287,6 +1353,41 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
     const SafetensorsWeightSource source(file);
     GemmaPackageOptions options;
     options.tokenizer_source_path = model_dir + "/tokenizer.json";
+    return generate_gemma_package_from_source(arch.config, source, options, output_dir, source_fingerprint,
+                                              report_out, error);
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = std::string("Gemma safetensors conversion failed: ") + e.what();
+    return false;
+  }
+}
+
+bool generate_gemma_text_bucket_package(const std::string &model_dir, const std::string &output_dir,
+                                        int bucket_tokens, int slots, const std::string &function_name,
+                                        const std::string &package_dir_name,
+                                        const CoreMlSourceFingerprint *source_fingerprint,
+                                        GemmaPackageReport *report_out, std::string *error) {
+  if (bucket_tokens <= 0 || slots <= 0 || function_name.empty() || package_dir_name.empty()) {
+    if (error != nullptr) *error = "invalid text bucket package parameters";
+    return false;
+  }
+  try {
+    std::string read_error;
+    bool arch_ok = false;
+    const Architecture arch = load_architecture(model_dir, &arch_ok, &read_error);
+    if (!arch_ok) throw std::runtime_error(read_error);
+    for (const char *name : {"model.safetensors", "tokenizer.json"}) {
+      if (!regular_file(model_dir + "/" + name)) {
+        throw std::runtime_error("EmbeddingGemma 2 safetensors source is missing '" + std::string(name) + "'");
+      }
+    }
+    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    const SafetensorsWeightSource source(file);
+    GemmaPackageOptions options;
+    options.tokenizer_source_path = model_dir + "/tokenizer.json";
+    options.bucket_tokens = bucket_tokens;
+    options.slots = slots;
+    options.function_name = function_name;
+    options.package_dir_name = package_dir_name;
     return generate_gemma_package_from_source(arch.config, source, options, output_dir, source_fingerprint,
                                               report_out, error);
   } catch (const std::exception &e) {

@@ -1,0 +1,3194 @@
+{
+  "format": "ghostane-embed-t37-evidence/1",
+  "prefix": "t37-gemma-video",
+  "baseline": "fb3182448a6552ce712bd6a22737f9bfc5086222fbde90ffa8857a97694172cb",
+  "binary": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/build/ghost-ane-embed",
+  "binary_sha256": "ff8f3e517f331f6b5d4d074d7056fb67d17d38b2a38df13189d5e21d2d70af8a",
+  "model_dir": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+  "reference_dir": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/references/google-embeddinggemma-2",
+  "videos_dir": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos",
+  "cold_cache_dir": "/Volumes/外挂/cache/ghostane-t37-evidence-cold",
+  "warm_cache_dir": null,
+  "work_dir": "/Volumes/外挂/cache/ghostane-t37-evidence-work",
+  "home_dir": "/private/tmp/ghostane-t37-evidence-home",
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.9.6"
+  },
+  "reference": {
+    "model": {
+      "id": "google/embeddinggemma-2",
+      "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+      "license": "Apache-2.0"
+    },
+    "reference": {
+      "profile": "official-pytorch-fp32-cpu",
+      "precision": "FP32 compute over the official BF16 checkpoint weights",
+      "torch": "2.14.1",
+      "transformers": "5.22.2",
+      "av": "19.1.0",
+      "device": "cpu",
+      "video_decoding": "PyAV container.decode -> frame.to_ndarray(format='rgb24'), matching transformers read_video_pyav; metadata total_num_frames=stream.frames, fps=float(stream.average_rate), duration=total_num_frames/fps",
+      "video_processor": {
+        "fps": 1,
+        "max_frames": 32,
+        "max_soft_tokens": 140,
+        "overflow_strategy": "uniform",
+        "add_timestamps": false,
+        "patch_size": 16,
+        "pooling_kernel_size": 3
+      },
+      "frame_sampling": "if fps and duration: step=source_fps/target_fps; num=max(1,int(duration*target_fps)); indices[i]=min(total-1,int(i*step)); if len>max_frames: linspace(0,len-1,max_frames,dtype=int)",
+      "frame_preprocessing": "Gemma4/EmbeddingGemma2 video processor: RGB, aspect-preserving bicubic resize to multiples of 48 px within 9*140 patches, /255, 16x16 patches padded to 1260",
+      "sequence": "BOS + text tokens with <|video|> expanded as per-frame [<|image> + n*<|video|> + <image|>] + remaining text + EOS; n = valid_patches/9 per frame (<=140), independent of text",
+      "pooling": "mean over all real evaluated rows (text, special and video soft tokens) of last_hidden_state",
+      "mrl_rule": "keep the leading d dimensions of the projected pooled vector, then L2-normalize again",
+      "normalization": "L2",
+      "dimensions": [
+        128,
+        256,
+        512,
+        768
+      ],
+      "cosine_min": 0.999
+    },
+    "cases_json_sha256": "650097392a45a432411b3c54c9d86a4f506aa3784b1f6929eb4bbdf6c0a03ac1",
+    "manifest_sha256": "3fff5175af2294b46d3f59c2ef25039ed9b4a3b6c367c62554cc7bd8c3832f7d",
+    "fixtures": [
+      {
+        "id": "video-short-only",
+        "file": "video_motion_short_160x96.mov",
+        "size": 1802354,
+        "sha256": "ef3a87ebe2438f32677406c0c7aeaea25649b1a76641653f1188cf3d8db285c9",
+        "expected_sha256": "ef3a87ebe2438f32677406c0c7aeaea25649b1a76641653f1188cf3d8db285c9",
+        "match": true,
+        "expected_frame_indices": [
+          0,
+          30
+        ],
+        "sampled_frames": 2,
+        "soft_tokens_per_frame": 135,
+        "token_count": 276
+      },
+      {
+        "id": "video-bucket1024-8f",
+        "file": "video_motion_8f_64x64.mp4",
+        "size": 159733,
+        "sha256": "f2a97251231e3df322fd15ce6f552190621cd3a8b562db81618bd6b790d4d9d5",
+        "expected_sha256": "f2a97251231e3df322fd15ce6f552190621cd3a8b562db81618bd6b790d4d9d5",
+        "match": true,
+        "expected_frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35
+        ],
+        "sampled_frames": 8,
+        "soft_tokens_per_frame": 121,
+        "token_count": 986
+      },
+      {
+        "id": "video-bucket1280-10f",
+        "file": "video_motion_10f_64x64.mp4",
+        "size": 196192,
+        "sha256": "e7ce5b9045605d7a6ba7cae8e956d9ddd1ff019a0db2cbf6f9b85046e58a5a83",
+        "expected_sha256": "e7ce5b9045605d7a6ba7cae8e956d9ddd1ff019a0db2cbf6f9b85046e58a5a83",
+        "match": true,
+        "expected_frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45
+        ],
+        "sampled_frames": 10,
+        "soft_tokens_per_frame": 121,
+        "token_count": 1232
+      },
+      {
+        "id": "video-window1536-11f",
+        "file": "video_motion_11f_64x64.mp4",
+        "size": 215565,
+        "sha256": "e959dae3ad6c84d3bf6e3b321486631edbf877e30dc0385fffdc14c1e0ae48ad",
+        "expected_sha256": "e959dae3ad6c84d3bf6e3b321486631edbf877e30dc0385fffdc14c1e0ae48ad",
+        "match": true,
+        "expected_frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45,
+          50
+        ],
+        "sampled_frames": 11,
+        "soft_tokens_per_frame": 121,
+        "token_count": 1355
+      },
+      {
+        "id": "video-window2048-15f",
+        "file": "video_motion_15f_64x64.mp4",
+        "size": 287119,
+        "sha256": "c700721937348938a38cd4e6ff61224a9e9cdb18988837a5aa04d86033d4deb6",
+        "expected_sha256": "c700721937348938a38cd4e6ff61224a9e9cdb18988837a5aa04d86033d4deb6",
+        "match": true,
+        "expected_frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45,
+          50,
+          55,
+          60,
+          65,
+          70
+        ],
+        "sampled_frames": 15,
+        "soft_tokens_per_frame": 121,
+        "token_count": 1847
+      },
+      {
+        "id": "video-short-text-appended",
+        "file": "video_motion_short_160x96.mov",
+        "size": 1802354,
+        "sha256": "ef3a87ebe2438f32677406c0c7aeaea25649b1a76641653f1188cf3d8db285c9",
+        "expected_sha256": "ef3a87ebe2438f32677406c0c7aeaea25649b1a76641653f1188cf3d8db285c9",
+        "match": true,
+        "expected_frame_indices": [
+          0,
+          30
+        ],
+        "sampled_frames": 2,
+        "soft_tokens_per_frame": 135,
+        "token_count": 282
+      },
+      {
+        "id": "video-medium-text-explicit",
+        "file": "video_motion_medium_320x180.mp4",
+        "size": 1904483,
+        "sha256": "86e2d76b9f9daf1cc45a03ed9c5cc770ba9a8ece596e4170a0b3cb22ad923e45",
+        "expected_sha256": "86e2d76b9f9daf1cc45a03ed9c5cc770ba9a8ece596e4170a0b3cb22ad923e45",
+        "match": true,
+        "expected_frame_indices": [
+          0,
+          30,
+          60,
+          90
+        ],
+        "sampled_frames": 4,
+        "soft_tokens_per_frame": 120,
+        "token_count": 521
+      },
+      {
+        "id": "video-long-uniform-overflow",
+        "file": "video_motion_long_64x64.mp4",
+        "size": 630554,
+        "sha256": "cb5c504ad1a513258aaacfb99ee3b7a5584f6c7aabd0f742796d16e75e65610e",
+        "expected_sha256": "cb5c504ad1a513258aaacfb99ee3b7a5584f6c7aabd0f742796d16e75e65610e",
+        "match": true,
+        "expected_frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45,
+          50,
+          55,
+          60,
+          65,
+          70,
+          75,
+          80,
+          85,
+          90,
+          95,
+          100,
+          105,
+          110,
+          115,
+          120,
+          125,
+          130,
+          135,
+          140,
+          145,
+          150,
+          160
+        ],
+        "sampled_frames": 32,
+        "soft_tokens_per_frame": 121,
+        "token_count": 3938
+      }
+    ]
+  },
+  "tests": [
+    {
+      "group": "reference",
+      "id": "fixtures-sha256-match-manifest",
+      "input": {
+        "videos": [
+          "video_motion_short_160x96.mov",
+          "video_motion_8f_64x64.mp4",
+          "video_motion_10f_64x64.mp4",
+          "video_motion_11f_64x64.mp4",
+          "video_motion_15f_64x64.mp4",
+          "video_motion_short_160x96.mov",
+          "video_motion_medium_320x180.mp4",
+          "video_motion_long_64x64.mp4"
+        ]
+      },
+      "expected": {
+        "all_match": true
+      },
+      "actual": {
+        "matches": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      },
+      "passed": true
+    },
+    {
+      "group": "cold",
+      "id": "service-ready",
+      "input": {
+        "cli": [
+          "build/ghost-ane-embed",
+          "-m",
+          "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "65011",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t37-evidence-cold"
+        ]
+      },
+      "expected": {
+        "health_ready": 200,
+        "loading_503_observed": true
+      },
+      "actual": {
+        "ready": true,
+        "ready_ms": 149364.57,
+        "loading_503_samples": 2632
+      },
+      "passed": true
+    },
+    {
+      "group": "cold",
+      "id": "startup-cache-entry",
+      "input": {
+        "cache_dir": "/Volumes/外挂/cache/ghostane-t37-evidence-cold"
+      },
+      "expected": {
+        "function": "embed_64",
+        "cache_decision": "miss",
+        "cache_action": "compile",
+        "compile_calls": 1
+      },
+      "actual": {
+        "decision": "miss",
+        "action": "compile",
+        "key": "e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+        "validate_ms": "0.011",
+        "compile_ms": "6355.816",
+        "load_ms": "64347.437",
+        "total_ms": "149331.292",
+        "compile_calls": "1",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "bucket_tokens": "64"
+      },
+      "passed": true
+    },
+    {
+      "group": "cold",
+      "id": "lazy-vision-not-loaded-at-startup",
+      "input": {
+        "log": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/docs/evidence/t37-gemma-video.service-cold.log"
+      },
+      "expected": {
+        "lazy_unloaded": true,
+        "no_vision_ready": true,
+        "no_video_encode": true,
+        "video_function": "vision_140"
+      },
+      "actual": {
+        "lazy_unloaded": true,
+        "no_vision_ready": true,
+        "no_video_encode": true,
+        "video_function_present": true
+      },
+      "passed": true
+    },
+    {
+      "group": "cold",
+      "id": "first-video-request",
+      "input": {
+        "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov",
+        "text": null
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 276,
+        "cosine_min": 0.999,
+        "finite": true,
+        "l2_norm": 1.0,
+        "vision_140_cache_decision": "miss",
+        "vision_140_cache_action": "compile"
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 213638.004,
+        "prompt_tokens": 276,
+        "cosine_vs_official": 0.999286009958753,
+        "finite": true,
+        "l2_norm": 1.000000001211917,
+        "vision_140": {
+          "cache_decision": "miss",
+          "cache_action": "compile",
+          "key": "05de75227fd4ce59bd3e826a9433aebafbe5df6a6829237aed19802978ff475e",
+          "validate_ms": "0.011",
+          "compile_ms": "680.922",
+          "load_ms": "74654.136",
+          "total_ms": "153633.810",
+          "compile_calls": "1",
+          "profile": "fp16",
+          "compute_units": "cpuAndNeuralEngine",
+          "function": "vision_140"
+        },
+        "encode_log": {
+          "source_frames": "72",
+          "source_fps": "30.000000",
+          "source_duration_ms": "2400.000",
+          "frame_indices": "0,30",
+          "sampled_frames": "2",
+          "vision_function": "vision_140",
+          "soft_tokens_per_frame": "135",
+          "token_rows": "276",
+          "text_function": "embed_512",
+          "text_bucket_tokens": "512",
+          "decode_ms": "139.047",
+          "preprocess_ms": "1.894",
+          "vision_ms": "114.935",
+          "text_ms": "59610.811",
+          "raw": "ghost-ane-embed: gemma video encode: source_frames=72 source_fps=30.000000 source_duration_ms=2400.000 frame_indices=[0,30] sampled_frames=2 vision_function=vision_140 soft_tokens_per_frame=135 token_rows=276 text_function=embed_512 text_bucket_tokens=512 decode_ms=139.047 preprocess_ms=1.894 vision_ms=114.935 text_ms=59610.811"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "cold",
+      "id": "vision_140-ready-diagnostics",
+      "input": {
+        "function": "vision_140"
+      },
+      "expected": {
+        "loaded_lazily": true,
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "compile_calls": "1"
+      },
+      "actual": {
+        "cache_decision": "miss",
+        "cache_action": "compile",
+        "key": "05de75227fd4ce59bd3e826a9433aebafbe5df6a6829237aed19802978ff475e",
+        "validate_ms": "0.011",
+        "compile_ms": "680.922",
+        "load_ms": "74654.136",
+        "total_ms": "153633.810",
+        "compile_calls": "1",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "function": "vision_140"
+      },
+      "passed": true
+    },
+    {
+      "group": "reference-cases",
+      "id": "video-short-only",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        }
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 276,
+        "dimensions": 768,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 213638.004,
+        "prompt_tokens": 276,
+        "total_tokens": 276,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 1.000000001211917,
+        "cosine_vs_official": 0.999286009958753,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "group": "reference-cases",
+      "id": "video-bucket1024-8f",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_8f_64x64.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 986,
+        "dimensions": 768,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 57988.443,
+        "prompt_tokens": 986,
+        "total_tokens": 986,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 0.999999999392496,
+        "cosine_vs_official": 0.9998921044021657,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "group": "reference-cases",
+      "id": "video-bucket1280-10f",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_10f_64x64.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 1232,
+        "dimensions": 768,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 90202.441,
+        "prompt_tokens": 1232,
+        "total_tokens": 1232,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 0.9999999988649341,
+        "cosine_vs_official": 0.9998992787446107,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "group": "reference-cases",
+      "id": "video-window1536-11f",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_11f_64x64.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 1355,
+        "dimensions": 768,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 119513.373,
+        "prompt_tokens": 1355,
+        "total_tokens": 1355,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 1.0000000079702778,
+        "cosine_vs_official": 0.9999131157711355,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "group": "reference-cases",
+      "id": "video-window2048-15f",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_15f_64x64.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 1847,
+        "dimensions": 768,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 129482.442,
+        "prompt_tokens": 1847,
+        "total_tokens": 1847,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 0.999999999564423,
+        "cosine_vs_official": 0.9999037660187273,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "group": "reference-cases",
+      "id": "video-short-text-appended",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov",
+          "text": "a moving color test pattern"
+        }
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 282,
+        "dimensions": 768,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 422.744,
+        "prompt_tokens": 282,
+        "total_tokens": 282,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 0.9999999985821342,
+        "cosine_vs_official": 0.9995009964965194,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "group": "reference-cases",
+      "id": "video-medium-text-explicit",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_medium_320x180.mp4",
+          "text": "before <|video|> after, bright colors and moving geometric shapes sweep across the screen while the camera remains completely still and the background changes smoothly from left to right every second"
+        }
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 521,
+        "dimensions": 768,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 76248.197,
+        "prompt_tokens": 521,
+        "total_tokens": 521,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 0.9999999929814407,
+        "cosine_vs_official": 0.9996790095202109,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "group": "reference-cases",
+      "id": "video-long-uniform-overflow",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_long_64x64.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 3938,
+        "dimensions": 768,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 239640.779,
+        "prompt_tokens": 3938,
+        "total_tokens": 3938,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 0.9999999940132781,
+        "cosine_vs_official": 0.9999445175722017,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "group": "sampling-log",
+      "id": "frame-indices-budget-video-short-only",
+      "input": {
+        "case": "video-short-only"
+      },
+      "expected": {
+        "frame_indices": [
+          0,
+          30
+        ],
+        "sampled_frames": 2,
+        "soft_tokens_per_frame": 135,
+        "token_rows": 276,
+        "vision_function": "vision_140"
+      },
+      "actual": {
+        "matched_encode_log": true
+      },
+      "passed": true
+    },
+    {
+      "group": "sampling-log",
+      "id": "frame-indices-budget-video-bucket1024-8f",
+      "input": {
+        "case": "video-bucket1024-8f"
+      },
+      "expected": {
+        "frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35
+        ],
+        "sampled_frames": 8,
+        "soft_tokens_per_frame": 121,
+        "token_rows": 986,
+        "vision_function": "vision_140"
+      },
+      "actual": {
+        "matched_encode_log": true
+      },
+      "passed": true
+    },
+    {
+      "group": "sampling-log",
+      "id": "frame-indices-budget-video-bucket1280-10f",
+      "input": {
+        "case": "video-bucket1280-10f"
+      },
+      "expected": {
+        "frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45
+        ],
+        "sampled_frames": 10,
+        "soft_tokens_per_frame": 121,
+        "token_rows": 1232,
+        "vision_function": "vision_140"
+      },
+      "actual": {
+        "matched_encode_log": true
+      },
+      "passed": true
+    },
+    {
+      "group": "sampling-log",
+      "id": "frame-indices-budget-video-window1536-11f",
+      "input": {
+        "case": "video-window1536-11f"
+      },
+      "expected": {
+        "frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45,
+          50
+        ],
+        "sampled_frames": 11,
+        "soft_tokens_per_frame": 121,
+        "token_rows": 1355,
+        "vision_function": "vision_140"
+      },
+      "actual": {
+        "matched_encode_log": true
+      },
+      "passed": true
+    },
+    {
+      "group": "sampling-log",
+      "id": "frame-indices-budget-video-window2048-15f",
+      "input": {
+        "case": "video-window2048-15f"
+      },
+      "expected": {
+        "frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45,
+          50,
+          55,
+          60,
+          65,
+          70
+        ],
+        "sampled_frames": 15,
+        "soft_tokens_per_frame": 121,
+        "token_rows": 1847,
+        "vision_function": "vision_140"
+      },
+      "actual": {
+        "matched_encode_log": true
+      },
+      "passed": true
+    },
+    {
+      "group": "sampling-log",
+      "id": "frame-indices-budget-video-short-text-appended",
+      "input": {
+        "case": "video-short-text-appended"
+      },
+      "expected": {
+        "frame_indices": [
+          0,
+          30
+        ],
+        "sampled_frames": 2,
+        "soft_tokens_per_frame": 135,
+        "token_rows": 282,
+        "vision_function": "vision_140"
+      },
+      "actual": {
+        "matched_encode_log": true
+      },
+      "passed": true
+    },
+    {
+      "group": "sampling-log",
+      "id": "frame-indices-budget-video-medium-text-explicit",
+      "input": {
+        "case": "video-medium-text-explicit"
+      },
+      "expected": {
+        "frame_indices": [
+          0,
+          30,
+          60,
+          90
+        ],
+        "sampled_frames": 4,
+        "soft_tokens_per_frame": 120,
+        "token_rows": 521,
+        "vision_function": "vision_140"
+      },
+      "actual": {
+        "matched_encode_log": true
+      },
+      "passed": true
+    },
+    {
+      "group": "sampling-log",
+      "id": "frame-indices-budget-video-long-uniform-overflow",
+      "input": {
+        "case": "video-long-uniform-overflow"
+      },
+      "expected": {
+        "frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45,
+          50,
+          55,
+          60,
+          65,
+          70,
+          75,
+          80,
+          85,
+          90,
+          95,
+          100,
+          105,
+          110,
+          115,
+          120,
+          125,
+          130,
+          135,
+          140,
+          145,
+          150,
+          160
+        ],
+        "sampled_frames": 32,
+        "soft_tokens_per_frame": 121,
+        "token_rows": 3938,
+        "vision_function": "vision_140"
+      },
+      "actual": {
+        "matched_encode_log": true
+      },
+      "passed": true
+    },
+    {
+      "group": "buckets",
+      "id": "smallest-text-function-selection",
+      "input": {
+        "cases": [
+          "video-short-only",
+          "video-bucket1024-8f",
+          "video-bucket1280-10f",
+          "video-window1536-11f",
+          "video-window2048-15f",
+          "video-short-text-appended",
+          "video-medium-text-explicit",
+          "video-long-uniform-overflow"
+        ]
+      },
+      "expected": {
+        "video-short-only": {
+          "function": "embed_512",
+          "tokens": 512
+        },
+        "video-bucket1024-8f": {
+          "function": "embed_1024",
+          "tokens": 1024
+        },
+        "video-bucket1280-10f": {
+          "function": "embed_1280",
+          "tokens": 1280
+        },
+        "video-window1536-11f": {
+          "function": "winp1536_b512",
+          "tokens": 1536
+        },
+        "video-window2048-15f": {
+          "function": "winp2048_b512",
+          "tokens": 2048
+        },
+        "video-short-text-appended": {
+          "function": "embed_512",
+          "tokens": 512
+        },
+        "video-medium-text-explicit": {
+          "function": "embed_768",
+          "tokens": 768
+        },
+        "video-long-uniform-overflow": {
+          "function": "winl4096_b512",
+          "tokens": 4096
+        }
+      },
+      "actual": {
+        "video-short-only": [
+          {
+            "function": "winl4096_b512",
+            "tokens": "4096"
+          }
+        ],
+        "video-bucket1024-8f": [
+          {
+            "function": "winl4096_b512",
+            "tokens": "4096"
+          }
+        ],
+        "video-bucket1280-10f": [
+          {
+            "function": "winl4096_b512",
+            "tokens": "4096"
+          }
+        ],
+        "video-window1536-11f": [
+          {
+            "function": "winl4096_b512",
+            "tokens": "4096"
+          }
+        ],
+        "video-window2048-15f": [
+          {
+            "function": "winl4096_b512",
+            "tokens": "4096"
+          }
+        ],
+        "video-short-text-appended": [
+          {
+            "function": "winl4096_b512",
+            "tokens": "4096"
+          }
+        ],
+        "video-medium-text-explicit": [
+          {
+            "function": "winl4096_b512",
+            "tokens": "4096"
+          }
+        ],
+        "video-long-uniform-overflow": [
+          {
+            "function": "winl4096_b512",
+            "tokens": "4096"
+          }
+        ]
+      },
+      "passed": true
+    },
+    {
+      "group": "mrl",
+      "id": "video-mrl-128",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        },
+        "dimensions": 128
+      },
+      "expected": {
+        "http_status": 200,
+        "dimensions": 128,
+        "prompt_tokens": 276,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 484.44,
+        "dimensions": 128,
+        "prompt_tokens": 276,
+        "finite": true,
+        "l2_norm": 1.0000000154745592,
+        "cosine_vs_official": 0.9995903693877078
+      },
+      "passed": true
+    },
+    {
+      "group": "mrl",
+      "id": "video-mrl-256",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        },
+        "dimensions": 256
+      },
+      "expected": {
+        "http_status": 200,
+        "dimensions": 256,
+        "prompt_tokens": 276,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 353.971,
+        "dimensions": 256,
+        "prompt_tokens": 276,
+        "finite": true,
+        "l2_norm": 0.999999995521617,
+        "cosine_vs_official": 0.9994204654950202
+      },
+      "passed": true
+    },
+    {
+      "group": "mrl",
+      "id": "video-mrl-512",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        },
+        "dimensions": 512
+      },
+      "expected": {
+        "http_status": 200,
+        "dimensions": 512,
+        "prompt_tokens": 276,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 349.63,
+        "dimensions": 512,
+        "prompt_tokens": 276,
+        "finite": true,
+        "l2_norm": 1.0000000063994738,
+        "cosine_vs_official": 0.9993276010323373
+      },
+      "passed": true
+    },
+    {
+      "group": "mrl",
+      "id": "video-mrl-768",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        },
+        "dimensions": 768
+      },
+      "expected": {
+        "http_status": 200,
+        "dimensions": 768,
+        "prompt_tokens": 276,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 359.679,
+        "dimensions": 768,
+        "prompt_tokens": 276,
+        "finite": true,
+        "l2_norm": 1.000000001211917,
+        "cosine_vs_official": 0.999286009958753
+      },
+      "passed": true
+    },
+    {
+      "group": "data-uri",
+      "id": "mov-data-uri-matches-local",
+      "input": {
+        "input": {
+          "video": "data:video/quicktime;base64,<2403168 chars>"
+        }
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 276,
+        "cosine_vs_local_path_min": 0.999999
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 364.137,
+        "prompt_tokens": 276,
+        "l2_norm": 1.000000001211917,
+        "cosine_vs_local_path": 1.0
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "remote-http-video",
+      "input": {
+        "input": {
+          "video": "http://example.com/a.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "remote",
+          "400",
+          "never downloads remote media"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.595,
+        "body": {
+          "error": "remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "remote-https-video",
+      "input": {
+        "input": {
+          "video": "https://example.com/a.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "remote",
+          "400",
+          "never downloads remote media"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.233,
+        "body": {
+          "error": "remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "file-scheme-video",
+      "input": {
+        "input": {
+          "video": "file:///tmp/a.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "scheme"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.234,
+        "body": {
+          "error": "unsupported video URI scheme: only local file paths and data:video/...;base64,... data URIs are supported (HTTP 400)"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "empty-video",
+      "input": {
+        "input": {
+          "video": ""
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": []
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.351,
+        "body": {
+          "error": "video reference is empty: provide a local video file path or data:video/...;base64,... URI"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "non-string-video",
+      "input": {
+        "input": {
+          "video": 42
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.395,
+        "body": {
+          "error": "'video' must be a string containing a local video file path or data:video/...;base64,... URI"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "array-video",
+      "input": {
+        "input": {
+          "video": [
+            "/tmp/a.mp4",
+            "/tmp/b.mp4"
+          ]
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.268,
+        "body": {
+          "error": "multiple videos are not supported in this build; 'video' must be a single local video file path or data:video/...;base64,... URI string"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "multiple-videos",
+      "input": {
+        "input": [
+          {
+            "video": "/tmp/a.mp4"
+          },
+          {
+            "video": "/tmp/b.mp4"
+          }
+        ]
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "multiple videos"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.294,
+        "body": {
+          "error": "'input' contains multiple videos; only one video per flat request is supported in this build (interleaved multi-video inputs are not implemented)"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "image-video-mix",
+      "input": {
+        "input": {
+          "image": "/tmp/a.png",
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "image",
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.265,
+        "body": {
+          "error": "cannot mix 'image' and 'video' in one flat input in this build; send one media item per embedding sample"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "audio-unsupported",
+      "input": {
+        "input": {
+          "audio": "/tmp/a.wav"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "audio"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.245,
+        "body": {
+          "error": "'audio' input is not supported in this build; only text, one image or one video are supported"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "use-audio-in-video-true",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov",
+          "use_audio_in_video": true
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "use_audio_in_video",
+          "audio"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.251,
+        "body": {
+          "error": "'use_audio_in_video': true is not supported in this build; audio+video joint encoding is not implemented yet (video requests encode sampled video frames only)"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "use-audio-in-video-nonbool",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov",
+          "use_audio_in_video": "no"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": []
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.244,
+        "body": {
+          "error": "'use_audio_in_video' must be a boolean"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "use-audio-in-video-without-video",
+      "input": {
+        "input": {
+          "use_audio_in_video": false
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.238,
+        "body": {
+          "error": "input object must contain 'text', 'image' and/or 'video'"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "video-data-uri-bad-base64",
+      "input": {
+        "input": {
+          "video": "data:video/mp4;base64,***"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "base64"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.198,
+        "body": {
+          "error": "invalid video data URI base64 payload: base64 payload length must be a multiple of 4"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "video-data-uri-unsupported-media",
+      "input": {
+        "input": {
+          "video": "data:video/webm;base64,AAAA"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.19,
+        "body": {
+          "error": "unsupported video media type 'video/webm' in data URI; supported types are video/mp4, video/quicktime, video/mov and video/m4v"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "video-data-uri-corrupt-payload",
+      "input": {
+        "input": {
+          "video": "data:video/mp4;base64,bm90IGEgdmlkZW8="
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 2.723,
+        "body": {
+          "error": "video input rejected: video data URI: cannot load video track: Cannot Open (AVFoundationErrorDomain code -11829)"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "corrupt-local-video",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/cache/ghostane-t37-evidence-work/corrupt-video.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.758,
+        "body": {
+          "error": "video input rejected: video file: cannot load video track: Cannot Open (AVFoundationErrorDomain code -11829)"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "rejections",
+      "id": "missing-local-video",
+      "input": {
+        "input": {
+          "video": "/tmp/ghostane-t37-missing-video.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video file not found"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.298,
+        "body": {
+          "error": "video input rejected: video file not found: /tmp/ghostane-t37-missing-video.mp4"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "recovery",
+      "id": "use-audio-false-after-rejections",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov",
+          "use_audio_in_video": false
+        }
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 276,
+        "cosine_vs_baseline_min": 0.999999,
+        "use_audio_in_video": "false accepted as visual-only"
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 327.763,
+        "prompt_tokens": 276,
+        "l2_norm": 1.000000001211917,
+        "cosine_vs_baseline": 1.0
+      },
+      "passed": true
+    },
+    {
+      "group": "latency",
+      "id": "warm-short-repeat",
+      "input": {
+        "case": "video-short-only",
+        "repeats": 8
+      },
+      "expected": {
+        "p50_ms_measured": true
+      },
+      "actual": {
+        "short_case": "video-short-only",
+        "repeats": 8,
+        "elapsed_ms": [
+          337.678,
+          331.566,
+          329.897,
+          328.139,
+          341.213,
+          340.224,
+          337.457,
+          336.013
+        ],
+        "min_ms": 328.139,
+        "p50_ms": 336.735,
+        "p95_ms": 341.213,
+        "max_ms": 341.213
+      },
+      "passed": true
+    },
+    {
+      "group": "latency",
+      "id": "warm-long-overflow-repeat",
+      "input": {
+        "case": "video-long-uniform-overflow",
+        "tokens": 3938
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 3938,
+        "cosine_min": 0.999
+      },
+      "actual": {
+        "case": "video-long-uniform-overflow",
+        "elapsed_ms": 4376.636,
+        "http_status": 200,
+        "prompt_tokens": 3938,
+        "cosine_vs_official": 0.9999445175722017
+      },
+      "passed": true
+    },
+    {
+      "group": "device",
+      "id": "runtime-ane-client-observation",
+      "input": {
+        "pid": 37859,
+        "ioreg_nodes": [
+          "H1xANELoadBalancer",
+          "H11ANEIn"
+        ]
+      },
+      "expected": {
+        "ioreg_contains": "pid 37859, ghost-ane-embed",
+        "ane_hardware_loaded": true
+      },
+      "actual": {
+        "ioreg_match": true,
+        "ioreg_matches": 9,
+        "firmware_loaded": "Yes",
+        "ane_cores": "16"
+      },
+      "passed": true
+    },
+    {
+      "group": "lifecycle",
+      "id": "cold-service-clean-shutdown",
+      "input": {
+        "signal": "SIGTERM"
+      },
+      "expected": {
+        "exit_code": 0
+      },
+      "actual": {
+        "exit_code": 0
+      },
+      "passed": true
+    },
+    {
+      "group": "warm-restart",
+      "id": "service-ready-from-warm-cache",
+      "input": {
+        "cache_dir": "/Volumes/外挂/cache/ghostane-t37-evidence-cold"
+      },
+      "expected": {
+        "health_ready": 200,
+        "cache_decision": "hit",
+        "compile_calls": "0"
+      },
+      "actual": {
+        "ready": true,
+        "ready_ms": 48720.27
+      },
+      "passed": true
+    },
+    {
+      "group": "warm-restart",
+      "id": "startup-cache-hit-no-compile",
+      "input": {
+        "cache_dir": "/Volumes/外挂/cache/ghostane-t37-evidence-cold"
+      },
+      "expected": {
+        "cache_decision": "hit",
+        "cache_action": "load",
+        "compile_calls": "0"
+      },
+      "actual": {
+        "decision": "hit",
+        "action": "load",
+        "key": "e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+        "validate_ms": "255.710",
+        "compile_ms": "0.000",
+        "load_ms": "44853.477",
+        "total_ms": "48689.075",
+        "compile_calls": "0",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "bucket_tokens": "64"
+      },
+      "passed": true
+    },
+    {
+      "group": "warm-restart",
+      "id": "first-video-cache-hit-loads-lazily",
+      "input": {
+        "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+      },
+      "expected": {
+        "http_status": 200,
+        "prompt_tokens": 276,
+        "cosine_min": 0.999,
+        "vision_140_cache_decision": "hit",
+        "vision_140_compile_calls": "0"
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 38842.45,
+        "prompt_tokens": 276,
+        "cosine_vs_official": 0.999286009958753,
+        "vision_140": {
+          "cache_decision": "hit",
+          "cache_action": "load",
+          "key": "05de75227fd4ce59bd3e826a9433aebafbe5df6a6829237aed19802978ff475e",
+          "validate_ms": "163.697",
+          "compile_ms": "0.000",
+          "load_ms": "139.693",
+          "total_ms": "36543.024",
+          "compile_calls": "0",
+          "profile": "fp16",
+          "compute_units": "cpuAndNeuralEngine",
+          "function": "vision_140"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "warm-restart",
+      "id": "warm-cold-vectors-match",
+      "input": {
+        "case": "video-short-only"
+      },
+      "expected": {
+        "cosine_restart_vs_cold_min": 0.999999
+      },
+      "actual": {
+        "cosine_restart_vs_cold": 1.0
+      },
+      "passed": true
+    },
+    {
+      "group": "warm-restart",
+      "id": "clean-shutdown",
+      "input": {
+        "signal": "SIGTERM"
+      },
+      "expected": {
+        "exit_code": 0
+      },
+      "actual": {
+        "exit_code": 0
+      },
+      "passed": true
+    },
+    {
+      "group": "text-only",
+      "id": "service-ready-without-vision",
+      "input": {
+        "model_dir": "/Volumes/外挂/cache/ghostane-t37-evidence-work/text-only-model"
+      },
+      "expected": {
+        "health_ready": 200
+      },
+      "actual": {
+        "ready": true,
+        "ready_ms": 65254.45
+      },
+      "passed": true
+    },
+    {
+      "group": "text-only",
+      "id": "props-declares-only-text",
+      "input": {
+        "GET": "/props"
+      },
+      "expected": {
+        "modalities": [
+          "text"
+        ]
+      },
+      "actual": {
+        "http_status": 200,
+        "modalities": [
+          "text"
+        ]
+      },
+      "passed": true
+    },
+    {
+      "group": "text-only",
+      "id": "video-without-vision-501",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        }
+      },
+      "expected": {
+        "http_status": 501,
+        "body_contains": [
+          "video input is not available",
+          "vision resources"
+        ]
+      },
+      "actual": {
+        "http_status": 501,
+        "elapsed_ms": 0.863,
+        "body": {
+          "error": "video input is not available: this model instance has no vision resources (EmbeddingGemma2Vision.mlpackage with vision_140 and position_embeddings.f16). Start with -m <model-dir> containing the vision pack or pass -mm/--mmproj <path>; text-only requests remain fully available"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "text-only",
+      "id": "remote-video-400-before-capability",
+      "input": {
+        "input": {
+          "video": "https://example.com/a.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "remote"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": {
+          "error": "remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI"
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "text-only",
+      "id": "text-usable-and-recovers",
+      "input": {
+        "input": "hello world"
+      },
+      "expected": {
+        "http_status": 200,
+        "identical_before_after": true
+      },
+      "actual": {
+        "text_before": {
+          "http_status": 200,
+          "prompt_tokens": 4
+        },
+        "text_after": {
+          "http_status": 200,
+          "identical_to_before": true
+        }
+      },
+      "passed": true
+    },
+    {
+      "group": "text-only",
+      "id": "clean-shutdown",
+      "input": {
+        "signal": "SIGTERM"
+      },
+      "expected": {
+        "exit_code": 0
+      },
+      "actual": {
+        "exit_code": 0
+      },
+      "passed": true
+    }
+  ],
+  "service": {
+    "cold": {
+      "cache_dir": "/Volumes/外挂/cache/ghostane-t37-evidence-cold",
+      "args": [
+        "build/ghost-ane-embed",
+        "-m",
+        "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "65011",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t37-evidence-cold"
+      ],
+      "port": 65011,
+      "pid": 37859,
+      "ready": true,
+      "ready_ms": 149364.565,
+      "health_loading_503_samples": 2632,
+      "health_ready_200_samples": 1,
+      "log_path": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/docs/evidence/t37-gemma-video.service-cold.log",
+      "startup_cache": {
+        "decision": "miss",
+        "action": "compile",
+        "key": "e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+        "validate_ms": "0.011",
+        "compile_ms": "6355.816",
+        "load_ms": "64347.437",
+        "total_ms": "149331.292",
+        "compile_calls": "1",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "bucket_tokens": "64"
+      },
+      "startup_cache_line": "ghost-ane-embed: coreml cache decision=miss action=compile key=e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e source_fingerprint=010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec profile=fp16 compute_units=cpuAndNeuralEngine bucket_tokens=64 manifest=/Volumes/外挂/cache/ghostane-t37-evidence-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/manifest.json artifact=/Volumes/外挂/cache/ghostane-t37-evidence-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/EmbeddingGemma2Text.mlmodelc validate_ms=0.011 compile_ms=6355.816 load_ms=64347.437 total_ms=149331.292 compile_calls=1 reason=\"cache manifest missing: no cache entry at '/Volumes/外挂/cache/ghostane-t37-evidence-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e'\"",
+      "first_video_request": {
+        "case": "video-short-only",
+        "http_status": 200,
+        "elapsed_ms": 213638.004,
+        "prompt_tokens": 276,
+        "expected_tokens": 276,
+        "finite": true,
+        "l2_norm": 1.000000001211917,
+        "cosine_vs_official": 0.999286009958753,
+        "peak_rss_kib": 1516160
+      },
+      "vision_140_ready": {
+        "cache_decision": "miss",
+        "cache_action": "compile",
+        "key": "05de75227fd4ce59bd3e826a9433aebafbe5df6a6829237aed19802978ff475e",
+        "validate_ms": "0.011",
+        "compile_ms": "680.922",
+        "load_ms": "74654.136",
+        "total_ms": "153633.810",
+        "compile_calls": "1",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "function": "vision_140"
+      },
+      "vision_140_ready_line": "ghost-ane-embed: gemma vision tower ready: state=lazy-loaded function=vision_140 profile=fp16 compute_units=cpuAndNeuralEngine cache_decision=miss cache_action=compile key=05de75227fd4ce59bd3e826a9433aebafbe5df6a6829237aed19802978ff475e manifest=/Volumes/外挂/cache/ghostane-t37-evidence-cold/coreml/05de75227fd4ce59bd3e826a9433aebafbe5df6a6829237aed19802978ff475e/manifest.json artifact=/Volumes/外挂/cache/ghostane-t37-evidence-cold/coreml/05de75227fd4ce59bd3e826a9433aebafbe5df6a6829237aed19802978ff475e/EmbeddingGemma2Text.mlmodelc validate_ms=0.011 compile_ms=680.922 load_ms=74654.136 total_ms=153633.810 compile_calls=1 reason=\"cache manifest missing: no cache entry at '/Volumes/外挂/cache/ghostane-t37-evidence-cold/coreml/05de75227fd4ce59bd3e826a9433aebafbe5df6a6829237aed19802978ff475e'\"",
+      "first_video_encode_log": {
+        "source_frames": "72",
+        "source_fps": "30.000000",
+        "source_duration_ms": "2400.000",
+        "frame_indices": "0,30",
+        "sampled_frames": "2",
+        "vision_function": "vision_140",
+        "soft_tokens_per_frame": "135",
+        "token_rows": "276",
+        "text_function": "embed_512",
+        "text_bucket_tokens": "512",
+        "decode_ms": "139.047",
+        "preprocess_ms": "1.894",
+        "vision_ms": "114.935",
+        "text_ms": "59610.811",
+        "raw": "ghost-ane-embed: gemma video encode: source_frames=72 source_fps=30.000000 source_duration_ms=2400.000 frame_indices=[0,30] sampled_frames=2 vision_function=vision_140 soft_tokens_per_frame=135 token_rows=276 text_function=embed_512 text_bucket_tokens=512 decode_ms=139.047 preprocess_ms=1.894 vision_ms=114.935 text_ms=59610.811"
+      },
+      "runtime_ane": {
+        "pid": 37859,
+        "ioreg_marker": "pid 37859, ghost-ane-embed",
+        "ioreg_match": true,
+        "ioreg_matches": [
+          "  +-o H1xANELoadBalancerDirectPathClient  <class H1xANELoadBalancerDirectPathClient, id 0x10025c204, !registered, !matched, active, busy 0, retain 5>\n  |   {\n  |     \"IOUserClientDefaultLocking\" = Yes\n  |     \"IOUserClientCreator\" = \"pid 37859, ghost-ane-embed\"\n  |     \"IOUserClientDefaultLockingSingleThreadExternalMethod\" = Yes\n  |     \"IOUserClientEntitlements\" = No\n  |     \"IOUserClientDefaultLockingSetProperties\" = Yes\n  |   }\n  |   ",
+          "  +-o H1xANELoadBalancerDirectPathClient  <class H1xANELoadBalancerDirectPathClient, id 0x10025cb5c, !registered, !matched, active, busy 0, retain 5>\n  |   {\n  |     \"IOUserClientDefaultLocking\" = Yes\n  |     \"IOUserClientCreator\" = \"pid 37859, ghost-ane-embed\"\n  |     \"IOUserClientDefaultLockingSingleThreadExternalMethod\" = Yes\n  |     \"IOUserClientEntitlements\" = No\n  |     \"IOUserClientDefaultLockingSetProperties\" = Yes\n  |   }\n  |   ",
+          "  +-o H1xANELoadBalancerDirectPathClient  <class H1xANELoadBalancerDirectPathClient, id 0x10025d099, !registered, !matched, active, busy 0, retain 5>\n  |   {\n  |     \"IOUserClientDefaultLocking\" = Yes\n  |     \"IOUserClientCreator\" = \"pid 37859, ghost-ane-embed\"\n  |     \"IOUserClientDefaultLockingSingleThreadExternalMethod\" = Yes\n  |     \"IOUserClientEntitlements\" = No\n  |     \"IOUserClientDefaultLockingSetProperties\" = Yes\n  |   }\n  |   ",
+          "  +-o H1xANELoadBalancerDirectPathClient  <class H1xANELoadBalancerDirectPathClient, id 0x10025d4ad, !registered, !matched, active, busy 0, retain 5>\n  |   {\n  |     \"IOUserClientDefaultLocking\" = Yes\n  |     \"IOUserClientCreator\" = \"pid 37859, ghost-ane-embed\"\n  |     \"IOUserClientDefaultLockingSingleThreadExternalMethod\" = Yes\n  |     \"IOUserClientEntitlements\" = No\n  |     \"IOUserClientDefaultLockingSetProperties\" = Yes\n  |   }\n  |   ",
+          "  +-o H1xANELoadBalancerDirectPathClient  <class H1xANELoadBalancerDirectPathClient, id 0x10025d9cf, !registered, !matched, active, busy 0, retain 5>\n  |   {\n  |     \"IOUserClientDefaultLocking\" = Yes\n  |     \"IOUserClientCreator\" = \"pid 37859, ghost-ane-embed\"\n  |     \"IOUserClientDefaultLockingSingleThreadExternalMethod\" = Yes\n  |     \"IOUserClientEntitlements\" = No\n  |     \"IOUserClientDefaultLockingSetProperties\" = Yes\n  |   }\n  |   ",
+          "  +-o H1xANELoadBalancerDirectPathClient  <class H1xANELoadBalancerDirectPathClient, id 0x10025de7b, !registered, !matched, active, busy 0, retain 5>\n  |   {\n  |     \"IOUserClientDefaultLocking\" = Yes\n  |     \"IOUserClientCreator\" = \"pid 37859, ghost-ane-embed\"\n  |     \"IOUserClientDefaultLockingSingleThreadExternalMethod\" = Yes\n  |     \"IOUserClientEntitlements\" = No\n  |     \"IOUserClientDefaultLockingSetProperties\" = Yes\n  |   }\n  |   ",
+          "  +-o H1xANELoadBalancerDirectPathClient  <class H1xANELoadBalancerDirectPathClient, id 0x10025e378, !registered, !matched, active, busy 0, retain 5>\n  |   {\n  |     \"IOUserClientDefaultLocking\" = Yes\n  |     \"IOUserClientCreator\" = \"pid 37859, ghost-ane-embed\"\n  |     \"IOUserClientDefaultLockingSingleThreadExternalMethod\" = Yes\n  |     \"IOUserClientEntitlements\" = No\n  |     \"IOUserClientDefaultLockingSetProperties\" = Yes\n  |   }\n  |   ",
+          "  +-o H1xANELoadBalancerDirectPathClient  <class H1xANELoadBalancerDirectPathClient, id 0x10025e839, !registered, !matched, active, busy 0, retain 5>\n  |   {\n  |     \"IOUserClientDefaultLocking\" = Yes\n  |     \"IOUserClientCreator\" = \"pid 37859, ghost-ane-embed\"\n  |     \"IOUserClientDefaultLockingSingleThreadExternalMethod\" = Yes\n  |     \"IOUserClientEntitlements\" = No\n  |     \"IOUserClientDefaultLockingSetProperties\" = Yes\n  |   }\n  |   ",
+          "  +-o H1xANELoadBalancerDirectPathClient  <class H1xANELoadBalancerDirectPathClient, id 0x10025f4e8, !registered, !matched, active, busy 0, retain 5>\n      {\n        \"IOUserClientDefaultLocking\" = Yes\n        \"IOUserClientCreator\" = \"pid 37859, ghost-ane-embed\"\n        \"IOUserClientDefaultLockingSingleThreadExternalMethod\" = Yes\n        \"IOUserClientEntitlements\" = No\n        \"IOUserClientDefaultLockingSetProperties\" = Yes\n      }\n      "
+        ],
+        "ioreg_path": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/docs/evidence/t37-gemma-video.ane-ioreg-during.txt",
+        "h11ane_path": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/docs/evidence/t37-gemma-video.ane-ioreg-H11ANEIn.txt",
+        "h11ane": {
+          "IOClass": "H11ANEIn",
+          "CFBundleIdentifier": "com.apple.driver.AppleH16ANEInterface",
+          "FirmwareLoaded": "Yes",
+          "ANEDevicePropertyNumANECores": "16",
+          "ANEDevicePropertyTypeANEArchitectureTypeStr": "h17",
+          "ANEDevicePropertyANEVersion": "256"
+        }
+      },
+      "exit_code": 0
+    },
+    "warm_restart": {
+      "args": [
+        "build/ghost-ane-embed",
+        "-m",
+        "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "63049",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t37-evidence-cold"
+      ],
+      "port": 63049,
+      "pid": 59620,
+      "ready": true,
+      "ready_ms": 48720.265,
+      "health_loading_503_samples": 855,
+      "health_ready_200_samples": 1,
+      "log_path": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/docs/evidence/t37-gemma-video.service-warm-restart.log",
+      "startup_cache": {
+        "decision": "hit",
+        "action": "load",
+        "key": "e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+        "validate_ms": "255.710",
+        "compile_ms": "0.000",
+        "load_ms": "44853.477",
+        "total_ms": "48689.075",
+        "compile_calls": "0",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "bucket_tokens": "64"
+      },
+      "first_video": {
+        "http_status": 200,
+        "elapsed_ms": 38842.45,
+        "prompt_tokens": 276,
+        "cosine_vs_official": 0.999286009958753,
+        "l2_norm": 1.000000001211917
+      },
+      "vision_140_ready": {
+        "cache_decision": "hit",
+        "cache_action": "load",
+        "key": "05de75227fd4ce59bd3e826a9433aebafbe5df6a6829237aed19802978ff475e",
+        "validate_ms": "163.697",
+        "compile_ms": "0.000",
+        "load_ms": "139.693",
+        "total_ms": "36543.024",
+        "compile_calls": "0",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "function": "vision_140"
+      },
+      "vision_140_ready_line": "ghost-ane-embed: gemma vision tower ready: state=lazy-loaded function=vision_140 profile=fp16 compute_units=cpuAndNeuralEngine cache_decision=hit cache_action=load key=05de75227fd4ce59bd3e826a9433aebafbe5df6a6829237aed19802978ff475e manifest=/Volumes/外挂/cache/ghostane-t37-evidence-cold/coreml/05de75227fd4ce59bd3e826a9433aebafbe5df6a6829237aed19802978ff475e/manifest.json artifact=/Volumes/外挂/cache/ghostane-t37-evidence-cold/coreml/05de75227fd4ce59bd3e826a9433aebafbe5df6a6829237aed19802978ff475e/EmbeddingGemma2Text.mlmodelc validate_ms=163.697 compile_ms=0.000 load_ms=139.693 total_ms=36543.024 compile_calls=0 reason=\"manifest and artifact checksums verified (4 compiled files, 0 generated assets)\"",
+      "exit_code": 0
+    }
+  },
+  "cases": [
+    {
+      "id": "video-short-only",
+      "video_file": "video_motion_short_160x96.mov",
+      "text": null,
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        }
+      },
+      "expected": {
+        "token_count": 276,
+        "sampled_frames": 2,
+        "frame_indices": [
+          0,
+          30
+        ],
+        "soft_tokens_per_frame": 135,
+        "cosine_min": 0.999,
+        "http_status": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 213638.004,
+        "prompt_tokens": 276,
+        "total_tokens": 276,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 1.000000001211917,
+        "cosine_vs_official": 0.999286009958753,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "id": "video-bucket1024-8f",
+      "video_file": "video_motion_8f_64x64.mp4",
+      "text": null,
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_8f_64x64.mp4"
+        }
+      },
+      "expected": {
+        "token_count": 986,
+        "sampled_frames": 8,
+        "frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35
+        ],
+        "soft_tokens_per_frame": 121,
+        "cosine_min": 0.999,
+        "http_status": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 57988.443,
+        "prompt_tokens": 986,
+        "total_tokens": 986,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 0.999999999392496,
+        "cosine_vs_official": 0.9998921044021657,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "id": "video-bucket1280-10f",
+      "video_file": "video_motion_10f_64x64.mp4",
+      "text": null,
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_10f_64x64.mp4"
+        }
+      },
+      "expected": {
+        "token_count": 1232,
+        "sampled_frames": 10,
+        "frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45
+        ],
+        "soft_tokens_per_frame": 121,
+        "cosine_min": 0.999,
+        "http_status": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 90202.441,
+        "prompt_tokens": 1232,
+        "total_tokens": 1232,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 0.9999999988649341,
+        "cosine_vs_official": 0.9998992787446107,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "id": "video-window1536-11f",
+      "video_file": "video_motion_11f_64x64.mp4",
+      "text": null,
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_11f_64x64.mp4"
+        }
+      },
+      "expected": {
+        "token_count": 1355,
+        "sampled_frames": 11,
+        "frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45,
+          50
+        ],
+        "soft_tokens_per_frame": 121,
+        "cosine_min": 0.999,
+        "http_status": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 119513.373,
+        "prompt_tokens": 1355,
+        "total_tokens": 1355,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 1.0000000079702778,
+        "cosine_vs_official": 0.9999131157711355,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "id": "video-window2048-15f",
+      "video_file": "video_motion_15f_64x64.mp4",
+      "text": null,
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_15f_64x64.mp4"
+        }
+      },
+      "expected": {
+        "token_count": 1847,
+        "sampled_frames": 15,
+        "frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45,
+          50,
+          55,
+          60,
+          65,
+          70
+        ],
+        "soft_tokens_per_frame": 121,
+        "cosine_min": 0.999,
+        "http_status": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 129482.442,
+        "prompt_tokens": 1847,
+        "total_tokens": 1847,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 0.999999999564423,
+        "cosine_vs_official": 0.9999037660187273,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "id": "video-short-text-appended",
+      "video_file": "video_motion_short_160x96.mov",
+      "text": "a moving color test pattern",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov",
+          "text": "a moving color test pattern"
+        }
+      },
+      "expected": {
+        "token_count": 282,
+        "sampled_frames": 2,
+        "frame_indices": [
+          0,
+          30
+        ],
+        "soft_tokens_per_frame": 135,
+        "cosine_min": 0.999,
+        "http_status": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 422.744,
+        "prompt_tokens": 282,
+        "total_tokens": 282,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 0.9999999985821342,
+        "cosine_vs_official": 0.9995009964965194,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "id": "video-medium-text-explicit",
+      "video_file": "video_motion_medium_320x180.mp4",
+      "text": "before <|video|> after, bright colors and moving geometric shapes sweep across the screen while the camera remains completely still and the background changes smoothly from left to right every second",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_medium_320x180.mp4",
+          "text": "before <|video|> after, bright colors and moving geometric shapes sweep across the screen while the camera remains completely still and the background changes smoothly from left to right every second"
+        }
+      },
+      "expected": {
+        "token_count": 521,
+        "sampled_frames": 4,
+        "frame_indices": [
+          0,
+          30,
+          60,
+          90
+        ],
+        "soft_tokens_per_frame": 120,
+        "cosine_min": 0.999,
+        "http_status": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 76248.197,
+        "prompt_tokens": 521,
+        "total_tokens": 521,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 0.9999999929814407,
+        "cosine_vs_official": 0.9996790095202109,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    },
+    {
+      "id": "video-long-uniform-overflow",
+      "video_file": "video_motion_long_64x64.mp4",
+      "text": null,
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_long_64x64.mp4"
+        }
+      },
+      "expected": {
+        "token_count": 3938,
+        "sampled_frames": 32,
+        "frame_indices": [
+          0,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45,
+          50,
+          55,
+          60,
+          65,
+          70,
+          75,
+          80,
+          85,
+          90,
+          95,
+          100,
+          105,
+          110,
+          115,
+          120,
+          125,
+          130,
+          135,
+          140,
+          145,
+          150,
+          160
+        ],
+        "soft_tokens_per_frame": 121,
+        "cosine_min": 0.999,
+        "http_status": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 239640.779,
+        "prompt_tokens": 3938,
+        "total_tokens": 3938,
+        "dimension_count": 768,
+        "finite": true,
+        "l2_norm": 0.9999999940132781,
+        "cosine_vs_official": 0.9999445175722017,
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table"
+      },
+      "passed": true
+    }
+  ],
+  "mrl": [
+    {
+      "case": "video-short-only",
+      "dimensions": 128,
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        },
+        "dimensions": 128
+      },
+      "expected": {
+        "http_status": 200,
+        "dimensions": 128,
+        "prompt_tokens": 276,
+        "cosine_min": 0.999,
+        "l2_norm": 1.0
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 484.44,
+        "dimensions": 128,
+        "prompt_tokens": 276,
+        "finite": true,
+        "l2_norm": 1.0000000154745592,
+        "cosine_vs_official": 0.9995903693877078
+      },
+      "passed": true
+    },
+    {
+      "case": "video-short-only",
+      "dimensions": 256,
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        },
+        "dimensions": 256
+      },
+      "expected": {
+        "http_status": 200,
+        "dimensions": 256,
+        "prompt_tokens": 276,
+        "cosine_min": 0.999,
+        "l2_norm": 1.0
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 353.971,
+        "dimensions": 256,
+        "prompt_tokens": 276,
+        "finite": true,
+        "l2_norm": 0.999999995521617,
+        "cosine_vs_official": 0.9994204654950202
+      },
+      "passed": true
+    },
+    {
+      "case": "video-short-only",
+      "dimensions": 512,
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        },
+        "dimensions": 512
+      },
+      "expected": {
+        "http_status": 200,
+        "dimensions": 512,
+        "prompt_tokens": 276,
+        "cosine_min": 0.999,
+        "l2_norm": 1.0
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 349.63,
+        "dimensions": 512,
+        "prompt_tokens": 276,
+        "finite": true,
+        "l2_norm": 1.0000000063994738,
+        "cosine_vs_official": 0.9993276010323373
+      },
+      "passed": true
+    },
+    {
+      "case": "video-short-only",
+      "dimensions": 768,
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        },
+        "dimensions": 768
+      },
+      "expected": {
+        "http_status": 200,
+        "dimensions": 768,
+        "prompt_tokens": 276,
+        "cosine_min": 0.999,
+        "l2_norm": 1.0
+      },
+      "actual": {
+        "http_status": 200,
+        "elapsed_ms": 359.679,
+        "dimensions": 768,
+        "prompt_tokens": 276,
+        "finite": true,
+        "l2_norm": 1.000000001211917,
+        "cosine_vs_official": 0.999286009958753
+      },
+      "passed": true
+    }
+  ],
+  "data_uri": {
+    "case": "video-short-only",
+    "input": {
+      "input": {
+        "video": "data:video/quicktime;base64,<2403168 chars>"
+      }
+    },
+    "expected": {
+      "http_status": 200,
+      "prompt_tokens": 276,
+      "cosine_vs_local_path_min": 0.999999
+    },
+    "actual": {
+      "http_status": 200,
+      "elapsed_ms": 364.137,
+      "prompt_tokens": 276,
+      "l2_norm": 1.000000001211917,
+      "cosine_vs_local_path": 1.0
+    },
+    "passed": true
+  },
+  "rejections": [
+    {
+      "id": "remote-http-video",
+      "input": {
+        "input": {
+          "video": "http://example.com/a.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "remote",
+          "400",
+          "never downloads remote media"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.595,
+        "body": {
+          "error": "remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "remote-https-video",
+      "input": {
+        "input": {
+          "video": "https://example.com/a.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "remote",
+          "400",
+          "never downloads remote media"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.233,
+        "body": {
+          "error": "remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "file-scheme-video",
+      "input": {
+        "input": {
+          "video": "file:///tmp/a.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "scheme"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.234,
+        "body": {
+          "error": "unsupported video URI scheme: only local file paths and data:video/...;base64,... data URIs are supported (HTTP 400)"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "empty-video",
+      "input": {
+        "input": {
+          "video": ""
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": []
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.351,
+        "body": {
+          "error": "video reference is empty: provide a local video file path or data:video/...;base64,... URI"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "non-string-video",
+      "input": {
+        "input": {
+          "video": 42
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.395,
+        "body": {
+          "error": "'video' must be a string containing a local video file path or data:video/...;base64,... URI"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "array-video",
+      "input": {
+        "input": {
+          "video": [
+            "/tmp/a.mp4",
+            "/tmp/b.mp4"
+          ]
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.268,
+        "body": {
+          "error": "multiple videos are not supported in this build; 'video' must be a single local video file path or data:video/...;base64,... URI string"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "multiple-videos",
+      "input": {
+        "input": [
+          {
+            "video": "/tmp/a.mp4"
+          },
+          {
+            "video": "/tmp/b.mp4"
+          }
+        ]
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "multiple videos"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.294,
+        "body": {
+          "error": "'input' contains multiple videos; only one video per flat request is supported in this build (interleaved multi-video inputs are not implemented)"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "image-video-mix",
+      "input": {
+        "input": {
+          "image": "/tmp/a.png",
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "image",
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.265,
+        "body": {
+          "error": "cannot mix 'image' and 'video' in one flat input in this build; send one media item per embedding sample"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "audio-unsupported",
+      "input": {
+        "input": {
+          "audio": "/tmp/a.wav"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "audio"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.245,
+        "body": {
+          "error": "'audio' input is not supported in this build; only text, one image or one video are supported"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "use-audio-in-video-true",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov",
+          "use_audio_in_video": true
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "use_audio_in_video",
+          "audio"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.251,
+        "body": {
+          "error": "'use_audio_in_video': true is not supported in this build; audio+video joint encoding is not implemented yet (video requests encode sampled video frames only)"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "use-audio-in-video-nonbool",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov",
+          "use_audio_in_video": "no"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": []
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.244,
+        "body": {
+          "error": "'use_audio_in_video' must be a boolean"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "use-audio-in-video-without-video",
+      "input": {
+        "input": {
+          "use_audio_in_video": false
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.238,
+        "body": {
+          "error": "input object must contain 'text', 'image' and/or 'video'"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "video-data-uri-bad-base64",
+      "input": {
+        "input": {
+          "video": "data:video/mp4;base64,***"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "base64"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.198,
+        "body": {
+          "error": "invalid video data URI base64 payload: base64 payload length must be a multiple of 4"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "video-data-uri-unsupported-media",
+      "input": {
+        "input": {
+          "video": "data:video/webm;base64,AAAA"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.19,
+        "body": {
+          "error": "unsupported video media type 'video/webm' in data URI; supported types are video/mp4, video/quicktime, video/mov and video/m4v"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "video-data-uri-corrupt-payload",
+      "input": {
+        "input": {
+          "video": "data:video/mp4;base64,bm90IGEgdmlkZW8="
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 2.723,
+        "body": {
+          "error": "video input rejected: video data URI: cannot load video track: Cannot Open (AVFoundationErrorDomain code -11829)"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "corrupt-local-video",
+      "input": {
+        "input": {
+          "video": "/Volumes/外挂/cache/ghostane-t37-evidence-work/corrupt-video.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.758,
+        "body": {
+          "error": "video input rejected: video file: cannot load video track: Cannot Open (AVFoundationErrorDomain code -11829)"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "missing-local-video",
+      "input": {
+        "input": {
+          "video": "/tmp/ghostane-t37-missing-video.mp4"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "video file not found"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "elapsed_ms": 0.298,
+        "body": {
+          "error": "video input rejected: video file not found: /tmp/ghostane-t37-missing-video.mp4"
+        }
+      },
+      "passed": true
+    }
+  ],
+  "recovery": {
+    "input": {
+      "input": {
+        "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/tools/gemma_video_reference/videos/video_motion_short_160x96.mov",
+        "use_audio_in_video": false
+      }
+    },
+    "expected": {
+      "http_status": 200,
+      "prompt_tokens": 276,
+      "cosine_vs_baseline_min": 0.999999,
+      "use_audio_in_video": "false accepted as visual-only"
+    },
+    "actual": {
+      "http_status": 200,
+      "elapsed_ms": 327.763,
+      "prompt_tokens": 276,
+      "l2_norm": 1.000000001211917,
+      "cosine_vs_baseline": 1.0
+    },
+    "passed": true
+  },
+  "latency": {
+    "warm_short_same_process": {
+      "short_case": "video-short-only",
+      "repeats": 8,
+      "elapsed_ms": [
+        337.678,
+        331.566,
+        329.897,
+        328.139,
+        341.213,
+        340.224,
+        337.457,
+        336.013
+      ],
+      "min_ms": 328.139,
+      "p50_ms": 336.735,
+      "p95_ms": 341.213,
+      "max_ms": 341.213
+    },
+    "warm_long_same_process": {
+      "case": "video-long-uniform-overflow",
+      "elapsed_ms": 4376.636,
+      "http_status": 200,
+      "prompt_tokens": 3938,
+      "cosine_vs_official": 0.9999445175722017
+    }
+  },
+  "memory": {
+    "peak_rss_kib_during_first_cold_video": 1516160,
+    "rss_kib_after_all_cases": 728640,
+    "peak_rss_mib_during_first_cold_video": 1480.62,
+    "rss_mib_after_all_cases": 711.56,
+    "source": "libproc proc_pid_rusage RUSAGE_INFO_V4 ri_resident_size sampled every 100 ms during the first cold video request; final sample after all cases"
+  },
+  "text_only": {
+    "model_dir": "/Volumes/外挂/cache/ghostane-t37-evidence-work/text-only-model",
+    "args": [
+      "build/ghost-ane-embed",
+      "-m",
+      "/Volumes/外挂/cache/ghostane-t37-evidence-work/text-only-model",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "54359",
+      "--cache-dir",
+      "/Volumes/外挂/cache/ghostane-t37-evidence-cold"
+    ],
+    "port": 54359,
+    "ready": true,
+    "ready_ms": 65254.451,
+    "log_path": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t37-gemma-video/docs/evidence/t37-gemma-video.service-text-only.log",
+    "props_modalities": [
+      "text"
+    ],
+    "text_before": {
+      "http_status": 200,
+      "prompt_tokens": 4
+    },
+    "video_request": {
+      "http_status": 501,
+      "elapsed_ms": 0.863,
+      "body": {
+        "error": "video input is not available: this model instance has no vision resources (EmbeddingGemma2Vision.mlpackage with vision_140 and position_embeddings.f16). Start with -m <model-dir> containing the vision pack or pass -mm/--mmproj <path>; text-only requests remain fully available"
+      }
+    },
+    "remote_video": {
+      "http_status": 400,
+      "body": {
+        "error": "remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI"
+      }
+    },
+    "text_after": {
+      "http_status": 200,
+      "identical_to_before": true
+    },
+    "exit_code": 0
+  },
+  "video_encode_log": [
+    {
+      "source_frames": "72",
+      "source_fps": "30.000000",
+      "source_duration_ms": "2400.000",
+      "frame_indices": "0,30",
+      "sampled_frames": "2",
+      "vision_function": "vision_140",
+      "soft_tokens_per_frame": "135",
+      "token_rows": "276",
+      "text_function": "embed_512",
+      "text_bucket_tokens": "512",
+      "decode_ms": "139.047",
+      "preprocess_ms": "1.894",
+      "vision_ms": "114.935",
+      "text_ms": "59610.811",
+      "raw": "ghost-ane-embed: gemma video encode: source_frames=72 source_fps=30.000000 source_duration_ms=2400.000 frame_indices=[0,30] sampled_frames=2 vision_function=vision_140 soft_tokens_per_frame=135 token_rows=276 text_function=embed_512 text_bucket_tokens=512 decode_ms=139.047 preprocess_ms=1.894 vision_ms=114.935 text_ms=59610.811"
+    },
+    {
+      "source_frames": "41",
+      "source_fps": "5.000000",
+      "source_duration_ms": "8200.000",
+      "frame_indices": "0,5,10,15,20,25,30,35",
+      "sampled_frames": "8",
+      "vision_function": "vision_140",
+      "soft_tokens_per_frame": "121",
+      "token_rows": "986",
+      "text_function": "embed_1024",
+      "text_bucket_tokens": "1024",
+      "decode_ms": "49.092",
+      "preprocess_ms": "2.290",
+      "vision_ms": "115.328",
+      "text_ms": "56936.873",
+      "raw": "ghost-ane-embed: gemma video encode: source_frames=41 source_fps=5.000000 source_duration_ms=8200.000 frame_indices=[0,5,10,15,20,25,30,35] sampled_frames=8 vision_function=vision_140 soft_tokens_per_frame=121 token_rows=986 text_function=embed_1024 text_bucket_tokens=1024 decode_ms=49.092 preprocess_ms=2.290 vision_ms=115.328 text_ms=56936.873"
+    },
+    {
+      "source_frames": "51",
+      "source_fps": "5.000000",
+      "source_duration_ms": "10200.000",
+      "frame_indices": "0,5,10,15,20,25,30,35,40,45",
+      "sampled_frames": "10",
+      "vision_function": "vision_140",
+      "soft_tokens_per_frame": "121",
+      "token_rows": "1232",
+      "text_function": "embed_1280",
+      "text_bucket_tokens": "1280",
+      "decode_ms": "37.405",
+      "preprocess_ms": "1.671",
+      "vision_ms": "114.864",
+      "text_ms": "88934.415",
+      "raw": "ghost-ane-embed: gemma video encode: source_frames=51 source_fps=5.000000 source_duration_ms=10200.000 frame_indices=[0,5,10,15,20,25,30,35,40,45] sampled_frames=10 vision_function=vision_140 soft_tokens_per_frame=121 token_rows=1232 text_function=embed_1280 text_bucket_tokens=1280 decode_ms=37.405 preprocess_ms=1.671 vision_ms=114.864 text_ms=88934.415"
+    },
+    {
+      "source_frames": "56",
+      "source_fps": "5.000000",
+      "source_duration_ms": "11200.000",
+      "frame_indices": "0,5,10,15,20,25,30,35,40,45,50",
+      "sampled_frames": "11",
+      "vision_function": "vision_140",
+      "soft_tokens_per_frame": "121",
+      "token_rows": "1355",
+      "text_function": "winp1536_b512",
+      "text_bucket_tokens": "1536",
+      "decode_ms": "45.646",
+      "preprocess_ms": "1.436",
+      "vision_ms": "115.111",
+      "text_ms": "118090.244",
+      "raw": "ghost-ane-embed: gemma video encode: source_frames=56 source_fps=5.000000 source_duration_ms=11200.000 frame_indices=[0,5,10,15,20,25,30,35,40,45,50] sampled_frames=11 vision_function=vision_140 soft_tokens_per_frame=121 token_rows=1355 text_function=winp1536_b512 text_bucket_tokens=1536 decode_ms=45.646 preprocess_ms=1.436 vision_ms=115.111 text_ms=118090.244"
+    },
+    {
+      "source_frames": "76",
+      "source_fps": "5.000000",
+      "source_duration_ms": "15200.000",
+      "frame_indices": "0,5,10,15,20,25,30,35,40,45,50,55,60,65,70",
+      "sampled_frames": "15",
+      "vision_function": "vision_140",
+      "soft_tokens_per_frame": "121",
+      "token_rows": "1847",
+      "text_function": "winp2048_b512",
+      "text_bucket_tokens": "2048",
+      "decode_ms": "65.004",
+      "preprocess_ms": "1.984",
+      "vision_ms": "115.698",
+      "text_ms": "127426.665",
+      "raw": "ghost-ane-embed: gemma video encode: source_frames=76 source_fps=5.000000 source_duration_ms=15200.000 frame_indices=[0,5,10,15,20,25,30,35,40,45,50,55,60,65,70] sampled_frames=15 vision_function=vision_140 soft_tokens_per_frame=121 token_rows=1847 text_function=winp2048_b512 text_bucket_tokens=2048 decode_ms=65.004 preprocess_ms=1.984 vision_ms=115.698 text_ms=127426.665"
+    },
+    {
+      "source_frames": "72",
+      "source_fps": "30.000000",
+      "source_duration_ms": "2400.000",
+      "frame_indices": "0,30",
+      "sampled_frames": "2",
+      "vision_function": "vision_140",
+      "soft_tokens_per_frame": "135",
+      "token_rows": "282",
+      "text_function": "embed_512",
+      "text_bucket_tokens": "512",
+      "decode_ms": "79.974",
+      "preprocess_ms": "2.060",
+      "vision_ms": "115.111",
+      "text_ms": "61.880",
+      "raw": "ghost-ane-embed: gemma video encode: source_frames=72 source_fps=30.000000 source_duration_ms=2400.000 frame_indices=[0,30] sampled_frames=2 vision_function=vision_140 soft_tokens_per_frame=135 token_rows=282 text_function=embed_512 text_bucket_tokens=512 decode_ms=79.974 preprocess_ms=2.060 vision_ms=115.111 text_ms=61.880"
+    },
+    {
+      "source_frames": "126",
+      "source_fps": "30.000000",
+      "source_duration_ms": "4200.000",
+      "frame_indices": "0,30,60,90",
+      "sampled_frames": "4",
+      "vision_function": "vision_140",
+      "soft_tokens_per_frame": "120",
+      "token_rows": "521",
+      "text_function": "embed_768",
+      "text_bucket_tokens": "768",
+      "decode_ms": "68.661",
+      "preprocess_ms": "2.426",
+      "vision_ms": "115.426",
+      "text_ms": "75684.569",
+      "raw": "ghost-ane-embed: gemma video encode: source_frames=126 source_fps=30.000000 source_duration_ms=4200.000 frame_indices=[0,30,60,90] sampled_frames=4 vision_function=vision_140 soft_tokens_per_frame=120 token_rows=521 text_function=embed_768 text_bucket_tokens=768 decode_ms=68.661 preprocess_ms=2.426 vision_ms=115.426 text_ms=75684.569"
+    },
+    {
+      "source_frames": "165",
+      "source_fps": "5.000000",
+      "source_duration_ms": "33000.000",
+      "frame_indices": "0,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120,125,130,135,140,145,150,160",
+      "sampled_frames": "32",
+      "vision_function": "vision_140",
+      "soft_tokens_per_frame": "121",
+      "token_rows": "3938",
+      "text_function": "winl4096_b512",
+      "text_bucket_tokens": "4096",
+      "decode_ms": "90.328",
+      "preprocess_ms": "1.972",
+      "vision_ms": "115.430",
+      "text_ms": "235418.981",
+      "raw": "ghost-ane-embed: gemma video encode: source_frames=165 source_fps=5.000000 source_duration_ms=33000.000 frame_indices=[0,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120,125,130,135,140,145,150,160] sampled_frames=32 vision_function=vision_140 soft_tokens_per_frame=121 token_rows=3938 text_function=winl4096_b512 text_bucket_tokens=4096 decode_ms=90.328 preprocess_ms=1.972 vision_ms=115.430 text_ms=235418.981"
+    }
+  ],
+  "summary": {
+    "checks": 61,
+    "passed": 61,
+    "failed": 0,
+    "all_passed": true,
+    "min_cosine_768": 0.999286009958753,
+    "cases": 8,
+    "cold_first_video_ms": 213638.004,
+    "warm_restart_first_video_ms": 38842.45,
+    "warm_short_p50_ms": 336.735
+  }
+}

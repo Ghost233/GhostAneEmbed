@@ -1,0 +1,332 @@
+{
+  "format": "gemma-embedding-long-reference-manifest/1",
+  "generator": "tools/gemma_embedding_reference/generate_long_reference.py",
+  "model": {
+    "id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "license": "Apache-2.0"
+  },
+  "input_hashes": {
+    "model.safetensors": {
+      "size": 1488915288,
+      "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+    },
+    "tokenizer.json": {
+      "size": 32170510,
+      "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+    },
+    "config.json": {
+      "size": 4455,
+      "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+    },
+    "tokenizer_config.json": {
+      "size": 1599,
+      "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+    },
+    "modules.json": {
+      "size": 413,
+      "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+    },
+    "1_Pooling/config.json": {
+      "size": 90,
+      "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+    },
+    "2_Normalize/config.json": {
+      "size": 97,
+      "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+    }
+  },
+  "reference": {
+    "profile": "official-pytorch-fp32-cpu",
+    "precision": "FP32 compute over the official BF16 checkpoint weights",
+    "torch": "2.14.1",
+    "transformers": "5.22.2",
+    "device": "cpu",
+    "tokenization": "[<bos>] + tokenizer.encode(text, add_special_tokens=False) + [<eos>]",
+    "pooling": "mean over all real input tokens (attention mask all ones)",
+    "normalization": "L2",
+    "cosine_min": 0.999,
+    "boundary_rule": "each bucket covers previous_bucket_tokens+1 .. bucket_tokens; embed_64 feasible minimum is 2 (bos+eos)"
+  },
+  "buckets": [
+    {
+      "function": "embed_64",
+      "tokens": 64
+    },
+    {
+      "function": "embed_128",
+      "tokens": 128
+    },
+    {
+      "function": "embed_256",
+      "tokens": 256
+    },
+    {
+      "function": "embed_512",
+      "tokens": 512
+    },
+    {
+      "function": "embed_768",
+      "tokens": 768
+    },
+    {
+      "function": "embed_1024",
+      "tokens": 1024
+    },
+    {
+      "function": "embed_1280",
+      "tokens": 1280
+    },
+    {
+      "function": "winp1536_b512",
+      "tokens": 1536
+    },
+    {
+      "function": "winp2048_b512",
+      "tokens": 2048
+    },
+    {
+      "function": "winl3072_b512",
+      "tokens": 3072
+    },
+    {
+      "function": "winl4096_b512",
+      "tokens": 4096
+    },
+    {
+      "function": "winl6144_b512",
+      "tokens": 6144
+    },
+    {
+      "function": "winl8192_b512",
+      "tokens": 8192
+    }
+  ],
+  "cases": [
+    {
+      "id": "embed_64-lower-2",
+      "bucket_function": "embed_64",
+      "boundary": "lower",
+      "token_count": 2,
+      "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "id": "embed_64-upper-64",
+      "bucket_function": "embed_64",
+      "boundary": "upper",
+      "token_count": 64,
+      "text_sha256": "c759322057d8c2c462c4fb2b2122e713859da36ebf47d5fc15d7a2885c3bb4a5"
+    },
+    {
+      "id": "embed_128-lower-65",
+      "bucket_function": "embed_128",
+      "boundary": "lower",
+      "token_count": 65,
+      "text_sha256": "16f155de4175cf336a73213dd9bb6b51d48a56f47059f79da580450fb58b3fb5"
+    },
+    {
+      "id": "embed_128-upper-128",
+      "bucket_function": "embed_128",
+      "boundary": "upper",
+      "token_count": 128,
+      "text_sha256": "5b72c6a2ed3f67dbf047f48e684c683ab48c091df89b5d6620af1e61ac50291f"
+    },
+    {
+      "id": "embed_256-lower-129",
+      "bucket_function": "embed_256",
+      "boundary": "lower",
+      "token_count": 129,
+      "text_sha256": "40d49bdc93ee9f48d68303d35ed1d15f4457c183d814363482375d9748aaaf50"
+    },
+    {
+      "id": "embed_256-upper-256",
+      "bucket_function": "embed_256",
+      "boundary": "upper",
+      "token_count": 256,
+      "text_sha256": "2c545794086f8b2334a83df06500b85bf4ed12a5131a3cf8f29961472428e061"
+    },
+    {
+      "id": "embed_512-lower-257",
+      "bucket_function": "embed_512",
+      "boundary": "lower",
+      "token_count": 257,
+      "text_sha256": "f237d9206e5f559ce7e2505c6b94e2b23b83f78ea1ca0c75972f2be1c320c81a"
+    },
+    {
+      "id": "embed_512-upper-512",
+      "bucket_function": "embed_512",
+      "boundary": "upper",
+      "token_count": 512,
+      "text_sha256": "fbada6a0e4569d7b9a0d40f7edb8132ade843a4cad4c70db506f96b497f45e75"
+    },
+    {
+      "id": "embed_768-lower-513",
+      "bucket_function": "embed_768",
+      "boundary": "lower",
+      "token_count": 513,
+      "text_sha256": "8d14bccb6d0f0caa2f5312993b0476eb2643195f821e70cf74559fa965e5ce50"
+    },
+    {
+      "id": "embed_768-upper-768",
+      "bucket_function": "embed_768",
+      "boundary": "upper",
+      "token_count": 768,
+      "text_sha256": "323ada56b630279afa38c8c8da511b8da13ec5e3db1530260f7ec14f221e1645"
+    },
+    {
+      "id": "embed_1024-lower-769",
+      "bucket_function": "embed_1024",
+      "boundary": "lower",
+      "token_count": 769,
+      "text_sha256": "eeb27b18f4c8a78abc3df420feaa1c0ac760231366b098f062409ff56af5c7bd"
+    },
+    {
+      "id": "embed_1024-upper-1024",
+      "bucket_function": "embed_1024",
+      "boundary": "upper",
+      "token_count": 1024,
+      "text_sha256": "479c8e82b8bcf38219890bca338f75689470fdef2d85fb1d70983f3064670ffe"
+    },
+    {
+      "id": "embed_1280-lower-1025",
+      "bucket_function": "embed_1280",
+      "boundary": "lower",
+      "token_count": 1025,
+      "text_sha256": "cd03fc022995bcf31c35f3fdc1aa4ec7d051e7d661cdf5f2be0ae476067c30e5"
+    },
+    {
+      "id": "embed_1280-upper-1280",
+      "bucket_function": "embed_1280",
+      "boundary": "upper",
+      "token_count": 1280,
+      "text_sha256": "52ba835eebedb21d0ea44214539315f90cfda7b7e56a5d38fab71430dc0a0ab9"
+    },
+    {
+      "id": "winp1536_b512-lower-1281",
+      "bucket_function": "winp1536_b512",
+      "boundary": "lower",
+      "token_count": 1281,
+      "text_sha256": "f335123f3c0cef83c3730614141e76bc2f502e08dbce6f304e67c56e2bec6cc0"
+    },
+    {
+      "id": "winp1536_b512-upper-1536",
+      "bucket_function": "winp1536_b512",
+      "boundary": "upper",
+      "token_count": 1536,
+      "text_sha256": "f829606c3e2cbd52fe3c2a86202169ff1456ef665e4308749cf8b58d0d2b73e0"
+    },
+    {
+      "id": "winp2048_b512-lower-1537",
+      "bucket_function": "winp2048_b512",
+      "boundary": "lower",
+      "token_count": 1537,
+      "text_sha256": "62cded5f5f9131ebaee94c55dd03670a8f9bec945df3c6242d743bbf00413fd5"
+    },
+    {
+      "id": "winp2048_b512-upper-2048",
+      "bucket_function": "winp2048_b512",
+      "boundary": "upper",
+      "token_count": 2048,
+      "text_sha256": "3bf69286086563e3a19daf59cd32b15713d7b9ebc1b3265139e4487baed255b8"
+    },
+    {
+      "id": "winl3072_b512-lower-2049",
+      "bucket_function": "winl3072_b512",
+      "boundary": "lower",
+      "token_count": 2049,
+      "text_sha256": "b0d5287b9419462438bbf4a3773fb72e1b029ff8d0e89c165349bd4cd00725c9"
+    },
+    {
+      "id": "winl3072_b512-upper-3072",
+      "bucket_function": "winl3072_b512",
+      "boundary": "upper",
+      "token_count": 3072,
+      "text_sha256": "e1543b22af829eba2e75c8b58fd2e4dbd685315f69366d1cc5376afe81d9b871"
+    },
+    {
+      "id": "winl4096_b512-lower-3073",
+      "bucket_function": "winl4096_b512",
+      "boundary": "lower",
+      "token_count": 3073,
+      "text_sha256": "d1fa1e30936ddf867a5f4a2ec566c804b43c09ddb1ba2f701a05ab17fb640738"
+    },
+    {
+      "id": "winl4096_b512-upper-4096",
+      "bucket_function": "winl4096_b512",
+      "boundary": "upper",
+      "token_count": 4096,
+      "text_sha256": "a0aea201591b7753ce25007c4d2d9d01e6730881d3dad7bdb5a787e654d6ff9a"
+    },
+    {
+      "id": "winl6144_b512-lower-4097",
+      "bucket_function": "winl6144_b512",
+      "boundary": "lower",
+      "token_count": 4097,
+      "text_sha256": "d83c79e4cee582605665aea6e709eca06fa2a886598558b2fb40ade6bc1cbee5"
+    },
+    {
+      "id": "winl6144_b512-upper-6144",
+      "bucket_function": "winl6144_b512",
+      "boundary": "upper",
+      "token_count": 6144,
+      "text_sha256": "58c39611199805ceb2dc4f1389e633974c2478b3a4dcd87b5d7b300fe94ed42f"
+    },
+    {
+      "id": "winl8192_b512-lower-6145",
+      "bucket_function": "winl8192_b512",
+      "boundary": "lower",
+      "token_count": 6145,
+      "text_sha256": "2fd0aba270466330dfbd107f1df82a4a27c154045e78e6827141619623270302"
+    },
+    {
+      "id": "winl8192_b512-upper-8192",
+      "bucket_function": "winl8192_b512",
+      "boundary": "upper",
+      "token_count": 8192,
+      "text_sha256": "cd68ea14c6d59db3431454c5e096d5726b916d9f33f5161c3a900c88186ce765"
+    }
+  ],
+  "overflow": {
+    "token_count": 8302,
+    "input_sha256": "c435d498db5fc3e938f8f41e2586c269e51787fd3161a47b1ce0263af9a70151",
+    "truncated_embedding_max_abs_diff_vs_8192_upper": 0.0
+  },
+  "cases_json": {
+    "sha256": "a52bf745ffe963f5ecd3e1f5a44f669a1a6bfe239467adcdf7a6104156ebcf67",
+    "size": 872890
+  },
+  "timings_ms": {
+    "embed_64-lower-2": 105.57,
+    "embed_64-upper-64": 53.76,
+    "embed_128-lower-65": 81.44,
+    "embed_128-upper-128": 91.1,
+    "embed_256-lower-129": 111.68,
+    "embed_256-upper-256": 137.41,
+    "embed_512-lower-257": 142.38,
+    "embed_512-upper-512": 237.44,
+    "embed_768-lower-513": 236.98,
+    "embed_768-upper-768": 337.89,
+    "embed_1024-lower-769": 343.11,
+    "embed_1024-upper-1024": 457.25,
+    "embed_1280-lower-1025": 645.33,
+    "embed_1280-upper-1280": 735.63,
+    "winp1536_b512-lower-1281": 599.43,
+    "winp1536_b512-upper-1536": 738.33,
+    "winp2048_b512-lower-1537": 720.07,
+    "winp2048_b512-upper-2048": 1023.32,
+    "winl3072_b512-lower-2049": 1011.08,
+    "winl3072_b512-upper-3072": 1839.36,
+    "winl4096_b512-lower-3073": 1959.65,
+    "winl4096_b512-upper-4096": 3254.21,
+    "winl6144_b512-lower-4097": 3227.54,
+    "winl6144_b512-upper-6144": 5800.19,
+    "winl8192_b512-lower-6145": 5859.99,
+    "winl8192_b512-upper-8192": 9384.13
+  },
+  "truncation_reference_ms": 11992.46,
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.14"
+  }
+}

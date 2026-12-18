@@ -1,0 +1,114 @@
+
+[weight source fingerprint]
+ok   weight source aggregate matches independent SHA-256 fixture
+ok   weight source aggregate is independent of component ordering
+ok   changing one weight source component changes the aggregate deterministically
+
+[index signature]
+ok   default model id is embeddinggemma-2
+ok   default context length is the 64-token short bucket
+ok   default normalization is l2
+ok   default output dimensions are 768
+ok   MRL dimensions are [128, 256, 512, 768] in ascending order
+ok   default execution profile is fp16
+ok   default compute units are cpuAndNeuralEngine
+ok   signature preimage covers model, dimension, normalization, source fingerprint and profile
+ok   768-dim index signature matches independent SHA-256 fixture
+ok   128-dim index signature matches independent SHA-256 fixture
+ok   256-dim index signature matches independent SHA-256 fixture
+ok   512-dim index signature matches independent SHA-256 fixture
+ok   index signature is deterministic for repeated calls
+ok   signature for dimension 128 is a 64-char SHA-256 hex
+ok   signature for dimension 256 is a 64-char SHA-256 hex
+ok   signature for dimension 512 is a 64-char SHA-256 hex
+ok   signature for dimension 768 is a 64-char SHA-256 hex
+ok   model change changes the index signature
+ok   dimension change changes the index signature
+ok   normalization change changes the index signature
+ok   source fingerprint change changes the index signature
+ok   execution profile change changes the index signature
+ok   compute-unit change changes the index signature
+
+[dimension validation]
+ok   dimensions=128 is accepted
+ok   is_supported_dimensions accepts 128
+ok   dimensions=256 is accepted
+ok   is_supported_dimensions accepts 256
+ok   dimensions=512 is accepted
+ok   is_supported_dimensions accepts 512
+ok   dimensions=768 is accepted
+ok   is_supported_dimensions accepts 768
+ok   dimensions=0 is rejected with an error naming dimensions
+ok   dimensions=-1 is rejected with an error naming dimensions
+ok   dimensions=-128 is rejected with an error naming dimensions
+ok   dimensions=64 is rejected with an error naming dimensions
+ok   dimensions=127 is rejected with an error naming dimensions
+ok   dimensions=257 is rejected with an error naming dimensions
+ok   dimensions=384 is rejected with an error naming dimensions
+ok   dimensions=513 is rejected with an error naming dimensions
+ok   dimensions=1024 is rejected with an error naming dimensions
+ok   dimensions=4096 is rejected with an error naming dimensions
+
+[MRL truncation and re-normalization]
+ok   truncating to 2 dimensions returns a 2-dimensional vector
+ok   leading [3, 4] truncates to [3, 4] and re-normalizes to [0.6, 0.8]
+ok   native 4 dimensions return a 4-dimensional vector
+ok   native-dimension output is L2-normalized to unit length
+ok   normalized norm is 1
+ok   zero dimensions fails normalization with a dimensions diagnostic
+ok   dimensions beyond the native vector fail normalization
+ok   zero-norm leading slice is rejected instead of emitting NaNs
+ok   non-finite leading slice is rejected
+
+[model metadata documents]
+ok   metadata document is strict JSON: 
+ok   metadata object is a model
+ok   metadata id is embeddinggemma-2
+ok   metadata model is embeddinggemma-2
+ok   metadata owned_by is ghostane
+ok   context_length is 64 tokens
+ok   output_dimensions is 768
+ok   normalization is l2
+ok   profile is fp16
+ok   compute_units is cpuAndNeuralEngine
+ok   function is embed_64
+ok   bucket_tokens is 64
+ok   modalities reports [text]
+ok   mrl_dimensions reports [128, 256, 512, 768]
+ok   weight_source_sha256 is the aggregate source fingerprint
+ok   weight_source_files lists all five read-only source files
+ok   weight_source_files records the exact SHA-256 of each source file
+ok   index_signature is the deterministic 768-dimension signature
+ok   index_signature_preimage exposes the exact signed preimage
+ok   index_signature_algorithm is sha256
+ok   index_signatures carries one signature per supported dimension
+ok   index_signatures[128] matches fixture
+ok   index_signatures[256] matches fixture
+ok   index_signatures[512] matches fixture
+ok   index_signatures[768] matches fixture
+ok   /v1/models document is strict JSON: 
+ok   /v1/models object is list
+ok   /v1/models has one model entry
+ok   /v1/models data[0].id is embeddinggemma-2
+ok   /v1/models data[0].context_length is 64
+ok   /v1/models data[0].index_signature matches /props
+ok   /v1/models data[0] carries per-dimension signatures
+
+[metadata HTTP handler]
+ok   unrelated paths are left to other handlers
+ok   POST /props is rejected with 405 and names GET
+ok   GET /props while loading returns 503 status=loading ready=false
+ok   GET /props with no model loaded returns 503 status=not_loaded
+ok   GET /props without an embedding backend never reports ready metadata
+ok   GET /props ready returns 200 (query string ignored)
+ok   GET /props ready body is strict JSON: 
+ok   /props ready returns full model capabilities and default index signature
+ok   POST /v1/models is rejected with 405 and names GET
+ok   GET /v1/models while loading returns 503 status=loading ready=false
+ok   GET /v1/models with no model loaded returns 503 status=not_loaded
+ok   GET /v1/models without an embedding backend never reports ready metadata
+ok   GET /v1/models ready returns 200 (query string ignored)
+ok   GET /v1/models ready body is strict JSON: 
+ok   /v1/models ready wraps the same capability document as a model list
+
+100 checks, 0 failures

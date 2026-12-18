@@ -13,19 +13,60 @@ namespace ghostane {
 
 struct EmbeddingVector {
   std::vector<float> values;
+  // Actual evaluated token count after any explicit truncation (usage.prompt_tokens).
   std::size_t token_count = 0;
+  // Gemma length-bucket observability (optional; empty/0 for other backends).
+  std::size_t original_token_count = 0;  // 0 means equal to token_count
+  bool truncated = false;
+  std::string function_name;  // actually executed Core ML function (e.g. embed_128)
+  std::size_t bucket_tokens = 0;
 };
 
 enum class EmbedResultKind { kOk, kRejected, kInternalError, kNotImplemented };
 
 // One flat multimodal embedding sample. The HTTP layer has already canonicalized
-// text into the official prompt form containing exactly one <|image|>
-// placeholder in the requested position (appended after text for flat objects
-// without a placeholder). image is a local path or data:image/...;base64 URI;
-// remote URLs are rejected before reaching a backend.
+// text into the official prompt form containing exactly one <|image|> or
+// <|video|> placeholder in the requested position (appended after text for
+// flat objects without a placeholder). image/video are local paths or
+// data:image|video/...;base64 URIs; remote URLs are rejected before reaching a
+// backend. Exactly one of image/video is non-empty in this build.
 struct MultimodalRequest {
   std::string text;
   std::string image;
+  std::string video;
+  std::string audio;  // local audio path or data:audio/...;base64 URI (T36)
+  // T25b: requested MRL output dimension (validated by the HTTP layer). Native
+  // bf16_prefix backends truncate and normalize at this dimension themselves;
+  // l2 backends return their native width and the HTTP layer applies MRL.
+  std::size_t dimensions = 0;
+};
+
+// Text-only request semantics. raw never adds a task template; query and
+// document select the model family's official task templates.
+enum class TextInputType { kRaw, kQuery, kDocument };
+
+inline const char *text_input_type_name(TextInputType type) {
+  switch (type) {
+    case TextInputType::kRaw:
+      return "raw";
+    case TextInputType::kQuery:
+      return "query";
+    case TextInputType::kDocument:
+      return "document";
+  }
+  return "raw";
+}
+
+// One text-only embedding request after HTTP-level validation. prompt_name is
+// an optional official EmbeddingGemma 2 prompt key from the model's
+// config_sentence_transformers.json; backends without that routing reject it.
+struct TextRequest {
+  std::string text;
+  TextInputType input_type = TextInputType::kRaw;
+  std::string prompt_name;
+  // T25b: validated MRL output dimension; 0 lets the backend use its native
+  // default. bf16_prefix backends (WeMM) pool at exactly this dimension.
+  std::size_t dimensions = 0;
 };
 
 // Single-model embedding driver seen by the HTTP layer. The real
@@ -38,9 +79,38 @@ class EmbeddingBackend {
   // Capabilities, weight-source fingerprint and execution profile of the
   // loaded model; drives MRL validation and IndexSignatures.
   virtual const ModelMetadata &metadata() const = 0;
-  // Encodes one raw text without adding task prefixes or truncating it.
+  // Encodes one raw text without adding task prefixes. Truncation is backend-owned
+  // and explicit (Gemma: only when serving with --allow-truncate); usage reports
+  // the actual evaluated token count.
   virtual EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                          std::string *error) const = 0;
+  // True when POST /v1/embeddings may accept a JSON array of raw-text strings.
+  virtual bool supports_text_batches() const { return false; }
+  // Evaluates independent raw-text samples in order. The default implementation
+  // delegates each sample to embed_raw_text without sharing per-sample state and
+  // prefixes any failure with its batch index so the whole request can be rejected.
+  virtual EmbedResultKind embed_raw_text_batch(const std::vector<std::string> &texts,
+                                              std::vector<EmbeddingVector> *out,
+                                              std::string *error) const;
+  // Encodes one text after model-specific task routing. Raw requests keep the
+  // exact embed_raw_text contract; backends that do not implement task
+  // semantics explicitly reject non-raw input types or prompt_name.
+  virtual EmbedResultKind embed_text(const TextRequest &request, EmbeddingVector *out,
+                                     std::string *error) const {
+    if (request.input_type == TextInputType::kRaw && request.prompt_name.empty()) {
+      return embed_raw_text(request.text, out, error);
+    }
+    if (error != nullptr) {
+      if (request.input_type == TextInputType::kRaw) {
+        *error = "'prompt_name' is not supported by this backend; only 'raw' input is supported";
+      } else {
+        *error = "'input_type' '" + std::string(text_input_type_name(request.input_type)) +
+                 "' is not supported by this backend; only 'raw' is supported (task prefixes are not "
+                 "implemented for this model)";
+      }
+    }
+    return EmbedResultKind::kRejected;
+  }
   // Encodes one flat single-image (or image+text) sample. Backends without
   // image capability return kNotImplemented with a clear diagnostic.
   virtual EmbedResultKind embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,

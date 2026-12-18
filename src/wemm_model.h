@@ -29,6 +29,7 @@ struct WemmConfig {
   int output_dimension = 0;
   std::vector<int> mrl_dimensions;
   std::string pooling_normalization;
+  std::string pooling_type;
   std::vector<std::string> layer_types;
   int max_tokens = 0;
   bool attention_bias = false;

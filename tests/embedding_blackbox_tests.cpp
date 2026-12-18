@@ -402,6 +402,99 @@ bool load_mrl_reference(const std::string &reference_dir, MrlReference *out) {
   return !out->cases.empty();
 }
 
+struct TaskPromptCase {
+  std::string id;
+  std::string input;
+  bool has_input_type = false;
+  std::string input_type;
+  bool has_prompt_name = false;
+  std::string prompt_name;
+  std::string expected_prompt_text;
+  bool template_added = false;
+  bool preserved_existing_template = false;
+  std::vector<int64_t> token_ids;
+  std::vector<double> embedding;
+};
+
+struct TaskPromptReference {
+  std::vector<TaskPromptCase> cases;
+  double cosine_min = 0.999;
+  std::string model_id;
+  std::string revision;
+  std::string overflow_input;
+  int64_t overflow_raw_token_count = -1;
+  int64_t overflow_query_token_count = -1;
+  int64_t overflow_document_token_count = -1;
+};
+
+bool load_task_prompt_reference(const std::string &reference_dir, TaskPromptReference *out) {
+  std::string error;
+  const auto root = ghostane::json::parse(read_file(reference_dir + "/task_prompt_cases.json"), &error);
+  if (!root.has_value()) {
+    std::printf("FAIL task_prompt_cases.json does not parse: %s\n", error.c_str());
+    return false;
+  }
+  const auto *model = root->find("model");
+  const auto *ref = root->find("reference");
+  const auto *cases = root->find("cases");
+  if (!model || !ref || !cases || cases->type != ghostane::json::Value::Type::Array) return false;
+  out->model_id = model->find("id") ? model->find("id")->string : "";
+  out->revision = model->find("revision") ? model->find("revision")->string : "";
+  if (const auto *threshold = ref->find("cosine_min"); threshold && threshold->type == ghostane::json::Value::Type::Number) {
+    out->cosine_min = threshold->number;
+  }
+  for (const auto &item : cases->array) {
+    TaskPromptCase c;
+    c.id = item.find("id")->string;
+    c.input = item.find("input")->string;
+    const auto *request = item.find("request");
+    if (!request || request->type != ghostane::json::Value::Type::Object) return false;
+    if (const auto *input_type = request->find("input_type")) {
+      if (input_type->type != ghostane::json::Value::Type::String) return false;
+      c.has_input_type = true;
+      c.input_type = input_type->string;
+    }
+    if (const auto *prompt_name = request->find("prompt_name")) {
+      if (prompt_name->type != ghostane::json::Value::Type::String) return false;
+      c.has_prompt_name = true;
+      c.prompt_name = prompt_name->string;
+    }
+    const auto *expected = item.find("expected");
+    if (!expected || expected->type != ghostane::json::Value::Type::Object) return false;
+    const auto *prompt_text = expected->find("prompt_text");
+    if (!prompt_text || prompt_text->type != ghostane::json::Value::Type::String) return false;
+    c.expected_prompt_text = prompt_text->string;
+    if (const auto *added = expected->find("template_added"); added && added->type == ghostane::json::Value::Type::Boolean) {
+      c.template_added = added->boolean;
+    }
+    if (const auto *preserved = expected->find("preserved_existing_template");
+        preserved && preserved->type == ghostane::json::Value::Type::Boolean) {
+      c.preserved_existing_template = preserved->boolean;
+    }
+    bool ints_ok = false;
+    c.token_ids = json_ints(*item.find("token_ids"), &ints_ok);
+    if (!ints_ok) return false;
+    bool numbers_ok = false;
+    c.embedding = json_numbers(*item.find("embedding"), &numbers_ok);
+    if (!numbers_ok || c.embedding.size() != 768) return false;
+    out->cases.push_back(std::move(c));
+  }
+  if (const auto *overflow = root->find("overflow")) {
+    if (const auto *input = overflow->find("input"); input && input->type == ghostane::json::Value::Type::String) {
+      out->overflow_input = input->string;
+    }
+    if (const auto *raw = overflow->find("raw_token_count"); raw && raw->number_is_integer) {
+      out->overflow_raw_token_count = raw->integer;
+    }
+    if (const auto *query = overflow->find("query_token_count"); query && query->number_is_integer) {
+      out->overflow_query_token_count = query->integer;
+    }
+    if (const auto *document = overflow->find("document_token_count"); document && document->number_is_integer) {
+      out->overflow_document_token_count = document->integer;
+    }
+  }
+  return !out->cases.empty() && !out->overflow_input.empty();
+}
 bool load_reference(const std::string &reference_dir, Reference *out) {
   std::string error;
   const auto root = ghostane::json::parse(read_file(reference_dir + "/cases.json"), &error);
@@ -474,8 +567,11 @@ Service start_service(const std::string &exe, const std::string &model_dir, cons
   service.home_dir = home_dir;
   service.tmp_dir = tmp_dir;
   service.port = reserve_free_port();
+  // T03/T06 keep their legacy 64-token short-bucket contract under an explicit
+  // -c 64; T07's gemma_long_text_blackbox covers the new default (-c 0 -> 8192),
+  // all length buckets and explicit truncation.
   std::vector<std::string> args = {"-m", model_dir, "--host", "127.0.0.1", "--port", std::to_string(service.port),
-                                   "--cache-dir", cache_dir};
+                                   "--cache-dir", cache_dir, "-c", "64"};
   args.insert(args.end(), extra_args.begin(), extra_args.end());
   service.child = spawn_child(exe, args, build_env(service.home_dir, service.tmp_dir));
   return service;
@@ -702,9 +798,10 @@ void verify_metadata_and_mrl(Service &service, const MrlReference &mrl) {
                  R_OK) == 0 &&
         ::access((service.model_dir + "/position_embeddings.f16").c_str(), R_OK) == 0;
     if (vision_resources_present) {
-      check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 2 &&
-                string_is(&modalities->array[0], "text") && string_is(&modalities->array[1], "image"),
-            "/props modalities is [text,image] when vision resources are present in the model directory");
+      check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 3 &&
+                string_is(&modalities->array[0], "text") && string_is(&modalities->array[1], "image") &&
+                string_is(&modalities->array[2], "video"),
+            "/props modalities is [text,image,video] when vision resources are present in the model directory");
     } else {
       check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 1 &&
                 string_is(&modalities->array[0], "text"),
@@ -861,12 +958,175 @@ void verify_metadata_and_mrl(Service &service, const MrlReference &mrl) {
         "valid dimensions=128 request succeeds after invalid-dimension rejections");
 }
 
+std::string task_prompt_body(const TaskPromptCase &c) {
+  std::string body = "{\"input\":" + ghostane::json::quote(c.input);
+  if (c.has_input_type) body += ",\"input_type\":" + ghostane::json::quote(c.input_type);
+  if (c.has_prompt_name) body += ",\"prompt_name\":" + ghostane::json::quote(c.prompt_name);
+  body += "}";
+  return body;
+}
+
+bool embeddings_equal(const std::vector<double> &a, const std::vector<double> &b) {
+  if (a.size() != b.size() || a.empty()) return false;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+void verify_task_prompts(Service &service, const TaskPromptReference &reference) {
+  std::printf("\n[T05a: official EmbeddingGemma 2 task prompts, no duplicates and raw distinction]\n");
+  std::map<std::string, std::vector<double>> by_id;
+  double min_cos = 1.0;
+  bool all_finite = true;
+  bool all_norm_ok = true;
+  bool all_usage_ok = true;
+  for (const TaskPromptCase &c : reference.cases) {
+    const EmbedReply reply = request_embedding(service.port, task_prompt_body(c));
+    const std::string label = "task-prompt " + c.id;
+    check(reply.status == 200, label + ": HTTP 200");
+    if (reply.status != 200) {
+      std::printf("  body: %.260s\n", reply.raw.c_str());
+      continue;
+    }
+    check(reply.valid_embedding && reply.embedding.size() == 768, label + ": 768 numeric embedding values");
+    if (!reply.valid_embedding || reply.embedding.size() != 768) continue;
+    bool finite = true;
+    for (const double v : reply.embedding) if (!std::isfinite(v)) finite = false;
+    all_finite = all_finite && finite;
+    const double norm = l2_norm(reply.embedding);
+    const bool norm_ok = std::fabs(norm - 1.0) <= 1e-5;
+    all_norm_ok = all_norm_ok && norm_ok;
+    const int64_t expected_tokens = static_cast<int64_t>(c.token_ids.size());
+    const bool usage_ok = reply.prompt_tokens == expected_tokens && reply.total_tokens == expected_tokens;
+    all_usage_ok = all_usage_ok && usage_ok;
+    const double cos = cosine(reply.embedding, c.embedding);
+    min_cos = std::min(min_cos, cos);
+    check(finite, label + ": values are finite");
+    check(norm_ok, label + ": L2 norm within 1e-5 of 1 (norm=" + std::to_string(norm) + ")");
+    check(usage_ok, label + ": usage matches the real prompt-inclusive token count " +
+                          std::to_string(expected_tokens));
+    check(cos >= reference.cosine_min, label + ": cosine vs official PyTorch reference >= " +
+                                            std::to_string(reference.cosine_min) + " (got " +
+                                            std::to_string(cos) + ")");
+    check(reply.model == "embeddinggemma-2" && reply.object == "embedding" && reply.index == 0 &&
+              reply.dimensions == 768 && reply.normalization == "l2" &&
+              reply.index_signature == expected_mrl_signature(768),
+          label + ": response fields, dimensions, normalization and index signature remain unchanged");
+    by_id[c.id] = reply.embedding;
+  }
+  check(all_finite, "all T05a prompt vectors are finite");
+  check(all_norm_ok, "all T05a prompt vectors are L2-normalized");
+  check(all_usage_ok, "all T05a prompt usage counts include bos/eos and the applied template");
+  std::printf("  T05a min_cosine=%.9f across %zu reference cases\n", min_cos, reference.cases.size());
+
+  // Omitted input_type is exactly raw; explicit raw produces the identical response.
+  const auto omitted = request_embedding(service.port, R"({"input":"What causes the northern lights?"})");
+  const auto explicit_raw =
+      request_embedding(service.port, R"({"input":"What causes the northern lights?","input_type":"raw"})");
+  check(omitted.status == 200 && explicit_raw.status == 200 && omitted.raw == explicit_raw.raw,
+        "omitted input_type and explicit input_type=raw are byte-identical responses");
+  check(by_id.count("raw-omitted-en") && embeddings_equal(omitted.embedding, by_id["raw-omitted-en"]) &&
+            embeddings_equal(explicit_raw.embedding, by_id["raw-omitted-en"]),
+        "omitted input_type and explicit raw both match the official raw reference vector");
+  const auto flat_query = request_embedding(
+      service.port, R"({"input":{"text":"What causes the northern lights?","input_type":"query"}})");
+  check(flat_query.status == 200 && by_id.count("query-search-en") &&
+            embeddings_equal(flat_query.embedding, by_id["query-search-en"]),
+        "flat text-only object input_type=query matches the official query reference vector");
+
+  // raw, query and document must produce distinct vectors for the same text.
+  if (by_id.count("raw-omitted-en") && by_id.count("query-search-en") && by_id.count("document-untitled-en")) {
+    const auto &raw = by_id["raw-omitted-en"];
+    const auto &query = by_id["query-search-en"];
+    const auto &document = by_id["document-untitled-en"];
+    const double cos_raw_query = cosine(raw, query);
+    const double cos_raw_document = cosine(raw, document);
+    const double cos_query_document = cosine(query, document);
+    check(!embeddings_equal(raw, query) && cos_raw_query < 0.999,
+          "raw and query vectors for the same text are distinct (cos=" + std::to_string(cos_raw_query) + ")");
+    check(!embeddings_equal(raw, document) && cos_raw_document < 0.999,
+          "raw and document vectors for the same text are distinct (cos=" + std::to_string(cos_raw_document) + ")");
+    check(!embeddings_equal(query, document) && cos_query_document < 0.999,
+          "query and document vectors for the same text are distinct (cos=" + std::to_string(cos_query_document) + ")");
+  }
+
+  // No duplicate templates: already formatted input and aliases match their canonical case.
+  const std::vector<std::pair<std::string, std::string>> equal_pairs = {
+      {"raw-literal-prefixed", "query-search-en"},
+      {"query-already-prefixed", "query-search-en"},
+      {"prompt-search-query-alias", "query-search-en"},
+      {"document-already-untitled", "document-untitled-en"},
+      {"prompt-search-document-alias", "document-untitled-en"},
+  };
+  for (const auto &pair : equal_pairs) {
+    check(by_id.count(pair.first) && by_id.count(pair.second) &&
+              embeddings_equal(by_id[pair.first], by_id[pair.second]),
+          "task-prompt " + pair.first + " equals canonical " + pair.second +
+              " (no duplicated or altered template)");
+  }
+
+  std::printf("\n[T05a: prefix-inclusive context budget, rejections and recovery]\n");
+  const std::string overflow_raw =
+      "{\"input\":" + ghostane::json::quote(reference.overflow_input) + "}";
+  const EmbedReply raw_edge = request_embedding(service.port, overflow_raw);
+  check(raw_edge.status == 200 && raw_edge.valid_embedding &&
+            raw_edge.prompt_tokens == reference.overflow_raw_token_count &&
+            reference.overflow_raw_token_count == 64,
+        "raw input at the 64-token edge is served with real usage 64");
+  const EmbedReply query_over = request_embedding(
+      service.port, "{\"input\":" + ghostane::json::quote(reference.overflow_input) +
+                         ",\"input_type\":\"query\"}");
+  check(query_over.status == 400 && has(query_over.raw, "too long") && has(query_over.raw, "64") &&
+            has(query_over.raw, std::to_string(reference.overflow_query_token_count)),
+        "query template pushes the same text to " + std::to_string(reference.overflow_query_token_count) +
+            " tokens and is rejected with 400 (no silent truncation)");
+  const EmbedReply document_over = request_embedding(
+      service.port, "{\"input\":" + ghostane::json::quote(reference.overflow_input) +
+                         ",\"input_type\":\"document\"}");
+  check(document_over.status == 400 && has(document_over.raw, "too long") && has(document_over.raw, "64") &&
+            has(document_over.raw, std::to_string(reference.overflow_document_token_count)),
+        "document template pushes the same text to " +
+            std::to_string(reference.overflow_document_token_count) +
+            " tokens and is rejected with 400 (no silent truncation)");
+
+  const char *rejected_bodies[] = {
+      R"({"input":"hi","input_type":"clustering"})",
+      R"({"input":"hi","input_type":"Query"})",
+      R"({"input":"hi","input_type":null})",
+      R"({"input":"hi","input_type":[]})",
+      R"({"input":"hi","prompt_name":"NoSuchTask"})",
+      R"({"input":"hi","prompt_name":""})",
+      R"({"input":"hi","prompt_name":123})",
+      R"({"input":"hi","input_type":"query","prompt_name":"Classification"})",
+      R"({"input":{"text":"cat","image":"/tmp/not-read.png"},"input_type":"query"})",
+      R"({"input":{"text":"cat","image":"/tmp/not-read.png"},"prompt_name":"STS"})",
+  };
+  for (const char *body : rejected_bodies) {
+    const HttpResult rejected = post_json(service.port, "/v1/embeddings", body);
+    check(rejected.status == 400 && has(rejected.body, "\"error\""),
+          std::string("invalid task-prefix request is rejected with 400: ") + body);
+  }
+  const HttpResult unknown_prompt =
+      post_json(service.port, "/v1/embeddings", R"({"input":"hi","prompt_name":"NoSuchTask"})");
+  check(unknown_prompt.status == 400 && has(unknown_prompt.body, "NoSuchTask") &&
+            has(unknown_prompt.body, "prompt_name"),
+        "unknown prompt_name diagnostic names the offending value");
+  const HttpResult image_prefix =
+      post_json(service.port, "/v1/embeddings", R"({"input":{"text":"cat","image":"/tmp/not-read.png"},"input_type":"query"})");
+  check(image_prefix.status == 400 && has(image_prefix.body, "text-only"),
+        "image input with a task prefix is rejected as text-only before media decoding");
+  const EmbedReply recovery = request_embedding(service.port, overflow_raw);
+  check(recovery.status == 200 && raw_edge.valid_embedding && embeddings_equal(recovery.embedding, raw_edge.embedding),
+        "valid raw request recovers exactly after task-prefix and budget rejections");
+}
 void test_cli(const std::string &exe) {
   std::printf("\n[CLI: embedding flags and help]\n");
   const Capture help = run_capture(exe, {"--help"});
   check(exited_ok(help.status), "--help exits 0");
   for (const char *needle : {"-m", "--model", "/v1/embeddings", "--embedding", "--embeddings", "encoding_format",
-                            "embeddinggemma-2", "--cache-dir", "embed_64", "64"}) {
+                            "embeddinggemma-2", "--cache-dir", "embed_64", "64", "input_type",
+                            "prompt_name", "query", "document", "SearchQuery", "title: none"}) {
     check(help.output.find(needle) != std::string::npos, std::string("--help mentions ") + needle);
   }
   const Capture bad_flag = run_capture(exe, {"--embedding=yes"});
@@ -874,7 +1134,8 @@ void test_cli(const std::string &exe) {
 }
 
 void verify_ready_service(Service &service, const Reference &reference,
-                          const MrlReference *mrl_reference, bool *saw_loading, const std::string &label,
+                          const MrlReference *mrl_reference, const TaskPromptReference *task_prompt_reference,
+                          bool *saw_loading, const std::string &label,
                           bool check_full_suite) {
   std::string first_body;
   bool metadata_loading_ok = false;
@@ -972,16 +1233,20 @@ void verify_ready_service(Service &service, const Reference &reference,
     const auto base64 = post_json(service.port, "/v1/embeddings",
                                   "{\"input\":\"hi\",\"encoding_format\":\"base64\"}");
     check(base64.status == 400 && has(base64.body, "float"), "encoding_format=base64 is rejected with 400");
-    const auto array = post_json(service.port, "/v1/embeddings", "{\"input\":[\"a\",\"b\"]}");
-    check(array.status == 400 && has(array.body, "single string"), "batch input array is rejected in T03");
+    const auto empty_batch = post_json(service.port, "/v1/embeddings", "{\"input\":[]}");
+    check(empty_batch.status == 400 && has(empty_batch.body, "empty"), "empty batch array is rejected with 400");
+    const auto bad_batch = post_json(service.port, "/v1/embeddings", "{\"input\":[\"a\",42]}");
+    check(bad_batch.status == 400 && has(bad_batch.body, "index 1"), "malformed batch element is rejected with its index");
     const auto missing = post_json(service.port, "/v1/embeddings", "{\"model\":\"x\"}");
     check(missing.status == 400 && has(missing.body, "input"), "missing input is rejected with 400");
     const auto dims = post_json(service.port, "/v1/embeddings", "{\"input\":\"hi\",\"dimensions\":384}");
     check(dims.status == 400 && has(dims.body, "dimensions"), "unsupported dimensions=384 is rejected with 400");
     const auto unknown = post_json(service.port, "/v1/embeddings", "{\"input\":\"hi\",\"nope\":1}");
     check(unknown.status == 400 && has(unknown.body, "unknown field"), "unknown fields are rejected with 400");
-    const auto bad_type = post_json(service.port, "/v1/embeddings", "{\"input\":\"hi\",\"input_type\":\"query\"}");
-    check(bad_type.status == 400 && has(bad_type.body, "raw"), "non-raw input_type is rejected in T03");
+    const auto bad_type = post_json(service.port, "/v1/embeddings", "{\"input\":\"hi\",\"input_type\":\"bogus\"}");
+    check(bad_type.status == 400 && has(bad_type.body, "input_type") && has(bad_type.body, "raw") &&
+              has(bad_type.body, "query") && has(bad_type.body, "document"),
+          "unsupported input_type values are rejected with 400 listing the supported semantics");
     const std::string too_long = reference.overflow_input;
     const auto over = post_json(service.port, "/v1/embeddings",
                                 "{\"input\":\"" + too_long + "\"}");
@@ -998,6 +1263,7 @@ void verify_ready_service(Service &service, const Reference &reference,
 
   const std::string log = read_file(service.child.output_path);
   if (mrl_reference != nullptr) verify_metadata_and_mrl(service, *mrl_reference);
+  if (task_prompt_reference != nullptr) verify_task_prompts(service, *task_prompt_reference);
   check(has(log, "compute plan") && has(log, "neural_engine"),
         "startup log records the Core ML compute plan with neural_engine preference");
   check(has(log, "embed_64"), "startup log names the loaded embed_64 function");
@@ -1037,6 +1303,16 @@ int main(int argc, char **argv) {
                 reference_dir.c_str());
     return 1;
   }
+  TaskPromptReference task_prompt_reference;
+  if (!load_task_prompt_reference(reference_dir, &task_prompt_reference)) {
+    std::printf("FAIL cannot load official task prompt reference cases from %s/task_prompt_cases.json\n",
+                reference_dir.c_str());
+    return 1;
+  }
+  check(task_prompt_reference.model_id == "google/embeddinggemma-2" &&
+            task_prompt_reference.revision == "f9972ac22e696a105c482202646979e33e4b5a1e" &&
+            task_prompt_reference.cosine_min >= 0.999,
+        "task prompt reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e with cosine_min >= 0.999");
   check(mrl_reference.model_id == "google/embeddinggemma-2" &&
             mrl_reference.revision == "f9972ac22e696a105c482202646979e33e4b5a1e",
         "MRL reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e");
@@ -1059,7 +1335,7 @@ int main(int argc, char **argv) {
   {
     Service service = start_service(exe, model_dir, cache_dir, test_home, test_tmp, {});
     bool saw_loading = false;
-    verify_ready_service(service, reference, &mrl_reference, &saw_loading, "omitted-flag", true);
+    verify_ready_service(service, reference, &mrl_reference, &task_prompt_reference, &saw_loading, "omitted-flag", true);
     bool clean = false;
     cleanup_service(service, &clean);
     check(clean, "omitted-flag service shuts down cleanly on SIGTERM");
@@ -1068,7 +1344,7 @@ int main(int argc, char **argv) {
   {
     Service service = start_service(exe, model_dir, cache_dir, test_home, test_tmp, {"--embedding"});
     bool saw_loading = false;
-    verify_ready_service(service, reference, &mrl_reference, &saw_loading, "--embedding", false);
+    verify_ready_service(service, reference, &mrl_reference, nullptr, &saw_loading, "--embedding", false);
     bool clean = false;
     cleanup_service(service, &clean);
     check(clean, "--embedding service shuts down cleanly on SIGTERM");
@@ -1077,7 +1353,7 @@ int main(int argc, char **argv) {
   {
     Service service = start_service(exe, model_dir, cache_dir, test_home, test_tmp, {"--embeddings"});
     bool saw_loading = false;
-    verify_ready_service(service, reference, &mrl_reference, &saw_loading, "--embeddings", false);
+    verify_ready_service(service, reference, &mrl_reference, nullptr, &saw_loading, "--embeddings", false);
     bool clean = false;
     cleanup_service(service, &clean);
     check(clean, "--embeddings service shuts down cleanly on SIGTERM");

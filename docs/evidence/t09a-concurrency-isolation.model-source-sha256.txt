@@ -1,0 +1,5 @@
+2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430  /Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel
+44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d  /Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin
+d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3  /Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/EmbeddingGemma2Text.mlpackage/Manifest.json
+56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877  /Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/embeddings.bf16
+4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4  /Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/tokenizer.json

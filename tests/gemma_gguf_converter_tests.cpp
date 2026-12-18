@@ -1,9 +1,11 @@
-// Unit tests for T15 high-precision GGUF tensor parsing, namespace mapping and
-// cache source-dtype isolation (no model files required).
+// Unit tests for T15/T16a GGUF tensor parsing (high-precision + Q8_0 block
+// decode), namespace mapping and cache source-dtype isolation (no model files).
 
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -172,9 +174,18 @@ void test_mmap_parser(const fs::path &temp) {
   bad.push_back({"tensor payload exceeds file",
                  make_gguf(1, "", true, {{"too_big.weight", {512}, 0, 0}}, 1024),
                  {"too_big.weight", "exceeds file size"}});
-  bad.push_back({"quantized type rejected",
+  bad.push_back({"quantized type Q4_K rejected",
                  make_gguf(1, "", true, {{"q4.weight", {256}, 12, 0}}, 4096),
-                 {"q4.weight", "unsupported ggml type Q4_K", "F32, F16 and BF16"}});
+                 {"q4.weight", "unsupported ggml type Q4_K", "F32, F16, BF16 and Q8_0"}});
+  bad.push_back({"unknown quantized type Q8_1 rejected",
+                 make_gguf(1, "", true, {{"q8_1.weight", {256}, 9, 0}}, 4096),
+                 {"q8_1.weight", "unsupported ggml type Q8_1", "code 9", "F32, F16, BF16 and Q8_0"}});
+  bad.push_back({"Q8_0 block alignment (ne[0] not multiple of 32) rejected",
+                 make_gguf(1, "", true, {{"q8_align.weight", {48}, 8, 0}}, 4096),
+                 {"q8_align.weight", "Q8_0 block alignment", "ne[0]=48", "multiple of 32"}});
+  bad.push_back({"Q8_0 byte size overflow rejected",
+                 make_gguf(1, "", true, {{"q8_huge.weight", {32, 576460752303423487ull}, 8, 0}}, 4096),
+                 {"q8_huge.weight", "Q8_0 byte size overflows"}});
   bad.push_back({"duplicate tensor name",
                  make_gguf(2, "", true, {{"dup.weight", {4}, 0, 0}, {"dup.weight", {4}, 0, 32}}, 4096),
                  {"duplicate GGUF tensor name", "dup.weight"}});
@@ -248,7 +259,174 @@ void test_cache_isolation(const fs::path &temp) {
   const std::string k1 = ghostane::compute_coreml_cache_key(first, f16);
   const std::string k2 = ghostane::compute_coreml_cache_key(first, bf16);
   const std::string k3 = ghostane::compute_coreml_cache_key(first, original);
-  check(k1 != k2 && k1 != k3 && k2 != k3, "cache keys isolate source_dtype (f16-gguf/bf16-gguf) and requested_quant");
+  ghostane::CoreMlCacheConfig q8 = f16;
+  q8.source_dtype = "q8_0-gguf";
+  const std::string k4 = ghostane::compute_coreml_cache_key(first, q8);
+  check(k1 != k2 && k1 != k3 && k2 != k3 && k4 != k1 && k4 != k2 && k4 != k3,
+        "cache keys isolate source_dtype (f16-gguf/bf16-gguf/q8_0-gguf) and requested_quant");
+}
+
+std::vector<std::uint8_t> make_q8_block(std::uint16_t scale_bits, const std::array<int, 32> &quants) {
+  std::vector<std::uint8_t> block(34);
+  block[0] = static_cast<std::uint8_t>(scale_bits & 0xffu);
+  block[1] = static_cast<std::uint8_t>(scale_bits >> 8);
+  for (int i = 0; i < 32; ++i) block[2 + i] = static_cast<std::uint8_t>(static_cast<std::int8_t>(quants[i]));
+  return block;
+}
+
+void test_q8_0_block_codec() {
+  std::printf("\n[Q8_0 block decode: FP16 scale d + 32 x int8 qs]\n");
+  std::array<int, 32> quants{};
+  for (int i = 0; i < 32; ++i) quants[i] = (i % 2 == 0 ? 1 : -1) * (i * 4 + 1);
+  quants[0] = 0;
+  quants[1] = 127;
+  quants[2] = -128;
+  const std::vector<std::uint8_t> block = make_q8_block(0x3800u, quants);  // d = 0.5
+  std::array<float, 32> decoded{};
+  std::string error;
+  const bool ok = ghostane::gguf::q8_0_decode_block(block.data(), decoded.data(), &error);
+  check(ok, "synthetic padded Q8_0 block decodes: " + error);
+  bool exact = ok;
+  for (int i = 0; i < 32; ++i) {
+    const float expected = 0.5f * static_cast<float>(quants[i]);
+    if (decoded[static_cast<std::size_t>(i)] != expected) exact = false;
+  }
+  check(exact, "decoded values equal d * qs exactly for 0, +127, -128 and mixed signs");
+
+  std::vector<std::uint8_t> two_blocks = make_q8_block(0x3c00u, quants);  // d = 1.0
+  std::array<int, 32> second{};
+  for (int i = 0; i < 32; ++i) second[i] = 31 - i;
+  const std::vector<std::uint8_t> block2 = make_q8_block(0x3400u, second);  // d = 0.25
+  two_blocks.insert(two_blocks.end(), block2.begin(), block2.end());
+  std::vector<float> values;
+  error.clear();
+  const bool dequant_ok = ghostane::gguf::q8_0_dequantize(two_blocks.data(), two_blocks.size(), 64, &values, &error);
+  bool two_exact = dequant_ok && values.size() == 64;
+  for (int i = 0; two_exact && i < 32; ++i) {
+    if (values[static_cast<std::size_t>(i)] != static_cast<float>(quants[i])) two_exact = false;
+    if (values[static_cast<std::size_t>(32 + i)] != 0.25f * static_cast<float>(second[i])) two_exact = false;
+  }
+  check(two_exact, "two-block Q8_0 payload dequantizes in GGUF row-major order with per-block scales");
+  error.clear();
+  check(ghostane::gguf::q8_0_validate(two_blocks.data(), two_blocks.size(), 64, &error), "finite scales validate: " + error);
+
+  const std::vector<std::uint8_t> zero_block = make_q8_block(0x0000u, {});  // d = 0, all-zero qs
+  error.clear();
+  check(ghostane::gguf::q8_0_dequantize(zero_block.data(), zero_block.size(), 32, &values, &error) &&
+            values.size() == 32 && values[31] == 0.0f && std::isfinite(values[0]),
+        "zero scale block is finite and dequantizes to zeros");
+
+  const std::uint16_t bad_scales[] = {0x7c00u, 0xfc00u, 0x7e00u, 0xfe00u};
+  for (const std::uint16_t bits : bad_scales) {
+    const std::vector<std::uint8_t> bad_block = make_q8_block(bits, quants);
+    std::array<float, 32> raw{};
+    error.clear();
+    const bool decode_rejected = !ghostane::gguf::q8_0_decode_block(bad_block.data(), raw.data(), &error) &&
+                                 has(error, "non-finite Q8_0 scale");
+    std::vector<float> raw_values;
+    error.clear();
+    const bool dequant_rejected = !ghostane::gguf::q8_0_dequantize(bad_block.data(), bad_block.size(), 32, &raw_values, &error) &&
+                                  has(error, "non-finite Q8_0 scale") && has(error, "block 0");
+    error.clear();
+    const bool validate_rejected = !ghostane::gguf::q8_0_validate(bad_block.data(), bad_block.size(), 32, &error) &&
+                                   has(error, "non-finite Q8_0 scale");
+    char label[96];
+    std::snprintf(label, sizeof(label), "non-finite FP16 scale 0x%04x is rejected by decode/dequantize/validate", bits);
+    check(decode_rejected && dequant_rejected && validate_rejected, label);
+  }
+  {
+    std::vector<std::uint8_t> bad_second = two_blocks;
+    bad_second[34] = 0x01;
+    bad_second[35] = 0x7e;
+    error.clear();
+    check(!ghostane::gguf::q8_0_validate(bad_second.data(), bad_second.size(), 64, &error) &&
+              has(error, "block 1"),
+          "non-finite scale in a later block names block 1: " + error);
+  }
+  {
+    std::vector<float> out;
+    error.clear();
+    check(!ghostane::gguf::q8_0_dequantize(two_blocks.data(), two_blocks.size(), 33, &out, &error) &&
+              has(error, "multiple of 32"),
+          "Q8_0 element count not divisible by 32 is rejected: " + error);
+    error.clear();
+    check(!ghostane::gguf::q8_0_dequantize(two_blocks.data(), two_blocks.size() - 1, 64, &out, &error) &&
+              has(error, "payload"),
+          "truncated Q8_0 payload is rejected: " + error);
+  }
+}
+
+void test_q8_0_gguf_parser(const fs::path &temp) {
+  std::printf("\n[Q8_0 read-only mmap tensor parsing, boundaries and rejection]\n");
+  std::array<int, 32> quants{};
+  for (int i = 0; i < 32; ++i) quants[i] = (i % 2 == 0 ? 1 : -1) * (i + 1);
+  const std::vector<std::uint8_t> block0 = make_q8_block(0x3800u, quants);  // 0.5
+  std::array<int, 32> q2{};
+  for (int i = 0; i < 32; ++i) q2[i] = i - 16;
+  const std::vector<std::uint8_t> block1 = make_q8_block(0x3c00u, q2);  // 1.0
+  const std::size_t payload_size = 4096;
+  std::string bytes = make_gguf(1, "", true, {{"q8.weight", {64}, 8, 0}}, payload_size);
+  const std::size_t data_start = bytes.size() - payload_size;
+  std::memcpy(bytes.data() + data_start, block0.data(), block0.size());
+  std::memcpy(bytes.data() + data_start + 34, block1.data(), block1.size());
+  const fs::path valid = temp / "q8-valid.gguf";
+  write_file(valid, bytes);
+  ghostane::gguf::MappedModel model;
+  std::string error;
+  const bool parsed = ghostane::gguf::read_model(valid.string(), &model, &error);
+  check(parsed, "Q8_0 synthetic GGUF parses read-only: " + error);
+  const ghostane::gguf::TensorInfo *info = parsed ? model.find_tensor("q8.weight") : nullptr;
+  check(info != nullptr && info->type_name == "Q8_0" && info->byte_size == 68 && info->dimensions == std::vector<std::uint64_t>({64}) &&
+            info->absolute_offset == model.tensor_data_offset(),
+        "Q8_0 tensor records type, GGUF ne dims, 2 blocks x 34 bytes and validated absolute offset");
+  if (info != nullptr) {
+    const std::uint8_t *mapped = model.tensor_bytes(*info);
+    std::vector<float> values;
+    error.clear();
+    const bool ok = mapped != nullptr &&
+                    ghostane::gguf::q8_0_dequantize(mapped, info->byte_size, 64, &values, &error);
+    bool exact = ok && values.size() == 64;
+    for (int i = 0; exact && i < 32; ++i) {
+      if (values[static_cast<std::size_t>(i)] != 0.5f * static_cast<float>(quants[i])) exact = false;
+      if (values[static_cast<std::size_t>(32 + i)] != static_cast<float>(q2[i])) exact = false;
+    }
+    check(exact, "mmap-backed Q8_0 payload dequantizes exactly from the read-only mapping: " + error);
+  }
+  {
+    std::string bad = bytes;
+    bad[data_start + 34] = 0x00;
+    bad[data_start + 35] = 0x7c;  // +inf scale in block 1
+    const fs::path path = temp / "q8-nonfinite.gguf";
+    write_file(path, bad);
+    ghostane::gguf::MappedModel rejected;
+    error.clear();
+    const bool refused = !ghostane::gguf::read_model(path.string(), &rejected, &error);
+    check(refused && has(error, "q8.weight") && has(error, "non-finite Q8_0 scale") && has(error, "block 1"),
+          "non-finite Q8_0 scale in mapped payload is rejected naming tensor and block: " + error);
+  }
+  {
+    const std::size_t short_payload = 64;  // needs 68 bytes for 64 Q8_0 elements
+    const fs::path path = temp / "q8-truncated.gguf";
+    write_file(path, make_gguf(1, "", true, {{"q8_trunc.weight", {64}, 8, 0}}, short_payload));
+    ghostane::gguf::MappedModel rejected;
+    error.clear();
+    const bool refused = !ghostane::gguf::read_model(path.string(), &rejected, &error);
+    check(refused && has(error, "q8_trunc.weight") && has(error, "exceeds file size"),
+          "Q8_0 tensor whose final block is truncated is rejected with bounds diagnostic: " + error);
+  }
+  {
+    const fs::path path = temp / "q8-oob.gguf";
+    write_file(path, make_gguf(1, "", true, {{"q8_oob.weight", {32}, 8, 1000000}}, 4096));
+    ghostane::gguf::MappedModel rejected;
+    error.clear();
+    const bool refused = !ghostane::gguf::read_model(path.string(), &rejected, &error);
+    check(refused && has(error, "q8_oob.weight") && has(error, "out of bounds"),
+          "Q8_0 tensor data offset beyond the file is rejected as out of bounds: " + error);
+  }
+  {
+    const std::size_t before = fs::file_size(valid);
+    check(before == bytes.size(), "read-only Q8_0 parsing leaves the synthetic file unchanged");
+  }
 }
 
 int main() {
@@ -266,6 +444,8 @@ int main() {
   test_namespace_mapping();
   test_mmap_parser(temp);
   test_cache_isolation(temp);
+  test_q8_0_block_codec();
+  test_q8_0_gguf_parser(temp);
   std::error_code ec;
   fs::remove_all(temp, ec);
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);

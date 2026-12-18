@@ -1,0 +1,36 @@
+
+[CLI --pack-only]
+ok   --pack-only with model and cache dir parses
+ok   --pack-only sets pack_only
+ok   --pack-only preserves model and cache dir options
+ok   --pack-only without -m/--model is a usage error (exit 2)
+ok   --ane-quant fp16 is accepted in --pack-only mode and bound to the cache key
+ok   unimplemented --ane-quant remains an explicit non-zero rejection in --pack-only
+ok   --pack-only and --self-check are mutually exclusive
+ok   --pack-only and --chunk-state-check are mutually exclusive
+ok   --embedding is rejected with --pack-only as serving-only
+ok   --embeddings is rejected with --pack-only as serving-only
+ok   --metrics is rejected with --pack-only as serving-only
+ok   --alias is rejected with --pack-only as serving-only
+ok   --api-key is rejected with --pack-only as serving-only
+ok   --mmproj is accepted with --pack-only so explicit media packs are validated
+ok   --port is parsed but ignored by --pack-only (no listener is created)
+ok   --help documents --pack-only offline preparation, JSON output, no listening and warm reuse
+
+[cache entry invalidation for incomplete packs]
+ok   synthetic fingerprint
+ok   sibling entry staging prepared
+ok   sibling entry published
+ok   target entry staging prepared
+ok   manifest built before invalidation
+ok   target entry published
+ok   published target entry validates as hit before invalidation
+ok   invalidate_coreml_cache_entry succeeds
+ok   invalidation removes manifest.json so the pack is no longer marked valid
+ok   invalidation removes the cached artifact directory
+ok   invalidated entry is a miss, never a hit
+ok   invalidation leaves sibling cache entries untouched
+ok   invalidation is idempotent on an absent entry
+ok   invalidation is a no-op for an absent cache root
+
+30 checks, 0 failures

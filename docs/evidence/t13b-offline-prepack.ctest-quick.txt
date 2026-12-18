@@ -1,0 +1,25 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build
+      Start  1: blackbox
+ 1/10 Test  #1: blackbox .........................   Passed    1.37 sec
+      Start 11: embedding_http
+ 2/10 Test #11: embedding_http ...................   Passed    0.01 sec
+      Start 12: gemma_task_prompt
+ 3/10 Test #12: gemma_task_prompt ................   Passed    0.01 sec
+      Start 13: http_timeout
+ 4/10 Test #13: http_timeout .....................   Passed    4.48 sec
+      Start 15: model_metadata
+ 5/10 Test #15: model_metadata ...................   Passed    0.01 sec
+      Start 16: metrics
+ 6/10 Test #16: metrics ..........................   Passed    0.01 sec
+      Start 24: gemma_cache
+ 7/10 Test #24: gemma_cache ......................   Passed    0.03 sec
+      Start 32: pack_only
+ 8/10 Test #32: pack_only ........................   Passed    0.01 sec
+      Start 35: ane_quant
+ 9/10 Test #35: ane_quant ........................   Passed    0.01 sec
+      Start 37: instance_alias
+10/10 Test #37: instance_alias ...................   Passed    0.01 sec
+
+100% tests passed out of 10
+
+Total Test time (real) =   5.95 sec

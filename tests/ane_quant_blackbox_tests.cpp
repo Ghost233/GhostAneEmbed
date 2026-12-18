@@ -760,9 +760,16 @@ void run_model_suite(const std::string &exe, const ModelSpec &spec, const std::s
     const auto it = fp16_cold.props_signatures.find(entry.first);
     if (it == fp16_cold.props_signatures.end() || it->second == entry.second) all_dims_distinct = false;
   }
-  check(all_dims_distinct && (spec.wemm ? original_default.props_signatures.empty()
-                                        : !original_default.props_signatures.empty()),
-        spec.label + " fp16: every per-dimension IndexSignature differs from original (WeMM exposes no MRL dimensions)");
+  const bool expected_mrl_set =
+      spec.wemm ? original_default.props_signatures.size() == 5 &&
+                      original_default.props_signatures.count("64") == 1 &&
+                      original_default.props_signatures.count("128") == 1 &&
+                      original_default.props_signatures.count("256") == 1 &&
+                      original_default.props_signatures.count("512") == 1 &&
+                      original_default.props_signatures.count("1024") == 1
+                : !original_default.props_signatures.empty();
+  check(all_dims_distinct && expected_mrl_set,
+        spec.label + " fp16: every per-dimension IndexSignature differs from original (WeMM exposes its 5 MRL dimensions)");
   check(fp16_cold.exit_code == 0, spec.label + " fp16: SIGTERM shut down cleanly (exit 0)");
 
   // Compare measured original vs explicit fp16 outputs on all official inputs.

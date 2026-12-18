@@ -1,0 +1,1 @@
+ghost-ane-embed: option '--pooling' value 'mean' is rejected: it changes pooling semantics; model 'wemm-embedding-omni-0.9b' only supports its native 'last' pooling over the final <embedding> token (token id 248077). Omit '--pooling' or pass '--pooling last'.

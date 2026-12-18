@@ -1,0 +1,2 @@
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-media (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: source model package is incomplete: incomplete vision resources: missing vision position table '/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-media/position_embeddings.f16'

@@ -102,16 +102,19 @@ class WemmAneModel {
   const WemmPrepareStats &prepare_stats() const;
 
   // Runs the full 24-layer trunk for one tokenized short sequence ending in
-  // <embedding>, returning the native bf16_prefix L2-normalized embedding.
+  // <embedding>. dimension=0 returns the native output_dimension vector; a
+  // positive MRL dimension d (1..output_dimension) returns the native
+  // bf16_prefix MRL vector of width d (truncate the bf16 prefix to d, then L2-
+  // normalize that prefix in bf16 precision).
   void forward_short(const std::vector<int> &input_ids, std::vector<float> *native_embedding,
-                     WemmRequestStats *stats) const;
+                     WemmRequestStats *stats, int dimension = 0) const;
 
   // Stateful chunked full 24-layer forward for native image+text templates
   // (and in principle any length up to model max_tokens). Output is the same
-  // native bf16_prefix L2-normalized embedding computed from the last valid
-  // <embedding> token.
+  // bf16_prefix L2-normalized embedding computed from the last valid
+  // <embedding> token, at the native width or at MRL dimension d.
   void forward_sequence(const WemmSequenceInput &input, std::vector<float> *native_embedding,
-                        WemmRequestStats *stats) const;
+                        WemmRequestStats *stats, int dimension = 0) const;
 
  private:
   struct Impl;

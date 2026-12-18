@@ -683,7 +683,7 @@ const WemmConfig &WemmAneModel::config() const { return impl_->config; }
 const WemmPrepareStats &WemmAneModel::prepare_stats() const { return impl_->prepare; }
 
 void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<float> *native_embedding,
-                                 WemmRequestStats *stats) const {
+                                 WemmRequestStats *stats, int dimension) const {
   Impl &s = *impl_;
   const int L = static_cast<int>(input_ids.size());
   if (L <= 0 || L > kWemmShortBucketTokens) {
@@ -691,6 +691,11 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
                              std::to_string(kWemmShortBucketTokens) + " tokens");
   }
   if (L > s.max_tokens) throw std::runtime_error("input exceeds model max_tokens");
+  const int requested_dimension = dimension > 0 ? dimension : s.output_dimension;
+  if (requested_dimension < 1 || requested_dimension > s.output_dimension) {
+    throw std::runtime_error("WeMM MRL dimension " + std::to_string(dimension) +
+                             " is outside 1.." + std::to_string(s.output_dimension));
+  }
   for (const int id : input_ids) {
     if (id < 0 || id >= s.vocab_size) throw std::runtime_error("token id out of vocabulary range");
   }
@@ -882,9 +887,9 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
   rmsnorm_rows(hidden.data(), s.final_norm.data(), L, H, s.rms_eps, true, final_normed);
   const std::vector<float> result =
       mrl_prefix_pool(final_normed.data() + static_cast<std::size_t>(L - 1) * H, H,
-                      s.output_dimension, 0);
-  if (static_cast<int>(result.size()) != s.output_dimension || !all_finite(result)) {
-    throw std::runtime_error("WeMM native pooling returned a non-finite or wrong-sized embedding");
+                      s.output_dimension, requested_dimension);
+  if (static_cast<int>(result.size()) != requested_dimension || !all_finite(result)) {
+    throw std::runtime_error("WeMM bf16_prefix MRL pooling returned a non-finite or wrong-sized embedding");
   }
   const double final_ms = now_ms() - final_start;
   if (native_embedding != nullptr) *native_embedding = result;
@@ -913,11 +918,16 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
 
 void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
                                     std::vector<float> *native_embedding,
-                                    WemmRequestStats *stats) const {
+                                    WemmRequestStats *stats, int dimension) const {
   Impl &s = *impl_;
   const int L = static_cast<int>(input.input_ids.size());
   if (L <= 0) throw std::runtime_error("WeMM sequence forward requires at least one token");
   if (L > s.max_tokens) throw std::runtime_error("input exceeds model max_tokens");
+  const int requested_dimension = dimension > 0 ? dimension : s.output_dimension;
+  if (requested_dimension < 1 || requested_dimension > s.output_dimension) {
+    throw std::runtime_error("WeMM MRL dimension " + std::to_string(dimension) +
+                             " is outside 1.." + std::to_string(s.output_dimension));
+  }
   for (const int id : input.input_ids) {
     if (id < 0 || id >= s.vocab_size) throw std::runtime_error("token id out of vocabulary range");
   }
@@ -1213,9 +1223,9 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
   rmsnorm_rows(hidden.data(), s.final_norm.data(), last_chunk, H, s.rms_eps, true, final_normed);
   const std::vector<float> result =
       mrl_prefix_pool(final_normed.data() + static_cast<std::size_t>(last_chunk - 1) * H, H,
-                      s.output_dimension, 0);
-  if (static_cast<int>(result.size()) != s.output_dimension || !all_finite(result)) {
-    throw std::runtime_error("WeMM native pooling returned a non-finite or wrong-sized embedding");
+                      s.output_dimension, requested_dimension);
+  if (static_cast<int>(result.size()) != requested_dimension || !all_finite(result)) {
+    throw std::runtime_error("WeMM bf16_prefix MRL pooling returned a non-finite or wrong-sized embedding");
   }
   const double final_ms = now_ms() - final_start;
   if (native_embedding != nullptr) *native_embedding = result;
