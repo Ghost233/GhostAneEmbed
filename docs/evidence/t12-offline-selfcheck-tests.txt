@@ -1,0 +1,748 @@
+
+[help]
+ok   --help exits 0
+ok   --help mentions --self-check
+ok   --help mentions --ane-segment
+ok   --help mentions -m, --model
+ok   --help mentions --reference-dir
+ok   --help mentions --self-check-output
+ok   --help mentions --cache-dir
+ok   --help mentions cpu-fp32-reference
+ok   --help mentions ane_used=false
+ok   --help mentions formal_ane_success=false
+ok   --help mentions reference path only
+ok   --help mentions without listening
+ok   --help mentions EmbeddingGemma 2
+ok   --help mentions Core ML
+ok   --help mentions coreml
+ok   --help mentions fp16
+ok   --help mentions embed_64
+ok   --help mentions cpuAndNeuralEngine
+ok   --help mentions 0.999
+ok   --help mentions ane_used=true
+ok   --help mentions exit code 1
+ok   --help mentions exit code 2
+
+[cli rejections]
+ok   --self-check without -m exits 2 and names the missing model
+ok   non-existent model directory exits 2 and names the path
+ok   --ane-segment on a Gemma Core ML model exits 2 and stays WeMM-only
+ok   --chunk-size on a Gemma Core ML model exits 2 and stays WeMM-only
+ok   missing Gemma reference directory exits 2 and names reference directory
+ok   reference manifest for another model exits 2 with explicit model mismatch
+ok   missing MRL reference manifest exits 2 and names mrl_manifest.json
+
+[real Core ML model + official golden vectors: output-file mode]
+ok   positive Gemma self-check exits 0 (code 0)
+ok   summary reports PASSED on stdout
+ok   summary states Core ML ANE device
+ok   summary states actual profile fp16
+ok   summary states ane_used: true
+ok   summary states formal_ane_success: false
+ok   summary carries offline self-check scope note
+ok   stderr confirms report written to path
+ok   report JSON parses
+
+[report structure and values]
+ok   report mode is self-check
+ok   report status passed
+ok   report device is coreml-cpuAndNeuralEngine
+ok   report profile is actual fp16
+ok   report requested_quant original
+ok   report source_dtype names fp16 ML Program + bf16 embedding table
+ok   report ane_used true for Core ML ANE path
+ok   report formal_ane_success false (offline self-check)
+ok   report reference_only false (model actually executed)
+ok   report marks offline_self_check true
+ok   scope_note states offline self-check scope
+ok   scope_note does not claim formal service/ANE occupancy
+ok   report names official model id
+ok   report names engine model embeddinggemma-2
+ok   report records official revision
+ok   report records source directory
+ok   report weight source is coreml-mlpackage
+ok   report source_read_only true
+ok   report python_required false
+ok   model records actual effective profile fp16
+ok   model records requested_quant original
+ok   model records function embed_64 and 64-token bucket
+ok   model.files records EmbeddingGemma2Text.mlpackage/Manifest.json
+ok   model.files sha256 matches EmbeddingGemma2Text.mlpackage/Manifest.json
+ok   model.files bytes matches EmbeddingGemma2Text.mlpackage/Manifest.json
+ok   model.files records EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel
+ok   model.files sha256 matches EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel
+ok   model.files bytes matches EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel
+ok   model.files records EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin
+ok   model.files sha256 matches EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin
+ok   model.files bytes matches EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin
+ok   model.files records embeddings.bf16
+ok   model.files sha256 matches embeddings.bf16
+ok   model.files bytes matches embeddings.bf16
+ok   model.files records tokenizer.json
+ok   model.files sha256 matches tokenizer.json
+ok   model.files bytes matches tokenizer.json
+ok   reference records directory
+ok   reference records manifest SHA-256
+ok   reference records cases.json SHA-256
+ok   reference records mrl_manifest SHA-256
+ok   reference records mrl_cases.json SHA-256
+ok   reference records model id
+ok   reference records official profile
+ok   reference records four MRL dimensions
+ok   execution backend coreml
+ok   execution compute_units cpuAndNeuralEngine
+ok   execution function embed_64 bucket 64
+ok   execution ane_used true
+ok   execution formal_ane_success false
+ok   execution records no runtime ANE trace was collected by offline self-check
+ok   execution records real compute plan ops and neural_engine ops
+ok   execution neural_engine preferred weight is 1.0
+ok   threshold cosine_min 0.999 for high-precision source FP16
+ok   threshold normalized L2 norm atol 1e-5
+ok   threshold raw L2 norm atol 0.005
+ok   thresholds profile fp16
+ok   cache records root
+ok   cache records CLI --cache-dir root and source
+ok   cache records actual profile and compute units
+ok   cache records compile/conversion call counts
+ok   summary: 9/9 cases passed
+ok   summary: 99/99 checks passed, 0 failed
+ok   summary all_passed true
+ok   report has 99 check entries
+ok   report has no failures
+ok   every check entry names model, case, embed_64 bucket, profile and deviation and passed
+ok   report has 36 result vectors (9 cases x 4 MRL dimensions)
+ok   report has 9 cases
+ok   timings record model_load_ms and total_ms
+ok   report contains case text-en-short
+ok   official MRL reference contains case text-en-short
+ok   case text-en-short passed
+ok   case text-en-short records input text
+ok   case text-en-short records embed_64 token bucket
+ok   case text-en-short token ids exactly match official tokenization
+ok   case text-en-short token_count matches official
+ok   case text-en-short raw Core ML output finite
+ok   case text-en-short raw output unit norm within 0.005
+ok   case text-en-short has 4 MRL vector buckets
+ok   timings record tokenize/embed for text-en-short
+ok   case text-en-short vectors summary has dimension 128
+ok   case text-en-short summary bucket mrl/128
+ok   case text-en-short summary token bucket embed_64
+ok   case text-en-short dim 128 finite/norm/cosine checks pass
+ok   case text-en-short dim 128 cosine >= 0.999
+ok   case text-en-short dim 128 L2 norm error <= 1e-5
+ok   case text-en-short dim 128 records thresholds
+ok   results contains text-en-short dim 128
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-en-short dim 128
+ok   independent cosine >= 0.999 for text-en-short dim 128 (got 0.999997)
+ok   independent L2 norm error <= 1e-5 for text-en-short dim 128 (got 0.000000)
+ok   case text-en-short vectors summary has dimension 256
+ok   case text-en-short summary bucket mrl/256
+ok   case text-en-short summary token bucket embed_64
+ok   case text-en-short dim 256 finite/norm/cosine checks pass
+ok   case text-en-short dim 256 cosine >= 0.999
+ok   case text-en-short dim 256 L2 norm error <= 1e-5
+ok   case text-en-short dim 256 records thresholds
+ok   results contains text-en-short dim 256
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-en-short dim 256
+ok   independent cosine >= 0.999 for text-en-short dim 256 (got 0.999997)
+ok   independent L2 norm error <= 1e-5 for text-en-short dim 256 (got 0.000000)
+ok   case text-en-short vectors summary has dimension 512
+ok   case text-en-short summary bucket mrl/512
+ok   case text-en-short summary token bucket embed_64
+ok   case text-en-short dim 512 finite/norm/cosine checks pass
+ok   case text-en-short dim 512 cosine >= 0.999
+ok   case text-en-short dim 512 L2 norm error <= 1e-5
+ok   case text-en-short dim 512 records thresholds
+ok   results contains text-en-short dim 512
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-en-short dim 512
+ok   independent cosine >= 0.999 for text-en-short dim 512 (got 0.999996)
+ok   independent L2 norm error <= 1e-5 for text-en-short dim 512 (got 0.000000)
+ok   case text-en-short vectors summary has dimension 768
+ok   case text-en-short summary bucket mrl/768
+ok   case text-en-short summary token bucket embed_64
+ok   case text-en-short dim 768 finite/norm/cosine checks pass
+ok   case text-en-short dim 768 cosine >= 0.999
+ok   case text-en-short dim 768 L2 norm error <= 1e-5
+ok   case text-en-short dim 768 records thresholds
+ok   results contains text-en-short dim 768
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-en-short dim 768
+ok   independent cosine >= 0.999 for text-en-short dim 768 (got 0.999996)
+ok   independent L2 norm error <= 1e-5 for text-en-short dim 768 (got 0.000000)
+ok   report contains case text-en-sentence
+ok   official MRL reference contains case text-en-sentence
+ok   case text-en-sentence passed
+ok   case text-en-sentence records input text
+ok   case text-en-sentence records embed_64 token bucket
+ok   case text-en-sentence token ids exactly match official tokenization
+ok   case text-en-sentence token_count matches official
+ok   case text-en-sentence raw Core ML output finite
+ok   case text-en-sentence raw output unit norm within 0.005
+ok   case text-en-sentence has 4 MRL vector buckets
+ok   timings record tokenize/embed for text-en-sentence
+ok   case text-en-sentence vectors summary has dimension 128
+ok   case text-en-sentence summary bucket mrl/128
+ok   case text-en-sentence summary token bucket embed_64
+ok   case text-en-sentence dim 128 finite/norm/cosine checks pass
+ok   case text-en-sentence dim 128 cosine >= 0.999
+ok   case text-en-sentence dim 128 L2 norm error <= 1e-5
+ok   case text-en-sentence dim 128 records thresholds
+ok   results contains text-en-sentence dim 128
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-en-sentence dim 128
+ok   independent cosine >= 0.999 for text-en-sentence dim 128 (got 0.999990)
+ok   independent L2 norm error <= 1e-5 for text-en-sentence dim 128 (got 0.000000)
+ok   case text-en-sentence vectors summary has dimension 256
+ok   case text-en-sentence summary bucket mrl/256
+ok   case text-en-sentence summary token bucket embed_64
+ok   case text-en-sentence dim 256 finite/norm/cosine checks pass
+ok   case text-en-sentence dim 256 cosine >= 0.999
+ok   case text-en-sentence dim 256 L2 norm error <= 1e-5
+ok   case text-en-sentence dim 256 records thresholds
+ok   results contains text-en-sentence dim 256
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-en-sentence dim 256
+ok   independent cosine >= 0.999 for text-en-sentence dim 256 (got 0.999987)
+ok   independent L2 norm error <= 1e-5 for text-en-sentence dim 256 (got 0.000000)
+ok   case text-en-sentence vectors summary has dimension 512
+ok   case text-en-sentence summary bucket mrl/512
+ok   case text-en-sentence summary token bucket embed_64
+ok   case text-en-sentence dim 512 finite/norm/cosine checks pass
+ok   case text-en-sentence dim 512 cosine >= 0.999
+ok   case text-en-sentence dim 512 L2 norm error <= 1e-5
+ok   case text-en-sentence dim 512 records thresholds
+ok   results contains text-en-sentence dim 512
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-en-sentence dim 512
+ok   independent cosine >= 0.999 for text-en-sentence dim 512 (got 0.999986)
+ok   independent L2 norm error <= 1e-5 for text-en-sentence dim 512 (got 0.000000)
+ok   case text-en-sentence vectors summary has dimension 768
+ok   case text-en-sentence summary bucket mrl/768
+ok   case text-en-sentence summary token bucket embed_64
+ok   case text-en-sentence dim 768 finite/norm/cosine checks pass
+ok   case text-en-sentence dim 768 cosine >= 0.999
+ok   case text-en-sentence dim 768 L2 norm error <= 1e-5
+ok   case text-en-sentence dim 768 records thresholds
+ok   results contains text-en-sentence dim 768
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-en-sentence dim 768
+ok   independent cosine >= 0.999 for text-en-sentence dim 768 (got 0.999984)
+ok   independent L2 norm error <= 1e-5 for text-en-sentence dim 768 (got 0.000000)
+ok   report contains case text-zh-basic
+ok   official MRL reference contains case text-zh-basic
+ok   case text-zh-basic passed
+ok   case text-zh-basic records input text
+ok   case text-zh-basic records embed_64 token bucket
+ok   case text-zh-basic token ids exactly match official tokenization
+ok   case text-zh-basic token_count matches official
+ok   case text-zh-basic raw Core ML output finite
+ok   case text-zh-basic raw output unit norm within 0.005
+ok   case text-zh-basic has 4 MRL vector buckets
+ok   timings record tokenize/embed for text-zh-basic
+ok   case text-zh-basic vectors summary has dimension 128
+ok   case text-zh-basic summary bucket mrl/128
+ok   case text-zh-basic summary token bucket embed_64
+ok   case text-zh-basic dim 128 finite/norm/cosine checks pass
+ok   case text-zh-basic dim 128 cosine >= 0.999
+ok   case text-zh-basic dim 128 L2 norm error <= 1e-5
+ok   case text-zh-basic dim 128 records thresholds
+ok   results contains text-zh-basic dim 128
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-zh-basic dim 128
+ok   independent cosine >= 0.999 for text-zh-basic dim 128 (got 0.999998)
+ok   independent L2 norm error <= 1e-5 for text-zh-basic dim 128 (got 0.000000)
+ok   case text-zh-basic vectors summary has dimension 256
+ok   case text-zh-basic summary bucket mrl/256
+ok   case text-zh-basic summary token bucket embed_64
+ok   case text-zh-basic dim 256 finite/norm/cosine checks pass
+ok   case text-zh-basic dim 256 cosine >= 0.999
+ok   case text-zh-basic dim 256 L2 norm error <= 1e-5
+ok   case text-zh-basic dim 256 records thresholds
+ok   results contains text-zh-basic dim 256
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-zh-basic dim 256
+ok   independent cosine >= 0.999 for text-zh-basic dim 256 (got 0.999998)
+ok   independent L2 norm error <= 1e-5 for text-zh-basic dim 256 (got 0.000000)
+ok   case text-zh-basic vectors summary has dimension 512
+ok   case text-zh-basic summary bucket mrl/512
+ok   case text-zh-basic summary token bucket embed_64
+ok   case text-zh-basic dim 512 finite/norm/cosine checks pass
+ok   case text-zh-basic dim 512 cosine >= 0.999
+ok   case text-zh-basic dim 512 L2 norm error <= 1e-5
+ok   case text-zh-basic dim 512 records thresholds
+ok   results contains text-zh-basic dim 512
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-zh-basic dim 512
+ok   independent cosine >= 0.999 for text-zh-basic dim 512 (got 0.999997)
+ok   independent L2 norm error <= 1e-5 for text-zh-basic dim 512 (got 0.000000)
+ok   case text-zh-basic vectors summary has dimension 768
+ok   case text-zh-basic summary bucket mrl/768
+ok   case text-zh-basic summary token bucket embed_64
+ok   case text-zh-basic dim 768 finite/norm/cosine checks pass
+ok   case text-zh-basic dim 768 cosine >= 0.999
+ok   case text-zh-basic dim 768 L2 norm error <= 1e-5
+ok   case text-zh-basic dim 768 records thresholds
+ok   results contains text-zh-basic dim 768
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-zh-basic dim 768
+ok   independent cosine >= 0.999 for text-zh-basic dim 768 (got 0.999997)
+ok   independent L2 norm error <= 1e-5 for text-zh-basic dim 768 (got 0.000000)
+ok   report contains case text-code
+ok   official MRL reference contains case text-code
+ok   case text-code passed
+ok   case text-code records input text
+ok   case text-code records embed_64 token bucket
+ok   case text-code token ids exactly match official tokenization
+ok   case text-code token_count matches official
+ok   case text-code raw Core ML output finite
+ok   case text-code raw output unit norm within 0.005
+ok   case text-code has 4 MRL vector buckets
+ok   timings record tokenize/embed for text-code
+ok   case text-code vectors summary has dimension 128
+ok   case text-code summary bucket mrl/128
+ok   case text-code summary token bucket embed_64
+ok   case text-code dim 128 finite/norm/cosine checks pass
+ok   case text-code dim 128 cosine >= 0.999
+ok   case text-code dim 128 L2 norm error <= 1e-5
+ok   case text-code dim 128 records thresholds
+ok   results contains text-code dim 128
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-code dim 128
+ok   independent cosine >= 0.999 for text-code dim 128 (got 0.999995)
+ok   independent L2 norm error <= 1e-5 for text-code dim 128 (got 0.000000)
+ok   case text-code vectors summary has dimension 256
+ok   case text-code summary bucket mrl/256
+ok   case text-code summary token bucket embed_64
+ok   case text-code dim 256 finite/norm/cosine checks pass
+ok   case text-code dim 256 cosine >= 0.999
+ok   case text-code dim 256 L2 norm error <= 1e-5
+ok   case text-code dim 256 records thresholds
+ok   results contains text-code dim 256
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-code dim 256
+ok   independent cosine >= 0.999 for text-code dim 256 (got 0.999993)
+ok   independent L2 norm error <= 1e-5 for text-code dim 256 (got 0.000000)
+ok   case text-code vectors summary has dimension 512
+ok   case text-code summary bucket mrl/512
+ok   case text-code summary token bucket embed_64
+ok   case text-code dim 512 finite/norm/cosine checks pass
+ok   case text-code dim 512 cosine >= 0.999
+ok   case text-code dim 512 L2 norm error <= 1e-5
+ok   case text-code dim 512 records thresholds
+ok   results contains text-code dim 512
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-code dim 512
+ok   independent cosine >= 0.999 for text-code dim 512 (got 0.999992)
+ok   independent L2 norm error <= 1e-5 for text-code dim 512 (got 0.000000)
+ok   case text-code vectors summary has dimension 768
+ok   case text-code summary bucket mrl/768
+ok   case text-code summary token bucket embed_64
+ok   case text-code dim 768 finite/norm/cosine checks pass
+ok   case text-code dim 768 cosine >= 0.999
+ok   case text-code dim 768 L2 norm error <= 1e-5
+ok   case text-code dim 768 records thresholds
+ok   results contains text-code dim 768
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-code dim 768
+ok   independent cosine >= 0.999 for text-code dim 768 (got 0.999992)
+ok   independent L2 norm error <= 1e-5 for text-code dim 768 (got 0.000000)
+ok   report contains case text-multilingual
+ok   official MRL reference contains case text-multilingual
+ok   case text-multilingual passed
+ok   case text-multilingual records input text
+ok   case text-multilingual records embed_64 token bucket
+ok   case text-multilingual token ids exactly match official tokenization
+ok   case text-multilingual token_count matches official
+ok   case text-multilingual raw Core ML output finite
+ok   case text-multilingual raw output unit norm within 0.005
+ok   case text-multilingual has 4 MRL vector buckets
+ok   timings record tokenize/embed for text-multilingual
+ok   case text-multilingual vectors summary has dimension 128
+ok   case text-multilingual summary bucket mrl/128
+ok   case text-multilingual summary token bucket embed_64
+ok   case text-multilingual dim 128 finite/norm/cosine checks pass
+ok   case text-multilingual dim 128 cosine >= 0.999
+ok   case text-multilingual dim 128 L2 norm error <= 1e-5
+ok   case text-multilingual dim 128 records thresholds
+ok   results contains text-multilingual dim 128
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-multilingual dim 128
+ok   independent cosine >= 0.999 for text-multilingual dim 128 (got 0.999996)
+ok   independent L2 norm error <= 1e-5 for text-multilingual dim 128 (got 0.000000)
+ok   case text-multilingual vectors summary has dimension 256
+ok   case text-multilingual summary bucket mrl/256
+ok   case text-multilingual summary token bucket embed_64
+ok   case text-multilingual dim 256 finite/norm/cosine checks pass
+ok   case text-multilingual dim 256 cosine >= 0.999
+ok   case text-multilingual dim 256 L2 norm error <= 1e-5
+ok   case text-multilingual dim 256 records thresholds
+ok   results contains text-multilingual dim 256
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-multilingual dim 256
+ok   independent cosine >= 0.999 for text-multilingual dim 256 (got 0.999995)
+ok   independent L2 norm error <= 1e-5 for text-multilingual dim 256 (got 0.000000)
+ok   case text-multilingual vectors summary has dimension 512
+ok   case text-multilingual summary bucket mrl/512
+ok   case text-multilingual summary token bucket embed_64
+ok   case text-multilingual dim 512 finite/norm/cosine checks pass
+ok   case text-multilingual dim 512 cosine >= 0.999
+ok   case text-multilingual dim 512 L2 norm error <= 1e-5
+ok   case text-multilingual dim 512 records thresholds
+ok   results contains text-multilingual dim 512
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-multilingual dim 512
+ok   independent cosine >= 0.999 for text-multilingual dim 512 (got 0.999994)
+ok   independent L2 norm error <= 1e-5 for text-multilingual dim 512 (got 0.000000)
+ok   case text-multilingual vectors summary has dimension 768
+ok   case text-multilingual summary bucket mrl/768
+ok   case text-multilingual summary token bucket embed_64
+ok   case text-multilingual dim 768 finite/norm/cosine checks pass
+ok   case text-multilingual dim 768 cosine >= 0.999
+ok   case text-multilingual dim 768 L2 norm error <= 1e-5
+ok   case text-multilingual dim 768 records thresholds
+ok   results contains text-multilingual dim 768
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-multilingual dim 768
+ok   independent cosine >= 0.999 for text-multilingual dim 768 (got 0.999994)
+ok   independent L2 norm error <= 1e-5 for text-multilingual dim 768 (got 0.000000)
+ok   report contains case text-raw-literal
+ok   official MRL reference contains case text-raw-literal
+ok   case text-raw-literal passed
+ok   case text-raw-literal records input text
+ok   case text-raw-literal records embed_64 token bucket
+ok   case text-raw-literal token ids exactly match official tokenization
+ok   case text-raw-literal token_count matches official
+ok   case text-raw-literal raw Core ML output finite
+ok   case text-raw-literal raw output unit norm within 0.005
+ok   case text-raw-literal has 4 MRL vector buckets
+ok   timings record tokenize/embed for text-raw-literal
+ok   case text-raw-literal vectors summary has dimension 128
+ok   case text-raw-literal summary bucket mrl/128
+ok   case text-raw-literal summary token bucket embed_64
+ok   case text-raw-literal dim 128 finite/norm/cosine checks pass
+ok   case text-raw-literal dim 128 cosine >= 0.999
+ok   case text-raw-literal dim 128 L2 norm error <= 1e-5
+ok   case text-raw-literal dim 128 records thresholds
+ok   results contains text-raw-literal dim 128
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-raw-literal dim 128
+ok   independent cosine >= 0.999 for text-raw-literal dim 128 (got 0.999998)
+ok   independent L2 norm error <= 1e-5 for text-raw-literal dim 128 (got 0.000000)
+ok   case text-raw-literal vectors summary has dimension 256
+ok   case text-raw-literal summary bucket mrl/256
+ok   case text-raw-literal summary token bucket embed_64
+ok   case text-raw-literal dim 256 finite/norm/cosine checks pass
+ok   case text-raw-literal dim 256 cosine >= 0.999
+ok   case text-raw-literal dim 256 L2 norm error <= 1e-5
+ok   case text-raw-literal dim 256 records thresholds
+ok   results contains text-raw-literal dim 256
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-raw-literal dim 256
+ok   independent cosine >= 0.999 for text-raw-literal dim 256 (got 0.999997)
+ok   independent L2 norm error <= 1e-5 for text-raw-literal dim 256 (got 0.000000)
+ok   case text-raw-literal vectors summary has dimension 512
+ok   case text-raw-literal summary bucket mrl/512
+ok   case text-raw-literal summary token bucket embed_64
+ok   case text-raw-literal dim 512 finite/norm/cosine checks pass
+ok   case text-raw-literal dim 512 cosine >= 0.999
+ok   case text-raw-literal dim 512 L2 norm error <= 1e-5
+ok   case text-raw-literal dim 512 records thresholds
+ok   results contains text-raw-literal dim 512
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-raw-literal dim 512
+ok   independent cosine >= 0.999 for text-raw-literal dim 512 (got 0.999997)
+ok   independent L2 norm error <= 1e-5 for text-raw-literal dim 512 (got 0.000000)
+ok   case text-raw-literal vectors summary has dimension 768
+ok   case text-raw-literal summary bucket mrl/768
+ok   case text-raw-literal summary token bucket embed_64
+ok   case text-raw-literal dim 768 finite/norm/cosine checks pass
+ok   case text-raw-literal dim 768 cosine >= 0.999
+ok   case text-raw-literal dim 768 L2 norm error <= 1e-5
+ok   case text-raw-literal dim 768 records thresholds
+ok   results contains text-raw-literal dim 768
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-raw-literal dim 768
+ok   independent cosine >= 0.999 for text-raw-literal dim 768 (got 0.999997)
+ok   independent L2 norm error <= 1e-5 for text-raw-literal dim 768 (got 0.000000)
+ok   report contains case text-punctuation-whitespace
+ok   official MRL reference contains case text-punctuation-whitespace
+ok   case text-punctuation-whitespace passed
+ok   case text-punctuation-whitespace records input text
+ok   case text-punctuation-whitespace records embed_64 token bucket
+ok   case text-punctuation-whitespace token ids exactly match official tokenization
+ok   case text-punctuation-whitespace token_count matches official
+ok   case text-punctuation-whitespace raw Core ML output finite
+ok   case text-punctuation-whitespace raw output unit norm within 0.005
+ok   case text-punctuation-whitespace has 4 MRL vector buckets
+ok   timings record tokenize/embed for text-punctuation-whitespace
+ok   case text-punctuation-whitespace vectors summary has dimension 128
+ok   case text-punctuation-whitespace summary bucket mrl/128
+ok   case text-punctuation-whitespace summary token bucket embed_64
+ok   case text-punctuation-whitespace dim 128 finite/norm/cosine checks pass
+ok   case text-punctuation-whitespace dim 128 cosine >= 0.999
+ok   case text-punctuation-whitespace dim 128 L2 norm error <= 1e-5
+ok   case text-punctuation-whitespace dim 128 records thresholds
+ok   results contains text-punctuation-whitespace dim 128
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-punctuation-whitespace dim 128
+ok   independent cosine >= 0.999 for text-punctuation-whitespace dim 128 (got 0.999997)
+ok   independent L2 norm error <= 1e-5 for text-punctuation-whitespace dim 128 (got 0.000000)
+ok   case text-punctuation-whitespace vectors summary has dimension 256
+ok   case text-punctuation-whitespace summary bucket mrl/256
+ok   case text-punctuation-whitespace summary token bucket embed_64
+ok   case text-punctuation-whitespace dim 256 finite/norm/cosine checks pass
+ok   case text-punctuation-whitespace dim 256 cosine >= 0.999
+ok   case text-punctuation-whitespace dim 256 L2 norm error <= 1e-5
+ok   case text-punctuation-whitespace dim 256 records thresholds
+ok   results contains text-punctuation-whitespace dim 256
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-punctuation-whitespace dim 256
+ok   independent cosine >= 0.999 for text-punctuation-whitespace dim 256 (got 0.999996)
+ok   independent L2 norm error <= 1e-5 for text-punctuation-whitespace dim 256 (got 0.000000)
+ok   case text-punctuation-whitespace vectors summary has dimension 512
+ok   case text-punctuation-whitespace summary bucket mrl/512
+ok   case text-punctuation-whitespace summary token bucket embed_64
+ok   case text-punctuation-whitespace dim 512 finite/norm/cosine checks pass
+ok   case text-punctuation-whitespace dim 512 cosine >= 0.999
+ok   case text-punctuation-whitespace dim 512 L2 norm error <= 1e-5
+ok   case text-punctuation-whitespace dim 512 records thresholds
+ok   results contains text-punctuation-whitespace dim 512
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-punctuation-whitespace dim 512
+ok   independent cosine >= 0.999 for text-punctuation-whitespace dim 512 (got 0.999995)
+ok   independent L2 norm error <= 1e-5 for text-punctuation-whitespace dim 512 (got 0.000000)
+ok   case text-punctuation-whitespace vectors summary has dimension 768
+ok   case text-punctuation-whitespace summary bucket mrl/768
+ok   case text-punctuation-whitespace summary token bucket embed_64
+ok   case text-punctuation-whitespace dim 768 finite/norm/cosine checks pass
+ok   case text-punctuation-whitespace dim 768 cosine >= 0.999
+ok   case text-punctuation-whitespace dim 768 L2 norm error <= 1e-5
+ok   case text-punctuation-whitespace dim 768 records thresholds
+ok   results contains text-punctuation-whitespace dim 768
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-punctuation-whitespace dim 768
+ok   independent cosine >= 0.999 for text-punctuation-whitespace dim 768 (got 0.999994)
+ok   independent L2 norm error <= 1e-5 for text-punctuation-whitespace dim 768 (got 0.000000)
+ok   report contains case text-near-bucket
+ok   official MRL reference contains case text-near-bucket
+ok   case text-near-bucket passed
+ok   case text-near-bucket records input text
+ok   case text-near-bucket records embed_64 token bucket
+ok   case text-near-bucket token ids exactly match official tokenization
+ok   case text-near-bucket token_count matches official
+ok   case text-near-bucket raw Core ML output finite
+ok   case text-near-bucket raw output unit norm within 0.005
+ok   case text-near-bucket has 4 MRL vector buckets
+ok   timings record tokenize/embed for text-near-bucket
+ok   case text-near-bucket vectors summary has dimension 128
+ok   case text-near-bucket summary bucket mrl/128
+ok   case text-near-bucket summary token bucket embed_64
+ok   case text-near-bucket dim 128 finite/norm/cosine checks pass
+ok   case text-near-bucket dim 128 cosine >= 0.999
+ok   case text-near-bucket dim 128 L2 norm error <= 1e-5
+ok   case text-near-bucket dim 128 records thresholds
+ok   results contains text-near-bucket dim 128
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-near-bucket dim 128
+ok   independent cosine >= 0.999 for text-near-bucket dim 128 (got 0.999997)
+ok   independent L2 norm error <= 1e-5 for text-near-bucket dim 128 (got 0.000000)
+ok   case text-near-bucket vectors summary has dimension 256
+ok   case text-near-bucket summary bucket mrl/256
+ok   case text-near-bucket summary token bucket embed_64
+ok   case text-near-bucket dim 256 finite/norm/cosine checks pass
+ok   case text-near-bucket dim 256 cosine >= 0.999
+ok   case text-near-bucket dim 256 L2 norm error <= 1e-5
+ok   case text-near-bucket dim 256 records thresholds
+ok   results contains text-near-bucket dim 256
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-near-bucket dim 256
+ok   independent cosine >= 0.999 for text-near-bucket dim 256 (got 0.999996)
+ok   independent L2 norm error <= 1e-5 for text-near-bucket dim 256 (got 0.000000)
+ok   case text-near-bucket vectors summary has dimension 512
+ok   case text-near-bucket summary bucket mrl/512
+ok   case text-near-bucket summary token bucket embed_64
+ok   case text-near-bucket dim 512 finite/norm/cosine checks pass
+ok   case text-near-bucket dim 512 cosine >= 0.999
+ok   case text-near-bucket dim 512 L2 norm error <= 1e-5
+ok   case text-near-bucket dim 512 records thresholds
+ok   results contains text-near-bucket dim 512
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-near-bucket dim 512
+ok   independent cosine >= 0.999 for text-near-bucket dim 512 (got 0.999996)
+ok   independent L2 norm error <= 1e-5 for text-near-bucket dim 512 (got 0.000000)
+ok   case text-near-bucket vectors summary has dimension 768
+ok   case text-near-bucket summary bucket mrl/768
+ok   case text-near-bucket summary token bucket embed_64
+ok   case text-near-bucket dim 768 finite/norm/cosine checks pass
+ok   case text-near-bucket dim 768 cosine >= 0.999
+ok   case text-near-bucket dim 768 L2 norm error <= 1e-5
+ok   case text-near-bucket dim 768 records thresholds
+ok   results contains text-near-bucket dim 768
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-near-bucket dim 768
+ok   independent cosine >= 0.999 for text-near-bucket dim 768 (got 0.999995)
+ok   independent L2 norm error <= 1e-5 for text-near-bucket dim 768 (got 0.000000)
+ok   report contains case text-at-bucket-64
+ok   official MRL reference contains case text-at-bucket-64
+ok   case text-at-bucket-64 passed
+ok   case text-at-bucket-64 records input text
+ok   case text-at-bucket-64 records embed_64 token bucket
+ok   case text-at-bucket-64 token ids exactly match official tokenization
+ok   case text-at-bucket-64 token_count matches official
+ok   case text-at-bucket-64 raw Core ML output finite
+ok   case text-at-bucket-64 raw output unit norm within 0.005
+ok   case text-at-bucket-64 has 4 MRL vector buckets
+ok   timings record tokenize/embed for text-at-bucket-64
+ok   case text-at-bucket-64 vectors summary has dimension 128
+ok   case text-at-bucket-64 summary bucket mrl/128
+ok   case text-at-bucket-64 summary token bucket embed_64
+ok   case text-at-bucket-64 dim 128 finite/norm/cosine checks pass
+ok   case text-at-bucket-64 dim 128 cosine >= 0.999
+ok   case text-at-bucket-64 dim 128 L2 norm error <= 1e-5
+ok   case text-at-bucket-64 dim 128 records thresholds
+ok   results contains text-at-bucket-64 dim 128
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-at-bucket-64 dim 128
+ok   independent cosine >= 0.999 for text-at-bucket-64 dim 128 (got 0.999997)
+ok   independent L2 norm error <= 1e-5 for text-at-bucket-64 dim 128 (got 0.000000)
+ok   case text-at-bucket-64 vectors summary has dimension 256
+ok   case text-at-bucket-64 summary bucket mrl/256
+ok   case text-at-bucket-64 summary token bucket embed_64
+ok   case text-at-bucket-64 dim 256 finite/norm/cosine checks pass
+ok   case text-at-bucket-64 dim 256 cosine >= 0.999
+ok   case text-at-bucket-64 dim 256 L2 norm error <= 1e-5
+ok   case text-at-bucket-64 dim 256 records thresholds
+ok   results contains text-at-bucket-64 dim 256
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-at-bucket-64 dim 256
+ok   independent cosine >= 0.999 for text-at-bucket-64 dim 256 (got 0.999996)
+ok   independent L2 norm error <= 1e-5 for text-at-bucket-64 dim 256 (got 0.000000)
+ok   case text-at-bucket-64 vectors summary has dimension 512
+ok   case text-at-bucket-64 summary bucket mrl/512
+ok   case text-at-bucket-64 summary token bucket embed_64
+ok   case text-at-bucket-64 dim 512 finite/norm/cosine checks pass
+ok   case text-at-bucket-64 dim 512 cosine >= 0.999
+ok   case text-at-bucket-64 dim 512 L2 norm error <= 1e-5
+ok   case text-at-bucket-64 dim 512 records thresholds
+ok   results contains text-at-bucket-64 dim 512
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-at-bucket-64 dim 512
+ok   independent cosine >= 0.999 for text-at-bucket-64 dim 512 (got 0.999996)
+ok   independent L2 norm error <= 1e-5 for text-at-bucket-64 dim 512 (got 0.000000)
+ok   case text-at-bucket-64 vectors summary has dimension 768
+ok   case text-at-bucket-64 summary bucket mrl/768
+ok   case text-at-bucket-64 summary token bucket embed_64
+ok   case text-at-bucket-64 dim 768 finite/norm/cosine checks pass
+ok   case text-at-bucket-64 dim 768 cosine >= 0.999
+ok   case text-at-bucket-64 dim 768 L2 norm error <= 1e-5
+ok   case text-at-bucket-64 dim 768 records thresholds
+ok   results contains text-at-bucket-64 dim 768
+ok   result embedding length matches dimension
+ok   result embedding values are finite
+ok   result and reference dimensions match for text-at-bucket-64 dim 768
+ok   independent cosine >= 0.999 for text-at-bucket-64 dim 768 (got 0.999995)
+ok   independent L2 norm error <= 1e-5 for text-at-bucket-64 dim 768 (got 0.000000)
+info worst report cosine=0.999984094 worst report L2 norm error=2.01896215e-08
+ok   checks include bucket embed_64/tokenization/input_ids
+ok   checks include bucket embed_64/raw/finite_unit_norm
+ok   checks include bucket embed_64/native/cosine_vs_official
+ok   checks include bucket embed_64/mrl/128/finite_unit_norm
+ok   checks include bucket embed_64/mrl/128/cosine_vs_official
+ok   checks include bucket embed_64/mrl/256/cosine_vs_official
+ok   checks include bucket embed_64/mrl/512/cosine_vs_official
+ok   checks include bucket embed_64/mrl/768/finite_unit_norm
+ok   checks include bucket embed_64/mrl/768/cosine_vs_official
+
+[stdout report mode + auto-discovered reference + never listens]
+ok   auto-discovered Gemma self-check exits 0 even with --port bound
+ok   self-check never logs a listening port
+ok   stdout-report mode prints summary to stderr
+ok   without --self-check-output the JSON report is printed to stdout
+
+[negative controls: tampered golden references]
+ok   tampered native-offset fails with exit code 1 (got 1)
+ok   tampered native-offset prints FAILED summary
+ok   tampered native-offset failure line names model/case/bucket/profile
+ok   tampered native-offset report status failed
+ok   tampered native-offset report keeps device/profile/ANE fields
+ok   tampered native-offset report marks 8/9 cases passed
+ok   tampered native-offset lists exactly the affected failure
+ok   tampered native-offset failure names case text-en-short and bucket embed_64/native/cosine_vs_official
+ok   tampered failure names model
+ok   tampered failure names profile fp16
+ok   tampered failure passed false
+ok   tampered failure includes deviation
+ok   tampered native-offset deviation has cosine_gap
+ok   tampered native-offset deviation has max_abs_diff
+ok   tampered mrl-offset fails with exit code 1 (got 1)
+ok   tampered mrl-offset prints FAILED summary
+ok   tampered mrl-offset failure line names model/case/bucket/profile
+ok   tampered mrl-offset report status failed
+ok   tampered mrl-offset report keeps device/profile/ANE fields
+ok   tampered mrl-offset report marks 8/9 cases passed
+ok   tampered mrl-offset lists exactly the affected failure
+ok   tampered mrl-offset failure names case text-code and bucket embed_64/mrl/512/cosine_vs_official
+ok   tampered failure names model
+ok   tampered failure names profile fp16
+ok   tampered failure passed false
+ok   tampered failure includes deviation
+ok   tampered mrl-offset deviation has cosine_gap
+ok   tampered mrl-offset deviation has max_abs_diff
+ok   tampered nonfinite-reference fails with exit code 1 (got 1)
+ok   tampered nonfinite-reference prints FAILED summary
+ok   tampered nonfinite-reference failure line names model/case/bucket/profile
+ok   tampered nonfinite-reference report status failed
+ok   tampered nonfinite-reference report keeps device/profile/ANE fields
+ok   tampered nonfinite-reference report marks 8/9 cases passed
+ok   tampered nonfinite-reference lists exactly the affected failure
+ok   tampered nonfinite-reference failure names case text-zh-basic and bucket embed_64/native/cosine_vs_official
+ok   tampered failure names model
+ok   tampered failure names profile fp16
+ok   tampered failure passed false
+ok   tampered failure includes deviation
+ok   tampered nonfinite-reference deviation carries non-finite reason
+ok   tampered nonfinite-reference reports null actual cosine for non-finite reference
+ok   tampered nonfinite-reference marks reference_finite false
+ok   model source directory is unchanged after all self-check runs (read-only)
+ok   golden reference directory is unchanged after all self-check runs (read-only)
+
+733 checks, 0 failures, 0 skipped groups

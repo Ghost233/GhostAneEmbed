@@ -1,0 +1,52 @@
+ghost-ane-embed self-check: EmbeddingGemma 2 Core ML fp16 text trunk
+model: google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e (engine: embeddinggemma-2)
+source: /Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane (read-only)
+device: coreml-cpuAndNeuralEngine   profile: fp16   requested_quant: original   ane_used: true   formal_ane_success: false
+function: embed_64   bucket: 64 tokens   compute_units: cpuAndNeuralEngine
+scope: Offline Core ML self-check only; passing validates model numerics and does not establish formal service or runtime ANE occupancy.
+case text-en-short: tokens=4 PASS (raw L2 norm=0.999913155, min vector cosine=0.999995605)
+  dim 128: cosine=0.99999743 max_abs_diff=0.00057631731 l2_norm=0.999999992 PASS
+  dim 256: cosine=0.999996614 max_abs_diff=0.000496506691 l2_norm=1.00000001 PASS
+  dim 512: cosine=0.999995854 max_abs_diff=0.000397130847 l2_norm=0.999999995 PASS
+  dim 768: cosine=0.999995605 max_abs_diff=0.000343754888 l2_norm=0.999999995 PASS
+case text-en-sentence: tokens=12 PASS (raw L2 norm=0.999730765, min vector cosine=0.999984094)
+  dim 128: cosine=0.99998987 max_abs_diff=0.00107146055 l2_norm=1.00000001 PASS
+  dim 256: cosine=0.999986831 max_abs_diff=0.000930961221 l2_norm=1.00000001 PASS
+  dim 512: cosine=0.999985529 max_abs_diff=0.000743888319 l2_norm=1 PASS
+  dim 768: cosine=0.999984094 max_abs_diff=0.000655552372 l2_norm=1 PASS
+case text-zh-basic: tokens=8 PASS (raw L2 norm=0.999817618, min vector cosine=0.999997236)
+  dim 128: cosine=0.999998494 max_abs_diff=0.000476032495 l2_norm=0.999999987 PASS
+  dim 256: cosine=0.999997813 max_abs_diff=0.000404328108 l2_norm=1.00000001 PASS
+  dim 512: cosine=0.999997449 max_abs_diff=0.00032524392 l2_norm=1 PASS
+  dim 768: cosine=0.999997236 max_abs_diff=0.000286234543 l2_norm=0.999999997 PASS
+case text-code: tokens=16 PASS (raw L2 norm=1.00034416, min vector cosine=0.999991985)
+  dim 128: cosine=0.999995375 max_abs_diff=0.000682879239 l2_norm=0.999999997 PASS
+  dim 256: cosine=0.999992927 max_abs_diff=0.000775817782 l2_norm=1.00000002 PASS
+  dim 512: cosine=0.999992033 max_abs_diff=0.000612804666 l2_norm=0.999999993 PASS
+  dim 768: cosine=0.999991985 max_abs_diff=0.000538364053 l2_norm=1 PASS
+case text-multilingual: tokens=22 PASS (raw L2 norm=1.00014012, min vector cosine=0.99999389)
+  dim 128: cosine=0.999995638 max_abs_diff=0.000721916556 l2_norm=0.999999983 PASS
+  dim 256: cosine=0.99999451 max_abs_diff=0.000624835491 l2_norm=0.999999999 PASS
+  dim 512: cosine=0.999994091 max_abs_diff=0.000501461327 l2_norm=1 PASS
+  dim 768: cosine=0.99999389 max_abs_diff=0.000449381769 l2_norm=1 PASS
+case text-raw-literal: tokens=16 PASS (raw L2 norm=0.999975922, min vector cosine=0.999997157)
+  dim 128: cosine=0.999998088 max_abs_diff=0.000433337875 l2_norm=1.00000001 PASS
+  dim 256: cosine=0.999997465 max_abs_diff=0.000384628773 l2_norm=1.00000001 PASS
+  dim 512: cosine=0.999997158 max_abs_diff=0.000297680497 l2_norm=1 PASS
+  dim 768: cosine=0.999997157 max_abs_diff=0.000266000628 l2_norm=0.999999998 PASS
+case text-punctuation-whitespace: tokens=18 PASS (raw L2 norm=0.999617031, min vector cosine=0.999994433)
+  dim 128: cosine=0.99999718 max_abs_diff=0.00058099255 l2_norm=1.00000001 PASS
+  dim 256: cosine=0.999995628 max_abs_diff=0.00050188601 l2_norm=1.00000001 PASS
+  dim 512: cosine=0.999994916 max_abs_diff=0.000403333455 l2_norm=1 PASS
+  dim 768: cosine=0.999994433 max_abs_diff=0.000356175005 l2_norm=1 PASS
+case text-near-bucket: tokens=53 PASS (raw L2 norm=0.999905649, min vector cosine=0.999995499)
+  dim 128: cosine=0.999997355 max_abs_diff=0.000667434186 l2_norm=1.00000002 PASS
+  dim 256: cosine=0.99999626 max_abs_diff=0.000558972359 l2_norm=0.999999998 PASS
+  dim 512: cosine=0.99999574 max_abs_diff=0.000446766615 l2_norm=1 PASS
+  dim 768: cosine=0.999995499 max_abs_diff=0.00039312616 l2_norm=1 PASS
+case text-at-bucket-64: tokens=64 PASS (raw L2 norm=0.999658759, min vector cosine=0.999995401)
+  dim 128: cosine=0.999997231 max_abs_diff=0.000609566923 l2_norm=1.00000001 PASS
+  dim 256: cosine=0.999996398 max_abs_diff=0.000514258631 l2_norm=1.00000001 PASS
+  dim 512: cosine=0.999995691 max_abs_diff=0.000412124675 l2_norm=0.999999996 PASS
+  dim 768: cosine=0.999995401 max_abs_diff=0.000364790671 l2_norm=1 PASS
+self-check PASSED: 99/99 checks passed, 0 failed across 9/9 cases (offline Gemma Core ML self-check; formal_ane_success=false)

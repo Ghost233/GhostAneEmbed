@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t17-tmp/rejects/missing-scales/model.safetensors': MLX affine module 'language_model.layers.0.self_attn.q_proj' is missing tensor 'language_model.layers.0.self_attn.q_proj.scales' (scales required for bits=4, group_size=64)

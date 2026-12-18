@@ -1,0 +1,1 @@
+4e1661d3d692f2780816bea26b8975b43c68c2f739e4d0369616ae09cc25d833  309855520  /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf

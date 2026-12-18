@@ -384,6 +384,14 @@ bool compute_gemma_raw_source_fingerprint(const std::string &model_dir, CoreMlSo
                                           out, error);
 }
 
+bool compute_gemma_mlx_source_fingerprint(const std::string &model_dir, CoreMlSourceFingerprint *out,
+                                          std::string *error) {
+  static const std::vector<std::string> required_source_files = {"config.json", "model.safetensors",
+                                                                   "tokenizer.json"};
+  return fingerprint_required_source_files(model_dir, "MLX affine source directory", required_source_files, out,
+                                          error);
+}
+
 bool compute_gemma_gguf_source_fingerprint(const std::string &gguf_path, CoreMlSourceFingerprint *out,
                                            std::string *error) {
   auto fail = [&](const std::string &message) {
@@ -776,6 +784,34 @@ void discard_coreml_staging(const std::string &staging_artifact_path) {
   if (staging_artifact_path.find("/.staging-") == std::string::npos) return;
   std::error_code ec;
   fs::remove_all(staging_artifact_path, ec);
+}
+
+bool invalidate_coreml_cache_entry(const CoreMlCachePaths &paths, std::string *error) {
+  std::error_code ec;
+  std::string failures;
+  // Remove the manifest first: without it the entry can never validate as a
+  // hit even if artifact cleanup is interrupted or fails.
+  ec.clear();
+  if (fs::exists(paths.manifest_path, ec) || fs::is_symlink(paths.manifest_path, ec)) {
+    ec.clear();
+    fs::remove(paths.manifest_path, ec);
+    if (ec) {
+      failures += "cannot remove cache manifest '" + paths.manifest_path + "': " + ec.message() + "; ";
+    }
+  }
+  ec.clear();
+  if (fs::exists(paths.artifact_dir, ec) || fs::is_symlink(paths.artifact_dir, ec)) {
+    ec.clear();
+    fs::remove_all(paths.artifact_dir, ec);
+    if (ec) {
+      failures += "cannot remove cached artifact '" + paths.artifact_dir + "': " + ec.message() + "; ";
+    }
+  }
+  if (!failures.empty()) {
+    if (error != nullptr) *error = failures;
+    return false;
+  }
+  return true;
 }
 
 bool write_coreml_manifest_atomic(const std::string &manifest_path, const CoreMlCacheManifest &manifest,

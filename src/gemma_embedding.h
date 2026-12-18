@@ -4,9 +4,11 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "embedding_http.h"
 #include "ane_quant.h"
+#include "gemma_text_buckets.h"
 
 namespace ghostane {
 
@@ -20,6 +22,15 @@ struct GemmaEmbeddingOptions {
   // modes use the source fp16 ML Program; requested_quant still separates cache
   // entries, manifests and IndexSignatures.
   AneQuantMode quant = AneQuantMode::kOriginal;
+  // T13b --pack-only: after preparation/load, revalidate the published cache
+  // entry checksums (manifest, compiled artifact and generated assets) so a
+  // complete pack is only reported valid when a later serving process will
+  // reuse it as a cache hit.
+  bool verify_cache_entry = false;
+  // T07: serving context size (-c/--ctx-size; 0 = model default = largest
+  // text bucket present in the package) and explicit truncation policy.
+  std::size_t ctx_size = 0;
+  bool allow_truncate = false;
 };
 
 struct GemmaEmbeddingInfo {
@@ -44,11 +55,20 @@ struct GemmaEmbeddingInfo {
   std::string cache_reason;
   std::string cache_profile = "fp16";
   std::string cache_compute_units = "cpuAndNeuralEngine";
+  // T07 text context / length buckets discovered in the loaded package.
+  std::size_t context_limit = 0;
+  std::size_t max_context_length = 0;
+  bool allow_truncate = false;
+  std::vector<GemmaTextBucket> text_buckets;
   double cache_validate_ms = 0.0;
   double cache_compile_ms = 0.0;
   double cache_load_ms = 0.0;
   double cache_total_ms = 0.0;
   int cache_compile_calls = 0;
+  // T13b --pack-only post-preparation integrity verification.
+  bool pack_verified = false;
+  std::string pack_validation_reason;
+  std::string cache_os_version;
   // T34 vision front end: declared availability is decided at startup from
   // read-only resource presence; the tower itself is compiled/loaded lazily.
   bool vision_available = false;
@@ -67,9 +87,25 @@ struct GemmaEmbeddingInfo {
   std::string audio_function = "audio_512";
   int audio_bucket_tokens = 512;
   int audio_last_valid_tokens = 0;
+  // T37 video front end: vision_140 per sampled frame, sampled at fps=1 with
+  // max_frames=32 and uniform overflow; text sequences use available buckets up
+  // to 8192 tokens. The vision tower stays lazy.
+  std::string video_function = "vision_140";
+  std::string video_state = "unavailable";  // unavailable | unloaded | loaded
+  std::string video_last_vision_function;
+  std::string video_last_text_function;
+  std::size_t video_last_text_bucket_tokens = 0;
+  int video_last_frames = 0;
+  int video_last_soft_tokens_per_frame = 0;
+  int video_loaded_frames = 0;
+  double video_last_decode_ms = 0.0;
+  double video_last_preprocess_ms = 0.0;
+  double video_last_vision_ms = 0.0;
+  double video_last_text_ms = 0.0;
   // T14 native safetensors -> Core ML conversion diagnostics.
   bool raw_safetensors_mode = false;
   bool gguf_mode = false;
+  bool mlx_mode = false;
   std::string conversion_decision;  // generated | cache-hit | not-applicable
   int conversion_calls = 0;
   double conversion_ms = 0.0;
@@ -79,6 +115,8 @@ struct GemmaEmbeddingInfo {
   std::string source_tokenizer_sha256;
   std::string source_gguf_sha256;
   std::string gguf_source_dtype;
+  std::string mlx_source_dtype;
+  std::size_t mlx_quantized_modules = 0;
   std::size_t weight_tensors = 0;
   std::uint64_t weight_elements = 0;
   std::uint64_t weight_overflow_count = 0;
@@ -96,8 +134,9 @@ struct GemmaEmbeddingInfo {
 bool validate_gemma_model_directory(const std::string &model_dir, std::string *error);
 
 // EmbeddingGemma 2 single-text driver: native tokenizer.json tokenization,
-// external BF16 embedding table lookup and the Core ML fp16 ML Program
-// embed_64 bucket executed with MLComputeUnitsCPUAndNeuralEngine.
+// external BF16 embedding table lookup and the Core ML fp16 ML Program text
+// length buckets (embed_64 loaded at startup, longer buckets lazily from the
+// same multi-function artifact) executed with MLComputeUnitsCPUAndNeuralEngine.
 class GemmaEmbeddingEngine final : public EmbeddingBackend {
  public:
   static std::shared_ptr<const GemmaEmbeddingEngine> load(const GemmaEmbeddingOptions &options,
@@ -120,6 +159,9 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
 
  private:
   GemmaEmbeddingEngine();
+  EmbedResultKind embed_video(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
+  EmbedResultKind run_token_rows(const std::vector<float> &rows, std::size_t row_count, std::vector<float> *values,
+                                 std::string *function_out, std::size_t *bucket_tokens_out, std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

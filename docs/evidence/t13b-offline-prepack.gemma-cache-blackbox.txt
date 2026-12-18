@@ -1,0 +1,111 @@
+ok   reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e
+ok   reference threshold is at least 0.999 for FP16 package output
+ok   source snapshot captured 15 files, 998383802 bytes
+ok   source fingerprint computed before tests
+
+[CLI help: cache directory precedence]
+ok   --help exits 0
+ok   --help documents --cache-dir > GHOST_ANE_EMBED_CACHE_DIR > default user cache
+ok   --help documents compiled cache reuse and manifest validation
+
+[cold start: miss, compile, publish manifest]
+ok   cold start becomes ready (200 ok)
+ok   cold start reports 503 loading while compiling/loading
+  cold ready_ms=196467.2
+ok   cold start resolves cache root from --cache-dir
+ok   cold log records decision=miss action=compile compile_calls=1 with positive compile_ms
+ok   cold cache key binds the read-only source fingerprint
+ok   cold log records actual profile=fp16 compute_units=cpuAndNeuralEngine bucket_tokens=64
+ok   cold log names the content-addressed manifest path
+ok   cold cache manifest.json parses
+ok   cold manifest records source hashes, config/profile/bucket/compute units/OS, artifact inventory and time
+ok   cold start published compiled artifact and manifest into the cache entry
+ok   cold: all 9 cases match official reference (finite, L2-normalized, cosine >= 0.999000, min observed 0.999984)
+ok   cold: all embedding values finite
+ok   cold: all embeddings L2-normalized
+ok   cold start serves official-reference embeddings
+ok   cold: service shuts down cleanly on SIGTERM (exit 0)
+
+[warm start: cache hit, no compileModelAtURL, identical vectors]
+ok   warm start becomes ready (200 ok)
+ok   warm start reports 503 loading while loading the cached model
+  warm ready_ms=7160.8
+ok   warm log records decision=hit action=load compile_calls=0 compile_ms=0
+ok   warm hit selects the same cache key, manifest and source fingerprint
+ok   warm log records real manifest validation and model load timings
+ok   warm start does not rewrite manifest or artifact (inode, mtime, size and SHA-256 unchanged)
+ok   warm cache load is faster than cold compile+load (7160.798125 ms < 196467.228917 ms)
+ok   warm: all 9 cases match official reference (finite, L2-normalized, cosine >= 0.999000, min observed 0.999984)
+ok   warm: all embedding values finite
+ok   warm: all embeddings L2-normalized
+ok   warm embeddings are bit-for-bit identical to cold embeddings for every reference case
+ok   warm: service shuts down cleanly on SIGTERM (exit 0)
+
+[precedence: --cache-dir over GHOST_ANE_EMBED_CACHE_DIR over default]
+ok   CLI+env precedence run becomes ready
+ok   --cache-dir wins when GHOST_ANE_EMBED_CACHE_DIR is also set
+ok   --cache-dir precedence run reuses the already built cache entry
+ok   GHOST_ANE_EMBED_CACHE_DIR directory is untouched when --cache-dir is provided
+ok   cli-over-env: service shuts down cleanly on SIGTERM (exit 0)
+ok   env-only cache run becomes ready
+ok   GHOST_ANE_EMBED_CACHE_DIR is used when --cache-dir is absent and wins over the default
+ok   env cache root reuses the exact cache entry built through --cache-dir
+ok   default user cache is untouched when GHOST_ANE_EMBED_CACHE_DIR is set
+ok   env-over-default: service shuts down cleanly on SIGTERM (exit 0)
+ok   default-cache run becomes ready
+ok   default independent user cache is $HOME/Library/Caches/GhostAneEmbed when no override is set
+ok   default cache cold-misses and compiles into the user cache directory
+ok   default cache manifest is written below HOME/Library/Caches/GhostAneEmbed
+ok   default-cache: embedding matches official reference after cache event (cosine 0.999996)
+ok   default: service shuts down cleanly on SIGTERM (exit 0)
+
+[source content change: new fingerprint, new key, recompile; old entry untouched]
+ok   read-only source copied to a temporary writable location
+ok   unmodified temporary source copy has the same fingerprint (path independent)
+ok   temporary source package Manifest.json modified (whitespace)
+ok   changing a read-only package structure file changes the source fingerprint
+ok   source-change run becomes ready after recompiling
+ok   source change triggers a cold miss and real recompile (compileModelAtURL called once)
+ok   source change selects a new content-addressed cache key (old e6bd1a8dfd31..., new 08df1448f912...)
+ok   new cache entry binds the changed source fingerprint
+ok   new cache entry has its own manifest.json
+ok   new manifest records the new key and changed source inventory
+ok   old cache entry still exists with same file count
+ok   old cache entry files and artifact were not overwritten or reused
+ok   source-change: embedding matches official reference after cache event (cosine 0.999996)
+ok   source-change: service shuts down cleanly on SIGTERM (exit 0)
+
+[manifest metadata mismatch: invalidate and rebuild]
+ok   manifest contains the fp16 profile field to tamper with
+ok   metadata-mismatch run becomes ready after safe rebuild
+ok   tampered manifest profile is rejected with a clear diagnostic and triggers recompile
+ok   rebuilt manifest is restored with the expected profile and key
+ok   metadata mismatch recompiled and replaced the artifact (new inode)
+ok   metadata-mismatch: embedding matches official reference after cache event (cosine 0.999996)
+ok   metadata-mismatch: service shuts down cleanly on SIGTERM (exit 0)
+
+[corrupt cache: malformed manifest and corrupt artifact safely rebuild]
+ok   corrupt-manifest run becomes ready after safe rebuild
+ok   malformed manifest JSON is rejected with diagnostic and triggers recompile
+ok   manifest.json is valid again after rebuild
+ok   corrupt-manifest: embedding matches official reference after cache event (cosine 0.999996)
+ok   corrupt-manifest: service shuts down cleanly on SIGTERM (exit 0)
+ok   cached artifact model.mil corrupted on disk
+ok   corrupt-artifact run becomes ready after safe rebuild
+ok   corrupt cached artifact is detected by manifest validation and triggers recompile
+ok   artifact model.mil restored to full size
+ok   corrupt-artifact: embedding matches official reference after cache event (cosine 0.999996)
+ok   corrupt-artifact: service shuts down cleanly on SIGTERM (exit 0)
+
+[unwritable cache path: clear diagnostic and nonzero exit]
+ok   cache path pointing at a regular file exits nonzero
+ok   unwritable cache path prints a clear cache diagnostic naming the path
+ok   unwritable read-only cache directory exits nonzero
+ok   unwritable cache directory prints a clear permission diagnostic
+
+[read-only source integrity after all cache runs]
+ok   read-only model directory contents and SHA-256 unchanged before/after tests (15 files, 998383802 bytes)
+ok   read-only source fingerprint unchanged before/after tests
+
+88 checks, 0 failures
+EXIT:0

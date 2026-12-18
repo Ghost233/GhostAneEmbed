@@ -254,9 +254,9 @@ struct GgufArchitecture {
 
   Json config;
 
-  std::string source_dtype;  // f16-gguf | bf16-gguf
+  std::string source_dtype;  // f16-gguf | bf16-gguf | q8_0-gguf
 
-  std::string source_type_name;  // F16 | BF16
+  std::string source_type_name;  // F16 | BF16 | Q8_0
 
   std::int64_t sliding_window_metadata = 0;
 
@@ -404,11 +404,17 @@ bool build_gguf_architecture(const gguf::MappedModel &model, GgufArchitecture *o
 
     source_type_name = "BF16";
 
+  } else if (embed->type_name == "Q8_0") {
+
+    source_dtype = "q8_0-gguf";
+
+    source_type_name = "Q8_0";
+
   } else {
 
     if (error) *error = "GGUF tensor 'token_embd.weight' has type " + embed->type_name +
 
-                         "; high-precision GGUF import requires an F16 or BF16 embedding source";
+                         "; GGUF import requires an F16, BF16 or Q8_0 embedding source";
 
     return false;
 
@@ -624,17 +630,29 @@ class GgufWeightSource final : public GemmaWeightSource {
 
       }
 
-    } else if (tensor->type_name != "F32" && tensor->type_name != architecture_.source_type_name) {
+    } else {
 
-      if (error) *error = "GGUF tensor '" + gguf_name + "' (canonical '" + name + "') has type " +
+      const bool q8_source = architecture_.source_type_name == "Q8_0";
 
-                           tensor->type_name + "; " + architecture_.source_dtype +
+      const bool allowed = tensor->type_name == "F32" || tensor->type_name == architecture_.source_type_name ||
 
-                           " high-precision source expects " + architecture_.source_type_name +
+                           (q8_source && tensor->type_name == "F16");
 
-                           " or F32 graph weights";
+      if (!allowed) {
 
-      return false;
+        if (error) *error = "GGUF tensor '" + gguf_name + "' (canonical '" + name + "') has type " +
+
+                             tensor->type_name + "; " + architecture_.source_dtype +
+
+                             (q8_source ? " source expects Q8_0, F16 or F32 graph weights"
+
+                                        : " high-precision source expects " + architecture_.source_type_name +
+
+                                              " or F32 graph weights");
+
+        return false;
+
+      }
 
     }
 
@@ -712,7 +730,9 @@ Json build_source_details(const gguf::MappedModel &model, const GgufArchitecture
 
   details.set("source_dtype", Json(architecture.source_dtype));
 
-  std::uint64_t f32 = 0, f16 = 0, bf16 = 0;
+  std::uint64_t f32 = 0, f16 = 0, bf16 = 0, q8_0 = 0;
+
+  std::uint64_t q8_0_blocks = 0;
 
   for (const gguf::TensorInfo &tensor : model.tensors()) {
 
@@ -721,6 +741,14 @@ Json build_source_details(const gguf::MappedModel &model, const GgufArchitecture
     else if (tensor.type_name == "F16") ++f16;
 
     else if (tensor.type_name == "BF16") ++bf16;
+
+    else if (tensor.type_name == "Q8_0") {
+
+      ++q8_0;
+
+      q8_0_blocks += tensor.byte_size / gguf::kQ8_0BlockBytes;
+
+    }
 
   }
 
@@ -734,7 +762,13 @@ Json build_source_details(const gguf::MappedModel &model, const GgufArchitecture
 
   types.set("BF16", Json(static_cast<long long>(bf16)));
 
+  types.set("Q8_0", Json(static_cast<long long>(q8_0)));
+
   details.set("tensor_type_counts", std::move(types));
+
+  details.set("q8_0_blocks", Json(static_cast<long long>(q8_0_blocks)));
+
+  details.set("q8_0_elements", Json(static_cast<long long>(q8_0_blocks * gguf::kQ8_0BlockElements)));
 
   return details;
 

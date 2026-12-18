@@ -3,9 +3,12 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <limits>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -54,6 +57,18 @@ std::string read_small_file(const std::string &path) {
   return text;
 }
 
+// T25b: resolve an optional requested MRL dimension against the loaded model's
+// config-declared supported set; 0 selects the native default dimension.
+bool resolve_wemm_dimension(const ModelMetadata &metadata, std::size_t requested, std::size_t *out,
+                            std::string *error) {
+  const std::size_t value = requested == 0 ? metadata.default_dimensions : requested;
+  if (value > static_cast<std::size_t>(std::numeric_limits<long long>::max())) {
+    if (error != nullptr) *error = "'dimensions' value is out of range for this model";
+    return false;
+  }
+  return validate_dimensions(metadata, static_cast<long long>(value), out, error);
+}
+
 }  // namespace
 
 bool looks_like_wemm_model_directory(const std::string &model_dir) {
@@ -100,6 +115,11 @@ struct WemmEmbeddingEngine::Impl {
   ModelMetadata metadata;
   WemmTokenizer tokenizer;
   std::unique_ptr<WemmAneModel> model;
+  // WeMM's persistent ANE kernels and their request scratch buffers are a
+  // single shared stateful engine. Serialize embed calls so concurrent HTTP
+  // lanes (-np > 1) cannot cross-contaminate each other's activations/timings;
+  // connection handling and control endpoints still run concurrently.
+  mutable std::mutex inference_mutex;
   std::shared_ptr<const WemmVisionTower> vision;
   std::shared_ptr<const WemmAudioTower> audio;
 };
@@ -225,7 +245,19 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   if (s.info.vision_available) s.metadata.modalities.push_back("image");
   if (s.info.audio_available) s.metadata.modalities.push_back("audio");
   s.metadata.default_dimensions = static_cast<std::size_t>(cfg.output_dimension);
-  s.metadata.mrl_dimensions = {};
+  // T25b: report the model's actual MRL support set from config.json
+  // (matryoshka_dimensions), always including the native output dimension.
+  std::vector<std::size_t> mrl_dimensions;
+  for (const int dim : cfg.mrl_dimensions) {
+    if (dim > 0) mrl_dimensions.push_back(static_cast<std::size_t>(dim));
+  }
+  if (std::find(mrl_dimensions.begin(), mrl_dimensions.end(), s.metadata.default_dimensions) ==
+      mrl_dimensions.end()) {
+    mrl_dimensions.push_back(s.metadata.default_dimensions);
+  }
+  std::sort(mrl_dimensions.begin(), mrl_dimensions.end());
+  mrl_dimensions.erase(std::unique(mrl_dimensions.begin(), mrl_dimensions.end()), mrl_dimensions.end());
+  s.metadata.mrl_dimensions = std::move(mrl_dimensions);
   s.metadata.normalization = "bf16_prefix";
   // T05b: real native pooling is last over the final valid token, which the
   // request path requires to be the trailing <embedding> marker; normalization
@@ -252,6 +284,17 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       {"tokenizer.json", tokenizer_sha},
   };
   s.metadata.weight_source_sha256 = compute_weight_source_sha256(s.metadata.weight_source_files);
+  {
+    std::string supported;
+    for (const std::size_t dim : s.metadata.mrl_dimensions) {
+      if (!supported.empty()) supported += ", ";
+      supported += std::to_string(dim);
+    }
+    std::fprintf(stderr,
+                 "%s: wemm MRL: normalization=bf16_prefix order=truncate_then_bf16_l2_normalize "
+                 "supported_dimensions=[%s] default_dimension=%zu\n",
+                 kProgramName, supported.c_str(), s.metadata.default_dimensions);
+  }
 
   const double total_end = now_ms();
   s.info.total_prepare_ms = total_end - total_start;
@@ -337,9 +380,34 @@ std::size_t WemmEmbeddingEngine::embedding_dimension() const {
 const WemmEmbeddingInfo &WemmEmbeddingEngine::info() const { return impl_->info; }
 const WemmConfig &WemmEmbeddingEngine::config() const { return impl_->model->config(); }
 
+EmbedResultKind WemmEmbeddingEngine::embed_text(const TextRequest &request, EmbeddingVector *out,
+                                               std::string *error) const {
+  if (request.input_type != TextInputType::kRaw || !request.prompt_name.empty()) {
+    // Keep the shared backend contract for task prefixes/prompt_name (WeMM
+    // task semantics are not implemented; T25a). Restore the native default
+    // dimension for the base-class rejection path.
+    TextRequest native_request = request;
+    native_request.dimensions = 0;
+    return EmbeddingBackend::embed_text(native_request, out, error);
+  }
+  return embed_raw_text_at_dimension(request.text, request.dimensions, out, error);
+}
+
 EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, EmbeddingVector *out,
                                                     std::string *error) const {
+  return embed_raw_text_at_dimension(text, impl_->metadata.default_dimensions, out, error);
+}
+
+EmbedResultKind WemmEmbeddingEngine::embed_raw_text_at_dimension(const std::string &text,
+                                                                std::size_t dimension,
+                                                                EmbeddingVector *out,
+                                                                std::string *error) const {
   Impl &s = *impl_;
+  std::size_t requested_dimension = 0;
+  if (!resolve_wemm_dimension(s.metadata, dimension, &requested_dimension, error)) {
+    return EmbedResultKind::kRejected;
+  }
+  std::lock_guard<std::mutex> inference_lock(s.inference_mutex);
   const double request_start = now_ms();
   std::vector<int> token_ids;
   std::string tokenize_error;
@@ -376,13 +444,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, Emb
   WemmRequestStats stats;
   std::vector<float> values;
   try {
-    s.model->forward_short(token_ids, &values, &stats);
+    s.model->forward_short(token_ids, &values, &stats, static_cast<int>(requested_dimension));
   } catch (const std::exception &e) {
     if (error != nullptr) *error = std::string("WeMM ANE forward failed: ") + e.what();
     std::fprintf(stderr, "%s: wemm request error: %s\n", kProgramName, e.what());
     return EmbedResultKind::kInternalError;
   }
-  if (static_cast<int>(values.size()) != s.info.output_dimension) {
+  if (values.size() != requested_dimension) {
     if (error != nullptr) *error = "WeMM forward returned a wrong-sized or non-finite embedding";
     return EmbedResultKind::kInternalError;
   }
@@ -408,7 +476,7 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, Emb
                "tokenize_ms=%.3f forward_ms=%.3f total_ms=%.3f ane_eval_ms=%.3f ane_pack_ms=%.3f "
                "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
                "other_ms=%.3f peak_rss_mb=%.1f\n",
-               kProgramName, token_count, s.info.output_dimension, stats.ane_layers,
+               kProgramName, token_count, static_cast<int>(requested_dimension), stats.ane_layers,
                stats.ane_kernel_evaluations, tokenize_ms, stats.forward_ms, total_ms,
                stats.ane_eval_ms, stats.ane_pack_ms, stats.ane_unpack_ms, stats.cpu_aux_ms,
                stats.embedding_lookup_ms, stats.final_norm_pool_ms,
@@ -421,12 +489,17 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
                                                       EmbeddingVector *out,
                                                       std::string *error) const {
   Impl &s = *impl_;
+  std::size_t requested_dimension = 0;
+  if (!resolve_wemm_dimension(s.metadata, request.dimensions, &requested_dimension, error)) {
+    return EmbedResultKind::kRejected;
+  }
+  std::lock_guard<std::mutex> inference_lock(s.inference_mutex);
   if (!request.audio.empty()) {
     if (!request.image.empty()) {
       if (error) *error = "simultaneous audio and image inputs are not supported in this build";
       return EmbedResultKind::kRejected;
     }
-    return embed_audio_request(request, out, error);
+    return embed_audio_request(request, requested_dimension, out, error);
   }
   if (!s.vision || !s.info.vision_available) {
     if (error) {
@@ -523,13 +596,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
   WemmRequestStats stats;
   std::vector<float> values;
   try {
-    s.model->forward_sequence(sequence, &values, &stats);
+    s.model->forward_sequence(sequence, &values, &stats, static_cast<int>(requested_dimension));
   } catch (const std::exception &e) {
     if (error) *error = std::string("WeMM ANE multimodal forward failed: ") + e.what();
     std::fprintf(stderr, "%s: wemm multimodal request error: %s\n", kProgramName, e.what());
     return EmbedResultKind::kInternalError;
   }
-  if (static_cast<int>(values.size()) != s.info.output_dimension) {
+  if (values.size() != requested_dimension) {
     if (error) *error = "WeMM forward returned a wrong-sized or non-finite embedding";
     return EmbedResultKind::kInternalError;
   }
@@ -565,7 +638,7 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
                "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
                "other_ms=%.3f peak_rss_mb=%.1f\n",
                kProgramName, token_count, stats.sequence_chunks, stats.image_tokens,
-               s.info.output_dimension, tokenize_ms, vision_ms, stats.forward_ms, total_ms,
+               static_cast<int>(requested_dimension), tokenize_ms, vision_ms, stats.forward_ms, total_ms,
                stats.ane_layers, stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms,
                stats.ane_unpack_ms, stats.cpu_aux_ms, stats.embedding_lookup_ms,
                stats.final_norm_pool_ms, stats.forward_ms - accounted, peak_rss_mb());
@@ -573,6 +646,7 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
 }
 
 EmbedResultKind WemmEmbeddingEngine::embed_audio_request(const MultimodalRequest &request,
+                                                       std::size_t requested_dimension,
                                                        EmbeddingVector *out,
                                                        std::string *error) const {
   Impl &s = *impl_;
@@ -679,13 +753,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_audio_request(const MultimodalRequest
   WemmRequestStats stats;
   std::vector<float> values;
   try {
-    s.model->forward_sequence(sequence, &values, &stats);
+    s.model->forward_sequence(sequence, &values, &stats, static_cast<int>(requested_dimension));
   } catch (const std::exception &e) {
     if (error) *error = std::string("WeMM ANE audio multimodal forward failed: ") + e.what();
     std::fprintf(stderr, "%s: wemm audio request error: %s\n", kProgramName, e.what());
     return EmbedResultKind::kInternalError;
   }
-  if (static_cast<int>(values.size()) != s.info.output_dimension) {
+  if (values.size() != requested_dimension) {
     if (error) *error = "WeMM forward returned a wrong-sized or non-finite embedding";
     return EmbedResultKind::kInternalError;
   }
