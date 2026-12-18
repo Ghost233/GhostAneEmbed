@@ -299,7 +299,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   std::string prompt_name;
   if (const json::Value *prompt = parsed->find("prompt_name")) {
     if (prompt->type != json::Value::Type::String || prompt->string.empty()) {
-      return json_error(400, "'prompt_name' must be a non-empty string naming an official EmbeddingGemma 2 prompt");
+      return json_error(400, "'prompt_name' must be a non-empty string naming a configured model prompt");
     }
     prompt_name = prompt->string;
   }
@@ -515,9 +515,10 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   EmbedResultKind kind = EmbedResultKind::kInternalError;
   if (batch_text) {
     if (!prompt_name.empty() && effective_input_type != TextInputType::kRaw) {
-      return json_error(400, "'prompt_name' cannot be combined with non-raw 'input_type' '" +
+      return json_error(400, "'prompt_name' '" + prompt_name +
+                               "' cannot be combined with non-raw 'input_type' '" +
                                std::string(text_input_type_name(effective_input_type)) +
-                               "'; omit 'input_type' (default raw) when selecting an official prompt_name");
+                               "'; omit 'input_type' (default raw) when selecting a configured model prompt_name");
     }
     if (effective_input_type == TextInputType::kRaw && prompt_name.empty() &&
         !(metadata.normalization == "bf16_prefix" && requested_dimensions != metadata.default_dimensions)) {
@@ -547,9 +548,10 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       kind = backend->embed_multimodal(multimodal_request, &results[0], &backend_error);
     } else {
       if (!prompt_name.empty() && effective_input_type != TextInputType::kRaw) {
-        return json_error(400, "'prompt_name' cannot be combined with non-raw 'input_type' '" +
+        return json_error(400, "'prompt_name' '" + prompt_name +
+                                 "' cannot be combined with non-raw 'input_type' '" +
                                  std::string(text_input_type_name(effective_input_type)) +
-                                 "'; omit 'input_type' (default raw) when selecting an official prompt_name");
+                                 "'; omit 'input_type' (default raw) when selecting a configured model prompt_name");
       }
       const TextRequest text_request{raw_texts[0], effective_input_type, prompt_name, requested_dimensions};
       kind = backend->embed_text(text_request, &results[0], &backend_error);

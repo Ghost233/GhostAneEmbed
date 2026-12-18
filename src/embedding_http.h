@@ -58,8 +58,9 @@ inline const char *text_input_type_name(TextInputType type) {
 }
 
 // One text-only embedding request after HTTP-level validation. prompt_name is
-// an optional official EmbeddingGemma 2 prompt key from the model's
-// config_sentence_transformers.json; backends without that routing reject it.
+// an optional configured prompt key from the model's official prompt catalog
+// (EmbeddingGemma 2's config_sentence_transformers.json or WeMM's data-driven
+// prompts mapping); backends without that routing reject it.
 struct TextRequest {
   std::string text;
   TextInputType input_type = TextInputType::kRaw;

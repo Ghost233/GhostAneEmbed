@@ -73,6 +73,7 @@ add_library(ghostane_core STATIC
   src/wemm_gdn.cpp
   src/wemm_model.cpp
   src/wemm_npz.cpp
+  src/wemm_task_prompt.cpp
   src/wemm_tensor.cpp
   src/wemm_tokenizer.cpp
   src/wemm_vision.cpp
@@ -236,6 +237,17 @@ if(BUILD_TESTING)
       "${WEMM_REFERENCE_DIR}")
   set_tests_properties(wemm_serving PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  add_executable(wemm_task_blackbox_tests tests/wemm_task_blackbox_tests.cpp)
+  target_link_libraries(wemm_task_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_task_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  set(T25A_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/t25a_reference/references/WeMM-Embedding-Omni-0.9B-t25a")
+  add_test(NAME wemm_task_blackbox
+    COMMAND wemm_task_blackbox_tests
+      $<TARGET_FILE:ghost-ane-embed>
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+      "${WEMM_REFERENCE_DIR}" "${T25A_REFERENCE_DIR}" "$ENV{GHOSTANE_T25A_CACHE_DIR}")
+  set_tests_properties(wemm_task_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   add_executable(embedding_http_tests tests/embedding_http_tests.cpp)
   target_link_libraries(embedding_http_tests PRIVATE ghostane_core)
   target_compile_options(embedding_http_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -245,6 +257,15 @@ if(BUILD_TESTING)
   target_link_libraries(gemma_task_prompt_tests PRIVATE ghostane_core)
   target_compile_options(gemma_task_prompt_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME gemma_task_prompt COMMAND gemma_task_prompt_tests)
+
+  add_executable(wemm_task_prompt_tests tests/wemm_task_prompt_tests.cpp)
+  target_link_libraries(wemm_task_prompt_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_task_prompt_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_task_prompt
+    COMMAND wemm_task_prompt_tests
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wemm_task_prompt_cases.json"
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>/tokenizer.json")
+  set_tests_properties(wemm_task_prompt PROPERTIES SKIP_RETURN_CODE 77)
 
   add_executable(http_timeout_tests tests/http_timeout_tests.cpp)
   target_link_libraries(http_timeout_tests PRIVATE ghostane_core)

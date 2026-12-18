@@ -18,6 +18,7 @@
 #include "json_dom.h"
 #include "wemm_tokenizer.h"
 #include "wemm_audio.h"
+#include "wemm_task_prompt.h"
 #include "wemm_vision.h"
 #include "wemm_weights.h"
 
@@ -114,6 +115,7 @@ struct WemmEmbeddingEngine::Impl {
   WemmEmbeddingInfo info;
   ModelMetadata metadata;
   WemmTokenizer tokenizer;
+  WemmTaskPrompts task_prompts;
   std::unique_ptr<WemmAneModel> model;
   // WeMM's persistent ANE kernels and their request scratch buffers are a
   // single shared stateful engine. Serialize embed calls so concurrent HTTP
@@ -151,6 +153,11 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.info.tokenizer_load_ms = now_ms() - tokenizer_start;
   s.info.vocab_size = s.tokenizer.vocab_size();
   s.info.embedding_token_id = s.tokenizer.embedding_token_id();
+  try {
+    s.task_prompts = WemmTaskPrompts::load_from_model_dir(options.model_dir);
+  } catch (const std::exception &e) {
+    return fail(std::string("failed to load WeMM config_sentence_transformers.json prompts: ") + e.what());
+  }
 
   if (!ane_quant_is_implemented(options.quant)) {
     return fail("requested --ane-quant mode is not implemented by this build");
@@ -378,6 +385,10 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                "profile=ane-fp16+cpu-fp32 weight_conversion=%s\n",
                kProgramName, s.info.requested_quant.c_str(), s.info.source_dtype.c_str(),
                s.info.effective_profile.c_str(), s.info.weight_conversion.c_str());
+  std::fprintf(stderr,
+               "%s: wemm task prompts: source=config_sentence_transformers.json configured=%zu "
+               "mode=raw/query/document+prompt_name\n",
+               kProgramName, s.task_prompts.entries.size());
   return engine;
 }
 
@@ -390,21 +401,29 @@ const WemmEmbeddingInfo &WemmEmbeddingEngine::info() const { return impl_->info;
 const WemmConfig &WemmEmbeddingEngine::config() const { return impl_->model->config(); }
 
 EmbedResultKind WemmEmbeddingEngine::embed_text(const TextRequest &request, EmbeddingVector *out,
-                                               std::string *error) const {
-  if (request.input_type != TextInputType::kRaw || !request.prompt_name.empty()) {
-    // Keep the shared backend contract for task prefixes/prompt_name (WeMM
-    // task semantics are not implemented; T25a). Restore the native default
-    // dimension for the base-class rejection path.
-    TextRequest native_request = request;
-    native_request.dimensions = 0;
-    return EmbeddingBackend::embed_text(native_request, out, error);
+                                                std::string *error) const {
+  if (!impl_) {
+    if (error != nullptr) *error = "WeMM embedding engine is not loaded";
+    return EmbedResultKind::kInternalError;
   }
-  return embed_raw_text_at_dimension(request.text, request.dimensions, out, error);
+  WemmPromptResult routed;
+  std::string routing_error;
+  if (!apply_wemm_task_prompt(impl_->task_prompts, request.text, request.input_type, request.prompt_name,
+                              &routed, &routing_error)) {
+    if (error != nullptr) *error = routing_error;
+    return EmbedResultKind::kRejected;
+  }
+  const std::size_t dim = request.dimensions == 0 ? impl_->metadata.default_dimensions : request.dimensions;
+  return embed_raw_text_at_dimension(routed.effective_text, dim, out, error);
 }
 
 EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, EmbeddingVector *out,
                                                     std::string *error) const {
-  return embed_raw_text_at_dimension(text, impl_->metadata.default_dimensions, out, error);
+  TextRequest request;
+  request.text = text;
+  request.input_type = TextInputType::kRaw;
+  request.dimensions = impl_ ? impl_->metadata.default_dimensions : 0;
+  return embed_text(request, out, error);
 }
 
 EmbedResultKind WemmEmbeddingEngine::embed_raw_text_at_dimension(const std::string &text,
@@ -440,7 +459,7 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text_at_dimension(const std::stri
   if (token_count > s.info.bucket_tokens) {
     if (error != nullptr) {
       *error = "input is too long: " + std::to_string(token_count) + " tokens (native WeMM user-turn "
-               "template plus trailing <embedding> marker) exceeds the " +
+               "template plus trailing <embedding> marker, including any configured task prompt) exceeds the " +
                std::to_string(s.info.bucket_tokens) +
                "-token short-text bucket; long-context chunked serving is not implemented in this "
                "build (no silent truncation)";

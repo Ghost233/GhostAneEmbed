@@ -980,6 +980,32 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
     check(reply.status == 200 && reply.valid_shape, "explicit matching model + encoding_format=float + input_type=raw returns 200");
     check(reply.model == "wemm-embedding-omni-0.9b", "explicit matching request model reports the instance model id");
     check(reply.embedding == baseline_embedding, "request options produce an identical vector to the default response");
+    for (const std::string &type : {std::string("query"), std::string("document")}) {
+      const EmbedReply typed = request_embedding(
+          service.port, "{\"input\":\"hello world\",\"input_type\":\"" + type + "\"}");
+      check(typed.status == 200 && typed.prompt_tokens == 7 && typed.total_tokens == 7 &&
+                typed.embedding == baseline_embedding,
+            "T25a: official prompts={} input_type=" + type +
+                " returns the identical native raw vector and 7-token usage with no fabricated prefix");
+    }
+    {
+      const EmbedReply unknown = request_embedding(service.port, R"({"input":"hi","prompt_name":"NoSuchTask"})");
+      check(unknown.status == 400 && has(unknown.raw, "prompt_name") && has(unknown.raw, "NoSuchTask") &&
+                has(unknown.raw, "no non-empty prompts"),
+            "T25a: prompt_name on official prompts={} is rejected 400 naming value and empty catalog");
+      const EmbedReply conflict =
+          request_embedding(service.port, R"({"input":"hi","input_type":"query","prompt_name":"query"})");
+      check(conflict.status == 400 && has(conflict.raw, "prompt_name") && has(conflict.raw, "cannot be combined"),
+            "T25a: non-raw input_type + prompt_name conflict is rejected 400");
+      const EmbedReply wrapped = request_embedding(
+          service.port, embed_body("\n<|im_start|>user\nhello world<|im_end|>\n<embedding>"));
+      check(wrapped.status == 200 && wrapped.embedding == baseline_embedding,
+            "T25a: pre-rendered native user turn is unwrapped once and matches baseline without duplicate wrapper/marker");
+      const EmbedReply malformed =
+          request_embedding(service.port, embed_body("<|im_start|>user\nhello world"));
+      check(malformed.status == 400 && has(malformed.raw, "Embedding chat requires one user turn without a generation prompt"),
+            "T25a: malformed pre-rendered user turn is rejected 400 with official diagnostic");
+    }
     const EmbedReply wrong = request_embedding(service.port, "{\"input\":\"hi\",\"model\":\"gemma-a\"}");
     check(wrong.status == 400 && wrong.raw.find("only serves") != std::string::npos &&
               wrong.raw.find("wemm-embedding-omni-0.9b") != std::string::npos,
@@ -1007,8 +1033,8 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
       {R"({"input":[]})", "single string", "empty array"},
       {R"({"messages":[{"role":"user","content":"hi"}]})", "messages", "messages field"},
       {R"({"input":"hi","encoding_format":"base64"})", "only 'float'", "base64 encoding_format"},
-      {R"({"input":"hi","input_type":"query"})", "raw", "query input_type"},
-      {R"({"input":"hi","input_type":"document"})", "raw", "document input_type"},
+      {R"({"input":"hi","input_type":"clustering"})", "input_type", "unknown input_type"},
+      {R"({"input":"hi","input_type":7})", "input_type", "non-string input_type"},
       {R"({"input":"hi","nope":1})", "unknown field", "unknown field"},
       {R"({not json)", "invalid JSON", "malformed JSON"},
       {R"({"model":"x"})", "input", "missing input"},

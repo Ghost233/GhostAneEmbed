@@ -94,9 +94,9 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   std::size_t embedding_dimension() const;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
-  // T25b: raw text at the requested MRL dimension (request.dimensions). The
-  // non-raw/prompt_name task-routing rejection stays delegated to the base
-  // EmbeddingBackend contract (WeMM task prefixes are not implemented, T25a).
+  // T25a + T25b: data-driven WeMM task semantics (unwrapping rendered user
+  // turns with official _plain_text() rules and applying configured
+  // query/document/prompt_name instructions once) at request.dimensions MRL.
   EmbedResultKind embed_text(const TextRequest &request, EmbeddingVector *out,
                              std::string *error) const override;
   // One flat single-image/image+text or single-audio/audio+text sample.
