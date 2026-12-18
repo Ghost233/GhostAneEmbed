@@ -558,7 +558,7 @@ int main(int argc, char **argv) {
                    ghostane::kProgramName, parsed.options.model.c_str(), gguf_tokenizer->vocabulary_size(),
                    gguf_tokenizer->merge_count(), gguf_tokenizer->added_token_count());
       if (metadata->tensor_count != 0) {
-        // T15: a complete high-precision GGUF is a full text-trunk model source;
+        // T15/T16a: a complete supported GGUF is a full text-trunk model source;
         // metadata-only GGUF files keep the T02 tokenizer-only serving mode.
         gguf_model_file_mode = true;
         model_directory_mode = true;
@@ -854,7 +854,7 @@ int main(int argc, char **argv) {
                  wemm_model_directory_mode
                      ? "WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux)"
                       : (gguf_model_file_mode
-                             ? "EmbeddingGemma 2 high-precision GGUF native conversion (F16/BF16 -> Core ML embed_64)"
+                             ? "EmbeddingGemma 2 GGUF native conversion (F16/BF16 high-precision or Q8_0 -> Core ML embed_64)"
                              : "EmbeddingGemma 2 Core ML model"),
                   server.timeout_seconds(), server.parallelism());
   } else {

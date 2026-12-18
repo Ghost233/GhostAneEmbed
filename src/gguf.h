@@ -43,12 +43,19 @@ struct TensorInfo {
   std::uint64_t byte_size = 0;
 };
 
+// GGUF Q8_0 block layout: one little-endian IEEE FP16 scale d followed by 32
+// signed int8 quantized values qs (34 bytes for 32 elements). The dequantized
+// value is float(d) * float(qs[i]).
+inline constexpr std::uint64_t kQ8_0BlockElements = 32;
+inline constexpr std::uint64_t kQ8_0BlockBytes = 34;
+
 // Read-only memory mapping of a complete GGUF v2/v3 file. Construction parses
 // header metadata, every tensor descriptor (name, dims, ggml type in
-// {F32, F16, BF16}, data offset) and validates alignment, bounds and duplicates.
+// {F32, F16, BF16, Q8_0}, data offset) and validates alignment, bounds, Q8_0
+// block alignment/byte size and duplicates plus Q8_0 finite block scales.
 // The file is opened O_RDONLY and mapped PROT_READ/MAP_PRIVATE; nothing is
-// written. Unsupported/quantized tensor types are rejected with a diagnostic
-// naming the offending tensor and its ggml type.
+// written. Unsupported tensor types (for example Q4_K, Q8_1) are rejected
+// with a diagnostic naming the offending tensor and its ggml type.
 class MappedModel {
  public:
   MappedModel();
@@ -83,5 +90,19 @@ bool read_model(const std::string &path, MappedModel *out, std::string *error);
 // read; tensor data is never touched. Returns std::nullopt and fills *error
 // with a diagnostic naming the file on any I/O, format or truncation error.
 std::optional<Metadata> read_metadata(const std::string &path, std::string *error);
+
+// Decodes one 34-byte Q8_0 block into 32 FP32 values. Rejects a non-finite
+// FP16 scale (Inf/NaN); zero and subnormal finite scales are accepted.
+bool q8_0_decode_block(const std::uint8_t *block, float *out32, std::string *error);
+
+// Validates a complete Q8_0 payload: element count divisible by 32, at least
+// blocks*34 bytes available, and every block scale finite.
+bool q8_0_validate(const std::uint8_t *data, std::uint64_t payload_bytes, std::uint64_t elements,
+                   std::string *error);
+
+// Native read-only dequantization of a complete Q8_0 payload into FP32 values
+// in GGUF ne/row-major order; shares validation with q8_0_validate.
+bool q8_0_dequantize(const std::uint8_t *data, std::uint64_t payload_bytes, std::uint64_t elements,
+                     std::vector<float> *out, std::string *error);
 
 }  // namespace ghostane::gguf

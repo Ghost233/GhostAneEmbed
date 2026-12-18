@@ -613,7 +613,7 @@ bool validate_gemma_model_directory(const std::string &model_dir, std::string *e
   const std::filesystem::path root(model_dir);
   if (std::filesystem::is_regular_file(root, ec)) {
     if (!looks_like_gemma_gguf_file(model_dir)) {
-      return fail("'" + model_dir + "' is not a GGUF high-precision model file");
+      return fail("'" + model_dir + "' is not a GGUF model file");
     }
     return validate_gemma_gguf_file(model_dir, error);
   }
@@ -840,8 +840,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
                                            : (raw_mode ? "bf16-safetensors" : quant_policy.source_dtype);
     impl.metadata.effective_profile = quant_policy.effective_profile;
     impl.metadata.weight_conversion =
-        gguf_mode ? (gguf_source_dtype == "f16-gguf" ? "f16-gguf-to-coreml-fp16+bf16-embedding-table"
-                                                       : "bf16-gguf-to-coreml-fp16+bf16-embedding-table")
+        gguf_mode ? gguf_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
                   : (raw_mode ? "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant"
                               : quant_policy.weight_conversion);
     impl.metadata.function_name = kFunctionName;

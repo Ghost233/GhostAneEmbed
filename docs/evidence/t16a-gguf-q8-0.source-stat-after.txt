@@ -1,0 +1,1 @@
+inode=29994353 mtime_ns=1797629235289527228 size=309855520 /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf
