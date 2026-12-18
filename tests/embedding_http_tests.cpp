@@ -37,7 +37,32 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
                                            std::string *error) const override {
     ++calls;
     last_text = text;
-    *error = error_message;
+    last_input_type = ghostane::TextInputType::kRaw;
+    last_prompt_name.clear();
+    return respond(out, error);
+  }
+  ghostane::EmbedResultKind embed_text(const ghostane::TextRequest &request, ghostane::EmbeddingVector *out,
+                                       std::string *error) const override {
+    if (request.input_type == ghostane::TextInputType::kRaw && request.prompt_name.empty()) {
+      return embed_raw_text(request.text, out, error);
+    }
+    ++calls;
+    last_text = request.text;
+    last_input_type = request.input_type;
+    last_prompt_name = request.prompt_name;
+    if (!supports_task_routing) {
+      if (error) {
+        *error = request.input_type == ghostane::TextInputType::kRaw
+                     ? "'prompt_name' is not supported by this backend; only 'raw' is supported"
+                     : "'input_type' '" + std::string(ghostane::text_input_type_name(request.input_type)) +
+                               "' is not supported by this backend; only 'raw' is supported";
+      }
+      return ghostane::EmbedResultKind::kRejected;
+    }
+    return respond(out, error);
+  }
+  ghostane::EmbedResultKind respond(ghostane::EmbeddingVector *out, std::string *error) const {
+    if (error) *error = error_message;
     if (kind != ghostane::EmbedResultKind::kOk) return kind;
     out->values = values;
     out->token_count = token_count;
@@ -55,8 +80,11 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
   std::size_t token_count = 6;
   ghostane::EmbedResultKind kind = ghostane::EmbedResultKind::kOk;
   std::string error_message = "rejected by backend";
+  bool supports_task_routing = true;
   mutable int calls = 0;
   mutable std::string last_text;
+  mutable ghostane::TextInputType last_input_type = ghostane::TextInputType::kRaw;
+  mutable std::string last_prompt_name;
 };
 
 ghostane::HttpResponse post(const std::string &body, const FakeBackend *backend,
@@ -236,9 +264,47 @@ void test_request_options() {
   check(nullable.status == 400, "model must be a string when present");
   const auto empty_model = post(R"({"input":"hi","model":""})", &backend);
   check(empty_model.status == 400, "empty model is rejected");
-  const auto wrong_input_type = post(R"({"input":"hi","input_type":"query"})", &backend);
-  check(wrong_input_type.status == 400 && contains(wrong_input_type.body, "raw"),
-        "query input_type is explicitly rejected in this build");
+  const auto query_ok = post(R"({"input":"hi","input_type":"query"})", &backend);
+  check(query_ok.status == 200 && backend.last_text == "hi" &&
+            backend.last_input_type == ghostane::TextInputType::kQuery && backend.last_prompt_name.empty(),
+        "input_type=query is routed to the backend with the unchanged text");
+  const auto document_ok = post(R"({"input":"hi","input_type":"document"})", &backend);
+  check(document_ok.status == 200 && backend.last_text == "hi" &&
+            backend.last_input_type == ghostane::TextInputType::kDocument && backend.last_prompt_name.empty(),
+        "input_type=document is routed to the backend with the unchanged text");
+  const int calls_before_bad_type = backend.calls;
+  for (const std::string literal :
+       {std::string(R"("Query")"), std::string(R"("search_query")"), std::string(R"("clustering")"),
+        std::string(R"("raw ")"), std::string(R"("")"), std::string("null"), std::string("true"),
+        std::string("1"), std::string(R"(["query"])")}) {
+    const auto bad = post(std::string(R"({"input":"hi","input_type":)") + literal + "}", &backend);
+    check(bad.status == 400 && contains(bad.body, "input_type") && contains(bad.body, "raw") &&
+              contains(bad.body, "query") && contains(bad.body, "document"),
+          "invalid input_type literal " + literal +
+              " is rejected with 400 listing raw, query and document");
+  }
+  check(backend.calls == calls_before_bad_type, "invalid input_type values never reach the backend");
+  const auto prompt_ok = post(R"({"input":"hi","prompt_name":"Classification"})", &backend);
+  check(prompt_ok.status == 200 && backend.last_input_type == ghostane::TextInputType::kRaw &&
+            backend.last_prompt_name == "Classification" && backend.last_text == "hi",
+        "prompt_name is routed to the backend while omitted input_type remains raw");
+  const auto prompt_with_raw = post(R"({"input":"hi","input_type":"raw","prompt_name":"STS"})", &backend);
+  check(prompt_with_raw.status == 200 && backend.last_prompt_name == "STS",
+        "prompt_name with explicit input_type=raw is accepted");
+  const auto prompt_conflict =
+      post(R"({"input":"hi","input_type":"query","prompt_name":"STS"})", &backend);
+  check(prompt_conflict.status == 400 && contains(prompt_conflict.body, "prompt_name") &&
+            contains(prompt_conflict.body, "input_type"),
+        "prompt_name combined with non-raw input_type is rejected with 400");
+  for (const std::string literal : {std::string("null"), std::string("true"), std::string("1"),
+                                    std::string(R"(["STS"])"), std::string(R"({"name":"STS"})")}) {
+    const auto bad = post(std::string(R"({"input":"hi","prompt_name":)") + literal + "}", &backend);
+    check(bad.status == 400 && contains(bad.body, "prompt_name"),
+          "non-string prompt_name literal " + literal + " is rejected with 400");
+  }
+  const auto empty_prompt = post(R"({"input":"hi","prompt_name":""})", &backend);
+  check(empty_prompt.status == 400 && contains(empty_prompt.body, "prompt_name"),
+        "empty prompt_name is rejected with 400");
 }
 
 void test_rejections() {
@@ -263,7 +329,6 @@ void test_rejections() {
       {R"({"input":"a","encoding_format":1})", 400, "string", "non-string encoding_format rejected"},
       {R"({"input":"a","dimensions":384})", 400, "dimensions", "unsupported MRL dimensions rejected"},
       {R"({"input":"a","bogus":true})", 400, "unknown field", "unknown field rejected"},
-      {R"({"input":"a","input_type":"document"})", 400, "raw", "document input_type rejected"},
   };
   for (const Case &c : cases) {
     const auto response = post(c.body, &backend);
@@ -274,6 +339,90 @@ void test_rejections() {
                   c.needle + "' (got " + std::to_string(response.status) + " " + response.body.substr(0, 160) + ")");
   }
   check(backend.calls == 0, "rejected requests never reach the backend");
+}
+
+void test_task_routing_and_flat_objects() {
+  std::printf("\n[text task routing, omitted input_type and flat objects]\n");
+  FakeBackend backend;
+  const auto omitted = post(R"({"input":"hello world"})", &backend);
+  check(omitted.status == 200 && backend.last_input_type == ghostane::TextInputType::kRaw &&
+            backend.last_prompt_name.empty() && backend.last_text == "hello world",
+        "omitted input_type routes to the backend as raw");
+  const auto explicit_raw = post(R"({"input":"hello world","input_type":"raw"})", &backend);
+  check(explicit_raw.status == 200 && explicit_raw.body == omitted.body &&
+            backend.last_input_type == ghostane::TextInputType::kRaw,
+        "explicit input_type=raw is indistinguishable from omission");
+
+  // A backend without task routing (such as WeMM before T25a) keeps rejecting
+  // non-raw semantics explicitly and still serves raw afterwards.
+  FakeBackend legacy;
+  legacy.supports_task_routing = false;
+  const auto legacy_raw = post(R"({"input":"hello"})", &legacy);
+  check(legacy_raw.status == 200, "backend without task routing still serves raw");
+  const auto legacy_query = post(R"({"input":"hello","input_type":"query"})", &legacy);
+  check(legacy_query.status == 400 && contains(legacy_query.body, "raw") && contains(legacy_query.body, "query"),
+        "non-raw input_type on a legacy backend is rejected with 400 naming raw");
+  const auto legacy_document = post(R"({"input":"hello","input_type":"document"})", &legacy);
+  check(legacy_document.status == 400 && contains(legacy_document.body, "raw"),
+        "document input_type on a legacy backend is rejected with 400 naming raw");
+  const auto legacy_prompt = post(R"({"input":"hello","prompt_name":"STS"})", &legacy);
+  check(legacy_prompt.status == 400 && contains(legacy_prompt.body, "prompt_name") &&
+            contains(legacy_prompt.body, "raw"),
+        "prompt_name on a legacy backend is rejected with 400 naming raw");
+  const auto legacy_recovery = post(R"({"input":"hello"})", &legacy);
+  check(legacy_recovery.status == 200, "legacy backend serves raw again after task rejections");
+
+  // Flat text-only objects may carry input_type per object or inherit top-level.
+  const auto flat_query =
+      post(R"({"input":{"text":"hello","input_type":"query"}})", &backend);
+  check(flat_query.status == 200 && backend.last_text == "hello" &&
+            backend.last_input_type == ghostane::TextInputType::kQuery,
+        "flat text-only object input_type=query is routed as query");
+  const auto flat_doc =
+      post(R"({"input":{"text":"hello","input_type":"document"}})", &backend);
+  check(flat_doc.status == 200 && backend.last_input_type == ghostane::TextInputType::kDocument,
+        "flat text-only object input_type=document is routed as document");
+  const auto flat_agree =
+      post(R"({"input":{"text":"hello","input_type":"query"},"input_type":"query"})", &backend);
+  check(flat_agree.status == 200 && backend.last_input_type == ghostane::TextInputType::kQuery,
+        "agreeing top-level and flat-object input_type are accepted");
+  const auto flat_conflict =
+      post(R"({"input":{"text":"hello","input_type":"query"},"input_type":"document"})", &backend);
+  check(flat_conflict.status == 400 && contains(flat_conflict.body, "input_type"),
+        "conflicting top-level and flat-object input_type are rejected with 400");
+  const auto flat_bad =
+      post(R"({"input":{"text":"hello","input_type":"clustering"}})", &backend);
+  check(flat_bad.status == 400 && contains(flat_bad.body, "input_type"),
+        "unsupported input_type inside a flat object is rejected with 400");
+  const auto flat_prompt =
+      post(R"({"input":{"text":"hello"},"prompt_name":"Classification"})", &backend);
+  check(flat_prompt.status == 200 && backend.last_prompt_name == "Classification" &&
+            backend.last_input_type == ghostane::TextInputType::kRaw && backend.last_text == "hello",
+        "top-level prompt_name applies to a flat text-only object");
+
+  // Task templates are text-only; image requests must not silently ignore them.
+  const int calls_before_multimodal = backend.calls;
+  const auto image_query = post(
+      R"({"input":{"text":"cat","image":"/tmp/cat.png","input_type":"query"}})", &backend);
+  check(image_query.status == 400 && contains(image_query.body, "text-only"),
+        "image object with non-raw input_type is rejected with a text-only diagnostic");
+  const auto top_image_query =
+      post(R"({"input":{"text":"cat","image":"/tmp/cat.png"},"input_type":"document"})", &backend);
+  check(top_image_query.status == 400 && contains(top_image_query.body, "text-only"),
+        "top-level non-raw input_type with an image object is rejected with a text-only diagnostic");
+  const auto image_prompt =
+      post(R"({"input":{"text":"cat","image":"/tmp/cat.png"},"prompt_name":"STS"})", &backend);
+  check(image_prompt.status == 400 && contains(image_prompt.body, "text-only"),
+        "prompt_name with an image object is rejected with a text-only diagnostic");
+  const auto ordered_image_query = post(
+      R"({"input":[{"text":"before","input_type":"query"},{"image":"/tmp/cat.png"}]})", &backend);
+  check(ordered_image_query.status == 400 && contains(ordered_image_query.body, "text-only"),
+        "ordered image parts with non-raw input_type are rejected with a text-only diagnostic");
+  check(backend.calls == calls_before_multimodal,
+        "rejected multimodal task-prefix requests never reach the backend");
+  const auto after_image_reject = post(R"({"input":"hello","input_type":"query"})", &backend);
+  check(after_image_reject.status == 200 && backend.last_input_type == ghostane::TextInputType::kQuery,
+        "valid query request recovers after multimodal task-prefix rejections");
 }
 
 void test_mrl_dimensions() {
@@ -468,6 +617,7 @@ int main() {
   test_success_shape();
   test_request_options();
   test_rejections();
+  test_task_routing_and_flat_objects();
   test_mrl_dimensions();
   test_invalid_dimensions();
   test_backend_failures();
