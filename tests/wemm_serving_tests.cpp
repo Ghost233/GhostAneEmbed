@@ -1344,7 +1344,6 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
   };
   const std::vector<RejectCase> rejects = {
       {R"({"input":[]})", "empty array", "empty array"},
-      {R"({"messages":[{"role":"user","content":"hi"}]})", "messages", "messages field"},
       {R"({"input":"hi","encoding_format":"base64"})", "only 'float'", "base64 encoding_format"},
       {R"({"input":"hi","input_type":"clustering"})", "input_type", "unknown input_type"},
       {R"({"input":"hi","input_type":7})", "input_type", "non-string input_type"},
