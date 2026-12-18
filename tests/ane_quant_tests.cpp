@@ -71,26 +71,36 @@ void test_parse_modes() {
               parsed.mode == ghostane::AneQuantMode::kFp16 && parsed.error.empty(),
           "fp16 parses to kFp16");
   }
+  {
+    const auto parsed = ghostane::parse_ane_quant_mode("auto");
+    check(parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kOk &&
+              parsed.mode == ghostane::AneQuantMode::kAuto && parsed.error.empty(),
+          "auto parses to kAuto (T32 automatic selection, no longer reserved)");
+  }
   check(std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kOriginal)) == "original" &&
-            std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kFp16)) == "fp16",
+            std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kFp16)) == "fp16" &&
+            std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kAuto)) == "auto",
         "mode names are canonical lowercase strings");
   check(ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kOriginal) &&
-            ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kFp16),
-        "original and fp16 are implemented in this build");
-  for (const char *value : {"auto", "w8a16", "w8a8", "w4a16"}) {
+            ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kFp16) &&
+            ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kAuto),
+        "original, fp16 and auto are implemented in this build");
+  check(std::string(ghostane::ane_quant_implemented_values()) == "original, fp16, auto",
+        "implemented values list includes auto");
+  for (const char *value : {"w8a16", "w8a8", "w4a16"}) {
     const auto parsed = ghostane::parse_ane_quant_mode(value);
     check(!parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kUnsupported,
           std::string("'") + value + "' is classified as a known but unimplemented mode");
     check(has(parsed.error, "--ane-quant") && has(parsed.error, "'" + std::string(value) + "'") &&
-              has(parsed.error, "only 'original' and 'fp16' are implemented") &&
-              has(parsed.error, "not implemented in this build"),
-          std::string("'") + value + "' error explains that only original and fp16 are implemented");
+              has(parsed.error, "only 'original', 'fp16' and 'auto' are implemented") &&
+              has(parsed.error, "reserved but unsupported"),
+          std::string("'") + value + "' error explains that only original, fp16 and auto are implemented");
   }
   for (const char *value : {"", "ORIGINAL", "Fp16", "fp32", "int8", "original ", "q4", "2"}) {
     const auto parsed = ghostane::parse_ane_quant_mode(value);
     check(!parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kUnknown &&
               has(parsed.error, "invalid value for '--ane-quant'") &&
-              has(parsed.error, "only 'original' and 'fp16' are implemented"),
+              has(parsed.error, "only 'original', 'fp16' and 'auto' are implemented"),
           std::string("unknown value '") + value + "' is rejected as a usage error");
   }
 }
@@ -124,6 +134,10 @@ void test_policy_metadata() {
   check(original.requested_quant == "original" && fp16.requested_quant == "fp16" &&
             original.effective_profile == fp16.effective_profile,
         "requested_quant distinguishes original from fp16 while effective_profile states actual execution");
+  const auto auto_base = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kWemmAnE,
+                                                    ghostane::AneQuantMode::kAuto);
+  check(auto_base.requested_quant == "auto" && auto_base.effective_profile == fp16.effective_profile,
+        "auto baseline policy keeps requested_quant=auto with the original fidelity effective profile");
 }
 
 void test_cli_parsing() {
@@ -147,15 +161,21 @@ void test_cli_parsing() {
           "--ane-quant fp16 is accepted and recorded");
   }
   {
+    const auto parsed = ghostane::parse_cli({"--ane-quant", "auto"});
+    check(parsed.ok() && parsed.options.ane_quant == ghostane::AneQuantMode::kAuto &&
+              parsed.options.ane_quant_explicit,
+          "--ane-quant auto is accepted and recorded");
+  }
+  {
     const auto parsed = ghostane::parse_cli({"--ane-quant"});
     check(!parsed.ok() && parsed.error_exit_code == 2 && has(parsed.error, "--ane-quant") &&
               has(parsed.error, "requires a value"),
           "--ane-quant without a value is a usage error (exit 2)");
   }
-  for (const char *value : {"auto", "w8a16", "w8a8", "w4a16"}) {
+  for (const char *value : {"w8a16", "w8a8", "w4a16"}) {
     const auto parsed = ghostane::parse_cli({"--ane-quant", value});
     check(!parsed.ok() && parsed.error_exit_code != 0 && parsed.error_exit_code == 1 &&
-              has(parsed.error, "--ane-quant") && has(parsed.error, "only 'original' and 'fp16' are implemented"),
+              has(parsed.error, "--ane-quant") && has(parsed.error, "only 'original', 'fp16' and 'auto' are implemented"),
           std::string("--ane-quant ") + value + " exits non-zero (1) with an explicit unsupported-mode diagnostic");
   }
   for (const char *value : {"bogus", "FP16", "auto2"}) {
@@ -175,7 +195,8 @@ void test_cli_parsing() {
   }
   const std::string help = ghostane::help_text();
   for (const char *needle : {"--ane-quant", "original", "fp16", "auto", "w8a16", "w8a8", "w4a16",
-                             "requested_quant", "source_dtype", "effective_profile", "only 'original' and 'fp16'"}) {
+                             "requested_quant", "source_dtype", "effective_profile", "--ane-quant-records",
+                             "only 'original', 'fp16' and 'auto'"}) {
     check(has(help, needle), std::string("--help documents ") + needle);
   }
   check(has(help, "exit code 2") || has(help, "exit 2"), "--help documents unknown value exit code 2");

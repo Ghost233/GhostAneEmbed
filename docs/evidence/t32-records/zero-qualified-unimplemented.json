@@ -1,0 +1,24 @@
+{
+  "format": "GhostAneEmbed|quant-selection-records-v1",
+  "records": [
+    {
+      "backend": "gemma-coreml",
+      "model": "embeddinggemma-2",
+      "input_version": "010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec",
+      "requested_quant": "w8a16",
+      "effective_profile": "w8a16",
+      "device": "synthetic-replay-fixture (Apple M5 Pro arm64; not a new hardware measurement)",
+      "accuracy": {
+        "min_cosine": 0.999,
+        "reference": "official-pytorch-fp32",
+        "finite": true,
+        "l2_normalized": true,
+        "per_bucket_dimension_checked": true
+      },
+      "performance": {
+        "p50_latency_ms": 1,
+        "throughput_vectors_per_second": 900
+      }
+    }
+  ]
+}

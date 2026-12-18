@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "embedding_http.h"
+#include "quant_selection.h"
 #include "wemm_ane_model.h"
 
 namespace ghostane {
@@ -23,6 +24,9 @@ struct WemmEmbeddingOptions {
   // modes execute ANE FP16 weights; requested_quant still separates cache keys,
   // index entries, manifests and IndexSignatures.
   AneQuantMode quant = AneQuantMode::kOriginal;
+  // T32 replayable measurement records consulted only by explicit auto; explicit
+  // original/fp16 ignore them.
+  QuantRecordSet quant_records;
 };
 
 struct WemmEmbeddingInfo {

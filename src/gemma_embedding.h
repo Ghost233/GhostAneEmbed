@@ -9,6 +9,7 @@
 #include "embedding_http.h"
 #include "ane_quant.h"
 #include "gemma_text_buckets.h"
+#include "quant_selection.h"
 
 namespace ghostane {
 
@@ -24,6 +25,9 @@ struct GemmaEmbeddingOptions {
   // modes use the source fp16 ML Program; requested_quant still separates cache
   // entries, manifests and IndexSignatures.
   AneQuantMode quant = AneQuantMode::kOriginal;
+  // T32 replayable measurement records consulted only by explicit auto; explicit
+  // original/fp16 ignore them.
+  QuantRecordSet quant_records;
   // T13b --pack-only: after preparation/load, revalidate the published cache
   // entry checksums (manifest, compiled artifact and generated assets) so a
   // complete pack is only reported valid when a later serving process will
