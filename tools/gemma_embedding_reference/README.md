@@ -89,3 +89,42 @@ ctest --test-dir build --output-on-failure
 ## 范围边界
 
 仅覆盖 T03：兼容 EmbeddingGemma 2 Core ML 包的单个 64-token 短桶、单条 raw 文本、`encoding_format=float`、`--embedding`/`--embeddings`/省略开关、加载 503→200、拒绝/恢复与 ANE 运行期观测。批量（T08）、MRL 维度（T06）、更长桶 128–8192（T07）、媒体塔、自动转换（T13a）不在本单范围。
+
+## T13a Gemma 自动编译与缓存证据（独立采集脚本）
+
+* `collect_cache_evidence.py`：仅用 Python 标准库（引擎运行时零 Python 依赖）启动真实
+  `ghost-ane-embed` 进程，通过公开 CLI/HTTP 采集 T13a 自动编译与缓存证据：
+  * 冷启动（空 `--cache-dir`）真实 `compileModelAtURL` 一次，记录编译/加载/总耗时、`manifest.json` 元数据与源文件 SHA-256 清单；
+  * 热启动同一缓存与 HOME，记录 cache hit、`compile_calls=0`、`compile_ms=0`、manifest/artifact inode/mtime/size/SHA-256 不变，冷/热 9 条参考向量逐值一致且对官方参考余弦 ≥ 0.999；
+  * 缓存根优先级：`--cache-dir` > `GHOST_ANE_EMBED_CACHE_DIR` > 默认 `$HOME/Library/Caches/GhostAneEmbed`（包括 CLI 与 env 同时存在、仅 env、仅默认三种真实启动）；
+  * 只读源临时副本修改包结构文件 `EmbeddingGemma2Text.mlpackage/Manifest.json` 后源指纹/新缓存键变化、真实重编译、旧条目 artifact 与 manifest 原样保留不被复用；
+  * 篡改缓存 `manifest.json` 的 `config.profile` 触发 invalid 与重编译；截断 manifest JSON 或破坏 artifact `model.mil` 时安全重建；
+  * `--cache-dir` 指向普通文件或只读目录（0555）时非零退出并输出清晰缓存诊断；
+  * 原始只读模型目录所有文件测试前后 SHA-256 与字节数逐项不变。
+* 输出位于仓库 `docs/evidence/t13a-gemma-compile-cache.*`：Markdown 逐项输入/预期/实际报告、机器可读 JSON、冷/热/优先级/失效与损坏场景的服务日志、`--help` 输出、源文件 SHA-256 前后清单、单元测试输出。
+* 注意：本机 DSH 沙箱禁止写默认用户目录，Core ML 内部 e5rt 运行时缓存在 `HOME/Library/Caches/ghost-ane-embed`；
+  证据采集用 `--home-dir /tmp/ghostane-t13a-evidence-home` 隔离 HOME/CFFIXED_USER_HOME/TMPDIR，
+  把模型编译缓存放在仓库外 `/Volumes/外挂/cache/...` 工作目录。HOME 必须位于可写本地卷（不要把 HOME 指向外置卷），否则 Core ML 内部运行时缓存初始化失败会表现为模型类型识别错误；编译缓存 `--cache-dir` 可在任意可写路径。
+
+```bash
+python3 tools/gemma_embedding_reference/collect_cache_evidence.py \
+  --binary build/ghost-ane-embed \
+  --model-dir /path/to/junmo-k-embeddinggemma-2-ane \
+  --reference-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2 \
+  --out-dir docs/evidence --prefix t13a-gemma-compile-cache \
+  --work-dir /path/to/outside-cache-work-dir \
+  --home-dir /tmp/ghostane-t13a-evidence-home \
+  --unit-test-binary build/gemma_cache_tests
+# 预期 exit 0 且 summary.all_passed=true；本次实际运行结果记录在 docs/evidence/t13a-gemma-compile-cache.json
+```
+
+原生单元/黑盒复核（无 Python 依赖）：
+
+```bash
+./build/gemma_cache_tests
+GHOSTANE_GEMMA_COREML_DIR=/path/to/junmo-k-embeddinggemma-2-ane \
+  ./build/gemma_cache_blackbox_tests ./build/ghost-ane-embed \
+  "$GHOSTANE_GEMMA_COREML_DIR" tools/gemma_embedding_reference/references/google-embeddinggemma-2
+```
+
+T13a 范围仅限自动编译、内容寻址缓存、目录优先级、manifest 校验与安全重建；`--pack-only`（T13b）、原始权重转换（T14）仍不在本单与 T03 范围。

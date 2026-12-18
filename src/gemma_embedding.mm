@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -22,6 +23,7 @@
 #include <vector>
 
 #include "tokenizer.h"
+#include "coreml_cache.h"
 #include "wemm_weights.h"
 
 // Small ARC holder keeps the Objective-C model reference out of the C++ header.
@@ -78,7 +80,7 @@ MLModel *load_model_from_compiled(NSString *compiled_path, MLModelConfiguration 
   return model;
 }
 
-bool compile_package_into(NSString *package_path, const std::string &destination, std::string *error) {
+bool compile_package_into(NSString *package_path, const std::string &staging_destination, std::string *error) {
   __block NSURL *compiled_url = nil;
   __block NSError *compile_error = nil;
   dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
@@ -94,28 +96,14 @@ bool compile_package_into(NSString *package_path, const std::string &destination
     return false;
   }
   std::error_code ec;
-  const std::filesystem::path destination_path(destination);
-  std::filesystem::create_directories(destination_path.parent_path(), ec);
-  if (ec) {
-    if (error) *error = "cannot create cache directory '" + destination_path.parent_path().string() + "': " + ec.message();
-    return false;
-  }
-  const std::string staged = destination + ".tmp-" + std::to_string(static_cast<long>(::getpid()));
-  std::filesystem::remove_all(staged, ec);
+  std::filesystem::remove_all(staging_destination, ec);
   NSFileManager *manager = [NSFileManager defaultManager];
   NSError *copy_error = nil;
-  if (![manager copyItemAtURL:compiled_url toURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:staged.c_str()]]
+  if (![manager copyItemAtURL:compiled_url
+                           toURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:staging_destination.c_str()]]
                           error:&copy_error]) {
-    if (error) *error = "cannot cache compiled Core ML model: " + ns_error(copy_error);
-    std::filesystem::remove_all(staged, ec);
-    return false;
-  }
-  std::filesystem::remove_all(destination_path, ec);
-  ec.clear();
-  std::filesystem::rename(staged, destination_path, ec);
-  if (ec) {
-    if (error) *error = "cannot publish compiled Core ML model at '" + destination + "': " + ec.message();
-    std::filesystem::remove_all(staged, ec);
+    if (error) *error = "cannot stage compiled Core ML model at '" + staging_destination + "': " + ns_error(copy_error);
+    std::filesystem::remove_all(staging_destination, ec);
     return false;
   }
   return true;
@@ -283,6 +271,11 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   if (options.cache_dir.empty()) return fail("cache directory is empty");
 
   @autoreleasepool {
+    using Clock = std::chrono::steady_clock;
+    auto elapsed_ms = [](Clock::time_point start) {
+      return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    };
+    const auto total_start = Clock::now();
     auto engine = std::shared_ptr<GemmaEmbeddingEngine>(new GemmaEmbeddingEngine());
     Impl &impl = *engine->impl_;
     const std::string root = options.model_dir;
@@ -312,47 +305,100 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.table_mapping_size = static_cast<std::size_t>(table_stat.st_size);
     impl.embedding_table = static_cast<const std::uint16_t *>(mapping);
 
-    // Compile into a content-addressed cache directory; the source model
-    // directory is only ever read.
-    const std::string manifest_sha = sha256_file(package_path + "/Manifest.json");
-    const std::string model_sha = sha256_file(package_path + "/Data/com.apple.CoreML/model.mlmodel");
-    const std::string weight_sha = sha256_file(package_path + "/Data/com.apple.CoreML/weights/weight.bin");
+    // T13a: the read-only source is fingerprinted and compiled into a
+    // content-addressed user cache entry with a validated manifest. Warm starts
+    // load a verified cache entry directly without invoking compileModelAtURL.
+    CoreMlCacheConfig cache_config;
+    cache_config.model_name = kModelName;
+    cache_config.function_name = kFunctionName;
+    cache_config.bucket_tokens = kBucketTokens;
+    cache_config.compute_units = "cpuAndNeuralEngine";
+    cache_config.profile = "fp16";
     NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
-    const std::string cache_key = sha256_bytes("GhostAneEmbed|coreml-cache-v1|embed_64|cpuAndNeuralEngine|" +
-                                               manifest_sha + "|" + model_sha + "|" + weight_sha + "|" +
-                                               (os_version != nil ? std::string(os_version.UTF8String) : ""));
-    std::error_code ec;
-    const std::filesystem::path cache_root = std::filesystem::path(options.cache_dir) / "coreml" / cache_key;
-    std::filesystem::create_directories(cache_root, ec);
-    if (ec) {
-      return fail("cannot create cache directory '" + cache_root.string() + "': " + ec.message());
+    cache_config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
+    CoreMlSourceFingerprint source_fingerprint;
+    std::string cache_error;
+    if (!compute_coreml_source_fingerprint(root, &source_fingerprint, &cache_error)) {
+      return fail("cannot fingerprint read-only Core ML source: " + cache_error);
     }
-    const std::string compiled_path = (cache_root / "EmbeddingGemma2Text.mlmodelc").string();
+    const std::string cache_key = compute_coreml_cache_key(source_fingerprint, cache_config);
+    const CoreMlCachePaths cache_paths = coreml_cache_paths(options.cache_dir, cache_key);
+
     impl.info.package_path = package_path;
-    impl.info.compiled_model_path = compiled_path;
+    impl.info.compiled_model_path = cache_paths.artifact_dir;
     impl.info.model_name = kModelName;
     impl.info.function_name = kFunctionName;
     impl.info.bucket_tokens = kBucketTokens;
+    impl.info.cache_key = cache_key;
+    impl.info.cache_source_fingerprint = source_fingerprint.sha256;
+    impl.info.cache_manifest_path = cache_paths.manifest_path;
+    impl.info.cache_profile = cache_config.profile;
+    impl.info.cache_compute_units = cache_config.compute_units;
 
     MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
     configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
     configuration.functionName = @"embed_64";
     configuration.modelDisplayName = @"GhostAneEmbed Gemma embed_64";
-    NSString *compiled_ns = [NSString stringWithUTF8String:compiled_path.c_str()];
-    NSFileManager *manager = [NSFileManager defaultManager];
+    NSString *compiled_ns = [NSString stringWithUTF8String:cache_paths.artifact_dir.c_str()];
+
+    const auto validate_start = Clock::now();
+    std::string validation_reason;
+    const CoreMlCacheValidation validation =
+        validate_coreml_cache_entry(cache_paths, source_fingerprint, cache_config, &validation_reason);
+    const double validate_ms = elapsed_ms(validate_start);
+    std::string decision =
+        validation == CoreMlCacheValidation::kHit
+            ? "hit"
+            : (validation == CoreMlCacheValidation::kMiss ? "miss" : "invalid");
+    std::string action = validation == CoreMlCacheValidation::kHit ? "load" : "compile";
+    std::string reason = validation_reason;
+    double compile_ms = 0.0;
+    double load_ms = 0.0;
+    int compile_calls = 0;
     MLModel *model = nil;
     std::string cached_error;
-    if ([manager fileExistsAtPath:compiled_ns]) {
+    if (validation == CoreMlCacheValidation::kHit) {
+      const auto load_start = Clock::now();
       model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+      load_ms = elapsed_ms(load_start);
+      if (model == nil) {
+        // A manifest-valid artifact still failed to load (for example because
+        // Core ML itself rejects it); rebuild once rather than reuse it.
+        decision = "invalid";
+        action = "compile";
+        reason = "cached Core ML model load failed despite valid manifest: " + cached_error;
+      }
     }
     if (model == nil) {
-      std::string compile_error;
-      if (!compile_package_into([NSString stringWithUTF8String:package_path.c_str()], compiled_path, &compile_error)) {
-        return fail(cached_error.empty() ? compile_error : compile_error + " (cached load: " + cached_error + ")");
+      std::string staging_path;
+      if (!prepare_coreml_staging_path(cache_paths, &staging_path, &cache_error)) {
+        return fail(cache_error.empty() ? "cannot prepare Core ML cache staging directory" : cache_error);
       }
+      const auto compile_start = Clock::now();
+      ++compile_calls;
+      std::string compile_error;
+      const bool compiled = compile_package_into([NSString stringWithUTF8String:package_path.c_str()], staging_path,
+                                                 &compile_error);
+      compile_ms = elapsed_ms(compile_start);
+      if (!compiled) {
+        discard_coreml_staging(staging_path);
+        return fail(compile_error + " (cache entry '" + cache_paths.entry_dir + "')");
+      }
+      CoreMlCacheManifest manifest;
+      if (!build_coreml_cache_manifest(source_fingerprint, cache_config, staging_path, &manifest, &cache_error)) {
+        discard_coreml_staging(staging_path);
+        return fail("cannot record compiled Core ML cache manifest: " + cache_error);
+      }
+      if (!publish_coreml_cache_entry(cache_paths, staging_path, manifest, &cache_error)) {
+        discard_coreml_staging(staging_path);
+        return fail(cache_error.empty() ? "cannot publish compiled Core ML cache entry" : cache_error);
+      }
+      const auto load_start = Clock::now();
       model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+      load_ms = elapsed_ms(load_start);
       if (model == nil) {
-        return fail("failed to load Core ML function embed_64 from '" + compiled_path + "': " + cached_error);
+        return fail("failed to load Core ML function embed_64 from '" + cache_paths.artifact_dir +
+                    "' after compiling: " + cached_error);
       }
     }
 
@@ -379,6 +425,14 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, &impl.info, &plan_error)) {
       return fail(plan_error);
     }
+    impl.info.cache_decision = decision;
+    impl.info.cache_action = action;
+    impl.info.cache_reason = reason;
+    impl.info.cache_validate_ms = validate_ms;
+    impl.info.cache_compile_ms = compile_ms;
+    impl.info.cache_load_ms = load_ms;
+    impl.info.cache_total_ms = elapsed_ms(total_start);
+    impl.info.cache_compile_calls = compile_calls;
     return engine;
   }
 }

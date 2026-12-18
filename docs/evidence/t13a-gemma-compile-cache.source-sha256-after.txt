@@ -1,0 +1,11 @@
+2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430      25433206  EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel
+44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d     363060416  EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin
+d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3           617  EmbeddingGemma2Text.mlpackage/Manifest.json
+c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4         11357  LICENSE
+85984dc1a9e2d3d4885020209283aa25d84952133a4e6b8d099aae573b4876dc          1406  NOTICE
+19095c71bc164b948182b00162082d06c5bf8addad950f779cc628f32ce327dc         13775  README.md
+56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877     268435456  embeddings.bf16
+91ff64fc39cec9a55ea51eeab8440425093728df57b20770f04fe55989231d6e         24601  manifest.json
+f3091185d13d8fc36674b03c849e363040e7484bf4ba2d9ffeba566c3228778b        127936  selftest.bin
+cb9d7e2c7aa9ce93d1189f7ed218c4030307b2509bf42b16ad871463136fc587        146366  selftest.json
+4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4      32170510  tokenizer.json

@@ -12,34 +12,18 @@
 #include <vector>
 
 #include "cli.h"
+#include "coreml_cache.h"
 #include "embedding_http.h"
 #include "gemma_embedding.h"
 #include "health.h"
 #include "http_server.h"
+#include "json_dom.h"
 #include "readiness.h"
 #include "self_check.h"
 #include "signals.h"
 #include "tokenizer.h"
 #include "tokenizer_http.h"
 #include "wemm_chunk_check.h"
-
-namespace {
-
-std::string resolve_cache_dir(const std::string &cli_cache_dir) {
-  if (!cli_cache_dir.empty()) return cli_cache_dir;
-  if (const char *env = std::getenv("GHOST_ANE_EMBED_CACHE_DIR"); env != nullptr && *env != '\0') {
-    return env;
-  }
-  if (const char *home = std::getenv("HOME"); home != nullptr && *home != '\0') {
-    return std::string(home) + "/Library/Caches/GhostAneEmbed";
-  }
-  if (const passwd *entry = ::getpwuid(::getuid()); entry != nullptr && entry->pw_dir != nullptr) {
-    return std::string(entry->pw_dir) + "/Library/Caches/GhostAneEmbed";
-  }
-  return "/tmp/GhostAneEmbed";
-}
-
-}  // namespace
 
 int main(int argc, char **argv) {
   const std::vector<std::string> args(argv + 1, argv + argc);
@@ -86,6 +70,7 @@ int main(int argc, char **argv) {
   bool model_directory_mode = false;
   std::string model_dir;
   std::string cache_dir;
+  ghostane::CacheDirResolution cache_resolution;
   if (!parsed.options.model.empty()) {
     std::error_code ec;
     model_directory_mode = std::filesystem::is_directory(parsed.options.model, ec);
@@ -96,7 +81,21 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
         return 1;
       }
-      cache_dir = resolve_cache_dir(parsed.options.cache_dir);
+      ghostane::CacheDirInputs cache_inputs;
+      cache_inputs.cli_cache_dir = parsed.options.cache_dir;
+      if (const char *env = std::getenv("GHOST_ANE_EMBED_CACHE_DIR"); env != nullptr && *env != '\0') {
+        cache_inputs.env_cache_dir = env;
+      }
+      if (const char *home = std::getenv("HOME"); home != nullptr && *home != '\0') {
+        cache_inputs.home = home;
+      }
+      if (const passwd *entry = ::getpwuid(::getuid()); entry != nullptr && entry->pw_dir != nullptr) {
+        cache_inputs.passwd_home = entry->pw_dir;
+      }
+      cache_resolution = ghostane::resolve_cache_directory(cache_inputs);
+      cache_dir = cache_resolution.path;
+      std::fprintf(stderr, "%s: Core ML cache root: %s (source=%s)\n", ghostane::kProgramName,
+                   cache_dir.c_str(), cache_resolution.source.c_str());
     } else {
       std::string error;
       gguf_tokenizer = ghostane::GemmaTokenizer::load_from_gguf(parsed.options.model, &error);
@@ -195,6 +194,16 @@ int main(int argc, char **argv) {
                    loaded->tokenizer()->merge_count(), loaded->tokenizer()->added_token_count());
       std::fprintf(stderr, "%s: compiled Core ML model cache: %s\n", ghostane::kProgramName,
                    info.compiled_model_path.c_str());
+      const std::string quoted_reason = ghostane::json_escape(info.cache_reason);
+      std::fprintf(stderr,
+                   "%s: coreml cache decision=%s action=%s key=%s source_fingerprint=%s profile=%s "
+                   "compute_units=%s bucket_tokens=%zu manifest=%s artifact=%s validate_ms=%.3f compile_ms=%.3f "
+                   "load_ms=%.3f total_ms=%.3f compile_calls=%d reason=%s\n",
+                   ghostane::kProgramName, info.cache_decision.c_str(), info.cache_action.c_str(),
+                   info.cache_key.c_str(), info.cache_source_fingerprint.c_str(), info.cache_profile.c_str(),
+                   info.cache_compute_units.c_str(), info.bucket_tokens, info.cache_manifest_path.c_str(),
+                   info.compiled_model_path.c_str(), info.cache_validate_ms, info.cache_compile_ms,
+                   info.cache_load_ms, info.cache_total_ms, info.cache_compile_calls, quoted_reason.c_str());
       std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, loaded->compute_plan_summary().c_str());
       std::fprintf(stderr,
                    "%s: embedding engine ready: model=%s compute_units=cpuAndNeuralEngine profile=fp16 "
