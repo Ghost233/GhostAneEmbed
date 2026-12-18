@@ -489,7 +489,341 @@ std::uint16_t q8_0_scale_bits(const std::uint8_t *block) {
   return static_cast<std::uint16_t>(block[0] | (static_cast<std::uint16_t>(block[1]) << 8));
 }
 
+std::uint16_t read_fp16_bits(const std::uint8_t *data) {
+  return static_cast<std::uint16_t>(data[0] | (static_cast<std::uint16_t>(data[1]) << 8));
+}
+
+std::uint32_t read_u32_le(const std::uint8_t *data) {
+  return static_cast<std::uint32_t>(data[0]) | (static_cast<std::uint32_t>(data[1]) << 8) |
+         (static_cast<std::uint32_t>(data[2]) << 16) | (static_cast<std::uint32_t>(data[3]) << 24);
+}
+
+struct KScaleLayout {
+  std::size_t d_offset;
+  int dmin_offset;  // -1 when the layout has no dmin super-scale
+};
+
+KScaleLayout k_scale_layout(std::uint32_t type) {
+  switch (type) {
+    case 10: return {80, 82};    // Q2_K: scales[16], qs[64], d, dmin
+    case 11: return {108, -1};   // Q3_K: hmask[32], qs[64], scales[12], d
+    case 12: return {0, 2};      // Q4_K: d, dmin, scales[12], qs[128]
+    case 13: return {0, 2};      // Q5_K: d, dmin, scales[12], qh[32], qs[128]
+    case 14: return {208, -1};   // Q6_K: ql[128], qh[64], scales[16], d
+    default: return {0, -1};
+  }
+}
+
+bool check_k_quant_scales(std::uint32_t type, const std::uint8_t *block, std::uint64_t block_index,
+                          std::string *error) {
+  const KScaleLayout layout = k_scale_layout(type);
+  auto check = [&](const char *field, std::size_t offset) -> bool {
+    const std::uint16_t bits = read_fp16_bits(block + offset);
+    if ((bits & 0x7c00u) == 0x7c00u) {
+      if (error != nullptr) {
+        char message[160];
+        std::snprintf(message, sizeof(message), "non-finite %s scale %s at block %llu (raw fp16 0x%04x)",
+                      ggml_type_name(type).c_str(), field, static_cast<unsigned long long>(block_index),
+                      static_cast<unsigned>(bits));
+        *error = message;
+      }
+      return false;
+    }
+    return true;
+  };
+  if (!check("d", layout.d_offset)) return false;
+  if (layout.dmin_offset >= 0 && !check("dmin", static_cast<std::size_t>(layout.dmin_offset))) return false;
+  return true;
+}
+
+void get_scale_min_k4(int j, const std::uint8_t *q, std::uint8_t *d, std::uint8_t *m) {
+  if (j < 4) {
+    *d = q[j] & 63;
+    *m = q[j + 4] & 63;
+  } else {
+    *d = (q[j + 4] & 0xF) | ((q[j - 4] >> 6) << 4);
+    *m = ((q[j + 4] >> 4) | ((q[j] >> 6) << 4));
+  }
+}
+
+void decode_q2_k_block(const std::uint8_t *block, float *out) {
+  const std::uint8_t *scales = block;
+  const std::uint8_t *q = block + 16;
+  const float d = fp16_bits_to_float(read_fp16_bits(block + 80));
+  const float min = fp16_bits_to_float(read_fp16_bits(block + 82));
+  int is = 0;
+  std::size_t out_index = 0;
+  for (int n = 0; n < 256; n += 128) {
+    int shift = 0;
+    for (int j = 0; j < 4; ++j) {
+      std::uint8_t sc = scales[is++];
+      float dl = d * static_cast<float>(sc & 0xF);
+      float ml = min * static_cast<float>(sc >> 4);
+      for (int l = 0; l < 16; ++l) {
+        out[out_index++] = dl * static_cast<float>((q[l] >> shift) & 3) - ml;
+      }
+      sc = scales[is++];
+      dl = d * static_cast<float>(sc & 0xF);
+      ml = min * static_cast<float>(sc >> 4);
+      for (int l = 0; l < 16; ++l) {
+        out[out_index++] = dl * static_cast<float>((q[l + 16] >> shift) & 3) - ml;
+      }
+      shift += 2;
+    }
+    q += 32;
+  }
+}
+
+void decode_q3_k_block(const std::uint8_t *block, float *out) {
+  const float d_all = fp16_bits_to_float(read_fp16_bits(block + 108));
+  const std::uint8_t *hm = block;
+  const std::uint8_t *q = block + 32;
+  const std::uint32_t kmask1 = 0x03030303u;
+  const std::uint32_t kmask2 = 0x0f0f0f0fu;
+  std::uint32_t aux[4];
+  aux[0] = read_u32_le(block + 96);
+  aux[1] = read_u32_le(block + 100);
+  aux[2] = read_u32_le(block + 104);
+  aux[3] = 0;
+  const std::uint32_t tmp = aux[2];
+  aux[2] = ((aux[0] >> 4) & kmask2) | (((tmp >> 4) & kmask1) << 4);
+  aux[3] = ((aux[1] >> 4) & kmask2) | (((tmp >> 6) & kmask1) << 4);
+  aux[0] = (aux[0] & kmask2) | (((tmp >> 0) & kmask1) << 4);
+  aux[1] = (aux[1] & kmask2) | (((tmp >> 2) & kmask1) << 4);
+  std::int8_t scales[16];
+  for (int k = 0; k < 4; ++k) {
+    for (int b = 0; b < 4; ++b) {
+      scales[k * 4 + b] = static_cast<std::int8_t>((aux[k] >> (8 * b)) & 0xFFu);
+    }
+  }
+  std::uint8_t m = 1;
+  int is = 0;
+  std::size_t out_index = 0;
+  for (int n = 0; n < 256; n += 128) {
+    int shift = 0;
+    for (int j = 0; j < 4; ++j) {
+      float dl = d_all * static_cast<float>(static_cast<int>(scales[is++]) - 32);
+      for (int l = 0; l < 16; ++l) {
+        const int qv = static_cast<std::int8_t>((q[l] >> shift) & 3);
+        out[out_index++] = dl * static_cast<float>(qv - ((hm[l] & m) ? 0 : 4));
+      }
+      dl = d_all * static_cast<float>(static_cast<int>(scales[is++]) - 32);
+      for (int l = 0; l < 16; ++l) {
+        const int qv = static_cast<std::int8_t>((q[l + 16] >> shift) & 3);
+        out[out_index++] = dl * static_cast<float>(qv - ((hm[l + 16] & m) ? 0 : 4));
+      }
+      shift += 2;
+      m = static_cast<std::uint8_t>(m << 1);
+    }
+    q += 32;
+  }
+}
+
+void decode_q4_k_block(const std::uint8_t *block, float *out) {
+  const float d = fp16_bits_to_float(read_fp16_bits(block));
+  const float min = fp16_bits_to_float(read_fp16_bits(block + 2));
+  const std::uint8_t *scales = block + 4;
+  const std::uint8_t *q = block + 16;
+  int is = 0;
+  std::size_t out_index = 0;
+  for (int j = 0; j < 256; j += 64) {
+    std::uint8_t sc = 0;
+    std::uint8_t m = 0;
+    get_scale_min_k4(is + 0, scales, &sc, &m);
+    const float d1 = d * static_cast<float>(sc);
+    const float m1 = min * static_cast<float>(m);
+    get_scale_min_k4(is + 1, scales, &sc, &m);
+    const float d2 = d * static_cast<float>(sc);
+    const float m2 = min * static_cast<float>(m);
+    for (int l = 0; l < 32; ++l) out[out_index++] = d1 * static_cast<float>(q[l] & 0xF) - m1;
+    for (int l = 0; l < 32; ++l) out[out_index++] = d2 * static_cast<float>(q[l] >> 4) - m2;
+    q += 32;
+    is += 2;
+  }
+}
+
+void decode_q5_k_block(const std::uint8_t *block, float *out) {
+  const float d = fp16_bits_to_float(read_fp16_bits(block));
+  const float min = fp16_bits_to_float(read_fp16_bits(block + 2));
+  const std::uint8_t *scales = block + 4;
+  const std::uint8_t *qh = block + 16;
+  const std::uint8_t *ql = block + 48;
+  int is = 0;
+  std::uint8_t u1 = 1;
+  std::uint8_t u2 = 2;
+  std::size_t out_index = 0;
+  for (int j = 0; j < 256; j += 64) {
+    std::uint8_t sc = 0;
+    std::uint8_t m = 0;
+    get_scale_min_k4(is + 0, scales, &sc, &m);
+    const float d1 = d * static_cast<float>(sc);
+    const float m1 = min * static_cast<float>(m);
+    get_scale_min_k4(is + 1, scales, &sc, &m);
+    const float d2 = d * static_cast<float>(sc);
+    const float m2 = min * static_cast<float>(m);
+    for (int l = 0; l < 32; ++l) {
+      const int qv = (ql[l] & 0xF) + ((qh[l] & u1) ? 16 : 0);
+      out[out_index++] = d1 * static_cast<float>(qv) - m1;
+    }
+    for (int l = 32; l < 64; ++l) {
+      const int l32 = l - 32;
+      const int qv = (ql[l32] >> 4) + ((qh[l32] & u2) ? 16 : 0);
+      out[out_index++] = d2 * static_cast<float>(qv) - m2;
+    }
+    ql += 32;
+    is += 2;
+    u1 = static_cast<std::uint8_t>(u1 << 2);
+    u2 = static_cast<std::uint8_t>(u2 << 2);
+  }
+}
+
+void decode_q6_k_block(const std::uint8_t *block, float *out) {
+  const float d = fp16_bits_to_float(read_fp16_bits(block + 208));
+  const std::uint8_t *ql = block;
+  const std::uint8_t *qh = block + 128;
+  const std::int8_t *sc = reinterpret_cast<const std::int8_t *>(block + 192);
+  std::size_t out_index = 0;
+  for (int n = 0; n < 256; n += 128) {
+    for (int l = 0; l < 32; ++l) {
+      const int is = l / 16;
+      const int q1 = static_cast<std::int8_t>((ql[l] & 0xF) | (((qh[l] >> 0) & 3) << 4)) - 32;
+      const int q2 = static_cast<std::int8_t>((ql[l + 32] & 0xF) | (((qh[l] >> 2) & 3) << 4)) - 32;
+      const int q3 = static_cast<std::int8_t>((ql[l] >> 4) | (((qh[l] >> 4) & 3) << 4)) - 32;
+      const int q4 = static_cast<std::int8_t>((ql[l + 32] >> 4) | (((qh[l] >> 6) & 3) << 4)) - 32;
+      out[out_index + l + 0] = d * static_cast<float>(sc[is + 0]) * static_cast<float>(q1);
+      out[out_index + l + 32] = d * static_cast<float>(sc[is + 2]) * static_cast<float>(q2);
+      out[out_index + l + 64] = d * static_cast<float>(sc[is + 4]) * static_cast<float>(q3);
+      out[out_index + l + 96] = d * static_cast<float>(sc[is + 6]) * static_cast<float>(q4);
+    }
+    out_index += 128;
+    ql += 64;
+    qh += 32;
+    sc += 8;
+  }
+}
+
 }  // namespace
+
+bool is_k_quant_type(std::uint32_t ggml_type) {
+  switch (ggml_type) {
+    case 10:
+    case 11:
+    case 12:
+    case 13:
+    case 14:
+      return true;
+    default:
+      return false;
+  }
+}
+
+std::uint64_t k_quant_block_bytes(std::uint32_t ggml_type) {
+  switch (ggml_type) {
+    case 10: return kQ2KBlockBytes;
+    case 11: return kQ3KBlockBytes;
+    case 12: return kQ4KBlockBytes;
+    case 13: return kQ5KBlockBytes;
+    case 14: return kQ6KBlockBytes;
+    default: return 0;
+  }
+}
+
+std::optional<std::uint32_t> ggml_type_from_name(const std::string &type_name) {
+  if (type_name == "F32") return 0;
+  if (type_name == "F16") return 1;
+  if (type_name == "Q8_0") return 8;
+  if (type_name == "Q2_K") return 10;
+  if (type_name == "Q3_K") return 11;
+  if (type_name == "Q4_K") return 12;
+  if (type_name == "Q5_K") return 13;
+  if (type_name == "Q6_K") return 14;
+  if (type_name == "BF16") return 30;
+  return std::nullopt;
+}
+
+bool k_quant_decode_block(std::uint32_t ggml_type, const std::uint8_t *block, float *out256,
+                          std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (block == nullptr || out256 == nullptr) return fail("internal: null K-quant block input/output");
+  if (!is_k_quant_type(ggml_type)) {
+    return fail("unsupported K-quant ggml type " + ggml_type_name(ggml_type) + " (code " +
+                std::to_string(ggml_type) + ")");
+  }
+  std::string scale_error;
+  if (!check_k_quant_scales(ggml_type, block, 0, &scale_error)) return fail(scale_error);
+  switch (ggml_type) {
+    case 10: decode_q2_k_block(block, out256); break;
+    case 11: decode_q3_k_block(block, out256); break;
+    case 12: decode_q4_k_block(block, out256); break;
+    case 13: decode_q5_k_block(block, out256); break;
+    case 14: decode_q6_k_block(block, out256); break;
+    default: return fail("internal: unreachable K-quant type");
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
+bool k_quant_validate(std::uint32_t ggml_type, const std::uint8_t *data, std::uint64_t payload_bytes,
+                      std::uint64_t elements, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (!is_k_quant_type(ggml_type)) {
+    return fail("unsupported K-quant ggml type " + ggml_type_name(ggml_type) + " (code " +
+                std::to_string(ggml_type) + ")");
+  }
+  if (data == nullptr) return fail("internal: null K-quant payload");
+  const std::string type_name = ggml_type_name(ggml_type);
+  if (elements % kKQuantBlockElements != 0) {
+    return fail(type_name + " element count " + std::to_string(elements) + " is not a multiple of 256");
+  }
+  const std::uint64_t blocks = elements / kKQuantBlockElements;
+  const std::uint64_t block_bytes = k_quant_block_bytes(ggml_type);
+  if (blocks > UINT64_MAX / block_bytes) return fail(type_name + " payload byte size overflows");
+  const std::uint64_t expected = blocks * block_bytes;
+  if (payload_bytes < expected) {
+    return fail(type_name + " payload is truncated: expected " + std::to_string(expected) + " bytes for " +
+                std::to_string(elements) + " elements, got " + std::to_string(payload_bytes));
+  }
+  for (std::uint64_t block = 0; block < blocks; ++block) {
+    std::string scale_error;
+    if (!check_k_quant_scales(ggml_type, data + block * block_bytes, block, &scale_error)) {
+      return fail(scale_error);
+    }
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
+bool k_quant_dequantize(std::uint32_t ggml_type, const std::uint8_t *data, std::uint64_t payload_bytes,
+                        std::uint64_t elements, std::vector<float> *out, std::string *error) {
+  if (out == nullptr) {
+    if (error != nullptr) *error = "internal: null K-quant output";
+    return false;
+  }
+  out->clear();
+  if (!k_quant_validate(ggml_type, data, payload_bytes, elements, error)) return false;
+  const std::uint64_t blocks = elements / kKQuantBlockElements;
+  const std::uint64_t block_bytes = k_quant_block_bytes(ggml_type);
+  out->resize(static_cast<std::size_t>(elements));
+  for (std::uint64_t block = 0; block < blocks; ++block) {
+    std::string block_error;
+    if (!k_quant_decode_block(ggml_type, data + block * block_bytes,
+                              out->data() + block * kKQuantBlockElements, &block_error)) {
+      if (error != nullptr) {
+        *error = ggml_type_name(ggml_type) + " decode failed at block " + std::to_string(block) + ": " + block_error;
+      }
+      out->clear();
+      return false;
+    }
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
 
 bool q8_0_decode_block(const std::uint8_t *block, float *out32, std::string *error) {
   if (block == nullptr || out32 == nullptr) {
@@ -780,13 +1114,37 @@ bool read_model(const std::string &path, MappedModel *out, std::string *error) {
         return fail(prefix + "GGUF tensor '" + tensor.name + "' Q8_0 byte size overflows");
       }
       tensor.byte_size = blocks * kQ8_0BlockBytes;
+    } else if (is_k_quant_type(tensor.ggml_type)) {
+      // K-quant super-blocks (QK_K = 256 elements) run along the contiguous
+      // ne[0] dimension; every row must be a whole number of super-blocks.
+      if (tensor.dimensions[0] % kKQuantBlockElements != 0) {
+        release();
+        return fail(prefix + "GGUF tensor '" + tensor.name + "' has " + tensor.type_name +
+                    " super-block alignment violation: ne[0]=" + std::to_string(tensor.dimensions[0]) +
+                    " is not a multiple of 256");
+      }
+      const std::uint64_t block_bytes = k_quant_block_bytes(tensor.ggml_type);
+      std::uint64_t blocks = tensor.dimensions[0] / kKQuantBlockElements;
+      for (std::size_t d = 1; d < tensor.dimensions.size(); ++d) {
+        if (blocks > UINT64_MAX / tensor.dimensions[d]) {
+          release();
+          return fail(prefix + "GGUF tensor '" + tensor.name + "' " + tensor.type_name +
+                      " super-block count overflows");
+        }
+        blocks *= tensor.dimensions[d];
+      }
+      if (blocks > UINT64_MAX / block_bytes) {
+        release();
+        return fail(prefix + "GGUF tensor '" + tensor.name + "' " + tensor.type_name + " byte size overflows");
+      }
+      tensor.byte_size = blocks * block_bytes;
     } else {
       std::uint64_t element_bytes = 0;
       if (!fixed_element_bytes(tensor.ggml_type, &element_bytes)) {
         release();
         return fail(prefix + "GGUF tensor '" + tensor.name + "' has unsupported ggml type " + tensor.type_name +
                     " (code " + std::to_string(tensor.ggml_type) +
-                    "); GGUF import supports F32, F16, BF16 and Q8_0");
+                    "); GGUF import supports F32, F16, BF16, Q8_0 and K-quant Q2_K, Q3_K, Q4_K, Q5_K, Q6_K");
       }
       if (elements > UINT64_MAX / element_bytes) {
         release();
@@ -836,6 +1194,16 @@ bool read_model(const std::string &path, MappedModel *out, std::string *error) {
       const std::uint64_t elements = (tensor.byte_size / kQ8_0BlockBytes) * kQ8_0BlockElements;
       std::string scale_error;
       if (!q8_0_validate(model->mapping + tensor.absolute_offset, tensor.byte_size, elements, &scale_error)) {
+        release();
+        return fail(prefix + "GGUF tensor '" + tensor.name + "' " + scale_error);
+      }
+    } else if (is_k_quant_type(tensor.ggml_type)) {
+      const std::uint64_t block_bytes = k_quant_block_bytes(tensor.ggml_type);
+      const std::uint64_t blocks = tensor.byte_size / block_bytes;
+      const std::uint64_t elements = blocks * kKQuantBlockElements;
+      std::string scale_error;
+      if (!k_quant_validate(tensor.ggml_type, model->mapping + tensor.absolute_offset, tensor.byte_size,
+                           elements, &scale_error)) {
         release();
         return fail(prefix + "GGUF tensor '" + tensor.name + "' " + scale_error);
       }

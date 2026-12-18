@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16b-rejects-25920/q5_k_m/k-nonfinite-dmin.gguf': GGUF tensor 'blk.0.attn_q.weight' non-finite Q5_K scale dmin at block 1 (raw fp16 0x7e01)

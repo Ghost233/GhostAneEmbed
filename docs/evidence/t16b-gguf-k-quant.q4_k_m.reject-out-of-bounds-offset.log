@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16b-rejects-25920/q4_k_m/oob.gguf': GGUF tensor 'blk.0.attn_k.weight' data offset 181695264 is out of bounds for file size 181694752
