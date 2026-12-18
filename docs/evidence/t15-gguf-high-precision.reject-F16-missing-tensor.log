@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t15-rejects-79671/F16-missing.gguf': GGUF file is missing tensor 'blk.0.proj.weight' (required for canonical 'language_model.layers.0.ple_block.per_layer_projection.weight')

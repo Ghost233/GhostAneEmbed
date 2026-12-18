@@ -1,0 +1,19 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t40-wemm-vision/build
+    Start  3: wemm_unit
+1/7 Test  #3: wemm_unit ........................   Passed    0.36 sec
+    Start  4: wemm_vision
+2/7 Test  #4: wemm_vision ......................   Passed    0.01 sec
+    Start  5: wemm_vision_blackbox
+3/7 Test  #5: wemm_vision_blackbox .............   Passed   37.52 sec
+    Start  6: wemm_tokenizer
+4/7 Test  #6: wemm_tokenizer ...................   Passed    0.58 sec
+    Start 11: embedding_http
+5/7 Test #11: embedding_http ...................   Passed    0.33 sec
+    Start 12: model_metadata
+6/7 Test #12: model_metadata ...................   Passed    0.37 sec
+    Start 21: ane_quant
+7/7 Test #21: ane_quant ........................   Passed    0.32 sec
+
+100% tests passed out of 7
+
+Total Test time (real) =  39.49 sec

@@ -1,0 +1,588 @@
+#include "gemma_audio.h"
+
+#import <CoreML/CoreML.h>
+#import <Foundation/Foundation.h>
+
+#include <unistd.h>
+
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "coreml_cache.h"
+#include "gemma_audio_converter.h"
+#include "wemm_weights.h"
+
+@interface GAEGemmaAudioCoreMlHolder : NSObject
+@property(nonatomic, strong) MLModel *model;
+@end
+@implementation GAEGemmaAudioCoreMlHolder
+@end
+
+namespace ghostane {
+namespace {
+
+namespace fs = std::filesystem;
+constexpr const char *kAudioBucketFunction = kGemmaAudioFunctionName;
+constexpr const char *kAudioPackageName = kGemmaAudioPackageName;
+constexpr const char *kCompiledDirName = "EmbeddingGemma2Audio.mlmodelc";
+constexpr int kBucketTokens = kGemmaAudioBucketTokens;
+constexpr int kBucketFrames = kGemmaAudioBucketFrames;
+constexpr int kChunk = 12;
+constexpr int kContext = 24;
+constexpr int kBlocks = (kBucketTokens + kChunk - 1) / kChunk;
+constexpr int kHeadDim = 128;
+constexpr int kHidden = 1024;
+constexpr int kSoftDim = 512;
+
+std::string ns_error(NSError *error) {
+  if (error == nil) return "unknown Core ML error";
+  const char *description = error.localizedDescription.UTF8String;
+  const char *domain = error.domain.UTF8String;
+  char suffix[96];
+  std::snprintf(suffix, sizeof(suffix), " (%s code %ld)", domain ? domain : "?", static_cast<long>(error.code));
+  return std::string(description ? description : "Core ML error") + suffix;
+}
+
+std::string device_name(id<MLComputeDeviceProtocol> device) {
+  if (device == nil) return "unassigned";
+  if ([device isKindOfClass:[MLNeuralEngineComputeDevice class]]) return "neural_engine";
+  if ([device isKindOfClass:[MLCPUComputeDevice class]]) return "cpu";
+  if ([device isKindOfClass:[MLGPUComputeDevice class]]) return "gpu";
+  return std::string(NSStringFromClass([device class]).UTF8String);
+}
+
+bool regular_nonempty(const fs::path &path) {
+  std::error_code ec;
+  return fs::is_regular_file(path, ec) && fs::file_size(path, ec) > 0 && !ec;
+}
+
+bool validate_package(const fs::path &package, std::string *reason) {
+  auto fail = [&](const std::string &message) {
+    if (reason) *reason = message;
+    return false;
+  };
+  std::error_code ec;
+  if (!fs::is_directory(package, ec)) return fail("missing audio package directory '" + package.string() + "'");
+  for (const char *relative : {"Manifest.json", "Data/com.apple.CoreML/model.mlmodel",
+                               "Data/com.apple.CoreML/weights/weight.bin"}) {
+    if (!regular_nonempty(package / relative)) {
+      return fail("audio package '" + package.string() + "' is missing or has empty '" + relative + "'");
+    }
+  }
+  return true;
+}
+
+MLModel *load_model_from_compiled(NSString *compiled_path, MLModelConfiguration *configuration,
+                                  std::string *error) {
+  __block MLModel *model = nil;
+  __block NSError *load_error = nil;
+  dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+  [MLModel loadContentsOfURL:[NSURL fileURLWithPath:compiled_path]
+                configuration:configuration
+           completionHandler:^(MLModel *loaded, NSError *failure) {
+             model = loaded;
+             load_error = failure;
+             dispatch_semaphore_signal(sem);
+           }];
+  dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+  if (model == nil && error != nullptr) *error = ns_error(load_error);
+  return model;
+}
+
+bool compile_package_into(NSString *package_path, const std::string &staging_destination, std::string *error) {
+  __block NSURL *compiled_url = nil;
+  __block NSError *compile_error = nil;
+  dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+  [MLModel compileModelAtURL:[NSURL fileURLWithPath:package_path]
+           completionHandler:^(NSURL *url, NSError *failure) {
+             compiled_url = url;
+             compile_error = failure;
+             dispatch_semaphore_signal(sem);
+           }];
+  dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+  if (compiled_url == nil) {
+    if (error) *error = "audio Core ML package compilation failed: " + ns_error(compile_error);
+    return false;
+  }
+  std::error_code ec;
+  fs::remove_all(staging_destination, ec);
+  NSError *copy_error = nil;
+  if (![[NSFileManager defaultManager] copyItemAtURL:compiled_url
+              toURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:staging_destination.c_str()]]
+              error:&copy_error]) {
+    if (error) *error = "cannot stage compiled audio Core ML model: " + ns_error(copy_error);
+    fs::remove_all(staging_destination, ec);
+    return false;
+  }
+  return true;
+}
+
+bool check_feature(MLFeatureDescription *feature, const char *name, const std::vector<NSInteger> &shape,
+                   MLMultiArrayDataType dtype, std::string *error) {
+  if (feature == nil || feature.type != MLFeatureTypeMultiArray || feature.multiArrayConstraint == nil) {
+    if (error) *error = std::string("incompatible audio Core ML package: missing multi-array feature '") + name + "'";
+    return false;
+  }
+  MLMultiArrayConstraint *constraint = feature.multiArrayConstraint;
+  bool ok = constraint.dataType == dtype && constraint.shape.count == shape.size();
+  for (std::size_t i = 0; ok && i < shape.size(); ++i) ok = constraint.shape[i].integerValue == shape[i];
+  if (!ok) {
+    if (error) *error = std::string("incompatible audio Core ML package: feature '") + name +
+                        "' has an unexpected data type or shape";
+  }
+  return ok;
+}
+
+bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configuration, GemmaAudioInfo *info,
+                          std::string *error) {
+  __block MLComputePlan *plan = nil;
+  __block NSError *plan_error = nil;
+  dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+  [MLComputePlan loadContentsOfURL:compiled_url
+                     configuration:configuration
+                 completionHandler:^(MLComputePlan *loaded, NSError *failure) {
+                   plan = loaded;
+                   plan_error = failure;
+                   dispatch_semaphore_signal(sem);
+                 }];
+  dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+  if (plan == nil) {
+    if (error) *error = "cannot inspect audio Core ML compute plan: " + ns_error(plan_error);
+    return false;
+  }
+  MLModelStructureProgram *program = plan.modelStructure.program;
+  if (program == nil) {
+    if (error) *error = "audio Core ML package is not an ML Program";
+    return false;
+  }
+  MLModelStructureProgramFunction *function = program.functions[@"audio_512"];
+  if (function == nil) {
+    if (error) *error = "audio Core ML package does not provide the audio_512 function";
+    return false;
+  }
+  MLComputePlan *the_plan = plan;
+  std::map<std::string, std::pair<std::size_t, double>> devices;
+  std::size_t total_ops = 0;
+  std::function<void(MLModelStructureProgramBlock *)> walk = [&](MLModelStructureProgramBlock *block) {
+    for (MLModelStructureProgramOperation *operation in block.operations) {
+      MLComputePlanDeviceUsage *usage = [the_plan computeDeviceUsageForMLProgramOperation:operation];
+      MLComputePlanCost *cost = [the_plan estimatedCostOfMLProgramOperation:operation];
+      const std::string name = usage == nil ? "unassigned" : device_name(usage.preferredComputeDevice);
+      auto &entry = devices[name];
+      ++entry.first;
+      entry.second += cost == nil ? 0.0 : cost.weight;
+      ++total_ops;
+      for (MLModelStructureProgramBlock *nested in operation.blocks) walk(nested);
+    }
+  };
+  walk(function.block);
+  info->compute_plan_ops = total_ops;
+  const auto neural = devices.find("neural_engine");
+  info->compute_plan_neural_engine_ops = neural == devices.end() ? 0 : neural->second.first;
+  info->compute_plan_neural_engine_weight = neural == devices.end() ? 0.0 : neural->second.second;
+  const auto unassigned = devices.find("unassigned");
+  info->compute_plan_unassigned_ops = unassigned == devices.end() ? 0 : unassigned->second.first;
+  info->compute_plan_unassigned_weight = unassigned == devices.end() ? 0.0 : unassigned->second.second;
+  std::string summary = "compute plan: function=audio_512 ops=" + std::to_string(total_ops);
+  for (const auto &entry : devices) {
+    char buffer[96];
+    std::snprintf(buffer, sizeof(buffer), " ops=%zu weight=%.6f", entry.second.first, entry.second.second);
+    summary += "; " + entry.first + buffer;
+  }
+  info->compute_plan_summary = std::move(summary);
+  return true;
+}
+
+}  // namespace
+
+bool resolve_gemma_audio_resources(const GemmaAudioOptions &options, GemmaAudioResources *out, std::string *error) {
+  if (out == nullptr) {
+    if (error) *error = "audio resources output is null";
+    return false;
+  }
+  *out = GemmaAudioResources{};
+  out->source = "unavailable";
+  std::error_code ec;
+  const fs::path model_dir(options.model_dir);
+  const fs::path auto_package = model_dir / kAudioPackageName;
+  fs::path explicit_package;
+  if (!options.mmproj.empty()) {
+    const fs::path input(options.mmproj);
+    if (fs::is_directory(input, ec)) {
+      if (fs::is_directory(input / kAudioPackageName, ec)) explicit_package = input / kAudioPackageName;
+      else if (input.filename() == kAudioPackageName) explicit_package = input;
+    }
+  }
+  if (!explicit_package.empty()) {
+    std::string reason;
+    if (!validate_package(explicit_package, &reason)) {
+      if (error) *error = "--mmproj audio package is invalid: " + reason;
+      return false;
+    }
+    out->available = true;
+    out->package_path = explicit_package.string();
+    out->source = "explicit";
+    out->detail = "explicit --mmproj audio package";
+    return true;
+  }
+  if (fs::exists(auto_package, ec)) {
+    std::string reason;
+    if (validate_package(auto_package, &reason)) {
+      out->available = true;
+      out->package_path = auto_package.string();
+      out->source = "auto";
+      out->detail = "auto-discovered in model directory";
+      return true;
+    }
+    out->detail = "incomplete audio package: " + reason;
+  }
+  if (options.raw_safetensors && looks_like_gemma_audio_safetensors_directory(options.model_dir)) {
+    out->available = true;
+    out->needs_conversion = true;
+    out->source = "raw-safetensors";
+    out->detail = "native conversion from read-only official model.safetensors on first audio request";
+    return true;
+  }
+  if (out->detail.empty()) {
+    out->detail = "no " + std::string(kAudioPackageName) + " in model directory and no convertible audio_tower/embed_audio weights";
+  }
+  return true;
+}
+
+struct GemmaAudioTower::Impl {
+  GemmaAudioOptions options;
+  GemmaAudioResources resources;
+  mutable std::mutex mutex;
+  bool loaded = false;
+  std::string load_error;
+  void *model_handle = nullptr;
+  GemmaAudioInfo info;
+
+  ~Impl() {
+    if (model_handle != nullptr) {
+      GAEGemmaAudioCoreMlHolder *holder = (__bridge_transfer GAEGemmaAudioCoreMlHolder *)model_handle;
+      (void)holder;
+      model_handle = nullptr;
+    }
+  }
+};
+
+GemmaAudioTower::GemmaAudioTower() : impl_(std::make_unique<Impl>()) {}
+GemmaAudioTower::~GemmaAudioTower() = default;
+
+std::unique_ptr<GemmaAudioTower> GemmaAudioTower::create(const GemmaAudioOptions &options,
+                                                        const GemmaAudioResources &resources, std::string *error) {
+  if (!resources.available) {
+    if (error) *error = "audio resources are not available";
+    return nullptr;
+  }
+  if (options.cache_dir.empty()) {
+    if (error) *error = "audio tower requires a cache directory";
+    return nullptr;
+  }
+  auto tower = std::unique_ptr<GemmaAudioTower>(new GemmaAudioTower());
+  tower->impl_->options = options;
+  tower->impl_->resources = resources;
+  tower->impl_->info.package_path = resources.package_path;
+  return tower;
+}
+
+bool GemmaAudioTower::loaded() const {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  return impl_->loaded;
+}
+
+const GemmaAudioInfo &GemmaAudioTower::info() const { return impl_->info; }
+
+bool GemmaAudioTower::encode_audio(const GemmaAudioFeatures &features, std::vector<float> *out_tokens,
+                                   int *out_soft_tokens, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (features.bucket_tokens != kBucketTokens) {
+    return fail("audio features were prepared for a different bucket than the loaded audio_512 package");
+  }
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  using Clock = std::chrono::steady_clock;
+  auto elapsed_ms = [](Clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+  };
+  if (!impl_->loaded) {
+    const auto total_start = Clock::now();
+    std::fprintf(stderr, "%s: gemma audio tower lazy load requested: state=unloaded -> loading function=%s source=%s\n",
+                 "ghost-ane-embed", kAudioBucketFunction, impl_->resources.source.c_str());
+    std::string package_path = impl_->resources.package_path;
+    if (impl_->resources.needs_conversion) {
+      const std::string source_hash = sha256_file(impl_->options.model_dir + "/model.safetensors");
+      const fs::path generated_root = fs::path(impl_->options.cache_dir) / "audio_generated" / source_hash;
+      package_path = (generated_root / kAudioPackageName).string();
+      std::string reason;
+      if (!validate_package(package_path, &reason)) {
+        std::error_code ec;
+        fs::create_directories(generated_root, ec);
+        const auto convert_start = Clock::now();
+        GemmaAudioConversionReport report;
+        std::string convert_error;
+        std::fprintf(stderr, "%s: gemma audio native conversion requested: source=%s bucket_tokens=%d\n",
+                     "ghost-ane-embed", impl_->options.model_dir.c_str(), kBucketTokens);
+        if (!generate_gemma_audio_coreml_package(impl_->options.model_dir, generated_root.string(), kBucketTokens,
+                                                 &report, &convert_error)) {
+          impl_->load_error = convert_error;
+          return fail(convert_error);
+        }
+        impl_->info.conversion_decision = "generated";
+        impl_->info.conversion_report_path = report.report_path;
+        impl_->info.conversion_ms = elapsed_ms(convert_start);
+        std::fprintf(stderr,
+                     "%s: gemma audio native conversion ready: decision=generated bucket_tokens=%d layers=%d "
+                     "ops=%zu blobs=%zu model_bytes=%llu weight_bytes=%llu conversion_ms=%.3f report=%s\n",
+                     "ghost-ane-embed", kBucketTokens, report.layers, report.operation_count, report.weight_blob_count,
+                     static_cast<unsigned long long>(report.model_bytes), static_cast<unsigned long long>(report.weight_bytes),
+                     impl_->info.conversion_ms, report.report_path.c_str());
+      } else {
+        impl_->info.conversion_decision = "cache-hit";
+        impl_->info.conversion_report_path = (generated_root / "conversion_report.json").string();
+      }
+    }
+    impl_->info.package_path = package_path;
+    CoreMlSourceFingerprint source;
+    std::string fingerprint_error;
+    try {
+      const fs::path pkg(package_path);
+      std::error_code ec;
+      std::string aggregate = "ghostane-embed-audio-source-v1";
+      for (const char *relative : {"Manifest.json", "Data/com.apple.CoreML/model.mlmodel", "Data/com.apple.CoreML/weights/weight.bin"}) {
+        const fs::path file = pkg / relative;
+        if (!regular_nonempty(file)) {
+          fingerprint_error = "audio package '" + package_path + "' is missing or has empty '" + relative + "'";
+          break;
+        }
+        CoreMlFileDigest digest;
+        digest.path = relative;
+        digest.bytes = fs::file_size(file, ec);
+        digest.sha256 = sha256_file(file.string());
+        aggregate += "|" + digest.path + "|" + std::to_string(digest.bytes) + "|" + digest.sha256;
+        source.files.push_back(std::move(digest));
+      }
+      if (fingerprint_error.empty()) source.sha256 = sha256_bytes(aggregate);
+    } catch (const std::exception &e) {
+      fingerprint_error = e.what();
+    }
+    if (!fingerprint_error.empty()) {
+      impl_->load_error = fingerprint_error;
+      return fail(fingerprint_error);
+    }
+    CoreMlCacheConfig config;
+    config.model_name = "embeddinggemma-2-audio";
+    config.function_name = kAudioBucketFunction;
+    config.bucket_tokens = kBucketTokens;
+    config.compute_units = "cpuAndNeuralEngine";
+    config.profile = "fp16";
+    config.requested_quant = "original";
+    NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
+    config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
+    const std::string cache_key = compute_coreml_cache_key(source, config);
+    const fs::path entry_dir = fs::path(impl_->options.cache_dir) / "coreml_audio" / cache_key;
+    const fs::path artifact_dir = entry_dir / kCompiledDirName;
+    impl_->info.cache_key = cache_key;
+    impl_->info.cache_artifact_path = artifact_dir.string();
+    MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
+    configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
+    configuration.functionName = @"audio_512";
+    configuration.modelDisplayName = @"GhostAneEmbed Gemma audio_512";
+    NSString *compiled_ns = [NSString stringWithUTF8String:artifact_dir.string().c_str()];
+    std::error_code ec;
+    bool hit = fs::is_directory(artifact_dir, ec) && !fs::is_empty(artifact_dir, ec);
+    std::string reason = hit ? "cache artifact present for content-addressed audio source" : "audio cache miss";
+    std::string decision = hit ? "hit" : "miss";
+    std::string action = hit ? "load" : "compile";
+    double compile_ms = 0.0;
+    double load_ms = 0.0;
+    int compile_calls = 0;
+    MLModel *model = nil;
+    std::string cached_error;
+    if (hit) {
+      const auto load_start = Clock::now();
+      model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+      load_ms = elapsed_ms(load_start);
+      if (model == nil) {
+        decision = "miss";
+        action = "compile";
+        reason = "cached audio artifact failed to load: " + cached_error;
+      }
+    }
+    if (model == nil) {
+      fs::create_directories(entry_dir, ec);
+      const std::string staging = (entry_dir / ("staging-audio-" + std::to_string(::getpid()))).string();
+      const auto compile_start = Clock::now();
+      ++compile_calls;
+      std::string compile_error;
+      if (!compile_package_into([NSString stringWithUTF8String:package_path.c_str()], staging, &compile_error)) {
+        fs::remove_all(staging, ec);
+        impl_->load_error = compile_error;
+        return fail(compile_error);
+      }
+      compile_ms = elapsed_ms(compile_start);
+      fs::remove_all(artifact_dir, ec);
+      fs::rename(staging, artifact_dir, ec);
+      if (ec) {
+        impl_->load_error = "cannot publish compiled audio cache artifact: " + ec.message();
+        return fail(impl_->load_error);
+      }
+      const auto load_start = Clock::now();
+      model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+      load_ms = elapsed_ms(load_start);
+      if (model == nil) {
+        impl_->load_error = "failed to load audio_512 after compiling: " + cached_error;
+        return fail(impl_->load_error);
+      }
+      std::string manifest_path = (entry_dir / "manifest.json").string();
+      std::string manifest = "{\"format\":\"ghostane-embed-audio-coreml-cache/1\",\"cache_key\":\"" + cache_key +
+                             "\",\"function\":\"audio_512\",\"bucket_tokens\":512,\"profile\":\"fp16\"}\n";
+      FILE *manifest_file = std::fopen(manifest_path.c_str(), "wb");
+      if (manifest_file != nullptr) {
+        std::fwrite(manifest.data(), 1, manifest.size(), manifest_file);
+        std::fclose(manifest_file);
+      }
+    }
+    GAEGemmaAudioCoreMlHolder *holder = [[GAEGemmaAudioCoreMlHolder alloc] init];
+    holder.model = model;
+    impl_->model_handle = (__bridge_retained void *)holder;
+    MLModelDescription *description = model.modelDescription;
+    std::string description_error;
+    if (!check_feature(description.inputDescriptionsByName[@"input_features"], "input_features",
+                       {1, 1, kBucketFrames, 128}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_feature(description.inputDescriptionsByName[@"conv_mask0"], "conv_mask0",
+                       {1, kBucketFrames / 2, 1, 1}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_feature(description.inputDescriptionsByName[@"attention_bias"], "attention_bias",
+                       {1, 1, kBlocks, kChunk, kContext}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_feature(description.outputDescriptionsByName[@"audio_tokens"], "audio_tokens",
+                       {1, kBucketTokens, kSoftDim}, MLMultiArrayDataTypeFloat32, &description_error)) {
+      impl_->load_error = description_error;
+      return fail(description_error);
+    }
+    std::string plan_error;
+    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, &impl_->info, &plan_error)) {
+      impl_->load_error = plan_error;
+      return fail(plan_error);
+    }
+    impl_->info.cache_decision = decision;
+    impl_->info.cache_action = action;
+    impl_->info.cache_reason = reason;
+    impl_->info.cache_compile_ms = compile_ms;
+    impl_->info.cache_load_ms = load_ms;
+    impl_->info.cache_total_ms = elapsed_ms(total_start);
+    impl_->info.cache_compile_calls = compile_calls;
+    impl_->info.loaded = true;
+    impl_->loaded = true;
+    std::fprintf(stderr,
+                 "%s: gemma audio tower ready: state=lazy-loaded function=audio_512 profile=fp16 "
+                 "compute_units=cpuAndNeuralEngine bucket_tokens=512 cache_decision=%s cache_action=%s key=%s "
+                 "artifact=%s compile_ms=%.3f load_ms=%.3f total_ms=%.3f compile_calls=%d reason=\"%s\"\n",
+                 "ghost-ane-embed", decision.c_str(), action.c_str(), cache_key.c_str(), artifact_dir.string().c_str(),
+                 compile_ms, load_ms, impl_->info.cache_total_ms, compile_calls, reason.c_str());
+    std::fprintf(stderr, "%s: %s\n", "ghost-ane-embed", impl_->info.compute_plan_summary.c_str());
+  }
+
+  const auto encode_start = Clock::now();
+  @autoreleasepool {
+    GAEGemmaAudioCoreMlHolder *holder = (__bridge GAEGemmaAudioCoreMlHolder *)impl_->model_handle;
+    MLModel *model = holder != nil ? holder.model : nil;
+    if (model == nil) return fail("audio Core ML model is no longer available");
+    NSError *alloc_error = nil;
+    MLMultiArray *input = [[MLMultiArray alloc] initWithShape:@[@1, @1, @(kBucketFrames), @128]
+                                                     dataType:MLMultiArrayDataTypeFloat16 error:&alloc_error];
+    MLMultiArray *mask = [[MLMultiArray alloc] initWithShape:@[@1, @(kBucketFrames / 2), @1, @1]
+                                                    dataType:MLMultiArrayDataTypeFloat16 error:&alloc_error];
+    MLMultiArray *bias = [[MLMultiArray alloc] initWithShape:@[@1, @1, @(kBlocks), @(kChunk), @(kContext)]
+                                                    dataType:MLMultiArrayDataTypeFloat16 error:&alloc_error];
+    if (input == nil || mask == nil || bias == nil) {
+      return fail("cannot allocate audio Core ML input arrays: " + ns_error(alloc_error));
+    }
+    auto fill = [](MLMultiArray *array, const std::vector<float> &source) {
+      [array getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
+        (void)size;
+        __fp16 *base = static_cast<__fp16 *>(mutableBytes);
+        const NSInteger rank = static_cast<NSInteger>(array.shape.count);
+        const std::size_t total = source.size();
+        // Core ML arrays are row-major contiguous for these freshly allocated
+        // tensors; use explicit strides if a future OS returns non-contiguous.
+        bool contiguous = true;
+        NSInteger expected = 1;
+        for (NSInteger d = rank - 1; d >= 0; --d) {
+          if (strides[d].integerValue != expected) contiguous = false;
+          expected *= array.shape[d].integerValue;
+        }
+        if (contiguous) {
+          for (std::size_t i = 0; i < total; ++i) base[i] = static_cast<__fp16>(source[i]);
+          return;
+        }
+        for (std::size_t i = 0; i < total; ++i) {
+          std::size_t rem = i;
+          NSInteger offset = 0;
+          for (NSInteger d = rank - 1; d >= 0; --d) {
+            const NSInteger dim = array.shape[d].integerValue;
+            offset += static_cast<NSInteger>(rem % static_cast<std::size_t>(dim)) * strides[d].integerValue;
+            rem /= static_cast<std::size_t>(dim);
+          }
+          base[offset] = static_cast<__fp16>(source[i]);
+        }
+      }];
+    };
+    fill(input, features.input_features);
+    fill(mask, features.conv_mask0);
+    fill(bias, features.attention_bias);
+    MLDictionaryFeatureProvider *provider =
+        [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{@"input_features" : input,
+                                                                  @"conv_mask0" : mask,
+                                                                  @"attention_bias" : bias}
+                                                          error:&alloc_error];
+    if (provider == nil) return fail("cannot build audio Core ML provider: " + ns_error(alloc_error));
+    NSError *prediction_error = nil;
+    id<MLFeatureProvider> output = [model predictionFromFeatures:provider error:&prediction_error];
+    if (output == nil) return fail("Core ML audio_512 prediction failed: " + ns_error(prediction_error));
+    MLMultiArray *tokens = [output featureValueForName:@"audio_tokens"].multiArrayValue;
+    if (tokens == nil || tokens.dataType != MLMultiArrayDataTypeFloat32 || tokens.shape.count != 3 ||
+        tokens.shape[0].integerValue != 1 || tokens.shape[1].integerValue != kBucketTokens ||
+        tokens.shape[2].integerValue != kSoftDim) {
+      return fail("Core ML audio_512 returned an unexpected audio_tokens feature");
+    }
+    const int valid = features.valid_tokens;
+    if (valid <= 0 || valid > kBucketTokens) return fail("audio preprocessing produced an invalid valid-token count");
+    std::vector<float> values(static_cast<std::size_t>(valid) * kSoftDim, 0.0f);
+    float *sink = values.data();
+    __block int invalid_values = 0;
+    [tokens getBytesWithHandler:^(const void *bytes, NSInteger size) {
+      (void)size;
+      const float *base = static_cast<const float *>(bytes);
+      const NSInteger d1 = tokens.strides[1].integerValue;
+      const NSInteger d2 = tokens.strides[2].integerValue;
+      for (int r = 0; r < valid; ++r) {
+        for (int c = 0; c < kSoftDim; ++c) {
+          const float v = base[static_cast<NSInteger>(r) * d1 + static_cast<NSInteger>(c) * d2];
+          if (!std::isfinite(v)) ++invalid_values;
+          sink[static_cast<std::size_t>(r) * kSoftDim + c] = v;
+        }
+      }
+    }];
+    if (invalid_values != 0) return fail("Core ML audio_512 returned non-finite audio soft tokens");
+    *out_tokens = std::move(values);
+    *out_soft_tokens = valid;
+    impl_->info.last_valid_tokens = valid;
+    impl_->info.last_encode_ms = elapsed_ms(encode_start);
+    return true;
+  }
+}
+
+}  // namespace ghostane
+

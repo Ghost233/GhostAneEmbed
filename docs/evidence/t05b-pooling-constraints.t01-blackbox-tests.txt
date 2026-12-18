@@ -1,0 +1,67 @@
+
+[help and version]
+ok   --help exits 0
+ok   --help mentions --host
+ok   --help mentions --port
+ok   --help mentions --help
+ok   --help mentions --version
+ok   --help mentions 127.0.0.1
+ok   --help mentions 8080
+ok   -h matches --help
+ok   --version exits 0
+ok   --version names the program
+ok   --version prints a version number
+
+[invalid options]
+ok   rejects '--port 70000' with a non-zero exit
+ok   rejection of '--port 70000' names port
+ok   rejects '--port abc' with a non-zero exit
+ok   rejection of '--port abc' names port
+ok   rejects '--port' with a non-zero exit
+ok   rejection of '--port' names port
+ok   rejects '--bogus' with a non-zero exit
+ok   rejection of '--bogus' names --bogus
+ok   rejects '--host 999.999.999.999' with a non-zero exit
+ok   rejection of '--host 999.999.999.999' names 999.999.999.999
+
+[--host / --port]
+ok   service binds the address given by --host and --port
+ok   health on the configured host is 503 while unloaded
+ok   service on an explicit host shuts down cleanly
+ok   service on an explicit host releases its port
+ok   unbindable --host is rejected
+ok   bind error names the requested host
+
+[real service readiness]
+ok   real service listens on the requested loopback port
+ok   unloaded /health returns 503
+ok   unloaded /health reports not_loaded
+ok   unloaded /health never claims ok
+ok   unloaded /props returns 503
+ok   unloaded /props reports status=not_loaded ready=false
+ok   unloaded /props never emits model signatures
+ok   unloaded /v1/models returns 503
+ok   unloaded /v1/models reports status=not_loaded ready=false
+ok   unloaded /v1/models never emits model signatures
+ok   real service never reports ready without a loaded model
+ok   unknown route returns 404
+ok   service logs its listen address
+ok   service log states the model is not loaded
+ok   SIGTERM shuts the service down cleanly
+ok   exiting service releases its port
+
+[health fixture]
+ok   fixture listens on the requested loopback port
+ok   fixture starts unready
+ok   ready /health returns ok
+ok   fixture reports ready after the scripted readiness signal
+ok   fixture shuts down cleanly
+ok   fixture releases its port
+
+[default host and port]
+ok   service listens on default 127.0.0.1:8080
+ok   default instance is not ready without a model
+ok   default instance shuts down cleanly
+ok   default instance releases port 8080
+
+53 checks, 0 failures

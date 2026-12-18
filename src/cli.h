@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "ane_quant.h"
+#include "pooling.h"
 
 namespace ghostane {
 
@@ -49,6 +50,11 @@ struct CliOptions {
   std::string chunk_reference_dir;  // --chunk-reference-dir <dir> (optional official vectors)
   AneQuantMode ane_quant = AneQuantMode::kOriginal;  // --ane-quant <mode> (serving)
   bool ane_quant_explicit = false;   // true when --ane-quant was supplied
+  // T05b: --pooling <mode> (serving). Explicit values are checked against the
+  // loaded model's real native pooling strategy before preparation/listening;
+  // omitting the option always selects the native strategy.
+  PoolingMode pooling = PoolingMode::kMean;
+  bool pooling_explicit = false;     // true when --pooling was supplied
   bool show_help = false;
   bool show_version = false;
 };

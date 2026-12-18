@@ -1,0 +1,906 @@
+#include "wemm_vision.h"
+
+#include <Accelerate/Accelerate.h>
+#include <sys/resource.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <initializer_list>
+#include <iterator>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "json_dom.h"
+#include "wemm_tensor.h"
+#include "wemm_weights.h"
+
+namespace ghostane {
+namespace {
+
+double now_ms() {
+  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
+std::string read_text_file(const std::string &path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) throw std::runtime_error("cannot open " + path);
+  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+// Python round() for positive finite doubles: nearest integer, ties to even.
+double python_round(double value) { return std::nearbyint(value); }
+
+// ---- Pillow/torchvision uint8 bicubic (a=-0.5) separable resample ----------
+// Exact 8-bit two-pass arithmetic from Pillow/libImaging Resample.c (the
+// reference official image processor output matches Pillow's uint8 bicubic
+// antialias output): double-precision coefficient precomputation, int32
+// fixed-point normalization with PRECISION_BITS=22, int32 accumulators with
+// half-LSB bias, and uint8 intermediate rounding between the two passes.
+constexpr int kResamplePrecisionBits = 22;
+constexpr std::int32_t kResampleBias = 1 << (kResamplePrecisionBits - 1);
+constexpr std::int32_t kResampleOne = 1 << kResamplePrecisionBits;
+
+double bicubic_filter(double x) {
+  const double ax = std::fabs(x);
+  if (ax <= 1.0) return ((1.5 * ax - 2.5) * ax) * ax + 1.0;
+  if (ax < 2.0) return ((-0.5 * ax + 2.5) * ax - 4.0) * ax + 2.0;
+  return 0.0;
+}
+
+struct Tap {
+  int index;
+  std::int32_t coeff;
+};
+
+std::vector<std::vector<Tap>> build_taps(int in_size, int out_size) {
+  const double scale = static_cast<double>(in_size) / static_cast<double>(out_size);
+  const double filterscale = scale < 1.0 ? 1.0 : scale;
+  const double support = 2.0 * filterscale;
+  const double inv_filterscale = 1.0 / filterscale;
+  const int ksize = static_cast<int>(std::ceil(support)) * 2 + 1;
+  std::vector<double> pre(static_cast<std::size_t>(out_size) * ksize, 0.0);
+  std::vector<std::vector<Tap>> taps(static_cast<std::size_t>(out_size));
+  for (int xx = 0; xx < out_size; ++xx) {
+    const double center = (static_cast<double>(xx) + 0.5) * scale;
+    int xmin = static_cast<int>(center - support + 0.5);
+    if (xmin < 0) xmin = 0;
+    int xmax = static_cast<int>(center + support + 0.5);
+    if (xmax > in_size) xmax = in_size;
+    xmax -= xmin;
+    double *k = pre.data() + static_cast<std::size_t>(xx) * ksize;
+    double ww = 0.0;
+    for (int x = 0; x < xmax; ++x) {
+      const double w = bicubic_filter((static_cast<double>(x + xmin) - center + 0.5) * inv_filterscale);
+      k[x] = w;
+      ww += w;
+    }
+    if (ww != 0.0) {
+      for (int x = 0; x < xmax; ++x) k[x] /= ww;
+    }
+    for (int x = 0; x < xmax; ++x) {
+      const double value = k[x] * static_cast<double>(kResampleOne);
+      const std::int32_t coeff = k[x] < 0.0 ? static_cast<std::int32_t>(-0.5 + value)
+                                            : static_cast<std::int32_t>(0.5 + value);
+      if (coeff != 0) taps[static_cast<std::size_t>(xx)].push_back({xmin + x, coeff});
+    }
+  }
+  return taps;
+}
+
+std::uint8_t resample_clip8(std::int32_t accumulator) {
+  const std::int32_t value = accumulator >> kResamplePrecisionBits;
+  if (value <= 0) return 0;
+  if (value >= 255) return 255;
+  return static_cast<std::uint8_t>(value);
+}
+
+std::vector<std::uint8_t> resize_bicubic_antialias(const DecodedImage &image, int target_width,
+                                                    int target_height) {
+  if (target_width == image.width && target_height == image.height) return image.rgb;
+  const int in_w = image.width;
+  const int in_h = image.height;
+  const auto x_taps = build_taps(in_w, target_width);
+  const auto y_taps = build_taps(in_h, target_height);
+  std::vector<std::uint8_t> horizontal(static_cast<std::size_t>(in_h) * target_width * 3, 0);
+  for (int y = 0; y < in_h; ++y) {
+    const std::uint8_t *src_row = image.rgb.data() + static_cast<std::size_t>(y) * in_w * 3;
+    for (int x = 0; x < target_width; ++x) {
+      std::int32_t acc[3] = {kResampleBias, kResampleBias, kResampleBias};
+      for (const Tap &tap : x_taps[static_cast<std::size_t>(x)]) {
+        const std::uint8_t *pixel = src_row + static_cast<std::size_t>(tap.index) * 3;
+        acc[0] += static_cast<std::int32_t>(pixel[0]) * tap.coeff;
+        acc[1] += static_cast<std::int32_t>(pixel[1]) * tap.coeff;
+        acc[2] += static_cast<std::int32_t>(pixel[2]) * tap.coeff;
+      }
+      std::uint8_t *dst = horizontal.data() + (static_cast<std::size_t>(y) * target_width + x) * 3;
+      dst[0] = resample_clip8(acc[0]);
+      dst[1] = resample_clip8(acc[1]);
+      dst[2] = resample_clip8(acc[2]);
+    }
+  }
+  std::vector<std::uint8_t> out(static_cast<std::size_t>(target_height) * target_width * 3, 0);
+  for (int y = 0; y < target_height; ++y) {
+    std::uint8_t *dst_row = out.data() + static_cast<std::size_t>(y) * target_width * 3;
+    for (int x = 0; x < target_width; ++x) {
+      std::int32_t acc[3] = {kResampleBias, kResampleBias, kResampleBias};
+      for (const Tap &tap : y_taps[static_cast<std::size_t>(y)]) {
+        const std::uint8_t *pixel =
+            horizontal.data() + (static_cast<std::size_t>(tap.index) * target_width + x) * 3;
+        acc[0] += static_cast<std::int32_t>(pixel[0]) * tap.coeff;
+        acc[1] += static_cast<std::int32_t>(pixel[1]) * tap.coeff;
+        acc[2] += static_cast<std::int32_t>(pixel[2]) * tap.coeff;
+      }
+      std::uint8_t *dst = dst_row + static_cast<std::size_t>(x) * 3;
+      dst[0] = resample_clip8(acc[0]);
+      dst[1] = resample_clip8(acc[1]);
+      dst[2] = resample_clip8(acc[2]);
+    }
+  }
+  return out;
+}
+
+// Python str.strip() over the Unicode whitespace set used by the tokenizer.
+bool is_python_space(char32_t cp) {
+  switch (cp) {
+    case 0x09: case 0x0a: case 0x0b: case 0x0c: case 0x0d:
+    case 0x1c: case 0x1d: case 0x1e: case 0x1f: case 0x20:
+    case 0x85: case 0xa0: case 0x1680:
+    case 0x2000: case 0x2001: case 0x2002: case 0x2003: case 0x2004:
+    case 0x2005: case 0x2006: case 0x2007: case 0x2008: case 0x2009:
+    case 0x200a: case 0x2028: case 0x2029: case 0x202f: case 0x205f:
+    case 0x3000:
+      return true;
+    default:
+      return false;
+  }
+}
+
+std::vector<char32_t> decode_utf8_lossy(const std::string &text) {
+  std::vector<char32_t> out;
+  std::size_t i = 0;
+  while (i < text.size()) {
+    const unsigned char c = static_cast<unsigned char>(text[i]);
+    if (c < 0x80) { out.push_back(c); ++i; }
+    else if ((c >> 5) == 0x6 && i + 1 < text.size()) {
+      out.push_back(((c & 0x1f) << 6) | (static_cast<unsigned char>(text[i + 1]) & 0x3f)); i += 2;
+    } else if ((c >> 4) == 0xe && i + 2 < text.size()) {
+      out.push_back(((c & 0x0f) << 12) | ((static_cast<unsigned char>(text[i + 1]) & 0x3f) << 6) |
+                    (static_cast<unsigned char>(text[i + 2]) & 0x3f)); i += 3;
+    } else if ((c >> 3) == 0x1e && i + 3 < text.size()) {
+      out.push_back(((c & 0x07) << 18) | ((static_cast<unsigned char>(text[i + 1]) & 0x3f) << 12) |
+                    ((static_cast<unsigned char>(text[i + 2]) & 0x3f) << 6) |
+                    (static_cast<unsigned char>(text[i + 3]) & 0x3f)); i += 4;
+    } else { out.push_back(0xfffd); ++i; }
+  }
+  return out;
+}
+
+void append_utf8(std::string &out, char32_t cp) {
+  if (cp <= 0x7f) out.push_back(static_cast<char>(cp));
+  else if (cp <= 0x7ff) { out.push_back(static_cast<char>(0xc0 | (cp >> 6))); out.push_back(static_cast<char>(0x80 | (cp & 0x3f))); }
+  else if (cp <= 0xffff) { out.push_back(static_cast<char>(0xe0 | (cp >> 12))); out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f))); out.push_back(static_cast<char>(0x80 | (cp & 0x3f))); }
+  else { out.push_back(static_cast<char>(0xf0 | (cp >> 18))); out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3f))); out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f))); out.push_back(static_cast<char>(0x80 | (cp & 0x3f))); }
+}
+
+std::string python_strip(const std::string &text) {
+  const std::vector<char32_t> points = decode_utf8_lossy(text);
+  std::size_t begin = 0, end = points.size();
+  while (begin < end && is_python_space(points[begin])) ++begin;
+  while (end > begin && is_python_space(points[end - 1])) --end;
+  std::string out;
+  for (std::size_t i = begin; i < end; ++i) append_utf8(out, points[i]);
+  return out;
+}
+
+// ---- FP32 CPU vision math ---------------------------------------------------
+std::vector<float> layer_norm(const float *x, int rows, int cols, const float *weight,
+                              const float *bias, float eps) {
+  std::vector<float> out(static_cast<std::size_t>(rows) * cols);
+  for (int r = 0; r < rows; ++r) {
+    const float *src = x + static_cast<std::size_t>(r) * cols;
+    double mean = 0.0;
+    for (int c = 0; c < cols; ++c) mean += static_cast<double>(src[c]);
+    mean /= cols;
+    double variance = 0.0;
+    for (int c = 0; c < cols; ++c) {
+      const double d = static_cast<double>(src[c]) - mean;
+      variance += d * d;
+    }
+    variance /= cols;
+    const float inv = static_cast<float>(1.0 / std::sqrt(variance + static_cast<double>(eps)));
+    float *dst = out.data() + static_cast<std::size_t>(r) * cols;
+    const float mean_f = static_cast<float>(mean);
+    for (int c = 0; c < cols; ++c) {
+      dst[c] = (src[c] - mean_f) * inv * weight[c] + bias[c];
+    }
+  }
+  return out;
+}
+
+float gelu_tanh(float x) {
+  // ACT2FN["gelu_pytorch_tanh"] = nn.GELU(approximate="tanh").
+  const float inner = 0.7978845608028654f * (x + 0.044715f * x * x * x);
+  return 0.5f * x * (1.0f + std::tanh(inner));
+}
+
+float gelu_erf(float x) {
+  // nn.GELU() default approximate="none" used by Qwen3_5VisionPatchMerger.
+  return 0.5f * x * (1.0f + std::erff(x * 0.70710678118654752440f));
+}
+
+std::vector<float> linspace_float(float start, float stop, int steps) {
+  std::vector<float> out(static_cast<std::size_t>(steps), start);
+  if (steps <= 1) return out;
+  const double step = (static_cast<double>(stop) - static_cast<double>(start)) /
+                      static_cast<double>(steps - 1);
+  for (int i = 0; i < steps; ++i) {
+    out[static_cast<std::size_t>(i)] = static_cast<float>(static_cast<double>(start) + step * i);
+  }
+  return out;
+}
+
+std::size_t process_rss_bytes() {
+  struct rusage usage {};
+  if (::getrusage(RUSAGE_SELF, &usage) != 0) return 0;
+  return static_cast<std::size_t>(usage.ru_maxrss);
+}
+
+}  // namespace
+
+bool wemm_vision_smart_resize(int width, int height, int *target_width, int *target_height,
+                              std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (width <= 0 || height <= 0) return fail("image width and height must be positive");
+  const double ratio = static_cast<double>(std::max(width, height)) /
+                       static_cast<double>(std::min(width, height));
+  if (ratio > static_cast<double>(kWemmImageMaxAspectRatio)) {
+    char buffer[128];
+    std::snprintf(buffer, sizeof(buffer), "absolute aspect ratio must be smaller than 200, got %.6f", ratio);
+    return fail(buffer);
+  }
+  const double factor = static_cast<double>(kWemmImageSideFactor);
+  const double h = static_cast<double>(height), w = static_cast<double>(width);
+  double h_bar = python_round(h / factor) * factor;
+  double w_bar = python_round(w / factor) * factor;
+  if (h_bar * w_bar > static_cast<double>(kWemmImageMaxPixels)) {
+    const double beta = std::sqrt((h * w) / static_cast<double>(kWemmImageMaxPixels));
+    h_bar = std::max(factor, std::floor(h / beta / factor) * factor);
+    w_bar = std::max(factor, std::floor(w / beta / factor) * factor);
+  } else if (h_bar * w_bar < static_cast<double>(kWemmImageMinPixels)) {
+    const double beta = std::sqrt(static_cast<double>(kWemmImageMinPixels) / (h * w));
+    h_bar = std::ceil(h * beta / factor) * factor;
+    w_bar = std::ceil(w * beta / factor) * factor;
+  }
+  if (target_width) *target_width = static_cast<int>(w_bar);
+  if (target_height) *target_height = static_cast<int>(h_bar);
+  return true;
+}
+
+bool prepare_wemm_vision_inputs(const DecodedImage &image, WemmImagePreprocessInfo *out,
+                                std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (out == nullptr) return fail("null preprocessing output");
+  if (image.width <= 0 || image.height <= 0) return fail("decoded image has no pixels");
+  if (image.rgb.size() != static_cast<std::size_t>(image.width) * image.height * 3) {
+    return fail("decoded image buffer is not RGB8 rows x cols x 3");
+  }
+  int target_w = 0, target_h = 0;
+  std::string resize_error;
+  if (!wemm_vision_smart_resize(image.width, image.height, &target_w, &target_h, &resize_error)) {
+    return fail(resize_error);
+  }
+  const std::vector<std::uint8_t> resized = resize_bicubic_antialias(image, target_w, target_h);
+  const int grid_h = target_h / kWemmImagePatchSize;
+  const int grid_w = target_w / kWemmImagePatchSize;
+  if (grid_h <= 0 || grid_w <= 0 || grid_h % kWemmImageSpatialMergeSize != 0 ||
+      grid_w % kWemmImageSpatialMergeSize != 0) {
+    return fail("resized dimensions do not form an even patch grid");
+  }
+  const int patches = grid_h * grid_w;
+  const int merged = patches / (kWemmImageSpatialMergeSize * kWemmImageSpatialMergeSize);
+  WemmImagePreprocessInfo info;
+  info.original_width = image.width;
+  info.original_height = image.height;
+  info.resized_width = target_w;
+  info.resized_height = target_h;
+  info.grid_t = 1;
+  info.grid_h = grid_h;
+  info.grid_w = grid_w;
+  info.patches = patches;
+  info.merged_tokens = merged;
+  info.pixel_values.assign(static_cast<std::size_t>(patches) * kWemmVisionPatchChannels, 0.0f);
+  const int mh = grid_h / kWemmImageSpatialMergeSize;
+  const int mw = grid_w / kWemmImageSpatialMergeSize;
+  const float normalize = 127.5f;
+  std::size_t token = 0;
+  for (int br = 0; br < mh; ++br) {
+    for (int bc = 0; bc < mw; ++bc) {
+      for (int ir = 0; ir < kWemmImageSpatialMergeSize; ++ir) {
+        for (int ic = 0; ic < kWemmImageSpatialMergeSize; ++ic) {
+          const int patch_y = br * kWemmImageSpatialMergeSize + ir;
+          const int patch_x = bc * kWemmImageSpatialMergeSize + ic;
+          float *dst_base = info.pixel_values.data() + token * kWemmVisionPatchChannels;
+          for (int c = 0; c < kWemmImageChannels; ++c) {
+            float *dst = dst_base + c * (kWemmImageTemporalPatchSize * kWemmImagePatchSize * kWemmImagePatchSize);
+            for (int ph = 0; ph < kWemmImagePatchSize; ++ph) {
+              const int sy = patch_y * kWemmImagePatchSize + ph;
+              const std::uint8_t *src_row =
+                  resized.data() + (static_cast<std::size_t>(sy) * target_w + patch_x * kWemmImagePatchSize) * 3;
+              float *dst_row = dst + ph * kWemmImagePatchSize;
+              for (int pw = 0; pw < kWemmImagePatchSize; ++pw) {
+                dst_row[pw] = (static_cast<float>(src_row[pw * 3 + c]) - normalize) / normalize;
+              }
+            }
+            // temporal_patch_size=2: a single image frame is duplicated.
+            std::memcpy(dst + kWemmImagePatchSize * kWemmImagePatchSize, dst,
+                        static_cast<std::size_t>(kWemmImagePatchSize * kWemmImagePatchSize) * sizeof(float));
+          }
+          ++token;
+        }
+      }
+    }
+  }
+  *out = std::move(info);
+  return true;
+}
+
+bool wemm_split_canonical_image_prompt(const std::string &canonical_text, std::string *before,
+                                       std::string *after, std::string *error) {
+  static const std::string kMarker = "<|image|>";
+  const std::size_t first = canonical_text.find(kMarker);
+  if (first == std::string::npos) {
+    if (error) *error = "multimodal prompt must contain exactly one <|image|> placeholder (found 0)";
+    return false;
+  }
+  if (canonical_text.find(kMarker, first + kMarker.size()) != std::string::npos) {
+    if (error) *error = "multimodal prompt must contain exactly one <|image|> placeholder (found multiple); only one image per flat request is supported in this build";
+    return false;
+  }
+  if (before) *before = canonical_text.substr(0, first);
+  if (after) *after = canonical_text.substr(first + kMarker.size());
+  return true;
+}
+
+std::string wemm_render_image_prompt(const std::string &before, const std::string &after,
+                                     int merged_image_tokens) {
+  std::string rendered;
+  rendered.reserve(64 + before.size() + after.size() +
+                   static_cast<std::size_t>(std::max(0, merged_image_tokens)) *
+                       std::string("<|image_pad|>").size());
+  rendered += "\n<|im_start|>user\n";
+  rendered += python_strip(before);
+  rendered += "<|vision_start|>";
+  for (int i = 0; i < merged_image_tokens; ++i) rendered += "<|image_pad|>";
+  rendered += "<|vision_end|>";
+  rendered += python_strip(after);
+  rendered += "<|im_end|>\n";
+  return rendered;
+}
+
+bool wemm_build_image_position_ids(const std::vector<int> &input_ids, int grid_t, int grid_h,
+                                   int grid_w, std::vector<int> *pos_t, std::vector<int> *pos_h,
+                                   std::vector<int> *pos_w, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (grid_t != 1) return fail("single-image WeMM template requires image_grid_thw[0] == 1");
+  if (grid_h <= 0 || grid_w <= 0 || grid_h % kWemmImageSpatialMergeSize != 0 ||
+      grid_w % kWemmImageSpatialMergeSize != 0) {
+    return fail("image grid must have positive even height and width");
+  }
+  const int merged_h = grid_h / kWemmImageSpatialMergeSize;
+  const int merged_w = grid_w / kWemmImageSpatialMergeSize;
+  const int image_tokens = merged_h * merged_w;
+  int start = -1;
+  for (std::size_t i = 0; i < input_ids.size(); ++i) {
+    if (input_ids[i] == kWemmVisionStartTokenId) {
+      if (start >= 0) return fail("native image template contains multiple vision_start tokens");
+      start = static_cast<int>(i);
+    }
+  }
+  if (start < 0) return fail("native image template is missing <|vision_start|>");
+  if (static_cast<std::size_t>(start + 1 + image_tokens + 1) >= input_ids.size() + 1) {
+    return fail("native image template is truncated inside the image block");
+  }
+  for (int i = 0; i < image_tokens; ++i) {
+    if (input_ids[static_cast<std::size_t>(start + 1 + i)] != kWemmImageTokenId) {
+      return fail("native image template image_pad count does not match image grid (" +
+                  std::to_string(image_tokens) + " merged tokens expected)");
+    }
+  }
+  if (input_ids[static_cast<std::size_t>(start + 1 + image_tokens)] != kWemmVisionEndTokenId) {
+    return fail("native image template image block does not end with <|vision_end|>");
+  }
+  for (std::size_t i = 0; i < input_ids.size(); ++i) {
+    if (i > static_cast<std::size_t>(start) && i <= static_cast<std::size_t>(start + image_tokens + 1) &&
+        input_ids[i] == kWemmVisionStartTokenId) {
+      return fail("nested vision_start inside image block");
+    }
+  }
+  const int L = static_cast<int>(input_ids.size());
+  const int first_image = start + 1;      // ed: index of first <|image_pad|>
+  const int prefix_len = first_image;     // tokens 0..first_image-1 are prefix text + vision_start
+  const int llm_t = grid_t;
+  const int llm_h = merged_h;
+  const int llm_w = merged_w;
+  const int max_pos = std::max({llm_t, llm_h, llm_w});
+  std::vector<int> t(static_cast<std::size_t>(L)), h(static_cast<std::size_t>(L)),
+      w(static_cast<std::size_t>(L));
+  // Leading text (including the <|vision_start|> token) occupies 0..prefix_len-1.
+  for (int i = 0; i < prefix_len; ++i) t[i] = h[i] = w[i] = i;
+  int cursor = first_image;
+  for (int ti = 0; ti < llm_t; ++ti) {
+    for (int hi = 0; hi < llm_h; ++hi) {
+      for (int wi = 0; wi < llm_w; ++wi) {
+        t[cursor] = prefix_len + ti;
+        h[cursor] = prefix_len + hi;
+        w[cursor] = prefix_len + wi;
+        ++cursor;
+      }
+    }
+  }
+  const int after_start = prefix_len + max_pos;
+  int trailing = 0;
+  for (int i = cursor; i < L; ++i) {
+    t[i] = h[i] = w[i] = after_start + trailing;
+    ++trailing;
+  }
+  if (pos_t) *pos_t = std::move(t);
+  if (pos_h) *pos_h = std::move(h);
+  if (pos_w) *pos_w = std::move(w);
+  return true;
+}
+
+bool wemm_vision_weights_present(const std::string &model_dir, std::string *detail) {
+  auto fail = [&](const std::string &message) {
+    if (detail) *detail = message;
+    return false;
+  };
+  try {
+    const SafetensorsFile weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    const char *required[] = {
+        "model.visual.patch_embed.proj.weight",
+        "model.visual.pos_embed.weight",
+        "model.visual.blocks.0.attn.qkv.weight",
+        "model.visual.blocks.11.mlp.linear_fc2.weight",
+        "model.visual.merger.linear_fc2.weight",
+    };
+    for (const char *name : required) {
+      if (!weights.contains(name)) return fail(std::string("missing vision tensor '") + name + "'");
+    }
+    if (detail) *detail = "visual weights present in read-only safetensors";
+    return true;
+  } catch (const std::exception &e) {
+    return fail(e.what());
+  }
+}
+
+struct WemmVisionTower::Impl {
+  struct Block {
+    std::vector<float> norm1_w, norm1_b;
+    std::vector<float> qkv_w, qkv_b;
+    std::vector<float> proj_w, proj_b;
+    std::vector<float> norm2_w, norm2_b;
+    std::vector<float> fc1_w, fc1_b;
+    std::vector<float> fc2_w, fc2_b;
+  };
+  WemmVisionLoadInfo info;
+  std::vector<Block> blocks;
+  std::vector<float> patch_w, patch_b;
+  std::vector<float> pos_embed;
+  std::vector<float> merger_norm_w, merger_norm_b;
+  std::vector<float> merger_fc1_w, merger_fc1_b;
+  std::vector<float> merger_fc2_w, merger_fc2_b;
+};
+
+namespace {
+std::vector<float> read_tensor(SafetensorsFile *weights, const std::string &name,
+                               std::initializer_list<long long> expected,
+                               std::size_t *tensor_count, std::size_t *fp32_bytes) {
+  const SafetensorInfo &info = weights->info(name);
+  if (info.shape.size() != expected.size()) {
+    throw std::runtime_error("vision tensor '" + name + "' has unexpected rank");
+  }
+  std::size_t product = 1;
+  std::size_t i = 0;
+  for (const long long dim : expected) {
+    if (dim <= 0 || info.shape[i] != dim) {
+      throw std::runtime_error("vision tensor '" + name + "' has unexpected shape");
+    }
+    product *= static_cast<std::size_t>(dim);
+    ++i;
+  }
+  if (info.dtype != "BF16" && info.dtype != "F32") {
+    throw std::runtime_error("vision tensor '" + name + "' has unsupported dtype " + info.dtype);
+  }
+  std::vector<float> values = weights->to_float32(name);
+  if (values.size() != product) throw std::runtime_error("vision tensor '" + name + "' size mismatch");
+  ++(*tensor_count);
+  *fp32_bytes += values.size() * sizeof(float);
+  return values;
+}
+}  // namespace
+
+WemmVisionTower::WemmVisionTower() : impl_(std::make_unique<Impl>()) {}
+WemmVisionTower::~WemmVisionTower() = default;
+const WemmVisionLoadInfo &WemmVisionTower::load_info() const { return impl_->info; }
+
+std::shared_ptr<const WemmVisionTower> WemmVisionTower::load(const std::string &model_dir,
+                                                             std::string *error) {
+  auto fail = [&](const std::string &message) -> std::shared_ptr<const WemmVisionTower> {
+    if (error) *error = message;
+    return nullptr;
+  };
+  const double start = now_ms();
+  try {
+    const Json root = Json::parse(read_text_file(model_dir + "/config.json"));
+    if (!root.contains("vision_config")) return fail("model config.json has no vision_config");
+    const Json &v = root.at("vision_config");
+    auto int_is = [&](const char *key, int expected) {
+      return v.contains(key) && v.at(key).is_number() && v.at(key).as_int() == expected;
+    };
+    if (v.contains("model_type") && v.at("model_type").as_string() != "qwen3_5") {
+      return fail("unsupported vision_config.model_type");
+    }
+    if (!int_is("depth", kWemmVisionDepth) || !int_is("hidden_size", kWemmVisionHidden) ||
+        !int_is("in_channels", kWemmImageChannels) ||
+        !int_is("intermediate_size", kWemmVisionIntermediate) ||
+        !int_is("num_heads", kWemmVisionHeads) || !int_is("out_hidden_size", kWemmVisionOutHidden) ||
+        !int_is("patch_size", kWemmImagePatchSize) ||
+        !int_is("spatial_merge_size", kWemmImageSpatialMergeSize) ||
+        !int_is("temporal_patch_size", kWemmImageTemporalPatchSize) ||
+        !int_is("num_position_embeddings", kWemmVisionPosRows)) {
+      return fail("unsupported WeMM vision_config geometry (expected Qwen3.5 0.9B vision tower)");
+    }
+    if (!v.contains("hidden_act") || v.at("hidden_act").as_string() != "gelu_pytorch_tanh") {
+      return fail("unsupported vision_config.hidden_act (expected gelu_pytorch_tanh)");
+    }
+    if (v.contains("deepstack_visual_indexes") && !v.at("deepstack_visual_indexes").as_array().empty()) {
+      return fail("vision deepstack indexes are not supported in this build");
+    }
+    auto root_int = [&](const char *key, int expected) {
+      return root.contains(key) && root.at(key).is_number() && root.at(key).as_int() == expected;
+    };
+    if (!root_int("image_token_id", kWemmImageTokenId) ||
+        !root_int("vision_start_token_id", kWemmVisionStartTokenId) ||
+        !root_int("vision_end_token_id", kWemmVisionEndTokenId) ||
+        !root_int("embedding_token_id", kWemmEmbeddingTokenId)) {
+      return fail("WeMM special token ids differ from the supported native template");
+    }
+    SafetensorsFile weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    std::shared_ptr<WemmVisionTower> tower(new WemmVisionTower());
+    Impl &s = *tower->impl_;
+    std::size_t count = 0, bytes = 0;
+    const std::string p = "model.visual.";
+    s.patch_w = read_tensor(&weights, p + "patch_embed.proj.weight",
+                            {kWemmVisionHidden, kWemmImageChannels, kWemmImageTemporalPatchSize,
+                             kWemmImagePatchSize, kWemmImagePatchSize}, &count, &bytes);
+    s.patch_b = read_tensor(&weights, p + "patch_embed.proj.bias", {kWemmVisionHidden}, &count, &bytes);
+    s.pos_embed = read_tensor(&weights, p + "pos_embed.weight", {kWemmVisionPosRows, kWemmVisionHidden},
+                              &count, &bytes);
+    s.blocks.resize(kWemmVisionDepth);
+    for (int li = 0; li < kWemmVisionDepth; ++li) {
+      const std::string b = p + "blocks." + std::to_string(li) + ".";
+      Impl::Block &layer = s.blocks[static_cast<std::size_t>(li)];
+      layer.norm1_w = read_tensor(&weights, b + "norm1.weight", {kWemmVisionHidden}, &count, &bytes);
+      layer.norm1_b = read_tensor(&weights, b + "norm1.bias", {kWemmVisionHidden}, &count, &bytes);
+      layer.qkv_w = read_tensor(&weights, b + "attn.qkv.weight",
+                                {3 * kWemmVisionHidden, kWemmVisionHidden}, &count, &bytes);
+      layer.qkv_b = read_tensor(&weights, b + "attn.qkv.bias", {3 * kWemmVisionHidden}, &count, &bytes);
+      layer.proj_w = read_tensor(&weights, b + "attn.proj.weight",
+                                 {kWemmVisionHidden, kWemmVisionHidden}, &count, &bytes);
+      layer.proj_b = read_tensor(&weights, b + "attn.proj.bias", {kWemmVisionHidden}, &count, &bytes);
+      layer.norm2_w = read_tensor(&weights, b + "norm2.weight", {kWemmVisionHidden}, &count, &bytes);
+      layer.norm2_b = read_tensor(&weights, b + "norm2.bias", {kWemmVisionHidden}, &count, &bytes);
+      layer.fc1_w = read_tensor(&weights, b + "mlp.linear_fc1.weight",
+                                {kWemmVisionIntermediate, kWemmVisionHidden}, &count, &bytes);
+      layer.fc1_b = read_tensor(&weights, b + "mlp.linear_fc1.bias", {kWemmVisionIntermediate}, &count, &bytes);
+      layer.fc2_w = read_tensor(&weights, b + "mlp.linear_fc2.weight",
+                                {kWemmVisionHidden, kWemmVisionIntermediate}, &count, &bytes);
+      layer.fc2_b = read_tensor(&weights, b + "mlp.linear_fc2.bias", {kWemmVisionHidden}, &count, &bytes);
+    }
+    s.merger_norm_w = read_tensor(&weights, p + "merger.norm.weight", {kWemmVisionHidden}, &count, &bytes);
+    s.merger_norm_b = read_tensor(&weights, p + "merger.norm.bias", {kWemmVisionHidden}, &count, &bytes);
+    s.merger_fc1_w = read_tensor(&weights, p + "merger.linear_fc1.weight",
+                                 {4 * kWemmVisionHidden, 4 * kWemmVisionHidden}, &count, &bytes);
+    s.merger_fc1_b = read_tensor(&weights, p + "merger.linear_fc1.bias", {4 * kWemmVisionHidden}, &count, &bytes);
+    s.merger_fc2_w = read_tensor(&weights, p + "merger.linear_fc2.weight",
+                                 {kWemmVisionOutHidden, 4 * kWemmVisionHidden}, &count, &bytes);
+    s.merger_fc2_b = read_tensor(&weights, p + "merger.linear_fc2.bias", {kWemmVisionOutHidden}, &count, &bytes);
+    s.info.available = true;
+    s.info.state = "loaded";
+    s.info.blocks = kWemmVisionDepth;
+    s.info.weight_tensors = count;
+    s.info.weight_bytes_fp32 = bytes;
+    s.info.load_ms = now_ms() - start;
+    s.info.peak_rss_bytes = process_rss_bytes();
+    s.info.detail = "Qwen3.5 vision tower (12 blocks) + spatial merger 3072->3072->1024 loaded from read-only BF16 safetensors as CPU FP32";
+    return tower;
+  } catch (const std::exception &e) {
+    return fail(std::string("cannot load WeMM vision weights: ") + e.what());
+  }
+}
+
+bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vector<float> *image_embeds,
+                              WemmVisionStats *stats, std::string *error) const {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (!impl_ || !impl_->info.available) return fail("WeMM vision tower is not loaded");
+  if (image_embeds == nullptr) return fail("null vision output");
+  if (prepared.grid_t != 1 || prepared.grid_h <= 0 || prepared.grid_w <= 0 ||
+      prepared.grid_h % kWemmImageSpatialMergeSize != 0 || prepared.grid_w % kWemmImageSpatialMergeSize != 0) {
+    return fail("invalid vision patch grid");
+  }
+  const int S = prepared.patches;
+  if (S != prepared.grid_h * prepared.grid_w) return fail("patch count does not match image grid");
+  const int N = prepared.merged_tokens;
+  if (N != S / (kWemmImageSpatialMergeSize * kWemmImageSpatialMergeSize)) {
+    return fail("merged token count does not match patch count");
+  }
+  if (prepared.pixel_values.size() != static_cast<std::size_t>(S) * kWemmVisionPatchChannels) {
+    return fail("prepared pixel_values has wrong size");
+  }
+  const Impl &s = *impl_;
+  WemmVisionStats out_stats;
+  out_stats.blocks = kWemmVisionDepth;
+  out_stats.patches = S;
+  out_stats.merged_tokens = N;
+  const double total_start = now_ms();
+
+  // 1. Conv3d patch embedding as a [S,1536] x [768,1536]^T linear + bias.
+  double t0 = now_ms();
+  std::vector<float> hidden;
+  linear_forward(prepared.pixel_values.data(), s.patch_w.data(), s.patch_b.data(), S,
+                 kWemmVisionPatchChannels, kWemmVisionHidden, hidden);
+  out_stats.patch_embed_ms = now_ms() - t0;
+
+  // 2. Interpolated 2-D absolute position embedding (fast_pos_embed_interpolate)
+  // followed by pixel-shuffle token reordering into merged-block order.
+  t0 = now_ms();
+  const int side = kWemmVisionPosGridSide;
+  const std::vector<float> h_idxs = linspace_float(0.0f, static_cast<float>(side - 1), prepared.grid_h);
+  const std::vector<float> w_idxs = linspace_float(0.0f, static_cast<float>(side - 1), prepared.grid_w);
+  std::vector<int> h_floor(prepared.grid_h), h_ceil(prepared.grid_h);
+  std::vector<int> w_floor(prepared.grid_w), w_ceil(prepared.grid_w);
+  std::vector<float> dh(prepared.grid_h), dw(prepared.grid_w);
+  for (int i = 0; i < prepared.grid_h; ++i) {
+    h_floor[i] = static_cast<int>(h_idxs[static_cast<std::size_t>(i)]);
+    h_ceil[i] = std::min(h_floor[i] + 1, side - 1);
+    dh[i] = h_idxs[static_cast<std::size_t>(i)] - static_cast<float>(h_floor[i]);
+  }
+  for (int i = 0; i < prepared.grid_w; ++i) {
+    w_floor[i] = static_cast<int>(w_idxs[static_cast<std::size_t>(i)]);
+    w_ceil[i] = std::min(w_floor[i] + 1, side - 1);
+    dw[i] = w_idxs[static_cast<std::size_t>(i)] - static_cast<float>(w_floor[i]);
+  }
+  std::vector<float> pos_grid(static_cast<std::size_t>(prepared.grid_h) * prepared.grid_w * kWemmVisionHidden);
+  for (int yi = 0; yi < prepared.grid_h; ++yi) {
+    const int r0 = h_floor[yi] * side, r2 = h_ceil[yi] * side;
+    const float dy = dh[yi];
+    for (int xi = 0; xi < prepared.grid_w; ++xi) {
+      const float dx = dw[xi];
+      const float weights[4] = {(1.0f - dy) * (1.0f - dx), (1.0f - dy) * dx, dy * (1.0f - dx), dy * dx};
+      const int rows[4] = {r0 + w_floor[xi], r0 + w_ceil[xi], r2 + w_floor[xi], r2 + w_ceil[xi]};
+      const float *p0 = s.pos_embed.data() + static_cast<std::size_t>(rows[0]) * kWemmVisionHidden;
+      const float *p1 = s.pos_embed.data() + static_cast<std::size_t>(rows[1]) * kWemmVisionHidden;
+      const float *p2 = s.pos_embed.data() + static_cast<std::size_t>(rows[2]) * kWemmVisionHidden;
+      const float *p3 = s.pos_embed.data() + static_cast<std::size_t>(rows[3]) * kWemmVisionHidden;
+      float *dst = pos_grid.data() +
+                   (static_cast<std::size_t>(yi) * prepared.grid_w + xi) * kWemmVisionHidden;
+      for (int d = 0; d < kWemmVisionHidden; ++d) {
+        dst[d] = weights[0] * p0[d] + weights[1] * p1[d] + weights[2] * p2[d] + weights[3] * p3[d];
+      }
+    }
+  }
+  const int merged_h = prepared.grid_h / kWemmImageSpatialMergeSize;
+  const int merged_w = prepared.grid_w / kWemmImageSpatialMergeSize;
+  int token = 0;
+  for (int br = 0; br < merged_h; ++br) {
+    for (int bc = 0; bc < merged_w; ++bc) {
+      for (int ir = 0; ir < kWemmImageSpatialMergeSize; ++ir) {
+        for (int ic = 0; ic < kWemmImageSpatialMergeSize; ++ic) {
+          const int y = br * kWemmImageSpatialMergeSize + ir;
+          const int x = bc * kWemmImageSpatialMergeSize + ic;
+          const float *src = pos_grid.data() +
+                             (static_cast<std::size_t>(y) * prepared.grid_w + x) * kWemmVisionHidden;
+          float *dst = hidden.data() + static_cast<std::size_t>(token) * kWemmVisionHidden;
+          for (int d = 0; d < kWemmVisionHidden; ++d) dst[d] += src[d];
+          ++token;
+        }
+      }
+    }
+  }
+  out_stats.position_embed_ms = now_ms() - t0;
+
+  // 3. Vision rotary tables: row and column frequencies concatenated, then
+  // duplicated for rotate_half over the full 64-d head.
+  t0 = now_ms();
+  const int rot_half = 16;  // head_dim=64 -> per-axis rotary dim = 16
+  std::vector<float> inv_freq(rot_half);
+  for (int i = 0; i < rot_half; ++i) {
+    inv_freq[static_cast<std::size_t>(i)] =
+        static_cast<float>(1.0 / std::pow(10000.0, static_cast<double>(2 * i) / 32.0));
+  }
+  const int max_hw = std::max(prepared.grid_h, prepared.grid_w);
+  std::vector<float> freq_table(static_cast<std::size_t>(max_hw) * rot_half);
+  for (int p = 0; p < max_hw; ++p) {
+    for (int i = 0; i < rot_half; ++i) {
+      freq_table[static_cast<std::size_t>(p) * rot_half + i] =
+          static_cast<float>(p) * inv_freq[static_cast<std::size_t>(i)];
+    }
+  }
+  std::vector<float> cos_table(static_cast<std::size_t>(S) * kWemmVisionHeadDim);
+  std::vector<float> sin_table(static_cast<std::size_t>(S) * kWemmVisionHeadDim);
+  token = 0;
+  for (int br = 0; br < merged_h; ++br) {
+    for (int bc = 0; bc < merged_w; ++bc) {
+      for (int ir = 0; ir < kWemmImageSpatialMergeSize; ++ir) {
+        for (int ic = 0; ic < kWemmImageSpatialMergeSize; ++ic) {
+          const int row = br * kWemmImageSpatialMergeSize + ir;
+          const int col = bc * kWemmImageSpatialMergeSize + ic;
+          const float *fr = freq_table.data() + static_cast<std::size_t>(row) * rot_half;
+          const float *fc = freq_table.data() + static_cast<std::size_t>(col) * rot_half;
+          float *cdst = cos_table.data() + static_cast<std::size_t>(token) * kWemmVisionHeadDim;
+          float *sdst = sin_table.data() + static_cast<std::size_t>(token) * kWemmVisionHeadDim;
+          for (int i = 0; i < 32; ++i) {
+            const float theta = i < rot_half ? fr[i] : fc[i - rot_half];
+            const float c = std::cos(theta), sn = std::sin(theta);
+            cdst[i] = c; cdst[i + 32] = c;
+            sdst[i] = sn; sdst[i + 32] = sn;
+          }
+          ++token;
+        }
+      }
+    }
+  }
+  out_stats.position_embed_ms += now_ms() - t0;
+
+  // 4. Twelve pre-norm bidirectional vision blocks.
+  t0 = now_ms();
+  const int heads = kWemmVisionHeads;
+  const int head_dim = kWemmVisionHeadDim;
+  const int qkv_dim = 3 * kWemmVisionHidden;
+  const float attn_scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
+  std::vector<float> normed, qkv, q_head, k_head, v_head, scores, attn_concat, attn_out, tmp;
+  for (int li = 0; li < kWemmVisionDepth; ++li) {
+    const Impl::Block &w = s.blocks[static_cast<std::size_t>(li)];
+    normed = layer_norm(hidden.data(), S, kWemmVisionHidden, w.norm1_w.data(), w.norm1_b.data(), 1e-6f);
+    linear_forward(normed.data(), w.qkv_w.data(), w.qkv_b.data(), S, kWemmVisionHidden, qkv_dim, qkv);
+    q_head.assign(static_cast<std::size_t>(heads) * S * head_dim, 0.0f);
+    k_head.assign(q_head.size(), 0.0f);
+    v_head.assign(q_head.size(), 0.0f);
+    for (int t = 0; t < S; ++t) {
+      const float *row = qkv.data() + static_cast<std::size_t>(t) * qkv_dim;
+      const float *c = cos_table.data() + static_cast<std::size_t>(t) * head_dim;
+      const float *sn = sin_table.data() + static_cast<std::size_t>(t) * head_dim;
+      for (int h = 0; h < heads; ++h) {
+        float *qd = q_head.data() + (static_cast<std::size_t>(h) * S + t) * head_dim;
+        float *kd = k_head.data() + (static_cast<std::size_t>(h) * S + t) * head_dim;
+        float *vd = v_head.data() + (static_cast<std::size_t>(h) * S + t) * head_dim;
+        const float *qs = row + h * head_dim;
+        const float *ks = row + kWemmVisionHidden + h * head_dim;
+        const float *vs = row + 2 * kWemmVisionHidden + h * head_dim;
+        for (int d = 0; d < head_dim; ++d) {
+          const float rot_q = d < 32 ? qs[d + 32] : qs[d - 32];
+          const float rot_k = d < 32 ? ks[d + 32] : ks[d - 32];
+          const float rot_sign = d < 32 ? -1.0f : 1.0f;
+          qd[d] = qs[d] * c[d] + rot_sign * rot_q * sn[d];
+          kd[d] = ks[d] * c[d] + rot_sign * rot_k * sn[d];
+          vd[d] = vs[d];
+        }
+      }
+    }
+    attn_concat.assign(static_cast<std::size_t>(S) * kWemmVisionHidden, 0.0f);
+    // Query-tiled bidirection attention bounds the score workspace to
+    // kQueryTile x S (e.g. 256 x 32768 floats) instead of S^2, so even the
+    // largest official target (8,388,608 px -> 32768 patches) stays memory-
+    // feasible. Softmax is still computed over all S keys per query.
+    constexpr int kQueryTile = 256;
+    for (int h = 0; h < heads; ++h) {
+      const float *qh = q_head.data() + static_cast<std::size_t>(h) * S * head_dim;
+      const float *kh = k_head.data() + static_cast<std::size_t>(h) * S * head_dim;
+      const float *vh = v_head.data() + static_cast<std::size_t>(h) * S * head_dim;
+      for (int q0 = 0; q0 < S; q0 += kQueryTile) {
+        const int qn = std::min(kQueryTile, S - q0);
+        scores.assign(static_cast<std::size_t>(qn) * S, 0.0f);
+        cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, qn, S, head_dim, attn_scale,
+                    qh + static_cast<std::size_t>(q0) * head_dim, head_dim, kh, head_dim, 0.0f,
+                    scores.data(), S);
+        for (int r = 0; r < qn; ++r) {
+          float *row = scores.data() + static_cast<std::size_t>(r) * S;
+          float max_value = row[0];
+          for (int j = 1; j < S; ++j) max_value = std::max(max_value, row[j]);
+          double sum = 0.0;
+          for (int j = 0; j < S; ++j) {
+            const float e = std::exp(row[j] - max_value);
+            row[j] = e;
+            sum += e;
+          }
+          const float inv = static_cast<float>(1.0 / sum);
+          for (int j = 0; j < S; ++j) row[j] *= inv;
+        }
+        // Row stride of attn_concat [S, 768] is 768; columns for this head
+        // start at h * head_dim. Output rows continue at q0.
+        cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, qn, head_dim, S, 1.0f,
+                    scores.data(), S, vh, head_dim, 0.0f,
+                    attn_concat.data() + static_cast<std::size_t>(q0) * kWemmVisionHidden +
+                        static_cast<std::size_t>(h) * head_dim,
+                    kWemmVisionHidden);
+      }
+    }
+    linear_forward(attn_concat.data(), w.proj_w.data(), w.proj_b.data(), S, kWemmVisionHidden,
+                   kWemmVisionHidden, attn_out);
+    for (std::size_t i = 0; i < hidden.size(); ++i) hidden[i] += attn_out[i];
+    normed = layer_norm(hidden.data(), S, kWemmVisionHidden, w.norm2_w.data(), w.norm2_b.data(), 1e-6f);
+    linear_forward(normed.data(), w.fc1_w.data(), w.fc1_b.data(), S, kWemmVisionHidden,
+                   kWemmVisionIntermediate, tmp);
+    for (float &value : tmp) value = gelu_tanh(value);
+    linear_forward(tmp.data(), w.fc2_w.data(), w.fc2_b.data(), S, kWemmVisionIntermediate,
+                   kWemmVisionHidden, attn_out);
+    for (std::size_t i = 0; i < hidden.size(); ++i) hidden[i] += attn_out[i];
+  }
+  out_stats.blocks_ms = now_ms() - t0;
+
+  // 5. Spatial merger/projector: per-patch LayerNorm(768), 2x2 concatenation
+  // to 3072, linear 3072->3072 + exact erf GELU, linear 3072->1024.
+  t0 = now_ms();
+  const std::vector<float> normed_merge =
+      layer_norm(hidden.data(), S, kWemmVisionHidden, s.merger_norm_w.data(), s.merger_norm_b.data(), 1e-6f);
+  constexpr int kMergedDim = 4 * kWemmVisionHidden;
+  std::vector<float> merged(static_cast<std::size_t>(N) * kMergedDim);
+  for (int g = 0; g < N; ++g) {
+    for (int p = 0; p < 4; ++p) {
+      const float *src = normed_merge.data() + (static_cast<std::size_t>(g) * 4 + p) * kWemmVisionHidden;
+      std::copy(src, src + kWemmVisionHidden, merged.data() + static_cast<std::size_t>(g) * kMergedDim + p * kWemmVisionHidden);
+    }
+  }
+  std::vector<float> projected;
+  linear_forward(merged.data(), s.merger_fc1_w.data(), s.merger_fc1_b.data(), N, kMergedDim, kMergedDim, tmp);
+  for (float &value : tmp) value = gelu_erf(value);
+  linear_forward(tmp.data(), s.merger_fc2_w.data(), s.merger_fc2_b.data(), N, kMergedDim,
+                 kWemmVisionOutHidden, projected);
+  out_stats.merger_ms = now_ms() - t0;
+  out_stats.forward_ms = now_ms() - total_start;
+  out_stats.total_ms = out_stats.forward_ms;
+  if (!all_finite(projected)) return fail("vision tower produced a non-finite projected embedding");
+  *image_embeds = std::move(projected);
+  if (stats) *stats = out_stats;
+  return true;
+}
+
+bool WemmVisionTower::encode_image(const DecodedImage &image, std::vector<float> *image_embeds,
+                                   WemmImagePreprocessInfo *preprocess_info, WemmVisionStats *stats,
+                                   std::string *preprocess_error, std::string *error) const {
+  const double start = now_ms();
+  WemmImagePreprocessInfo prepared;
+  if (!prepare_wemm_vision_inputs(image, &prepared, preprocess_error)) return false;
+  const double prep_ms = now_ms() - start;
+  WemmVisionStats local;
+  if (!project(prepared, image_embeds, &local, error)) return false;
+  local.preprocess_ms = prep_ms;
+  local.forward_ms = local.total_ms;
+  local.total_ms = local.forward_ms + prep_ms;
+  if (stats) *stats = local;
+  if (preprocess_info) *preprocess_info = std::move(prepared);
+  return true;
+}
+
+}  // namespace ghostane
