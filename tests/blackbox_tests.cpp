@@ -335,6 +335,16 @@ void test_real_service(const std::string &exe) {
   check(health.body.find("\"status\":\"not_loaded\"") != std::string::npos,
         "unloaded /health reports not_loaded");
   check(health.body.find("\"ok\"") == std::string::npos, "unloaded /health never claims ok");
+  for (const char *path : {"/props", "/v1/models"}) {
+    const HttpResult metadata = http_get(port, path);
+    check(metadata.connected && metadata.status == 503,
+          std::string("unloaded ") + path + " returns 503");
+    check(metadata.body.find("\"status\":\"not_loaded\"") != std::string::npos &&
+              metadata.body.find("\"ready\":false") != std::string::npos,
+          std::string("unloaded ") + path + " reports status=not_loaded ready=false");
+    check(metadata.body.find("index_signature") == std::string::npos,
+          std::string("unloaded ") + path + " never emits model signatures");
+  }
 
   bool became_ready = false;
   for (int attempt = 0; attempt < 10; ++attempt) {

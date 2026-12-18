@@ -1,0 +1,172 @@
+#include "model_metadata.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "embedding_http.h"
+#include "json.h"
+#include "wemm_weights.h"
+
+namespace ghostane {
+
+std::string compute_weight_source_sha256(
+    const std::vector<std::pair<std::string, std::string>> &components) {
+  std::vector<std::pair<std::string, std::string>> sorted = components;
+  std::sort(sorted.begin(), sorted.end());
+  std::string preimage = kWeightSourceAggregateScheme;
+  for (const auto &entry : sorted) {
+    preimage += "|" + entry.first + "=" + entry.second;
+  }
+  return sha256_bytes(preimage);
+}
+
+std::string index_signature_preimage(const ModelMetadata &metadata, std::size_t dimensions) {
+  return std::string(kIndexSignatureScheme) + "|model=" + metadata.model +
+         "|dimensions=" + std::to_string(dimensions) + "|normalization=" + metadata.normalization +
+         "|weight_source_sha256=" + metadata.weight_source_sha256 + "|profile=" + metadata.profile +
+         "|compute_units=" + metadata.compute_units;
+}
+
+std::string compute_index_signature(const ModelMetadata &metadata, std::size_t dimensions) {
+  return sha256_bytes(index_signature_preimage(metadata, dimensions));
+}
+
+bool is_supported_dimensions(const ModelMetadata &metadata, std::size_t dimensions) {
+  for (const std::size_t supported : metadata.mrl_dimensions) {
+    if (supported == dimensions) return true;
+  }
+  return false;
+}
+
+bool validate_dimensions(const ModelMetadata &metadata, long long requested, std::size_t *out,
+                         std::string *error) {
+  std::string supported;
+  for (const std::size_t dimension : metadata.mrl_dimensions) {
+    if (!supported.empty()) supported += ", ";
+    supported += std::to_string(dimension);
+  }
+  if (requested <= 0 ||
+      !is_supported_dimensions(metadata, static_cast<std::size_t>(requested))) {
+    if (error) {
+      *error = "'dimensions' value " + std::to_string(requested) +
+               " is not supported; supported dimensions are [" + supported + "]";
+    }
+    return false;
+  }
+  const std::size_t value = static_cast<std::size_t>(requested);
+  if (out) *out = value;
+  return true;
+}
+
+bool normalize_mrl(const std::vector<float> &native_values, std::size_t dimensions,
+                   std::vector<float> *out, std::string *error) {
+  if (dimensions == 0 || dimensions > native_values.size()) {
+    if (error) {
+      *error = "'dimensions' cannot select " + std::to_string(dimensions) +
+               " values from a " + std::to_string(native_values.size()) + "-dimensional output";
+    }
+    return false;
+  }
+  double norm_squared = 0.0;
+  for (std::size_t i = 0; i < dimensions; ++i) {
+    const float value = native_values[i];
+    if (!std::isfinite(value)) {
+      if (error) *error = "embedding contains a non-finite value; cannot L2-normalize MRL dimensions";
+      return false;
+    }
+    norm_squared += static_cast<double>(value) * static_cast<double>(value);
+  }
+  const double norm = std::sqrt(norm_squared);
+  if (!(norm > 0.0) || !std::isfinite(norm)) {
+    if (error) *error = "embedding leading dimensions have zero norm; cannot L2-normalize MRL dimensions";
+    return false;
+  }
+  std::vector<float> normalized(dimensions);
+  for (std::size_t i = 0; i < dimensions; ++i) {
+    normalized[i] = static_cast<float>(static_cast<double>(native_values[i]) / norm);
+  }
+  if (out) *out = std::move(normalized);
+  return true;
+}
+
+std::string render_model_metadata_json(const ModelMetadata &metadata) {
+  std::string body = "{";
+  body += "\"object\":\"model\"";
+  body += ",\"id\":" + json::quote(metadata.model);
+  body += ",\"model\":" + json::quote(metadata.model);
+  body += ",\"owned_by\":\"ghostane\"";
+  body += ",\"context_length\":" + std::to_string(metadata.context_length);
+  body += ",\"modalities\":[";
+  for (std::size_t i = 0; i < metadata.modalities.size(); ++i) {
+    if (i != 0) body += ",";
+    body += json::quote(metadata.modalities[i]);
+  }
+  body += "]";
+  body += ",\"output_dimensions\":" + std::to_string(metadata.default_dimensions);
+  body += ",\"mrl_dimensions\":[";
+  for (std::size_t i = 0; i < metadata.mrl_dimensions.size(); ++i) {
+    if (i != 0) body += ",";
+    body += std::to_string(metadata.mrl_dimensions[i]);
+  }
+  body += "]";
+  body += ",\"normalization\":" + json::quote(metadata.normalization);
+  body += ",\"profile\":" + json::quote(metadata.profile);
+  body += ",\"compute_units\":" + json::quote(metadata.compute_units);
+  body += ",\"function\":" + json::quote(metadata.function_name);
+  body += ",\"bucket_tokens\":" + std::to_string(metadata.bucket_tokens);
+  body += ",\"weight_source_sha256\":" + json::quote(metadata.weight_source_sha256);
+  body += ",\"weight_source_files\":{";
+  std::vector<std::pair<std::string, std::string>> sorted = metadata.weight_source_files;
+  std::sort(sorted.begin(), sorted.end());
+  for (std::size_t i = 0; i < sorted.size(); ++i) {
+    if (i != 0) body += ",";
+    body += json::quote(sorted[i].first) + ":" + json::quote(sorted[i].second);
+  }
+  body += "}";
+  body += ",\"index_signature_algorithm\":\"sha256\"";
+  body += ",\"index_signature_scheme\":" + json::quote(kIndexSignatureScheme);
+  body += ",\"index_signature\":";
+  body += json::quote(compute_index_signature(metadata, metadata.default_dimensions));
+  body += ",\"index_signature_preimage\":";
+  body += json::quote(index_signature_preimage(metadata, metadata.default_dimensions));
+  body += ",\"index_signatures\":{";
+  std::vector<std::size_t> dimensions = metadata.mrl_dimensions;
+  std::sort(dimensions.begin(), dimensions.end());
+  dimensions.erase(std::unique(dimensions.begin(), dimensions.end()), dimensions.end());
+  for (std::size_t i = 0; i < dimensions.size(); ++i) {
+    if (i != 0) body += ",";
+    body += json::quote(std::to_string(dimensions[i])) + ":" +
+            json::quote(compute_index_signature(metadata, dimensions[i]));
+  }
+  body += "}";
+  body += "}";
+  return body;
+}
+
+std::string render_model_list_json(const ModelMetadata &metadata) {
+  return "{\"object\":\"list\",\"data\":[" + render_model_metadata_json(metadata) + "]}";
+}
+
+std::optional<HttpResponse> handle_model_metadata_request(const HttpRequest &request,
+                                                          const EmbeddingBackend *backend,
+                                                          ReadinessState readiness) {
+  const std::string path = request.path();
+  if (path != "/props" && path != "/v1/models") return std::nullopt;
+  if (request.method != "GET") {
+    return HttpResponse{405, "application/json",
+                        "{\"error\":\"method not allowed: use GET " + path + "\"}"};
+  }
+  if (backend == nullptr || readiness != ReadinessState::kReady) {
+    if (readiness == ReadinessState::kLoading) {
+      return HttpResponse{503, "application/json",
+                          R"({"status":"loading","ready":false,"error":"model is loading"})"};
+    }
+    return HttpResponse{503, "application/json",
+                        R"({"status":"not_loaded","ready":false,"error":"embedding model not loaded: start the service with -m <model-directory>"})"};
+  }
+  const std::string body = path == "/props" ? render_model_metadata_json(backend->metadata())
+                                            : render_model_list_json(backend->metadata());
+  return HttpResponse{200, "application/json", body};
+}
+
+}  // namespace ghostane

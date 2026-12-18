@@ -16,6 +16,7 @@
 #include "gemma_embedding.h"
 #include "health.h"
 #include "http_server.h"
+#include "model_metadata.h"
 #include "readiness.h"
 #include "self_check.h"
 #include "signals.h"
@@ -145,6 +146,10 @@ int main(int argc, char **argv) {
         const ghostane::GemmaTokenizer *tokenizer =
             current_engine ? current_engine->tokenizer() : gguf_tokenizer.get();
         if (auto response = ghostane::handle_tokenizer_request(request, tokenizer)) {
+          return *response;
+        }
+        if (auto response = ghostane::handle_model_metadata_request(request, current_engine.get(),
+                                                                    readiness.state())) {
           return *response;
         }
         if (auto response = ghostane::handle_embedding_request(request, current_engine.get(), readiness.state())) {

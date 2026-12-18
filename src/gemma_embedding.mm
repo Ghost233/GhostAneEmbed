@@ -220,6 +220,7 @@ struct GemmaEmbeddingEngine::Impl {
   void *table_mapping = MAP_FAILED;
   std::size_t table_mapping_size = 0;
   GemmaEmbeddingInfo info;
+  ModelMetadata metadata;
 
   ~Impl() {
     if (table_mapping != MAP_FAILED && table_mapping != nullptr) {
@@ -317,6 +318,28 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     const std::string manifest_sha = sha256_file(package_path + "/Manifest.json");
     const std::string model_sha = sha256_file(package_path + "/Data/com.apple.CoreML/model.mlmodel");
     const std::string weight_sha = sha256_file(package_path + "/Data/com.apple.CoreML/weights/weight.bin");
+    // The read-only source fingerprint covers the Core ML package files, the
+    // external embedding table and the tokenizer that define the vector space.
+    const std::string embeddings_sha = sha256_file(table_path);
+    const std::string tokenizer_sha = sha256_file(root + "/tokenizer.json");
+    impl.metadata.model = kModelName;
+    impl.metadata.context_length = kBucketTokens;
+    impl.metadata.modalities = {"text"};
+    impl.metadata.default_dimensions = kEmbeddingDim;
+    impl.metadata.mrl_dimensions = {128, 256, 512, 768};
+    impl.metadata.normalization = "l2";
+    impl.metadata.profile = "fp16";
+    impl.metadata.compute_units = "cpuAndNeuralEngine";
+    impl.metadata.function_name = kFunctionName;
+    impl.metadata.bucket_tokens = kBucketTokens;
+    impl.metadata.weight_source_files = {
+        {"EmbeddingGemma2Text.mlpackage/Manifest.json", manifest_sha},
+        {"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel", model_sha},
+        {"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin", weight_sha},
+        {"embeddings.bf16", embeddings_sha},
+        {"tokenizer.json", tokenizer_sha},
+    };
+    impl.metadata.weight_source_sha256 = compute_weight_source_sha256(impl.metadata.weight_source_files);
     NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
     const std::string cache_key = sha256_bytes("GhostAneEmbed|coreml-cache-v1|embed_64|cpuAndNeuralEngine|" +
                                                manifest_sha + "|" + model_sha + "|" + weight_sha + "|" +
@@ -383,7 +406,8 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   }
 }
 
-const std::string &GemmaEmbeddingEngine::model_name() const { return impl_->info.model_name; }
+const std::string &GemmaEmbeddingEngine::model_name() const { return impl_->metadata.model; }
+const ModelMetadata &GemmaEmbeddingEngine::metadata() const { return impl_->metadata; }
 
 const GemmaTokenizer *GemmaEmbeddingEngine::tokenizer() const { return impl_->tokenizer.get(); }
 const GemmaEmbeddingInfo &GemmaEmbeddingEngine::info() const { return impl_->info; }
