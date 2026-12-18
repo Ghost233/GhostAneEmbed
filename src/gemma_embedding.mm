@@ -78,48 +78,111 @@ std::string device_name(id<MLComputeDeviceProtocol> device) {
 
 MLModel *load_model_from_compiled(NSString *compiled_path, MLModelConfiguration *configuration,
                                   std::string *error) {
-  __block MLModel *model = nil;
-  __block NSError *load_error = nil;
-  dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
-  [MLModel loadContentsOfURL:[NSURL fileURLWithPath:compiled_path]
-                configuration:configuration
-           completionHandler:^(MLModel *loaded, NSError *failure) {
-             model = loaded;
-             load_error = failure;
-             dispatch_semaphore_signal(semaphore);
-           }];
-  dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
-  if (model == nil && error != nullptr) *error = ns_error(load_error);
-  return model;
+  try {
+    __block MLModel *model = nil;
+    __block NSError *load_error = nil;
+    dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+    [MLModel loadContentsOfURL:[NSURL fileURLWithPath:compiled_path]
+                  configuration:configuration
+             completionHandler:^(MLModel *loaded, NSError *failure) {
+               model = loaded;
+               load_error = failure;
+               dispatch_semaphore_signal(semaphore);
+             }];
+    dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    if (model == nil && error != nullptr) *error = ns_error(load_error);
+    return model;
+  } catch (const std::exception &exception) {
+    if (error != nullptr) *error = std::string("Core ML model load threw an exception: ") + exception.what();
+    return nil;
+  } catch (...) {
+    if (error != nullptr) *error = "Core ML model load threw an unknown exception";
+    return nil;
+  }
 }
 
-bool compile_package_into(NSString *package_path, const std::string &staging_destination, std::string *error) {
-  __block NSURL *compiled_url = nil;
-  __block NSError *compile_error = nil;
-  dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
-  [MLModel compileModelAtURL:[NSURL fileURLWithPath:package_path]
-           completionHandler:^(NSURL *url, NSError *failure) {
-             compiled_url = url;
-             compile_error = failure;
-             dispatch_semaphore_signal(semaphore);
-           }];
-  dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
-  if (compiled_url == nil) {
-    if (error) *error = "Core ML package compilation failed: " + ns_error(compile_error);
+// Core ML's compiler can terminate the process with an uncaught internal
+// nlohmann::json exception when Manifest.json is syntactically invalid or
+// lacks required package fields. Validate that small JSON structure in-process
+// first so malformed/incomplete packages fail with an explicit diagnostic
+// (and no valid cache manifest) instead of aborting the pack-only process.
+bool validate_package_manifest_structure(NSString *package_path, std::string *error) {
+  const std::string manifest_path = std::string(package_path.UTF8String) + "/Manifest.json";
+  std::ifstream in(manifest_path, std::ios::binary);
+  if (!in) {
+    if (error) *error = "Core ML package compilation failed: cannot read package manifest '" + manifest_path + "'";
     return false;
   }
-  std::error_code ec;
-  std::filesystem::remove_all(staging_destination, ec);
-  NSFileManager *manager = [NSFileManager defaultManager];
-  NSError *copy_error = nil;
-  if (![manager copyItemAtURL:compiled_url
-                           toURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:staging_destination.c_str()]]
-                          error:&copy_error]) {
-    if (error) *error = "cannot stage compiled Core ML model at '" + staging_destination + "': " + ns_error(copy_error);
-    std::filesystem::remove_all(staging_destination, ec);
+  const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  try {
+    const Json document = Json::parse(text);
+    if (!document.is_object()) {
+      if (error) *error = "Core ML package compilation failed: package manifest '" + manifest_path + "' is not a JSON object";
+      return false;
+    }
+    for (const char *key : {"fileFormatVersion", "rootModelIdentifier"}) {
+      const Json *value = document.find(key);
+      if (value == nullptr || !value->is_string() || value->as_string().empty()) {
+        if (error) *error = "Core ML package compilation failed: package manifest is missing string field '" + std::string(key) + "'";
+        return false;
+      }
+    }
+    const Json *entries = document.find("itemInfoEntries");
+    if (entries == nullptr || !entries->is_object()) {
+      if (error) *error = "Core ML package compilation failed: package manifest is missing object field 'itemInfoEntries'";
+      return false;
+    }
+  } catch (const JsonError &exception) {
+    if (error) *error = std::string("Core ML package compilation failed: package manifest is not valid JSON: ") + exception.what();
     return false;
   }
   return true;
+}
+
+bool compile_package_into(NSString *package_path, const std::string &staging_destination, std::string *error) {
+  try {
+    std::string manifest_error;
+    if (!validate_package_manifest_structure(package_path, &manifest_error)) {
+      if (error) *error = manifest_error;
+      return false;
+    }
+    __block NSURL *compiled_url = nil;
+    __block NSError *compile_error = nil;
+    dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+    [MLModel compileModelAtURL:[NSURL fileURLWithPath:package_path]
+             completionHandler:^(NSURL *url, NSError *failure) {
+               compiled_url = url;
+               compile_error = failure;
+               dispatch_semaphore_signal(semaphore);
+             }];
+    dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    if (compiled_url == nil) {
+      if (error) *error = "Core ML package compilation failed: " + ns_error(compile_error);
+      return false;
+    }
+    std::error_code ec;
+    std::filesystem::remove_all(staging_destination, ec);
+    NSFileManager *manager = [NSFileManager defaultManager];
+    NSError *copy_error = nil;
+    if (![manager copyItemAtURL:compiled_url
+                             toURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:staging_destination.c_str()]]
+                            error:&copy_error]) {
+      if (error) *error = "cannot stage compiled Core ML model at '" + staging_destination + "': " + ns_error(copy_error);
+      std::filesystem::remove_all(staging_destination, ec);
+      return false;
+    }
+    return true;
+  } catch (const std::exception &exception) {
+    if (error) *error = std::string("Core ML package compilation failed: ") + exception.what();
+    std::error_code ec;
+    std::filesystem::remove_all(staging_destination, ec);
+    return false;
+  } catch (...) {
+    if (error) *error = "Core ML package compilation failed: unknown exception";
+    std::error_code ec;
+    std::filesystem::remove_all(staging_destination, ec);
+    return false;
+  }
 }
 
 bool check_multi_array_feature(MLFeatureDescription *feature, const char *name, const std::vector<NSInteger> &shape,
@@ -160,6 +223,7 @@ bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configurati
     if (error) *error = "compute plan destination is null";
     return false;
   }
+  try {
   __block MLComputePlan *plan = nil;
   __block NSError *plan_error = nil;
   dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
@@ -224,6 +288,13 @@ bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configurati
   }
   info->summary = summary;
   return true;
+  } catch (const std::exception &exception) {
+    if (error != nullptr) *error = std::string("Core ML compute plan inspection threw an exception: ") + exception.what();
+    return false;
+  } catch (...) {
+    if (error != nullptr) *error = "Core ML compute plan inspection threw an unknown exception";
+    return false;
+  }
 }
 
 
@@ -786,6 +857,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.cache_manifest_path = cache_paths.manifest_path;
     impl.info.cache_profile = cache_config.profile;
     impl.info.cache_compute_units = cache_config.compute_units;
+    impl.info.cache_os_version = cache_config.os_version;
     impl.info.raw_safetensors_mode = raw_mode;
     impl.info.gguf_mode = gguf_mode;
     impl.info.gguf_source_dtype = gguf_source_dtype;
@@ -812,6 +884,18 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
             : (validation == CoreMlCacheValidation::kMiss ? "miss" : "invalid");
     std::string action = validation == CoreMlCacheValidation::kHit ? "load" : "compile";
     std::string reason = validation_reason;
+    // T13b: a failed or incomplete preparation must never leave a manifest
+    // that marks the cache entry valid. Remove manifest.json first, then the
+    // artifact directory, whenever validation rejects an existing entry or a
+    // post-publish check fails.
+    auto invalidate_entry = [&]() {
+      std::string invalidate_error;
+      if (!invalidate_coreml_cache_entry(cache_paths, &invalidate_error)) {
+        std::fprintf(stderr, "%s: warning: cannot invalidate incomplete Core ML cache entry '%s': %s\n",
+                     "ghost-ane-embed", cache_paths.entry_dir.c_str(), invalidate_error.c_str());
+      }
+    };
+    if (validation == CoreMlCacheValidation::kInvalid) invalidate_entry();
     double compile_ms = 0.0;
     double load_ms = 0.0;
     double conversion_ms = 0.0;
@@ -828,6 +912,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
           decision = "invalid";
           action = "compile";
           reason = "cached Core ML model load failed despite valid manifest: " + cached_error;
+          invalidate_entry();
         }
       }
       if (model == nil) {
@@ -897,6 +982,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
         model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
         load_ms = elapsed_ms(load_start);
         if (model == nil) {
+          invalidate_entry();
           return fail("failed to load Core ML function embed_64 from '" + cache_paths.artifact_dir +
                       "' after converting and compiling: " + cached_error);
         }
@@ -912,6 +998,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
           decision = "invalid";
           action = "compile";
           reason = "cached Core ML model load failed despite valid manifest: " + cached_error;
+          invalidate_entry();
         }
       }
       if (model == nil) {
@@ -942,13 +1029,17 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
         model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
         load_ms = elapsed_ms(load_start);
         if (model == nil) {
+          invalidate_entry();
           return fail("failed to load Core ML function embed_64 from '" + cache_paths.artifact_dir +
                       "' after compiling: " + cached_error);
         }
       }
     }
 
-    if (generated_mode && !load_tokenizer_and_table()) return fail(backend_error);
+    if (generated_mode && !load_tokenizer_and_table()) {
+      invalidate_entry();
+      return fail(backend_error);
+    }
 
 
     impl.metadata.weight_source_files.clear();
@@ -966,7 +1057,10 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.weight_source_sha256 = compute_weight_source_sha256(impl.metadata.weight_source_files);
     if (generated_mode) {
       std::string report_error;
-      if (!read_conversion_report(cache_paths.entry_dir, &impl.info, &report_error)) return fail(report_error);
+      if (!read_conversion_report(cache_paths.entry_dir, &impl.info, &report_error)) {
+        invalidate_entry();
+        return fail(report_error);
+      }
     }
 
     const GemmaTextBucket primary_bucket{kFunctionName, kBucketTokens, kSlots, GemmaBucketKind::kPackedSquare};
@@ -976,6 +1070,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
 
     std::string description_error;
     if (!validate_gemma_bucket_description(model.modelDescription, primary_bucket, &description_error)) {
+      invalidate_entry();
       return fail(description_error);
     }
 
@@ -984,6 +1079,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     std::string plan_error;
     if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, primary_bucket.function, &plan,
                               &plan_error)) {
+      invalidate_entry();
       return fail(plan_error);
     }
     const double plan_ms = elapsed_ms(plan_start);
@@ -1037,6 +1133,18 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.cache_compile_calls = compile_calls;
     impl.info.conversion_calls = conversion_calls;
     impl.info.conversion_ms = conversion_ms;
+    if (options.verify_cache_entry) {
+      std::string verify_reason;
+      const CoreMlCacheValidation verified =
+          validate_coreml_cache_entry(cache_paths, source_fingerprint, cache_config, &verify_reason);
+      if (verified != CoreMlCacheValidation::kHit) {
+        invalidate_entry();
+        return fail("prepared Core ML cache entry failed post-preparation integrity verification: " +
+                    verify_reason);
+      }
+      impl.info.pack_verified = true;
+      impl.info.pack_validation_reason = verify_reason;
+    }
     return engine;
   }
 }

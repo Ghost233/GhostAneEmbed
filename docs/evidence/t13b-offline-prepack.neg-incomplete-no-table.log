@@ -1,0 +1,2 @@
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-no-table (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: '/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-table': embeddings.bf16 is missing or has the wrong size (expected 268435456 bytes)

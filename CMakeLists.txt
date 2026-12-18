@@ -411,6 +411,22 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
   set_tests_properties(gemma_cache_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # T13b: independent offline pre-packaging (--pack-only) unit and real-process
+  # black-box acceptance tests.
+  add_executable(pack_only_tests tests/pack_only_tests.cpp)
+  target_link_libraries(pack_only_tests PRIVATE ghostane_core)
+  target_compile_options(pack_only_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME pack_only COMMAND pack_only_tests)
+
+  add_executable(pack_only_blackbox_tests tests/pack_only_blackbox_tests.cpp)
+  target_link_libraries(pack_only_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(pack_only_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME pack_only_blackbox
+    COMMAND pack_only_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
+  set_tests_properties(pack_only_blackbox PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
   add_executable(gemma_vision_blackbox_tests tests/gemma_vision_blackbox_tests.cpp)
   target_link_libraries(gemma_vision_blackbox_tests PRIVATE ghostane_core)
   target_compile_options(gemma_vision_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
