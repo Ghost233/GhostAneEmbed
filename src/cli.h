@@ -19,6 +19,7 @@ struct CliOptions {
   bool embeddings_flag = false;   // --embedding / --embeddings (llama-server compatibility)
   std::string cache_dir;          // --cache-dir <dir> (compiled Core ML cache root)
   bool self_check = false;        // --self-check
+  bool ane_segment = false;       // --ane-segment (with --self-check)
   std::string reference_dir;      // --reference-dir <dir> (optional)
   std::string self_check_output;  // --self-check-output <path> (optional)
   int chunk_size = 0;             // --chunk-size <tokens> (optional, --self-check only)

@@ -1,0 +1,20 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t22-wemm-ane-segment/build
+    Start 1: blackbox
+1/6 Test #1: blackbox .........................   Passed    1.46 sec
+    Start 2: gemma_tokenizer_blackbox
+2/6 Test #2: gemma_tokenizer_blackbox .........***Skipped   0.03 sec
+    Start 3: wemm_unit
+3/6 Test #3: wemm_unit ........................   Passed    0.06 sec
+    Start 4: wemm_tokenizer
+4/6 Test #4: wemm_tokenizer ...................   Passed    2.15 sec
+    Start 5: wemm_selfcheck
+5/6 Test #5: wemm_selfcheck ...................   Passed   58.69 sec
+    Start 6: wemm_ane_segment
+6/6 Test #6: wemm_ane_segment .................   Passed   22.63 sec
+
+100% tests passed out of 6
+
+Total Test time (real) =  85.14 sec
+
+The following tests did not run:
+	  2 - gemma_tokenizer_blackbox (Skipped)

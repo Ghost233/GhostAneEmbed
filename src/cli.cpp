@@ -58,6 +58,8 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.show_version = true;
     } else if (argument == "--self-check") {
       result.options.self_check = true;
+    } else if (argument == "--ane-segment") {
+      result.options.ane_segment = true;
     } else if (argument == "--embedding" || argument == "--embeddings") {
       result.options.embeddings_flag = true;
     } else if (argument == "--chunk-state-check") {
@@ -117,6 +119,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
   }
   if (result.options.show_help || result.options.show_version) return result;
+  if (result.options.ane_segment && !result.options.self_check) {
+    result.error = "option '--ane-segment' is only valid with '--self-check'";
+    return result;
+  }
   const bool chunk_state_mode = !result.options.chunk_state_check.empty();
   if (result.options.self_check && chunk_state_mode) {
     result.error = "options '--self-check' and '--chunk-state-check' are mutually exclusive";
@@ -202,6 +208,10 @@ std::string help_text() {
          "      --cache-dir <dir>       Compiled Core ML cache root (default: $HOME/Library/Caches/GhostAneEmbed,\n"
          "                             or GHOST_ANE_EMBED_CACHE_DIR when set)\n"
          "      --self-check           Run offline golden-vector self-check and exit\n"
+         "      --ane-segment          With --self-check, run the T22 WeMM layer-0 GDN ANE compute\n"
+         "                             segment: private AppleNeuralEngine.framework dynamic load,\n"
+         "                             MIL 1x1 projections over IOSurface, T20 CPU FP32 GDN\n"
+         "                             recurrence reused, output projection on ANE\n"
          "      --reference-dir <dir>  Golden reference directory (default: repo tools/wemm_reference/references)\n"
          "      --self-check-output <path>  Write the JSON self-check report to <path> (default: stdout)\n"
          "      --chunk-size <tokens>  Run --self-check cases through chunked stateful execution (1-32768)\n"
@@ -224,6 +234,17 @@ std::string help_text() {
          "  wemm_reference compare and states device=cpu, profile=cpu-fp32-reference,\n"
          "  ane_used=false, formal_ane_success=false. CPU reference path only: passing\n"
          "  is not a formal ANE acceleration result.\n"
+         "\n"
+         "ANE segment self-check (--self-check --ane-segment, T22):\n"
+         "  Runs WeMM layer 0 in_proj_qkv on the private AppleNeuralEngine.framework backend\n"
+         "  (dynamically loaded _ANEClient/_ANEInMemoryModel, MIL 1x1 conv, IOSurface I/O),\n"
+         "  reuses T20 CPU FP32 GDN recurrence, then runs out_proj on the same ANE backend.\n"
+         "  Checks finite values, cosine >= 0.999 against CPU FP32 and official T19 layer_00\n"
+         "  mixer checkpoints, and records device/timing evidence. Unavailable private\n"
+         "  interface exits non-zero with stage=dlopen/resolve_classes/resolve_selectors\n"
+         "  diagnostics. Report: device=ane+cpu, profile=wemm-ane-fp16-segment-l0-gdn,\n"
+         "  ane_used=true, formal_ane_success=false (offline single-layer segment only).\n"
+         "  Normal serving and T20 CPU reference paths never load the private framework.\n"
          "\n"
          "EmbeddingGemma 2 serving mode (Core ML package directory):\n"
          "  Loads tokenizer.json, the external BF16 embedding table and the fp16 ML Program\n"
