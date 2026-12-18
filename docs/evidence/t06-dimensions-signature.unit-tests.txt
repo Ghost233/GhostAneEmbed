@@ -1,0 +1,246 @@
+$ ./build/model_metadata_tests
+
+[weight source fingerprint]
+ok   weight source aggregate matches independent SHA-256 fixture
+ok   weight source aggregate is independent of component ordering
+ok   changing one weight source component changes the aggregate deterministically
+
+[index signature]
+ok   default model id is embeddinggemma-2
+ok   default context length is the 64-token short bucket
+ok   default normalization is l2
+ok   default output dimensions are 768
+ok   MRL dimensions are [128, 256, 512, 768] in ascending order
+ok   default execution profile is fp16
+ok   default compute units are cpuAndNeuralEngine
+ok   signature preimage covers model, dimension, normalization, source fingerprint and profile
+ok   768-dim index signature matches independent SHA-256 fixture
+ok   128-dim index signature matches independent SHA-256 fixture
+ok   256-dim index signature matches independent SHA-256 fixture
+ok   512-dim index signature matches independent SHA-256 fixture
+ok   index signature is deterministic for repeated calls
+ok   signature for dimension 128 is a 64-char SHA-256 hex
+ok   signature for dimension 256 is a 64-char SHA-256 hex
+ok   signature for dimension 512 is a 64-char SHA-256 hex
+ok   signature for dimension 768 is a 64-char SHA-256 hex
+ok   model change changes the index signature
+ok   dimension change changes the index signature
+ok   normalization change changes the index signature
+ok   source fingerprint change changes the index signature
+ok   execution profile change changes the index signature
+ok   compute-unit change changes the index signature
+
+[dimension validation]
+ok   dimensions=128 is accepted
+ok   is_supported_dimensions accepts 128
+ok   dimensions=256 is accepted
+ok   is_supported_dimensions accepts 256
+ok   dimensions=512 is accepted
+ok   is_supported_dimensions accepts 512
+ok   dimensions=768 is accepted
+ok   is_supported_dimensions accepts 768
+ok   dimensions=0 is rejected with an error naming dimensions
+ok   dimensions=-1 is rejected with an error naming dimensions
+ok   dimensions=-128 is rejected with an error naming dimensions
+ok   dimensions=64 is rejected with an error naming dimensions
+ok   dimensions=127 is rejected with an error naming dimensions
+ok   dimensions=257 is rejected with an error naming dimensions
+ok   dimensions=384 is rejected with an error naming dimensions
+ok   dimensions=513 is rejected with an error naming dimensions
+ok   dimensions=1024 is rejected with an error naming dimensions
+ok   dimensions=4096 is rejected with an error naming dimensions
+
+[MRL truncation and re-normalization]
+ok   truncating to 2 dimensions returns a 2-dimensional vector
+ok   leading [3, 4] truncates to [3, 4] and re-normalizes to [0.6, 0.8]
+ok   native 4 dimensions return a 4-dimensional vector
+ok   native-dimension output is L2-normalized to unit length
+ok   normalized norm is 1
+ok   zero dimensions fails normalization with a dimensions diagnostic
+ok   dimensions beyond the native vector fail normalization
+ok   zero-norm leading slice is rejected instead of emitting NaNs
+ok   non-finite leading slice is rejected
+
+[model metadata documents]
+ok   metadata document is strict JSON: 
+ok   metadata object is a model
+ok   metadata id is embeddinggemma-2
+ok   metadata model is embeddinggemma-2
+ok   metadata owned_by is ghostane
+ok   context_length is 64 tokens
+ok   output_dimensions is 768
+ok   normalization is l2
+ok   profile is fp16
+ok   compute_units is cpuAndNeuralEngine
+ok   function is embed_64
+ok   bucket_tokens is 64
+ok   modalities reports [text]
+ok   mrl_dimensions reports [128, 256, 512, 768]
+ok   weight_source_sha256 is the aggregate source fingerprint
+ok   weight_source_files lists all five read-only source files
+ok   weight_source_files records the exact SHA-256 of each source file
+ok   index_signature is the deterministic 768-dimension signature
+ok   index_signature_preimage exposes the exact signed preimage
+ok   index_signature_algorithm is sha256
+ok   index_signatures carries one signature per supported dimension
+ok   index_signatures[128] matches fixture
+ok   index_signatures[256] matches fixture
+ok   index_signatures[512] matches fixture
+ok   index_signatures[768] matches fixture
+ok   /v1/models document is strict JSON: 
+ok   /v1/models object is list
+ok   /v1/models has one model entry
+ok   /v1/models data[0].id is embeddinggemma-2
+ok   /v1/models data[0].context_length is 64
+ok   /v1/models data[0].index_signature matches /props
+ok   /v1/models data[0] carries per-dimension signatures
+
+[metadata HTTP handler]
+ok   unrelated paths are left to other handlers
+ok   POST /props is rejected with 405 and names GET
+ok   GET /props while loading returns 503 status=loading ready=false
+ok   GET /props with no model loaded returns 503 status=not_loaded
+ok   GET /props without an embedding backend never reports ready metadata
+ok   GET /props ready returns 200 (query string ignored)
+ok   GET /props ready body is strict JSON: 
+ok   /props ready returns full model capabilities and default index signature
+ok   POST /v1/models is rejected with 405 and names GET
+ok   GET /v1/models while loading returns 503 status=loading ready=false
+ok   GET /v1/models with no model loaded returns 503 status=not_loaded
+ok   GET /v1/models without an embedding backend never reports ready metadata
+ok   GET /v1/models ready returns 200 (query string ignored)
+ok   GET /v1/models ready body is strict JSON: 
+ok   /v1/models ready wraps the same capability document as a model list
+
+100 checks, 0 failures
+EXIT:0
+
+$ ./build/embedding_http_tests
+
+[routing and readiness]
+ok   non-embedding paths are left to other handlers
+ok   GET /v1/embeddings is 405
+ok   loading backend returns 503 loading
+ok   unloaded backend returns 503 not loaded
+ok   missing backend never reports embedding success
+ok   unready requests never call the backend
+
+[success response shape]
+ok   valid raw input returns 200
+ok   backend receives the raw text unchanged
+ok   response is strict JSON: 
+ok   response model defaults to the model id
+ok   response object is 'list'
+ok   response has usage object
+ok   usage.prompt_tokens is the evaluated token count
+ok   usage.total_tokens equals prompt_tokens
+ok   single input returns exactly one data entry
+ok   data[0] exists
+ok   data[0].index is 0
+ok   data[0].object is 'embedding'
+ok   float response does not add a nonstandard encoding_format field
+ok   embedding has 768 finite numbers
+ok   omitted dimensions defaults to 768 in the response
+ok   response reports the l2 normalization protocol
+ok   response carries the 768-dimension index signature
+ok   embedding[0] is the re-normalized leading dimension
+ok   embedding[1] round-trips float32 after host normalization
+
+[request options]
+ok   explicit model, encoding_format=float and input_type=raw are accepted
+ok   request model is echoed like llama-server
+ok   model must be a string when present
+ok   empty model is rejected
+ok   query input_type is explicitly rejected in this build
+
+[request rejections]
+ok   empty body -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: unexpected end of JSON input at offset 0"})
+ok   malformed JSON -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: expected JSON string at offset 1"})
+ok   non-object body -> 400 error mentioning 'JSON object' (got 400 {"error":"request body must be a JSON object"})
+ok   missing input -> 400 error mentioning 'input' (got 400 {"error":"'input' is required and must be a string"})
+ok   batch string array rejected -> 400 error mentioning 'single string' (got 400 {"error":"'input' must be a single string; batch input arrays are rejected in this build"})
+ok   empty array rejected -> 400 error mentioning 'single string' (got 400 {"error":"'input' must be a single string; batch input arrays are rejected in this build"})
+ok   numeric input rejected -> 400 error mentioning 'string' (got 400 {"error":"'input' must be a string"})
+ok   base64 encoding rejected -> 400 error mentioning 'only 'float'' (got 400 {"error":"encoding_format 'base64' is not supported; only 'float' is supported"})
+ok   unknown encoding rejected -> 400 error mentioning 'encoding_format' (got 400 {"error":"encoding_format 'hex' is not supported; only 'float' is supported"})
+ok   non-string encoding_format rejected -> 400 error mentioning 'string' (got 400 {"error":"'encoding_format' must be a string"})
+ok   unsupported MRL dimensions rejected -> 400 error mentioning 'dimensions' (got 400 {"error":"'dimensions' value 384 is not supported; supported dimensions are [128, 256, 512, 768]"})
+ok   unknown field rejected -> 400 error mentioning 'unknown field' (got 400 {"error":"unknown field 'bogus'"})
+ok   document input_type rejected -> 400 error mentioning 'raw' (got 400 {"error":"'input_type' 'document' is not supported in this build; only 'raw' is supported (task prefixes are not implemented)"})
+ok   rejected requests never reach the backend
+
+[MRL dimensions and signatures]
+ok   dimensions=128: explicit dimensions returns 200
+ok   dimensions=128: embedding has exactly 128 numbers
+ok   dimensions=128: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=128: returned vector has unit L2 norm
+ok   dimensions=128: response dimensions echoes 128
+ok   dimensions=128: response normalization is l2
+ok   dimensions=128: response carries the dimension-specific index signature
+ok   dimensions=128: model id is unchanged
+ok   dimensions=128: usage reports real token count
+ok   dimensions=256: explicit dimensions returns 200
+ok   dimensions=256: embedding has exactly 256 numbers
+ok   dimensions=256: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=256: returned vector has unit L2 norm
+ok   dimensions=256: response dimensions echoes 256
+ok   dimensions=256: response normalization is l2
+ok   dimensions=256: response carries the dimension-specific index signature
+ok   dimensions=256: model id is unchanged
+ok   dimensions=256: usage reports real token count
+ok   dimensions=512: explicit dimensions returns 200
+ok   dimensions=512: embedding has exactly 512 numbers
+ok   dimensions=512: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=512: returned vector has unit L2 norm
+ok   dimensions=512: response dimensions echoes 512
+ok   dimensions=512: response normalization is l2
+ok   dimensions=512: response carries the dimension-specific index signature
+ok   dimensions=512: model id is unchanged
+ok   dimensions=512: usage reports real token count
+ok   dimensions=768: explicit dimensions returns 200
+ok   dimensions=768: embedding has exactly 768 numbers
+ok   dimensions=768: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=768: returned vector has unit L2 norm
+ok   dimensions=768: response dimensions echoes 768
+ok   dimensions=768: response normalization is l2
+ok   dimensions=768: response carries the dimension-specific index signature
+ok   dimensions=768: model id is unchanged
+ok   dimensions=768: usage reports real token count
+ok   omitted dimensions defaults to 768 and matches explicit dimensions=768 exactly
+ok   response signature follows the backend source fingerprint
+
+[invalid dimensions]
+ok   valid dimensions=128 baseline succeeds
+ok   baseline request reached the backend once
+ok   dimensions=zero is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -1 is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=below range 64 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 64 and 128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 256 and 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=unsupported 384 is rejected with HTTP 400 naming dimensions
+ok   dimensions=above 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=beyond native 1024 is rejected with HTTP 400 naming dimensions
+ok   dimensions=float literal 128.0 is rejected with HTTP 400 naming dimensions
+ok   dimensions=fractional 256.5 is rejected with HTTP 400 naming dimensions
+ok   dimensions=string 256 is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean true is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean false is rejected with HTTP 400 naming dimensions
+ok   dimensions=null is rejected with HTTP 400 naming dimensions
+ok   dimensions=array [256] is rejected with HTTP 400 naming dimensions
+ok   dimensions=object is rejected with HTTP 400 naming dimensions
+ok   dimensions=very large integer is rejected with HTTP 400 naming dimensions
+ok   dimensions=int64 overflow is rejected with HTTP 400 naming dimensions
+ok   all invalid dimensions are rejected before calling the backend
+ok   valid request recovers exactly after dimension rejections
+
+[backend failures]
+ok   backend token-limit rejection becomes HTTP 400 with the diagnostic
+ok   backend inference failure becomes HTTP 500
+ok   non-finite model output is rejected instead of emitting invalid JSON
+ok   non-768 embedding is rejected
+ok   zero-norm native output cannot be L2-normalized and returns 500
+ok   non-finite native output is rejected before MRL truncation
+
+111 checks, 0 failures
+EXIT:0

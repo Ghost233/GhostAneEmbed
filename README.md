@@ -43,7 +43,7 @@ curl -s http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json' 
 
 ## HTTP 接口
 
-### POST /v1/embeddings（T03）
+### POST /v1/embeddings（T03 / T06）
 
 请求 JSON：
 
@@ -55,21 +55,50 @@ curl -s http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json' 
 - `model`：可选字符串；省略时响应模型为 `embeddinggemma-2`，显式提供时按 llama-server 语义回显。
 - `encoding_format`：可选；默认且仅支持 `float`，`base64` 返回 400。
 - `input_type`：可选；本单仅接受 `raw`，`query`/`document` 返回 400（不做自动任务前缀）。
-- `dimensions`（MRL）、未知字段、非法 JSON/字段类型返回 400；超过 64 tokens 返回 400，错误中给出实际 token 数与短桶上限。
+- `dimensions`：可选整数，支持 EmbeddingGemma 2 的 MRL 维度 `128`、`256`、`512`、`768`；省略时默认 `768`。按官方规则保留原生向量的前 `d` 维并重新 L2 归一化（FP64 计算范数后输出 float32）。`0`、负数、`64`、`127`、`257`、`384`、`513`、`1024`、浮点（如 `128.0`、`256.5`）、字符串、布尔、`null`、数组/对象均明确返回 400，错误提及 `dimensions`；拒绝后后续合法请求仍正常 200。
+- 未知字段、非法 JSON/字段类型返回 400；超过 64 tokens 返回 400，错误中给出实际 token 数与短桶上限。
 - 加载中/未加载返回 503；加载完成后成功返回 200：
 
 ```json
 {
   "model": "embeddinggemma-2",
+  "dimensions": 128,
+  "normalization": "l2",
+  "index_signature": "93a595e1…04c283",
   "object": "list",
   "usage": {"prompt_tokens": 4, "total_tokens": 4},
-  "data": [{"object": "embedding", "index": 0, "embedding": [/* 768 finite floats */]}]
+  "data": [{"object": "embedding", "index": 0, "embedding": [/* 128 finite floats */]}]
 }
 ```
 
-`usage.prompt_tokens == usage.total_tokens` 为模型实际评估的 token 数（含 `<bos>/<eos>`）；`data` 按输入顺序返回，本单恰 1 项且 `data[0].index = 0`；`encoding_format=float` 响应对象不附加非标准 `encoding_format` 字段。
+`usage.prompt_tokens == usage.total_tokens` 为模型实际评估的 token 数（含 `<bos>/<eos>`）；`data` 按输入顺序返回，当前单文本实现恰 1 项且 `data[0].index = 0`；`encoding_format=float` 响应对象不附加非标准 `encoding_format` 字段。响应顶层 `dimensions`、`normalization` 与 `index_signature` 标明该向量的输出维度与索引签名，客户端必须按 `index_signature` 判断索引能否混用。
 
 CLI 兼容 `--embedding`、`--embeddings` 与省略该开关，三者行为一致；`--cache-dir <dir>` 指定编译缓存根，优先级严格为 `--cache-dir` > `GHOST_ANE_EMBED_CACHE_DIR` > 默认 `$HOME/Library/Caches/GhostAneEmbed`。帮助文本列明实际支持范围、缓存键绑定与 manifest/重建/诊断语义。
+
+### GET /props 与 GET /v1/models（T06）
+
+就绪后返回实例唯一模型的能力描述；两个端点共享同一能力文档（`/v1/models` 包装为 `{"object":"list","data":[<能力文档>]}`，`data[0].id = embeddinggemma-2`），重复请求逐字节一致：
+
+| 字段 | 含义 |
+| --- | --- |
+| `model` / `id` | `embeddinggemma-2`（单进程单模型） |
+| `context_length` | `64`（当前 `embed_64` 短桶） |
+| `modalities` | `["text"]` |
+| `output_dimensions` | 默认输出 `768` 维 |
+| `mrl_dimensions` | `[128, 256, 512, 768]` |
+| `normalization` | `l2` |
+| `profile` / `compute_units` | 实际档位 `fp16` / `cpuAndNeuralEngine`（`embed_64` ML Program） |
+| `weight_source_sha256` | 只读权重源聚合指纹（SHA-256，覆盖 Core ML 包 3 文件、`embeddings.bf16`、`tokenizer.json`） |
+| `weight_source_files` | 上述 5 个只读源文件各自的 SHA-256 |
+| `index_signature` | 默认 768 维的确定性 IndexSignature（SHA-256 hex） |
+| `index_signature_preimage` | 默认签名的精确原文，便于独立复核 |
+| `index_signatures` | 每个可选维度 `128/256/512/768` 对应的 IndexSignature |
+
+签名口径（均以 `|` 连接，`SHA-256` 小写 hex）：
+
+- 权重源聚合：`SHA256("GhostAneEmbed|weight-source-v1|" + 按相对路径字典序的 "label=sha256" 列表)` → `weight_source_sha256`。
+- 单维度签名：`SHA256("GhostAneEmbed|index-signature-v1|model=<model>|dimensions=<d>|normalization=<normalization>|weight_source_sha256=<aggregate>|profile=<profile>|compute_units=<compute_units>")`。模型、维度、归一化、权重源指纹、实际档位任一变化都会改变签名；`/v1/embeddings` 响应携带本次请求维度的 `index_signature`。
+- 就绪门控：未加载返回 HTTP 503 `{"status":"not_loaded","ready":false,...}`；加载中返回 HTTP 503 `{"status":"loading","ready":false,...}`；不会在未就绪时输出模型签名。非 GET 方法返回 405。
 
 ### POST /tokenize
 
@@ -126,6 +155,13 @@ T02 证据与重放方法见 [tools/gemma_tokenizer_reference/README.md](tools/g
 - 真实服务逐项输入/预期/实际结果、加载 503→200、`--embedding`/`--embeddings`/省略开关、拒绝/恢复、Core ML compute plan 与运行期 IOKit ANE 客户端观测见 [docs/evidence/t03-gemma-single-embedding.md](docs/evidence/t03-gemma-single-embedding.md)（机器可读结果 [t03-gemma-single-embedding.json](docs/evidence/t03-gemma-single-embedding.json)）。
 - 运行时严格零 Python 依赖；Python 仅用于外部官方参考采集与独立证据脚本。
 
+## T06 维度与索引签名证据
+
+- 官方 PyTorch FP32 MRL 参考：`tools/gemma_embedding_reference/references/google-embeddinggemma-2/mrl_cases.json`（9 条 raw 文本 × 4 维 `128/256/512/768`；768 维与 T03 `cases.json` 逐值一致），由外部验收环境运行 `tools/gemma_embedding_reference/generate_mrl_reference.py` 生成。
+- 逐项输入/预期/实际结果（`/props`、`/v1/models` 全字段、未加载/加载中/就绪门控、36 项 MRL 向量有限值/L2 范数/官方余弦/响应签名、非法维度拒绝与恢复、重启确定性、源目录变化后签名变化、只读源哈希复核、compute plan 与运行期 ANE 观测）见 [docs/evidence/t06-dimensions-signature.md](docs/evidence/t06-dimensions-signature.md)（机器可读 [t06-dimensions-signature.json](docs/evidence/t06-dimensions-signature.json)）。
+- 实测最小余弦：128 维 `0.999989870`、256 维 `0.999986831`、512 维 `0.999985529`、768 维 `0.999984094`，全部 ≥ `0.999`；L2 范数误差与截断关系均在 `1e-5` 内。
+- 复现：`tools/gemma_embedding_reference/collect_mrl_evidence.py`（仅标准库，驱动真实 `ghost-ane-embed` 进程；运行时严格零 Python 依赖），命令示例见 [tools/gemma_embedding_reference/README.md](tools/gemma_embedding_reference/README.md)。
+
 ## T13a Gemma 自动编译与缓存证据
 
 - 缓存实现独立抽为 `src/coreml_cache.{h,cpp}`（缓存根解析、只读源指纹、cache key、manifest 序列化/校验、artifact 盘点、临时 staging 与原子发布），`src/gemma_embedding.mm` 仅接入校验命中/编译发布/加载决策与计时，避免与其他工单的权重重打包改动冲突。
@@ -165,8 +201,9 @@ ctest --test-dir build --output-on-failure
 - `blackbox`：T01 CLI/就绪探针测试。
 - `gemma_tokenizer_blackbox`：驱动真实服务进程，逐项比对官方 43 条 `/tokenize`、101 条 `/detokenize` 用例；未提供或找不到 GGUF 时显式报告 SKIP（返回码 77）。
 - `embedding_http`：`/v1/embeddings` 请求校验、响应字段、usage、拒绝与错误分类的纯单元测试（不依赖模型）。
+- `model_metadata`：权重源指纹与 IndexSignature 独立 SHA-256 夹具、维度校验、MRL 截断重归一化、`/props`/`/v1/models` 能力文档与就绪门控的纯单元测试（不依赖模型）。
 - `gemma_tokenizer_json`：原生 Gemma `tokenizer.json` 加载/BPE/诊断单元测试（合成夹具，不依赖模型）。
-- `embedding_blackbox`：以真实服务进程驱动兼容 Core ML 包，逐项比对官方参考向量、`/tokenize`、usage、`encoding_format=float`、`model` 回显、`--embedding`/`--embeddings`/省略开关、加载期 503、就绪 200、超长/字段拒绝与恢复；未提供模型目录时 SKIP（返回码 77）。可用环境变量 `GHOSTANE_GEMMA_COREML_DIR` 指定模型目录，`GHOSTANE_TEST_CACHE_DIR` 复用编译缓存，`GHOSTANE_TEST_HOME` 指定子进程可写的 Core ML 缓存 HOME。
+- `embedding_blackbox`：以真实服务进程驱动兼容 Core ML 包，逐项比对官方 T03/T06 参考向量（含 128/256/512/768 维官方 MRL 参考）、`/props`/`/v1/models` 能力与每维签名、非法维度拒绝与恢复、`/tokenize`、usage、`encoding_format=float`、`model` 回显、`--embedding`/`--embeddings`/省略开关、加载期元数据 503、就绪 200、超长/字段拒绝与恢复；未提供模型目录时 SKIP（返回码 77）。可用环境变量 `GHOSTANE_GEMMA_COREML_DIR` 指定模型目录，`GHOSTANE_TEST_CACHE_DIR` 复用编译缓存，`GHOSTANE_TEST_HOME` 指定子进程可写的 Core ML 缓存 HOME（本机沙箱建议设为 `/tmp/...` 可写路径，避免 Core ML 在沙箱内加载外部卷 HOME 失败）。
 - `gemma_cache`：T13a 缓存纯单元测试（合成文件，不依赖模型目录或 Core ML）。
 - `gemma_cache_blackbox`：T13a 真实服务进程黑盒验收；模型目录通过 `-DGHOSTANE_GEMMA_COREML_DIR=<dir>` 或 `GHOSTANE_GEMMA_COREML_DIR` 提供，未提供时 SKIP（返回码 77）。测试在隔离临时 HOME/缓存目录中运行并自行校验原始只读源前后 SHA-256 不变。
 - `wemm_unit`、`wemm_tokenizer`、`wemm_selfcheck`、`wemm_chunk_state`：T20/T21 WeMM CPU FP32 自检与分块状态回归（`WEMM_MODEL_DIR` 可选）。

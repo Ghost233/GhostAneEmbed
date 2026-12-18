@@ -1,0 +1,3 @@
+wrote /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t06-dimensions-signature/docs/evidence/t06-dimensions-signature.json
+wrote /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t06-dimensions-signature/docs/evidence/t06-dimensions-signature.md
+{"checks_total": 123, "checks_passed": 123, "checks_failed": 0, "mrl_cases_total": 36, "mrl_cases_passed": 36, "mrl_all_passed": true, "min_cosine_by_dim": {"128": 0.9999898696744994, "256": 0.9999868311882589, "512": 0.999985529454495, "768": 0.9999840935370612}, "truncation_relation_all_passed": true, "truncation_max_abs_diff": 3.6480819476381043e-08, "metadata_fields_passed": true, "per_dimension_signatures_consistent": true, "source_change_passed": true, "ane_runtime_observed": true, "all_passed": true}

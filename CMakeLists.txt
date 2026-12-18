@@ -36,6 +36,7 @@ add_library(ghostane_core STATIC
   src/http_server.cpp
   src/json.cpp
   src/json_dom.cpp
+  src/model_metadata.cpp
   src/readiness.cpp
   src/self_check.cpp
   src/signals.cpp
@@ -152,6 +153,11 @@ if(BUILD_TESTING)
   target_link_libraries(embedding_http_tests PRIVATE ghostane_core)
   target_compile_options(embedding_http_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME embedding_http COMMAND embedding_http_tests)
+
+  add_executable(model_metadata_tests tests/model_metadata_tests.cpp)
+  target_link_libraries(model_metadata_tests PRIVATE ghostane_core)
+  target_compile_options(model_metadata_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME model_metadata COMMAND model_metadata_tests)
 
   add_executable(gemma_tokenizer_json_tests tests/gemma_tokenizer_json_tests.cpp)
   target_link_libraries(gemma_tokenizer_json_tests PRIVATE ghostane_core)

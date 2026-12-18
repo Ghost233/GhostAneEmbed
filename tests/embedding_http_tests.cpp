@@ -3,6 +3,7 @@
 // Core ML inference and official-reference comparison are covered by
 // embedding_blackbox_tests against the live service process.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -26,9 +27,12 @@ void check(bool condition, const std::string &what) {
   }
 }
 
+ghostane::ModelMetadata fake_metadata();
+
 class FakeBackend final : public ghostane::EmbeddingBackend {
  public:
   const std::string &model_name() const override { return name; }
+  const ghostane::ModelMetadata &metadata() const override { return metadata_; }
   ghostane::EmbedResultKind embed_raw_text(const std::string &text, ghostane::EmbeddingVector *out,
                                            std::string *error) const override {
     ++calls;
@@ -41,7 +45,13 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
   }
 
   std::string name = "embeddinggemma-2";
-  std::vector<float> values = std::vector<float>(768, 0.03125f);
+  ghostane::ModelMetadata metadata_ = fake_metadata();
+  std::vector<float> values = [] {
+    std::vector<float> v(768, 0.0f);
+    v[0] = -0.6f;
+    v[1] = 0.8f;
+    return v;
+  }();
   std::size_t token_count = 6;
   ghostane::EmbedResultKind kind = ghostane::EmbedResultKind::kOk;
   std::string error_message = "rejected by backend";
@@ -81,6 +91,49 @@ bool all_finite(const ghostane::json::Value *embedding) {
     if (item.type != ghostane::json::Value::Type::Number || !std::isfinite(item.number)) return false;
   }
   return true;
+}
+
+ghostane::ModelMetadata fake_metadata() {
+  ghostane::ModelMetadata metadata;
+  metadata.weight_source_sha256 =
+      "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8";
+  return metadata;
+}
+
+std::string expected_signature(std::size_t dimensions) {
+  switch (dimensions) {
+    case 128:
+      return "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283";
+    case 256:
+      return "0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc";
+    case 512:
+      return "d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859";
+    case 768:
+      return "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403";
+    default:
+      return "";
+  }
+}
+
+std::vector<double> expected_mrl(const std::vector<float> &raw, std::size_t dimensions) {
+  double norm_squared = 0.0;
+  for (std::size_t i = 0; i < dimensions; ++i) {
+    norm_squared += static_cast<double>(raw[i]) * static_cast<double>(raw[i]);
+  }
+  const double norm = std::sqrt(norm_squared);
+  std::vector<double> out;
+  out.reserve(dimensions);
+  for (std::size_t i = 0; i < dimensions; ++i) out.push_back(static_cast<double>(raw[i]) / norm);
+  return out;
+}
+
+std::vector<float> patterned_native_vector() {
+  std::vector<float> values(768, 0.0f);
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    const float magnitude = static_cast<float>(1 + (i % 9)) * 0.125f;
+    values[i] = (i % 3 == 0) ? -magnitude : magnitude;
+  }
+  return values;
 }
 
 void test_routing_and_readiness() {
@@ -147,9 +200,23 @@ void test_success_shape() {
   check(entry->find("encoding_format") == nullptr, "float response does not add a nonstandard encoding_format field");
   const auto *embedding = entry->find("embedding");
   check(all_finite(embedding) && embedding->array.size() == 768, "embedding has 768 finite numbers");
+  const auto *dimensions = root->find("dimensions");
+  check(dimensions && dimensions->number_is_integer && dimensions->integer == 768,
+        "omitted dimensions defaults to 768 in the response");
+  const auto *normalization = root->find("normalization");
+  check(normalization && normalization->type == ghostane::json::Value::Type::String &&
+            normalization->string == "l2",
+        "response reports the l2 normalization protocol");
+  const auto *signature = root->find("index_signature");
+  check(signature && signature->type == ghostane::json::Value::Type::String &&
+            signature->string == expected_signature(768),
+        "response carries the 768-dimension index signature");
   if (embedding && embedding->array.size() == 768) {
-    check(std::fabs(embedding->array[0].number + 0.125) < 1e-7, "embedding[0] preserves its value");
-    check(std::fabs(embedding->array[1].number - 0.33333334) < 2e-7, "embedding[1] round-trips float32");
+    const std::vector<double> expected = expected_mrl(backend.values, 768);
+    check(std::fabs(embedding->array[0].number - expected[0]) < 1e-7,
+          "embedding[0] is the re-normalized leading dimension");
+    check(std::fabs(embedding->array[1].number - expected[1]) < 2e-7,
+          "embedding[1] round-trips float32 after host normalization");
   }
 }
 
@@ -194,7 +261,7 @@ void test_rejections() {
       {R"({"input":"a","encoding_format":"base64"})", 400, "only 'float'", "base64 encoding rejected"},
       {R"({"input":"a","encoding_format":"hex"})", 400, "encoding_format", "unknown encoding rejected"},
       {R"({"input":"a","encoding_format":1})", 400, "string", "non-string encoding_format rejected"},
-      {R"({"input":"a","dimensions":256})", 400, "dimensions", "MRL dimensions rejected in T03"},
+      {R"({"input":"a","dimensions":384})", 400, "dimensions", "unsupported MRL dimensions rejected"},
       {R"({"input":"a","bogus":true})", 400, "unknown field", "unknown field rejected"},
       {R"({"input":"a","input_type":"document"})", 400, "raw", "document input_type rejected"},
   };
@@ -207,6 +274,127 @@ void test_rejections() {
                   c.needle + "' (got " + std::to_string(response.status) + " " + response.body.substr(0, 160) + ")");
   }
   check(backend.calls == 0, "rejected requests never reach the backend");
+}
+
+void test_mrl_dimensions() {
+  std::printf("\n[MRL dimensions and signatures]\n");
+  FakeBackend backend;
+  backend.values = patterned_native_vector();
+  const std::vector<float> raw = backend.values;
+  for (const std::size_t dimensions : {std::size_t{128}, std::size_t{256}, std::size_t{512}, std::size_t{768}}) {
+    const std::string body =
+        std::string(R"({"input":"hello world","dimensions":)") + std::to_string(dimensions) + "}";
+    const auto response = post(body, &backend);
+    const std::string label = "dimensions=" + std::to_string(dimensions);
+    check(response.status == 200, label + ": explicit dimensions returns 200");
+    std::string error;
+    const auto root = ghostane::json::parse(response.body, &error);
+    if (!root.has_value()) {
+      check(false, label + ": response is strict JSON: " + error);
+      continue;
+    }
+    const auto *entry = data0(*root);
+    const auto *embedding = entry ? entry->find("embedding") : nullptr;
+    check(embedding && embedding->type == ghostane::json::Value::Type::Array &&
+              embedding->array.size() == dimensions,
+          label + ": embedding has exactly " + std::to_string(dimensions) + " numbers");
+    if (!embedding || embedding->array.size() != dimensions) continue;
+    const std::vector<double> expected = expected_mrl(raw, dimensions);
+    double max_diff = 0.0;
+    double norm_squared = 0.0;
+    for (std::size_t i = 0; i < dimensions; ++i) {
+      const auto &value = embedding->array[i];
+      if (value.type != ghostane::json::Value::Type::Number || !std::isfinite(value.number)) {
+        max_diff = 1e9;
+        break;
+      }
+      max_diff = std::max(max_diff, std::fabs(value.number - expected[i]));
+      norm_squared += value.number * value.number;
+    }
+    check(max_diff < 1e-6, label + ": keeps leading dimensions and L2-normalizes again (max diff " +
+                               std::to_string(max_diff) + ")");
+    check(std::fabs(std::sqrt(norm_squared) - 1.0) < 1e-6, label + ": returned vector has unit L2 norm");
+    const auto *dims_field = root->find("dimensions");
+    check(dims_field && dims_field->number_is_integer && dims_field->integer == static_cast<int64_t>(dimensions),
+          label + ": response dimensions echoes " + std::to_string(dimensions));
+    const auto *normalization = root->find("normalization");
+    check(normalization && normalization->type == ghostane::json::Value::Type::String &&
+              normalization->string == "l2",
+          label + ": response normalization is l2");
+    const auto *signature = root->find("index_signature");
+    check(signature && signature->type == ghostane::json::Value::Type::String &&
+              signature->string == expected_signature(dimensions),
+          label + ": response carries the dimension-specific index signature");
+    const auto *model = root->find("model");
+    check(model && model->string == "embeddinggemma-2", label + ": model id is unchanged");
+    const auto *usage = root->find("usage");
+    const auto *prompt = usage ? usage->find("prompt_tokens") : nullptr;
+    check(prompt && prompt->number_is_integer && prompt->integer == 6, label + ": usage reports real token count");
+  }
+  {
+    const auto omitted = post(R"({"input":"hello world"})", &backend);
+    const auto explicit768 = post(R"({"input":"hello world","dimensions":768})", &backend);
+    std::string error;
+    const auto omitted_root = ghostane::json::parse(omitted.body, &error);
+    const auto explicit_root = ghostane::json::parse(explicit768.body, &error);
+    const auto *omitted_entry = omitted_root ? data0(*omitted_root) : nullptr;
+    const auto *explicit_entry = explicit_root ? data0(*explicit_root) : nullptr;
+    const auto *a = omitted_entry ? omitted_entry->find("embedding") : nullptr;
+    const auto *b = explicit_entry ? explicit_entry->find("embedding") : nullptr;
+    bool equal = a != nullptr && b != nullptr && a->array.size() == 768 && b->array.size() == 768;
+    if (equal) {
+      for (std::size_t i = 0; i < 768; ++i) {
+        if (a->array[i].number != b->array[i].number) {
+          equal = false;
+          break;
+        }
+      }
+    }
+    check(omitted.status == 200 && explicit768.status == 200 && equal,
+          "omitted dimensions defaults to 768 and matches explicit dimensions=768 exactly");
+  }
+  {
+    backend.metadata_.weight_source_sha256 =
+        "0000000000000000000000000000000000000000000000000000000000000000";
+    const auto response = post(R"({"input":"hello world","dimensions":128})", &backend);
+    std::string error;
+    const auto root = ghostane::json::parse(response.body, &error);
+    const auto *signature = root ? root->find("index_signature") : nullptr;
+    check(response.status == 200 && signature && signature->string != expected_signature(128),
+          "response signature follows the backend source fingerprint");
+  }
+}
+
+void test_invalid_dimensions() {
+  std::printf("\n[invalid dimensions]\n");
+  FakeBackend backend;
+  backend.values = patterned_native_vector();
+  const auto baseline = post(R"({"input":"hello world","dimensions":128})", &backend);
+  check(baseline.status == 200, "valid dimensions=128 baseline succeeds");
+  check(backend.calls == 1, "baseline request reached the backend once");
+  struct Case {
+    const char *dimensions_json;
+    const char *label;
+  };
+  const std::vector<Case> cases = {
+      {"0", "zero"}, {"-1", "negative -1"}, {"-128", "negative -128"}, {"64", "below range 64"},
+      {"127", "between 64 and 128"}, {"257", "between 256 and 512"}, {"384", "unsupported 384"},
+      {"513", "above 512"}, {"1024", "beyond native 1024"}, {"128.0", "float literal 128.0"},
+      {"256.5", "fractional 256.5"}, {R"("256")", "string 256"}, {"true", "boolean true"},
+      {"false", "boolean false"}, {"null", "null"}, {"[256]", "array [256]"},
+      {R"({"value":256})", "object"}, {"1e20", "very large integer"}, {"18446744073709551616", "int64 overflow"},
+  };
+  for (const Case &c : cases) {
+    const std::string body = std::string(R"({"input":"hello world","dimensions":)") + c.dimensions_json + "}";
+    const auto response = post(body, &backend);
+    check(response.status == 400 && contains(response.body, "dimensions") &&
+              contains(response.body, R"("error")"),
+          std::string("dimensions=") + c.label + " is rejected with HTTP 400 naming dimensions");
+  }
+  check(backend.calls == 1, "all invalid dimensions are rejected before calling the backend");
+  const auto after = post(R"({"input":"hello world","dimensions":128})", &backend);
+  check(after.status == 200 && after.body == baseline.body,
+        "valid request recovers exactly after dimension rejections");
 }
 
 void test_backend_failures() {
@@ -230,6 +418,15 @@ void test_backend_failures() {
   backend.values.assign(10, 0.1f);
   const auto short_vector = post(R"({"input":"x"})", &backend);
   check(short_vector.status == 500, "non-768 embedding is rejected");
+  backend.values.assign(768, 0.0f);
+  const auto zero_norm = post(R"({"input":"x","dimensions":128})", &backend);
+  check(zero_norm.status == 500 && contains(zero_norm.body, "zero"),
+        "zero-norm native output cannot be L2-normalized and returns 500");
+  backend.values = patterned_native_vector();
+  backend.values[5] = std::nanf("");
+  const auto nonfinite_mrl = post(R"({"input":"x","dimensions":128})", &backend);
+  check(nonfinite_mrl.status == 500 && contains(nonfinite_mrl.body, "non-finite"),
+        "non-finite native output is rejected before MRL truncation");
 }
 
 }  // namespace
@@ -240,6 +437,8 @@ int main() {
   test_success_shape();
   test_request_options();
   test_rejections();
+  test_mrl_dimensions();
+  test_invalid_dimensions();
   test_backend_failures();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;

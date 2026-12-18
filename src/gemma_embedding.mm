@@ -208,6 +208,7 @@ struct GemmaEmbeddingEngine::Impl {
   void *table_mapping = MAP_FAILED;
   std::size_t table_mapping_size = 0;
   GemmaEmbeddingInfo info;
+  ModelMetadata metadata;
 
   ~Impl() {
     if (table_mapping != MAP_FAILED && table_mapping != nullptr) {
@@ -321,6 +322,33 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     if (!compute_coreml_source_fingerprint(root, &source_fingerprint, &cache_error)) {
       return fail("cannot fingerprint read-only Core ML source: " + cache_error);
     }
+    auto find_source_sha = [&](const std::string &relative_path) -> std::string {
+      for (const CoreMlFileDigest &entry : source_fingerprint.files) {
+        if (entry.path == relative_path) return entry.sha256;
+      }
+      return sha256_file(root + "/" + relative_path);
+    };
+    impl.metadata.model = kModelName;
+    impl.metadata.context_length = kBucketTokens;
+    impl.metadata.modalities = {"text"};
+    impl.metadata.default_dimensions = kEmbeddingDim;
+    impl.metadata.mrl_dimensions = {128, 256, 512, 768};
+    impl.metadata.normalization = "l2";
+    impl.metadata.profile = cache_config.profile;
+    impl.metadata.compute_units = cache_config.compute_units;
+    impl.metadata.function_name = kFunctionName;
+    impl.metadata.bucket_tokens = kBucketTokens;
+    impl.metadata.weight_source_files = {
+        {"EmbeddingGemma2Text.mlpackage/Manifest.json",
+         find_source_sha("EmbeddingGemma2Text.mlpackage/Manifest.json")},
+        {"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+         find_source_sha("EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel")},
+        {"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+         find_source_sha("EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin")},
+        {"embeddings.bf16", find_source_sha("embeddings.bf16")},
+        {"tokenizer.json", find_source_sha("tokenizer.json")},
+    };
+    impl.metadata.weight_source_sha256 = compute_weight_source_sha256(impl.metadata.weight_source_files);
     const std::string cache_key = compute_coreml_cache_key(source_fingerprint, cache_config);
     const CoreMlCachePaths cache_paths = coreml_cache_paths(options.cache_dir, cache_key);
 
@@ -437,7 +465,8 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   }
 }
 
-const std::string &GemmaEmbeddingEngine::model_name() const { return impl_->info.model_name; }
+const std::string &GemmaEmbeddingEngine::model_name() const { return impl_->metadata.model; }
+const ModelMetadata &GemmaEmbeddingEngine::metadata() const { return impl_->metadata; }
 
 const GemmaTokenizer *GemmaEmbeddingEngine::tokenizer() const { return impl_->tokenizer.get(); }
 const GemmaEmbeddingInfo &GemmaEmbeddingEngine::info() const { return impl_->info; }
