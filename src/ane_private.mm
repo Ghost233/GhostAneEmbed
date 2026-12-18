@@ -289,8 +289,13 @@ RuntimeProbe probe_runtime(const std::string &library_path_override) {
     }
     @try {
       for (const ClassRequirement &req : kRequiredClasses) {
+        // Verify the opened library handle itself exports the class symbol;
+        // CoreML links AppleNeuralEngine transitively into the global ObjC
+        // runtime, so NSClassFromString alone would ignore handle isolation.
+        const std::string symbol = std::string("OBJC_CLASS_$_") + req.name;
+        void *exported = dlsym(handle, symbol.c_str());
         Class cls = NSClassFromString([NSString stringWithUTF8String:req.name]);
-        if (cls != Nil) probe.resolved_classes.emplace_back(req.name);
+        if (exported != nullptr && cls != Nil) probe.resolved_classes.emplace_back(req.name);
       }
       if (probe.resolved_classes.size() != sizeof(kRequiredClasses) / sizeof(kRequiredClasses[0])) {
         probe.stage = "resolve_classes";

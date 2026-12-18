@@ -17,8 +17,10 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 find_package(ZLIB REQUIRED)
+find_package(Threads REQUIRED)
 find_library(ACCELERATE_FRAMEWORK Accelerate REQUIRED)
 find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+find_library(COREML_FRAMEWORK CoreML REQUIRED)
 find_library(FOUNDATION_FRAMEWORK Foundation REQUIRED)
 find_library(IOSURFACE_FRAMEWORK IOSurface REQUIRED)
 find_library(ICU_CORE_LIBRARY icucore REQUIRED)
@@ -26,6 +28,8 @@ find_library(ICU_CORE_LIBRARY icucore REQUIRED)
 add_library(ghostane_core STATIC
   src/ane_private.mm
   src/cli.cpp
+  src/embedding_http.cpp
+  src/gemma_embedding.mm
   src/gguf.cpp
   src/health.cpp
   src/http_server.cpp
@@ -38,12 +42,14 @@ add_library(ghostane_core STATIC
   src/tokenizer_http.cpp
   src/wemm_attention.cpp
   src/wemm_ane_segment.cpp
+  src/wemm_chunk_check.cpp
   src/wemm_gdn.cpp
   src/wemm_model.cpp
   src/wemm_npz.cpp
   src/wemm_tensor.cpp
   src/wemm_tokenizer.cpp
   src/wemm_weights.cpp)
+set_source_files_properties(src/gemma_embedding.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(ghostane_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_source_files_properties(src/ane_private.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_compile_definitions(ghostane_core PUBLIC GHOSTANE_VERSION="${PROJECT_VERSION}")
@@ -52,9 +58,11 @@ target_compile_options(ghostane_core PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(ghostane_core PUBLIC
   ${ACCELERATE_FRAMEWORK}
   ${COREFOUNDATION_FRAMEWORK}
+  ${COREML_FRAMEWORK}
   ${FOUNDATION_FRAMEWORK}
   ${IOSURFACE_FRAMEWORK}
   ${ICU_CORE_LIBRARY}
+  Threads::Threads
   ZLIB::ZLIB)
 
 add_executable(ghost-ane-embed src/main.cpp)
@@ -128,4 +136,38 @@ if(BUILD_TESTING)
       "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
       "${WEMM_REFERENCE_DIR}")
   set_tests_properties(wemm_ane_segment PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+
+  add_executable(wemm_chunk_state_tests tests/wemm_chunk_state_tests.cpp)
+  target_link_libraries(wemm_chunk_state_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_chunk_state_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_chunk_state
+    COMMAND wemm_chunk_state_tests
+      $<TARGET_FILE:ghost-ane-embed>
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+      "${WEMM_REFERENCE_DIR}")
+  set_tests_properties(wemm_chunk_state PROPERTIES TIMEOUT 300)
+
+  add_executable(embedding_http_tests tests/embedding_http_tests.cpp)
+  target_link_libraries(embedding_http_tests PRIVATE ghostane_core)
+  target_compile_options(embedding_http_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME embedding_http COMMAND embedding_http_tests)
+
+  add_executable(gemma_tokenizer_json_tests tests/gemma_tokenizer_json_tests.cpp)
+  target_link_libraries(gemma_tokenizer_json_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_tokenizer_json_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_tokenizer_json COMMAND gemma_tokenizer_json_tests)
+
+  # Read-only compatible EmbeddingGemma 2 Core ML package directory used by the
+  # live-service embedding tests; override with -DGHOSTANE_GEMMA_COREML_DIR=<dir>
+  # or the GHOSTANE_GEMMA_COREML_DIR environment variable.
+  set(GHOSTANE_GEMMA_COREML_DIR "" CACHE PATH "Compatible EmbeddingGemma 2 Core ML package directory for tests")
+  set(GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_embedding_reference/references/google-embeddinggemma-2")
+  add_executable(embedding_blackbox_tests tests/embedding_blackbox_tests.cpp)
+  target_link_libraries(embedding_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(embedding_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME embedding_blackbox
+    COMMAND embedding_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
+  set_tests_properties(embedding_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 endif()

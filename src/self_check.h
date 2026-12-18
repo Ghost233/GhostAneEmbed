@@ -17,6 +17,7 @@ struct SelfCheckOptions {
   std::string reference_dir;  // optional; auto-discovered when empty
   std::string output_path;    // optional; stdout gets the JSON report when empty
   bool ane_segment = false;   // --ane-segment (T22 offline layer-0 ANE segment)
+  int chunk_size = 0;         // 0 = whole-sequence forward; >0 = chunked stateful execution
 };
 
 int run_self_check(const SelfCheckOptions &options);

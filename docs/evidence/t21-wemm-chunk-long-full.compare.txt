@@ -1,0 +1,108 @@
+precision profile: fp32 (threshold 0.9999)
+reference: tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B-long-state (input sha256=f80de405dcd76306fdaeb674bfe1f790dfde4c792bc68ffcd6a39adfdf57f3d6)
+long-2048 schedule=chunk-3000:
+  dim   64: cosine 0.999996805 (>= 0.9999) PASS
+  dim  128: cosine 0.999995897 (>= 0.9999) PASS
+  dim  256: cosine 0.999997878 (>= 0.9999) PASS
+  dim  512: cosine 0.999997099 (>= 0.9999) PASS
+  dim 1024: cosine 0.999996623 (>= 0.9999) PASS
+  boundary probes: 1/1 covered PASS
+long-2048 schedule=chunk-512:
+  dim   64: cosine 0.999996805 (>= 0.9999) PASS
+  dim  128: cosine 0.999995897 (>= 0.9999) PASS
+  dim  256: cosine 0.999997878 (>= 0.9999) PASS
+  dim  512: cosine 0.999997099 (>= 0.9999) PASS
+  dim 1024: cosine 0.999996623 (>= 0.9999) PASS
+  boundary probes: 4/4 covered PASS
+long-2048 schedule=whole:
+  dim   64: cosine 0.999996805 (>= 0.9999) PASS
+  dim  128: cosine 0.999995897 (>= 0.9999) PASS
+  dim  256: cosine 0.999997878 (>= 0.9999) PASS
+  dim  512: cosine 0.999997099 (>= 0.9999) PASS
+  dim 1024: cosine 0.999996623 (>= 0.9999) PASS
+  boundary probes: 1/1 covered PASS
+long-32768 schedule=chunk-3000:
+  dim   64: cosine 0.999996366 (>= 0.9999) PASS
+  dim  128: cosine 0.999996443 (>= 0.9999) PASS
+  dim  256: cosine 0.999996532 (>= 0.9999) PASS
+  dim  512: cosine 0.999996024 (>= 0.9999) PASS
+  dim 1024: cosine 0.999996168 (>= 0.9999) PASS
+  boundary probes: 11/11 covered PASS
+long-32768 schedule=chunk-512:
+  dim   64: cosine 0.999996366 (>= 0.9999) PASS
+  dim  128: cosine 0.999996443 (>= 0.9999) PASS
+  dim  256: cosine 0.999996532 (>= 0.9999) PASS
+  dim  512: cosine 0.999996024 (>= 0.9999) PASS
+  dim 1024: cosine 0.999996168 (>= 0.9999) PASS
+  boundary probes: 64/64 covered PASS
+long-32768 schedule=whole:
+  dim   64: cosine 0.999996366 (>= 0.9999) PASS
+  dim  128: cosine 0.999996443 (>= 0.9999) PASS
+  dim  256: cosine 0.999996532 (>= 0.9999) PASS
+  dim  512: cosine 0.999996024 (>= 0.9999) PASS
+  dim 1024: cosine 0.999996168 (>= 0.9999) PASS
+  boundary probes: 1/1 covered PASS
+long-512 schedule=chunk-3000:
+  dim   64: cosine 0.999999673 (>= 0.9999) PASS
+  dim  128: cosine 1.000000000 (>= 0.9999) PASS
+  dim  256: cosine 0.999996099 (>= 0.9999) PASS
+  dim  512: cosine 0.999999858 (>= 0.9999) PASS
+  dim 1024: cosine 0.999995773 (>= 0.9999) PASS
+  boundary probes: 1/1 covered PASS
+long-512 schedule=chunk-512:
+  dim   64: cosine 0.999999673 (>= 0.9999) PASS
+  dim  128: cosine 1.000000000 (>= 0.9999) PASS
+  dim  256: cosine 0.999996099 (>= 0.9999) PASS
+  dim  512: cosine 0.999999858 (>= 0.9999) PASS
+  dim 1024: cosine 0.999995773 (>= 0.9999) PASS
+  boundary probes: 1/1 covered PASS
+long-512 schedule=whole:
+  dim   64: cosine 0.999999673 (>= 0.9999) PASS
+  dim  128: cosine 1.000000000 (>= 0.9999) PASS
+  dim  256: cosine 0.999996099 (>= 0.9999) PASS
+  dim  512: cosine 0.999999858 (>= 0.9999) PASS
+  dim 1024: cosine 0.999995773 (>= 0.9999) PASS
+  boundary probes: 1/1 covered PASS
+long-64 schedule=chunk-3000:
+  dim   64: cosine 0.999997701 (>= 0.9999) PASS
+  dim  128: cosine 0.999995515 (>= 0.9999) PASS
+  dim  256: cosine 0.999996646 (>= 0.9999) PASS
+  dim  512: cosine 0.999996565 (>= 0.9999) PASS
+  dim 1024: cosine 0.999996702 (>= 0.9999) PASS
+  boundary probes: 1/1 covered PASS
+long-64 schedule=chunk-512:
+  dim   64: cosine 0.999997701 (>= 0.9999) PASS
+  dim  128: cosine 0.999995515 (>= 0.9999) PASS
+  dim  256: cosine 0.999996646 (>= 0.9999) PASS
+  dim  512: cosine 0.999996565 (>= 0.9999) PASS
+  dim 1024: cosine 0.999996702 (>= 0.9999) PASS
+  boundary probes: 1/1 covered PASS
+long-64 schedule=whole:
+  dim   64: cosine 0.999997701 (>= 0.9999) PASS
+  dim  128: cosine 0.999995515 (>= 0.9999) PASS
+  dim  256: cosine 0.999996646 (>= 0.9999) PASS
+  dim  512: cosine 0.999996565 (>= 0.9999) PASS
+  dim 1024: cosine 0.999996702 (>= 0.9999) PASS
+  boundary probes: 1/1 covered PASS
+long-8192 schedule=chunk-3000:
+  dim   64: cosine 0.999999993 (>= 0.9999) PASS
+  dim  128: cosine 0.999995819 (>= 0.9999) PASS
+  dim  256: cosine 0.999997290 (>= 0.9999) PASS
+  dim  512: cosine 0.999997297 (>= 0.9999) PASS
+  dim 1024: cosine 0.999999004 (>= 0.9999) PASS
+  boundary probes: 3/3 covered PASS
+long-8192 schedule=chunk-512:
+  dim   64: cosine 0.999999993 (>= 0.9999) PASS
+  dim  128: cosine 0.999995819 (>= 0.9999) PASS
+  dim  256: cosine 0.999997290 (>= 0.9999) PASS
+  dim  512: cosine 0.999997297 (>= 0.9999) PASS
+  dim 1024: cosine 0.999999004 (>= 0.9999) PASS
+  boundary probes: 16/16 covered PASS
+long-8192 schedule=whole:
+  dim   64: cosine 0.999999993 (>= 0.9999) PASS
+  dim  128: cosine 0.999995819 (>= 0.9999) PASS
+  dim  256: cosine 0.999997290 (>= 0.9999) PASS
+  dim  512: cosine 0.999997297 (>= 0.9999) PASS
+  dim 1024: cosine 0.999999004 (>= 0.9999) PASS
+  boundary probes: 1/1 covered PASS
+summary: 15 case/schedule groups across 5 candidate cases, 75 vector comparisons, 108 boundary probes verified, 0 failures

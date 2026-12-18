@@ -1,0 +1,121 @@
+{
+  "format": "gemma-embedding-reference-manifest/1",
+  "generator": "tools/gemma_embedding_reference/generate_reference.py",
+  "model": {
+    "id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "license": "Apache-2.0"
+  },
+  "input_hashes": {
+    "model.safetensors": {
+      "size": 1488915288,
+      "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+    },
+    "tokenizer.json": {
+      "size": 32170510,
+      "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+    },
+    "config.json": {
+      "size": 4455,
+      "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+    },
+    "tokenizer_config.json": {
+      "size": 1599,
+      "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+    },
+    "modules.json": {
+      "size": 413,
+      "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+    },
+    "1_Pooling/config.json": {
+      "size": 90,
+      "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+    },
+    "2_Normalize/config.json": {
+      "size": 97,
+      "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+    }
+  },
+  "reference": {
+    "profile": "official-pytorch-fp32-cpu",
+    "precision": "FP32 compute over the official BF16 checkpoint weights",
+    "torch": "2.14.1",
+    "transformers": "5.22.2",
+    "device": "cpu",
+    "tokenization": "[<bos>] + tokenizer.encode(text, add_special_tokens=False) + [<eos>]",
+    "pooling": "mean over all real input tokens (attention mask all ones)",
+    "normalization": "L2",
+    "cosine_min": 0.999
+  },
+  "cases": [
+    {
+      "id": "text-en-short",
+      "token_count": 4,
+      "text_sha256": "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
+    },
+    {
+      "id": "text-en-sentence",
+      "token_count": 12,
+      "text_sha256": "ef537f25c895bfa782526529a9b63d97aa631564d5d789c2b765448c8635fb6c"
+    },
+    {
+      "id": "text-zh-basic",
+      "token_count": 8,
+      "text_sha256": "26b181bfe5c1a2152d63b69fe8a7e7bf91acc67a165c44b27157f8ee2d042f4f"
+    },
+    {
+      "id": "text-code",
+      "token_count": 16,
+      "text_sha256": "ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772"
+    },
+    {
+      "id": "text-multilingual",
+      "token_count": 22,
+      "text_sha256": "24a9c813b543c61c08b6bd7d708e37d6927b3dbbd0653fe2097e77b00fe010fd"
+    },
+    {
+      "id": "text-raw-literal",
+      "token_count": 16,
+      "text_sha256": "74c8bdff0f04dc2de5958e9882ea770d819d5fc68f4cf511f1369aa6f8d1b1d0"
+    },
+    {
+      "id": "text-punctuation-whitespace",
+      "token_count": 18,
+      "text_sha256": "fcedb6b11f1f00e8a8e89ab079abe9cf772dee9229d802787fa884ef435f253f"
+    },
+    {
+      "id": "text-near-bucket",
+      "token_count": 53,
+      "text_sha256": "3fdb60c99ad931a0ef665cfa795e3309f649efe848005855b7090fbdebd2bfa4"
+    },
+    {
+      "id": "text-at-bucket-64",
+      "token_count": 64,
+      "text_sha256": "1ee594e76093e44ac3c57a618851c4ff3444adf04298c821ac1e0a6b801434b0"
+    }
+  ],
+  "overflow": {
+    "token_count": 77,
+    "input_sha256": "ba35c170729417f1499e0886e7e12fcdb4ab00ad411110ae1e888c766d4ed70d"
+  },
+  "cases_json": {
+    "sha256": "90775a092247503c9934110903d00e376bd512ac3347bbe23fcff9443c71a3b1",
+    "size": 217825
+  },
+  "timings_ms": {
+    "text-en-short": 382.49,
+    "text-en-sentence": 197.11,
+    "text-zh-basic": 186.92,
+    "text-code": 163.29,
+    "text-multilingual": 182.4,
+    "text-raw-literal": 168.55,
+    "text-punctuation-whitespace": 192.58,
+    "text-near-bucket": 209.34,
+    "text-at-bucket-64": 212.51
+  },
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.14"
+  }
+}

@@ -20,6 +20,32 @@ bool parse_port(const std::string &value, std::uint16_t *port) {
   return true;
 }
 
+bool parse_bounded_int(const std::string &value, int low, int high, int *out) {
+  int parsed = 0;
+  const char *const begin = value.data();
+  const char *const end = begin + value.size();
+  const auto [position, error] = std::from_chars(begin, end, parsed);
+  if (error != std::errc() || position != end || parsed < low || parsed > high) return false;
+  *out = parsed;
+  return true;
+}
+
+bool parse_chunk_sizes(const std::string &value, std::vector<int> *sizes) {
+  sizes->clear();
+  if (value.empty()) return false;
+  std::size_t start = 0;
+  while (start <= value.size()) {
+    const std::size_t comma = value.find(',', start);
+    const std::string item = value.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+    int parsed = 0;
+    if (!parse_bounded_int(item, 1, 32768, &parsed)) return false;
+    sizes->push_back(parsed);
+    if (comma == std::string::npos) break;
+    start = comma + 1;
+  }
+  return !sizes->empty();
+}
+
 }  // namespace
 
 CliParseResult parse_cli(const std::vector<std::string> &args) {
@@ -34,8 +60,18 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.self_check = true;
     } else if (argument == "--ane-segment") {
       result.options.ane_segment = true;
+    } else if (argument == "--embedding" || argument == "--embeddings") {
+      result.options.embeddings_flag = true;
+    } else if (argument == "--chunk-state-check") {
+      if (index + 1 >= args.size() || args[index + 1].empty()) {
+        result.error = "option '--chunk-state-check' requires a value";
+        return result;
+      }
+      result.options.chunk_state_check = args[++index];
     } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model" ||
-               argument == "--reference-dir" || argument == "--self-check-output") {
+               argument == "--reference-dir" || argument == "--self-check-output" || argument == "--cache-dir" ||
+               argument == "--chunk-size" || argument == "--chunk-sizes" ||
+               argument == "--chunk-reference-dir") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '" + argument + "' requires a value";
         return result;
@@ -58,6 +94,21 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
         result.options.reference_dir = value;
       } else if (argument == "--self-check-output") {
         result.options.self_check_output = value;
+      } else if (argument == "--cache-dir") {
+        result.options.cache_dir = value;
+      } else if (argument == "--chunk-size") {
+        if (!parse_bounded_int(value, 1, 32768, &result.options.chunk_size)) {
+          result.error = "invalid value for '--chunk-size': '" + value + "' (expected 1-32768)";
+          return result;
+        }
+      } else if (argument == "--chunk-sizes") {
+        if (!parse_chunk_sizes(value, &result.options.chunk_sizes)) {
+          result.error = "invalid value for '--chunk-sizes': '" + value +
+                         "' (expected comma-separated positive integers 1-32768)";
+          return result;
+        }
+      } else if (argument == "--chunk-reference-dir") {
+        result.options.chunk_reference_dir = value;
       }
     } else if (!argument.empty() && argument[0] == '-') {
       result.error = "unknown option '" + argument + "'";
@@ -72,9 +123,51 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     result.error = "option '--ane-segment' is only valid with '--self-check'";
     return result;
   }
+  const bool chunk_state_mode = !result.options.chunk_state_check.empty();
+  if (result.options.self_check && chunk_state_mode) {
+    result.error = "options '--self-check' and '--chunk-state-check' are mutually exclusive";
+    return result;
+  }
   if (result.options.self_check) {
     if (result.options.model.empty()) {
       result.error = "option '--self-check' requires '-m' / '--model <model-dir>'";
+      return result;
+    }
+    if (!result.options.chunk_sizes.empty() || !result.options.chunk_reference_dir.empty()) {
+      result.error = "options '--chunk-sizes' / '--chunk-reference-dir' are only valid with '--chunk-state-check'";
+      return result;
+    }
+    if (!result.options.cache_dir.empty()) {
+      result.error = "option '--cache-dir' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.embeddings_flag) {
+      result.error = "option '--embedding' / '--embeddings' is only valid in serving mode";
+      return result;
+    }
+  } else if (chunk_state_mode) {
+    if (result.options.model.empty()) {
+      result.error = "option '--chunk-state-check' requires '-m' / '--model <model-dir>'";
+      return result;
+    }
+    if (result.options.chunk_sizes.empty()) {
+      result.error = "option '--chunk-state-check' requires '--chunk-sizes <n[,n...]>'";
+      return result;
+    }
+    if (!result.options.reference_dir.empty()) {
+      result.error = "option '--reference-dir' is only valid with '--self-check'";
+      return result;
+    }
+    if (result.options.chunk_size != 0) {
+      result.error = "option '--chunk-size' is only valid with '--self-check'";
+      return result;
+    }
+    if (!result.options.cache_dir.empty()) {
+      result.error = "option '--cache-dir' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.embeddings_flag) {
+      result.error = "option '--embedding' / '--embeddings' is only valid in serving mode";
       return result;
     }
   } else {
@@ -84,6 +177,14 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (!result.options.self_check_output.empty()) {
       result.error = "option '--self-check-output' is only valid with '--self-check'";
+      return result;
+    }
+    if (result.options.chunk_size != 0) {
+      result.error = "option '--chunk-size' is only valid with '--self-check'";
+      return result;
+    }
+    if (!result.options.chunk_sizes.empty() || !result.options.chunk_reference_dir.empty()) {
+      result.error = "options '--chunk-sizes' / '--chunk-reference-dir' are only valid with '--chunk-state-check'";
       return result;
     }
   }
@@ -99,7 +200,13 @@ std::string help_text() {
          "Options:\n"
          "  -m, --model <path>         Model path (read-only): EmbeddingGemma 2 GGUF file in serving\n"
          "                             mode (tokenizer endpoints only; /health stays 503 not_loaded),\n"
+         "                             a compatible Core ML package directory (EmbeddingGemma2Text.mlpackage,\n"
+         "                             embeddings.bf16, tokenizer.json) for real embed_64 text embeddings,\n"
          "                             or official model directory when combined with --self-check.\n"
+         "      --embedding             Compatibility flag (llama-server); embeddings are always enabled\n"
+         "      --embeddings            Compatibility flag; equivalent to --embedding and omitting it.\n"
+         "      --cache-dir <dir>       Compiled Core ML cache root (default: $HOME/Library/Caches/GhostAneEmbed,\n"
+         "                             or GHOST_ANE_EMBED_CACHE_DIR when set)\n"
          "      --self-check           Run offline golden-vector self-check and exit\n"
          "      --ane-segment          With --self-check, run the T22 WeMM layer-0 GDN ANE compute\n"
          "                             segment: private AppleNeuralEngine.framework dynamic load,\n"
@@ -107,6 +214,10 @@ std::string help_text() {
          "                             recurrence reused, output projection on ANE\n"
          "      --reference-dir <dir>  Golden reference directory (default: repo tools/wemm_reference/references)\n"
          "      --self-check-output <path>  Write the JSON self-check report to <path> (default: stdout)\n"
+         "      --chunk-size <tokens>  Run --self-check cases through chunked stateful execution (1-32768)\n"
+         "      --chunk-state-check <cases.json>  Run long-sequence chunk-state continuity check on explicit cases\n"
+         "      --chunk-sizes <n[,n...]>  Chunk sizes to exercise with --chunk-state-check (1-32768)\n"
+         "      --chunk-reference-dir <dir>  Optional saved official long-sequence vectors for --chunk-state-check\n"
          "      --host <addr>          Listen address (default: 127.0.0.1)\n"
          "      --port <port>          Listen port (default: 8080)\n"
          "  -h, --help                 Show this help and exit\n"
@@ -135,9 +246,27 @@ std::string help_text() {
          "  ane_used=true, formal_ane_success=false (offline single-layer segment only).\n"
          "  Normal serving and T20 CPU reference paths never load the private framework.\n"
          "\n"
+         "EmbeddingGemma 2 serving mode (Core ML package directory):\n"
+         "  Loads tokenizer.json, the external BF16 embedding table and the fp16 ML Program\n"
+         "  function embed_64 with MLComputeUnitsCPUAndNeuralEngine. Only the 64-token short\n"
+         "  bucket is implemented: longer inputs are rejected with HTTP 400 (no truncation).\n"
+         "  Startup compiles/caches the package under --cache-dir; /health answers 503 loading\n"
+         "  during that time and 200 {\"status\":\"ok\"} once the ANE plan is loaded.\n"
+         "\n"
          "Endpoints (serving mode):\n"
          "  GET  /health        Readiness probe: 200 {\"status\":\"ok\"} once the model is\n"
          "                      loaded, 503 while it is not loaded or still loading\n"
+         "  POST /v1/embeddings {\"input\": \"raw text\", \"model\": \"embeddinggemma-2\",\n"
+         "                       \"encoding_format\": \"float\"} -> 768-d L2-normalized embedding\n"
+         "                      for one raw input string (mean pooling + projection + L2 norm\n"
+         "                      natively in the Core ML graph). Default model is embeddinggemma-2;\n"
+         "                      a supplied model string is echoed like llama-server. Only\n"
+         "                      encoding_format=float is supported (base64 is rejected with 400).\n"
+         "                      Response: model, object=list, usage.prompt_tokens/total_tokens\n"
+         "                      (real evaluated token count including <bos>/<eos>), data[0] with\n"
+         "                      object=embedding, index=0 and embedding[768]. Batch arrays,\n"
+         "                      dimensions/MRL, messages and non-raw input_type are rejected in\n"
+         "                      this build; /v1/embeddings returns 503 while loading or unloaded.\n"
          "  POST /tokenize      {\"content\": \"text\", \"add_special\": true, \"parse_special\": true,\n"
          "                       \"with_pieces\": false} -> {\"tokens\": [ids]}\n"
          "                      Defaults match the official EmbeddingGemma 2 tokenizer:\n"

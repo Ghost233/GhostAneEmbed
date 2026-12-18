@@ -1,0 +1,91 @@
+# Gemma 单条文本向量官方参考与 T03 可复现证据
+
+本目录保存 T03「Gemma 单条文本向量」的独立官方 PyTorch 参考、用例与真实原生服务证据采集脚本。
+运行时 `ghost-ane-embed` 为 C++20 / Objective-C++ 原生程序，对 Python 零依赖；Python 仅在外部独立采集官方参考
+与验收侧证据时使用（不是引擎运行时依赖）。
+
+## 官方参考来源与口径
+
+- 模型：`google/embeddinggemma-2` @ `f9972ac22e696a105c482202646979e33e4b5a1e`（Apache-2.0）
+- 输入文件校验（脚本逐项核对字节数与 SHA-256）：
+  - `model.safetensors`: 1488915288 bytes，`197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79`
+  - `tokenizer.json`: 32170510 bytes，`4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4`
+  - `config.json`: 4455 bytes，`b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3`
+  - `tokenizer_config.json`: 1599 bytes，`17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874`
+  - `modules.json`: 413 bytes，`3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd`
+  - `1_Pooling/config.json`: 90 bytes，`8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9`
+  - `2_Normalize/config.json`: 97 bytes，`cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524`
+- 参考环境（外部验收 venv）：`torch==2.14.1`、`transformers==5.22.2`、`tokenizers==0.23.3`，CPU FP32 计算官方 BF16 权重
+  （`AutoModel.from_pretrained(..., dtype=torch.float32)`，`eval()`，`torch.no_grad()`）。
+- 逐样本计算：
+  1. 输入序列 `token_ids = [<bos>=2] + tokenizer(text, add_special_tokens=False)['input_ids'] + [<eos>=1]`（raw，不加任务前缀）；
+  2. `out = model(input_ids=torch.tensor([token_ids]))`，取 `last_hidden_state[0].float()`（`[n,768]`）；
+  3. 对所有真实 token 做均值池化（`mean(dim=0)`，attention mask 全 1），再 L2 归一化；
+  4. 输出 768 维 float32 参考向量。
+- 精度门限：兼容包为高精度源转出的 fp16 ML Program，按共同口径对官方 FP32/BF16 参考余弦 ≥ `0.999`；
+  证据同时记录实际余弦、最大绝对偏差与 L2 范数（实测最小余弦约 0.999984）。
+- 本机模型路径只通过脚本参数传入，不写入仓库默认值；官方模型目录与外部 venv 均只存放在仓库外的缓存目录。
+
+## 文件
+
+- `generate_reference.py`：校验官方输入、生成 `references/google-embeddinggemma-2/cases.json`（输入、raw `token_ids`、`token_count`、官方 FP32 参考向量、`overflow` 77-token 拒绝输入）与 `manifest.json`。
+- `collect_evidence.py`：仅用 Python 标准库启动真实 `ghost-ane-embed` 进程，通过公开 CLI/HTTP 逐项采集加载期 503→就绪 200、9 条正例、`/tokenize`、`encoding_format=float`、`model` 回显、`--embedding`/`--embeddings`/省略开关、拒绝/超长/恢复，以及 Core ML 启动日志中的 compute plan 和 `ioreg` 运行期 ANE load balancer 客户端观测；输出机器可读 JSON、逐项报告 Markdown、服务日志与 ioreg 快照。
+- `references/google-embeddinggemma-2/cases.json`：9 条 raw 文本参考用例（英文、中文、代码、多语言、字面任务前缀文本、标点空白、53-token 近边界、恰好 64-token 边界）；含参考向量与官方 token ids。
+- `references/google-embeddinggemma-2/manifest.json`：官方输入哈希、参考环境、用例计数与摘要、`cases.json` SHA-256、参考耗时。
+- 真实服务证据位于仓库 `docs/evidence/t03-gemma-single-embedding.*`（见下方）。
+
+## 重新生成官方参考（外部验收环境）
+
+先准备只在仓库外使用的官方模型目录与 Python 验收环境（例如 `torch`、`transformers`、`tokenizers`、`safetensors`）。
+无需在引擎运行环境安装这些包。输入哈希不符时脚本以非零退出并报错：
+
+```bash
+python tools/gemma_embedding_reference/generate_reference.py \
+  --model-dir /path/to/google-embeddinggemma-2 \
+  --out-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2
+# 预期 exit 0；本次实际运行 exit 0（9 cases，overflow 77 tokens）
+```
+
+## 重新采集真实服务证据
+
+先按仓库根 README 构建 `build/ghost-ane-embed`，再准备只读兼容 Core ML 包目录（`EmbeddingGemma2Text.mlpackage`、`embeddings.bf16`、`tokenizer.json`；例如 `junmo-k/embeddinggemma-2-ane` @ `97558c0a567bd56e04f1a9945d69a16e1628587b`）与可写编译缓存目录。
+
+```bash
+python3 tools/gemma_embedding_reference/collect_evidence.py \
+  --binary build/ghost-ane-embed \
+  --model-dir /path/to/embeddinggemma-2-ane-dir \
+  --cache-dir /path/to/writable/coreml-cache \
+  --reference-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2 \
+  --out-dir docs/evidence
+# 预期 exit 0；本次实际运行 exit 0，summary.all_passed=true
+```
+
+注意：本机 DSH 沙箱禁止写默认 `~/Library/Caches`，而 Core ML 自身需要可写 HOME 缓存；本次证据采集在命令前设置
+`HOME=/tmp/ghostane-t03-home CFFIXED_USER_HOME=/tmp/ghostane-t03-home TMPDIR=/tmp/ghostane-t03-home/tmp`，
+同时用 `--cache-dir` 明确指定编译缓存目录（实际值记录在 `actual.json.environment`）。正常未沙箱终端使用默认 HOME 即可。
+
+## 证据产物（`docs/evidence/`）
+
+- `t03-gemma-single-embedding.md`：逐项输入/预期/实际结果报告（加载 503→200、正例向量与偏差、`/tokenize`、`--embedding`/`--embeddings`/省略、拒绝/恢复、compute plan、ANE 运行期观测、汇总）。
+- `t03-gemma-single-embedding.json`：完整机器可读结果（每用例请求、预期、实际字段、768 维向量、usage、余弦/最大偏差/范数、拒绝响应、compute plan、环境与输入哈希）。
+- `t03-gemma-single-embedding.stdout.txt` / `.stderr.txt`：采集脚本输出与退出状态摘要。
+- `t03-gemma-single-embedding.service-{omitted,embedding,embeddings}.log`：三种开关下真实服务启动/加载/就绪日志（含 `compute plan: function=embed_64 ops=7551; neural_engine ops=4321 weight=1.000000; unassigned ops=3230 weight=0.000000`）。
+- `t03-gemma-single-embedding.ane-ioreg-during.txt`：服务存活并完成 50 次真实推理请求时 `ioreg -l -w0 -r -c H1xANELoadBalancer` 快照，含 `H1xANELoadBalancerDirectPathClient` / `IOUserClientCreator = "pid <N>, ghost-ane-embed"`。
+- `t03-gemma-single-embedding.ane-ioreg-H11ANEIn.txt`：ANE 硬件节点快照（16 ANE cores、h17 架构、FirmwareLoaded=Yes）。
+- `t03-gemma-single-embedding.ctest.txt`：T03 完成后全量 CTest 8/8 通过记录（含 T01/T02/T20 回归与新增测试）。
+
+## CTest 自动复核（无 Python 运行时依赖）
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DGHOSTANE_GEMMA_GGUF=/path/to/embeddinggemma-2-F16.gguf \
+  -DGHOSTANE_GEMMA_COREML_DIR=/path/to/embeddinggemma-2-ane-dir
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+`embedding_blackbox` 以真实服务进程的 CLI/HTTP 为统一入口，读取本目录 `cases.json` 逐项比对官方参考；模型目录未提供时报告 SKIP（返回码 77）。可用 `GHOSTANE_TEST_CACHE_DIR` 复用编译缓存、`GHOSTANE_TEST_HOME` 指定子进程可写的 Core ML 缓存 HOME（测试自动把子进程 HOME/CFFIXED_USER_HOME/TMPDIR 隔离到该目录，避免污染真实用户目录）。
+
+## 范围边界
+
+仅覆盖 T03：兼容 EmbeddingGemma 2 Core ML 包的单个 64-token 短桶、单条 raw 文本、`encoding_format=float`、`--embedding`/`--embeddings`/省略开关、加载 503→200、拒绝/恢复与 ANE 运行期观测。批量（T08）、MRL 维度（T06）、更长桶 128–8192（T07）、媒体塔、自动转换（T13a）不在本单范围。

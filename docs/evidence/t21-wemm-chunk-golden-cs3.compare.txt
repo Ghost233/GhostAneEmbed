@@ -1,0 +1,17 @@
+precision profile: fp32 (threshold 0.9999)
+note: fp32 - CPU FP32 against the official PyTorch reference
+text-en-basic dim   64: cosine 0.999997 (>= 0.9999) PASS
+text-en-basic dim  128: cosine 0.999996 (>= 0.9999) PASS
+text-en-basic dim  256: cosine 0.999997 (>= 0.9999) PASS
+text-en-basic dim  512: cosine 0.999999 (>= 0.9999) PASS
+text-en-basic dim 1024: cosine 0.999997 (>= 0.9999) PASS
+text-mixed-short dim   64: cosine 0.999998 (>= 0.9999) PASS
+text-mixed-short dim  128: cosine 0.999999 (>= 0.9999) PASS
+text-mixed-short dim  256: cosine 0.999997 (>= 0.9999) PASS
+text-mixed-short dim  512: cosine 1.000000 (>= 0.9999) PASS
+text-mixed-short dim 1024: cosine 0.999999 (>= 0.9999) PASS
+text-zh-basic dim   64: cosine 0.999997 (>= 0.9999) PASS
+text-zh-basic dim  128: cosine 0.999999 (>= 0.9999) PASS
+text-zh-basic dim  256: cosine 0.999995 (>= 0.9999) PASS
+text-zh-basic dim  512: cosine 0.999996 (>= 0.9999) PASS
+text-zh-basic dim 1024: cosine 0.999999 (>= 0.9999) PASS

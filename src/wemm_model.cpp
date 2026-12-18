@@ -222,7 +222,80 @@ WemmModel::WemmModel(const std::string &model_dir) : model_dir_(model_dir) {
   final_norm_weight_ = weights_.to_float32(norm_name);
 }
 
+namespace {
+void fill_pooling_outputs(const WemmConfig &config, WemmForwardTrace &trace) {
+  const int H = config.hidden_size;
+  trace.native_embedding = mrl_prefix_pool(trace.last_token_hidden.data(), H, config.output_dimension, 0);
+  std::vector<int> dims = config.mrl_dimensions;
+  std::sort(dims.begin(), dims.end());
+  dims.erase(std::unique(dims.begin(), dims.end()), dims.end());
+  if (std::find(dims.begin(), dims.end(), config.output_dimension) == dims.end()) {
+    dims.push_back(config.output_dimension);
+    std::sort(dims.begin(), dims.end());
+  }
+  trace.pooled.clear();
+  for (const int dim : dims) {
+    trace.pooled.emplace_back(dim, mrl_prefix_pool(trace.last_token_hidden.data(), H,
+                                                   config.output_dimension, dim));
+  }
+}
+}  // namespace
+
+WemmChunkState::WemmChunkState(const WemmConfig &config, int reserved_positions) {
+  const std::size_t layers = static_cast<std::size_t>(config.num_hidden_layers);
+  gdn.resize(layers);
+  attention.resize(layers);
+  const int heads = config.linear_num_value_heads;
+  const int key_dim = config.linear_num_key_heads * config.linear_key_head_dim;
+  const int value_dim = config.linear_num_value_heads * config.linear_value_head_dim;
+  const int conv_dim = key_dim * 2 + value_dim;
+  const int history = config.linear_conv_kernel_dim - 1;
+  const int kv_heads = config.num_key_value_heads;
+  const int head_dim = config.head_dim;
+  const int capacity = std::max(0, reserved_positions);
+  for (std::size_t li = 0; li < layers; ++li) {
+    if (config.layer_types[li] == "linear_attention") {
+      gdn[li].conv_state.assign(static_cast<std::size_t>(conv_dim) * history, 0.0f);
+      gdn[li].recurrent_state.assign(static_cast<std::size_t>(heads) * config.linear_key_head_dim *
+                                         config.linear_value_head_dim,
+                                     0.0f);
+    } else {
+      attention[li].capacity = capacity;
+      attention[li].key_cache.assign(static_cast<std::size_t>(kv_heads) * head_dim * capacity, 0.0f);
+      attention[li].value_cache.assign(static_cast<std::size_t>(kv_heads) * capacity * head_dim, 0.0f);
+    }
+  }
+}
+
+void WemmChunkState::reset() {
+  position = 0;
+  for (GdnLayerState &state : gdn) {
+    std::fill(state.conv_state.begin(), state.conv_state.end(), 0.0f);
+    std::fill(state.recurrent_state.begin(), state.recurrent_state.end(), 0.0f);
+  }
+  for (AttentionLayerState &state : attention) {
+    std::fill(state.key_cache.begin(), state.key_cache.end(), 0.0f);
+    std::fill(state.value_cache.begin(), state.value_cache.end(), 0.0f);
+    state.cached_tokens = 0;
+  }
+}
+
 void WemmModel::run_gdn_layer(const LayerWeights &w, const std::vector<float> &normed, int seq_len,
+                              std::vector<float> &mixer) const {
+  WemmChunkState::GdnLayerState state;
+  const int key_dim = config_.linear_num_key_heads * config_.linear_key_head_dim;
+  const int value_dim = config_.linear_num_value_heads * config_.linear_value_head_dim;
+  state.conv_state.assign(static_cast<std::size_t>(key_dim * 2 + value_dim) *
+                              (config_.linear_conv_kernel_dim - 1),
+                          0.0f);
+  state.recurrent_state.assign(static_cast<std::size_t>(config_.linear_num_value_heads) *
+                                   config_.linear_key_head_dim * config_.linear_value_head_dim,
+                               0.0f);
+  run_gdn_chunk(w, normed, seq_len, state, mixer);
+}
+
+void WemmModel::run_gdn_chunk(const LayerWeights &w, const std::vector<float> &normed, int seq_len,
+                              WemmChunkState::GdnLayerState &state,
                               std::vector<float> &mixer) const {
   const int H = config_.hidden_size;
   const int heads = config_.linear_num_value_heads;
@@ -237,7 +310,8 @@ void WemmModel::run_gdn_layer(const LayerWeights &w, const std::vector<float> &n
   linear_forward(normed.data(), w.in_proj_a.data(), nullptr, seq_len, H, heads, a);
 
   std::vector<float> mixed;
-  causal_conv1d_silu(qkv.data(), w.conv1d.data(), seq_len, conv_dim, config_.linear_conv_kernel_dim, mixed);
+  causal_conv1d_silu_stateful(qkv.data(), w.conv1d.data(), seq_len, conv_dim,
+                              config_.linear_conv_kernel_dim, state.conv_state.data(), mixed);
 
   const int key_heads = config_.linear_num_key_heads;
   const int key_head_dim = config_.linear_key_head_dim;
@@ -272,8 +346,9 @@ void WemmModel::run_gdn_layer(const LayerWeights &w, const std::vector<float> &n
     }
   }
   std::vector<float> core;
-  gated_delta_recurrence(q.data(), k.data(), v.data(), g.data(), beta.data(), seq_len, heads,
-                         key_head_dim, value_head_dim, core);
+  gated_delta_recurrence_stateful(q.data(), k.data(), v.data(), g.data(), beta.data(), seq_len,
+                                  heads, key_head_dim, value_head_dim,
+                                  state.recurrent_state.data(), core);
 
   // Qwen3_5RMSNormGated over each head's value_head_dim: plain weight, then SiLU(z).
   const int rows = seq_len * heads;
@@ -282,6 +357,44 @@ void WemmModel::run_gdn_layer(const LayerWeights &w, const std::vector<float> &n
   for (std::size_t i = 0; i < gated.size(); ++i) gated[i] *= silu(z[i]);
 
   linear_forward(gated.data(), w.out_proj.data(), nullptr, seq_len, value_dim, H, mixer);
+}
+
+void WemmModel::project_attention(const LayerWeights &w, const std::vector<float> &normed,
+                                 int seq_len, const std::vector<float> &cos_table,
+                                 const std::vector<float> &sin_table,
+                                 std::vector<float> &query_normed, std::vector<float> &key_normed,
+                                 std::vector<float> &value_raw, std::vector<float> &gate) const {
+  const int H = config_.hidden_size;
+  const int q_heads = config_.num_attention_heads;
+  const int kv_heads = config_.num_key_value_heads;
+  const int head_dim = config_.head_dim;
+  const int q_stride = q_heads * head_dim;
+  const int kv_stride = kv_heads * head_dim;
+
+  std::vector<float> qg, key_raw;
+  linear_forward(normed.data(), w.q_proj.data(), nullptr, seq_len, H, q_stride * 2, qg);
+  linear_forward(normed.data(), w.k_proj.data(), nullptr, seq_len, H, kv_stride, key_raw);
+  linear_forward(normed.data(), w.v_proj.data(), nullptr, seq_len, H, kv_stride, value_raw);
+
+  std::vector<float> query(static_cast<std::size_t>(seq_len) * q_stride);
+  gate.assign(static_cast<std::size_t>(seq_len) * q_stride, 0.0f);
+  for (int t = 0; t < seq_len; ++t) {
+    const float *row = qg.data() + static_cast<std::size_t>(t) * q_stride * 2;
+    for (int h = 0; h < q_heads; ++h) {
+      std::copy(row + h * head_dim * 2, row + h * head_dim * 2 + head_dim,
+                query.begin() + static_cast<std::size_t>(t) * q_stride + h * head_dim);
+      std::copy(row + h * head_dim * 2 + head_dim, row + h * head_dim * 2 + head_dim * 2,
+                gate.begin() + static_cast<std::size_t>(t) * q_stride + h * head_dim);
+    }
+  }
+  rmsnorm_rows(query.data(), w.q_norm.data(), seq_len * q_heads, head_dim, config_.rms_norm_eps, true,
+               query_normed);
+  rmsnorm_rows(key_raw.data(), w.k_norm.data(), seq_len * kv_heads, head_dim, config_.rms_norm_eps, true,
+               key_normed);
+  apply_partial_rope(query_normed.data(), cos_table.data(), sin_table.data(), seq_len, q_heads, head_dim,
+                     config_.rotary_dim);
+  apply_partial_rope(key_normed.data(), cos_table.data(), sin_table.data(), seq_len, kv_heads, head_dim,
+                     config_.rotary_dim);
 }
 
 void WemmModel::run_attention_layer(const LayerWeights &w, const std::vector<float> &normed,
@@ -293,37 +406,33 @@ void WemmModel::run_attention_layer(const LayerWeights &w, const std::vector<flo
   const int kv_heads = config_.num_key_value_heads;
   const int head_dim = config_.head_dim;
   const int q_stride = q_heads * head_dim;
-  const int kv_stride = kv_heads * head_dim;
-
-  std::vector<float> qg, key_raw, value_raw;
-  linear_forward(normed.data(), w.q_proj.data(), nullptr, seq_len, H, q_stride * 2, qg);
-  linear_forward(normed.data(), w.k_proj.data(), nullptr, seq_len, H, kv_stride, key_raw);
-  linear_forward(normed.data(), w.v_proj.data(), nullptr, seq_len, H, kv_stride, value_raw);
-
-  std::vector<float> query(static_cast<std::size_t>(seq_len) * q_stride);
-  std::vector<float> gate(static_cast<std::size_t>(seq_len) * q_stride);
-  for (int t = 0; t < seq_len; ++t) {
-    const float *row = qg.data() + static_cast<std::size_t>(t) * q_stride * 2;
-    for (int h = 0; h < q_heads; ++h) {
-      std::copy(row + h * head_dim * 2, row + h * head_dim * 2 + head_dim,
-                query.begin() + static_cast<std::size_t>(t) * q_stride + h * head_dim);
-      std::copy(row + h * head_dim * 2 + head_dim, row + h * head_dim * 2 + head_dim * 2,
-                gate.begin() + static_cast<std::size_t>(t) * q_stride + h * head_dim);
-    }
-  }
-  std::vector<float> query_normed, key_normed;
-  rmsnorm_rows(query.data(), w.q_norm.data(), seq_len * q_heads, head_dim, config_.rms_norm_eps, true,
-               query_normed);
-  rmsnorm_rows(key_raw.data(), w.k_norm.data(), seq_len * kv_heads, head_dim, config_.rms_norm_eps, true,
-               key_normed);
-  apply_partial_rope(query_normed.data(), cos_table.data(), sin_table.data(), seq_len, q_heads, head_dim,
-                     config_.rotary_dim);
-  apply_partial_rope(key_normed.data(), cos_table.data(), sin_table.data(), seq_len, kv_heads, head_dim,
-                     config_.rotary_dim);
-  std::vector<float> attn_out;
+  std::vector<float> query_normed, key_normed, value_raw, gate, attn_out;
+  project_attention(w, normed, seq_len, cos_table, sin_table, query_normed, key_normed, value_raw, gate);
   const float scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
   full_attention_gated(query_normed.data(), key_normed.data(), value_raw.data(), gate.data(), seq_len,
                        q_heads, kv_heads, head_dim, scale, attn_out);
+  linear_forward(attn_out.data(), w.o_proj.data(), nullptr, seq_len, q_stride, H, mixer);
+}
+
+void WemmModel::run_attention_chunk(const LayerWeights &w, const std::vector<float> &normed,
+                                    int seq_len, const std::vector<float> &cos_table,
+                                    const std::vector<float> &sin_table, int past_length,
+                                    WemmChunkState::AttentionLayerState &state,
+                                    std::vector<float> &mixer) const {
+  const int H = config_.hidden_size;
+  const int q_heads = config_.num_attention_heads;
+  const int kv_heads = config_.num_key_value_heads;
+  const int head_dim = config_.head_dim;
+  const int q_stride = q_heads * head_dim;
+  std::vector<float> query_normed, key_normed, value_raw, gate, attn_out;
+  project_attention(w, normed, seq_len, cos_table, sin_table, query_normed, key_normed, value_raw, gate);
+  const int required = past_length + seq_len;
+  if (required > state.capacity) throw std::runtime_error("attention KV cache capacity exceeded");
+  const float scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
+  full_attention_gated_cache(query_normed.data(), key_normed.data(), value_raw.data(), gate.data(),
+                             seq_len, q_heads, kv_heads, head_dim, scale, past_length, state.capacity,
+                             state.key_cache.data(), state.value_cache.data(), attn_out);
+  state.cached_tokens = required;
   linear_forward(attn_out.data(), w.o_proj.data(), nullptr, seq_len, q_stride, H, mixer);
 }
 
@@ -363,27 +472,8 @@ void WemmModel::forward(const std::vector<int> &input_ids, WemmForwardTrace &tra
   }
   trace.token_embeddings = hidden;
 
-  // Rotary tables for positions 0..L-1 on the partial rotary dims.
-  const int rotary_dim = config_.rotary_dim;
-  const int half = rotary_dim / 2;
-  std::vector<float> inv_freq(static_cast<std::size_t>(half));
-  for (int i = 0; i < half; ++i) {
-    const double exponent = static_cast<double>(2 * i) / static_cast<double>(rotary_dim);
-    inv_freq[static_cast<std::size_t>(i)] = static_cast<float>(1.0 / std::pow(static_cast<double>(config_.rope_theta), exponent));
-  }
-  std::vector<float> cos_table(static_cast<std::size_t>(L) * rotary_dim);
-  std::vector<float> sin_table(static_cast<std::size_t>(L) * rotary_dim);
-  for (int t = 0; t < L; ++t) {
-    for (int i = 0; i < half; ++i) {
-      const float freq = static_cast<float>(t) * inv_freq[static_cast<std::size_t>(i)];
-      const float c = std::cos(freq);
-      const float s = std::sin(freq);
-      cos_table[static_cast<std::size_t>(t) * rotary_dim + i] = c;
-      cos_table[static_cast<std::size_t>(t) * rotary_dim + half + i] = c;
-      sin_table[static_cast<std::size_t>(t) * rotary_dim + i] = s;
-      sin_table[static_cast<std::size_t>(t) * rotary_dim + half + i] = s;
-    }
-  }
+  std::vector<float> cos_table, sin_table;
+  make_rope_tables(0, L, cos_table, sin_table);
 
   std::vector<float> normed, mixer, post_mix, post_normed, mlp_out;
   for (int li = 0; li < config_.num_hidden_layers; ++li) {
@@ -410,18 +500,125 @@ void WemmModel::forward(const std::vector<int> &input_ids, WemmForwardTrace &tra
 
   rmsnorm_rows(hidden.data(), final_norm_weight_.data(), L, H, config_.rms_norm_eps, true, trace.final_norm);
   trace.last_token_hidden.assign(trace.final_norm.end() - H, trace.final_norm.end());
-  trace.native_embedding = mrl_prefix_pool(trace.last_token_hidden.data(), H, config_.output_dimension, 0);
-  std::vector<int> dims = config_.mrl_dimensions;
-  std::sort(dims.begin(), dims.end());
-  dims.erase(std::unique(dims.begin(), dims.end()), dims.end());
-  if (std::find(dims.begin(), dims.end(), config_.output_dimension) == dims.end()) {
-    dims.push_back(config_.output_dimension);
-    std::sort(dims.begin(), dims.end());
+  fill_pooling_outputs(config_, trace);
+}
+
+void WemmModel::make_rope_tables(int start_position, int length, std::vector<float> &cos_table,
+                                 std::vector<float> &sin_table) const {
+  const int rotary_dim = config_.rotary_dim;
+  const int half = rotary_dim / 2;
+  std::vector<float> inv_freq(static_cast<std::size_t>(half));
+  for (int i = 0; i < half; ++i) {
+    const double exponent = static_cast<double>(2 * i) / static_cast<double>(rotary_dim);
+    inv_freq[static_cast<std::size_t>(i)] =
+        static_cast<float>(1.0 / std::pow(static_cast<double>(config_.rope_theta), exponent));
   }
-  trace.pooled.clear();
-  for (const int dim : dims) {
-    trace.pooled.emplace_back(dim, mrl_prefix_pool(trace.last_token_hidden.data(), H, config_.output_dimension, dim));
+  cos_table.resize(static_cast<std::size_t>(length) * rotary_dim);
+  sin_table.resize(static_cast<std::size_t>(length) * rotary_dim);
+  for (int t = 0; t < length; ++t) {
+    const int position = start_position + t;
+    for (int i = 0; i < half; ++i) {
+      const float freq = static_cast<float>(position) * inv_freq[static_cast<std::size_t>(i)];
+      const float c = std::cos(freq);
+      const float s = std::sin(freq);
+      cos_table[static_cast<std::size_t>(t) * rotary_dim + i] = c;
+      cos_table[static_cast<std::size_t>(t) * rotary_dim + half + i] = c;
+      sin_table[static_cast<std::size_t>(t) * rotary_dim + i] = s;
+      sin_table[static_cast<std::size_t>(t) * rotary_dim + half + i] = s;
+    }
   }
+}
+
+void WemmModel::process_chunk(const std::vector<int> &chunk_ids, WemmChunkState &state,
+                              std::vector<float> &chunk_final_norm, WemmForwardTrace *trace,
+                              bool capture_hidden_states) const {
+  const int C = static_cast<int>(chunk_ids.size());
+  const int H = config_.hidden_size;
+  const int start_position = state.position;
+  const bool capture = trace != nullptr && capture_hidden_states;
+  std::vector<float> hidden(static_cast<std::size_t>(C) * H);
+  for (int t = 0; t < C; ++t) {
+    const std::vector<float> row = weights_.row_to_float32(embed_name_, chunk_ids[static_cast<std::size_t>(t)]);
+    std::copy(row.begin(), row.end(), hidden.begin() + static_cast<std::size_t>(t) * H);
+  }
+  if (capture) trace->token_embeddings.insert(trace->token_embeddings.end(), hidden.begin(), hidden.end());
+
+  std::vector<float> cos_table, sin_table;
+  make_rope_tables(start_position, C, cos_table, sin_table);
+
+  std::vector<float> normed, mixer, post_mix, post_normed, mlp_out;
+  for (int li = 0; li < config_.num_hidden_layers; ++li) {
+    const LayerWeights &w = layers_[static_cast<std::size_t>(li)];
+    WemmLayerTrace *lt = capture ? &trace->layers[static_cast<std::size_t>(li)] : nullptr;
+    if (lt != nullptr) {
+      lt->type = w.type;
+      lt->input.insert(lt->input.end(), hidden.begin(), hidden.end());
+    }
+    rmsnorm_rows(hidden.data(), w.input_layernorm.data(), C, H, config_.rms_norm_eps, true, normed);
+    if (w.type == "linear_attention") {
+      run_gdn_chunk(w, normed, C, state.gdn[static_cast<std::size_t>(li)], mixer);
+    } else {
+      run_attention_chunk(w, normed, C, cos_table, sin_table, start_position,
+                          state.attention[static_cast<std::size_t>(li)], mixer);
+    }
+    if (lt != nullptr) lt->mixer.insert(lt->mixer.end(), mixer.begin(), mixer.end());
+    post_mix.resize(hidden.size());
+    for (std::size_t i = 0; i < hidden.size(); ++i) post_mix[i] = hidden[i] + mixer[i];
+    rmsnorm_rows(post_mix.data(), w.post_attention_layernorm.data(), C, H, config_.rms_norm_eps, true,
+                 post_normed);
+    run_mlp(w, post_normed, C, mlp_out);
+    hidden.resize(post_mix.size());
+    for (std::size_t i = 0; i < hidden.size(); ++i) hidden[i] = post_mix[i] + mlp_out[i];
+    if (lt != nullptr) lt->output.insert(lt->output.end(), hidden.begin(), hidden.end());
+  }
+  rmsnorm_rows(hidden.data(), final_norm_weight_.data(), C, H, config_.rms_norm_eps, true,
+               chunk_final_norm);
+  state.position = start_position + C;
+  if (capture) trace->final_norm.insert(trace->final_norm.end(), chunk_final_norm.begin(), chunk_final_norm.end());
+  if (trace != nullptr) {
+    trace->chunk_end_positions.push_back(state.position);
+    trace->chunk_end_hidden.emplace_back(chunk_final_norm.end() - H, chunk_final_norm.end());
+  }
+}
+
+void WemmModel::forward_chunked(const std::vector<int> &input_ids, int chunk_size,
+                                WemmForwardTrace &trace, bool capture_hidden_states) const {
+  const int L = static_cast<int>(input_ids.size());
+  if (L <= 0) throw std::runtime_error("empty token sequence");
+  if (L > config_.max_tokens) throw std::runtime_error("input exceeds model max_tokens");
+  if (chunk_size <= 0) throw std::runtime_error("chunk size must be positive");
+  for (const int id : input_ids) {
+    if (id < 0 || id >= config_.vocab_size) throw std::runtime_error("token id out of vocabulary range");
+  }
+  if (input_ids.back() != config_.embedding_token_id) {
+    throw std::runtime_error("final valid token must be <embedding> (id " +
+                             std::to_string(config_.embedding_token_id) + ")");
+  }
+  const int H = config_.hidden_size;
+  trace = WemmForwardTrace{};
+  trace.seq_len = L;
+  trace.input_ids = input_ids;
+  if (capture_hidden_states) {
+    const std::size_t total = static_cast<std::size_t>(L) * H;
+    trace.token_embeddings.reserve(total);
+    trace.final_norm.reserve(total);
+    trace.layers.resize(static_cast<std::size_t>(config_.num_hidden_layers));
+    for (WemmLayerTrace &lt : trace.layers) {
+      lt.input.reserve(total);
+      lt.mixer.reserve(total);
+      lt.output.reserve(total);
+    }
+  }
+  WemmChunkState state(config_, L);
+  state.reset();
+  std::vector<float> chunk_final_norm;
+  for (int offset = 0; offset < L; offset += chunk_size) {
+    const int end = std::min(L, offset + chunk_size);
+    std::vector<int> chunk(input_ids.begin() + offset, input_ids.begin() + end);
+    process_chunk(chunk, state, chunk_final_norm, &trace, capture_hidden_states);
+  }
+  trace.last_token_hidden.assign(chunk_final_norm.end() - H, chunk_final_norm.end());
+  fill_pooling_outputs(config_, trace);
 }
 
 }  // namespace ghostane

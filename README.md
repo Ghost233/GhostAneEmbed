@@ -10,21 +10,62 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ```
 
-T01/T02 阶段服务壳与原生 Gemma 分词器：
+当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器与 T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务。
+
+- `-m/--model <embeddinggemma-2-F16.gguf>`：只读加载 GGUF 元数据中的 `tokenizer.ggml.*` 词表与分词器（要求 `tokenizer.ggml.model=gemma4`），提供 `/tokenize`、`/detokenize`；未加载推理模型，`/health` 保持 `503 {"status":"not_loaded"}`，`/v1/embeddings` 返回 503。
+- `-m/--model <model-dir>`：加载兼容的 EmbeddingGemma 2 Core ML 包与外置词表，提供真实 `POST /v1/embeddings`（单条 raw 文本，短桶 64 tokens）。目录需包含：
+  - `EmbeddingGemma2Text.mlpackage`：fp16 ML Program、多函数包（至少含 `embed_64`，输入签名 `inputs_embeds[1,64,512]`、`global_bias/local_bias[1,1,64,64]`、`pool[8,64]` 均为 float16，输出 `embedding[8,768]` float32）；
+  - `embeddings.bf16`：262144 × 512 小端 BF16 外置嵌入表（268435456 字节）；
+  - `tokenizer.json`：官方 EmbeddingGemma 2 tokenizer（BPE + byte fallback + `<bos>`/`<eos>` post-processor；vocab 262144、merges 514906、added 24）。
+  可直接使用兼容的社区包 `junmo-k/embeddinggemma-2-ane` 的上述文件；源目录只读，不修改、不入库。
+- 未传 `-m`：保持 T01 服务壳，`/health` 返回 503 `not_loaded`，`/tokenize`、`/detokenize` 与 `/v1/embeddings` 均返回 503。
+
+T03 实际执行档位与设备：
+
+- 权重/计算图：`junmo-k/embeddinggemma-2-ane` 的 fp16 ML Program（`compute_precision FLOAT16`），使用 `MLComputeUnitsCPUAndNeuralEngine`；`embed_64` 在 `cpuAndNeuralEngine` 计算计划下全部加权算子首选 `neural_engine`，并在运行时由 IOKit 记录 `ghost-ane-embed` 进程的 `H1xANELoadBalancerDirectPathClient` 客户端。
+- 启动时用 `MLModel.compileModelAtURL` 编译包并缓存到 `--cache-dir`（默认 `$HOME/Library/Caches/GhostAneEmbed`，可用 `GHOST_ANE_EMBED_CACHE_DIR` 覆盖）；缓存键覆盖包的 `Manifest.json`、`model.mlmodel`、`weight.bin` SHA-256、功能名、compute units 与系统版本。
+- 启动加载期间 `GET /health` 返回 `503 {"status":"loading"}`，`POST /v1/embeddings` 返回 `503 {"error":"model is loading"}`；加载完成后 `/health` 返回 `200 {"status":"ok"}`。
+- 分词：raw 文本不自动添加任务前缀，按 `[<bos>] + encode(text, add_special_tokens=False) + [<eos>]` 形成输入序列；外置词表行按 `bf16 -> fp32 × √512 -> fp16` 写入 `inputs_embeds`。
+- 向量：图内原生均值池化 + 投影 + L2 归一化，返回 768 维有限 float32；测试与证据对官方 `google/embeddinggemma-2` FP32 PyTorch 参考余弦 ≥ 0.999（实测最小 0.999984）。
+- 本单仅支持短桶 `embed_64`（最多 64 tokens，含 `<bos>/<eos>`）；超长输入返回 400 并报告真实 token 数，不静默截断。更长桶、批量、MRL、媒体输入与自动转换不在 T03 范围，对应请求显式 400 拒绝。
 
 ```bash
-./build/ghost-ane-embed -m /path/to/embeddinggemma-2-F16.gguf --host 127.0.0.1 --port 8080
+# T03 真实服务示例（模型目录与缓存可按实际路径替换）
+./build/ghost-ane-embed -m /path/to/embeddinggemma-2-ane-dir \
+  --host 127.0.0.1 --port 8080 --cache-dir /path/to/writable/cache
+curl -s http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json' \
+  -d '{"input":"hello world","encoding_format":"float"}'
 ```
 
-`-m/--model` 以只读方式读取 GGUF 元数据中的 `tokenizer.ggml.*` 词表与分词器
-（要求 `tokenizer.ggml.model=gemma4`；当前支持 EmbeddingGemma 2 GGUF，不修改源文件）。
-未传 `-m` 时保持 T01 服务壳：`/tokenize`、`/detokenize` 返回 503 并说明未加载分词器。
-目录或非 GGUF 文件会给出明确诊断；T02 尚不支持直接读取 HF 目录的 `tokenizer.json`。
-
-T02 仅加载分词器，尚未加载推理模型，因此 `GET /health` 仍返回 `503 {"status":"not_loaded"}`，
-不冒充 T03 推理就绪。分词端点不截断输入，返回完整 token 列表供调用方判断是否超过上下文预算（Gemma 至 8192）。
-
 ## HTTP 接口
+
+### POST /v1/embeddings（T03）
+
+请求 JSON：
+
+```json
+{"input": "raw text", "model": "embeddinggemma-2", "encoding_format": "float"}
+```
+
+- `input`：必填，本单仅接受单个字符串（raw 输入，不自动加任务前缀）；字符串数组（批量）、对象、`messages` 返回 400。
+- `model`：可选字符串；省略时响应模型为 `embeddinggemma-2`，显式提供时按 llama-server 语义回显。
+- `encoding_format`：可选；默认且仅支持 `float`，`base64` 返回 400。
+- `input_type`：可选；本单仅接受 `raw`，`query`/`document` 返回 400（不做自动任务前缀）。
+- `dimensions`（MRL）、未知字段、非法 JSON/字段类型返回 400；超过 64 tokens 返回 400，错误中给出实际 token 数与短桶上限。
+- 加载中/未加载返回 503；加载完成后成功返回 200：
+
+```json
+{
+  "model": "embeddinggemma-2",
+  "object": "list",
+  "usage": {"prompt_tokens": 4, "total_tokens": 4},
+  "data": [{"object": "embedding", "index": 0, "embedding": [/* 768 finite floats */]}]
+}
+```
+
+`usage.prompt_tokens == usage.total_tokens` 为模型实际评估的 token 数（含 `<bos>/<eos>`）；`data` 按输入顺序返回，本单恰 1 项且 `data[0].index = 0`；`encoding_format=float` 响应对象不附加非标准 `encoding_format` 字段。
+
+CLI 兼容 `--embedding`、`--embeddings` 与省略该开关，三者行为一致；`--cache-dir <dir>` 指定编译缓存根。帮助文本列明实际支持范围。
 
 ### POST /tokenize
 
@@ -71,22 +112,52 @@ T02 仅加载分词器，尚未加载推理模型，因此 `GET /health` 仍返�
 
 官方参考固定为 `google/embeddinggemma-2` revision `f9972ac22e696a105c482202646979e33e4b5a1e` 的
 `tokenizer.json`（sha256 `4d777ef5…8be4`），由外部 `tokenizers==1.0.0` 生成预期；原生运行时不需要 Python。
-证据与重放方法见 [tools/gemma_tokenizer_reference/README.md](tools/gemma_tokenizer_reference/README.md)，
+T02 证据与重放方法见 [tools/gemma_tokenizer_reference/README.md](tools/gemma_tokenizer_reference/README.md)，
 逐项输入/预期/实际结果见
 [tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/report.md](tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/report.md)。
+
+## T03 Gemma 单条文本向量证据
+
+- 官方 PyTorch FP32 参考与用例：`tools/gemma_embedding_reference/references/google-embeddinggemma-2/`（9 条 raw 文本，含中文、代码、多语言、近 64 token 与恰好 64 token；参考模型 revision 同上，`model.safetensors` sha256 `197a3296…`）；采集与复核方法见 [tools/gemma_embedding_reference/README.md](tools/gemma_embedding_reference/README.md)。
+- 真实服务逐项输入/预期/实际结果、加载 503→200、`--embedding`/`--embeddings`/省略开关、拒绝/恢复、Core ML compute plan 与运行期 IOKit ANE 客户端观测见 [docs/evidence/t03-gemma-single-embedding.md](docs/evidence/t03-gemma-single-embedding.md)（机器可读结果 [t03-gemma-single-embedding.json](docs/evidence/t03-gemma-single-embedding.json)）。
+- 运行时严格零 Python 依赖；Python 仅用于外部官方参考采集与独立证据脚本。
+
+## WeMM 分块状态连续性（T21）
+
+WeMM-Embedding-Omni-0.9B 的 CPU FP32 参考路径支持分块长序列执行：`--self-check`
+可附加 `--chunk-size <tokens>` 用分块路径复跑黄金向量；`--chunk-state-check <cases.json>`
+以每个请求全新的状态逐块跑显式 token 序列，跨块保持 18 层 GDN conv1d 状态缓冲/FP32
+递推矩阵、RoPE 绝对位置偏移和 6 层全注意力 KV 缓存，并验证 64、512、2048、8192、
+32768 token 长度边界、块边界对齐及连续请求之间状态彻底清空。示例：
+
+```bash
+./build/ghost-ane-embed -m /path/to/WeMM-Embedding-Omni-0.9B \
+  --chunk-state-check tools/wemm_reference/cases/long-sequence.json \
+  --chunk-sizes 512,3000 \
+  --chunk-reference-dir tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B-long-state \
+  --self-check-output /tmp/t21-long.json
+```
+
+官方长序列参考由外部 `tools/wemm_reference` 的 `chunk-reference` / `chunk-compare`
+采集和独立复核；原生引擎运行时零 Python 依赖。逐项证据见
+[docs/evidence/t21-wemm-chunk-state.md](docs/evidence/t21-wemm-chunk-state.md)。
 
 ## 测试
 
 ```bash
-cmake -S . -B build -DGHOSTANE_GEMMA_GGUF=/path/to/embeddinggemma-2-F16.gguf
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DGHOSTANE_GEMMA_GGUF=/path/to/embeddinggemma-2-F16.gguf \
+  -DGHOSTANE_GEMMA_COREML_DIR=/path/to/embeddinggemma-2-ane-dir
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
 - `blackbox`：T01 CLI/就绪探针测试。
-- `gemma_tokenizer_blackbox`：驱动真实服务进程，逐项比对官方 43 条 `/tokenize`、101 条 `/detokenize` 用例
-  （含中英文、特殊标记、空白、字节回退、`with_pieces`、`parse_special`/`skip_special_tokens` 开关），
-  并覆盖缺资源/坏资源诊断与请求拒绝；未提供或找不到 GGUF 时该测试显式报告 SKIP（返回码 77）。
-- `wemm_ane_segment`：T22 离线自检，真实私有 ANE 后端运行 WeMM 0.9B 第 0 层 `in_proj_qkv` 投影，复用 T20
-  CPU FP32 GDN 递推，再在 ANE 运行 `out_proj`，核对段输出与 CPU/官方参考（cosine ≥ 0.999）、私有接口不可用诊断
-  与 T20 隔离；报告与设备跟踪工具见 [docs/self-check.md](docs/self-check.md) 与 `tools/ane_trace/`。
+- `gemma_tokenizer_blackbox`：驱动真实服务进程，逐项比对官方 43 条 `/tokenize`、101 条 `/detokenize` 用例；未提供或找不到 GGUF 时显式报告 SKIP（返回码 77）。
+- `embedding_http`：`/v1/embeddings` 请求校验、响应字段、usage、拒绝与错误分类的纯单元测试（不依赖模型）。
+- `gemma_tokenizer_json`：原生 Gemma `tokenizer.json` 加载/BPE/诊断单元测试（合成夹具，不依赖模型）。
+- `embedding_blackbox`：以真实服务进程驱动兼容 Core ML 包，逐项比对官方参考向量、`/tokenize`、usage、`encoding_format=float`、`model` 回显、`--embedding`/`--embeddings`/省略开关、加载期 503、就绪 200、超长/字段拒绝与恢复；未提供模型目录时 SKIP（返回码 77）。可用环境变量 `GHOSTANE_GEMMA_COREML_DIR` 指定模型目录，`GHOSTANE_TEST_CACHE_DIR` 复用编译缓存，`GHOSTANE_TEST_HOME` 指定子进程可写的 Core ML 缓存 HOME。
+- `wemm_unit`、`wemm_tokenizer`、`wemm_selfcheck`、`wemm_chunk_state`：T20/T21 WeMM CPU FP32 自检与分块状态回归（`WEMM_MODEL_DIR` 可选）。
+- `wemm_ane_segment`：T22 离线自检，真实私有 ANE 后端运行 WeMM 0.9B 第 0 层 `in_proj_qkv` 投影，复用 T20 CPU FP32 GDN 递推，再在 ANE 运行 `out_proj`，核对段输出与 CPU/官方参考（cosine ≥ 0.999）、私有接口不可用诊断与 T20 隔离；报告与设备跟踪工具见 [docs/self-check.md](docs/self-check.md) 与 `tools/ane_trace/`。
+
+T03 全量 CTest 输出示例见 [docs/evidence/t03-gemma-single-embedding.ctest.txt](docs/evidence/t03-gemma-single-embedding.ctest.txt)。

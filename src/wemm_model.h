@@ -60,6 +60,35 @@ struct WemmForwardTrace {
   std::vector<float> last_token_hidden; // [hidden]
   std::vector<std::pair<int, std::vector<float>>> pooled;  // (dimension, vector)
   std::vector<float> native_embedding;
+  // Chunked execution only: final-norm hidden [hidden] at the end of every
+  // processed chunk (chunk_end_positions holds the exclusive end offset).
+  std::vector<int> chunk_end_positions;
+  std::vector<std::vector<float>> chunk_end_hidden;
+};
+
+// Per-request recurrent state for chunked WeMM execution: 18 GDN causal-conv
+// history buffers + FP32 recurrence matrices, 6 full-attention KV caches, and
+// the absolute position offset. It is owned by one request; reset() returns it
+// to the zero-initial state so consecutive requests cannot contaminate each
+// other.
+struct WemmChunkState {
+  struct GdnLayerState {
+    std::vector<float> conv_state;       // [conv_dim, kernel_size - 1], raw qkv history
+    std::vector<float> recurrent_state;  // [heads, key_dim, value_dim] FP32
+  };
+  struct AttentionLayerState {
+    std::vector<float> key_cache;    // [kv_heads, head_dim, capacity], RoPE-applied keys
+    std::vector<float> value_cache;  // [kv_heads, capacity, head_dim]
+    int cached_tokens = 0;
+    int capacity = 0;
+  };
+  int position = 0;
+  std::vector<GdnLayerState> gdn;            // indexed by layer index
+  std::vector<AttentionLayerState> attention;  // indexed by layer index
+
+  WemmChunkState() = default;
+  WemmChunkState(const WemmConfig &config, int reserved_positions);
+  void reset();
 };
 
 // CPU FP32 reference implementation of the WeMM text tower. Weights are read
@@ -76,6 +105,15 @@ class WemmModel {
 
   // Runs the full 24-layer forward for a single unpadded sequence.
   void forward(const std::vector<int> &input_ids, WemmForwardTrace &trace) const;
+
+  // Runs the full 24-layer forward chunk by chunk while carrying GDN conv/
+  // recurrence state, absolute RoPE positions and full-attention KV caches
+  // across chunk boundaries. A fresh request state is created and cleared
+  // internally for every call. When capture_hidden_states is false only the
+  // final-token hidden/pooled outputs and chunk-boundary final-norm hiddens are
+  // populated, keeping long-sequence memory bounded.
+  void forward_chunked(const std::vector<int> &input_ids, int chunk_size, WemmForwardTrace &trace,
+                       bool capture_hidden_states = true) const;
 
  private:
   struct LayerWeights {
@@ -106,11 +144,26 @@ class WemmModel {
 
   void run_gdn_layer(const LayerWeights &w, const std::vector<float> &normed, int seq_len,
                      std::vector<float> &mixer) const;
+  void run_gdn_chunk(const LayerWeights &w, const std::vector<float> &normed, int seq_len,
+                     WemmChunkState::GdnLayerState &state, std::vector<float> &mixer) const;
   void run_attention_layer(const LayerWeights &w, const std::vector<float> &normed, int seq_len,
                            const std::vector<float> &cos_table, const std::vector<float> &sin_table,
                            std::vector<float> &mixer) const;
+  void project_attention(const LayerWeights &w, const std::vector<float> &normed, int seq_len,
+                         const std::vector<float> &cos_table, const std::vector<float> &sin_table,
+                         std::vector<float> &query_normed, std::vector<float> &key_normed,
+                         std::vector<float> &value_raw, std::vector<float> &gate) const;
+  void run_attention_chunk(const LayerWeights &w, const std::vector<float> &normed, int seq_len,
+                           const std::vector<float> &cos_table, const std::vector<float> &sin_table,
+                           int past_length, WemmChunkState::AttentionLayerState &state,
+                           std::vector<float> &mixer) const;
   void run_mlp(const LayerWeights &w, const std::vector<float> &post_normed, int seq_len,
                std::vector<float> &mlp_out) const;
+  void make_rope_tables(int start_position, int length, std::vector<float> &cos_table,
+                        std::vector<float> &sin_table) const;
+  void process_chunk(const std::vector<int> &chunk_ids, WemmChunkState &state,
+                     std::vector<float> &chunk_final_norm, WemmForwardTrace *trace,
+                     bool capture_hidden_states) const;
 
   std::string model_dir_;
   std::string weights_path_;

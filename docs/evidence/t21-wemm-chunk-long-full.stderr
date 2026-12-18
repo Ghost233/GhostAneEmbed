@@ -1,0 +1,6 @@
+chunk-state check: case long-64 (64 tokens) baseline=PASS schedules=2
+chunk-state check: case long-512 (512 tokens) baseline=PASS schedules=2
+chunk-state check: case long-2048 (2048 tokens) baseline=PASS schedules=2
+chunk-state check: case long-8192 (8192 tokens) baseline=PASS schedules=2
+chunk-state check: case long-32768 (32768 tokens) baseline=PASS schedules=2
+chunk-state report written to docs/evidence/t21-wemm-chunk-long-full.json

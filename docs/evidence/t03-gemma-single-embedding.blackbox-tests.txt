@@ -1,0 +1,130 @@
+ok   reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e
+ok   reference threshold is at least 0.999 for FP16 package output
+
+[CLI: embedding flags and help]
+ok   --help exits 0
+ok   --help mentions -m
+ok   --help mentions --model
+ok   --help mentions /v1/embeddings
+ok   --help mentions --embedding
+ok   --help mentions --embeddings
+ok   --help mentions encoding_format
+ok   --help mentions embeddinggemma-2
+ok   --help mentions --cache-dir
+ok   --help mentions embed_64
+ok   --help mentions 64
+ok   --embedding=yes is rejected as an unknown option
+
+[live service: omitted flag]
+ok   omitted-flag: service becomes ready (200 ok)
+ok   omitted-flag: /health returned 503 loading while the model was loading
+ok   omitted-flag: ready /health is 200 ok
+ok   tokenizer.json token ids match reference for text-en-short
+ok   tokenizer.json token ids match reference for text-en-sentence
+ok   tokenizer.json token ids match reference for text-zh-basic
+ok   tokenizer.json token ids match reference for text-code
+ok   tokenizer.json token ids match reference for text-multilingual
+ok   tokenizer.json token ids match reference for text-raw-literal
+ok   tokenizer.json token ids match reference for text-punctuation-whitespace
+ok   tokenizer.json token ids match reference for text-near-bucket
+ok   tokenizer.json token ids match reference for text-at-bucket-64
+ok   case text-en-short: HTTP 200
+ok   case text-en-short: data[0].embedding has 768 numbers
+ok   case text-en-short: model/object/index/embedding fields match
+ok   case text-en-short: usage reports real tokens 4
+ok   case text-en-short: embedding values are finite
+ok   case text-en-short: embedding is L2-normalized (norm=0.999913)
+ok   case text-en-short: cosine vs official reference >= 0.999000 (got 0.999996)
+ok   case text-en-sentence: HTTP 200
+ok   case text-en-sentence: data[0].embedding has 768 numbers
+ok   case text-en-sentence: model/object/index/embedding fields match
+ok   case text-en-sentence: usage reports real tokens 12
+ok   case text-en-sentence: embedding values are finite
+ok   case text-en-sentence: embedding is L2-normalized (norm=0.999731)
+ok   case text-en-sentence: cosine vs official reference >= 0.999000 (got 0.999984)
+ok   case text-zh-basic: HTTP 200
+ok   case text-zh-basic: data[0].embedding has 768 numbers
+ok   case text-zh-basic: model/object/index/embedding fields match
+ok   case text-zh-basic: usage reports real tokens 8
+ok   case text-zh-basic: embedding values are finite
+ok   case text-zh-basic: embedding is L2-normalized (norm=0.999818)
+ok   case text-zh-basic: cosine vs official reference >= 0.999000 (got 0.999997)
+ok   case text-code: HTTP 200
+ok   case text-code: data[0].embedding has 768 numbers
+ok   case text-code: model/object/index/embedding fields match
+ok   case text-code: usage reports real tokens 16
+ok   case text-code: embedding values are finite
+ok   case text-code: embedding is L2-normalized (norm=1.000344)
+ok   case text-code: cosine vs official reference >= 0.999000 (got 0.999992)
+ok   case text-multilingual: HTTP 200
+ok   case text-multilingual: data[0].embedding has 768 numbers
+ok   case text-multilingual: model/object/index/embedding fields match
+ok   case text-multilingual: usage reports real tokens 22
+ok   case text-multilingual: embedding values are finite
+ok   case text-multilingual: embedding is L2-normalized (norm=1.000140)
+ok   case text-multilingual: cosine vs official reference >= 0.999000 (got 0.999994)
+ok   case text-raw-literal: HTTP 200
+ok   case text-raw-literal: data[0].embedding has 768 numbers
+ok   case text-raw-literal: model/object/index/embedding fields match
+ok   case text-raw-literal: usage reports real tokens 16
+ok   case text-raw-literal: embedding values are finite
+ok   case text-raw-literal: embedding is L2-normalized (norm=0.999976)
+ok   case text-raw-literal: cosine vs official reference >= 0.999000 (got 0.999997)
+ok   case text-punctuation-whitespace: HTTP 200
+ok   case text-punctuation-whitespace: data[0].embedding has 768 numbers
+ok   case text-punctuation-whitespace: model/object/index/embedding fields match
+ok   case text-punctuation-whitespace: usage reports real tokens 18
+ok   case text-punctuation-whitespace: embedding values are finite
+ok   case text-punctuation-whitespace: embedding is L2-normalized (norm=0.999617)
+ok   case text-punctuation-whitespace: cosine vs official reference >= 0.999000 (got 0.999994)
+ok   case text-near-bucket: HTTP 200
+ok   case text-near-bucket: data[0].embedding has 768 numbers
+ok   case text-near-bucket: model/object/index/embedding fields match
+ok   case text-near-bucket: usage reports real tokens 53
+ok   case text-near-bucket: embedding values are finite
+ok   case text-near-bucket: embedding is L2-normalized (norm=0.999906)
+ok   case text-near-bucket: cosine vs official reference >= 0.999000 (got 0.999995)
+ok   case text-at-bucket-64: HTTP 200
+ok   case text-at-bucket-64: data[0].embedding has 768 numbers
+ok   case text-at-bucket-64: model/object/index/embedding fields match
+ok   case text-at-bucket-64: usage reports real tokens 64
+ok   case text-at-bucket-64: embedding values are finite
+ok   case text-at-bucket-64: embedding is L2-normalized (norm=0.999659)
+ok   case text-at-bucket-64: cosine vs official reference >= 0.999000 (got 0.999995)
+ok   all reference cases produced finite vectors
+ok   all reference cases are L2-normalized
+ok   all reference cases reported real usage
+ok   explicit model + encoding_format=float returns 200
+ok   explicit request model is echoed
+ok   float encoding is deterministic and matches the default response
+ok   encoding_format=base64 is rejected with 400
+ok   batch input array is rejected in T03
+ok   missing input is rejected with 400
+ok   dimensions (MRL) is rejected in T03
+ok   unknown fields are rejected with 400
+ok   non-raw input_type is rejected in T03
+  too-long response: 400 {"error":"input is too long: 77 tokens exceeds the 64-token short bucket supported by this build"}
+ok   reference defines an overflow input above the 64-token bucket
+ok   input longer than the 64-token short bucket is rejected with 400 and the real token count
+ok   valid request still succeeds after rejections
+ok   startup log records the Core ML compute plan with neural_engine preference
+ok   startup log names the loaded embed_64 function
+ok   startup log names the model id
+ok   startup log records the loading lifecycle
+ok   omitted-flag service shuts down cleanly on SIGTERM
+
+[live service: --embedding]
+ok   --embedding: service becomes ready (200 ok)
+ok   --embedding: /health returned 503 loading while the model was loading
+ok   --embedding: ready /health is 200 ok
+ok   --embedding: embedding still succeeds
+ok   --embedding service shuts down cleanly on SIGTERM
+
+[live service: --embeddings]
+ok   --embeddings: service becomes ready (200 ok)
+ok   --embeddings: /health returned 503 loading while the model was loading
+ok   --embeddings: ready /health is 200 ok
+ok   --embeddings: embedding still succeeds
+ok   --embeddings service shuts down cleanly on SIGTERM
+
+119 checks, 0 failures
