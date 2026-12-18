@@ -1,0 +1,156 @@
+
+[cli --metrics]
+ok   --metrics defaults to disabled
+ok   --metrics enables metrics collection
+ok   --metrics composes with serving options
+ok   --metrics is idempotent when repeated
+ok   --metrics is rejected outside serving mode (--self-check) with exit code 2
+ok   --metrics is rejected outside serving mode (--chunk-state-check) with exit code 2
+ok   --help documents --metrics, default-off behavior and Prometheus content type
+
+[endpoint normalization]
+ok   /v1/embeddings keeps its own endpoint label
+ok   /health is a known endpoint
+ok   /props is a known endpoint
+ok   /v1/models is a known endpoint
+ok   /tokenize is a known endpoint
+ok   /detokenize is a known endpoint
+ok   unknown paths collapse to endpoint=other to bound label cardinality
+ok   scraping /metrics itself is not recorded as an application request
+
+[/metrics endpoint gating]
+ok   GET /metrics is owned by the metrics handler
+ok   disabled metrics return HTTP 404
+ok   disabled metrics error uses application/json
+ok   disabled /metrics error explicitly names --metrics
+ok   disabled /metrics leaks no metric samples
+ok   enabled GET /metrics returns HTTP 200
+ok   enabled /metrics uses exact Prometheus 0.0.4 content type
+ok   enabled /metrics body ends with newline
+ok   POST /metrics returns 405 method not allowed
+ok   non-/metrics paths are not handled by the metrics endpoint
+
+[empty registry exposition]
+ok   request counter family is declared
+ok   request duration histogram family is declared
+ok   prompt token counter family is declared
+ok   total token counter family is declared
+ok   in-flight gauge family is declared
+ok   queue depth gauge family is declared
+ok   process RSS gauge family is declared
+ok   process physical footprint gauge family is declared
+ok   modality tower loaded gauge family is declared
+ok   modality tower info gauge family is declared
+ok   modality tower memory gauge family is declared
+ok   modality tower RSS observation gauge family is declared
+ok   empty registry reports zero prompt tokens
+ok   empty registry reports zero total tokens
+ok   empty registry reports zero in-flight requests
+ok   empty registry reports zero queue depth
+ok   embedding duration histogram is pre-registered at zero count
+ok   embedding duration histogram is pre-registered at zero sum
+ok   embedding duration histogram +Inf bucket starts at zero
+ok   embedding histogram bucket le=0.01 starts at zero
+ok   embedding histogram bucket le=0.025 starts at zero
+ok   embedding histogram bucket le=0.05 starts at zero
+ok   embedding histogram bucket le=0.1 starts at zero
+ok   embedding histogram bucket le=0.25 starts at zero
+ok   embedding histogram bucket le=0.5 starts at zero
+ok   embedding histogram bucket le=1 starts at zero
+ok   embedding histogram bucket le=2.5 starts at zero
+ok   embedding histogram bucket le=5 starts at zero
+ok   embedding histogram bucket le=10 starts at zero
+ok   embedding histogram bucket le=30 starts at zero
+ok   embedding histogram bucket le=60 starts at zero
+ok   empty registry still samples a positive live process RSS
+ok   empty registry reports a positive live physical footprint
+ok   exposition contains no NaN values
+ok   no request series exists before any request
+
+[request counters, tokens and histogram]
+ok   health GET 200 increments the health request counter
+ok   non-embedding requests never touch embedding token counters
+ok   health request increments the health duration histogram count
+ok   successful embedding increments endpoint/method/status counter
+ok   successful embedding accumulates actual prompt/total tokens from usage
+ok   embedding duration histogram count records the request
+ok   embedding duration histogram sum records the duration
+ok   0.004s observation is counted in the 0.01 cumulative bucket
+ok   +Inf bucket matches the observation count
+ok   repeated successful embeddings accumulate in the same status series
+ok   client rejection is classified as status=400
+ok   not-ready rejection is classified as status=503
+ok   unknown endpoint is counted under endpoint=other
+ok   only successful embeddings add tokens; rejected requests leave counters unchanged
+ok   duration histogram counts every classified embedding response
+ok   duration histogram sum adds all durations
+ok   cumulative bucket le=0.01 counts 0.004, 0.006 and 0.001 observations
+ok   cumulative bucket le=0.025 additionally counts the 0.02 observation
+ok   +Inf bucket equals total histogram count
+ok   larger cumulative buckets retain all observations
+ok   histogram family is rendered with type histogram
+ok   malformed, missing, negative, fractional or non-200 usage never changes token counters
+ok   all 200 embeddings still count even when usage cannot be observed
+ok   negative/NaN durations still record the request classification
+ok   negative or non-finite durations are clamped to zero, never NaN
+ok   rendered exposition contains no NaN after bad durations
+
+[modality tower observations]
+ok   empty tower name is rejected
+ok   unknown tower state is rejected
+ok   loaded tower with backend-supplied memory accounting is accepted
+ok   unloaded available tower is accepted
+ok   unavailable tower is accepted
+ok   loaded tower exports loaded=1
+ok   unloaded tower exports loaded=0
+ok   unavailable tower exports loaded=0
+ok   tower info exposes loaded state and availability
+ok   unloaded tower info exposes state and availability
+ok   unavailable tower info exposes state and availability
+ok   backend-supplied tower memory observation is exported
+ok   tower memory is omitted rather than invented when the backend has no measurement
+ok   tower state update samples the real process RSS
+ok   each observed tower carries its process RSS observation sample
+ok   unloading transition accepted
+ok   unloading tower exports loaded=0
+ok   unloading state is observable for release verification
+ok   previously reported memory is cleared when a later observation has no measurement
+ok   unloaded transition accepted
+ok   reload transition accepted
+ok   reloaded tower returns to loaded=1
+ok   tower RSS family carries HELP text for T39a/T39b correlation
+ok   label escaping test tower accepted
+ok   Prometheus label values escape backslash, quote and newline
+
+[in-flight, queue depth and RAII]
+ok   queued requests are reflected by queue depth gauge
+ok   queue depth returns to zero and cannot underflow
+ok   active RequestTimer exposes in-flight=1
+ok   finished RequestTimer returns in-flight to zero
+ok   calling finish twice does not double-count the request
+ok   calling finish twice does not double-count tokens
+ok   unfinished RequestTimer releases in-flight on scope exit
+ok   unfinished RequestTimer records an internal error classification on scope exit
+ok   four concurrent in-flight requests are observed as gauge=4
+ok   four concurrent queued observations are observed as gauge=4
+ok   in-flight and queue gauges return to zero after concurrent requests drain
+ok   concurrent completions accumulate exactly (1 earlier + 4 concurrent)
+ok   concurrent completions accumulate prompt tokens exactly
+ok   concurrent completions accumulate histogram count exactly
+
+[multithreaded accumulation]
+ok   multithreaded 200 counter matches exact success count
+ok   multithreaded 400 counter matches exact rejection count
+ok   multithreaded token counters match exact encoded token sum
+ok   multithreaded histogram count and +Inf bucket match exact total
+ok   multithreaded in-flight gauge ends at zero
+
+[process memory]
+ok   mach task memory reports positive resident size
+ok   resident size is a plausible byte quantity (below 1 TiB)
+ok   task_vm_info reports positive physical footprint
+ok   repeated memory reads remain valid
+ok   rendered process RSS gauge carries the live mach reading
+ok   rendered RSS is in bytes and under 10 GiB for the test process
+
+136 checks, 0 failures

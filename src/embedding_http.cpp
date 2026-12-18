@@ -151,7 +151,8 @@ std::string canonical_audio_prompt(const std::vector<FlatPart> &parts) {
 
 std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
                                                      const EmbeddingBackend *backend,
-                                                     ReadinessState readiness) {
+                                                     ReadinessState readiness,
+                                                     const std::string &instance_alias) {
   const std::string path = request.path();
   if (path != "/v1/embeddings") return std::nullopt;
   if (request.method != "POST") {
@@ -161,6 +162,11 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     if (readiness == ReadinessState::kLoading) return json_error(503, "model is loading");
     return json_error(503, "model not loaded: start the service with -m <model-directory>");
   }
+  // T04: per-request metadata copy carrying this instance's alias. The engine
+  // metadata and canonical model id (used by IndexSignature) are unchanged.
+  ModelMetadata metadata = backend->metadata();
+  if (!instance_alias.empty()) metadata.alias = instance_alias;
+  const std::string served_model = exposed_model_id(metadata);
 
   std::string parse_error;
   const std::optional<json::Value> parsed = json::parse(request.body, &parse_error);
@@ -195,12 +201,22 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     }
   }
 
-  std::string response_model = backend->model_name();
+  std::string response_model = served_model;
   if (const json::Value *model = parsed->find("model")) {
     if (model->type != json::Value::Type::String || model->string.empty()) {
       return json_error(400, "'model' must be a non-empty string when present");
     }
-    response_model = model->string;
+    if (model->string != served_model) {
+      std::string message = "model '" + model->string +
+                            "' is not served by this instance; this instance only serves model '" +
+                            served_model + "'";
+      if (!metadata.alias.empty() && metadata.model != served_model) {
+        message += " (instance alias '" + metadata.alias + "' for underlying model '" + metadata.model + "')";
+      }
+      message += "; each process binds one model at startup and never hot-switches models";
+      return json_error(400, message);
+    }
+    response_model = served_model;
   }
 
   if (const json::Value *format = parsed->find("encoding_format")) {
@@ -211,7 +227,6 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     }
   }
 
-  const ModelMetadata &metadata = backend->metadata();
   std::size_t requested_dimensions = metadata.default_dimensions;
   if (const json::Value *dimensions = parsed->find("dimensions")) {
     if (dimensions->type != json::Value::Type::Number || !dimensions->number_is_integer) {

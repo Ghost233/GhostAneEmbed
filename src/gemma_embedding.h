@@ -69,6 +69,7 @@ struct GemmaEmbeddingInfo {
   int audio_last_valid_tokens = 0;
   // T14 native safetensors -> Core ML conversion diagnostics.
   bool raw_safetensors_mode = false;
+  bool gguf_mode = false;
   std::string conversion_decision;  // generated | cache-hit | not-applicable
   int conversion_calls = 0;
   double conversion_ms = 0.0;
@@ -76,6 +77,8 @@ struct GemmaEmbeddingInfo {
   std::string source_model_sha256;
   std::string source_config_sha256;
   std::string source_tokenizer_sha256;
+  std::string source_gguf_sha256;
+  std::string gguf_source_dtype;
   std::size_t weight_tensors = 0;
   std::uint64_t weight_elements = 0;
   std::uint64_t weight_overflow_count = 0;

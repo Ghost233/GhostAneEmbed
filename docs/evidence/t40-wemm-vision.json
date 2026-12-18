@@ -1,0 +1,727 @@
+{
+  "task": "GhostAneEmbed #53 [T40] Omni 0.9B vision",
+  "tree": "tree-612fa460725aa93b",
+  "issue_task": "issue-53",
+  "collected_at_utc": "2026-12-18T20:27:31.410525+00:00",
+  "host": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "python_external_only": "3.12.15",
+  "binary": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t40-wemm-vision/build/ghost-ane-embed",
+  "binary_sha256": "83a050ebe7cbee0f360a9201ac46d294f748a4f89826d998a88eb77a8a2a05a9",
+  "model_dir": "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official",
+  "cache_dir": "/Volumes/外挂/cache/ghostane-t40-evidence-work/cache-20261218T202731Z",
+  "reference_dir": "tools/wemm_vision_reference/references/WeMM-Embedding-Omni-0.9B-vision",
+  "reference_manifest_sha256": "dd91e76a80fc8c7e9a6e8f97b5cc478de339f884973a962cc6e968966b195a1e",
+  "images_dir": "tools/wemm_vision_reference/images",
+  "samples_per_case": 11,
+  "reference_summary": {
+    "model_id": "tencent/WeMM-Embedding-Omni-0.9B",
+    "reference_dtype": "float32",
+    "reference_device": "cpu",
+    "torch": "2.14.1",
+    "transformers": "5.11.0",
+    "cases": 5,
+    "source_files": {
+      "config.json": {
+        "bytes": 6280,
+        "sha256": "10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939"
+      },
+      "model.safetensors": {
+        "bytes": 1921263018,
+        "sha256": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34"
+      },
+      "tokenizer.json": {
+        "bytes": 19990378,
+        "sha256": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+      },
+      "tokenizer_config.json": {
+        "bytes": 1129,
+        "sha256": "1fc5c245a8105b366e6bb103d448e462fda0e1177405f02678aa0c7b3f1dbeb3"
+      },
+      "preprocessor_config.json": {
+        "bytes": 390,
+        "sha256": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"
+      },
+      "processor_config.json": {
+        "bytes": 151,
+        "sha256": "d02a1468d5431efc819c7a081e1ba912eecb0edcf4d2de8897c0e79aae59b135"
+      },
+      "processing_wemm_embedding.py": {
+        "bytes": 137348,
+        "sha256": "974566a2ea2857004062d5070d0d7f8be96d01e54dd9f9f9e343a61e49368591"
+      },
+      "modeling_qwen3_5.py": {
+        "bytes": 102901,
+        "sha256": "16f68fbccbd5f81fdddf6a2f3f2d4ac5697d2a53fb3d734e1f0c999793ea8e4f"
+      },
+      "embedding_output.py": {
+        "bytes": 7360,
+        "sha256": "a5378a7385ac9229ed9253fd53a8a5d70ed21720c9ab5e7fcf212461842e4b5c"
+      }
+    },
+    "images": {
+      "image-square-only": {
+        "image": "square_gradient_96x96.png",
+        "sha256": "4cfc5447a0517f850a5b04f7e3dfcdf1a11c8aed0b750f85afe6b72f2208023c",
+        "bytes": 1955
+      },
+      "image-wide-text-appended": {
+        "image": "wide_landscape_640x240.jpg",
+        "sha256": "94685a28924df5210ca2866c5080df7cd4992045b263964b04960e30c91729ba",
+        "bytes": 52954
+      },
+      "image-portrait-array-first": {
+        "image": "portrait_shapes_180x480.webp",
+        "sha256": "783fc4cb740a7950df055dd75ba7f13e1b671bba3d42f2a8338c6774b7ff5e9e",
+        "bytes": 2958
+      },
+      "image-asymmetric-explicit-middle": {
+        "image": "asymmetric_333x197.webp",
+        "sha256": "6500edbff9d28c9d259f997f430fd2e227fbbb433e3289a489e4af3d05e12d43",
+        "bytes": 5002
+      },
+      "image-large-text-appended": {
+        "image": "large_wide_1024x448.png",
+        "sha256": "16315c5c7f2da73784c268f67d915ce9e48d20b686fdc1be9a43245ffbe4a346",
+        "bytes": 49145
+      }
+    }
+  },
+  "cold_start": {
+    "attempt": 1,
+    "ready_ms": 13984.5231250074,
+    "loading_samples": 481,
+    "first_loading": {
+      "http_status": 503,
+      "body": "{\"status\":\"loading\"}"
+    },
+    "loading_embed_reject": {
+      "status": 503,
+      "body": "{\"error\":\"model is loading\"}",
+      "wall_ms": 1.640375005081296
+    },
+    "command": [
+      "./build/ghost-ane-embed",
+      "-m",
+      "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "62653",
+      "--cache-dir",
+      "/Volumes/外挂/cache/ghostane-t40-evidence-work/cache-20261218T202731Z"
+    ],
+    "log_fields": {
+      "ane_trunk_prepared": "layers=24 (gdn=18 full_attention=6) kernels=96 profile=ane-fp16+cpu-fp32 bucket=64 output_dim=1024 tokenizer_load_ms=210.2 weight_prepare_ms=1794.3 ane_compile_ms=9929.3 ane_load_ms=588.9 total_prepare_ms=13947.9 peak_rss_mb=1896.5 cache_hit=false cache_enabled=1 cache_status=miss_prepared cache_key=99ab552ea6a0f3ba45c39ff398c2f542e534c666be3913364b647da2a6461c03 cache_lookup_ms=0.2 weights_hash_ms=966.5 cache_read_ms=0.0 cache_write_ms=377.8 source_weights_sha256=31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+      "vision_tower": "state=loaded available=yes profile=cpu-fp32 compute_units=cpu device_scope=vision_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 blocks=12 hidden=768 out_hidden=1024 weight_tensors=153 weight_bytes_fp32=402371584 load_ms=51.4 peak_rss_mb=1896.5 modalities=[text,image] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32"
+    },
+    "exit_code": 0,
+    "log_fields_after_requests": {
+      "ane_trunk_prepared": "layers=24 (gdn=18 full_attention=6) kernels=96 profile=ane-fp16+cpu-fp32 bucket=64 output_dim=1024 tokenizer_load_ms=210.2 weight_prepare_ms=1794.3 ane_compile_ms=9929.3 ane_load_ms=588.9 total_prepare_ms=13947.9 peak_rss_mb=1896.5 cache_hit=false cache_enabled=1 cache_status=miss_prepared cache_key=99ab552ea6a0f3ba45c39ff398c2f542e534c666be3913364b647da2a6461c03 cache_lookup_ms=0.2 weights_hash_ms=966.5 cache_read_ms=0.0 cache_write_ms=377.8 source_weights_sha256=31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+      "vision_tower": "state=loaded available=yes profile=cpu-fp32 compute_units=cpu device_scope=vision_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 blocks=12 hidden=768 out_hidden=1024 weight_tensors=153 weight_bytes_fp32=402371584 load_ms=51.4 peak_rss_mb=1896.5 modalities=[text,image] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32",
+      "last_vision_ok": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 blocks=12 original=96x96 resized=256x256 grid=16x16 patches=256 merged_tokens=64 preprocess_ms=0.418 patch_embed_ms=0.687 position_embed_ms=0.295 blocks_ms=123.165 merger_ms=3.168 vision_forward_ms=127.314 vision_total_ms=127.732",
+      "last_multimodal_ok": "tokens=70 chunks=2 image_tokens=64 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.046 vision_ms=127.344 ane_forward_ms=227.851 total_ms=356.445 ane_layers=24 ane_kernels=192 ane_eval_ms=42.247 ane_pack_ms=26.009 ane_unpack_ms=40.444 cpu_aux_ms=117.882 embedding_lookup_ms=0.015 final_norm_pool_ms=0.006 other_ms=1.247 peak_rss_mb=2049.7"
+    }
+  },
+  "capabilities": {
+    "props_status": 200,
+    "props": {
+      "object": "model",
+      "id": "wemm-embedding-omni-0.9b",
+      "model": "wemm-embedding-omni-0.9b",
+      "owned_by": "ghostane",
+      "context_length": 64,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "output_dimensions": 1024,
+      "mrl_dimensions": [],
+      "normalization": "bf16_prefix",
+      "profile": "ane-fp16+cpu-fp32",
+      "compute_units": "privateANE+CPU",
+      "requested_quant": "original",
+      "source_dtype": "bf16-safetensors",
+      "effective_profile": "ane-fp16+cpu-fp32",
+      "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+      "function": "wemm_ane_24l_64",
+      "bucket_tokens": 64,
+      "weight_source_sha256": "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557",
+      "weight_source_files": {
+        "config.json": "10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939",
+        "model.safetensors": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+        "tokenizer.json": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+      },
+      "index_signature_algorithm": "sha256",
+      "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+      "index_signature": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e",
+      "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+      "index_signatures": {}
+    },
+    "props_repeat_byte_identical": true,
+    "models_status": 200,
+    "models": {
+      "object": "list",
+      "data": [
+        {
+          "object": "model",
+          "id": "wemm-embedding-omni-0.9b",
+          "model": "wemm-embedding-omni-0.9b",
+          "owned_by": "ghostane",
+          "context_length": 64,
+          "modalities": [
+            "text",
+            "image"
+          ],
+          "output_dimensions": 1024,
+          "mrl_dimensions": [],
+          "normalization": "bf16_prefix",
+          "profile": "ane-fp16+cpu-fp32",
+          "compute_units": "privateANE+CPU",
+          "requested_quant": "original",
+          "source_dtype": "bf16-safetensors",
+          "effective_profile": "ane-fp16+cpu-fp32",
+          "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+          "function": "wemm_ane_24l_64",
+          "bucket_tokens": 64,
+          "weight_source_sha256": "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557",
+          "weight_source_files": {
+            "config.json": "10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939",
+            "model.safetensors": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+            "tokenizer.json": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+          },
+          "index_signature_algorithm": "sha256",
+          "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+          "index_signature": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e",
+          "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+          "index_signatures": {}
+        }
+      ]
+    }
+  },
+  "text_only_before_images": {
+    "status": 200,
+    "sha256": "cf890d51c0dc571db26a6978928b3c52434c774ab647f331bcd950de684d1308"
+  },
+  "cases": [
+    {
+      "id": "image-square-only",
+      "mode": "image-only",
+      "image": "square_gradient_96x96.png",
+      "resized": {
+        "original": [
+          96,
+          96
+        ],
+        "resized": [
+          256,
+          256
+        ],
+        "grid": [
+          16,
+          16
+        ],
+        "patches": 256,
+        "merged_tokens": 64
+      },
+      "grid": [
+        1,
+        16,
+        16
+      ],
+      "expected_image_tokens": 64,
+      "expected_tokens": 70,
+      "canonical_text": "<|image|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 1.000250489533775,
+        "l2_norm_error": 0.00025048953377493355,
+        "cosine_vs_official": 0.9999512093353639,
+        "max_abs_vs_official": 0.0010375976875000009,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 70,
+          "total_tokens": 70
+        },
+        "expected_token_count": 70,
+        "wall_ms": 384.2545829975279,
+        "server_log": {
+          "ane_trunk_prepared": "layers=24 (gdn=18 full_attention=6) kernels=96 profile=ane-fp16+cpu-fp32 bucket=64 output_dim=1024 tokenizer_load_ms=210.2 weight_prepare_ms=1794.3 ane_compile_ms=9929.3 ane_load_ms=588.9 total_prepare_ms=13947.9 peak_rss_mb=1896.5 cache_hit=false cache_enabled=1 cache_status=miss_prepared cache_key=99ab552ea6a0f3ba45c39ff398c2f542e534c666be3913364b647da2a6461c03 cache_lookup_ms=0.2 weights_hash_ms=966.5 cache_read_ms=0.0 cache_write_ms=377.8 source_weights_sha256=31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+          "vision_tower": "state=loaded available=yes profile=cpu-fp32 compute_units=cpu device_scope=vision_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 blocks=12 hidden=768 out_hidden=1024 weight_tensors=153 weight_bytes_fp32=402371584 load_ms=51.4 peak_rss_mb=1896.5 modalities=[text,image] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32",
+          "last_vision_ok": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 blocks=12 original=96x96 resized=256x256 grid=16x16 patches=256 merged_tokens=64 preprocess_ms=0.482 patch_embed_ms=0.821 position_embed_ms=0.170 blocks_ms=143.691 merger_ms=4.386 vision_forward_ms=149.068 vision_total_ms=149.550",
+          "last_multimodal_ok": "tokens=70 chunks=2 image_tokens=64 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.021 vision_ms=149.099 ane_forward_ms=229.674 total_ms=383.678 ane_layers=24 ane_kernels=192 ane_eval_ms=39.984 ane_pack_ms=25.394 ane_unpack_ms=40.725 cpu_aux_ms=121.929 embedding_lookup_ms=0.041 final_norm_pool_ms=0.012 other_ms=1.590 peak_rss_mb=1896.5"
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 366.479165997589,
+        "latency_ms": {
+          "samples": 11,
+          "min": 426.16058301064186,
+          "p50": 443.21183300053235,
+          "p95": 473.73760450136615,
+          "p99": 483.06955449370435,
+          "mean": 447.16971954701216,
+          "max": 485.4025419917889,
+          "single_stream_effective_rps": 2.236287378789894
+        }
+      }
+    },
+    {
+      "id": "image-wide-text-appended",
+      "mode": "joint-text-then-image",
+      "image": "wide_landscape_640x240.jpg",
+      "resized": {
+        "original": [
+          640,
+          240
+        ],
+        "resized": [
+          640,
+          256
+        ],
+        "grid": [
+          16,
+          40
+        ],
+        "patches": 640,
+        "merged_tokens": 160
+      },
+      "grid": [
+        1,
+        16,
+        40
+      ],
+      "expected_image_tokens": 160,
+      "expected_tokens": 177,
+      "canonical_text": "a wide mountain lake at sunrise with warm orange sky <|image|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 0.9997748846301738,
+        "l2_norm_error": 0.00022511536982616764,
+        "cosine_vs_official": 0.999402858196682,
+        "max_abs_vs_official": 0.003906250049999997,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 177,
+          "total_tokens": 177
+        },
+        "expected_token_count": 177,
+        "wall_ms": 1034.4675829983316,
+        "server_log": {
+          "last_vision_ok": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 blocks=12 original=640x240 resized=640x256 grid=16x40 patches=640 merged_tokens=160 preprocess_ms=1.312 patch_embed_ms=4.199 position_embed_ms=0.265 blocks_ms=418.384 merger_ms=7.627 vision_forward_ms=430.475 vision_total_ms=431.788",
+          "last_multimodal_ok": "tokens=177 chunks=3 image_tokens=160 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.497 vision_ms=430.544 ane_forward_ms=599.120 total_ms=1033.517 ane_layers=24 ane_kernels=288 ane_eval_ms=82.106 ane_pack_ms=59.513 ane_unpack_ms=96.680 cpu_aux_ms=359.116 embedding_lookup_ms=0.084 final_norm_pool_ms=0.034 other_ms=1.586 peak_rss_mb=1968.0"
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 1039.3637090019183,
+        "latency_ms": {
+          "samples": 11,
+          "min": 948.0583330005175,
+          "p50": 1087.4717920087278,
+          "p95": 1196.800562502176,
+          "p99": 1198.7253124956624,
+          "mean": 1079.9623749123632,
+          "max": 1199.206499994034,
+          "single_stream_effective_rps": 0.9259581844979997
+        }
+      }
+    },
+    {
+      "id": "image-portrait-array-first",
+      "mode": "joint-image-then-text",
+      "image": "portrait_shapes_180x480.webp",
+      "resized": {
+        "original": [
+          180,
+          480
+        ],
+        "resized": [
+          192,
+          480
+        ],
+        "grid": [
+          30,
+          12
+        ],
+        "patches": 360,
+        "merged_tokens": 90
+      },
+      "grid": [
+        1,
+        30,
+        12
+      ],
+      "expected_image_tokens": 90,
+      "expected_tokens": 102,
+      "canonical_text": "<|image|> a tall portrait of geometric shapes",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 1.0002075614562025,
+        "l2_norm_error": 0.00020756145620248745,
+        "cosine_vs_official": 0.9999198650477285,
+        "max_abs_vs_official": 0.00146484375,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 102,
+          "total_tokens": 102
+        },
+        "expected_token_count": 102,
+        "wall_ms": 638.14020800055,
+        "server_log": {
+          "last_vision_ok": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 blocks=12 original=180x480 resized=192x480 grid=30x12 patches=360 merged_tokens=90 preprocess_ms=0.820 patch_embed_ms=2.843 position_embed_ms=0.378 blocks_ms=257.760 merger_ms=6.703 vision_forward_ms=267.684 vision_total_ms=268.504",
+          "last_multimodal_ok": "tokens=102 chunks=2 image_tokens=90 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.280 vision_ms=267.738 ane_forward_ms=366.148 total_ms=637.299 ane_layers=24 ane_kernels=192 ane_eval_ms=53.703 ane_pack_ms=35.445 ane_unpack_ms=61.211 cpu_aux_ms=214.423 embedding_lookup_ms=0.070 final_norm_pool_ms=0.032 other_ms=1.264 peak_rss_mb=1981.3"
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 591.1860420019366,
+        "latency_ms": {
+          "samples": 11,
+          "min": 489.5959999994375,
+          "p50": 518.6020419932902,
+          "p95": 583.4612079997896,
+          "p99": 593.023774404719,
+          "mean": 529.8560225439195,
+          "max": 595.4144160059514,
+          "single_stream_effective_rps": 1.8873051498005962
+        }
+      }
+    },
+    {
+      "id": "image-asymmetric-explicit-middle",
+      "mode": "joint-explicit-middle",
+      "image": "asymmetric_333x197.webp",
+      "resized": {
+        "original": [
+          333,
+          197
+        ],
+        "resized": [
+          352,
+          224
+        ],
+        "grid": [
+          14,
+          22
+        ],
+        "patches": 308,
+        "merged_tokens": 77
+      },
+      "grid": [
+        1,
+        14,
+        22
+      ],
+      "expected_image_tokens": 77,
+      "expected_tokens": 88,
+      "canonical_text": "left side <|image|> right side",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 1.000172376773643,
+        "l2_norm_error": 0.00017237677364301263,
+        "cosine_vs_official": 0.9998066898270163,
+        "max_abs_vs_official": 0.002197265674999997,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 88,
+          "total_tokens": 88
+        },
+        "expected_token_count": 88,
+        "wall_ms": 454.6779590018559,
+        "server_log": {
+          "last_vision_ok": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 blocks=12 original=333x197 resized=352x224 grid=14x22 patches=308 merged_tokens=77 preprocess_ms=0.675 patch_embed_ms=0.727 position_embed_ms=0.174 blocks_ms=158.951 merger_ms=3.690 vision_forward_ms=163.542 vision_total_ms=164.217",
+          "last_multimodal_ok": "tokens=88 chunks=2 image_tokens=77 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.067 vision_ms=163.576 ane_forward_ms=288.666 total_ms=454.137 ane_layers=24 ane_kernels=192 ane_eval_ms=45.413 ane_pack_ms=32.080 ane_unpack_ms=50.240 cpu_aux_ms=159.984 embedding_lookup_ms=0.044 final_norm_pool_ms=0.018 other_ms=0.887 peak_rss_mb=1981.3"
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 462.5908339949092,
+        "latency_ms": {
+          "samples": 11,
+          "min": 418.0104580009356,
+          "p50": 435.1425829954678,
+          "p95": 453.8436040020315,
+          "p99": 460.2844872017158,
+          "mean": 434.69960218036164,
+          "max": 461.8947080016369,
+          "single_stream_effective_rps": 2.300439188313517
+        }
+      }
+    },
+    {
+      "id": "image-large-text-appended",
+      "mode": "joint-text-then-image",
+      "image": "large_wide_1024x448.png",
+      "resized": {
+        "original": [
+          1024,
+          448
+        ],
+        "resized": [
+          1024,
+          448
+        ],
+        "grid": [
+          28,
+          64
+        ],
+        "patches": 1792,
+        "merged_tokens": 448
+      },
+      "grid": [
+        1,
+        28,
+        64
+      ],
+      "expected_image_tokens": 448,
+      "expected_tokens": 466,
+      "canonical_text": "a large synthetic scene with a blue circle and yellow stripes <|image|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 1.0003446025862464,
+        "l2_norm_error": 0.0003446025862463564,
+        "cosine_vs_official": 0.9998105800020092,
+        "max_abs_vs_official": 0.002685546900000002,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 466,
+          "total_tokens": 466
+        },
+        "expected_token_count": 466,
+        "wall_ms": 3367.3007499892265,
+        "server_log": {
+          "last_vision_ok": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 blocks=12 original=1024x448 resized=1024x448 grid=28x64 patches=1792 merged_tokens=448 preprocess_ms=1.719 patch_embed_ms=2.634 position_embed_ms=0.584 blocks_ms=1792.313 merger_ms=17.047 vision_forward_ms=1812.579 vision_total_ms=1814.298",
+          "last_multimodal_ok": "tokens=466 chunks=8 image_tokens=448 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.254 vision_ms=1819.297 ane_forward_ms=1540.352 total_ms=3366.493 ane_layers=24 ane_kernels=768 ane_eval_ms=206.345 ane_pack_ms=164.027 ane_unpack_ms=265.468 cpu_aux_ms=896.621 embedding_lookup_ms=0.129 final_norm_pool_ms=0.054 other_ms=7.708 peak_rss_mb=2039.8"
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 3235.568291012896,
+        "latency_ms": {
+          "samples": 11,
+          "min": 3141.4898749935674,
+          "p50": 3285.029625010793,
+          "p95": 3403.6268330019084,
+          "p99": 3449.057099399215,
+          "mean": 3287.6691969987323,
+          "max": 3460.4146659985418,
+          "single_stream_effective_rps": 0.30416685502084156
+        }
+      }
+    }
+  ],
+  "rejections": [
+    {
+      "name": "remote-http",
+      "request": {
+        "input": {
+          "image": "http://example.com/cat.png"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "remote",
+          "never downloads"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "remote-https",
+      "request": {
+        "input": {
+          "image": "https://example.com/cat.png"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "remote",
+          "never downloads"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "missing-local-file",
+      "request": {
+        "input": {
+          "image": "/definitely/missing/t40-image.png"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "not found"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"image input rejected: image file not found or is not a regular file: '/definitely/missing/t40-image.png'\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "corrupt-local-file",
+      "request": {
+        "input": {
+          "image": "/Volumes/外挂/cache/ghostane-t40-evidence-work/corrupt_image.png"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "image input rejected",
+          "could not decode"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"image input rejected: image file '/Volumes/外挂/cache/ghostane-t40-evidence-work/corrupt_image.png': ImageIO could not decode the image (unsupported or corrupt media)\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "corrupt-data-uri",
+      "request": {
+        "input": {
+          "image": "data:image/png;base64,bm90IGFuIGltYWdl"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "image input rejected",
+          "could not decode"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"image input rejected: image data URI: ImageIO could not decode the image (unsupported or corrupt media)\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "unsupported-uri-scheme",
+      "request": {
+        "input": {
+          "image": "file:///tmp/t40.png"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "scheme"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"unsupported image URI scheme: only local file paths and data:image/...;base64,... data URIs are supported (HTTP 400)\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "multiple-images",
+      "request": {
+        "input": {
+          "image": [
+            "tools/wemm_vision_reference/images/square_gradient_96x96.png",
+            "tools/wemm_vision_reference/images/square_gradient_96x96.png"
+          ]
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "multiple images"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"multiple images are not supported in this build; 'image' must be a single local path or data:image/...;base64,... URI string\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "audio-unsupported",
+      "request": {
+        "input": {
+          "audio": "/tmp/a.wav"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "audio"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"'audio' input is not supported in this build; only text and one image are supported\"}"
+      },
+      "passed": true
+    }
+  ],
+  "recovery": {
+    "status": 200,
+    "byte_identical_to_first_cold_image_response": true
+  },
+  "text_only_after_images": {
+    "status": 200,
+    "byte_identical_to_before": true
+  },
+  "warm_start": {
+    "attempt": 1,
+    "ready_ms": 94846.54616699845,
+    "loading_samples": 3265,
+    "first_loading": {
+      "http_status": 503,
+      "body": "{\"status\":\"loading\"}"
+    },
+    "loading_embed_reject": {
+      "status": 503,
+      "body": "{\"error\":\"model is loading\"}",
+      "wall_ms": 0.3325420111650601
+    },
+    "command": [
+      "./build/ghost-ane-embed",
+      "-m",
+      "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "65498",
+      "--cache-dir",
+      "/Volumes/外挂/cache/ghostane-t40-evidence-work/cache-20261218T202731Z"
+    ],
+    "log_fields": {
+      "ane_trunk_prepared": "layers=24 (gdn=18 full_attention=6) kernels=96 profile=ane-fp16+cpu-fp32 bucket=64 output_dim=1024 tokenizer_load_ms=201.1 weight_prepare_ms=2710.5 ane_compile_ms=90841.9 ane_load_ms=740.7 total_prepare_ms=94811.0 peak_rss_mb=685.8 cache_hit=true cache_enabled=1 cache_status=hit cache_key=99ab552ea6a0f3ba45c39ff398c2f542e534c666be3913364b647da2a6461c03 cache_lookup_ms=1.2 weights_hash_ms=0.0 cache_read_ms=232.0 cache_write_ms=0.0 source_weights_sha256=31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+      "vision_tower": "state=loaded available=yes profile=cpu-fp32 compute_units=cpu device_scope=vision_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 blocks=12 hidden=768 out_hidden=1024 weight_tensors=153 weight_bytes_fp32=402371584 load_ms=54.5 peak_rss_mb=685.8 modalities=[text,image] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32"
+    },
+    "first_image_status": 200,
+    "first_image_wall_ms": 526.4894169959007,
+    "first_image_byte_identical_to_cold": true,
+    "cache_hit_field": true
+  }
+}

@@ -21,6 +21,13 @@ class WemmTokenizer {
   // trailing <embedding> token. Returns false with an error message on failure.
   bool encode_prompt(const std::string &text, std::vector<int> *ids, std::string *error) const;
 
+  // Encodes an already-rendered native template (for example the T40 WeMM
+  // image template with <|vision_start|>, <|image_pad|>, <|vision_end|>) using
+  // the same added-token segmentation/normalizer/BPE and appends the trailing
+  // <embedding> token. No text stripping or newline conversion is applied.
+  bool encode_rendered_prompt(const std::string &rendered, std::vector<int> *ids,
+                              std::string *error) const;
+
   int embedding_token_id() const { return embedding_token_id_; }
   int vocab_size() const;
   std::string token_text(int id) const;

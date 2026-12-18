@@ -18,6 +18,7 @@ struct GemmaWeightStats {
   std::uint64_t weight_tensors = 0;
   std::uint64_t weight_elements = 0;
   std::uint64_t bf16_tensors = 0;
+  std::uint64_t f16_tensors = 0;
   std::uint64_t f32_tensors = 0;
   std::uint64_t overflow_count = 0;   // finite source values rounded to +/-inf in FP16
   std::uint64_t nonfinite_count = 0;  // NaN or infinity in the source tensor
@@ -42,6 +43,46 @@ struct GemmaPackageReport {
   std::string weight_sha256;
   std::string report_path;
 };
+
+// Read-only tensor view shared by the safetensors (T14) and GGUF (T15)
+// converters. Names and shapes use the canonical Hugging Face EmbeddingGemma 2
+// layout; each source adapter performs its own mapping/validation and returns
+// raw little-endian tensor bytes in canonical row-major order.
+struct GemmaTensorDescriptor {
+  std::string dtype;  // "F32", "F16" or "BF16"
+  std::vector<std::int64_t> shape;
+};
+
+class GemmaWeightSource {
+ public:
+  virtual ~GemmaWeightSource() = default;
+  virtual bool describe(const std::string &name, const std::vector<std::int64_t> &expected_shape,
+                        GemmaTensorDescriptor *out, std::string *error) const = 0;
+  virtual bool read_raw(const std::string &name, const std::vector<std::int64_t> &expected_shape,
+                        std::vector<std::uint8_t> *bytes, GemmaTensorDescriptor *out,
+                        std::string *error) const = 0;
+};
+
+struct GemmaPackageOptions {
+  std::string source_kind = "safetensors-directory";
+  std::string source_dtype = "bf16-safetensors";
+  std::string tokenizer_source_path;  // empty: do not generate tokenizer.json
+  Json source_details = Json::object();  // optional report.source_details object
+  int bucket_tokens = 64;
+  int slots = 8;
+  std::string function_name = "embed_64";
+  std::string package_dir_name = "EmbeddingGemma2Text.mlpackage";
+};
+
+// Shared graph builder/writer used by both T14 and T15: validates the full
+// canonical tensor inventory against `source`, emits the EmbeddingGemma 2
+// embed_64 ML Program package, embeddings.bf16 and conversion_report.json into
+// output_dir. Does not write to any source path.
+bool validate_gemma_weight_source(const Json &config, const GemmaWeightSource &source, std::string *error);
+bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSource &source,
+                                        const GemmaPackageOptions &options, const std::string &output_dir,
+                                        const CoreMlSourceFingerprint *source_fingerprint,
+                                        GemmaPackageReport *report, std::string *error);
 
 // True when model_dir is an official EmbeddingGemma 2 safetensors checkpoint
 // directory (config.json with embeddinggemma2 model_type/architecture), as

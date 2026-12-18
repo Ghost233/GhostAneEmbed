@@ -56,8 +56,13 @@ class EmbeddingBackend {
 // Serves POST /v1/embeddings. Returns nullopt for other paths. The handler is
 // the single place that owns the OpenAI/llama-server compatible request and
 // response contract; backend failures keep their HTTP classification.
+// T04: instance_alias (from -a/--alias, empty when unset) binds the exposed
+// response model and the accepted request model to this one process. A
+// request naming any other model is rejected before the backend is called;
+// this server never hot-switches or loads a different model.
 std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
                                                      const EmbeddingBackend *backend,
-                                                     ReadinessState readiness);
+                                                     ReadinessState readiness,
+                                                     const std::string &instance_alias = {});
 
 }  // namespace ghostane

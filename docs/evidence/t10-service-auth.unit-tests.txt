@@ -1,0 +1,194 @@
+
+[constant-time comparison and key token validation]
+ok   empty credentials compare equal
+ok   identical keys compare equal
+ok   single differing byte is rejected
+ok   trailing byte is rejected
+ok   different lengths are rejected
+ok   prefix of a key is rejected
+ok   embedded NUL bytes are compared rather than truncated
+ok   empty against non-empty is rejected
+ok   plain token is a valid key
+ok   visible ASCII token punctuation is valid
+ok   empty key is invalid
+ok   space-only key is invalid
+ok   key containing a space is invalid
+ok   key containing a tab is invalid
+ok   key containing a newline is invalid
+ok   key containing a carriage return is invalid
+ok   key containing NUL is invalid
+ok   key containing DEL is invalid
+ok   key containing a control byte is invalid
+
+[API key file loading]
+ok   valid key file loads successfully
+ok   key file keeps every non-empty non-comment line
+ok   key file trims surrounding whitespace/CR and ignores comments and blank lines
+ok   zero-byte key file is rejected with no keys returned
+ok   empty key file error identifies the file and missing usable keys
+ok   empty key file error names the path for diagnosis
+ok   comment/blank-only key file is rejected with no keys returned
+ok   comments-only key file reports no usable keys
+ok   file line containing whitespace inside a key is rejected
+ok   invalid key file error names the offending line number
+ok   invalid key file error never echoes the rejected key material
+ok   file line containing a control byte is rejected
+ok   control-byte rejection error never echoes key material
+ok   missing key file is rejected
+ok   missing key file error names the path and failure
+ok   directory passed as key file is rejected
+ok   directory key file error explains that the path is not a regular file
+
+[auth middleware: disabled]
+ok   no configured keys leaves authentication disabled
+ok   disabled auth allows POST /v1/embeddings without credentials
+ok   disabled auth allows POST /v1/embeddings with arbitrary header
+ok   disabled auth allows GET /props without credentials
+ok   disabled auth allows GET /v1/models without credentials
+ok   disabled auth allows POST /tokenize without credentials
+ok   disabled auth allows POST /detokenize without credentials
+ok   disabled auth allows GET /health without credentials
+ok   disabled auth allows GET /does-not-exist without credentials
+
+[auth middleware: enabled]
+ok   configured key enables authentication
+ok   valid Authorization header value 'Bearer<key>' is authorized
+ok   valid Authorization header value 'bearer<key>' is authorized
+ok   valid Authorization header value 'BEARER<key>' is authorized
+ok   valid Authorization header value 'Bearer <OWS><key>' is authorized
+ok   valid Authorization header value 'Bearer<TAB><key>' is authorized
+ok   header name matching is case-insensitive while server names are lowercase
+ok   canonical mixed-case Authorization header name is accepted
+ok   POST /v1/embeddings without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings without Authorization uses the same error body (no credential oracle)
+ok   POST /v1/embeddings without Authorization response never echoes supplied or configured credentials
+ok   POST /v1/embeddings without Authorization advertises only Bearer authentication
+ok   POST /v1/embeddings with wrong Bearer key is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with wrong Bearer key uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with wrong Bearer key response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with wrong Bearer key advertises only Bearer authentication
+ok   POST /v1/embeddings with key prefix is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with key prefix uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with key prefix response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with key prefix advertises only Bearer authentication
+ok   POST /v1/embeddings with uppercase key is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with uppercase key uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with uppercase key response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with uppercase key advertises only Bearer authentication
+ok   POST /v1/embeddings with Basic scheme is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with Basic scheme uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with Basic scheme response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with Basic scheme advertises only Bearer authentication
+ok   POST /v1/embeddings with raw key without scheme is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with raw key without scheme uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with raw key without scheme response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with raw key without scheme advertises only Bearer authentication
+ok   POST /v1/embeddings with empty Bearer token is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with empty Bearer token uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with empty Bearer token response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with empty Bearer token advertises only Bearer authentication
+ok   POST /v1/embeddings with scheme only is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with scheme only uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with scheme only response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with scheme only advertises only Bearer authentication
+ok   POST /v1/embeddings with empty Authorization value is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with empty Authorization value uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with empty Authorization value response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with empty Authorization value advertises only Bearer authentication
+ok   POST /v1/embeddings with duplicate Authorization headers is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with duplicate Authorization headers uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with duplicate Authorization headers response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with duplicate Authorization headers advertises only Bearer authentication
+ok   POST /v1/embeddings with two valid Authorization headers is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with two valid Authorization headers uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with two valid Authorization headers response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with two valid Authorization headers advertises only Bearer authentication
+ok   POST /v1/embeddings with x-api-key only is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with x-api-key only uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with x-api-key only response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with x-api-key only advertises only Bearer authentication
+ok   GET /props without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   GET /props without Authorization uses the same error body (no credential oracle)
+ok   GET /props without Authorization response never echoes supplied or configured credentials
+ok   GET /props without Authorization advertises only Bearer authentication
+ok   GET /v1/models without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   GET /v1/models without Authorization uses the same error body (no credential oracle)
+ok   GET /v1/models without Authorization response never echoes supplied or configured credentials
+ok   GET /v1/models without Authorization advertises only Bearer authentication
+ok   POST /tokenize without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /tokenize without Authorization uses the same error body (no credential oracle)
+ok   POST /tokenize without Authorization response never echoes supplied or configured credentials
+ok   POST /tokenize without Authorization advertises only Bearer authentication
+ok   POST /detokenize without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /detokenize without Authorization uses the same error body (no credential oracle)
+ok   POST /detokenize without Authorization response never echoes supplied or configured credentials
+ok   POST /detokenize without Authorization advertises only Bearer authentication
+ok   GET /unknown path without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   GET /unknown path without Authorization uses the same error body (no credential oracle)
+ok   GET /unknown path without Authorization response never echoes supplied or configured credentials
+ok   GET /unknown path without Authorization advertises only Bearer authentication
+ok   POST /health without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /health without Authorization uses the same error body (no credential oracle)
+ok   POST /health without Authorization response never echoes supplied or configured credentials
+ok   POST /health without Authorization advertises only Bearer authentication
+ok   GET /healthz without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   GET /healthz without Authorization uses the same error body (no credential oracle)
+ok   GET /healthz without Authorization response never echoes supplied or configured credentials
+ok   GET /healthz without Authorization advertises only Bearer authentication
+ok   GET /health/ without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   GET /health/ without Authorization uses the same error body (no credential oracle)
+ok   GET /health/ without Authorization response never echoes supplied or configured credentials
+ok   GET /health/ without Authorization advertises only Bearer authentication
+ok   GET /v1/embeddings without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   GET /v1/embeddings without Authorization uses the same error body (no credential oracle)
+ok   GET /v1/embeddings without Authorization response never echoes supplied or configured credentials
+ok   GET /v1/embeddings without Authorization advertises only Bearer authentication
+ok   public readiness probe GET /health bypasses API key authentication
+ok   public readiness probe HEAD /health bypasses API key authentication
+ok   public readiness probe GET /health?probe=1 bypasses API key authentication
+ok   public readiness probe GET /health bypasses API key authentication
+ok   public readiness probe GET /health bypasses API key authentication
+ok   two configured keys are both retained
+ok   first configured key is accepted when multiple keys exist
+ok   second configured key is accepted when multiple keys exist
+ok   unknown key is rejected when multiple keys exist
+ok   multi-key rejection never echoes any configured key
+
+[CLI --api-key / --api-key-file]
+ok   single --api-key parses successfully
+ok   --api-key stores the supplied key
+ok   --api-key leaves the key-file option unset
+ok   --api-key=<key> equals form is accepted
+ok   repeated --api-key accumulates multiple keys
+ok   --api-key-file parses successfully
+ok   --api-key-file stores the file path without reading it during parsing
+ok   --api-key-file=<path> equals form is accepted
+ok   --api-key and --api-key-file can be combined
+ok   missing --api-key value is a usage error (exit 2) naming the option
+ok   --api-key followed by another option is rejected as a missing value
+ok   empty --api-key value is a usage error (exit 2)
+ok   empty --api-key= value is a usage error (exit 2)
+ok   --api-key value containing whitespace is rejected as an invalid key
+ok   invalid --api-key error never echoes the supplied secret
+ok   --api-key value containing a newline is rejected as an invalid key
+ok   newline-containing --api-key error never echoes any part of the key
+ok   whitespace-only --api-key is rejected without echoing the raw value
+ok   missing --api-key-file path is a usage error (exit 2)
+ok   empty --api-key-file path is a usage error (exit 2)
+ok   duplicate --api-key-file is rejected as a usage error
+ok   unknown option sharing the --api-key prefix is rejected
+ok   unknown --api-key-prefixed option error redacts its value
+ok   --api-key is rejected with --self-check
+ok   --self-check --api-key error never echoes the secret
+ok   --api-key-file is rejected with --chunk-state-check
+ok   --help lists --api-key <key>
+ok   --help lists --api-key-file <path>
+ok   --help documents the Bearer authorization header
+ok   --help documents the 401 challenge response
+ok   --help states that the /health probe stays public
+ok   unexpected positional argument after --api-key is a usage error
+ok   unexpected argument that repeats a configured key is redacted
+ok   unknown option matching a configured dash-prefixed key is rejected
+ok   unknown option that repeats a configured key is redacted
+
+182 checks, 0 failures

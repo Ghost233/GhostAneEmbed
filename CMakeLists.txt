@@ -38,14 +38,17 @@ add_library(ghostane_core STATIC
   src/gemma_audio.mm
   src/gemma_audio_converter.cpp
   src/gemma_embedding.mm
+  src/gemma_gguf_converter.cpp
   src/gemma_safetensors_converter.cpp
   src/gemma_vision.mm
   src/gguf.cpp
   src/health.cpp
+  src/http_auth.cpp
   src/http_server.cpp
   src/image_decode.mm
   src/json.cpp
   src/json_dom.cpp
+  src/metrics.cpp
   src/mlprogram_writer.cpp
   src/model_metadata.cpp
   src/readiness.cpp
@@ -63,6 +66,7 @@ add_library(ghostane_core STATIC
   src/wemm_npz.cpp
   src/wemm_tensor.cpp
   src/wemm_tokenizer.cpp
+  src/wemm_vision.cpp
   src/wemm_weights.cpp)
 set_source_files_properties(src/gemma_embedding.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties(src/gemma_vision.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
@@ -126,10 +130,30 @@ if(BUILD_TESTING)
   target_compile_options(wemm_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_unit COMMAND wemm_tests)
 
+  add_executable(wemm_vision_tests tests/wemm_vision_tests.cpp)
+  target_link_libraries(wemm_vision_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_vision_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_vision COMMAND wemm_vision_tests)
+
   # Read-only official WeMM-Embedding-Omni-0.9B checkpoint used by integration
   # tests when present; override with -DWEMM_MODEL_DIR=<dir> or WEMM_MODEL_DIR.
   set(WEMM_MODEL_DIR "" CACHE PATH "Official read-only WeMM-Embedding-Omni-0.9B checkpoint directory for tests")
   set(WEMM_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B")
+
+  # T40: real WeMM vision/joint-encoding acceptance. Skips (77) when the
+  # read-only official checkpoint is absent; optional cache dir comes from
+  # -DWEMM_VISION_TEST_CACHE_DIR or GHOSTANE_WEMM_VISION_TEST_CACHE_DIR.
+  set(WEMM_VISION_TEST_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for WeMM vision blackbox tests")
+  add_executable(wemm_vision_blackbox_tests tests/wemm_vision_blackbox_tests.cpp)
+  target_link_libraries(wemm_vision_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_vision_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_vision_blackbox
+    COMMAND wemm_vision_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_vision_reference/references/WeMM-Embedding-Omni-0.9B-vision"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_vision_reference/images"
+            "$<IF:$<BOOL:${WEMM_VISION_TEST_CACHE_DIR}>,${WEMM_VISION_TEST_CACHE_DIR},$ENV{GHOSTANE_WEMM_VISION_TEST_CACHE_DIR}>")
+  set_tests_properties(wemm_vision_blackbox PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
 
   add_executable(wemm_tokenizer_tests tests/wemm_tokenizer_tests.cpp)
   target_link_libraries(wemm_tokenizer_tests PRIVATE ghostane_core)
@@ -184,10 +208,48 @@ if(BUILD_TESTING)
   target_compile_options(embedding_http_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME embedding_http COMMAND embedding_http_tests)
 
+  add_executable(http_timeout_tests tests/http_timeout_tests.cpp)
+  target_link_libraries(http_timeout_tests PRIVATE ghostane_core)
+  target_compile_options(http_timeout_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME http_timeout COMMAND http_timeout_tests)
+  set_tests_properties(http_timeout PROPERTIES TIMEOUT 120)
+
+  # T09b: real-service read/write timeout tests reuse the read-only warm
+  # compiled cache when provided; both directories default to empty and fall
+  # back to the GHOSTANE_* environment variables, so nothing machine-specific
+  # is baked into the build.
+  set(GHOSTANE_TIMEOUT_TEST_CACHE_DIR "" CACHE PATH "Warm compiled Core ML cache directory reused read-only by T09b timeout tests")
+  add_executable(http_timeout_blackbox_tests tests/http_timeout_blackbox_tests.cpp)
+  target_link_libraries(http_timeout_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(http_timeout_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME http_timeout_blackbox
+    COMMAND http_timeout_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>,${GHOSTANE_TIMEOUT_TEST_CACHE_DIR},$ENV{GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>")
+  set_tests_properties(http_timeout_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   add_executable(model_metadata_tests tests/model_metadata_tests.cpp)
   target_link_libraries(model_metadata_tests PRIVATE ghostane_core)
   target_compile_options(model_metadata_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME model_metadata COMMAND model_metadata_tests)
+
+  # T11: optional runtime metrics (--metrics). Unit tests cover the registry,
+  # Prometheus exposition and CLI flag; the black-box test drives the real
+  # service process against the read-only EmbeddingGemma 2 Core ML package and
+  # skips with 77 when GHOSTANE_GEMMA_COREML_DIR is absent.
+  add_executable(metrics_tests tests/metrics_tests.cpp)
+  target_link_libraries(metrics_tests PRIVATE ghostane_core)
+  target_compile_options(metrics_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME metrics COMMAND metrics_tests)
+
+  add_executable(metrics_blackbox_tests tests/metrics_blackbox_tests.cpp)
+  target_link_libraries(metrics_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(metrics_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME metrics_blackbox
+    COMMAND metrics_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images")
+  set_tests_properties(metrics_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
   add_executable(gemma_tokenizer_json_tests tests/gemma_tokenizer_json_tests.cpp)
   target_link_libraries(gemma_tokenizer_json_tests PRIVATE ghostane_core)
@@ -198,6 +260,11 @@ if(BUILD_TESTING)
   target_link_libraries(gemma_converter_tests PRIVATE ghostane_core)
   target_compile_options(gemma_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME gemma_converter COMMAND gemma_converter_tests)
+
+  add_executable(gemma_gguf_converter_tests tests/gemma_gguf_converter_tests.cpp)
+  target_link_libraries(gemma_gguf_converter_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_gguf_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_gguf_converter COMMAND gemma_gguf_converter_tests)
 
   add_executable(gemma_vision_tests tests/gemma_vision_tests.cpp)
   target_link_libraries(gemma_vision_tests PRIVATE ghostane_core)
@@ -239,6 +306,24 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
   set_tests_properties(embedding_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # T10: API key authentication unit tests and real-service black-box tests.
+  # The black-box test uses the same read-only Gemma Core ML package and
+  # official reference vectors; GHOSTANE_TEST_CACHE_DIR may point at a warm
+  # cache and GHOSTANE_TEST_HOME at a writable isolated HOME.
+  add_executable(http_auth_tests tests/http_auth_tests.cpp)
+  target_link_libraries(http_auth_tests PRIVATE ghostane_core)
+  target_compile_options(http_auth_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME http_auth COMMAND http_auth_tests)
+
+  add_executable(http_auth_blackbox_tests tests/http_auth_blackbox_tests.cpp)
+  target_link_libraries(http_auth_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(http_auth_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME http_auth_blackbox
+    COMMAND http_auth_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
+  set_tests_properties(http_auth_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   # T14: read-only official EmbeddingGemma 2 safetensors checkpoint for native
   # raw-weight conversion tests; override with -DGHOSTANE_GEMMA_SAFETENSORS_DIR
   # or the GHOSTANE_GEMMA_SAFETENSORS_DIR environment variable.
@@ -251,6 +336,22 @@ if(BUILD_TESTING)
             "$<IF:$<BOOL:${GHOSTANE_GEMMA_SAFETENSORS_DIR}>,${GHOSTANE_GEMMA_SAFETENSORS_DIR},$ENV{GHOSTANE_GEMMA_SAFETENSORS_DIR}>"
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
   set_tests_properties(gemma_safetensors_blackbox PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
+  # T15: read-only high-precision EmbeddingGemma 2 GGUF files (F16 and BF16)
+  # for native GGUF import tests; override with -DGHOSTANE_GEMMA_GGUF_F16 /
+  # -DGHOSTANE_GEMMA_GGUF_BF16 or the matching environment variables.
+  set(GHOSTANE_GEMMA_GGUF_F16 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 F16 GGUF for T15 tests")
+  set(GHOSTANE_GEMMA_GGUF_BF16 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 BF16 GGUF for T15 tests")
+  add_executable(gemma_gguf_blackbox_tests tests/gemma_gguf_blackbox_tests.cpp)
+  target_link_libraries(gemma_gguf_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_gguf_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_gguf_blackbox
+    COMMAND gemma_gguf_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_F16}>,${GHOSTANE_GEMMA_GGUF_F16},$ENV{GHOSTANE_GEMMA_GGUF_F16}>"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_BF16}>,${GHOSTANE_GEMMA_GGUF_BF16},$ENV{GHOSTANE_GEMMA_GGUF_BF16}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/cases.json")
+  set_tests_properties(gemma_gguf_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
   add_executable(gemma_cache_blackbox_tests tests/gemma_cache_blackbox_tests.cpp)
   target_link_libraries(gemma_cache_blackbox_tests PRIVATE ghostane_core)
@@ -286,4 +387,19 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
             "${WEMM_REFERENCE_DIR}")
   set_tests_properties(ane_quant_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+  add_executable(instance_alias_tests tests/instance_alias_tests.cpp)
+  target_link_libraries(instance_alias_tests PRIVATE ghostane_core)
+  target_compile_options(instance_alias_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME instance_alias COMMAND instance_alias_tests)
+
+  # T04: real dual-process instance binding/alias black-box acceptance.
+  add_executable(instance_alias_blackbox_tests tests/instance_alias_blackbox_tests.cpp)
+  target_link_libraries(instance_alias_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(instance_alias_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME instance_alias_blackbox
+    COMMAND instance_alias_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>")
+  set_tests_properties(instance_alias_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 endif()

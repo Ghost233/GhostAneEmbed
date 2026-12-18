@@ -1,0 +1,148 @@
+
+[CLI --metrics]
+ok   T11-CLI-01      --help documents --metrics, disabled default and Prometheus format
+     input:    ghost-ane-embed --help
+     expected: exit 0; contains --metrics, Prometheus, GET /metrics, default: disabled, version=0.0.4
+     actual:   exit=0; mentions --metrics=yes; Prometheus=yes; version=0.0.4=yes
+ok   T11-CLI-02      --metrics rejected outside serving mode
+     input:    --metrics --self-check -m <model-dir>
+     expected: exit code 2; stderr names --metrics and serving mode
+     actual:   exit=2; output=ghost-ane-embed: option '--metrics' is only valid in serving mode
+Try 'ghost-ane-embed --help' for more information.
+
+
+[service without --metrics]
+ok   T11-OFF-01      service starts and becomes ready without --metrics
+     input:    ghost-ane-embed -m <dir> --cache-dir <dir> (no --metrics)
+     expected: GET /health returns 200 ok
+     actual:   GET /health 200 ok
+ok   T11-OFF-02      GET /metrics is 404 and explains --metrics is disabled
+     input:    GET /metrics on service started WITHOUT --metrics
+     expected: HTTP 404, JSON error explicitly mentioning --metrics and disabled state; no metric samples
+     actual:   status=404; content-type=application/json; body={"error":"metrics are disabled; start the service with --metrics to enable GET /metrics"}
+ok   T11-OFF-03      embedding inference remains available with metrics disabled
+     input:    POST /v1/embeddings {"input":"hello world"} on service without --metrics
+     expected: HTTP 200, 768 finite dimensions, positive equal prompt/total usage
+     actual:   status=200; dimensions=768; finite=yes; prompt_tokens=4; total_tokens=4
+ok   T11-OFF-04      /metrics stays disabled after an embedding request
+     input:    GET /metrics after one real POST /v1/embeddings on service without --metrics
+     expected: HTTP 404 with --metrics diagnostic; never enabled implicitly by traffic
+     actual:   status=404; body={"error":"metrics are disabled; start the service with --metrics to enable GET /metrics"}
+ok   T11-OFF-05      disabled-metrics service shuts down cleanly on SIGTERM
+     input:    SIGTERM to service without --metrics
+     expected: exit code 0 and service log saved
+     actual:   exit 0
+
+[service with --metrics]
+ok   T11-ON-01       service starts and becomes ready with --metrics
+     input:    ghost-ane-embed -m <dir> --cache-dir <dir> --metrics
+     expected: GET /health returns 200 ok
+     actual:   GET /health 200 ok
+ok   T11-ON-02       enabled GET /metrics returns Prometheus 0.0.4 text format
+     input:    GET /metrics on ready service started WITH --metrics
+     expected: HTTP 200; Content-Type exactly text/plain; version=0.0.4; charset=utf-8; non-empty body ending in newline
+     actual:   status=200; content-type=text/plain; version=0.0.4; charset=utf-8; bytes=7022; trailing-newline=yes
+ok   T11-ON-03       baseline exposition declares every required metric family
+     input:    GET /metrics baseline text
+     expected: HELP and TYPE lines present for 12 families (HTTP requests, duration histogram, prompt/total tokens, in-flight, queue depth, RSS, footprint, across 4 modality tower families)
+     actual:   all 12 families present with HELP and TYPE
+ok   T11-ON-04       baseline runtime counters, histogram and queue gauges are zero before real traffic
+     input:    GET /metrics immediately after readiness, before any /v1/embeddings request
+     expected: embedding 200 count=0, 400 count=0, prompt tokens=0, total tokens=0, histogram count/sum/+Inf=0, in_flight=0, queue_depth=0
+     actual:   200=0; 400=0; prompt=0; total=0; hist_count=0; hist_sum=0.000000000; hist_inf=0; in_flight=0; queue_depth=0
+ok   T11-ON-05       modality tower observation reports the loaded text tower and its process RSS sample
+     input:    GET /metrics baseline; startup log reports text tower loaded
+     expected: ghostane_modality_tower_loaded{tower="text"}=1, info{tower="text",state="loaded",available="yes"}=1, ghostane_modality_tower_process_rss_bytes{tower="text"}>0
+     actual:   loaded=1; info=1; tower_process_rss_bytes=870203392
+ok   T11-RSS-01      process RSS and footprint gauges match independent external OS observation (baseline (ready, before inference))
+     input:    real service pid 51835 at baseline (ready, before inference); GET /metrics gauges vs external ps -o rss= (when permitted) and libproc proc_pid_rusage
+     expected: both > 0 and within max(25%, 64 MiB); same order of magnitude
+     actual:   metric ghostane_process_resident_memory_bytes=870219776 bytes; physical_footprint=273352000 bytes; external source=libproc proc_pid_rusage(RUSAGE_INFO_V0).ri_resident_size (ps unavailable) rss=849856 KiB (870252544 bytes), external_footprint=273368384 bytes; rss_ratio=1.0000; footprint_ratio=0.9999
+ok   T11-ON-06       /metrics scraping is not counted as application traffic and counters are stable
+     input:    two consecutive GET /metrics scrapes with no application request between them
+     expected: identical exposition apart from live process memory gauges; no endpoint="/metrics" series
+     actual:   status=200; stable=yes; endpoint_metrics_absent=yes
+
+[real text embedding requests]
+ok   T11-TEXT-01     real text embedding succeeds and reports actual encoded tokens
+     input:    POST /v1/embeddings {"input":"hello world"} against ready service WITH --metrics
+     expected: HTTP 200; 768 finite dimensions with L2 norm ~1; usage.prompt_tokens == usage.total_tokens > 0
+     actual:   status=200; dimensions=768; finite=yes; l2_norm=1.000000; usage.prompt_tokens=4; usage.total_tokens=4
+ok   T11-TEXT-02     request counter and duration histogram advance by exactly one real request
+     input:    GET /metrics baseline M0 -> 1 real text POST -> scrape M1
+     expected: delta embedding POST status=200 = 1; delta histogram count = 1; delta +Inf = 1; delta sum > 0
+     actual:   delta200=1; delta_count=1; delta_inf=1; delta_sum=0.009493000
+ok   T11-TEXT-03     actual encoded prompt/total token counters advance by response usage
+     input:    usage.prompt_tokens=4, usage.total_tokens=4; M0 prompt/total=0/0
+     expected: delta prompt = 4; delta total = 4
+     actual:   delta_prompt=4; delta_total=4
+ok   T11-TEXT-04     in-flight and queue gauges are zero after request completion
+     input:    M1 GET /metrics
+     expected: ghostane_requests_in_flight=0 and ghostane_request_queue_depth=0
+     actual:   in_flight=0; queue_depth=0
+ok   T11-RSS-02      process RSS and footprint gauges match independent external OS observation (after first real text embedding)
+     input:    real service pid 51835 at after first real text embedding; GET /metrics gauges vs external ps -o rss= (when permitted) and libproc proc_pid_rusage
+     expected: both > 0 and within max(25%, 64 MiB); same order of magnitude
+     actual:   metric ghostane_process_resident_memory_bytes=871006208 bytes; physical_footprint=273679704 bytes; external source=libproc proc_pid_rusage(RUSAGE_INFO_V0).ri_resident_size (ps unavailable) rss=850592 KiB (871006208 bytes), external_footprint=273679704 bytes; rss_ratio=1.0000; footprint_ratio=1.0000
+ok   T11-TEXT-05     second real text embedding succeeds with its own encoded token count
+     input:    POST /v1/embeddings {"input":"The quick brown fox jumps over the lazy dog."}
+     expected: HTTP 200; 768 finite dimensions; usage.prompt_tokens == usage.total_tokens > 0
+     actual:   status=200; dimensions=768; finite=yes; usage.prompt_tokens=12; usage.total_tokens=12
+ok   T11-TEXT-06     second request's token count differs from the first and matches usage exactly
+     input:    response1 usage.prompt_tokens=4; response2 usage.prompt_tokens=12; M1->M2 delta
+     expected: delta prompt = response2 usage.prompt_tokens = delta total; different input length yields different actual token count; delta status=200 = 1; delta histogram count = 1; delta sum > 0
+     actual:   delta_prompt=12; delta_total=12; delta200=1; delta_count=1; delta_sum=0.004508833
+ok   T11-TEXT-07     in-flight and queue gauges remain zero after second request
+     input:    M1->M2 delta
+     expected: in_flight=0 and queue_depth=0
+     actual:   in_flight=0; queue_depth=0
+
+[rejected requests]
+ok   T11-REJ-01      unknown request field is rejected with HTTP 400
+     input:    POST /v1/embeddings {"input":"hello world","bogus":true}
+     expected: HTTP 400 JSON error; request never reaches backend encoding
+     actual:   status=400; body={"error":"unknown field 'bogus'"}
+ok   T11-REJ-02      remote image URL is rejected with HTTP 400 and no media download
+     input:    POST /v1/embeddings {"input":{"image":"https://example.invalid/never-downloaded.png","text":"remote"}}
+     expected: HTTP 400 JSON error naming the rejected remote/local media source constraint
+     actual:   status=400; body={"error":"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI"}
+ok   T11-REJ-03      rejections increment status=400 counters but never token counters
+     input:    M2 -> two rejected POST /v1/embeddings (unknown field, remote image) -> M3
+     expected: delta status=400 = 2; delta status=200 = 0; delta prompt = 0; delta total = 0; histogram count delta = 2; sum delta > 0; in_flight=0; queue_depth=0
+     actual:   delta400=2; delta200=0; delta_prompt=0; delta_total=0; delta_count=2; delta_sum=0.000021292; in_flight=0; queue_depth=0
+ok   T11-RSS-03      process RSS and footprint gauges match independent external OS observation (after text and rejected requests)
+     input:    real service pid 51835 at after text and rejected requests; GET /metrics gauges vs external ps -o rss= (when permitted) and libproc proc_pid_rusage
+     expected: both > 0 and within max(25%, 64 MiB); same order of magnitude
+     actual:   metric ghostane_process_resident_memory_bytes=872005632 bytes; physical_footprint=273728880 bytes; external source=libproc proc_pid_rusage(RUSAGE_INFO_V0).ri_resident_size (ps unavailable) rss=851568 KiB (872005632 bytes), external_footprint=273728880 bytes; rss_ratio=1.0000; footprint_ratio=1.0000
+
+[optional multimodal embedding]
+ok   T11-MM-01       real image+text embedding succeeds against the vision-capable model
+     input:    POST /v1/embeddings {"input":{"image":"tools/gemma_vision_reference/images/vision_gradient_96x96.png","text":"a small gradient"}}
+     expected: HTTP 200; 768 finite dimensions with L2 norm ~1; usage.prompt_tokens == usage.total_tokens > 0
+     actual:   status=200; dimensions=768; finite=yes; l2_norm=1.000000; usage.prompt_tokens=264; usage.total_tokens=264
+ok   T11-MM-02       multimodal request counter, histogram and actual token deltas match its usage
+     input:    M3 -> image+text POST /v1/embeddings -> M4; usage.prompt_tokens=264, usage.total_tokens=264
+     expected: delta status=200 = 1; delta histogram count = 1; delta sum > 0; delta prompt/total = usage tokens; in_flight=0; queue_depth=0
+     actual:   delta200=1; delta_count=1; delta_sum=7.522817415; delta_prompt=264; delta_total=264; in_flight=0; queue_depth=0
+ok   T11-FINAL-01    final counters reconcile exactly with all real responses and gauges drain to zero
+     input:    all real /v1/embeddings responses observed in this run; final GET /metrics
+     expected: status=200 count = 3; status=400 count = 2; prompt_tokens = 280; total_tokens = 280; histogram count = +Inf bucket = sum of embedding status counters = 5; histogram sum > 0; in_flight=0; queue_depth=0
+     actual:   200=3; 400=2; prompt=280; total=280; hist_count=5; hist_inf=5; status_sum=5; hist_sum=7.536840540; in_flight=0; queue_depth=0
+ok   T11-FINAL-02    duration histogram cumulative buckets are present, monotonic and finite
+     input:    final /metrics histogram for endpoint /v1/embeddings
+     expected: 12 finite cumulative buckets nondecreasing and <= +Inf bucket
+     actual:   monotonic_and_present=yes; last_bucket=5; +Inf=5
+ok   T11-FINAL-03    final modality tower observation still reports loaded text tower with RSS
+     input:    final /metrics after all real requests
+     expected: ghostane_modality_tower_loaded{tower="text"}=1; ghostane_modality_tower_process_rss_bytes{tower="text"}>0
+     actual:   loaded=1; tower_process_rss_bytes=870203392
+ok   T11-RSS-04      process RSS and footprint gauges match independent external OS observation (final (after all real requests))
+     input:    real service pid 51835 at final (after all real requests); GET /metrics gauges vs external ps -o rss= (when permitted) and libproc proc_pid_rusage
+     expected: both > 0 and within max(25%, 64 MiB); same order of magnitude
+     actual:   metric ghostane_process_resident_memory_bytes=826163200 bytes; physical_footprint=612517424 bytes; external source=libproc proc_pid_rusage(RUSAGE_INFO_V0).ri_resident_size (ps unavailable) rss=806800 KiB (826163200 bytes), external_footprint=612517424 bytes; rss_ratio=1.0000; footprint_ratio=1.0000
+ok   T11-ON-07       --metrics service shuts down cleanly on SIGTERM
+     input:    SIGTERM to service with --metrics
+     expected: exit code 0 and service log saved
+     actual:   exit 0
+
+33 checks, 0 failures
