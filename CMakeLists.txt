@@ -43,6 +43,7 @@ add_library(ghostane_core STATIC
   src/image_decode.mm
   src/json.cpp
   src/json_dom.cpp
+  src/metrics.cpp
   src/mlprogram_writer.cpp
   src/model_metadata.cpp
   src/readiness.cpp
@@ -202,6 +203,24 @@ if(BUILD_TESTING)
   target_link_libraries(model_metadata_tests PRIVATE ghostane_core)
   target_compile_options(model_metadata_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME model_metadata COMMAND model_metadata_tests)
+
+  # T11: optional runtime metrics (--metrics). Unit tests cover the registry,
+  # Prometheus exposition and CLI flag; the black-box test drives the real
+  # service process against the read-only EmbeddingGemma 2 Core ML package and
+  # skips with 77 when GHOSTANE_GEMMA_COREML_DIR is absent.
+  add_executable(metrics_tests tests/metrics_tests.cpp)
+  target_link_libraries(metrics_tests PRIVATE ghostane_core)
+  target_compile_options(metrics_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME metrics COMMAND metrics_tests)
+
+  add_executable(metrics_blackbox_tests tests/metrics_blackbox_tests.cpp)
+  target_link_libraries(metrics_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(metrics_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME metrics_blackbox
+    COMMAND metrics_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images")
+  set_tests_properties(metrics_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
   add_executable(gemma_tokenizer_json_tests tests/gemma_tokenizer_json_tests.cpp)
   target_link_libraries(gemma_tokenizer_json_tests PRIVATE ghostane_core)

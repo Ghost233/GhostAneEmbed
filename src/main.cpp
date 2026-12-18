@@ -21,6 +21,7 @@
 #include "http_auth.h"
 #include "http_server.h"
 #include "json_dom.h"
+#include "metrics.h"
 #include "model_metadata.h"
 #include "readiness.h"
 #include "self_check.h"
@@ -162,14 +163,10 @@ int main(int argc, char **argv) {
   std::shared_ptr<const ghostane::WemmEmbeddingEngine> wemm_engine;
   std::atomic<bool> load_failed{false};
   std::string load_error;
+  ghostane::MetricsRegistry metrics(parsed.options.metrics);
 
-  ghostane::HttpServer server(
-      parsed.options.host, parsed.options.port,
-      [&http_auth, &readiness, &gguf_tokenizer, &engine_mutex, &gemma_engine, &wemm_engine,
-       wemm_model_directory_mode](
-          const ghostane::HttpRequest &request)
-          -> ghostane::HttpResponse {
-        if (auto unauthorized = http_auth.authorize(request)) return *unauthorized;
+  auto dispatch = [&readiness, &gguf_tokenizer, &engine_mutex, &gemma_engine, &wemm_engine,
+                   wemm_model_directory_mode](const ghostane::HttpRequest &request) -> ghostane::HttpResponse {
         if (request.path() == "/health") {
           if (request.method != "GET" && request.method != "HEAD") {
             return {405, "application/json", R"({"error":"method not allowed"})"};
@@ -206,6 +203,23 @@ int main(int argc, char **argv) {
           return *response;
         }
         return {404, "application/json", R"({"error":"not found"})"};
+  };
+
+  ghostane::HttpServer server(
+      parsed.options.host, parsed.options.port,
+      [&http_auth, &metrics, &dispatch](const ghostane::HttpRequest &request) -> ghostane::HttpResponse {
+        if (auto unauthorized = http_auth.authorize(request)) {
+          ghostane::RequestTimer timer(metrics, request);
+          timer.finish(*unauthorized);
+          return *unauthorized;
+        }
+        if (request.path() == "/metrics") {
+          if (auto response = ghostane::handle_metrics_request(request, metrics)) return *response;
+        }
+        ghostane::RequestTimer timer(metrics, request);
+        ghostane::HttpResponse response = dispatch(request);
+        timer.finish(response);
+        return response;
       },
       parsed.options.timeout_seconds);
 
@@ -220,7 +234,7 @@ int main(int argc, char **argv) {
   if (model_directory_mode) {
     const ghostane::AneQuantMode quant_mode = parsed.options.ane_quant;
     loader = std::thread([&readiness, &engine_mutex, &gemma_engine, &wemm_engine, &load_failed,
-                          &load_error, model_dir, cache_dir, mmproj = parsed.options.mmproj,
+                          &load_error, &metrics, model_dir, cache_dir, mmproj = parsed.options.mmproj,
                           wemm_model_directory_mode, quant_mode]() {
       if (wemm_model_directory_mode) {
         ghostane::WemmEmbeddingOptions options;
@@ -246,6 +260,7 @@ int main(int argc, char **argv) {
           load_failed.store(true, std::memory_order_release);
           return;
         }
+        metrics.set_modality_tower("text", "loaded", true);
         const ghostane::WemmEmbeddingInfo &info = loaded->info();
         std::fprintf(stderr,
                      "%s: embedding engine ready: model=%s compute_units=privateANE+CPU profile=ane-fp16+cpu-fp32 "
@@ -284,6 +299,7 @@ int main(int argc, char **argv) {
         load_failed.store(true, std::memory_order_release);
         return;
       }
+      metrics.set_modality_tower("text", "loaded", true);
       const ghostane::GemmaEmbeddingInfo &info = loaded->info();
       std::fprintf(stderr,
                    "%s: embedding model loaded: model=%s function=%s bucket=%zu tokens package=%s "

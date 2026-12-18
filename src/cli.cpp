@@ -72,6 +72,8 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.ane_segment = true;
     } else if (argument == "--embedding" || argument == "--embeddings") {
       result.options.embeddings_flag = true;
+    } else if (argument == "--metrics") {
+      result.options.metrics = true;
     } else if (argument == "--chunk-state-check") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '--chunk-state-check' requires a value";
@@ -266,6 +268,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--mmproj' is only valid in serving mode";
       return result;
     }
+    if (result.options.metrics) {
+      result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
   } else if (chunk_state_mode) {
     if (result.options.model.empty()) {
       result.error = "option '--chunk-state-check' requires '-m' / '--model <model-dir>'";
@@ -293,6 +299,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (!result.options.mmproj.empty()) {
       result.error = "option '--mmproj' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.metrics) {
+      result.error = "option '--metrics' is only valid in serving mode";
       return result;
     }
   } else {
@@ -360,6 +370,20 @@ std::string help_text() {
          "                             --chunk-state-check). The mode is part of Core ML cache\n"
          "                             keys/manifests (requested_quant) and WeMM cache keys/index\n"
          "                             entries, so original and fp16 never share cached entries.\n"
+         "      --metrics              Enable Prometheus runtime metrics at GET /metrics (default: disabled).\n"
+         "                             Disabled: GET /metrics returns HTTP 404 explicitly noting that\n"
+         "                             --metrics is required, and inference endpoints behave identically.\n"
+         "                             Enabled: GET /metrics returns Prometheus text exposition format 0.0.4\n"
+         "                             (Content-Type: text/plain; version=0.0.4; charset=utf-8) with request\n"
+         "                             counts by normalized endpoint/method/status, actual encoded embedding\n"
+         "                             prompt/total token counters from successful responses, request\n"
+         "                             processing duration histogram (count/sum/cumulative buckets), current\n"
+         "                             in-flight and in-process queue depth gauges, live process RSS from\n"
+         "                             mach_task_basic_info and physical footprint from task_vm_info, and\n"
+         "                             modality-tower loaded/info/memory/RSS observation fields reserved for\n"
+         "                             T39a/T39b load and release verification. /metrics scrapes are\n"
+         "                             excluded from request counters. Serving mode only (rejected with\n"
+         "                             --self-check / --chunk-state-check).\n"
          "      --api-key <key>         Serving mode only. Require HTTP API key authentication:\n"
          "                             every request except the public GET/HEAD /health probe\n"
          "                             must send 'Authorization: Bearer <key>'. May be repeated\n"
