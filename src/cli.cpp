@@ -89,6 +89,7 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.ane_quant_explicit = true;
     } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model" ||
                argument == "-mm" || argument == "--mmproj" ||
+               argument == "-to" || argument == "--timeout" ||
                argument == "--reference-dir" || argument == "--self-check-output" || argument == "--cache-dir" ||
                argument == "--chunk-size" || argument == "--chunk-sizes" ||
                argument == "--chunk-reference-dir") {
@@ -104,6 +105,18 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
           result.error = "invalid value for '--port': '" + value + "' (expected 1-65535)";
           return result;
         }
+      } else if (argument == "-to" || argument == "--timeout") {
+        if (result.options.timeout_explicit) {
+          result.error = "option '--timeout' cannot be given more than once";
+          return result;
+        }
+        if (!parse_bounded_int(value, kMinTimeoutSeconds, kMaxTimeoutSeconds,
+                               &result.options.timeout_seconds)) {
+          result.error = "invalid value for '--timeout': '" + value +
+                         "' (expected positive integer seconds 1-86400)";
+          return result;
+        }
+        result.options.timeout_explicit = true;
       } else if (argument == "-m" || argument == "--model") {
         if (!result.options.model.empty()) {
           result.error = "option '" + argument + "' cannot be given more than once";
@@ -287,6 +300,15 @@ std::string help_text() {
          "      --chunk-reference-dir <dir>  Optional saved official long-sequence vectors for --chunk-state-check\n"
          "      --host <addr>          Listen address (default: 127.0.0.1)\n"
          "      --port <port>          Listen port (default: 8080)\n"
+         "  -to, --timeout <seconds>  Per-connection HTTP read/write timeout in seconds\n"
+         "                             (positive integer 1-86400, default: 600). Bounds how long\n"
+         "                             one accepted client may hold the server while sending\n"
+         "                             request headers/body or receiving the response. A slow\n"
+         "                             connection that reaches the deadline is closed and logged\n"
+         "                             (http_server: connection timeout phase=...) so the next\n"
+         "                             request is served; timeout never truncates a normal response.\n"
+         "                             Zero, negative, non-integer, out-of-range, missing or\n"
+         "                             duplicate values are usage errors and exit code 2.\n"
          "  -h, --help                 Show this help and exit\n"
          "      --version              Show version and exit\n"
          "\n"

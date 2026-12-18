@@ -184,7 +184,8 @@ int main(int argc, char **argv) {
           return *response;
         }
         return {404, "application/json", R"({"error":"not found"})"};
-      });
+      },
+      parsed.options.timeout_seconds);
 
   try {
     server.listen();
@@ -322,16 +323,18 @@ int main(int argc, char **argv) {
                    ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
                    md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
     });
-    std::fprintf(stderr, "%s listening on http://%s:%u (loading %s; /health returns 503)\n",
+    std::fprintf(stderr, "%s listening on http://%s:%u (loading %s; /health returns 503; read/write timeout=%ds)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
                  wemm_model_directory_mode
                      ? "WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux)"
-                     : "EmbeddingGemma 2 Core ML model");
+                      : "EmbeddingGemma 2 Core ML model",
+                  server.timeout_seconds());
   } else {
     std::fprintf(stderr,
-                 "%s listening on http://%s:%u (%s; inference model not loaded; /health returns 503)\n",
+                 "%s listening on http://%s:%u (%s; inference model not loaded; /health returns 503; "
+                 "read/write timeout=%ds)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
-                 gguf_tokenizer ? "tokenizer loaded" : "tokenizer not loaded");
+                 gguf_tokenizer ? "tokenizer loaded" : "tokenizer not loaded", server.timeout_seconds());
   }
 
   int exit_code = 0;
