@@ -1,0 +1,94 @@
+T34 Gemma vision black-box tests
+ok   vision reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e
+ok   vision reference cosine threshold is at least 0.999
+ok   reference includes single-image, image+text and explicit-placeholder cases
+
+[live service: auto-discovered vision, lazy load, flat image / image+text]
+ok   service becomes ready with auto-discovered vision resources
+ok   startup declares vision available but leaves the vision tower unloaded (no ready log before any image request)
+ok   GET /props is deterministic while vision is declared
+ok   /props declares modalities [text,image] when vision resources are available
+ok   /v1/models data[0] declares modalities [text,image]
+ok   plain text request works before the vision tower is loaded
+ok   first image request lazily loads/caches vision_280 and embed_512, with compute plan logged
+ok   image-png-gradient-only: local path returns 200 with a 768-d embedding response
+ok   image-png-gradient-only: usage.prompt_tokens equals the reference evaluated sequence length 260
+ok   image-png-gradient-only: returned embedding is L2-normalized (norm 1.000000)
+ok   image-png-gradient-only: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999981)
+ok   image-png-gradient-only: data URI encoding returns exactly the same embedding response as the local path
+ok   image-png-gradient-only: dimensions=128 MRL cosine >= 0.999 (actual 0.999991)
+ok   image-png-gradient-only: dimensions=256 MRL cosine >= 0.999 (actual 0.999986)
+ok   image-png-gradient-only: dimensions=512 MRL cosine >= 0.999 (actual 0.999982)
+ok   image-jpeg-landscape-only: local path returns 200 with a 768-d embedding response
+ok   image-jpeg-landscape-only: usage.prompt_tokens equals the reference evaluated sequence length 268
+ok   image-jpeg-landscape-only: returned embedding is L2-normalized (norm 1.000000)
+ok   image-jpeg-landscape-only: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999898)
+ok   image-jpeg-landscape-only: data URI encoding returns exactly the same embedding response as the local path
+ok   image-jpeg-landscape-only: dimensions=128 MRL cosine >= 0.999 (actual 0.999945)
+ok   image-jpeg-landscape-only: dimensions=256 MRL cosine >= 0.999 (actual 0.999913)
+ok   image-jpeg-landscape-only: dimensions=512 MRL cosine >= 0.999 (actual 0.999902)
+ok   image-webp-shapes-only: local path returns 200 with a 768-d embedding response
+ok   image-webp-shapes-only: usage.prompt_tokens equals the reference evaluated sequence length 270
+ok   image-webp-shapes-only: returned embedding is L2-normalized (norm 1.000000)
+ok   image-webp-shapes-only: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999985)
+ok   image-webp-shapes-only: data URI encoding returns exactly the same embedding response as the local path
+ok   image-webp-shapes-only: dimensions=128 MRL cosine >= 0.999 (actual 0.999993)
+ok   image-webp-shapes-only: dimensions=256 MRL cosine >= 0.999 (actual 0.999989)
+ok   image-webp-shapes-only: dimensions=512 MRL cosine >= 0.999 (actual 0.999986)
+ok   image-text-png-circle: local path returns 200 with a 768-d embedding response
+ok   image-text-png-circle: usage.prompt_tokens equals the reference evaluated sequence length 268
+ok   image-text-png-circle: returned embedding is L2-normalized (norm 1.000000)
+ok   image-text-png-circle: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999980)
+ok   image-text-png-circle: data URI encoding returns exactly the same embedding response as the local path
+ok   image-text-png-circle: dimensions=128 MRL cosine >= 0.999 (actual 0.999987)
+ok   image-text-png-circle: dimensions=256 MRL cosine >= 0.999 (actual 0.999983)
+ok   image-text-png-circle: dimensions=512 MRL cosine >= 0.999 (actual 0.999981)
+ok   image-text-jpeg-landscape: local path returns 200 with a 768-d embedding response
+ok   image-text-jpeg-landscape: usage.prompt_tokens equals the reference evaluated sequence length 280
+ok   image-text-jpeg-landscape: returned embedding is L2-normalized (norm 1.000000)
+ok   image-text-jpeg-landscape: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999880)
+ok   image-text-jpeg-landscape: data URI encoding returns exactly the same embedding response as the local path
+ok   image-text-jpeg-landscape: dimensions=128 MRL cosine >= 0.999 (actual 0.999926)
+ok   image-text-jpeg-landscape: dimensions=256 MRL cosine >= 0.999 (actual 0.999902)
+ok   image-text-jpeg-landscape: dimensions=512 MRL cosine >= 0.999 (actual 0.999885)
+ok   image-text-webp-shapes: local path returns 200 with a 768-d embedding response
+ok   image-text-webp-shapes: usage.prompt_tokens equals the reference evaluated sequence length 282
+ok   image-text-webp-shapes: returned embedding is L2-normalized (norm 1.000000)
+ok   image-text-webp-shapes: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999970)
+ok   image-text-webp-shapes: data URI encoding returns exactly the same embedding response as the local path
+ok   image-text-webp-shapes: dimensions=128 MRL cosine >= 0.999 (actual 0.999986)
+ok   image-text-webp-shapes: dimensions=256 MRL cosine >= 0.999 (actual 0.999977)
+ok   image-text-webp-shapes: dimensions=512 MRL cosine >= 0.999 (actual 0.999971)
+ok   image-text-jpeg-explicit-placeholder: local path returns 200 with a 768-d embedding response
+ok   image-text-jpeg-explicit-placeholder: usage.prompt_tokens equals the reference evaluated sequence length 280
+ok   image-text-jpeg-explicit-placeholder: returned embedding is L2-normalized (norm 1.000000)
+ok   image-text-jpeg-explicit-placeholder: cosine vs official PyTorch FP32 reference >= 0.999 (actual 0.999854)
+ok   image-text-jpeg-explicit-placeholder: data URI encoding returns exactly the same embedding response as the local path
+ok   image-text-jpeg-explicit-placeholder: dimensions=128 MRL cosine >= 0.999 (actual 0.999921)
+ok   image-text-jpeg-explicit-placeholder: dimensions=256 MRL cosine >= 0.999 (actual 0.999879)
+ok   image-text-jpeg-explicit-placeholder: dimensions=512 MRL cosine >= 0.999 (actual 0.999859)
+ok   remote image URL http://example.com/cat.png is rejected with HTTP 400 and explicit no-download diagnostic
+ok   remote image URL https://example.com/cat.png is rejected with HTTP 400 and explicit no-download diagnostic
+ok   missing local image path returns HTTP 400 diagnostic
+ok   corrupt data URI image bytes return HTTP 400 diagnostic
+ok   multiple images in one flat object return explicit HTTP 400 (not silently truncated)
+ok   audio input returns explicit HTTP 400 in this build
+ok   video input returns explicit HTTP 400 in this build
+ok   valid image request recovers after rejected remote/invalid requests with an identical vector
+ok   text-only embeddings are unchanged before and after lazy vision loading
+ok   service remains healthy after image requests
+ok   vision-enabled service shuts down cleanly on SIGTERM
+
+[live service: missing vision resources = text-only startup]
+ok   service becomes ready when vision resources are absent (text-only mode)
+ok   startup logs declare vision unavailable and never attempt to load a vision tower
+ok   GET /props returns 200 in text-only mode
+ok   /props accurately declares modalities [text] without vision resources
+ok   /v1/models accurately declares modalities [text] without vision resources
+ok   text-only requests remain fully usable and byte-identical without vision resources
+ok   image request without vision resources returns an explicit 501 diagnostic (no crash)
+ok   remote image URL is still rejected with HTTP 400 before capability checks
+ok   text remains usable after image rejection in text-only mode
+ok   text-only service shuts down cleanly on SIGTERM
+
+87 checks, 0 failures

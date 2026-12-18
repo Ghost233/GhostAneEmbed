@@ -1,0 +1,114 @@
+
+[image source classification and base64]
+ok   http URL is recognized as remote
+ok   https URL is recognized case-insensitively
+ok   local path is not remote
+ok   data URI is not remote
+ok   remote URL classified as kRemoteUrl
+ok   file:// URI classified as unsupported URI
+ok   data URI classified as kDataUri
+ok   plain path classified as kLocalPath
+ok   remote HTTP URL is rejected with explicit diagnostic
+ok   remote HTTPS URL is rejected with explicit diagnostic
+ok   unsupported URI scheme is rejected
+ok   empty image source is rejected
+ok   non-image data URI is rejected
+ok   unsupported data URI media type is rejected
+ok   invalid base64 in data URI is rejected
+ok   valid data URI syntax passes
+ok   syntax validation defers local path existence to decode
+ok   base64 decodes padded input
+ok   base64 decodes unpadded-length multiple of four
+ok   base64 rejects invalid length
+ok   base64 rejects extra padding
+ok   base64 rejects whitespace
+ok   base64 rejects empty payload
+
+[ImageIO/CoreGraphics decode: PNG, JPEG, WebP]
+ok   decode_image_file vision_gradient_96x96.png
+ok   vision_gradient_96x96.png dimensions match
+ok   vision_gradient_96x96.png RGB buffer size matches
+ok   vision_gradient_96x96.png RGB pixel values match expected source image
+ok   decode_data_image_uri vision_gradient_96x96.png
+ok   vision_gradient_96x96.png local path and data URI decode to identical RGB
+ok   decode_image_file vision_landscape_320x180.jpg
+ok   vision_landscape_320x180.jpg dimensions match
+ok   vision_landscape_320x180.jpg RGB buffer size matches
+ok   vision_landscape_320x180.jpg RGB pixel values match expected source image
+ok   decode_data_image_uri vision_landscape_320x180.jpg
+ok   vision_landscape_320x180.jpg local path and data URI decode to identical RGB
+ok   decode_image_file vision_shapes_160x120.webp
+ok   vision_shapes_160x120.webp dimensions match
+ok   vision_shapes_160x120.webp RGB buffer size matches
+ok   vision_shapes_160x120.webp RGB pixel values match expected source image
+ok   decode_data_image_uri vision_shapes_160x120.webp
+ok   vision_shapes_160x120.webp local path and data URI decode to identical RGB
+ok   missing local image file is rejected with diagnostic
+ok   directory is rejected as image path
+ok   corrupt image bytes are rejected
+
+[Gemma vision preprocessing]
+ok   target size for 96x96 -> 768x768
+ok   target size for 320x180 -> 1056x576
+ok   target size for 160x120 -> 912x672
+ok   prepare_gemma_vision_inputs succeeds
+ok   96x96 PNG resizes to 768x768 with 48x48 patches
+ok   96x96 PNG has 2304 valid patches and 256 soft tokens
+ok   patches array has 2520*768 floats
+ok   positions array has 2520*2 floats
+ok   position_embeddings array has 2520*768 zeros without table
+ok   valid array has 2520 floats
+ok   pool matrix is 280x2520
+ok   patch positions are (x=column,y=row) and padding is (-1,-1)
+ok   valid mask is 1 for first 2304 patches and 0 for padding
+ok   patch pixel values are rescaled into [0,1]
+ok   padded patches and position embeddings are zero
+ok   pool assigns 1/9 at [(x/3)+(cols/3)*(y/3), p]; 256 token rows sum to 1
+
+[flat image and image+text HTTP request contract]
+ok   input object with image calls multimodal backend and returns 200
+ok   image-only input uses bare <|image|> prompt
+ok   flat text+image object calls multimodal backend
+ok   flat text+image appends <|image|> placeholder after text
+ok   explicit <|image|> placeholder position is preserved
+ok   data:image/...;base64 URI is forwarded to backend
+ok   ordered flat part objects preserve image position between text parts
+ok   ordered flat part objects support image before text
+ok   image request supports MRL dimensions
+ok   image MRL response has 128 dimensions
+ok   remote image URL http://example.com/cat.png rejected with HTTP 400 and remote-download diagnostic
+ok   remote image URL https://example.com/cat.png rejected with HTTP 400 and remote-download diagnostic
+ok   remote image URLs never reach the backend
+ok   file:// URI rejected as unsupported scheme
+ok   empty image string rejected
+ok   non-string image field rejected
+ok   multiple images in one flat object are explicitly rejected in this build
+ok   multiple images across ordered parts are explicitly rejected in this build
+ok   audio input is explicitly rejected
+ok   video input is explicitly rejected
+ok   unknown flat input field rejected
+ok   text backend rejection maps to HTTP 400
+ok   missing vision capability maps to explicit 501 diagnostic
+ok   invalid local image maps to explicit 400 diagnostic
+ok   valid image request succeeds again after rejected requests
+ok   plain string input continues to use raw text path
+ok   batch string array rejects with single string diagnostic
+ok   empty input array rejected
+
+[CLI -mm / --mmproj]
+ok   -mm stores explicit vision package path
+ok   --mmproj stores explicit path
+ok   --mmproj without value is a parse error
+ok   duplicate --mmproj is rejected
+ok   --mmproj is rejected outside serving mode
+ok   help documents -mm/--mmproj and lazy vision loading
+
+[vision resource resolution and lazy availability]
+ok   model directory without vision package resolves to text-only availability
+ok   explicit --mmproj pointing to missing path is an error
+ok   incomplete auto-discovered vision resources (missing position table) report unavailable without error
+ok   complete auto-discovered resources report available with package and position paths
+ok   --mmproj accepts a directory containing EmbeddingGemma2Vision.mlpackage
+ok   --mmproj accepts the .mlpackage path directly
+
+100 checks, 0 failures

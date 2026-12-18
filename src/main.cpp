@@ -85,6 +85,11 @@ int main(int argc, char **argv) {
       wemm_model_directory_mode =
           !gemma_safetensors_mode && ghostane::looks_like_wemm_model_directory(model_dir);
       if (wemm_model_directory_mode) {
+        if (!parsed.options.mmproj.empty()) {
+          std::fprintf(stderr, "%s: option '--mmproj' is only supported for EmbeddingGemma 2 models\n",
+                       ghostane::kProgramName);
+          return 1;
+        }
         if (!ghostane::validate_wemm_model_directory(model_dir, &error)) {
           std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
           return 1;
@@ -192,7 +197,8 @@ int main(int argc, char **argv) {
   if (model_directory_mode) {
     const ghostane::AneQuantMode quant_mode = parsed.options.ane_quant;
     loader = std::thread([&readiness, &engine_mutex, &gemma_engine, &wemm_engine, &load_failed,
-                          &load_error, model_dir, cache_dir, wemm_model_directory_mode, quant_mode]() {
+                          &load_error, model_dir, cache_dir, mmproj = parsed.options.mmproj,
+                          wemm_model_directory_mode, quant_mode]() {
       if (wemm_model_directory_mode) {
         ghostane::WemmEmbeddingOptions options;
         options.model_dir = model_dir;
@@ -234,6 +240,7 @@ int main(int argc, char **argv) {
       ghostane::GemmaEmbeddingOptions options;
       options.model_dir = model_dir;
       options.cache_dir = cache_dir;
+      options.mmproj = mmproj;
       options.quant = quant_mode;
       std::string error;
       std::shared_ptr<const ghostane::GemmaEmbeddingEngine> loaded =
@@ -274,6 +281,21 @@ int main(int argc, char **argv) {
                    info.compiled_model_path.c_str(), info.cache_validate_ms, info.cache_compile_ms,
                    info.cache_load_ms, info.cache_total_ms, info.cache_compile_calls, quoted_reason.c_str());
       std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, loaded->compute_plan_summary().c_str());
+      if (info.vision_available) {
+        std::fprintf(stderr,
+                     "%s: gemma vision tower: state=lazy-unloaded available=yes function=vision_280 profile=fp16 "
+                     "compute_units=cpuAndNeuralEngine source=%s package=%s position_embeddings=%s "
+                     "modalities=[text,image] (startup loaded the text tower only; vision compiles/loads lazily on "
+                     "the first image request)\n",
+                     ghostane::kProgramName, info.vision_source.c_str(), info.vision_package_path.c_str(),
+                     info.vision_position_embeddings_path.c_str());
+      } else {
+        std::fprintf(stderr,
+                     "%s: gemma vision tower: state=unavailable available=no source=%s reason=\"%s\" "
+                     "modalities=[text] (text-only serving remains available; image requests are rejected with an "
+                     "explicit 501 diagnostic)\n",
+                     ghostane::kProgramName, info.vision_source.c_str(), info.vision_detail.c_str());
+      }
       if (info.raw_safetensors_mode) {
         std::fprintf(stderr,
                      "%s: gemma raw conversion decision=%s calls=%d conversion_ms=%.3f report=%s "

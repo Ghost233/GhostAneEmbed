@@ -1,0 +1,5 @@
+wrote /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t34-gemma-vision-text/docs/evidence/t34-gemma-vision-text.json
+wrote /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t34-gemma-vision-text/docs/evidence/t34-gemma-vision-text.md
+summary: checks=62 passed=62 failed=0 all_passed=True
+min_cosine_768=0.999854388 min_cosine_all_dims=0.999854388
+cold_first_image_ms=76212.2 warm_first_image_ms=2773.6

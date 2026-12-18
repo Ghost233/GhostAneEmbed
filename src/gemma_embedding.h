@@ -15,6 +15,7 @@ class GemmaTokenizer;
 struct GemmaEmbeddingOptions {
   std::string model_dir;
   std::string cache_dir;
+  std::string mmproj;  // explicit -mm/--mmproj vision package; empty = auto-discover
   // T28: serving request mode (--ane-quant, default original). Both implemented
   // modes use the source fp16 ML Program; requested_quant still separates cache
   // entries, manifests and IndexSignatures.
@@ -48,6 +49,15 @@ struct GemmaEmbeddingInfo {
   double cache_load_ms = 0.0;
   double cache_total_ms = 0.0;
   int cache_compile_calls = 0;
+  // T34 vision front end: declared availability is decided at startup from
+  // read-only resource presence; the tower itself is compiled/loaded lazily.
+  bool vision_available = false;
+  std::string vision_state = "unavailable";  // unavailable | unloaded | loaded
+  std::string vision_source;
+  std::string vision_detail;
+  std::string vision_package_path;
+  std::string vision_position_embeddings_path;
+  std::string vision_function = "vision_280";
   // T14 native safetensors -> Core ML conversion diagnostics.
   bool raw_safetensors_mode = false;
   std::string conversion_decision;  // generated | cache-hit | not-applicable
@@ -86,6 +96,8 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
   const ModelMetadata &metadata() const override;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
+  EmbedResultKind embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
+                                   std::string *error) const override;
 
   const GemmaTokenizer *tokenizer() const;
   const GemmaEmbeddingInfo &info() const;
