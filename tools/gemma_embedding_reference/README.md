@@ -102,7 +102,7 @@ ctest --test-dir build --output-on-failure
 
 ## 范围边界
 
-T03 覆盖兼容 EmbeddingGemma 2 Core ML 包的单个 64-token 短桶、单条 raw 文本、`encoding_format=float`、`--embedding`/`--embeddings`/省略开关、加载 503→200、拒绝/恢复与 ANE 运行期观测；T06 覆盖 128/256/512/768 维 MRL、非法维度拒绝、`/props`/`/v1/models` 能力与确定性 IndexSignature；T13a 覆盖自动编译、内容寻址缓存、目录优先级、manifest 校验与安全重建。批量（T08）、更长桶 128–8192（T07）、媒体塔、`--pack-only`（T13b）、原始权重转换（T14）与 WeMM 签名（T25b）不在本范围。
+T03 覆盖兼容 EmbeddingGemma 2 Core ML 包的单个 64-token 短桶、单条 raw 文本、`encoding_format=float`、`--embedding`/`--embeddings`/省略开关、加载 503→200、拒绝/恢复与 ANE 运行期观测；T06 覆盖 128/256/512/768 维 MRL、非法维度拒绝、`/props`/`/v1/models` 能力与确定性 IndexSignature；T13a 覆盖自动编译、内容寻址缓存、目录优先级、manifest 校验与安全重建；T13b 覆盖 `--pack-only` 独立离线预打包、无监听退出、完整包热复用与残缺/不可编译源明确失败。批量（T08）、更长桶 128–8192（T07）、媒体塔、原始权重转换（T14）与 WeMM 签名（T25b）不在本范围。
 
 ## T13a Gemma 自动编译与缓存证据（独立采集脚本）
 
@@ -141,7 +141,30 @@ GHOSTANE_GEMMA_COREML_DIR=/path/to/junmo-k-embeddinggemma-2-ane \
   "$GHOSTANE_GEMMA_COREML_DIR" tools/gemma_embedding_reference/references/google-embeddinggemma-2
 ```
 
-T13a 范围仅限自动编译、内容寻址缓存、目录优先级、manifest 校验与安全重建；`--pack-only`（T13b）、原始权重转换（T14）仍不在本单与 T03 范围。
+T13a 范围仅限自动编译、内容寻址缓存、目录优先级、manifest 校验与安全重建。`--pack-only`（T13b）见下节；原始权重转换（T14）仍不在本单与 T03 范围。
+
+## T13b 独立离线预打包证据（独立采集脚本）
+
+- `collect_pack_only_evidence.py`：仅 Python 标准库（引擎运行时零 Python 依赖；Python 只用于外部证据采集与独立比对），驱动真实 `ghost-ane-embed --pack-only` 与后续真实服务进程：
+  - 冷预打包：空 `--cache-dir`、隔离 HOME，轮询 `--port` 验证预打包进程从未接受连接/未监听，记录 stdout 单个结构化 JSON（`valid=true`、`pack_complete=true`、`integrity_verified=true`、`listened=false`、`decision=miss/action=compile/compile_calls=1`、`cache_key`、`source_fingerprint`、实际档位/profile/桶/compute plan/耗时）；保存只读源逐文件 SHA-256（前后）、发布后的 `manifest.json` 副本与条目快照。
+  - 完整包复用：同一缓存再次 `--pack-only`（`decision=hit action=load compile_calls=0 compile_ms=0 reused=true`，条目 inode/mtime/size/SHA-256 不变）；随后真实服务进程以同一缓存/HOME 启动（`decision=hit action=load compile_calls=0`，无重编译日志）并逐项验证 9 条官方 PyTorch FP32 参考向量（有限值、L2 范数、余弦 ≥ 0.999、最大绝对差）与条目不变，SIGTERM 退出码 0。
+  - 残缺/不可编译源负例：缺 `embeddings.bf16`、缺 `EmbeddingGemma2Text.mlpackage/.../weight.bin`、视觉包存在但缺 `position_embeddings.f16`、必需文件齐备但 Core ML 编译失败；逐项断言退出码 1、JSON `status=error valid=false pack_complete=false`、缓存内无 `manifest.json`/staging，并记录 stderr 诊断。
+  - 只读源目录所有常规文件前后逐文件与聚合指纹（与 `coreml_cache.cpp` 相同的聚合算法）及 inode/mtime/size/SHA-256 不变。
+- 输出位于仓库 `docs/evidence/t13b-offline-prepack.*`：Markdown 逐项输入/预期/实际报告（`docs/evidence/t13b-offline-prepack.md`）、机器可读汇总 JSON、help 输出、cold/reuse/负例 stdout JSON 与 stderr 日志及 meta、发布 manifest 副本、缓存条目快照、warm 服务日志与逐用例参考向量结果、只读源 SHA-256 前后清单。
+- 重放命令（外部工作目录必须是全新空目录；HOME/TMPDIR 使用可写本地 /tmp 目录隔离 Core ML e5rt 缓存）：
+  ```bash
+  HOME=/tmp/ghostane-t13b-home CFFIXED_USER_HOME=/tmp/ghostane-t13b-home TMPDIR=/tmp/ghostane-t13b-tmp \
+  python3 -B tools/gemma_embedding_reference/collect_pack_only_evidence.py \
+    --binary build/ghost-ane-embed \
+    --model-dir /path/to/junmo-k-embeddinggemma-2-ane \
+    --reference-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2 \
+    --out-dir docs/evidence --prefix t13b-offline-prepack \
+    --work-dir /path/to/outside/ghostane-t13b-evidence \
+    --home /tmp/ghostane-t13b-home --tmpdir /tmp/ghostane-t13b-tmp
+  # 预期 exit 0；本次实际 exit 0，完整结果字段见 docs/evidence/t13b-offline-prepack.json
+  ```
+- 原生复核（无 Python 运行时依赖）：`./build/pack_only_tests`；`./build/pack_only_blackbox_tests ./build/ghost-ane-embed /path/to/junmo-k-embeddinggemma-2-ane tools/gemma_embedding_reference/references/google-embeddinggemma-2`；以及 T13a 回归 `./build/gemma_cache_tests` / `gemma_cache_blackbox_tests`。
+- 范围边界：`--pack-only` 在当前构建为 EmbeddingGemma 2 文本主干准备/验证 Core ML 缓存（兼容包、T14 safetensors、T15 GGUF 共用同一缓存路径），另接入 WeMM 模型目录复用 `WemmEmbeddingEngine::load` 准备/校验 `wemm-ane-fp16` 权重缓存的结构化路径（正向验收不在本次证据范围；共享主机 ANE 资源暂不可用时实测结构化失败 exit 1 / valid=false，CPU/CoreML 路径不受影响）。媒体塔保持正常服务中的懒加载（T39a/T39b 预加载/空闲释放另立工单）。
 
 ## T05a Gemma 任务前缀官方参考与可复现证据
 

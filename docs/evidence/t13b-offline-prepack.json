@@ -1,0 +1,688 @@
+{
+  "format": "ghostane-t13b-offline-prepack-evidence/1",
+  "generated_at": "2026-12-18T22:04:02.367802+00:00",
+  "host": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "binary": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build/ghost-ane-embed",
+  "binary_sha256": "0842a2e2b7fa85f176b6f74730eb8cffa9f05b9078af2611a9f42239fbd34062",
+  "model_dir": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+  "reference_file": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/tools/gemma_embedding_reference/references/google-embeddinggemma-2/cases.json",
+  "reference_sha256": "90775a092247503c9934110903d00e376bd512ac3347bbe23fcff9443c71a3b1",
+  "reference_model": {
+    "id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "license": "Apache-2.0"
+  },
+  "reference_profile": {
+    "profile": "official-pytorch-fp32-cpu",
+    "precision": "FP32 compute over the official BF16 checkpoint weights",
+    "torch": "2.14.1",
+    "transformers": "5.22.2",
+    "device": "cpu",
+    "tokenization": "[<bos>] + tokenizer.encode(text, add_special_tokens=False) + [<eos>]",
+    "pooling": "mean over all real input tokens (attention mask all ones)",
+    "normalization": "L2",
+    "cosine_min": 0.999
+  },
+  "isolated_home": "/tmp/ghostane-t13b-home",
+  "isolated_tmpdir": "/tmp/ghostane-t13b-tmp",
+  "work_dir": "/Volumes/外挂/cache/ghostane-t13b-evidence",
+  "out_dir": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/docs/evidence",
+  "source_before": {
+    "files": 15,
+    "bytes": 998383802,
+    "aggregate_sha256": "010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec"
+  },
+  "source_after": {
+    "files": 15,
+    "bytes": 998383802,
+    "aggregate_sha256": "010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec",
+    "state_identical": true
+  },
+  "help": {
+    "exit_code": 0,
+    "mentions_pack_only": true,
+    "mentions_no_listener": true
+  },
+  "cold_pack_only": {
+    "meta": {
+      "command": [
+        "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build/ghost-ane-embed",
+        "--pack-only",
+        "-m",
+        "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "51865"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "ever_connected": false,
+      "polled_port": 51865,
+      "elapsed_ms": 245627.48224999997,
+      "report": {
+        "mode": "pack-only",
+        "status": "ok",
+        "valid": true,
+        "pack_complete": true,
+        "integrity_verified": true,
+        "integrity_reason": "manifest and artifact checksums verified (4 compiled files, 0 generated assets)",
+        "listened": false,
+        "backend": "coreml-gemma",
+        "model": "embeddinggemma-2",
+        "model_source": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+        "source_kind": "compatible-package",
+        "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold",
+        "cache_root_source": "cli:--cache-dir",
+        "cache_key": "e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+        "source_fingerprint": "010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec",
+        "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+        "manifest_path": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/manifest.json",
+        "artifact_path": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/EmbeddingGemma2Text.mlmodelc",
+        "cache_decision": "miss",
+        "cache_action": "compile",
+        "cache_reason": "cache manifest missing: no cache entry at '/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e'",
+        "compile_calls": 1,
+        "conversion_calls": 0,
+        "reused": false,
+        "function_name": "embed_64",
+        "bucket_tokens": 64,
+        "compute_units": "cpuAndNeuralEngine",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "effective_profile": "fp16",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+        "weight_conversion": "source-fp16-passthrough-no-requantization",
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "modalities": [
+          "text",
+          "image"
+        ],
+        "prepared_towers": [
+          "text"
+        ],
+        "lazy_media_towers": [
+          "vision"
+        ],
+        "vision_available": true,
+        "audio_available": false,
+        "os_version": "Version 27.2.1 (Build 26B131)",
+        "compute_plan": {
+          "summary": "compute plan: function=embed_64 ops=7551; neural_engine ops=4321 weight=1.000000; unassigned ops=3230 weight=0.000000",
+          "ops": 7551,
+          "neural_engine_ops": 4321,
+          "neural_engine_weight": 1,
+          "unassigned_ops": 3230,
+          "unassigned_weight": 0
+        },
+        "timings_ms": {
+          "validate": 0.012333,
+          "conversion": 0,
+          "compile": 7505.473042,
+          "load": 130485.874833,
+          "total": 245218.090583,
+          "process": 245534.664166
+        }
+      }
+    },
+    "report": {
+      "mode": "pack-only",
+      "status": "ok",
+      "valid": true,
+      "pack_complete": true,
+      "integrity_verified": true,
+      "integrity_reason": "manifest and artifact checksums verified (4 compiled files, 0 generated assets)",
+      "listened": false,
+      "backend": "coreml-gemma",
+      "model": "embeddinggemma-2",
+      "model_source": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+      "source_kind": "compatible-package",
+      "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold",
+      "cache_root_source": "cli:--cache-dir",
+      "cache_key": "e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+      "source_fingerprint": "010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec",
+      "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+      "manifest_path": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/manifest.json",
+      "artifact_path": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/EmbeddingGemma2Text.mlmodelc",
+      "cache_decision": "miss",
+      "cache_action": "compile",
+      "cache_reason": "cache manifest missing: no cache entry at '/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e'",
+      "compile_calls": 1,
+      "conversion_calls": 0,
+      "reused": false,
+      "function_name": "embed_64",
+      "bucket_tokens": 64,
+      "compute_units": "cpuAndNeuralEngine",
+      "profile": "fp16",
+      "requested_quant": "original",
+      "effective_profile": "fp16",
+      "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+      "weight_conversion": "source-fp16-passthrough-no-requantization",
+      "output_dimensions": 768,
+      "mrl_dimensions": [
+        128,
+        256,
+        512,
+        768
+      ],
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "prepared_towers": [
+        "text"
+      ],
+      "lazy_media_towers": [
+        "vision"
+      ],
+      "vision_available": true,
+      "audio_available": false,
+      "os_version": "Version 27.2.1 (Build 26B131)",
+      "compute_plan": {
+        "summary": "compute plan: function=embed_64 ops=7551; neural_engine ops=4321 weight=1.000000; unassigned ops=3230 weight=0.000000",
+        "ops": 7551,
+        "neural_engine_ops": 4321,
+        "neural_engine_weight": 1,
+        "unassigned_ops": 3230,
+        "unassigned_weight": 0
+      },
+      "timings_ms": {
+        "validate": 0.012333,
+        "conversion": 0,
+        "compile": 7505.473042,
+        "load": 130485.874833,
+        "total": 245218.090583,
+        "process": 245534.664166
+      }
+    },
+    "stderr_mentions_listening": false,
+    "env_cache_dir_untouched": true,
+    "entry_files": 5,
+    "entry_bytes": 388327331,
+    "manifest_copy": "t13b-offline-prepack.cold.manifest.json"
+  },
+  "reuse_pack_only": {
+    "meta": {
+      "command": [
+        "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build/ghost-ane-embed",
+        "--pack-only",
+        "-m",
+        "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "62730"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "ever_connected": false,
+      "polled_port": 62730,
+      "elapsed_ms": 8034.58120800002,
+      "report": {
+        "mode": "pack-only",
+        "status": "ok",
+        "valid": true,
+        "pack_complete": true,
+        "integrity_verified": true,
+        "integrity_reason": "manifest and artifact checksums verified (4 compiled files, 0 generated assets)",
+        "listened": false,
+        "backend": "coreml-gemma",
+        "model": "embeddinggemma-2",
+        "model_source": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+        "source_kind": "compatible-package",
+        "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold",
+        "cache_root_source": "cli:--cache-dir",
+        "cache_key": "e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+        "source_fingerprint": "010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec",
+        "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+        "manifest_path": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/manifest.json",
+        "artifact_path": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/EmbeddingGemma2Text.mlmodelc",
+        "cache_decision": "hit",
+        "cache_action": "load",
+        "cache_reason": "manifest and artifact checksums verified (4 compiled files, 0 generated assets)",
+        "compile_calls": 0,
+        "conversion_calls": 0,
+        "reused": true,
+        "function_name": "embed_64",
+        "bucket_tokens": 64,
+        "compute_units": "cpuAndNeuralEngine",
+        "profile": "fp16",
+        "requested_quant": "original",
+        "effective_profile": "fp16",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+        "weight_conversion": "source-fp16-passthrough-no-requantization",
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "modalities": [
+          "text",
+          "image"
+        ],
+        "prepared_towers": [
+          "text"
+        ],
+        "lazy_media_towers": [
+          "vision"
+        ],
+        "vision_available": true,
+        "audio_available": false,
+        "os_version": "Version 27.2.1 (Build 26B131)",
+        "compute_plan": {
+          "summary": "compute plan: function=embed_64 ops=7551; neural_engine ops=4321 weight=1.000000; unassigned ops=3230 weight=0.000000",
+          "ops": 7551,
+          "neural_engine_ops": 4321,
+          "neural_engine_weight": 1,
+          "unassigned_ops": 3230,
+          "unassigned_weight": 0
+        },
+        "timings_ms": {
+          "validate": 198.999375,
+          "conversion": 0,
+          "compile": 0,
+          "load": 2083.187958,
+          "total": 7609.978833,
+          "process": 7953.93375
+        }
+      }
+    },
+    "report": {
+      "mode": "pack-only",
+      "status": "ok",
+      "valid": true,
+      "pack_complete": true,
+      "integrity_verified": true,
+      "integrity_reason": "manifest and artifact checksums verified (4 compiled files, 0 generated assets)",
+      "listened": false,
+      "backend": "coreml-gemma",
+      "model": "embeddinggemma-2",
+      "model_source": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+      "source_kind": "compatible-package",
+      "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold",
+      "cache_root_source": "cli:--cache-dir",
+      "cache_key": "e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+      "source_fingerprint": "010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec",
+      "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+      "manifest_path": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/manifest.json",
+      "artifact_path": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/EmbeddingGemma2Text.mlmodelc",
+      "cache_decision": "hit",
+      "cache_action": "load",
+      "cache_reason": "manifest and artifact checksums verified (4 compiled files, 0 generated assets)",
+      "compile_calls": 0,
+      "conversion_calls": 0,
+      "reused": true,
+      "function_name": "embed_64",
+      "bucket_tokens": 64,
+      "compute_units": "cpuAndNeuralEngine",
+      "profile": "fp16",
+      "requested_quant": "original",
+      "effective_profile": "fp16",
+      "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+      "weight_conversion": "source-fp16-passthrough-no-requantization",
+      "output_dimensions": 768,
+      "mrl_dimensions": [
+        128,
+        256,
+        512,
+        768
+      ],
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "prepared_towers": [
+        "text"
+      ],
+      "lazy_media_towers": [
+        "vision"
+      ],
+      "vision_available": true,
+      "audio_available": false,
+      "os_version": "Version 27.2.1 (Build 26B131)",
+      "compute_plan": {
+        "summary": "compute plan: function=embed_64 ops=7551; neural_engine ops=4321 weight=1.000000; unassigned ops=3230 weight=0.000000",
+        "ops": 7551,
+        "neural_engine_ops": 4321,
+        "neural_engine_weight": 1,
+        "unassigned_ops": 3230,
+        "unassigned_weight": 0
+      },
+      "timings_ms": {
+        "validate": 198.999375,
+        "conversion": 0,
+        "compile": 0,
+        "load": 2083.187958,
+        "total": 7609.978833,
+        "process": 7953.93375
+      }
+    },
+    "entry_state_unchanged": true
+  },
+  "warm_service": {
+    "command": [
+      "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build/ghost-ane-embed",
+      "-m",
+      "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "63817",
+      "--cache-dir",
+      "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold"
+    ],
+    "ready": true,
+    "saw_loading": true,
+    "ready_ms": 8248.665957999976,
+    "exit_code": 0,
+    "log": "t13b-offline-prepack.warm.log",
+    "cases_file": "t13b-offline-prepack.warm.cases.json",
+    "case_count": 9,
+    "all_passed": true,
+    "all_finite": true,
+    "all_norm_ok": true,
+    "min_cosine": 0.9999840935370612,
+    "max_abs_diff": 0.0006555523326211912,
+    "cases": [
+      {
+        "id": "text-en-short",
+        "input": "hello world",
+        "expected_tokens": 4,
+        "http_status": 200,
+        "passed": true,
+        "usage_prompt_tokens": 4,
+        "usage_total_tokens": 4,
+        "embedding_dimensions": 768,
+        "model": "embeddinggemma-2",
+        "finite": true,
+        "l2_norm": 0.9999999947803728,
+        "cosine": 0.9999956051152751,
+        "max_abs_diff": 0.0003437549574661358
+      },
+      {
+        "id": "text-en-sentence",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "expected_tokens": 12,
+        "http_status": 200,
+        "passed": true,
+        "usage_prompt_tokens": 12,
+        "usage_total_tokens": 12,
+        "embedding_dimensions": 768,
+        "model": "embeddinggemma-2",
+        "finite": true,
+        "l2_norm": 0.9999999999096125,
+        "cosine": 0.9999840935370612,
+        "max_abs_diff": 0.0006555523326211912
+      },
+      {
+        "id": "text-zh-basic",
+        "input": "北京今天的天气怎么样？",
+        "expected_tokens": 8,
+        "http_status": 200,
+        "passed": true,
+        "usage_prompt_tokens": 8,
+        "usage_total_tokens": 8,
+        "embedding_dimensions": 768,
+        "model": "embeddinggemma-2",
+        "finite": true,
+        "l2_norm": 0.999999996970638,
+        "cosine": 0.9999972358836567,
+        "max_abs_diff": 0.00028623449744720475
+      },
+      {
+        "id": "text-code",
+        "input": "def add(a, b):\n    return a + b\n",
+        "expected_tokens": 16,
+        "http_status": 200,
+        "passed": true,
+        "usage_prompt_tokens": 16,
+        "usage_total_tokens": 16,
+        "embedding_dimensions": 768,
+        "model": "embeddinggemma-2",
+        "finite": true,
+        "l2_norm": 1.0000000012203323,
+        "cosine": 0.9999919848308477,
+        "max_abs_diff": 0.0005383640245916373
+      },
+      {
+        "id": "text-multilingual",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "expected_tokens": 22,
+        "http_status": 200,
+        "passed": true,
+        "usage_prompt_tokens": 22,
+        "usage_total_tokens": 22,
+        "embedding_dimensions": 768,
+        "model": "embeddinggemma-2",
+        "finite": true,
+        "l2_norm": 1.0000000047270947,
+        "cosine": 0.9999938896301942,
+        "max_abs_diff": 0.00044938178543091345
+      },
+      {
+        "id": "text-raw-literal",
+        "input": "task: search result | query: What is the capital of France?",
+        "expected_tokens": 16,
+        "http_status": 200,
+        "passed": true,
+        "usage_prompt_tokens": 16,
+        "usage_total_tokens": 16,
+        "embedding_dimensions": 768,
+        "model": "embeddinggemma-2",
+        "finite": true,
+        "l2_norm": 0.999999998394187,
+        "cosine": 0.9999971565197153,
+        "max_abs_diff": 0.0002660007777862683
+      },
+      {
+        "id": "text-punctuation-whitespace",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "expected_tokens": 18,
+        "http_status": 200,
+        "passed": true,
+        "usage_prompt_tokens": 18,
+        "usage_total_tokens": 18,
+        "embedding_dimensions": 768,
+        "model": "embeddinggemma-2",
+        "finite": true,
+        "l2_norm": 1.0000000003248484,
+        "cosine": 0.9999944334344137,
+        "max_abs_diff": 0.0003561750145477313
+      },
+      {
+        "id": "text-near-bucket",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "expected_tokens": 53,
+        "http_status": 200,
+        "passed": true,
+        "usage_prompt_tokens": 53,
+        "usage_total_tokens": 53,
+        "embedding_dimensions": 768,
+        "model": "embeddinggemma-2",
+        "finite": true,
+        "l2_norm": 1.0000000034340975,
+        "cosine": 0.9999954992398261,
+        "max_abs_diff": 0.00039312612856369153
+      },
+      {
+        "id": "text-at-bucket-64",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "expected_tokens": 64,
+        "http_status": 200,
+        "passed": true,
+        "usage_prompt_tokens": 64,
+        "usage_total_tokens": 64,
+        "embedding_dimensions": 768,
+        "model": "embeddinggemma-2",
+        "finite": true,
+        "l2_norm": 1.000000000439543,
+        "cosine": 0.9999954010673001,
+        "max_abs_diff": 0.0003647906666144371
+      }
+    ],
+    "entry_state_unchanged": true
+  },
+  "negatives": [
+    {
+      "name": "neg-incomplete-no-table",
+      "description": "embeddings.bf16 missing from source package",
+      "command": [
+        "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build/ghost-ane-embed",
+        "--pack-only",
+        "-m",
+        "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-table",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-no-table"
+      ],
+      "exit_code": 1,
+      "timed_out": false,
+      "elapsed_ms": 33.34795899996834,
+      "stdout_json": "t13b-offline-prepack.neg-incomplete-no-table.json",
+      "stderr_log": "t13b-offline-prepack.neg-incomplete-no-table.log",
+      "meta_json": "t13b-offline-prepack.neg-incomplete-no-table.meta.json",
+      "report": {
+        "mode": "pack-only",
+        "status": "error",
+        "valid": false,
+        "pack_complete": false,
+        "listened": false,
+        "backend": "coreml-gemma",
+        "model_source": "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-table",
+        "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-no-table",
+        "cache_root_source": "cli:--cache-dir",
+        "error": "'/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-table': embeddings.bf16 is missing or has the wrong size (expected 268435456 bytes)",
+        "timings_ms": {
+          "process": 2.143916
+        }
+      },
+      "manifest_count_in_cache": 0,
+      "staging_count_in_cache": 0,
+      "error": "'/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-table': embeddings.bf16 is missing or has the wrong size (expected 268435456 bytes)",
+      "passed": true
+    },
+    {
+      "name": "neg-incomplete-no-weight",
+      "description": "Core ML package weights/weight.bin missing",
+      "command": [
+        "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build/ghost-ane-embed",
+        "--pack-only",
+        "-m",
+        "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-weight",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-no-weight"
+      ],
+      "exit_code": 1,
+      "timed_out": false,
+      "elapsed_ms": 32.55212499999516,
+      "stdout_json": "t13b-offline-prepack.neg-incomplete-no-weight.json",
+      "stderr_log": "t13b-offline-prepack.neg-incomplete-no-weight.log",
+      "meta_json": "t13b-offline-prepack.neg-incomplete-no-weight.meta.json",
+      "report": {
+        "mode": "pack-only",
+        "status": "error",
+        "valid": false,
+        "pack_complete": false,
+        "listened": false,
+        "backend": "coreml-gemma",
+        "model_source": "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-weight",
+        "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-no-weight",
+        "cache_root_source": "cli:--cache-dir",
+        "error": "'/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-weight': Core ML package is missing 'Data/com.apple.CoreML/weights/weight.bin'",
+        "timings_ms": {
+          "process": 1.515583
+        }
+      },
+      "manifest_count_in_cache": 0,
+      "staging_count_in_cache": 0,
+      "error": "'/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-weight': Core ML package is missing 'Data/com.apple.CoreML/weights/weight.bin'",
+      "passed": true
+    },
+    {
+      "name": "neg-incomplete-media",
+      "description": "vision package present without position_embeddings.f16",
+      "command": [
+        "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build/ghost-ane-embed",
+        "--pack-only",
+        "-m",
+        "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-media",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-media"
+      ],
+      "exit_code": 1,
+      "timed_out": false,
+      "elapsed_ms": 28.091541999970104,
+      "stdout_json": "t13b-offline-prepack.neg-incomplete-media.json",
+      "stderr_log": "t13b-offline-prepack.neg-incomplete-media.log",
+      "meta_json": "t13b-offline-prepack.neg-incomplete-media.meta.json",
+      "report": {
+        "mode": "pack-only",
+        "status": "error",
+        "valid": false,
+        "pack_complete": false,
+        "listened": false,
+        "backend": "coreml-gemma",
+        "model_source": "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-media",
+        "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-media",
+        "cache_root_source": "cli:--cache-dir",
+        "error": "source model package is incomplete: incomplete vision resources: missing vision position table '/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-media/position_embeddings.f16'",
+        "timings_ms": {
+          "process": 1.753708
+        }
+      },
+      "manifest_count_in_cache": 0,
+      "staging_count_in_cache": 0,
+      "error": "source model package is incomplete: incomplete vision resources: missing vision position table '/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-media/position_embeddings.f16'",
+      "passed": true
+    },
+    {
+      "name": "neg-uncompilable-package",
+      "description": "Core ML package files present but compilation fails",
+      "command": [
+        "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build/ghost-ane-embed",
+        "--pack-only",
+        "-m",
+        "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/uncompilable-package",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-uncompilable-package"
+      ],
+      "exit_code": 1,
+      "timed_out": false,
+      "elapsed_ms": 672.4757090000253,
+      "stdout_json": "t13b-offline-prepack.neg-uncompilable-package.json",
+      "stderr_log": "t13b-offline-prepack.neg-uncompilable-package.log",
+      "meta_json": "t13b-offline-prepack.neg-uncompilable-package.meta.json",
+      "report": {
+        "mode": "pack-only",
+        "status": "error",
+        "valid": false,
+        "pack_complete": false,
+        "listened": false,
+        "backend": "coreml-gemma",
+        "model_source": "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/uncompilable-package",
+        "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-uncompilable-package",
+        "cache_root_source": "cli:--cache-dir",
+        "error": "Core ML package compilation failed: Failed to parse the model specification. Error: Field number 13 has wireType 6, which is not supported. (com.apple.mlassetio code 1) (cache entry '/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-uncompilable-package/coreml/286cfefe5d7cbc526eb589eac01ba481b39780e4021560b4cfa9927e4b3186a8')",
+        "timings_ms": {
+          "process": 657.52675
+        }
+      },
+      "manifest_count_in_cache": 0,
+      "staging_count_in_cache": 0,
+      "error": "Core ML package compilation failed: Failed to parse the model specification. Error: Field number 13 has wireType 6, which is not supported. (com.apple.mlassetio code 1) (cache entry '/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-uncompilable-package/coreml/286cfefe5d7cbc526eb589eac01ba481b39780e4021560b4cfa9927e4b3186a8')",
+      "passed": true
+    }
+  ]
+}

@@ -99,6 +99,8 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.show_version = true;
     } else if (argument == "--self-check") {
       result.options.self_check = true;
+    } else if (argument == "--pack-only") {
+      result.options.pack_only = true;
     } else if (argument == "--ane-segment") {
       result.options.ane_segment = true;
     } else if (argument == "--embedding" || argument == "--embeddings") {
@@ -276,7 +278,8 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
   }
   if (result.options.show_help || result.options.show_version) return result;
   if ((!result.options.api_keys.empty() || !result.options.api_key_file.empty()) &&
-      (result.options.self_check || !result.options.chunk_state_check.empty())) {
+      (result.options.self_check || !result.options.chunk_state_check.empty() ||
+       result.options.pack_only)) {
     result.error = "options '--api-key' / '--api-key-file' are only valid in serving mode";
     return result;
   }
@@ -284,7 +287,15 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     result.error = "option '--ane-segment' is only valid with '--self-check'";
     return result;
   }
+  if (result.options.pack_only && result.options.self_check) {
+    result.error = "options '--pack-only' and '--self-check' are mutually exclusive";
+    return result;
+  }
   const bool chunk_state_mode = !result.options.chunk_state_check.empty();
+  if (result.options.pack_only && chunk_state_mode) {
+    result.error = "options '--pack-only' and '--chunk-state-check' are mutually exclusive";
+    return result;
+  }
   if (result.options.ane_quant_explicit &&
       (result.options.self_check || chunk_state_mode)) {
     result.error = "option '--ane-quant' is only valid in serving mode";
@@ -358,6 +369,39 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (result.options.metrics) {
       result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
+  } else if (result.options.pack_only) {
+    if (result.options.model.empty()) {
+      result.error = "option '--pack-only' requires '-m' / '--model <model-path>'";
+      return result;
+    }
+    if (!result.options.reference_dir.empty()) {
+      result.error = "option '--reference-dir' is only valid with '--self-check'";
+      return result;
+    }
+    if (!result.options.self_check_output.empty()) {
+      result.error = "option '--self-check-output' is only valid with '--self-check'";
+      return result;
+    }
+    if (result.options.chunk_size != 0) {
+      result.error = "option '--chunk-size' is only valid with '--self-check'";
+      return result;
+    }
+    if (!result.options.chunk_sizes.empty() || !result.options.chunk_reference_dir.empty()) {
+      result.error = "options '--chunk-sizes' / '--chunk-reference-dir' are only valid with '--chunk-state-check'";
+      return result;
+    }
+    if (result.options.embeddings_flag) {
+      result.error = "option '--embedding' / '--embeddings' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.metrics) {
+      result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
+    if (!result.options.alias.empty()) {
+      result.error = "option '--alias' is only valid in serving mode";
       return result;
     }
   } else {
@@ -472,6 +516,21 @@ std::string help_text() {
          "                             request without exactly one valid Authorization: Bearer\n"
          "                             credential receives HTTP 401 with 'WWW-Authenticate: Bearer'\n"
          "                             and JSON body {\"error\":\"missing or invalid API key\"}.\n"
+         "      --pack-only            Offline pre-packaging: prepare (convert/compile/publish) the\n"
+         "                             reusable model artifacts in the selected cache root, verify\n"
+         "                             source and cache-entry integrity, print a structured JSON\n"
+         "                             report to stdout and exit without binding or listening on\n"
+         "                             any service port. Accepts -m/--model, --cache-dir,\n"
+         "                             GHOST_ANE_EMBED_CACHE_DIR, --ane-quant (original/fp16),\n"
+         "                             -mm/--mmproj and ignores --host/--port. A complete pack\n"
+         "                             is reused directly by a later serving process\n"
+         "                             (cache decision=hit action=load compile_calls=0); an\n"
+         "                             incomplete or failed source/cache pack exits 1 with a\n"
+         "                             status=error valid=false report and leaves no valid\n"
+         "                             manifest.json. Media towers stay lazy in serving mode.\n"
+         "                             Exit codes: 0 = pack prepared/reused and integrity-verified;\n"
+         "                             1 = source validation, conversion, compilation or cache\n"
+         "                             verification failed; 2 = usage error.\n"
          "      --self-check           Run offline golden-vector self-check and exit\n"
          "      --ane-segment          With --self-check, run the T22 WeMM layer-0 GDN ANE compute\n"
          "                             segment: private AppleNeuralEngine.framework dynamic load,\n"
