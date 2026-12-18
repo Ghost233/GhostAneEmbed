@@ -1,0 +1,120 @@
+{
+  "format": "gemma-q8-0-dequant-reference-manifest/1",
+  "generator": "tools/t16a_reference/generate_q8_0_reference.py",
+  "model": {
+    "id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "license": "Apache-2.0"
+  },
+  "source": {
+    "path": "/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf",
+    "basename": "embeddinggemma-2-Q8_0.gguf",
+    "bytes": 309855520,
+    "sha256": "4e1661d3d692f2780816bea26b8975b43c68c2f739e4d0369616ae09cc25d833",
+    "gguf_version": 3,
+    "tensor_count": 413,
+    "kv_count": 48,
+    "alignment_bytes": 32,
+    "tensor_data_offset": 15790624,
+    "tensor_type_counts": {
+      "F32": 194,
+      "F16": 1,
+      "BF16": 0,
+      "Q8_0": 218
+    },
+    "q8_0_blocks": 8269824,
+    "q8_0_elements": 264634368,
+    "dequantization": "x[i] = float(fp16(d)) * int8(qs[i]) per 32-element block"
+  },
+  "reference": {
+    "profile": "same-source-q8_0-dequant-cpu-fp32",
+    "precision": "FP32 compute over weights dequantized from the Q8_0 GGUF source (d * qs)",
+    "torch": "2.14.1",
+    "transformers": "5.22.2",
+    "device": "cpu",
+    "tokenization": "[<bos>] + tokenizer.encode(text, add_special_tokens=False) + [<eos>]",
+    "pooling": "mean over all real input tokens (attention mask all ones)",
+    "normalization": "L2",
+    "cosine_min": 0.995
+  },
+  "official_cases_sha256": "90775a092247503c9934110903d00e376bd512ac3347bbe23fcff9443c71a3b1",
+  "official_mrl_cases_sha256": "2a40805926f2d40b052bc58cbca00f7eed7ff523295b491046f51c212b36b5a9",
+  "cases": [
+    {
+      "id": "text-en-short",
+      "token_count": 4,
+      "official_cosine": 0.9999578088461113
+    },
+    {
+      "id": "text-en-sentence",
+      "token_count": 12,
+      "official_cosine": 0.999707787026365
+    },
+    {
+      "id": "text-zh-basic",
+      "token_count": 8,
+      "official_cosine": 0.999961061076408
+    },
+    {
+      "id": "text-code",
+      "token_count": 16,
+      "official_cosine": 0.9998561120422923
+    },
+    {
+      "id": "text-multilingual",
+      "token_count": 22,
+      "official_cosine": 0.9999457876448433
+    },
+    {
+      "id": "text-raw-literal",
+      "token_count": 16,
+      "official_cosine": 0.9999642622601358
+    },
+    {
+      "id": "text-punctuation-whitespace",
+      "token_count": 18,
+      "official_cosine": 0.999938614142417
+    },
+    {
+      "id": "text-near-bucket",
+      "token_count": 53,
+      "official_cosine": 0.999944210572585
+    },
+    {
+      "id": "text-at-bucket-64",
+      "token_count": 64,
+      "official_cosine": 0.9999041908314734
+    }
+  ],
+  "mrl_min_cosine_by_dim_official": {
+    "128": 0.999807451235691,
+    "256": 0.999736472505757,
+    "512": 0.9997214080413106,
+    "768": 0.999707787026365
+  },
+  "cases_json": {
+    "sha256": "11942a80d8aebb524e327fa5cb545cd5c937729b92cf5cb8faa688842bd53d37",
+    "size": 220995
+  },
+  "mrl_cases_json": {
+    "sha256": "bd1ea08787dd84bb519f333aa34aa31fb997d768a7b819f427af44e1c94312d8",
+    "size": 489077
+  },
+  "timings_ms": {
+    "text-en-short": 34.59,
+    "text-en-sentence": 25.28,
+    "text-zh-basic": 22.66,
+    "text-code": 26.19,
+    "text-multilingual": 27.81,
+    "text-raw-literal": 24.72,
+    "text-punctuation-whitespace": 27.47,
+    "text-near-bucket": 47.11,
+    "text-at-bucket-64": 54.39
+  },
+  "total_seconds": 4.74,
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.14"
+  }
+}

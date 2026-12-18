@@ -49,7 +49,7 @@ struct CoreMlCacheConfig {
   // and manifest so the two request modes never share compiled entries even
   // when both resolve to the same actual fp16 Core ML execution profile.
   std::string requested_quant = "original";
-  // Optional T15 source dtype (for example f16-gguf or bf16-gguf). Empty for
+  // Optional T15/T16a source dtype (f16-gguf, bf16-gguf or q8_0-gguf). Empty for
   // legacy package/safetensors modes to keep their cache keys unchanged; when
   // non-empty it is bound into the key and manifest config.
   std::string source_dtype;
@@ -91,7 +91,7 @@ bool compute_coreml_source_fingerprint(const std::string &model_dir,
 bool compute_gemma_raw_source_fingerprint(const std::string &model_dir, CoreMlSourceFingerprint *out,
                                           std::string *error);
 
-// Fingerprints one read-only high-precision GGUF file by basename, size and
+// Fingerprints one read-only GGUF file (high-precision or Q8_0) by basename, size and
 // SHA-256 using the same aggregate scheme as the other source modes.
 bool compute_gemma_gguf_source_fingerprint(const std::string &gguf_path, CoreMlSourceFingerprint *out,
                                            std::string *error);

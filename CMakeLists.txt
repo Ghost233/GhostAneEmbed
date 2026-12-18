@@ -363,6 +363,8 @@ if(BUILD_TESTING)
   # -DGHOSTANE_GEMMA_GGUF_BF16 or the matching environment variables.
   set(GHOSTANE_GEMMA_GGUF_F16 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 F16 GGUF for T15 tests")
   set(GHOSTANE_GEMMA_GGUF_BF16 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 BF16 GGUF for T15 tests")
+  set(GHOSTANE_GEMMA_GGUF_Q8_0 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 Q8_0 GGUF for T16a tests")
+  set(GHOSTANE_GEMMA_Q8_0_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/t16a_reference/references/q8_0")
   add_executable(gemma_gguf_blackbox_tests tests/gemma_gguf_blackbox_tests.cpp)
   target_link_libraries(gemma_gguf_blackbox_tests PRIVATE ghostane_core)
   target_compile_options(gemma_gguf_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -373,6 +375,16 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/cases.json")
   set_tests_properties(gemma_gguf_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+  add_test(NAME gemma_q8_0_blackbox
+    COMMAND gemma_gguf_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            ""
+            ""
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/cases.json"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_Q8_0}>,${GHOSTANE_GEMMA_GGUF_Q8_0},$ENV{GHOSTANE_GEMMA_GGUF_Q8_0}>"
+            "${GHOSTANE_GEMMA_Q8_0_REFERENCE_DIR}")
+  set_tests_properties(gemma_q8_0_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
   add_executable(gemma_cache_blackbox_tests tests/gemma_cache_blackbox_tests.cpp)
   target_link_libraries(gemma_cache_blackbox_tests PRIVATE ghostane_core)
