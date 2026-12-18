@@ -202,6 +202,7 @@ Json config_to_json(const CoreMlCacheConfig &config) {
   object.set("compute_units", Json(config.compute_units));
   object.set("profile", Json(config.profile));
   object.set("requested_quant", Json(config.requested_quant));
+  if (!config.source_dtype.empty()) object.set("source_dtype", Json(config.source_dtype));
   object.set("os_version", Json(config.os_version));
   return object;
 }
@@ -383,6 +384,33 @@ bool compute_gemma_raw_source_fingerprint(const std::string &model_dir, CoreMlSo
                                           out, error);
 }
 
+bool compute_gemma_gguf_source_fingerprint(const std::string &gguf_path, CoreMlSourceFingerprint *out,
+                                           std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  std::error_code ec;
+  const fs::path path(gguf_path);
+  if (!fs::is_regular_file(path, ec)) {
+    return fail("GGUF source '" + gguf_path + "' is not a regular file");
+  }
+  const std::uint64_t bytes = static_cast<std::uint64_t>(fs::file_size(path, ec));
+  if (ec) return fail("cannot stat GGUF source '" + gguf_path + "': " + ec.message());
+  std::string sha256;
+  try {
+    sha256 = sha256_file(gguf_path);
+  } catch (const std::exception &exception) {
+    return fail("cannot hash GGUF source '" + gguf_path + "': " + exception.what());
+  }
+  CoreMlSourceFingerprint fingerprint;
+  fingerprint.files.push_back(CoreMlFileDigest{path.filename().generic_string(), bytes, sha256});
+  fingerprint.sha256 = aggregate_source_fingerprint(fingerprint.files);
+  if (out != nullptr) *out = std::move(fingerprint);
+  if (error != nullptr) error->clear();
+  return true;
+}
+
 std::string compute_coreml_cache_key(const CoreMlSourceFingerprint &source, const CoreMlCacheConfig &config) {
   Json document = Json::object();
   document.set("format", Json("ghostane-embed-coreml-cache-key/1"));
@@ -465,6 +493,13 @@ bool coreml_manifest_from_json(const Json &document, CoreMlCacheManifest *out, s
                          error) ||
       !read_string_field(*config, "os_version", "manifest.config", &manifest.config.os_version, error)) {
     return false;
+  }
+  if (const Json *source_dtype = config->find("source_dtype"); source_dtype != nullptr) {
+    if (!source_dtype->is_string()) {
+      if (error != nullptr) *error = "manifest.config.source_dtype must be a string";
+      return false;
+    }
+    manifest.config.source_dtype = source_dtype->as_string();
   }
   if (bucket_tokens == 0 || bucket_tokens > static_cast<std::uint64_t>(SIZE_MAX)) {
     if (error != nullptr) *error = "manifest.config.bucket_tokens is out of range";
@@ -621,6 +656,9 @@ CoreMlCacheValidation validate_coreml_cache_entry(const CoreMlCachePaths &paths,
   }
   if (manifest.config.requested_quant != config.requested_quant) {
     return config_mismatch("requested_quant", manifest.config.requested_quant, config.requested_quant);
+  }
+  if (manifest.config.source_dtype != config.source_dtype) {
+    return config_mismatch("source_dtype", manifest.config.source_dtype, config.source_dtype);
   }
   if (manifest.config.os_version != config.os_version) {
     return config_mismatch("os_version", manifest.config.os_version, config.os_version);

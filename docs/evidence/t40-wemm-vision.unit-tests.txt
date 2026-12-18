@@ -1,0 +1,42 @@
+
+[smart_resize]
+ok   96x96 -> 256x256 (expected 256x256)
+ok   32x32 -> 256x256 (expected 256x256)
+ok   640x240 -> 640x256 (expected 640x256)
+ok   180x480 -> 192x480 (expected 192x480)
+ok   333x197 -> 352x224 (expected 352x224)
+ok   608x144 -> 608x128 (expected 608x128)
+ok   8192x8192 -> 2880x2880 (expected 2880x2880)
+ok   256x256 -> 256x256 (expected 256x256)
+ok   zero dimension rejected
+ok   aspect ratio > 200 rejected
+ok   aspect ratio == 200 accepted
+
+[patchify and normalization]
+ok   prepare 256x256 RGB image succeeds: 
+ok   resized 256x256, grid 1x16x16, 256 patches, 64 merged tokens
+ok   pixel_values has [256,1536] floats
+ok   2x2 merged token ordering, temporal duplicate and (v-127.5)/127.5 normalization
+ok   temporal_patch_size=2 duplicates the single image frame across both temporal slots
+
+[native WeMM image template]
+ok   canonical <|image|> split keeps text on both sides
+ok   unicode whitespace around placeholder accepted
+ok   native template: python-stripped text + vision_start/image_pad*N/vision_end + im_end
+ok   image-only prompt has no text between user newline and vision_start
+ok   text-then-image keeps text before vision_start
+ok   missing placeholder rejected
+ok   multiple placeholders rejected
+ok   zero image tokens produces no image_pad placeholder
+
+[3-D MRoPE image positions]
+ok   position arrays built for L=71: 
+ok   prefix text positions 0,1,2
+ok   all image tokens have temporal position = first image token index (3)
+ok   image height positions increase per merged row from prefix len (3..10)
+ok   image width positions cycle per merged column (3..10)
+ok   suffix text positions start at prefix_len + max(llm_h,llm_w)=11
+ok   missing vision_start rejected
+ok   image pad count inconsistent with grid rejected
+
+32 checks, 0 failures

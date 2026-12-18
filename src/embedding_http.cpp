@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "audio_decode.h"
 #include "image_decode.h"
 #include "json.h"
 #include "model_metadata.h"
@@ -40,6 +41,8 @@ struct FlatPart {
   std::string image;
   bool has_input_type = false;
   TextInputType input_type = TextInputType::kRaw;
+  bool has_audio = false;
+  std::string audio;
 };
 
 bool parse_text_input_type(const json::Value &value, TextInputType *out, std::string *error) {
@@ -96,14 +99,25 @@ bool parse_flat_part(const json::Value &value, FlatPart *part, std::string *erro
         return fail(type_error + " inside input objects");
       }
       part->has_input_type = true;
-    } else if (key == "audio" || key == "video" || key == "use_audio_in_video") {
-      return fail("'" + key + "' input is not supported in this build; only text and one image are supported");
+    } else if (key == "audio") {
+      if (member.second.type != json::Value::Type::String) {
+        if (member.second.type == json::Value::Type::Array) {
+          return fail("multiple audio inputs are not supported in this build; 'audio' must be a single local path or "
+                      "data:audio/...;base64,... URI string");
+        }
+        return fail("'audio' must be a string containing a local audio path or data:audio/...;base64,... URI");
+      }
+      if (part->has_audio) return fail("duplicate 'audio' field in input object");
+      part->has_audio = true;
+      part->audio = member.second.string;
+    } else if (key == "video" || key == "use_audio_in_video") {
+      return fail("'" + key + "' input is not supported in this build; audio, image and text are supported");
     } else {
       return fail("unknown field '" + key + "' in input object");
     }
   }
-  if (!part->has_text && !part->has_image) {
-    return fail("input object must contain 'text' and/or 'image'");
+  if (!part->has_text && !part->has_image && !part->has_audio) {
+    return fail("input object must contain 'text', 'image' and/or 'audio'");
   }
   return true;
 }
@@ -137,11 +151,34 @@ std::string canonical_multimodal_prompt(const std::vector<FlatPart> &parts) {
   return prompt;
 }
 
+// Builds the canonical official prompt for one flat audio (or audio+text)
+// sample. An explicit <|audio|> placeholder keeps its position; otherwise the
+// single audio part is represented by an appended/spaced placeholder.
+std::string canonical_audio_prompt(const std::vector<FlatPart> &parts) {
+  bool has_explicit_placeholder = false;
+  for (const FlatPart &part : parts) {
+    if (part.has_text && part.text.find("<|audio|>") != std::string::npos) has_explicit_placeholder = true;
+  }
+  std::string prompt;
+  if (has_explicit_placeholder) {
+    for (const FlatPart &part : parts) {
+      if (part.has_text) append_piece(&prompt, part.text);
+    }
+    return prompt;
+  }
+  for (const FlatPart &part : parts) {
+    if (part.has_text) append_piece(&prompt, part.text);
+    if (part.has_audio) append_piece(&prompt, "<|audio|>");
+  }
+  return prompt;
+}
+
 }  // namespace
 
 std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
                                                      const EmbeddingBackend *backend,
-                                                     ReadinessState readiness) {
+                                                     ReadinessState readiness,
+                                                     const std::string &instance_alias) {
   const std::string path = request.path();
   if (path != "/v1/embeddings") return std::nullopt;
   if (request.method != "POST") {
@@ -151,6 +188,11 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     if (readiness == ReadinessState::kLoading) return json_error(503, "model is loading");
     return json_error(503, "model not loaded: start the service with -m <model-directory>");
   }
+  // T04: per-request metadata copy carrying this instance's alias. The engine
+  // metadata and canonical model id (used by IndexSignature) are unchanged.
+  ModelMetadata metadata = backend->metadata();
+  if (!instance_alias.empty()) metadata.alias = instance_alias;
+  const std::string served_model = exposed_model_id(metadata);
 
   std::string parse_error;
   const std::optional<json::Value> parsed = json::parse(request.body, &parse_error);
@@ -193,12 +235,22 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     prompt_name = prompt->string;
   }
 
-  std::string response_model = backend->model_name();
+  std::string response_model = served_model;
   if (const json::Value *model = parsed->find("model")) {
     if (model->type != json::Value::Type::String || model->string.empty()) {
       return json_error(400, "'model' must be a non-empty string when present");
     }
-    response_model = model->string;
+    if (model->string != served_model) {
+      std::string message = "model '" + model->string +
+                            "' is not served by this instance; this instance only serves model '" +
+                            served_model + "'";
+      if (!metadata.alias.empty() && metadata.model != served_model) {
+        message += " (instance alias '" + metadata.alias + "' for underlying model '" + metadata.model + "')";
+      }
+      message += "; each process binds one model at startup and never hot-switches models";
+      return json_error(400, message);
+    }
+    response_model = served_model;
   }
 
   if (const json::Value *format = parsed->find("encoding_format")) {
@@ -209,7 +261,6 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     }
   }
 
-  const ModelMetadata &metadata = backend->metadata();
   std::size_t requested_dimensions = metadata.default_dimensions;
   if (const json::Value *dimensions = parsed->find("dimensions")) {
     if (dimensions->type != json::Value::Type::Number || !dimensions->number_is_integer) {
@@ -235,7 +286,15 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     FlatPart part;
     std::string flat_error;
     if (!parse_flat_part(*input, &part, &flat_error)) return json_error(400, flat_error);
-    if (!part.has_image) {
+    if (part.has_audio && part.has_image) {
+      return json_error(400, "simultaneous audio and image inputs are not supported in this build; send audio-only, "
+                             "audio+text, image-only or image+text requests");
+    }
+    if (part.has_audio) {
+      multimodal_request.audio = part.audio;
+      multimodal_request.text = canonical_audio_prompt({part});
+      multimodal = true;
+    } else if (!part.has_image) {
       raw_text = part.text;
       if (part.has_input_type) {
         if (has_top_input_type && top_input_type != part.input_type) {
@@ -251,34 +310,49 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       multimodal = true;
     }
   } else {
-    // Array input: batch string arrays and empty arrays keep the T03 wording;
-    // arrays of flat objects express ordered text/image parts of one sample.
     if (input->array.empty() || input->array.front().type == json::Value::Type::String) {
       return json_error(400, "'input' must be a single string; batch input arrays are rejected in this build");
     }
     std::vector<FlatPart> parts;
     int images = 0;
+    int audios = 0;
     for (const json::Value &entry : input->array) {
       FlatPart part;
       std::string flat_error;
       if (!parse_flat_part(entry, &part, &flat_error)) return json_error(400, flat_error);
       if (part.has_image) ++images;
       if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
+      if (part.has_audio) ++audios;
       parts.push_back(part);
     }
-    if (images == 0) {
-      return json_error(400, "'input' array of flat objects must contain exactly one image in this build "
-                             "(text-only multi-sample batches are not supported)");
+    if (images > 0 && audios > 0) {
+      return json_error(400, "simultaneous audio and image inputs are not supported in this build");
     }
-    if (images > 1) {
-      return json_error(400, "'input' contains multiple images; only one image per flat request is supported in this "
-                             "build (interleaved multi-image inputs are not implemented)");
+    if (audios > 0) {
+      if (audios > 1) {
+        return json_error(400, "'input' contains multiple audio parts; only one audio per flat request is supported in "
+                               "this build");
+      }
+      for (const FlatPart &part : parts) {
+        if (part.has_audio) multimodal_request.audio = part.audio;
+      }
+      multimodal_request.text = canonical_audio_prompt(parts);
+      multimodal = true;
+    } else {
+      if (images == 0) {
+        return json_error(400, "'input' array of flat objects must contain exactly one image or audio in this build "
+                               "(text-only multi-sample batches are not supported)");
+      }
+      if (images > 1) {
+        return json_error(400, "'input' contains multiple images; only one image per flat request is supported in this "
+                               "build (interleaved multi-image inputs are not implemented)");
+      }
+      for (const FlatPart &part : parts) {
+        if (part.has_image) multimodal_request.image = part.image;
+      }
+      multimodal_request.text = canonical_multimodal_prompt(parts);
+      multimodal = true;
     }
-    for (const FlatPart &part : parts) {
-      if (part.has_image) multimodal_request.image = part.image;
-    }
-    multimodal_request.text = canonical_multimodal_prompt(parts);
-    multimodal = true;
   }
 
   if (multimodal) {
@@ -291,7 +365,9 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
                                "image inputs must be sent without a task prefix");
     }
     std::string source_error;
-    if (!validate_image_source_reference(multimodal_request.image, &source_error)) {
+    if (!multimodal_request.audio.empty()) {
+      if (!validate_audio_source_reference(multimodal_request.audio, &source_error)) return json_error(400, source_error);
+    } else if (!validate_image_source_reference(multimodal_request.image, &source_error)) {
       return json_error(400, source_error);
     }
   }

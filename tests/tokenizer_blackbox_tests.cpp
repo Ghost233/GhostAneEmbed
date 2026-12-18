@@ -66,6 +66,17 @@ std::string read_file(const std::string &path) {
   return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+bool gguf_has_tensors(const std::string &path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return false;
+  char header[24] = {};
+  in.read(header, sizeof(header));
+  if (in.gcount() != static_cast<std::streamsize>(sizeof(header)) || std::memcmp(header, "GGUF", 4) != 0) return false;
+  std::uint64_t tensor_count = 0;
+  for (int i = 7; i >= 0; --i) tensor_count = (tensor_count << 8) | static_cast<unsigned char>(header[8 + i]);
+  return tensor_count > 0;
+}
+
 void write_file(const std::string &path, const std::string &content) {
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   out.write(content.data(), static_cast<std::streamsize>(content.size()));
@@ -494,6 +505,52 @@ void test_unloaded_service(const std::string &exe) {
   ::unlink(child.output_path.c_str());
 }
 
+void test_metadata_only_gguf_legacy_mode(const std::string &exe) {
+  std::printf("\n[metadata-only GGUF keeps the T02 tokenizer-only contract]\n");
+  std::vector<std::string> tokens = {"<pad>", "<eos>", "<bos>", "<unk>"};
+  std::vector<std::int32_t> types = {3, 3, 3, 3};
+  for (int b = 0; b < 256; ++b) {
+    char code[8];
+    std::snprintf(code, sizeof(code), "<0x%02X>", static_cast<unsigned>(b));
+    tokens.push_back(code);
+    types.push_back(6);
+  }
+  std::string kv;
+  put_key_string(kv, "tokenizer.ggml.model", "gemma4");
+  put_key_string_array(kv, "tokenizer.ggml.tokens", tokens);
+  put_key_i32_array(kv, "tokenizer.ggml.token_type", types);
+  put_key_string_array(kv, "tokenizer.ggml.merges", {});
+  put_key_i32(kv, "tokenizer.ggml.bos_token_id", 2);
+  put_key_i32(kv, "tokenizer.ggml.eos_token_id", 1);
+  put_key_bool(kv, "tokenizer.ggml.add_bos_token", true);
+  put_key_bool(kv, "tokenizer.ggml.add_eos_token", true);
+  put_key_bool(kv, "tokenizer.ggml.add_sep_token", false);
+  put_key_bool(kv, "tokenizer.ggml.add_space_prefix", false);
+  const std::string model = make_temp_path();
+  write_file(model, gguf_with_kv(kv, 10));
+  const std::uint16_t port = reserve_free_port();
+  Child child = spawn_child(exe, {"-m", model, "--host", "127.0.0.1", "--port", std::to_string(port)});
+  check(port_accepting(port, 15000), "metadata-only GGUF (tensor_count=0) listens in legacy tokenizer mode");
+  const HttpResult health = http_request(port, "GET", "/health", "");
+  check(health.status == 503 && health.body.find("not_loaded") != std::string::npos,
+        "metadata-only GGUF keeps /health 503 not_loaded");
+  const HttpResult tok = http_post_json(port, "/tokenize", R"({"content":"a"})");
+  check(tok.status == 200 && tok.body.find("[2,101,1]") != std::string::npos,
+        "metadata-only GGUF /tokenize uses byte-fallback vocabulary [2,101,1]");
+  const HttpResult detok = http_post_json(port, "/detokenize", R"({"tokens":[2,101,1]})");
+  check(detok.status == 200 && detok.body.find("\"content\":\"a\"") != std::string::npos,
+        "metadata-only GGUF /detokenize restores byte-fallback text");
+  const HttpResult emb = http_post_json(port, "/v1/embeddings", R"({"input":"a"})");
+  check(emb.status == 503, "metadata-only GGUF does not claim an embedding model (/v1/embeddings 503)");
+  const std::string log = read_file(child.output_path);
+  check(log.find("tokenizer loaded from") != std::string::npos && log.find("not loaded") != std::string::npos,
+        "metadata-only GGUF log reports tokenizer loaded while inference model is not loaded");
+  const int status = stop_child(child);
+  check(exited_ok(status), "metadata-only tokenizer-only service shuts down cleanly");
+  ::unlink(child.output_path.c_str());
+  ::unlink(model.c_str());
+}
+
 struct ReferenceCases {
   std::vector<std::pair<std::string, std::vector<int64_t>>> tokenize_ids;
   std::vector<ghostane::json::Value> tokenize_cases;
@@ -541,12 +598,31 @@ void test_reference_cases(const std::string &exe, const std::string &cases_path,
   const bool stat_before_ok = ::stat(model.c_str(), &before) == 0;
 
   const std::uint16_t port = reserve_free_port();
+  const bool complete_gguf = gguf_has_tensors(model);
   Child child = spawn_child(exe, {"-m", model, "--host", "127.0.0.1", "--port", std::to_string(port)});
   check(port_accepting(port, 15000), "service with -m listens");
   const HttpResult health = http_request(port, "GET", "/health", "");
-  check(health.status == 503 && health.body.find("not_loaded") != std::string::npos,
-        "tokenizer loaded but inference model not loaded: /health remains 503 not_loaded");
-  check(health.body.find("\"ok\"") == std::string::npos, "/health never claims ok without inference model");
+  if (complete_gguf) {
+    // T15: a complete F16/BF16 GGUF loads the real embedding engine; /health is
+    // 503 loading (or already 200) and reaches 200 ok once the model is ready.
+    HttpResult ready = health;
+    for (int waited = 0; ready.status != 200 && waited < 240000; waited += 100) {
+      if (ready.status == 0) {
+        check(false, "complete GGUF service exited before becoming ready");
+        break;
+      }
+      ::usleep(100 * 1000);
+      ready = http_request(port, "GET", "/health", "");
+    }
+    check((health.status == 503 && health.body.find("loading") != std::string::npos) || health.status == 200,
+          "complete GGUF reports loading (503) or ready (200) during startup, never not_loaded");
+    check(ready.status == 200 && ready.body.find("\"ok\"") != std::string::npos,
+          "complete GGUF with embedded tokenizer reaches /health 200 ok after native conversion");
+  } else {
+    check(health.status == 503 && health.body.find("not_loaded") != std::string::npos,
+          "tokenizer loaded but inference model not loaded: /health remains 503 not_loaded");
+    check(health.body.find("\"ok\"") == std::string::npos, "/health never claims ok without inference model");
+  }
 
   int tokenize_failures = 0;
   int piece_failures = 0;
@@ -779,8 +855,13 @@ void test_reference_cases(const std::string &exe, const std::string &cases_path,
   }
 
   const std::string log = read_file(child.output_path);
-  check(log.find("tokenizer") != std::string::npos && log.find("not loaded") != std::string::npos,
-        "service log reports tokenizer loaded while inference model is not loaded");
+  if (complete_gguf) {
+    check(log.find("tokenizer loaded") != std::string::npos && log.find("embedding engine ready") != std::string::npos,
+          "complete GGUF service log reports tokenizer plus native conversion and ready embedding engine");
+  } else {
+    check(log.find("tokenizer") != std::string::npos && log.find("not loaded") != std::string::npos,
+          "service log reports tokenizer loaded while inference model is not loaded");
+  }
   const int status = stop_child(child);
   check(exited_ok(status), "service with -m shuts down cleanly on SIGTERM");
   ::unlink(child.output_path.c_str());
@@ -820,6 +901,7 @@ int main(int argc, char **argv) {
   test_cli(exe);
   test_missing_and_bad_resources(exe, model);
   test_unloaded_service(exe);
+  test_metadata_only_gguf_legacy_mode(exe);
   test_reference_cases(exe, cases_path, model);
 
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);

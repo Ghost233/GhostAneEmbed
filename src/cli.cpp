@@ -1,5 +1,7 @@
 #include "cli.h"
 
+#include "utf8.h"
+
 #include <charconv>
 #include <system_error>
 
@@ -48,6 +50,35 @@ bool parse_chunk_sizes(const std::string &value, std::vector<int> *sizes) {
   return !sizes->empty();
 }
 
+// T04 alias contract: a non-empty instance name with no control characters,
+// line/paragraph separators or malformed UTF-8. Spaces are allowed inside a
+// name (matched literally), but an all-space value counts as empty. Reuses
+// the existing strict UTF-8 decoder from utf8.h.
+bool validate_alias(const std::string &value, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (value.empty()) return fail("invalid value for '--alias': alias must not be empty");
+  if (!utf8::is_valid(value)) {
+    return fail("invalid value for '--alias': alias is not valid UTF-8");
+  }
+  bool has_name_character = false;
+  std::size_t pos = 0;
+  while (pos < value.size()) {
+    const char32_t codepoint = utf8::next_code_point(value, pos);
+    if (codepoint <= 0x1F || codepoint == 0x7F || (codepoint >= 0x80 && codepoint <= 0x9F) ||
+        codepoint == 0x2028 || codepoint == 0x2029) {
+      return fail("invalid value for '--alias': alias must not contain control characters or line breaks");
+    }
+    if (codepoint != ' ') has_name_character = true;
+  }
+  if (!has_name_character) {
+    return fail("invalid value for '--alias': alias must not be empty or whitespace-only");
+  }
+  return true;
+}
+
 // True when text repeats any already-parsed key; such text must never be echoed.
 bool contains_configured_key(const std::string &text, const std::vector<std::string> &keys) {
   for (const std::string &key : keys) {
@@ -72,6 +103,24 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.ane_segment = true;
     } else if (argument == "--embedding" || argument == "--embeddings") {
       result.options.embeddings_flag = true;
+    } else if (argument == "-a" || argument == "--alias") {
+      if (index + 1 >= args.size() || args[index + 1].empty()) {
+        result.error = "option '" + argument + "' requires a value (alias must be non-empty)";
+        return result;
+      }
+      if (!result.options.alias.empty()) {
+        result.error = "option '" + argument + "' cannot be given more than once";
+        return result;
+      }
+      const std::string &value = args[++index];
+      std::string alias_error;
+      if (!validate_alias(value, &alias_error)) {
+        result.error = alias_error;
+        return result;
+      }
+      result.options.alias = value;
+    } else if (argument == "--metrics") {
+      result.options.metrics = true;
     } else if (argument == "--chunk-state-check") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '--chunk-state-check' requires a value";
@@ -143,6 +192,7 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.api_key_file = value;
     } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model" ||
                argument == "-mm" || argument == "--mmproj" ||
+               argument == "-to" || argument == "--timeout" ||
                argument == "--reference-dir" || argument == "--self-check-output" || argument == "--cache-dir" ||
                argument == "--chunk-size" || argument == "--chunk-sizes" ||
                argument == "--chunk-reference-dir") {
@@ -158,6 +208,18 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
           result.error = "invalid value for '--port': '" + value + "' (expected 1-65535)";
           return result;
         }
+      } else if (argument == "-to" || argument == "--timeout") {
+        if (result.options.timeout_explicit) {
+          result.error = "option '--timeout' cannot be given more than once";
+          return result;
+        }
+        if (!parse_bounded_int(value, kMinTimeoutSeconds, kMaxTimeoutSeconds,
+                               &result.options.timeout_seconds)) {
+          result.error = "invalid value for '--timeout': '" + value +
+                         "' (expected positive integer seconds 1-86400)";
+          return result;
+        }
+        result.options.timeout_explicit = true;
       } else if (argument == "-m" || argument == "--model") {
         if (!result.options.model.empty()) {
           result.error = "option '" + argument + "' cannot be given more than once";
@@ -253,6 +315,14 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--mmproj' is only valid in serving mode";
       return result;
     }
+    if (!result.options.alias.empty()) {
+      result.error = "option '--alias' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.metrics) {
+      result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
   } else if (chunk_state_mode) {
     if (result.options.model.empty()) {
       result.error = "option '--chunk-state-check' requires '-m' / '--model <model-dir>'";
@@ -280,6 +350,14 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (!result.options.mmproj.empty()) {
       result.error = "option '--mmproj' is only valid in serving mode";
+      return result;
+    }
+    if (!result.options.alias.empty()) {
+      result.error = "option '--alias' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.metrics) {
+      result.error = "option '--metrics' is only valid in serving mode";
       return result;
     }
   } else {
@@ -331,6 +409,21 @@ std::string help_text() {
          "                             present in the -m model directory are auto-discovered.\n"
          "                             The vision tower stays unloaded at startup and is compiled,\n"
          "                             cached and loaded lazily on the first image request.\n"
+         "  -a, --alias <name>         Instance-scoped model alias for serving mode (optional).\n"
+         "                             The alias is this process's exposed external model id: it\n"
+         "                             becomes id/model in GET /props and GET /v1/models, the\n"
+         "                             model in POST /v1/embeddings responses, and the only\n"
+         "                             model name accepted by POST /v1/embeddings. The canonical\n"
+         "                             underlying model id stays visible as underlying_model in\n"
+         "                             /props and /v1/models (alias is then set to <name>, or to\n"
+         "                             \"\" when no alias was given); IndexSignatures always use\n"
+         "                             the underlying model id and never change with an alias.\n"
+         "                             A request naming any other model is rejected with HTTP 400:\n"
+         "                             each process binds one model at startup and never hot-switches\n"
+         "                             or loads another model. Empty/whitespace-only values, control\n"
+         "                             characters or line breaks, malformed UTF-8 and duplicate\n"
+         "                             -a/--alias are usage errors (exit code 2); alias is rejected\n"
+         "                             outside serving mode (--self-check / --chunk-state-check).\n"
          "      --cache-dir <dir>       Cache root for compiled Core ML models and WeMM prepared FP16\n"
          "                             weights (<dir>/wemm-ane-fp16). Precedence: --cache-dir >\n"
          "                             GHOST_ANE_EMBED_CACHE_DIR > $HOME/Library/Caches/GhostAneEmbed\n"
@@ -347,6 +440,20 @@ std::string help_text() {
          "                             --chunk-state-check). The mode is part of Core ML cache\n"
          "                             keys/manifests (requested_quant) and WeMM cache keys/index\n"
          "                             entries, so original and fp16 never share cached entries.\n"
+         "      --metrics              Enable Prometheus runtime metrics at GET /metrics (default: disabled).\n"
+         "                             Disabled: GET /metrics returns HTTP 404 explicitly noting that\n"
+         "                             --metrics is required, and inference endpoints behave identically.\n"
+         "                             Enabled: GET /metrics returns Prometheus text exposition format 0.0.4\n"
+         "                             (Content-Type: text/plain; version=0.0.4; charset=utf-8) with request\n"
+         "                             counts by normalized endpoint/method/status, actual encoded embedding\n"
+         "                             prompt/total token counters from successful responses, request\n"
+         "                             processing duration histogram (count/sum/cumulative buckets), current\n"
+         "                             in-flight and in-process queue depth gauges, live process RSS from\n"
+         "                             mach_task_basic_info and physical footprint from task_vm_info, and\n"
+         "                             modality-tower loaded/info/memory/RSS observation fields reserved for\n"
+         "                             T39a/T39b load and release verification. /metrics scrapes are\n"
+         "                             excluded from request counters. Serving mode only (rejected with\n"
+         "                             --self-check / --chunk-state-check).\n"
          "      --api-key <key>         Serving mode only. Require HTTP API key authentication:\n"
          "                             every request except the public GET/HEAD /health probe\n"
          "                             must send 'Authorization: Bearer <key>'. May be repeated\n"
@@ -378,6 +485,15 @@ std::string help_text() {
          "      --chunk-reference-dir <dir>  Optional saved official long-sequence vectors for --chunk-state-check\n"
          "      --host <addr>          Listen address (default: 127.0.0.1)\n"
          "      --port <port>          Listen port (default: 8080)\n"
+         "  -to, --timeout <seconds>  Per-connection HTTP read/write timeout in seconds\n"
+         "                             (positive integer 1-86400, default: 600). Bounds how long\n"
+         "                             one accepted client may hold the server while sending\n"
+         "                             request headers/body or receiving the response. A slow\n"
+         "                             connection that reaches the deadline is closed and logged\n"
+         "                             (http_server: connection timeout phase=...) so the next\n"
+         "                             request is served; timeout never truncates a normal response.\n"
+         "                             Zero, negative, non-integer, out-of-range, missing or\n"
+         "                             duplicate values are usage errors and exit code 2.\n"
          "  -h, --help                 Show this help and exit\n"
          "      --version              Show version and exit\n"
          "\n"
@@ -481,14 +597,22 @@ std::string help_text() {
          "                      query/document apply the official task templates as above and\n"
          "                      never duplicate an existing official template. Optional\n"
          "                      prompt_name selects an official EmbeddingGemma 2 prompt key.\n"
-         "                      Default model is embeddinggemma-2; a supplied model string is\n"
-         "                      echoed like llama-server. Only encoding_format=float is supported\n"
-         "                      (base64 is rejected with 400). Response: model, object=list,\n"
-         "                      usage.prompt_tokens/total_tokens (real evaluated token count\n"
-         "                      including <bos>/<eos> and any applied template), data[0] with\n"
-         "                      object=embedding, index=0 and embedding[768]. Batch string arrays,\n"
-         "                      messages and image inputs with task prefixes are rejected with 400\n"
-         "                      in this build; /v1/embeddings returns 503 while loading or unloaded.\n"
+         "                      The served model id is the instance alias from -a/--alias when\n"
+         "                      given, otherwise the canonical model id (embeddinggemma-2 for\n"
+         "                      Gemma; wemm-embedding-omni-0.9b for WeMM). Omitting \"model\"\n"
+         "                      embeds normally and reports that served id; supplying \"model\"\n"
+         "                      is accepted only when it equals that id. Any other model name\n"
+         "                      (including the underlying canonical id on an aliased instance,\n"
+         "                      or another instance's alias) returns HTTP 400 stating that this\n"
+         "                      instance only serves its bound model; it never hot-switches\n"
+         "                      models or reaches the embedding backend. Only\n"
+         "                      encoding_format=float is supported (base64 is rejected with 400).\n"
+         "                      Response: model, object=list, usage.prompt_tokens/total_tokens\n"
+         "                      (real evaluated token count including <bos>/<eos> and any\n"
+         "                      applied template), data[0] with object=embedding, index=0 and\n"
+         "                      embedding[768]. Batch string arrays, messages and media inputs\n"
+         "                      with task prefixes are rejected with 400 in this build;\n"
+         "                      /v1/embeddings returns 503 while loading or unloaded.\n"
          "  POST /tokenize      {\"content\": \"text\", \"add_special\": true, \"parse_special\": true,\n"
          "                       \"with_pieces\": false} -> {\"tokens\": [ids]}\n"
          "                      Defaults match the official EmbeddingGemma 2 tokenizer:\n"
