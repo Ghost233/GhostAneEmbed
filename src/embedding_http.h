@@ -25,13 +25,15 @@ struct EmbeddingVector {
 enum class EmbedResultKind { kOk, kRejected, kInternalError, kNotImplemented };
 
 // One flat multimodal embedding sample. The HTTP layer has already canonicalized
-// text into the official prompt form containing exactly one <|image|>
-// placeholder in the requested position (appended after text for flat objects
-// without a placeholder). image is a local path or data:image/...;base64 URI;
-// remote URLs are rejected before reaching a backend.
+// text into the official prompt form containing exactly one <|image|> or
+// <|video|> placeholder in the requested position (appended after text for
+// flat objects without a placeholder). image/video are local paths or
+// data:image|video/...;base64 URIs; remote URLs are rejected before reaching a
+// backend. Exactly one of image/video is non-empty in this build.
 struct MultimodalRequest {
   std::string text;
   std::string image;
+  std::string video;
   std::string audio;  // local audio path or data:audio/...;base64 URI (T36)
   // T25b: requested MRL output dimension (validated by the HTTP layer). Native
   // bf16_prefix backends truncate and normalize at this dimension themselves;

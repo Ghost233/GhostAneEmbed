@@ -767,8 +767,9 @@ int main(int argc, char **argv) {
         std::fprintf(stderr,
                      "%s: gemma vision tower: state=lazy-unloaded available=yes function=vision_280 profile=fp16 "
                      "compute_units=cpuAndNeuralEngine source=%s package=%s position_embeddings=%s "
-                     "modalities=[text,image] (startup loaded the text tower only; vision compiles/loads lazily on "
-                     "the first image request)\n",
+                     "modalities=[text,image,video] video_function=vision_140 video_fps=1 video_max_frames=32 "
+                     "video_max_soft_tokens=140 overflow_strategy=uniform (startup loaded the text tower only; "
+                     "vision_280 for images and vision_140 for video frames compile/load lazily on first use)\n",
                      ghostane::kProgramName, info.vision_source.c_str(), info.vision_package_path.c_str(),
                      info.vision_position_embeddings_path.c_str());
       } else {
