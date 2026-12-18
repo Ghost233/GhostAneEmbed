@@ -437,6 +437,26 @@ if(BUILD_TESTING)
             "${WEMM_REFERENCE_DIR}")
   set_tests_properties(ane_quant_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
+  # T12: shared offline self-check CLI contract and real Gemma Core ML / ANE
+  # golden-vector self-check acceptance. The optional warm compiled Core ML
+  # cache directory is cloned/reused read-only by tests; model and golden
+  # reference directories are always read-only inputs.
+  set(GHOSTANE_OFFLINE_SELFCHECK_TEST_CACHE_DIR "" CACHE PATH "Warm compiled Core ML cache directory reused by T12 Gemma self-check tests")
+  add_executable(selfcheck_cli_tests tests/selfcheck_cli_tests.cpp)
+  target_link_libraries(selfcheck_cli_tests PRIVATE ghostane_core)
+  target_compile_options(selfcheck_cli_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME selfcheck_cli COMMAND selfcheck_cli_tests)
+
+  add_executable(offline_selfcheck_tests tests/offline_selfcheck_tests.cpp)
+  target_link_libraries(offline_selfcheck_tests PRIVATE ghostane_core)
+  target_compile_options(offline_selfcheck_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME offline_selfcheck
+    COMMAND offline_selfcheck_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
+            "$<IF:$<BOOL:${GHOSTANE_OFFLINE_SELFCHECK_TEST_CACHE_DIR}>,${GHOSTANE_OFFLINE_SELFCHECK_TEST_CACHE_DIR},$ENV{GHOSTANE_OFFLINE_SELFCHECK_TEST_CACHE_DIR}>")
+  set_tests_properties(offline_selfcheck PROPERTIES TIMEOUT 1500 SKIP_RETURN_CODE 77)
+
   add_executable(instance_alias_tests tests/instance_alias_tests.cpp)
   target_link_libraries(instance_alias_tests PRIVATE ghostane_core)
   target_compile_options(instance_alias_tests PRIVATE -Wall -Wextra -Wpedantic)
