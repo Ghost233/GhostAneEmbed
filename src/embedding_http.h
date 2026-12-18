@@ -41,6 +41,14 @@ class EmbeddingBackend {
   // Encodes one raw text without adding task prefixes or truncating it.
   virtual EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                          std::string *error) const = 0;
+  // True when POST /v1/embeddings may accept a JSON array of raw-text strings.
+  virtual bool supports_text_batches() const { return false; }
+  // Evaluates independent raw-text samples in order. The default implementation
+  // delegates each sample to embed_raw_text without sharing per-sample state and
+  // prefixes any failure with its batch index so the whole request can be rejected.
+  virtual EmbedResultKind embed_raw_text_batch(const std::vector<std::string> &texts,
+                                              std::vector<EmbeddingVector> *out,
+                                              std::string *error) const;
   // Encodes one flat single-image (or image+text) sample. Backends without
   // image capability return kNotImplemented with a clear diagnostic.
   virtual EmbedResultKind embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
