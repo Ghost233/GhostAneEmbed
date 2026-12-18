@@ -57,7 +57,8 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   ~WemmEmbeddingEngine() override;
 
   const std::string &model_name() const override;
-  std::size_t embedding_dimension() const override;
+  const ModelMetadata &metadata() const override;
+  std::size_t embedding_dimension() const;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
 

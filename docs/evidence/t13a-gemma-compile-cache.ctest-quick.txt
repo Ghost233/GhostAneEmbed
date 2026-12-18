@@ -1,0 +1,13 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13a-gemma-compile-cache/build
+    Start  1: blackbox
+1/4 Test  #1: blackbox .........................   Passed    1.53 sec
+    Start  8: embedding_http
+2/4 Test  #8: embedding_http ...................   Passed    0.31 sec
+    Start  9: gemma_tokenizer_json
+3/4 Test  #9: gemma_tokenizer_json .............   Passed    0.32 sec
+    Start 10: gemma_cache
+4/4 Test #10: gemma_cache ......................   Passed    0.06 sec
+
+100% tests passed out of 4
+
+Total Test time (real) =   2.23 sec

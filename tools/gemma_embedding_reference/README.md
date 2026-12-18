@@ -74,6 +74,20 @@ python3 tools/gemma_embedding_reference/collect_evidence.py \
 - `t03-gemma-single-embedding.ane-ioreg-H11ANEIn.txt`：ANE 硬件节点快照（16 ANE cores、h17 架构、FirmwareLoaded=Yes）。
 - `t03-gemma-single-embedding.ctest.txt`：T03 完成后全量 CTest 8/8 通过记录（含 T01/T02/T20 回归与新增测试）。
 
+## T06 MRL 官方参考与可复现证据
+
+- 新版官方参考文件 `references/google-embeddinggemma-2/mrl_cases.json`（`mrl_manifest.json` 记录其 SHA-256）由外部验收环境运行 `generate_mrl_reference.py` 生成：对同一 9 条 raw 文本，基于官方 PyTorch FP32 输出取前 128/256/512/768 维并各自重新 L2 归一化；768 维结果与 T03 `cases.json` 最大绝对差为 0。T03 的 `cases.json`/`manifest.json` 保持原样不变，旧 T03 证据哈希仍可复核对。
+- `collect_mrl_evidence.py` 仅用 Python 标准库驱动真实 `ghost-ane-embed` 进程（运行时零 Python 依赖），独立用 hashlib 复算 5 个只读源文件哈希、权重源聚合指纹与 4 个维度签名，逐项采集：未加载/加载中/就绪的 `/props`、`/v1/models`、`/v1/embeddings` 门控；就绪能力文档全部字段；36 项 MRL 向量（9 case × 4 维）的有限值、L2 范数、官方余弦、维度与响应签名；默认维度与 768 显式请求一致性及截断关系；非法维度拒绝与恢复；服务重启签名确定性；在临时目录复制并翻转 `embeddings.bf16` 末字节后签名随源目录变化（原目录只读不变）；运行期 `ioreg` ANE 客户端观测与硬件节点快照。
+- 真实逐项输入/预期/实际证据位于 `docs/evidence/t06-dimensions-signature.md` 与 `docs/evidence/t06-dimensions-signature.json`，并附 `.stdout.txt`、`.stderr.txt`、`.ctest.txt`、`.service-*.log`、`.ane-ioreg-during.txt`、`.ane-ioreg-H11ANEIn.txt`。
+- 官方 MRL 参考重生成（外部验收 venv，模型目录只读）：
+  ```bash
+  /path/to/python tools/gemma_embedding_reference/generate_mrl_reference.py --model-dir /path/to/google-embeddinggemma-2 --out-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2
+  ```
+- 真实服务证据重采集（沙箱内 HOME/TMPDIR 使用 /tmp 下可写目录，`--cache-dir` 指定独立编译缓存；模型与缓存目录按实际只读/可写路径替换）：
+  ```bash
+  HOME=/tmp/ghostane-t06-home CFFIXED_USER_HOME=/tmp/ghostane-t06-home TMPDIR=/tmp/ghostane-t06-home/tmp python3 -B tools/gemma_embedding_reference/collect_mrl_evidence.py --binary build/ghost-ane-embed --model-dir /path/to/embeddinggemma-2-ane-dir --cache-dir /path/to/writable/coreml-cache --reference-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2 --out-dir docs/evidence --prefix t06-dimensions-signature --baseline 97853b6c893211c0920773f803d95b79354c8339b4e8e8d52c9e93c7b68b0ea0
+  ```
+
 ## CTest 自动复核（无 Python 运行时依赖）
 
 ```bash
@@ -84,8 +98,47 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-`embedding_blackbox` 以真实服务进程的 CLI/HTTP 为统一入口，读取本目录 `cases.json` 逐项比对官方参考；模型目录未提供时报告 SKIP（返回码 77）。可用 `GHOSTANE_TEST_CACHE_DIR` 复用编译缓存、`GHOSTANE_TEST_HOME` 指定子进程可写的 Core ML 缓存 HOME（测试自动把子进程 HOME/CFFIXED_USER_HOME/TMPDIR 隔离到该目录，避免污染真实用户目录）。
+`embedding_blackbox` 以真实服务进程的 CLI/HTTP 为统一入口，读取本目录 `cases.json` 与 `mrl_cases.json` 逐项比对官方 T03 与 T06 MRL 参考、`/props`/`/v1/models` 能力与每维签名、非法维度拒绝与恢复；模型目录未提供时报告 SKIP（返回码 77）。可用 `GHOSTANE_TEST_CACHE_DIR` 复用编译缓存、`GHOSTANE_TEST_HOME` 指定子进程可写的 Core ML 缓存 HOME（测试自动把子进程 HOME/CFFIXED_USER_HOME/TMPDIR 隔离到该目录；沙箱内请指向 /tmp 下可写路径，避免 Core ML 在外部卷 HOME 下加载失败）。
 
 ## 范围边界
 
-仅覆盖 T03：兼容 EmbeddingGemma 2 Core ML 包的单个 64-token 短桶、单条 raw 文本、`encoding_format=float`、`--embedding`/`--embeddings`/省略开关、加载 503→200、拒绝/恢复与 ANE 运行期观测。批量（T08）、MRL 维度（T06）、更长桶 128–8192（T07）、媒体塔、自动转换（T13a）不在本单范围。
+T03 覆盖兼容 EmbeddingGemma 2 Core ML 包的单个 64-token 短桶、单条 raw 文本、`encoding_format=float`、`--embedding`/`--embeddings`/省略开关、加载 503→200、拒绝/恢复与 ANE 运行期观测；T06 覆盖 128/256/512/768 维 MRL、非法维度拒绝、`/props`/`/v1/models` 能力与确定性 IndexSignature；T13a 覆盖自动编译、内容寻址缓存、目录优先级、manifest 校验与安全重建。批量（T08）、更长桶 128–8192（T07）、媒体塔、`--pack-only`（T13b）、原始权重转换（T14）与 WeMM 签名（T25b）不在本范围。
+
+## T13a Gemma 自动编译与缓存证据（独立采集脚本）
+
+* `collect_cache_evidence.py`：仅用 Python 标准库（引擎运行时零 Python 依赖）启动真实
+  `ghost-ane-embed` 进程，通过公开 CLI/HTTP 采集 T13a 自动编译与缓存证据：
+  * 冷启动（空 `--cache-dir`）真实 `compileModelAtURL` 一次，记录编译/加载/总耗时、`manifest.json` 元数据与源文件 SHA-256 清单；
+  * 热启动同一缓存与 HOME，记录 cache hit、`compile_calls=0`、`compile_ms=0`、manifest/artifact inode/mtime/size/SHA-256 不变，冷/热 9 条参考向量逐值一致且对官方参考余弦 ≥ 0.999；
+  * 缓存根优先级：`--cache-dir` > `GHOST_ANE_EMBED_CACHE_DIR` > 默认 `$HOME/Library/Caches/GhostAneEmbed`（包括 CLI 与 env 同时存在、仅 env、仅默认三种真实启动）；
+  * 只读源临时副本修改包结构文件 `EmbeddingGemma2Text.mlpackage/Manifest.json` 后源指纹/新缓存键变化、真实重编译、旧条目 artifact 与 manifest 原样保留不被复用；
+  * 篡改缓存 `manifest.json` 的 `config.profile` 触发 invalid 与重编译；截断 manifest JSON 或破坏 artifact `model.mil` 时安全重建；
+  * `--cache-dir` 指向普通文件或只读目录（0555）时非零退出并输出清晰缓存诊断；
+  * 原始只读模型目录所有文件测试前后 SHA-256 与字节数逐项不变。
+* 输出位于仓库 `docs/evidence/t13a-gemma-compile-cache.*`：Markdown 逐项输入/预期/实际报告、机器可读 JSON、冷/热/优先级/失效与损坏场景的服务日志、`--help` 输出、源文件 SHA-256 前后清单、单元测试输出。
+* 注意：本机 DSH 沙箱禁止写默认用户目录，Core ML 内部 e5rt 运行时缓存在 `HOME/Library/Caches/ghost-ane-embed`；
+  证据采集用 `--home-dir /tmp/ghostane-t13a-evidence-home` 隔离 HOME/CFFIXED_USER_HOME/TMPDIR，
+  把模型编译缓存放在仓库外 `/Volumes/外挂/cache/...` 工作目录。HOME 必须位于可写本地卷（不要把 HOME 指向外置卷），否则 Core ML 内部运行时缓存初始化失败会表现为模型类型识别错误；编译缓存 `--cache-dir` 可在任意可写路径。
+
+```bash
+python3 tools/gemma_embedding_reference/collect_cache_evidence.py \
+  --binary build/ghost-ane-embed \
+  --model-dir /path/to/junmo-k-embeddinggemma-2-ane \
+  --reference-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2 \
+  --out-dir docs/evidence --prefix t13a-gemma-compile-cache \
+  --work-dir /path/to/outside-cache-work-dir \
+  --home-dir /tmp/ghostane-t13a-evidence-home \
+  --unit-test-binary build/gemma_cache_tests
+# 预期 exit 0 且 summary.all_passed=true；本次实际运行结果记录在 docs/evidence/t13a-gemma-compile-cache.json
+```
+
+原生单元/黑盒复核（无 Python 依赖）：
+
+```bash
+./build/gemma_cache_tests
+GHOSTANE_GEMMA_COREML_DIR=/path/to/junmo-k-embeddinggemma-2-ane \
+  ./build/gemma_cache_blackbox_tests ./build/ghost-ane-embed \
+  "$GHOSTANE_GEMMA_COREML_DIR" tools/gemma_embedding_reference/references/google-embeddinggemma-2
+```
+
+T13a 范围仅限自动编译、内容寻址缓存、目录优先级、manifest 校验与安全重建；`--pack-only`（T13b）、原始权重转换（T14）仍不在本单与 T03 范围。

@@ -94,6 +94,7 @@ bool validate_wemm_model_directory(const std::string &model_dir, std::string *er
 
 struct WemmEmbeddingEngine::Impl {
   WemmEmbeddingInfo info;
+  ModelMetadata metadata;
   WemmTokenizer tokenizer;
   std::unique_ptr<WemmAneModel> model;
 };
@@ -152,6 +153,27 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   }
   s.model = std::move(model);
 
+  s.metadata.model = s.info.model_name;
+  s.metadata.context_length = static_cast<std::size_t>(kWemmShortBucketTokens);
+  s.metadata.modalities = {"text"};
+  s.metadata.default_dimensions = static_cast<std::size_t>(cfg.output_dimension);
+  s.metadata.mrl_dimensions = {};
+  s.metadata.normalization = "bf16_prefix";
+  s.metadata.profile = "ane-fp16+cpu-fp32";
+  s.metadata.compute_units = "privateANE+CPU";
+  s.metadata.function_name = "wemm_ane_24l_64";
+  s.metadata.bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
+  const std::string config_sha = sha256_file(options.model_dir + "/config.json");
+  const std::string tokenizer_sha = sha256_file(options.model_dir + "/tokenizer.json");
+  const std::string weights_sha =
+      prepare.source_weights_sha256.empty() ? prepare.cache_key : prepare.source_weights_sha256;
+  s.metadata.weight_source_files = {
+      {"config.json", config_sha},
+      {"model.safetensors", weights_sha},
+      {"tokenizer.json", tokenizer_sha},
+  };
+  s.metadata.weight_source_sha256 = compute_weight_source_sha256(s.metadata.weight_source_files);
+
   const double total_end = now_ms();
   s.info.total_prepare_ms = total_end - total_start;
   s.info.peak_rss_mb = peak_rss_mb();
@@ -187,6 +209,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
 }
 
 const std::string &WemmEmbeddingEngine::model_name() const { return impl_->info.model_name; }
+const ModelMetadata &WemmEmbeddingEngine::metadata() const { return impl_->metadata; }
 std::size_t WemmEmbeddingEngine::embedding_dimension() const {
   return static_cast<std::size_t>(impl_->info.output_dimension);
 }
