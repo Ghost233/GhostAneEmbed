@@ -8,6 +8,7 @@
 #include "health.h"
 #include "http_server.h"
 #include "readiness.h"
+#include "self_check.h"
 #include "signals.h"
 #include "tokenizer.h"
 #include "tokenizer_http.h"
@@ -27,6 +28,16 @@ int main(int argc, char **argv) {
   if (parsed.options.show_version) {
     std::printf("%s\n", ghostane::version_text().c_str());
     return 0;
+  }
+  if (parsed.options.self_check) {
+    // Offline golden-vector self-check: runs to completion and exits without
+    // binding a port. Exit code 0 only means the reference check passed; it is
+    // never a formal ANE acceleration result.
+    ghostane::SelfCheckOptions options;
+    options.model_dir = parsed.options.model;
+    options.reference_dir = parsed.options.reference_dir;
+    options.output_path = parsed.options.self_check_output;
+    return ghostane::run_self_check(options);
   }
 
   // T02 loads only the tokenizer from GGUF metadata. No inference model is

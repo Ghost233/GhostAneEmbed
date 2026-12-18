@@ -13,8 +13,11 @@ constexpr std::uint16_t kDefaultPort = 8080;
 struct CliOptions {
   std::string host = kDefaultHost;
   std::uint16_t port = kDefaultPort;
-  // Path passed via -m/--model; empty when the service runs without a model.
+  // Path passed via -m/--model; GGUF file in serving mode or model directory for --self-check.
   std::string model;
+  bool self_check = false;        // --self-check
+  std::string reference_dir;      // --reference-dir <dir> (optional)
+  std::string self_check_output;  // --self-check-output <path> (optional)
   bool show_help = false;
   bool show_version = false;
 };

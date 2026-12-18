@@ -16,19 +16,39 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
 endif()
 
+find_package(ZLIB REQUIRED)
+find_library(ACCELERATE_FRAMEWORK Accelerate REQUIRED)
+find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+find_library(ICU_CORE_LIBRARY icucore REQUIRED)
+
 add_library(ghostane_core STATIC
   src/cli.cpp
   src/gguf.cpp
   src/health.cpp
   src/http_server.cpp
   src/json.cpp
+  src/json_dom.cpp
   src/readiness.cpp
+  src/self_check.cpp
   src/signals.cpp
   src/tokenizer.cpp
-  src/tokenizer_http.cpp)
+  src/tokenizer_http.cpp
+  src/wemm_attention.cpp
+  src/wemm_gdn.cpp
+  src/wemm_model.cpp
+  src/wemm_npz.cpp
+  src/wemm_tensor.cpp
+  src/wemm_tokenizer.cpp
+  src/wemm_weights.cpp)
 target_include_directories(ghostane_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(ghostane_core PUBLIC GHOSTANE_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(ghostane_core PRIVATE ACCELERATE_NEW_LAPACK)
 target_compile_options(ghostane_core PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(ghostane_core PUBLIC
+  ${ACCELERATE_FRAMEWORK}
+  ${COREFOUNDATION_FRAMEWORK}
+  ${ICU_CORE_LIBRARY}
+  ZLIB::ZLIB)
 
 add_executable(ghost-ane-embed src/main.cpp)
 target_link_libraries(ghost-ane-embed PRIVATE ghostane_core)
@@ -59,4 +79,32 @@ if(BUILD_TESTING)
             ${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/cases.json
             "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF}>,${GHOSTANE_GEMMA_GGUF},$ENV{GHOSTANE_GEMMA_GGUF}>")
   set_tests_properties(gemma_tokenizer_blackbox PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
+
+  add_executable(wemm_tests tests/wemm_tests.cpp)
+  target_link_libraries(wemm_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_unit COMMAND wemm_tests)
+
+  # Read-only official WeMM-Embedding-Omni-0.9B checkpoint used by integration
+  # tests when present; override with -DWEMM_MODEL_DIR=<dir> or WEMM_MODEL_DIR.
+  set(WEMM_MODEL_DIR "" CACHE PATH "Official read-only WeMM-Embedding-Omni-0.9B checkpoint directory for tests")
+  set(WEMM_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B")
+
+  add_executable(wemm_tokenizer_tests tests/wemm_tokenizer_tests.cpp)
+  target_link_libraries(wemm_tokenizer_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_tokenizer_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_tokenizer
+    COMMAND wemm_tokenizer_tests
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>/tokenizer.json"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wemm_tokenizer_cases.json")
+
+  add_executable(wemm_selfcheck_tests tests/wemm_selfcheck_tests.cpp)
+  target_link_libraries(wemm_selfcheck_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_selfcheck_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_selfcheck
+    COMMAND wemm_selfcheck_tests
+      $<TARGET_FILE:ghost-ane-embed>
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+      "${WEMM_REFERENCE_DIR}")
+  set_tests_properties(wemm_selfcheck PROPERTIES TIMEOUT 300)
 endif()
