@@ -12,6 +12,7 @@
 #include <unordered_map>
 
 #include "json_dom.h"
+#include "wemm_task_prompt.h"
 
 namespace ghostane {
 namespace {
@@ -20,36 +21,6 @@ std::string read_file_text(const std::string &path) {
   std::ifstream in(path, std::ios::binary);
   if (!in) throw std::runtime_error("cannot open " + path);
   return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
-
-// Decodes UTF-8 into code points; invalid bytes are passed through as U+FFFD.
-std::vector<char32_t> decode_utf8(const std::string &text) {
-  std::vector<char32_t> out;
-  out.reserve(text.size());
-  std::size_t i = 0;
-  while (i < text.size()) {
-    const unsigned char c = static_cast<unsigned char>(text[i]);
-    if (c < 0x80) {
-      out.push_back(c);
-      ++i;
-    } else if ((c >> 5) == 0x6 && i + 1 < text.size()) {
-      out.push_back(((c & 0x1f) << 6) | (static_cast<unsigned char>(text[i + 1]) & 0x3f));
-      i += 2;
-    } else if ((c >> 4) == 0xe && i + 2 < text.size()) {
-      out.push_back(((c & 0x0f) << 12) | ((static_cast<unsigned char>(text[i + 1]) & 0x3f) << 6) |
-                    (static_cast<unsigned char>(text[i + 2]) & 0x3f));
-      i += 3;
-    } else if ((c >> 3) == 0x1e && i + 3 < text.size()) {
-      out.push_back(((c & 0x07) << 18) | ((static_cast<unsigned char>(text[i + 1]) & 0x3f) << 12) |
-                    ((static_cast<unsigned char>(text[i + 2]) & 0x3f) << 6) |
-                    (static_cast<unsigned char>(text[i + 3]) & 0x3f));
-      i += 4;
-    } else {
-      out.push_back(0xfffd);
-      ++i;
-    }
-  }
-  return out;
 }
 
 void append_utf8(std::string &out, char32_t cp) {
@@ -74,32 +45,6 @@ std::string encode_utf8(const std::vector<char32_t> &points) {
   std::string out;
   for (const char32_t cp : points) append_utf8(out, cp);
   return out;
-}
-
-bool is_python_space(char32_t cp) {
-  switch (cp) {
-    case 0x09: case 0x0a: case 0x0b: case 0x0c: case 0x0d:
-    case 0x1c: case 0x1d: case 0x1e: case 0x1f: case 0x20:
-    case 0x85: case 0xa0: case 0x1680:
-    case 0x2000: case 0x2001: case 0x2002: case 0x2003: case 0x2004:
-    case 0x2005: case 0x2006: case 0x2007: case 0x2008: case 0x2009:
-    case 0x200a: case 0x2028: case 0x2029: case 0x202f: case 0x205f:
-    case 0x3000:
-      return true;
-    default:
-      return false;
-  }
-}
-
-// Python str.strip() over the whitespace set above.
-std::string python_strip(const std::string &text) {
-  const std::vector<char32_t> points = decode_utf8(text);
-  std::size_t begin = 0;
-  std::size_t end = points.size();
-  while (begin < end && is_python_space(points[begin])) ++begin;
-  while (end > begin && is_python_space(points[end - 1])) --end;
-  std::vector<char32_t> trimmed(points.begin() + begin, points.begin() + end);
-  return encode_utf8(trimmed);
 }
 
 std::string nfc_normalize(const std::string &text) {
@@ -377,7 +322,7 @@ bool WemmTokenizer::encode_prompt(const std::string &text, std::vector<int> *ids
     if (error) *error = "tokenizer not loaded";
     return false;
   }
-  const std::string rendered = "\n<|im_start|>user\n" + python_strip(text) + "<|im_end|>\n";
+  const std::string rendered = "\n<|im_start|>user\n" + trim_python_whitespace(text) + "<|im_end|>\n";
   return encode_rendered_prompt(rendered, ids, error);
 }
 

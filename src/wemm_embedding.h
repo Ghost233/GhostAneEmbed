@@ -81,6 +81,12 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   std::size_t embedding_dimension() const;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
+  // T25a: data-driven WeMM task semantics. Unwraps an already-rendered native
+  // user turn with the official _plain_text() rules, applies configured
+  // query/document/prompt_name instructions once (never stacking a prefix),
+  // and reuses the native user-turn tokenization and ANE chunk path.
+  EmbedResultKind embed_text(const TextRequest &request, EmbeddingVector *out,
+                             std::string *error) const override;
   // One flat single-image or image+text sample: CPU FP32 WeMM vision tower +
   // merger/projector, native WeMM <|vision_start|><|image_pad|>*N
   // <|vision_end|> template, then the 24-layer private ANE text trunk in
@@ -94,6 +100,8 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
 
  private:
   WemmEmbeddingEngine();
+  EmbedResultKind embed_native_text(const std::string &text, EmbeddingVector *out,
+                                    std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };
