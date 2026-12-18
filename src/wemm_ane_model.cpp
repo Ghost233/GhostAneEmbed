@@ -707,6 +707,11 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
   const double request_start = now_ms();
   const int H = s.H;
   const int I = s.I;
+  // T25c isolation: this short-text call owns every hidden/query/gate/MLP
+  // buffer locally and starts the 18 GDN causal-conv/recurrence states and 6
+  // gated full-attention layers from fresh zero state. No per-layer state is
+  // stored on WemmAneModel, so batched items sharing the persistent kernels
+  // cannot contaminate one another or later requests.
 
   double eval_before = 0.0, pack_before = 0.0, unpack_before = 0.0;
   for (const auto &kernel : s.kernels) {
