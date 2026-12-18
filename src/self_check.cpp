@@ -23,6 +23,7 @@
 
 #include "json_dom.h"
 #include "wemm_model.h"
+#include "wemm_ane_segment.h"
 #include "wemm_npz.h"
 #include "wemm_tensor.h"
 #include "wemm_tokenizer.h"
@@ -267,6 +268,7 @@ Json make_case_vector_json(const CaseVectorSummary &v) {
 }
 
 int run_impl(const SelfCheckOptions &options) {
+  if (options.ane_segment) return run_wemm_ane_segment_self_check(options);
   const auto process_start = std::chrono::steady_clock::now();
   if (options.model_dir.empty()) throw Error("--self-check requires -m/--model <model-dir>");
   if (!dir_exists(options.model_dir)) {

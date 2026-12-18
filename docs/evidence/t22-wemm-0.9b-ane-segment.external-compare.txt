@@ -1,0 +1,3 @@
+text-en-basic: elements=7168 cosine=0.999973545317 max_abs_diff=0.00121606514 l2_norm_candidate=3.457397354 l2_norm_official=3.456543196 threshold=0.999 pass=True
+text-zh-basic: elements=11264 cosine=0.999979102551 max_abs_diff=0.00121606141 l2_norm_candidate=4.679564134 l2_norm_official=4.679149839 threshold=0.999 pass=True
+text-mixed-short: elements=24576 cosine=0.999976226960 max_abs_diff=0.00121606141 l2_norm_candidate=6.676563674 l2_norm_official=6.676201923 threshold=0.999 pass=True

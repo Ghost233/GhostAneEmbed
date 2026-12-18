@@ -19,9 +19,12 @@ endif()
 find_package(ZLIB REQUIRED)
 find_library(ACCELERATE_FRAMEWORK Accelerate REQUIRED)
 find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+find_library(FOUNDATION_FRAMEWORK Foundation REQUIRED)
+find_library(IOSURFACE_FRAMEWORK IOSurface REQUIRED)
 find_library(ICU_CORE_LIBRARY icucore REQUIRED)
 
 add_library(ghostane_core STATIC
+  src/ane_private.mm
   src/cli.cpp
   src/gguf.cpp
   src/health.cpp
@@ -34,6 +37,7 @@ add_library(ghostane_core STATIC
   src/tokenizer.cpp
   src/tokenizer_http.cpp
   src/wemm_attention.cpp
+  src/wemm_ane_segment.cpp
   src/wemm_gdn.cpp
   src/wemm_model.cpp
   src/wemm_npz.cpp
@@ -41,18 +45,25 @@ add_library(ghostane_core STATIC
   src/wemm_tokenizer.cpp
   src/wemm_weights.cpp)
 target_include_directories(ghostane_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+set_source_files_properties(src/ane_private.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_compile_definitions(ghostane_core PUBLIC GHOSTANE_VERSION="${PROJECT_VERSION}")
 target_compile_definitions(ghostane_core PRIVATE ACCELERATE_NEW_LAPACK)
 target_compile_options(ghostane_core PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(ghostane_core PUBLIC
   ${ACCELERATE_FRAMEWORK}
   ${COREFOUNDATION_FRAMEWORK}
+  ${FOUNDATION_FRAMEWORK}
+  ${IOSURFACE_FRAMEWORK}
   ${ICU_CORE_LIBRARY}
   ZLIB::ZLIB)
 
 add_executable(ghost-ane-embed src/main.cpp)
 target_link_libraries(ghost-ane-embed PRIVATE ghostane_core)
 target_compile_options(ghost-ane-embed PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(ane_trace tools/ane_trace/ane_trace.cpp)
+target_link_libraries(ane_trace PRIVATE ${COREFOUNDATION_FRAMEWORK})
+target_compile_options(ane_trace PRIVATE -Wall -Wextra -Wpedantic)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -107,4 +118,14 @@ if(BUILD_TESTING)
       "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
       "${WEMM_REFERENCE_DIR}")
   set_tests_properties(wemm_selfcheck PROPERTIES TIMEOUT 300)
+
+  add_executable(wemm_ane_segment_tests tests/wemm_ane_segment_tests.cpp)
+  target_link_libraries(wemm_ane_segment_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_ane_segment_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_ane_segment
+    COMMAND wemm_ane_segment_tests
+      $<TARGET_FILE:ghost-ane-embed>
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+      "${WEMM_REFERENCE_DIR}")
+  set_tests_properties(wemm_ane_segment PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 endif()

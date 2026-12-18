@@ -1,0 +1,62 @@
+ghost-ane-embed 0.1.0 - ANE-first native multimodal embedding service
+
+Usage: ghost-ane-embed [options]
+
+Options:
+  -m, --model <path>         Model path (read-only): EmbeddingGemma 2 GGUF file in serving
+                             mode (tokenizer endpoints only; /health stays 503 not_loaded),
+                             or official model directory when combined with --self-check.
+      --self-check           Run offline golden-vector self-check and exit
+      --ane-segment          With --self-check, run the T22 WeMM layer-0 GDN ANE compute
+                             segment: private AppleNeuralEngine.framework dynamic load,
+                             MIL 1x1 projections over IOSurface, T20 CPU FP32 GDN
+                             recurrence reused, output projection on ANE
+      --reference-dir <dir>  Golden reference directory (default: repo tools/wemm_reference/references)
+      --self-check-output <path>  Write the JSON self-check report to <path> (default: stdout)
+      --host <addr>          Listen address (default: 127.0.0.1)
+      --port <port>          Listen port (default: 8080)
+  -h, --help                 Show this help and exit
+      --version              Show version and exit
+
+Self-check semantics (shared with offline T12 self-checks):
+  Runs <model-dir> through the CPU FP32 reference path (GDN FP32 recurrence,
+  full attention, last <embedding> token, bf16_prefix MRL pooling) and
+  validates tokenization, layered checkpoints and final vectors against the
+  golden reference set. It exits without listening on any port.
+  Exit codes: 0 = reference check passed; 1 = validation failed;
+  2 = usage, missing input or malformed config/reference.
+  The report keeps results:[{case,dimension,embedding}] for
+  wemm_reference compare and states device=cpu, profile=cpu-fp32-reference,
+  ane_used=false, formal_ane_success=false. CPU reference path only: passing
+  is not a formal ANE acceleration result.
+
+ANE segment self-check (--self-check --ane-segment, T22):
+  Runs WeMM layer 0 in_proj_qkv on the private AppleNeuralEngine.framework backend
+  (dynamically loaded _ANEClient/_ANEInMemoryModel, MIL 1x1 conv, IOSurface I/O),
+  reuses T20 CPU FP32 GDN recurrence, then runs out_proj on the same ANE backend.
+  Checks finite values, cosine >= 0.999 against CPU FP32 and official T19 layer_00
+  mixer checkpoints, and records device/timing evidence. Unavailable private
+  interface exits non-zero with stage=dlopen/resolve_classes/resolve_selectors
+  diagnostics. Report: device=ane+cpu, profile=wemm-ane-fp16-segment-l0-gdn,
+  ane_used=true, formal_ane_success=false (offline single-layer segment only).
+  Normal serving and T20 CPU reference paths never load the private framework.
+
+Endpoints (serving mode):
+  GET  /health        Readiness probe: 200 {"status":"ok"} once the model is
+                      loaded, 503 while it is not loaded or still loading
+  POST /tokenize      {"content": "text", "add_special": true, "parse_special": true,
+                       "with_pieces": false} -> {"tokens": [ids]}
+                      Defaults match the official EmbeddingGemma 2 tokenizer:
+                      add_special=true adds <bos>/<eos>, parse_special=true
+                      recognizes added tokens. with_pieces=true returns
+                      {"id", "piece"} objects with raw vocabulary pieces.
+                      Returns 503 when the service was started without -m.
+  POST /detokenize    {"tokens": [ids], "skip_special_tokens": true} -> {"content": "text"}
+                      skip_special_tokens defaults to true (official default),
+                      so a default round trip restores the original text.
+                      Returns 503 when the service was started without -m.
+
+Notes:
+  /tokenize add_special defaults to true, unlike llama-server (false), to match
+  the official EmbeddingGemma 2 tokenizer defaults. Pass add_special=false to
+  omit the automatic <bos>/<eos>.

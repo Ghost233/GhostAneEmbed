@@ -1,0 +1,15 @@
+ghost-ane-embed ANE segment self-check: WeMM-Embedding-Omni-0.9B layer 0 GDN
+model: tencent/WeMM-Embedding-Omni-0.9B @ 027287f57de3d701f73361bfd35a141c997ebd81
+source: /Volumes/外挂/cache/wemm-embedding-omni-0.9B-official (read-only)
+device: ane+cpu   profile: wemm-ane-fp16-segment-l0-gdn   ane_used: true   formal_ane_success: false
+scope: offline T22 single-layer ANE compute segment only; passing does not establish formal full-model service or acceleration.
+case text-en-basic: tokens=7 PASS (min segment cosine=0.999973545)
+  kernel in_proj_qkv: 1024->6144 L=7 pad=16 compile=1062.47746ms load=40.091917ms eval_median=0.208167002ms
+  kernel out_proj: 2048->1024 L=7 pad=16 compile=129.232916ms load=12.397542ms eval_median=0.157207996ms
+case text-zh-basic: tokens=11 PASS (min segment cosine=0.999979103)
+  kernel in_proj_qkv: 1024->6144 L=11 pad=16 compile=213.770125ms load=6.629792ms eval_median=0.223791003ms
+  kernel out_proj: 2048->1024 L=11 pad=16 compile=92.920708ms load=10.623917ms eval_median=0.146874994ms
+case text-mixed-short: tokens=24 PASS (min segment cosine=0.999976227)
+  kernel in_proj_qkv: 1024->6144 L=24 pad=32 compile=128.598959ms load=5.771167ms eval_median=0.216375008ms
+  kernel out_proj: 2048->1024 L=24 pad=32 compile=83.059125ms load=6.96708299ms eval_median=0.126249999ms
+self-check PASSED: 27/27 checks passed, 0 failed across 3/3 cases (offline ANE segment only; formal_ane_success=false)

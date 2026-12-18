@@ -16,6 +16,7 @@ struct SelfCheckOptions {
   std::string model_dir;
   std::string reference_dir;  // optional; auto-discovered when empty
   std::string output_path;    // optional; stdout gets the JSON report when empty
+  bool ane_segment = false;   // --ane-segment (T22 offline layer-0 ANE segment)
 };
 
 int run_self_check(const SelfCheckOptions &options);

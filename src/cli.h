@@ -16,6 +16,7 @@ struct CliOptions {
   // Path passed via -m/--model; GGUF file in serving mode or model directory for --self-check.
   std::string model;
   bool self_check = false;        // --self-check
+  bool ane_segment = false;       // --ane-segment (with --self-check)
   std::string reference_dir;      // --reference-dir <dir> (optional)
   std::string self_check_output;  // --self-check-output <path> (optional)
   bool show_help = false;

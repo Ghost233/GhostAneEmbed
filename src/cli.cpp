@@ -32,6 +32,8 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.show_version = true;
     } else if (argument == "--self-check") {
       result.options.self_check = true;
+    } else if (argument == "--ane-segment") {
+      result.options.ane_segment = true;
     } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model" ||
                argument == "--reference-dir" || argument == "--self-check-output") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
@@ -66,6 +68,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
   }
   if (result.options.show_help || result.options.show_version) return result;
+  if (result.options.ane_segment && !result.options.self_check) {
+    result.error = "option '--ane-segment' is only valid with '--self-check'";
+    return result;
+  }
   if (result.options.self_check) {
     if (result.options.model.empty()) {
       result.error = "option '--self-check' requires '-m' / '--model <model-dir>'";
@@ -95,6 +101,10 @@ std::string help_text() {
          "                             mode (tokenizer endpoints only; /health stays 503 not_loaded),\n"
          "                             or official model directory when combined with --self-check.\n"
          "      --self-check           Run offline golden-vector self-check and exit\n"
+         "      --ane-segment          With --self-check, run the T22 WeMM layer-0 GDN ANE compute\n"
+         "                             segment: private AppleNeuralEngine.framework dynamic load,\n"
+         "                             MIL 1x1 projections over IOSurface, T20 CPU FP32 GDN\n"
+         "                             recurrence reused, output projection on ANE\n"
          "      --reference-dir <dir>  Golden reference directory (default: repo tools/wemm_reference/references)\n"
          "      --self-check-output <path>  Write the JSON self-check report to <path> (default: stdout)\n"
          "      --host <addr>          Listen address (default: 127.0.0.1)\n"
@@ -113,6 +123,17 @@ std::string help_text() {
          "  wemm_reference compare and states device=cpu, profile=cpu-fp32-reference,\n"
          "  ane_used=false, formal_ane_success=false. CPU reference path only: passing\n"
          "  is not a formal ANE acceleration result.\n"
+         "\n"
+         "ANE segment self-check (--self-check --ane-segment, T22):\n"
+         "  Runs WeMM layer 0 in_proj_qkv on the private AppleNeuralEngine.framework backend\n"
+         "  (dynamically loaded _ANEClient/_ANEInMemoryModel, MIL 1x1 conv, IOSurface I/O),\n"
+         "  reuses T20 CPU FP32 GDN recurrence, then runs out_proj on the same ANE backend.\n"
+         "  Checks finite values, cosine >= 0.999 against CPU FP32 and official T19 layer_00\n"
+         "  mixer checkpoints, and records device/timing evidence. Unavailable private\n"
+         "  interface exits non-zero with stage=dlopen/resolve_classes/resolve_selectors\n"
+         "  diagnostics. Report: device=ane+cpu, profile=wemm-ane-fp16-segment-l0-gdn,\n"
+         "  ane_used=true, formal_ane_success=false (offline single-layer segment only).\n"
+         "  Normal serving and T20 CPU reference paths never load the private framework.\n"
          "\n"
          "Endpoints (serving mode):\n"
          "  GET  /health        Readiness probe: 200 {\"status\":\"ok\"} once the model is\n"

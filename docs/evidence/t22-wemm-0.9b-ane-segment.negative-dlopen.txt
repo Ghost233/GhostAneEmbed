@@ -1,0 +1,5 @@
+command: GHOSTANE_ANE_LIBRARY_PATH=/nonexistent/AppleNeuralEngine.framework/AppleNeuralEngine ./build/ghost-ane-embed -m /Volumes/外挂/cache/wemm-embedding-omni-0.9B-official --self-check --ane-segment --reference-dir tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B
+exit_code: 2 (captured by evidence run; no crash, signal=0)
+stderr:
+ghost-ane-embed: self-check failed: ANE private backend error [stage=dlopen]: dlopen failed for '/nonexistent/AppleNeuralEngine.framework/AppleNeuralEngine': dlopen(/nonexistent/AppleNeuralEngine.framework/AppleNeuralEngine, 0x0006): tried: '/nonexistent/AppleNeuralEngine.framework/AppleNeuralEngine' (no such file), '/System/Volumes/Preboot/Cryptexes/OS/nonexistent/AppleNeuralEngine.framework/AppleNeuralEngine' (no such file), '/nonexistent/AppleNeuralEngine.framework/AppleNeuralEngine' (no such file) (offline ANE segment self-check only; Core ML and T01/T02/T20 reference paths are unaffected)
+stdout_bytes:        0

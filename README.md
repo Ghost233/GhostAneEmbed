@@ -87,3 +87,6 @@ ctest --test-dir build --output-on-failure
 - `gemma_tokenizer_blackbox`：驱动真实服务进程，逐项比对官方 43 条 `/tokenize`、101 条 `/detokenize` 用例
   （含中英文、特殊标记、空白、字节回退、`with_pieces`、`parse_special`/`skip_special_tokens` 开关），
   并覆盖缺资源/坏资源诊断与请求拒绝；未提供或找不到 GGUF 时该测试显式报告 SKIP（返回码 77）。
+- `wemm_ane_segment`：T22 离线自检，真实私有 ANE 后端运行 WeMM 0.9B 第 0 层 `in_proj_qkv` 投影，复用 T20
+  CPU FP32 GDN 递推，再在 ANE 运行 `out_proj`，核对段输出与 CPU/官方参考（cosine ≥ 0.999）、私有接口不可用诊断
+  与 T20 隔离；报告与设备跟踪工具见 [docs/self-check.md](docs/self-check.md) 与 `tools/ane_trace/`。
