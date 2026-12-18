@@ -10,7 +10,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ```
 
-当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T04 实例绑定与 `-a/--alias` 别名、T06 维度与索引签名、T09b `-to/--timeout` 连接读写超时与恢复、T10 `--api-key` / `--api-key-file` 服务鉴权、T11 `--metrics` 可选 Prometheus 运行指标、T13a 自动编译与内容寻址缓存、T14 Gemma 原始 safetensors 零 Python 原生转换、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务、T28 `--ane-quant original`（默认）与显式 `fp16` 档位隔离，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）。
+当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T04 实例绑定与 `-a/--alias` 别名、T06 维度与索引签名、T09a `-np/--parallel` 并发请求隔离与工作线程池、T09b `-to/--timeout` 连接读写超时与恢复、T10 `--api-key` / `--api-key-file` 服务鉴权、T11 `--metrics` 可选 Prometheus 运行指标、T13a 自动编译与内容寻址缓存、T14 Gemma 原始 safetensors 零 Python 原生转换、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务、T28 `--ane-quant original`（默认）与显式 `fp16` 档位隔离，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）。
 
 - `-m/--model <embeddinggemma-2-F16.gguf>`：只读加载 GGUF 元数据中的 `tokenizer.ggml.*` 词表与分词器（要求 `tokenizer.ggml.model=gemma4`），提供 `/tokenize`、`/detokenize`；未加载推理模型，`/health` 保持 `503 {"status":"not_loaded"}`，`/v1/embeddings` 返回 503。
 - `-m/--model <model-dir>`：加载兼容的 EmbeddingGemma 2 Core ML 包与外置词表，提供真实 `POST /v1/embeddings`（单条 raw 文本，短桶 64 tokens）。目录需包含：
@@ -26,7 +26,8 @@ T03 实际执行档位与设备：
 
 - 权重/计算图：`junmo-k/embeddinggemma-2-ane` 的 fp16 ML Program（`compute_precision FLOAT16`），使用 `MLComputeUnitsCPUAndNeuralEngine`；`embed_64` 在 `cpuAndNeuralEngine` 计算计划下全部加权算子首选 `neural_engine`，并在运行时由 IOKit 记录 `ghost-ane-embed` 进程的 `H1xANELoadBalancerDirectPathClient` 客户端。
 - 启动时自动准备编译缓存（T13a）：缓存根优先级严格为 `--cache-dir <dir>` > 环境变量 `GHOST_ANE_EMBED_CACHE_DIR` > 独立默认用户缓存 `$HOME/Library/Caches/GhostAneEmbed`（随后回退 passwd 主目录，最后 `/tmp/GhostAneEmbed`）；帮助文本与本节均列明该优先级，原始模型目录始终只读。
-- `-to, --timeout <seconds>`：每个已接受 HTTP 连接的读写超时秒数（正整数 `1-86400`，默认 `600`，与 llama-server 默认一致；`-to` 与 `--timeout` 等价）。请求读取（请求头与请求体共用从 accept 起算的一个绝对截止时间，覆盖只发送半截头/半截 body 以及持续滴流但不空闲的慢读）或响应写出（从开始写响应起算的绝对截止时间，覆盖不读取响应导致 socket 发送缓冲填满的慢写）到达截止时间时，服务端记录 `http_server: connection timeout phase=...` 日志并主动关闭该连接、回收资源，不调用业务处理（请求读取超时）也不让慢连接无限期占用服务主循环；超时结束后下一条正常请求立即恢复编码。`0`、负数、小数、越界、非数字、缺值或重复传参均以退出码 2 报用法错误。
+- `-np, --parallel <n>`：并发请求隔离开关（T09a，正整数 `1-64`，默认 `1`；`-np` 与 `--parallel` 等价）。最多 n 个已完整解析的 `POST /v1/embeddings` 同时在分发工作线程中执行；连接读取/解析与响应写出在有界 I/O 连接线程上并发运行。`/health`、`/props`、`/v1/models`、`/tokenize`、`/detokenize`、`/metrics` 与未知路由直接在连接线程执行，不进入推理队列，因此慢读连接与饱和 embedding lane 不会阻塞健康/指标/属性请求，也不会虚增队列深度。默认 `1` 保持 embedding 推理串行（兼容 T09b 的慢写后恢复行为）；`n>1` 时至多 n 个 embedding 处理器并发执行。Gemma 视觉塔与首个图片请求触发的 `embed_512` 懒加载由互斥保护并只加载一次；WeMM 共享状态 ANE kernel 在嵌入调用处串行保护。`0`、负数、小数、越界、非数字、缺值、空值或重复传参及非服务模式使用均以退出码 2 报用法错误。详见下方 T09a 章节。
+- `-to, --timeout <seconds>`：每个已接受 HTTP 连接的读写超时秒数（正整数 `1-86400`，默认 `600`，与 llama-server 默认一致；`-to` 与 `--timeout` 等价）。请求读取（请求头与请求体共用从 accept 起算的一个绝对截止时间，覆盖只发送半截头/半截 body 以及持续滴流但不空闲的慢读）或响应写出（从开始写响应起算的绝对截止时间，覆盖不读取响应导致 socket 发送缓冲填满的慢写）到达截止时间时，服务端记录 `http_server: connection timeout phase=...` 日志并主动关闭该连接、回收资源，不调用业务处理（请求读取超时）也不占用分发工作线程；T09a 起连接读取与处理器分发解耦，慢读连接只占用其 I/O 线程。超时结束后下一条正常请求立即恢复编码；默认 `-np 1` 的 embedding 推理仍串行，慢写仍占用当前分发 worker 到写截止时间。`0`、负数、小数、越界、非数字、缺值或重复传参均以退出码 2 报用法错误。
 - 首次启动（缓存缺失）调用 `MLModel.compileModelAtURL` 一次，将编译产物与 `manifest.json` 原子发布到 `<cache-root>/coreml/<cache-key>/`。缓存键是内容寻址 SHA-256：覆盖只读源目录所有常规文件（含包内 `Manifest.json`、`model.mlmodel`、`weight.bin`、`embeddings.bf16`、`tokenizer.json`）的逐文件大小与内容 SHA-256 聚合指纹、模型名、功能名 `embed_64`、桶 `64` tokens、compute units `cpuAndNeuralEngine`、实际档位 `fp16`、请求模式 `requested_quant`（T28：`original`/`fp16`）与 OS 版本。
 - 再次启动先校验 `manifest.json` 的格式、cache key、源指纹与文件清单、配置/档位/OS 及 artifact 每个文件的字节数与 SHA-256；校验通过（cache hit）直接从缓存加载，不调用 `compileModelAtURL`，也不改写 manifest/artifact。源或配置变化会选中新条目或触发失效重编译；缺失/损坏的 manifest 或 artifact、以及“manifest 有效但 Core ML 加载失败”的情况会带明确诊断安全重建（临时 staging 目录编译，原子替换 artifact 并 fsync+rename 写 manifest）；不可写缓存路径以非零退出并报告缓存路径与原因。
 - 启动加载期间 `GET /health` 返回 `503 {"status":"loading"}`，`POST /v1/embeddings` 返回 `503 {"error":"model is loading"}`；加载完成后 `/health` 返回 `200 {"status":"ok"}`。
@@ -287,10 +288,17 @@ curl -s http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json' 
 
 ## T09b 读写超时与恢复证据
 
-- 原生实现：`src/http_server.{h,cpp}` 以非阻塞 socket + `poll()` 绝对截止时间约束已接受连接的请求读取（头/体共享 accept 起算截止时间）与响应写出（响应开始起写算截止时间）；超时直接关闭并记录 `http_server: connection timeout phase=...`，下一条请求恢复。`src/cli.{h,cpp}` / `src/main.cpp` 接入 `-to/--timeout <seconds>`（默认 600，正整数 1–86400，非法/缺值/重复退出码 2）。
+- 原生实现：`src/http_server.{h,cpp}` 以非阻塞 socket + `poll()` 绝对截止时间约束已接受连接的请求读取（头/体共享 accept 起算截止时间）与响应写出（响应开始起写算截止时间）；超时直接关闭并记录 `http_server: connection timeout phase=...`，下一条请求恢复。T09a 引入 I/O 连接线程与 `-np` 分发工作线程后，默认 `-np 1` 与 `-to` 语义保持兼容，既有 T09b 单测与真实服务黑盒在 T09a 候选上复跑通过。`src/cli.{h,cpp}` / `src/main.cpp` 接入 `-to/--timeout <seconds>`（默认 600，正整数 1–86400，非法/缺值/重复退出码 2）。
 - 独立单元测试 `http_timeout_tests`（48 checks）覆盖 CLI 契约、进程内真实 loopback `HttpServer` 的半截头/半截 body/滴流慢读与 4 MiB 响应慢写截断恢复、以及挂有慢客户端时停止响应性（约 97 ms，不等待 60 s 超时）。
 - 真实进程黑盒 `http_timeout_blackbox_tests`（25 checks，`-to 1`，只读模型源 + 预热缓存 `coreml cache decision=hit action=load compile_calls=0`）逐项记录基线编码、半截头/半截 body/滴流慢读、`/tokenize` 800 KB 大响应慢写与每次超时后紧接 `/v1/embeddings` 的恢复；实测各超时 `elapsed_ms=1000`，慢写 `bytes_sent=678428 < bytes_total=800120`，4 次恢复请求均 200、768 维有限、L2≈1、与基线余弦 1.0，耗时 4 ms。
 - 逐项输入/预期/实际与复现命令见 [docs/evidence/t09b-rw-timeout.md](docs/evidence/t09b-rw-timeout.md)，机器可读记录 [t09b-rw-timeout.json](docs/evidence/t09b-rw-timeout.json)，原始输出见 [unit-tests](docs/evidence/t09b-rw-timeout.unit-tests.txt)、[blackbox](docs/evidence/t09b-rw-timeout.blackbox-tests.txt)、[ctest](docs/evidence/t09b-rw-timeout.ctest.txt)、[help](docs/evidence/t09b-rw-timeout.help.txt)、[env](docs/evidence/t09b-rw-timeout.env.txt)。
+
+## T09a 并发隔离与 `-np/--parallel` 证据
+
+- **原生实现**：`src/cli.{h,cpp}` / `src/main.cpp` 接入 `-np/--parallel <n>`（默认 1，整数 1–64，仅服务模式；非法/缺值/重复/非服务模式退出码 2）。`src/http_server.{h,cpp}` 让每个已接受连接由有界 I/O 连接线程（内部上限 256）独立读取/解析并写响应；完整解析的 `POST /v1/embeddings` 进入进程内队列，由 `-np` 个分发工作线程执行处理器并写出响应；`HttpServerHooks::request_enqueued/request_dequeued` 在真实 push/pop 处接入 T11 队列/在途指标。`/health`、`/props`、`/v1/models`、`/tokenize`、`/detokenize`、`/metrics` 与未知路由在连接线程直通执行，不占推理 lane、不虚增 `queue_depth`；慢读连接仍在 `-to` 绝对截止时间关闭，慢写仍受写截止时间约束。`src/gemma_embedding.mm` 以 `embed512_mutex` 保护并发首个图片请求的 `embed_512` 懒加载（视觉塔沿用既有互斥），`src/wemm_embedding.cpp` 以 `inference_mutex` 串行保护共享状态 ANE kernels。
+- **实测结果**：真实 `ghost-ane-embed` 进程并发黑盒 **76 checks / 0 failures**（串行基线 `-np 1` vs 并行 `-np 2 --metrics -to 1`）：8 个串行基线（文本、Unicode、MRL 128/256/512/768、两张本地图文）与 22 个并发成功响应**响应体逐字节相等、max_abs_diff=0**；10 个并发控制端点（health/props/models/tokenize/detokenize 各 2）与 6 个并发 400 拒绝（未知字段、模型不匹配、远程图片）分别与串行基线逐字节相同且后续恢复成功。混合阶段 34 并发请求（1573 次 `/metrics` 抓取）真实观测 `max_in_flight=2`、`max_queue_depth=20`；峰值阶段 2 个图片嵌入占满 2 lane、1 个文本等待，376 次抓取精确捕获 `in_flight=2`、`queue_depth=1`；2 个慢读连接（半截头/半截 body）约 1s 关闭（`request_headers=1`、`request_body=1`），期间 health/props 即时 200，恢复嵌入与基线一致。最终指标账本精确对账：嵌入 200=22、400=6、histogram count/+Inf=28、prompt/total token=660/660、in_flight=0、queue_depth=0，`/metrics` 抓取不计入请求系列；并发首用视觉塔与 `embed_512` 各只懒加载 1 次。
+- **单元与协同回归**：`concurrency_tests` **81 checks / 0 failures**（CLI、真并发 handler 重叠、默认并行度 1 串行、真实队列/在途对账、控制直通、慢读/慢写隔离、24 并发响应不串线、并行关闭）；T09a 相关 CTest 快速集 7/7（8.59 s）；T09b 超时黑盒回归 **24 checks / 0 failures**（单元 48 checks 通过）；T11 指标黑盒回归 **33 checks / 0 failures**（单元 136 checks 通过）。
+- **逐项证据与复现**：见 [docs/evidence/t09a-concurrency-isolation.md](docs/evidence/t09a-concurrency-isolation.md)、机器可读 [t09a-concurrency-isolation.json](docs/evidence/t09a-concurrency-isolation.json)、[blackbox stdout](docs/evidence/t09a-concurrency-isolation.blackbox-tests.txt)、[串行服务日志](docs/evidence/t09a-concurrency-isolation.serial-service.log)、[并行服务日志](docs/evidence/t09a-concurrency-isolation.parallel-service.log)、[M0](docs/evidence/t09a-concurrency-isolation.metrics-baseline.prom)/[Mfinal](docs/evidence/t09a-concurrency-isolation.metrics-final.prom) 与 [T09b](docs/evidence/t09a-concurrency-isolation.t09b-regression.txt)/[T11](docs/evidence/t09a-concurrency-isolation.t11-regression.txt) 回归输出。
 
 ## T10 服务鉴权证据
 
@@ -318,8 +326,8 @@ curl -i http://127.0.0.1:8080/metrics
 | `ghostane_http_requests_total` | counter | `endpoint`（`/v1/embeddings`、`/health`、`/props`、`/v1/models`、`/tokenize`、`/detokenize`；其他路径归并为 `other` 以限制基数）、`method`、`status`。统计实际分发到应用处理器的请求；`/metrics` 抓取自身不计入。 |
 | `ghostane_http_request_duration_seconds` | histogram | `endpoint`；用单调时钟测量处理器处理耗时，含 `_bucket{le="0.01,0.025,0.05,0.1,0.25,0.5,1,2.5,5,10,30,60,+Inf"}`（累计）、`_sum`、`_count`。负值/非有限值按 0 归零，不会输出 NaN。 |
 | `ghostane_embedding_prompt_tokens_total` / `ghostane_embedding_total_tokens_total` | counter | 只对 HTTP 200 的 `POST /v1/embeddings` 响应解析真实 `usage.prompt_tokens` / `usage.total_tokens` 后累加（来自后端实际编码的 token 数，含多模态实际评估行数）；400/405/501/503、缺字段、非整数或负值均不增加。 |
-| `ghostane_requests_in_flight` | gauge | 当前正在处理器中执行的已分发应用请求数。 |
-| `ghostane_request_queue_depth` | gauge | 进程内已接受但尚未分发到处理器的排队请求数。当前 HTTP 服务单线程同步分发（accept 后立即处理），因此真实进程中该值为 0；内核 listen backlog 不计入、不冒充。注册表提供线程安全的入队/出队转换，供后续工作线程队列接入；单测以并发线程验证了观察值变化与归零。 |
+| `ghostane_requests_in_flight` | gauge | 当前正在任一 HTTP 处理器中执行的已分发应用请求数。阻塞的 `POST /v1/embeddings` 在 `-np` 分发工作线程执行，轻量控制端点在连接线程直接执行；`/metrics` 抓取自身不计。T09a 饱和实测见下方章节。 |
+| `ghostane_request_queue_depth` | gauge | 已完整解析并进入进程内队列、等待 `-np/--parallel` 个分发工作线程之一的 `POST /v1/embeddings` 请求数，由 `HttpServerHooks` 接到真实的队列 push/pop（不是模拟计数）。连接仍在发送头/体、OS listen backlog 以及直接执行的控制端点不计入。默认 `-np 1` 时仅在单 worker 忙碌且并发 embedding 到达时非零；`-np 2` 饱和时真实观测到 `in_flight=2`、`queue_depth=1`，全部完成后均回到 0。 |
 | `ghostane_process_resident_memory_bytes` | gauge | 抓取时通过 `mach_task_basic_info.resident_size` 实时读取的常驻集字节数（与 `ps -o rss=` 的 KiB 同量）；读取失败不输出该样本。 |
 | `ghostane_process_physical_footprint_bytes` | gauge | 抓取时通过 `task_vm_info.phys_footprint` 实时读取的物理足迹字节数。 |
 | `ghostane_modality_tower_loaded{tower="..."}` | gauge | 该模态塔当前是否已加载（1/0），由塔生命周期负责方报告；未报告的塔名不出现（表示未知，而非 0）。 |
@@ -353,4 +361,6 @@ ctest --test-dir build --output-on-failure
 ```
 
 - `blackbox`：T01 CLI/就绪探针测试。
+- `concurrency`：T09a `-np/--parallel` 并发契约与 loopback 工作线程池单元测试（81 checks；真实慢读/慢写、队列/在途、控制直通与并发响应隔离）。
+- `concurrency_blackbox`：真实服务串行基线 vs `-np 2` 并发逐字节对照、峰值队列/在途、慢读超时协同与懒加载隔离；需 `GHOSTANE_GEMMA_COREML_DIR`（未提供时 SKIP 77）。
 - `gemma_tokenizer_blackbox`：驱动真实服务进程，逐项比对官方 43 条 `/tokenize`、101 条 `/detokenize` 用例；未提供或找不到 GGUF 时显式报告 SKIP（返回码 77）。

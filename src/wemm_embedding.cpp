@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -98,6 +99,11 @@ struct WemmEmbeddingEngine::Impl {
   ModelMetadata metadata;
   WemmTokenizer tokenizer;
   std::unique_ptr<WemmAneModel> model;
+  // WeMM's persistent ANE kernels and their request scratch buffers are a
+  // single shared stateful engine. Serialize embed calls so concurrent HTTP
+  // lanes (-np > 1) cannot cross-contaminate each other's activations/timings;
+  // connection handling and control endpoints still run concurrently.
+  mutable std::mutex inference_mutex;
 };
 
 WemmEmbeddingEngine::WemmEmbeddingEngine() : impl_(std::make_unique<Impl>()) {}
@@ -237,6 +243,7 @@ const WemmConfig &WemmEmbeddingEngine::config() const { return impl_->model->con
 EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, EmbeddingVector *out,
                                                     std::string *error) const {
   Impl &s = *impl_;
+  std::lock_guard<std::mutex> inference_lock(s.inference_mutex);
   const double request_start = now_ms();
   std::vector<int> token_ids;
   std::string tokenize_error;

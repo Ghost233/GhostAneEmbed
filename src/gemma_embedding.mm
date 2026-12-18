@@ -319,6 +319,10 @@ struct GemmaEmbeddingEngine::Impl {
   void *model_handle = nullptr;
   void *embed512_handle = nullptr;
   bool embed512_loaded = false;
+  // Guards one-time lazy creation/read of the shared embed_512 model under
+  // concurrent first image requests (-np > 1). The model itself stays shared;
+  // prediction uses per-request MLMultiArrays so other requests are unaffected.
+  std::mutex embed512_mutex;
   std::unique_ptr<GemmaVisionTower> vision;
   bool vision_available = false;
   std::string vision_detail;
@@ -1017,44 +1021,48 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
   }
 
   @autoreleasepool {
-    if (!impl_->embed512_loaded || impl_->embed512_handle == nullptr) {
-      MLModelConfiguration *bucket_configuration = [[MLModelConfiguration alloc] init];
-      bucket_configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
-      bucket_configuration.functionName = @"embed_512";
-      bucket_configuration.modelDisplayName = @"GhostAneEmbed Gemma embed_512";
-      std::string load_error;
-      NSString *compiled_ns = [NSString stringWithUTF8String:impl_->info.compiled_model_path.c_str()];
-      MLModel *bucket_model =
-          load_model_from_compiled(compiled_ns, bucket_configuration, &load_error);
-      if (bucket_model == nil) {
-        if (error) *error = "cannot load Core ML function embed_512 for image input: " + load_error;
-        return EmbedResultKind::kInternalError;
+    GAEGemmaCoreMlHolder *bucket_holder = nil;
+    {
+      std::lock_guard<std::mutex> lock(impl_->embed512_mutex);
+      if (!impl_->embed512_loaded || impl_->embed512_handle == nullptr) {
+        MLModelConfiguration *bucket_configuration = [[MLModelConfiguration alloc] init];
+        bucket_configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
+        bucket_configuration.functionName = @"embed_512";
+        bucket_configuration.modelDisplayName = @"GhostAneEmbed Gemma embed_512";
+        std::string load_error;
+        NSString *compiled_ns = [NSString stringWithUTF8String:impl_->info.compiled_model_path.c_str()];
+        MLModel *bucket_model =
+            load_model_from_compiled(compiled_ns, bucket_configuration, &load_error);
+        if (bucket_model == nil) {
+          if (error) *error = "cannot load Core ML function embed_512 for image input: " + load_error;
+          return EmbedResultKind::kInternalError;
+        }
+        MLModelDescription *description = bucket_model.modelDescription;
+        std::string description_error;
+        if (!check_multi_array_feature(description.inputDescriptionsByName[@"inputs_embeds"], "inputs_embeds",
+                                       {1, 512, 512}, MLMultiArrayDataTypeFloat16, &description_error) ||
+            !check_multi_array_feature(description.inputDescriptionsByName[@"global_bias"], "global_bias",
+                                       {1, 1, 512, 512}, MLMultiArrayDataTypeFloat16, &description_error) ||
+            !check_multi_array_feature(description.inputDescriptionsByName[@"local_bias"], "local_bias",
+                                       {1, 1, 512, 512}, MLMultiArrayDataTypeFloat16, &description_error) ||
+            !check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool", {16, 512},
+                                       MLMultiArrayDataTypeFloat16, &description_error) ||
+            !check_multi_array_feature(description.outputDescriptionsByName[@"embedding"], "embedding",
+                                       {16, 768}, MLMultiArrayDataTypeFloat32, &description_error)) {
+          if (error) *error = description_error;
+          return EmbedResultKind::kInternalError;
+        }
+        GAEGemmaCoreMlHolder *loaded_holder = [[GAEGemmaCoreMlHolder alloc] init];
+        loaded_holder.model = bucket_model;
+        impl_->embed512_handle = (__bridge_retained void *)loaded_holder;
+        impl_->embed512_loaded = true;
+        std::fprintf(stderr,
+                     "%s: gemma text bucket lazy-loaded: state=loaded function=embed_512 profile=fp16 "
+                     "compute_units=cpuAndNeuralEngine bucket_tokens=512 slots=16 artifact=%s\n",
+                     "ghost-ane-embed", impl_->info.compiled_model_path.c_str());
       }
-      MLModelDescription *description = bucket_model.modelDescription;
-      std::string description_error;
-      if (!check_multi_array_feature(description.inputDescriptionsByName[@"inputs_embeds"], "inputs_embeds",
-                                     {1, 512, 512}, MLMultiArrayDataTypeFloat16, &description_error) ||
-          !check_multi_array_feature(description.inputDescriptionsByName[@"global_bias"], "global_bias",
-                                     {1, 1, 512, 512}, MLMultiArrayDataTypeFloat16, &description_error) ||
-          !check_multi_array_feature(description.inputDescriptionsByName[@"local_bias"], "local_bias",
-                                     {1, 1, 512, 512}, MLMultiArrayDataTypeFloat16, &description_error) ||
-          !check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool", {16, 512},
-                                     MLMultiArrayDataTypeFloat16, &description_error) ||
-          !check_multi_array_feature(description.outputDescriptionsByName[@"embedding"], "embedding",
-                                     {16, 768}, MLMultiArrayDataTypeFloat32, &description_error)) {
-        if (error) *error = description_error;
-        return EmbedResultKind::kInternalError;
-      }
-      GAEGemmaCoreMlHolder *bucket_holder = [[GAEGemmaCoreMlHolder alloc] init];
-      bucket_holder.model = bucket_model;
-      impl_->embed512_handle = (__bridge_retained void *)bucket_holder;
-      impl_->embed512_loaded = true;
-      std::fprintf(stderr,
-                   "%s: gemma text bucket lazy-loaded: state=loaded function=embed_512 profile=fp16 "
-                   "compute_units=cpuAndNeuralEngine bucket_tokens=512 slots=16 artifact=%s\n",
-                   "ghost-ane-embed", impl_->info.compiled_model_path.c_str());
+      bucket_holder = (__bridge GAEGemmaCoreMlHolder *)impl_->embed512_handle;
     }
-    GAEGemmaCoreMlHolder *bucket_holder = (__bridge GAEGemmaCoreMlHolder *)impl_->embed512_handle;
     MLModel *bucket_model = bucket_holder.model;
     if (bucket_model == nil) {
       if (error) *error = "Core ML function embed_512 is no longer available";

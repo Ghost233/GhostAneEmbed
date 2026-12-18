@@ -49,21 +49,44 @@ struct HttpResponse {
 
 using HttpHandler = std::function<HttpResponse(const HttpRequest &)>;
 
-// Minimal single-threaded HTTP/1.1 server for loopback probes and JSON
-// endpoints. Connections are handled one at a time, but every accepted
-// connection is bounded by timeout_seconds for both reading the request
-// (headers and body share one absolute deadline from accept) and writing the
-// response (one absolute deadline from the start of the response). A slow or
-// non-reading client is closed and logged when its deadline expires, so it
-// cannot hold the serve loop indefinitely. Request bodies are bounded by
-// kMaxBodyBytes.
+// Optional hooks for the in-process dispatch queue. request_enqueued fires
+// once per queued request when it is pushed for a dispatch worker;
+// request_dequeued fires when a worker pops it, immediately before the handler
+// runs. Both callbacks are invoked while the queue lock is held, so queue
+// observations are ordered; they must not call back into the server. Requests
+// handled by bypass_dispatch_queue never enter the queue and fire no hook.
+struct HttpServerHooks {
+  std::function<void()> request_enqueued;
+  std::function<void()> request_dequeued;
+  // Optional fast path: return true to run the handler and write the
+  // response directly on the connection's I/O thread without entering the
+  // dispatch queue. Control endpoints (/health, /props, /metrics, tokenizer)
+  // use this so they never wait behind saturated inference lanes and never
+  // inflate queue_depth. The predicate must be thread-safe. Empty queues all.
+  std::function<bool(const HttpRequest &)> bypass_dispatch_queue;
+};
+
+// Minimal HTTP/1.1 server for loopback probes and JSON endpoints. Accepted
+// connections are read/written concurrently on bounded I/O threads; every
+// accepted connection is bounded by timeout_seconds for both reading the
+// request (headers and body share one absolute deadline from accept) and
+// writing the response (one absolute deadline from the start of the response).
+// A slow or non-reading client is closed and logged when its deadline expires;
+// a slow request reader never occupies a dispatch worker. Fully parsed
+// requests not opted into the direct fast path wait in-process for one of
+// parallelism dispatch workers (default 1), which execute the handler and
+// write the response. Request bodies are bounded by kMaxBodyBytes; concurrently
+// attached connections are bounded by an internal cap so stalled clients cannot
+// create unbounded threads.
 class HttpServer {
  public:
   static constexpr std::size_t kMaxBodyBytes = 16u << 20;
   static constexpr int kDefaultTimeoutSeconds = 600;
+  static constexpr int kDefaultParallelism = 1;
 
   HttpServer(std::string host, std::uint16_t port, HttpHandler handler,
-             int timeout_seconds = kDefaultTimeoutSeconds);
+             int timeout_seconds = kDefaultTimeoutSeconds,
+             int parallelism = kDefaultParallelism, HttpServerHooks hooks = {});
   ~HttpServer();
 
   HttpServer(const HttpServer &) = delete;
@@ -78,14 +101,15 @@ class HttpServer {
   const std::string &host() const { return host_; }
   std::uint16_t port() const { return port_; }
   int timeout_seconds() const { return timeout_seconds_; }
+  int parallelism() const { return parallelism_; }
 
  private:
-  void handle_connection(int fd, const std::function<bool()> &stop_requested);
-
   std::string host_;
   std::uint16_t port_;
   HttpHandler handler_;
   int timeout_seconds_;
+  int parallelism_;
+  HttpServerHooks hooks_;
   int listen_fd_ = -1;
 };
 
