@@ -60,6 +60,10 @@ struct ModelMetadata {
   std::string source_dtype = kGemmaSourceDtype;
   std::string effective_profile = kGemmaEffectiveProfile;
   std::string weight_conversion = "source-fp16-passthrough-no-requantization";
+  // T29a: separate compressed weight representation from activation precision.
+  std::string weight_precision = "fp16";
+  std::string activation_precision = "fp16";
+  std::string weight_quantization = "none";
 };
 
 inline constexpr const char *kWeightSourceAggregateScheme = "GhostAneEmbed|weight-source-v1";

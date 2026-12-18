@@ -18,9 +18,10 @@ struct GemmaEmbeddingOptions {
   std::string model_dir;
   std::string cache_dir;
   std::string mmproj;  // explicit -mm/--mmproj vision package; empty = auto-discover
-  // T28: serving request mode (--ane-quant, default original). Both implemented
-  // modes use the source fp16 ML Program; requested_quant still separates cache
-  // entries, manifests and IndexSignatures.
+  // T28/T29a: serving request mode (--ane-quant, default original). original
+  // and fp16 use the source fp16 ML Program; w8a16 is implemented only for the
+  // read-only official high-precision safetensors directory and emits int8
+  // per-output-channel affine-dequantized linear weights with fp16 activations.
   AneQuantMode quant = AneQuantMode::kOriginal;
   // T13b --pack-only: after preparation/load, revalidate the published cache
   // entry checksums (manifest, compiled artifact and generated assets) so a
@@ -126,6 +127,20 @@ struct GemmaEmbeddingInfo {
   std::size_t weight_blobs = 0;
   std::uint64_t model_bytes = 0;
   std::uint64_t raw_weight_bytes = 0;
+  // T29a W8A16 compression diagnostics parsed from conversion_report.json.
+  std::string weight_precision = "fp16";
+  std::string activation_precision = "fp16";
+  std::string weight_quantization = "none";
+  std::uint64_t quantized_source_tensors = 0;
+  std::uint64_t quantized_source_elements = 0;
+  std::uint64_t affine_dequantize_ops = 0;
+  std::uint64_t int8_weight_payload_bytes = 0;
+  std::uint64_t scale_bytes = 0;
+  std::uint64_t logical_zero_point_bytes = 0;
+  std::uint64_t zero_weight_rows = 0;
+  std::uint64_t clipped_weight_values = 0;
+  double max_abs_quantization_error = 0.0;
+  double rms_quantization_error = 0.0;
 };
 
 // Fast, read-only validation of a compatible EmbeddingGemma 2 Core ML model

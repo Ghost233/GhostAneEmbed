@@ -135,6 +135,11 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   if (!validate_wemm_model_directory(options.model_dir, &validation_error)) {
     return fail(validation_error);
   }
+  if (!ane_quant_supported_for_backend(AneQuantBackend::kWemmAnE, options.quant)) {
+    return fail(std::string("option '--ane-quant ") + ane_quant_mode_name(options.quant) +
+                "' is not supported by the WeMM ANE backend; implemented modes for WeMM are '" +
+                ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) + "' (w8a16 is Core ML EmbeddingGemma 2 only)");
+  }
   const double total_start = now_ms();
   std::shared_ptr<WemmEmbeddingEngine> engine(new WemmEmbeddingEngine());
   Impl &s = *engine->impl_;
@@ -150,9 +155,6 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.info.vocab_size = s.tokenizer.vocab_size();
   s.info.embedding_token_id = s.tokenizer.embedding_token_id();
 
-  if (!ane_quant_is_implemented(options.quant)) {
-    return fail("requested --ane-quant mode is not implemented by this build");
-  }
   const AneQuantPolicy quant_policy = ane_quant_policy(AneQuantBackend::kWemmAnE, options.quant);
   std::unique_ptr<WemmAneModel> model;
   try {
@@ -242,6 +244,9 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.source_dtype = prepare.source_dtype;
   s.metadata.effective_profile = quant_policy.effective_profile;
   s.metadata.weight_conversion = quant_policy.weight_conversion;
+  s.metadata.weight_precision = quant_policy.weight_precision;
+  s.metadata.activation_precision = quant_policy.activation_precision;
+  s.metadata.weight_quantization = quant_policy.weight_quantization;
   s.metadata.function_name = "wemm_ane_24l_64";
   s.metadata.bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
   const std::string config_sha = sha256_file(options.model_dir + "/config.json");

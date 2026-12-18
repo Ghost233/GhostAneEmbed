@@ -1,18 +1,20 @@
 #include "ane_quant.h"
 
+#include <stdexcept>
+
 namespace ghostane {
 namespace {
 
 std::string unsupported_message(const std::string &value) {
   return "option '--ane-quant' value '" + value +
-         "' is not implemented in this build; only 'original' and 'fp16' are implemented "
-         "(auto, w8a16, w8a8 and w4a16 are reserved but unsupported)";
+         "' is not implemented in this build; implemented modes are 'original', 'fp16' and 'w8a16' "
+         "(w8a16 is Core ML EmbeddingGemma 2 only; auto, w8a8 and w4a16 are reserved but unsupported)";
 }
 
 std::string unknown_message(const std::string &value) {
   return "invalid value for '--ane-quant': '" + value +
-         "' (expected 'original' or 'fp16'; only 'original' and 'fp16' are implemented in this build; "
-         "auto, w8a16, w8a8 and w4a16 are not implemented in this build)";
+         "' (expected 'original', 'fp16' or 'w8a16'; implemented modes are 'original', 'fp16' and 'w8a16'; "
+         "auto, w8a8 and w4a16 are not implemented in this build)";
 }
 
 }  // namespace
@@ -29,7 +31,12 @@ AneQuantParseResult parse_ane_quant_mode(const std::string &value) {
     result.mode = AneQuantMode::kFp16;
     return result;
   }
-  if (value == "auto" || value == "w8a16" || value == "w8a8" || value == "w4a16") {
+  if (value == "w8a16") {
+    result.status = AneQuantParseStatus::kOk;
+    result.mode = AneQuantMode::kW8A16;
+    return result;
+  }
+  if (value == "auto" || value == "w8a8" || value == "w4a16") {
     result.status = AneQuantParseStatus::kUnsupported;
     result.error = unsupported_message(value);
     return result;
@@ -45,19 +52,44 @@ const char *ane_quant_mode_name(AneQuantMode mode) {
       return "original";
     case AneQuantMode::kFp16:
       return "fp16";
+    case AneQuantMode::kW8A16:
+      return "w8a16";
   }
   return "original";
 }
 
 bool ane_quant_is_implemented(AneQuantMode mode) {
-  return mode == AneQuantMode::kOriginal || mode == AneQuantMode::kFp16;
+  return mode == AneQuantMode::kOriginal || mode == AneQuantMode::kFp16 || mode == AneQuantMode::kW8A16;
 }
 
-const char *ane_quant_implemented_values() { return "original, fp16"; }
+const char *ane_quant_implemented_values() { return "original, fp16, w8a16"; }
+
+bool ane_quant_supported_for_backend(AneQuantBackend backend, AneQuantMode mode) {
+  if (!ane_quant_is_implemented(mode)) return false;
+  if (mode != AneQuantMode::kW8A16) return true;
+  return backend == AneQuantBackend::kGemmaCoreMl;
+}
+
+const char *ane_quant_backend_implemented_values(AneQuantBackend backend) {
+  return backend == AneQuantBackend::kGemmaCoreMl ? "original, fp16, w8a16" : "original, fp16";
+}
 
 AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
   AneQuantPolicy policy;
   policy.requested_quant = ane_quant_mode_name(mode);
+  if (mode == AneQuantMode::kW8A16) {
+    if (backend != AneQuantBackend::kGemmaCoreMl) {
+      throw std::logic_error("w8a16 is not supported by the WeMM ANE backend");
+    }
+    policy.source_dtype = kGemmaSourceDtype;
+    policy.effective_profile = kGemmaW8A16EffectiveProfile;
+    policy.weight_conversion =
+        "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation";
+    policy.weight_precision = "int8-per-output-channel-affine";
+    policy.activation_precision = "fp16";
+    policy.weight_quantization = "constexpr_affine_dequantize-int8-symmetric-per-output-channel";
+    return policy;
+  }
   if (backend == AneQuantBackend::kGemmaCoreMl) {
     policy.source_dtype = kGemmaSourceDtype;
     policy.effective_profile = kGemmaEffectiveProfile;
@@ -65,6 +97,9 @@ AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
     // Program with a BF16 external embedding table; no second quantization is
     // performed or needed in either implemented request mode.
     policy.weight_conversion = "source-fp16-passthrough-no-requantization";
+    policy.weight_precision = "fp16";
+    policy.activation_precision = "fp16";
+    policy.weight_quantization = "none";
     return policy;
   }
   policy.source_dtype = kWemmSourceDtype;
@@ -74,6 +109,9 @@ AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
   // required BF16->FP16 encoding (allowed necessary conversion), but never
   // adds W8A16/W8A8/W4A16 or another proactive quantization step.
   policy.weight_conversion = "bf16-source-to-required-ane-fp16-no-lower-bit-requant";
+  policy.weight_precision = "fp16";
+  policy.activation_precision = "fp16";
+  policy.weight_quantization = "none";
   return policy;
 }
 
