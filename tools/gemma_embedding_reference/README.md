@@ -173,3 +173,35 @@ T13a 范围仅限自动编译、内容寻址缓存、目录优先级、manifest 
     tools/gemma_embedding_reference/references/google-embeddinggemma-2
   ```
 - **范围边界**：仅 EmbeddingGemma 2 文本、64-token 短桶、768 维；媒体带任务前缀显式拒绝，未做视觉/音频模板；WeMM 任务语义归 T25a（当前保持 non-raw 400 拒绝，未改其模型模板）。
+
+## T07 长文本长度桶与截断参考/证据
+
+- 官方长参考 `references/google-embeddinggemma-2/long_cases.json`（`long_manifest.json` 记录 SHA-256 与耗时）由外部验收环境运行 `generate_long_reference.py` 生成：同一 `google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e` FP32 CPU 参考，覆盖 13 个文本函数桶的 26 个上下边界用例（`embed_64` 下界为可行的 2 tokens，即仅 `<bos>/<eos>`；其后每个桶下界=上一桶上限+1、上界=本桶容量），并额外计算超长 `" cat"*8300`（8302 tokens）按服务显式截断策略截到 8192 后的官方参考向量（等于 `winl8192_b512` upper-8192 边界序列 `[bos]+8190×5866+[eos]`，生成时断言两向量逐值一致）。
+- 每用例输入为 raw 文本 `" cat"*(N-2)`（官方与原生 tokenizer 对每个 `" cat"` 恰产生一个 id=5866 内容 token，加 `<bos>/<eos>` 后实际评估数=N）；参考向量为官方模型对所有真实 token 的均值池化再 L2 归一化（FP32 CPU）。
+- 证据采集脚本 `collect_long_evidence.py` 仅用 Python 标准库启动真实 `ghost-ane-embed` 进程，通过公开 CLI/HTTP 采集：`/props` 能力与 `length_buckets`；默认 `-c 0` 的 26 条边界正例（有限值、L2 范数、逐桶官方余弦≥0.999、实际 usage/function/bucket、首次懒加载与热请求分位耗时、峰值 RSS）；超长默认 400（`/tokenize` 独立真实 8302 tokens、错误含真实数与 `8192-token` 及 `--allow-truncate` 提示、无向量、随后恢复）；默认上下文 `--allow-truncate` 将 8302 tokens 显式截到 8192 的官方截断参考余弦与实际 usage=8192/original=8302/truncated=true；`-c 128` 接受 128 tokens 但拒绝 129 tokens；`-c 128 --allow-truncate` 将 200 tokens 截为 128 并对照官方 `embed_128` upper-128 参考；CLI 非法 `-c` 退出码 2；模型源目录前后 SHA-256 不变；进程存活时外部 `ioreg -l -w0 -r -c H1xANELoadBalancer`（匹配 `pid <N>, ghost-ane-embed`）与 `H11ANEIn` 快照。
+- 真实逐项输入/预期/实际结果见 `docs/evidence/t07-long-text-truncation.md` 与 `docs/evidence/t07-long-text-truncation.json`，并附 `.help.txt`、`.service-default.log`、`.service-allow-truncate.log`、`.service-ctx128.log`、`.service-ctx128-allow-truncate.log`、`.ane-ioreg-during.txt`、`.ane-ioreg-H11ANEIn.txt`。
+- 官方长参考重生成（外部验收 venv，模型目录只读；约 1 分钟）：
+  ```bash
+  /Volumes/外挂/cache/gemma-ref-venv/bin/python tools/gemma_embedding_reference/generate_long_reference.py \
+    --model-dir /path/to/google-embeddinggemma-2 \
+    --out-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2
+  ```
+- 真实服务证据重采集（沙箱内使用 /tmp 可写 HOME 与独立编译缓存副本；复用已预热编译缓存可避免重复冷编译，多函数包只编译一次、各函数句柄按需懒加载）：
+  ```bash
+  HOME=/tmp/ghostane-t07-home CFFIXED_USER_HOME=/tmp/ghostane-t07-home TMPDIR=/tmp/ghostane-t07-tmp \
+  python3 -B tools/gemma_embedding_reference/collect_long_evidence.py \
+    --binary build/ghost-ane-embed --model-dir /path/to/junmo-k-embeddinggemma-2-ane \
+    --official-model-dir /path/to/google-embeddinggemma-2 \
+    --reference-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2 \
+    --out-dir docs/evidence --prefix t07-long-text-truncation \
+    --cache-dir /path/to/warm-cache-copy --home-dir /tmp/ghostane-t07-home \
+    --work-dir /tmp/ghostane-t07-work --baseline <base-commit>
+  ```
+- 原生单测/黑盒复核（无 Python 依赖）：
+  ```bash
+  ./build/gemma_text_buckets_tests && ./build/cli_long_text_tests
+  GHOSTANE_TEST_CACHE_DIR=/path/to/warm-cache GHOSTANE_TEST_HOME=/tmp/ghostane-t07-home \
+    ./build/gemma_long_text_blackbox_tests ./build/ghost-ane-embed /path/to/junmo-k-embeddinggemma-2-ane \
+    tools/gemma_embedding_reference/references/google-embeddinggemma-2
+  ```
+- 范围：EmbeddingGemma 2 单条 raw 文本的 13 个长度桶（64..8192）、0/显式 `-c`、默认超长 400 与 `--allow-truncate` 显式截断；不包含批量（T08）、messages、媒体、MRL 逐桶新组合或 WeMM 长桶。

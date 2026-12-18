@@ -13,7 +13,13 @@ namespace ghostane {
 
 struct EmbeddingVector {
   std::vector<float> values;
+  // Actual evaluated token count after any explicit truncation (usage.prompt_tokens).
   std::size_t token_count = 0;
+  // Gemma length-bucket observability (optional; empty/0 for other backends).
+  std::size_t original_token_count = 0;  // 0 means equal to token_count
+  bool truncated = false;
+  std::string function_name;  // actually executed Core ML function (e.g. embed_128)
+  std::size_t bucket_tokens = 0;
 };
 
 enum class EmbedResultKind { kOk, kRejected, kInternalError, kNotImplemented };
@@ -64,7 +70,9 @@ class EmbeddingBackend {
   // Capabilities, weight-source fingerprint and execution profile of the
   // loaded model; drives MRL validation and IndexSignatures.
   virtual const ModelMetadata &metadata() const = 0;
-  // Encodes one raw text without adding task prefixes or truncating it.
+  // Encodes one raw text without adding task prefixes. Truncation is backend-owned
+  // and explicit (Gemma: only when serving with --allow-truncate); usage reports
+  // the actual evaluated token count.
   virtual EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                          std::string *error) const = 0;
   // True when POST /v1/embeddings may accept a JSON array of raw-text strings.

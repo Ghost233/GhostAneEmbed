@@ -552,6 +552,15 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   body += ",\"profile\":" + json::quote(metadata.profile);
   body += ",\"weight_conversion\":" + json::quote(metadata.weight_conversion);
   body += ",\"index_signature\":" + json::quote(compute_index_signature(metadata, requested_dimensions));
+  if (results.size() == 1 && (!results[0].function_name.empty() || results[0].bucket_tokens != 0)) {
+    const EmbeddingVector &single = results[0];
+    body += ",\"function\":" + json::quote(single.function_name);
+    body += ",\"bucket_tokens\":" + std::to_string(single.bucket_tokens);
+    body += ",\"truncated\":";
+    body += single.truncated ? "true" : "false";
+    body += ",\"original_tokens\":" +
+            std::to_string(single.original_token_count != 0 ? single.original_token_count : single.token_count);
+  }
   body += ",\"object\":\"list\",\"usage\":{\"prompt_tokens\":" + std::to_string(tokens) +
           ",\"total_tokens\":" + std::to_string(tokens) + "},\"data\":[";
   for (std::size_t item = 0; item < output_vectors.size(); ++item) {

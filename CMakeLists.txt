@@ -41,6 +41,7 @@ add_library(ghostane_core STATIC
   src/gemma_gguf_converter.cpp
   src/gemma_safetensors_converter.cpp
   src/gemma_task_prompt.cpp
+  src/gemma_text_buckets.cpp
   src/gemma_vision.mm
   src/gguf.cpp
   src/health.cpp
@@ -235,6 +236,16 @@ if(BUILD_TESTING)
             "$<IF:$<BOOL:${GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>,${GHOSTANE_TIMEOUT_TEST_CACHE_DIR},$ENV{GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>")
   set_tests_properties(http_timeout_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  add_executable(cli_long_text_tests tests/cli_long_text_tests.cpp)
+  target_link_libraries(cli_long_text_tests PRIVATE ghostane_core)
+  target_compile_options(cli_long_text_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME cli_long_text COMMAND cli_long_text_tests)
+
+  add_executable(gemma_text_buckets_tests tests/gemma_text_buckets_tests.cpp)
+  target_link_libraries(gemma_text_buckets_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_text_buckets_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_text_buckets COMMAND gemma_text_buckets_tests)
+
   add_executable(model_metadata_tests tests/model_metadata_tests.cpp)
   target_link_libraries(model_metadata_tests PRIVATE ghostane_core)
   target_compile_options(model_metadata_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -409,6 +420,16 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/references/google-embeddinggemma-2"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images")
   set_tests_properties(gemma_vision_blackbox PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
+  # T07: EmbeddingGemma 2 long-text length buckets, -c/--ctx-size and --allow-truncate.
+  add_executable(gemma_long_text_blackbox_tests tests/gemma_long_text_blackbox_tests.cpp)
+  target_link_libraries(gemma_long_text_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_long_text_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_long_text_blackbox
+    COMMAND gemma_long_text_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
+  set_tests_properties(gemma_long_text_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
 
   add_executable(ane_quant_tests tests/ane_quant_tests.cpp)
   target_link_libraries(ane_quant_tests PRIVATE ghostane_core)
