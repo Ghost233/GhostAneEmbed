@@ -6,13 +6,18 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <cctype>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
 namespace ghostane {
 namespace {
+
+constexpr std::size_t kMaxHeaderBytes = 16384;
 
 std::string http_status_text(int status) {
   switch (status) {
@@ -24,6 +29,10 @@ std::string http_status_text(int status) {
       return "Not Found";
     case 405:
       return "Method Not Allowed";
+    case 411:
+      return "Length Required";
+    case 413:
+      return "Payload Too Large";
     case 500:
       return "Internal Server Error";
     case 503:
@@ -43,6 +52,32 @@ bool send_all(int fd, const std::string &data) {
     }
     sent += static_cast<std::size_t>(written);
   }
+  return true;
+}
+
+std::string to_lower(std::string value) {
+  for (char &c : value) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return value;
+}
+
+std::string trim(const std::string &value) {
+  std::size_t begin = 0;
+  std::size_t end = value.size();
+  while (begin < end && (value[begin] == ' ' || value[begin] == '\t')) ++begin;
+  while (end > begin && (value[end - 1] == ' ' || value[end - 1] == '\t')) --end;
+  return value.substr(begin, end - begin);
+}
+
+bool parse_content_length(const std::string &value, std::size_t *out) {
+  if (value.empty()) return false;
+  std::size_t result = 0;
+  for (const char c : value) {
+    if (c < '0' || c > '9') return false;
+    const std::size_t digit = static_cast<std::size_t>(c - '0');
+    if (result > (static_cast<std::size_t>(-1) - digit) / 10) return false;
+    result = result * 10 + digit;
+  }
+  *out = result;
   return true;
 }
 
@@ -123,13 +158,18 @@ void HttpServer::serve(const std::function<bool()> &stop_requested) {
 void HttpServer::handle_connection(int fd) {
   const int one = 1;
   ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
-  timeval timeout{2, 0};
+  timeval timeout{10, 0};
   ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
   ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 
   std::string request;
-  char buffer[1024];
-  while (request.find("\r\n\r\n") == std::string::npos && request.size() < 8192) {
+  char buffer[8192];
+  bool headers_too_large = false;
+  while (request.find("\r\n\r\n") == std::string::npos) {
+    if (request.size() > kMaxHeaderBytes) {
+      headers_too_large = true;
+      break;
+    }
     const ssize_t n = ::recv(fd, buffer, sizeof(buffer), 0);
     if (n <= 0) break;
     request.append(buffer, static_cast<std::size_t>(n));
@@ -138,7 +178,9 @@ void HttpServer::handle_connection(int fd) {
   HttpResponse response;
   std::string method;
   const std::size_t header_end = request.find("\r\n\r\n");
-  if (header_end == std::string::npos) {
+  if (headers_too_large) {
+    response = {413, "application/json", R"({"error":"request headers too large"})"};
+  } else if (header_end == std::string::npos) {
     response = {400, "application/json", R"({"error":"malformed request"})"};
   } else {
     const std::string request_line = request.substr(0, request.find("\r\n"));
@@ -148,16 +190,80 @@ void HttpServer::handle_connection(int fd) {
     if (first_space == std::string::npos || second_space == std::string::npos) {
       response = {400, "application/json", R"({"error":"malformed request line"})"};
     } else {
-      const HttpRequest parsed{request_line.substr(0, first_space),
-                               request_line.substr(first_space + 1, second_space - first_space - 1)};
+      HttpRequest parsed;
+      parsed.method = request_line.substr(0, first_space);
+      parsed.target = request_line.substr(first_space + 1, second_space - first_space - 1);
       method = parsed.method;
-      if (parsed.method != "GET" && parsed.method != "HEAD") {
+
+      bool header_error = false;
+      std::optional<std::size_t> content_length;
+      bool expect_continue = false;
+      const std::string headers = request.substr(request.find("\r\n") + 2, header_end - request.find("\r\n") - 2);
+      std::size_t line_start = 0;
+      while (line_start < headers.size()) {
+        const std::size_t line_end = headers.find("\r\n", line_start);
+        const std::string line =
+            headers.substr(line_start, line_end == std::string::npos ? std::string::npos : line_end - line_start);
+        const std::size_t colon = line.find(':');
+        if (colon != std::string::npos) {
+          const std::string name = to_lower(trim(line.substr(0, colon)));
+          const std::string value = trim(line.substr(colon + 1));
+          if (name == "content-length") {
+            std::size_t length = 0;
+            if (!parse_content_length(value, &length) || (content_length.has_value() && *content_length != length)) {
+              header_error = true;
+            } else {
+              content_length = length;
+            }
+          } else if (name == "transfer-encoding") {
+            // Only identity bodies are supported; JSON clients send Content-Length.
+            if (to_lower(value) != "identity") header_error = true;
+          } else if (name == "expect" && to_lower(value) == "100-continue") {
+            expect_continue = true;
+          }
+        }
+        if (line_end == std::string::npos) break;
+        line_start = line_end + 2;
+      }
+
+      if (parsed.method != "GET" && parsed.method != "HEAD" && parsed.method != "POST") {
         response = {405, "application/json", R"({"error":"method not allowed"})"};
+      } else if (header_error) {
+        response = {400, "application/json", R"({"error":"invalid request headers"})"};
+      } else if (parsed.method == "POST" && !content_length.has_value()) {
+        response = {411, "application/json", R"({"error":"Content-Length is required for POST"})"};
+      } else if (content_length.has_value() && *content_length > kMaxBodyBytes) {
+        response = {413, "application/json", R"({"error":"request body too large"})"};
       } else {
-        try {
-          response = handler_(parsed);
-        } catch (...) {
-          response = {500, "application/json", R"({"error":"internal error"})"};
+        if (parsed.method == "POST" && *content_length > 0) {
+          if (expect_continue) {
+            const char *proceed = "HTTP/1.1 100 Continue\r\n\r\n";
+            send_all(fd, std::string(proceed));
+          }
+          const std::size_t body_start = header_end + 4;
+          const std::string initial_body = request.substr(body_start);
+          if (initial_body.size() >= *content_length) {
+            parsed.body = initial_body.substr(0, *content_length);
+          } else {
+            parsed.body = initial_body;
+            parsed.body.reserve(*content_length);
+            while (parsed.body.size() < *content_length) {
+              const std::size_t remaining = *content_length - parsed.body.size();
+              const ssize_t n = ::recv(fd, buffer, std::min(sizeof(buffer), remaining), 0);
+              if (n <= 0) break;
+              parsed.body.append(buffer, static_cast<std::size_t>(n));
+            }
+            if (parsed.body.size() != *content_length) {
+              response = {400, "application/json", R"({"error":"request body shorter than Content-Length"})"};
+            }
+          }
+        }
+        if (response.status == 200) {
+          try {
+            response = handler_(parsed);
+          } catch (...) {
+            response = {500, "application/json", R"({"error":"internal error"})"};
+          }
         }
       }
     }

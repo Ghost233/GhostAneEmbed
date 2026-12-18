@@ -13,6 +13,8 @@ constexpr std::uint16_t kDefaultPort = 8080;
 struct CliOptions {
   std::string host = kDefaultHost;
   std::uint16_t port = kDefaultPort;
+  // Path passed via -m/--model; empty when the service runs without a model.
+  std::string model;
   bool show_help = false;
   bool show_version = false;
 };

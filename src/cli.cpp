@@ -30,7 +30,7 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.show_help = true;
     } else if (argument == "--version") {
       result.options.show_version = true;
-    } else if (argument == "--host" || argument == "--port") {
+    } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '" + argument + "' requires a value";
         return result;
@@ -38,9 +38,17 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       const std::string &value = args[++index];
       if (argument == "--host") {
         result.options.host = value;
-      } else if (!parse_port(value, &result.options.port)) {
-        result.error = "invalid value for '--port': '" + value + "' (expected 1-65535)";
-        return result;
+      } else if (argument == "--port") {
+        if (!parse_port(value, &result.options.port)) {
+          result.error = "invalid value for '--port': '" + value + "' (expected 1-65535)";
+          return result;
+        }
+      } else {
+        if (!result.options.model.empty()) {
+          result.error = "option '" + argument + "' cannot be given more than once";
+          return result;
+        }
+        result.options.model = value;
       }
     } else if (!argument.empty() && argument[0] == '-') {
       result.error = "unknown option '" + argument + "'";
@@ -60,14 +68,34 @@ std::string help_text() {
          "Usage: " + kProgramName + " [options]\n"
          "\n"
          "Options:\n"
+         "  -m, --model <path>  Load the tokenizer embedded in a GGUF model file (read-only).\n"
+         "                      Currently supports EmbeddingGemma 2 GGUF files with\n"
+         "                      tokenizer.ggml.model=gemma4. Inference is not implemented yet,\n"
+         "                      so /health stays 503 not_loaded even after -m is loaded.\n"
          "      --host <addr>   Listen address (default: 127.0.0.1)\n"
          "      --port <port>   Listen port (default: 8080)\n"
          "  -h, --help          Show this help and exit\n"
          "      --version       Show version and exit\n"
          "\n"
          "Endpoints:\n"
-         "  GET /health         Readiness probe: 200 {\"status\":\"ok\"} once the model is\n"
-         "                      loaded, 503 while it is not loaded or still loading\n";
+         "  GET  /health        Readiness probe: 200 {\"status\":\"ok\"} once the model is\n"
+         "                      loaded, 503 while it is not loaded or still loading\n"
+         "  POST /tokenize      {\"content\": \"text\", \"add_special\": true, \"parse_special\": true,\n"
+         "                       \"with_pieces\": false} -> {\"tokens\": [ids]}\n"
+         "                      Defaults match the official EmbeddingGemma 2 tokenizer:\n"
+         "                      add_special=true adds <bos>/<eos>, parse_special=true\n"
+         "                      recognizes added tokens. with_pieces=true returns\n"
+         "                      {\"id\", \"piece\"} objects with raw vocabulary pieces.\n"
+         "                      Returns 503 when the service was started without -m.\n"
+         "  POST /detokenize    {\"tokens\": [ids], \"skip_special_tokens\": true} -> {\"content\": \"text\"}\n"
+         "                      skip_special_tokens defaults to true (official default),\n"
+         "                      so a default round trip restores the original text.\n"
+         "                      Returns 503 when the service was started without -m.\n"
+         "\n"
+         "Notes:\n"
+         "  /tokenize add_special defaults to true, unlike llama-server (false), to match\n"
+         "  the official EmbeddingGemma 2 tokenizer defaults. Pass add_special=false to\n"
+         "  omit the automatic <bos>/<eos>.\n";
 }
 
 std::string version_text() { return std::string(kProgramName) + " " + GHOSTANE_VERSION; }

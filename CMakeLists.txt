@@ -18,10 +18,14 @@ endif()
 
 add_library(ghostane_core STATIC
   src/cli.cpp
+  src/gguf.cpp
   src/health.cpp
   src/http_server.cpp
+  src/json.cpp
   src/readiness.cpp
-  src/signals.cpp)
+  src/signals.cpp
+  src/tokenizer.cpp
+  src/tokenizer_http.cpp)
 target_include_directories(ghostane_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(ghostane_core PUBLIC GHOSTANE_VERSION="${PROJECT_VERSION}")
 target_compile_options(ghostane_core PRIVATE -Wall -Wextra -Wpedantic)
@@ -37,8 +41,22 @@ if(BUILD_TESTING)
   target_compile_options(health_fixture PRIVATE -Wall -Wextra -Wpedantic)
 
   add_executable(blackbox_tests tests/blackbox_tests.cpp)
+  target_link_libraries(blackbox_tests PRIVATE ghostane_core)
   target_compile_options(blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME blackbox
     COMMAND blackbox_tests $<TARGET_FILE:ghost-ane-embed> $<TARGET_FILE:health_fixture>)
   set_tests_properties(blackbox PROPERTIES TIMEOUT 180)
+
+  add_executable(tokenizer_blackbox_tests tests/tokenizer_blackbox_tests.cpp)
+  target_link_libraries(tokenizer_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(tokenizer_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  # The GGUF source is read-only reference input. Override the path with
+  # -DGHOSTANE_GEMMA_GGUF=<file> or the GHOSTANE_GEMMA_GGUF environment
+  # variable; when it is absent the test registers as skipped with a message.
+  set(GHOSTANE_GEMMA_GGUF "" CACHE FILEPATH "EmbeddingGemma 2 GGUF with embedded tokenizer metadata")
+  add_test(NAME gemma_tokenizer_blackbox
+    COMMAND tokenizer_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/cases.json
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF}>,${GHOSTANE_GEMMA_GGUF},$ENV{GHOSTANE_GEMMA_GGUF}>")
+  set_tests_properties(gemma_tokenizer_blackbox PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
 endif()

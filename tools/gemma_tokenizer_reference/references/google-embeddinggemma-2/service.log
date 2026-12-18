@@ -1,0 +1,2 @@
+ghost-ane-embed: tokenizer loaded from '/Volumes/外挂/lmstudio/models/unsloth/embeddinggemma-2-GGUF/embeddinggemma-2-F16.gguf' (gemma4, vocab=262144, merges=514906, added=24)
+ghost-ane-embed listening on http://127.0.0.1:49376 (tokenizer loaded; inference model not loaded; /health returns 503)
