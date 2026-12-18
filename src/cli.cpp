@@ -3,6 +3,8 @@
 #include <charconv>
 #include <system_error>
 
+#include "http_auth.h"
+
 #ifndef GHOSTANE_VERSION
 #define GHOSTANE_VERSION "0.0.0"
 #endif
@@ -46,6 +48,14 @@ bool parse_chunk_sizes(const std::string &value, std::vector<int> *sizes) {
   return !sizes->empty();
 }
 
+// True when text repeats any already-parsed key; such text must never be echoed.
+bool contains_configured_key(const std::string &text, const std::vector<std::string> &keys) {
+  for (const std::string &key : keys) {
+    if (!key.empty() && text.find(key) != std::string::npos) return true;
+  }
+  return false;
+}
+
 }  // namespace
 
 CliParseResult parse_cli(const std::vector<std::string> &args) {
@@ -87,6 +97,50 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       }
       result.options.ane_quant = quant.mode;
       result.options.ane_quant_explicit = true;
+    } else if (argument == "--api-key" || argument.rfind("--api-key=", 0) == 0) {
+      std::string value;
+      if (argument == "--api-key") {
+        if (index + 1 >= args.size() || args[index + 1].empty() || args[index + 1][0] == '-') {
+          result.error =
+              "option '--api-key' requires a non-empty value (use --api-key=<key> if the key starts with '-')";
+          return result;
+        }
+        value = args[++index];
+      } else {
+        value = argument.substr(std::string("--api-key=").size());
+        if (value.empty()) {
+          result.error = "option '--api-key' requires a non-empty value";
+          return result;
+        }
+      }
+      if (!is_valid_api_key(value)) {
+        // Never echo the supplied value: it is key material.
+        result.error =
+            "invalid value for '--api-key': keys must be non-empty single tokens without whitespace "
+            "or control characters";
+        return result;
+      }
+      result.options.api_keys.push_back(value);
+    } else if (argument == "--api-key-file" || argument.rfind("--api-key-file=", 0) == 0) {
+      if (!result.options.api_key_file.empty()) {
+        result.error = "option '--api-key-file' cannot be given more than once";
+        return result;
+      }
+      std::string value;
+      if (argument == "--api-key-file") {
+        if (index + 1 >= args.size() || args[index + 1].empty()) {
+          result.error = "option '--api-key-file' requires a non-empty value";
+          return result;
+        }
+        value = args[++index];
+      } else {
+        value = argument.substr(std::string("--api-key-file=").size());
+        if (value.empty()) {
+          result.error = "option '--api-key-file' requires a non-empty value";
+          return result;
+        }
+      }
+      result.options.api_key_file = value;
     } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model" ||
                argument == "-mm" || argument == "--mmproj" ||
                argument == "-to" || argument == "--timeout" ||
@@ -150,14 +204,33 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
         result.options.chunk_reference_dir = value;
       }
     } else if (!argument.empty() && argument[0] == '-') {
-      result.error = "unknown option '" + argument + "'";
+      // Unknown options may carry secrets (for example a typo of --api-key=...).
+      // Echo only a safe option name and redact any attached value.
+      const std::size_t equals = argument.find('=');
+      const bool api_key_prefixed = argument.rfind("--api-key", 0) == 0 || argument.rfind("-api-key", 0) == 0;
+      if (contains_configured_key(argument, result.options.api_keys)) {
+        result.error = "unknown option '<redacted because it repeats a configured API key>'";
+      } else if (equals != std::string::npos) {
+        result.error = "unknown option '" + argument.substr(0, equals) + "=<redacted>'";
+      } else if (api_key_prefixed) {
+        result.error = "unknown option '<api-key-prefixed option redacted>'";
+      } else {
+        result.error = "unknown option '" + argument + "'";
+      }
       return result;
     } else {
-      result.error = "unexpected argument '" + argument + "'";
+      result.error = contains_configured_key(argument, result.options.api_keys)
+                         ? std::string("unexpected argument '<redacted because it repeats a configured API key>'")
+                         : "unexpected argument '" + argument + "'";
       return result;
     }
   }
   if (result.options.show_help || result.options.show_version) return result;
+  if ((!result.options.api_keys.empty() || !result.options.api_key_file.empty()) &&
+      (result.options.self_check || !result.options.chunk_state_check.empty())) {
+    result.error = "options '--api-key' / '--api-key-file' are only valid in serving mode";
+    return result;
+  }
   if (result.options.ane_segment && !result.options.self_check) {
     result.error = "option '--ane-segment' is only valid with '--self-check'";
     return result;
@@ -287,6 +360,24 @@ std::string help_text() {
          "                             --chunk-state-check). The mode is part of Core ML cache\n"
          "                             keys/manifests (requested_quant) and WeMM cache keys/index\n"
          "                             entries, so original and fp16 never share cached entries.\n"
+         "      --api-key <key>         Serving mode only. Require HTTP API key authentication:\n"
+         "                             every request except the public GET/HEAD /health probe\n"
+         "                             must send 'Authorization: Bearer <key>'. May be repeated\n"
+         "                             to configure multiple keys and combined with\n"
+         "                             --api-key-file. Keys must be non-empty single tokens without\n"
+         "                             whitespace or control characters. Missing/empty/invalid\n"
+         "                             values exit with code 2. Key values are never echoed in logs\n"
+         "                             or errors; prefer --api-key-file to keep keys out of argv.\n"
+         "      --api-key-file <path>   Serving mode only. Load additional API keys from a file, one\n"
+         "                             per line; surrounding whitespace/CR/LF is trimmed and empty\n"
+         "                             lines or lines starting with '#' are ignored. Missing,\n"
+         "                             unreadable, non-regular, empty or invalid-key files fail\n"
+         "                             startup with exit code 1 and a diagnostic that never echoes\n"
+         "                             key material. When any key is configured, GET/HEAD /health\n"
+         "                             stays public (llama-server compatibility) and every other\n"
+         "                             request without exactly one valid Authorization: Bearer\n"
+         "                             credential receives HTTP 401 with 'WWW-Authenticate: Bearer'\n"
+         "                             and JSON body {\"error\":\"missing or invalid API key\"}.\n"
          "      --self-check           Run offline golden-vector self-check and exit\n"
          "      --ane-segment          With --self-check, run the T22 WeMM layer-0 GDN ANE compute\n"
          "                             segment: private AppleNeuralEngine.framework dynamic load,\n"

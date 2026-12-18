@@ -9,6 +9,7 @@
 #include <string>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 #include "cli.h"
@@ -17,6 +18,7 @@
 #include "gemma_embedding.h"
 #include "gemma_safetensors_converter.h"
 #include "health.h"
+#include "http_auth.h"
 #include "http_server.h"
 #include "json_dom.h"
 #include "model_metadata.h"
@@ -69,6 +71,24 @@ int main(int argc, char **argv) {
   // Serving mode. A GGUF file loads only the native tokenizer (T02); a model
   // directory containing a compatible EmbeddingGemma 2 Core ML package loads
   // the real embedding engine asynchronously while /health answers 503.
+  // API key authentication is configured before any model preparation or socket
+  // bind, so key-file errors fail fast and no key material is ever logged.
+  std::vector<std::string> api_keys = parsed.options.api_keys;
+  if (!parsed.options.api_key_file.empty()) {
+    ghostane::ApiKeyFileResult loaded = ghostane::load_api_key_file(parsed.options.api_key_file);
+    if (!loaded.ok()) {
+      std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, loaded.error.c_str());
+      return 1;
+    }
+    api_keys.insert(api_keys.end(), loaded.keys.begin(), loaded.keys.end());
+  }
+  const ghostane::HttpAuthMiddleware http_auth(std::move(api_keys));
+  if (http_auth.enabled()) {
+    std::fprintf(stderr,
+                 "%s: HTTP API key authentication enabled (%zu %s; Authorization: Bearer; "
+                 "GET/HEAD /health remains public)\n",
+                 ghostane::kProgramName, http_auth.key_count(), http_auth.key_count() == 1 ? "key" : "keys");
+  }
   std::shared_ptr<const ghostane::GemmaTokenizer> gguf_tokenizer;
   bool model_directory_mode = false;
   bool wemm_model_directory_mode = false;
@@ -145,9 +165,11 @@ int main(int argc, char **argv) {
 
   ghostane::HttpServer server(
       parsed.options.host, parsed.options.port,
-      [&readiness, &gguf_tokenizer, &engine_mutex, &gemma_engine, &wemm_engine, wemm_model_directory_mode](
+      [&http_auth, &readiness, &gguf_tokenizer, &engine_mutex, &gemma_engine, &wemm_engine,
+       wemm_model_directory_mode](
           const ghostane::HttpRequest &request)
           -> ghostane::HttpResponse {
+        if (auto unauthorized = http_auth.authorize(request)) return *unauthorized;
         if (request.path() == "/health") {
           if (request.method != "GET" && request.method != "HEAD") {
             return {405, "application/json", R"({"error":"method not allowed"})"};

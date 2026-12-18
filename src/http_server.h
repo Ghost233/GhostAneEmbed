@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace ghostane {
 
@@ -10,6 +12,17 @@ struct HttpRequest {
   std::string method;
   std::string target;
   std::string body;
+  // Request headers in wire order, names lowercased and values trimmed of
+  // surrounding spaces/tabs. Duplicates are preserved for the auth layer.
+  std::vector<std::pair<std::string, std::string>> headers;
+
+  HttpRequest() = default;
+  HttpRequest(std::string method_value, std::string target_value, std::string body_value,
+              std::vector<std::pair<std::string, std::string>> headers_value = {})
+      : method(std::move(method_value)),
+        target(std::move(target_value)),
+        body(std::move(body_value)),
+        headers(std::move(headers_value)) {}
 
   // Request target without the query string.
   std::string path() const {
@@ -22,6 +35,16 @@ struct HttpResponse {
   int status = 200;
   std::string content_type = "application/json";
   std::string body;
+  // Extra response headers (e.g. WWW-Authenticate), emitted in order.
+  std::vector<std::pair<std::string, std::string>> headers;
+
+  HttpResponse() = default;
+  HttpResponse(int status_value, std::string content_type_value, std::string body_value,
+                std::vector<std::pair<std::string, std::string>> headers_value = {})
+      : status(status_value),
+        content_type(std::move(content_type_value)),
+        body(std::move(body_value)),
+        headers(std::move(headers_value)) {}
 };
 
 using HttpHandler = std::function<HttpResponse(const HttpRequest &)>;
