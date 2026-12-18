@@ -68,6 +68,10 @@ struct GemmaPackageOptions {
   std::string source_dtype = "bf16-safetensors";
   std::string tokenizer_source_path;  // empty: do not generate tokenizer.json
   Json source_details = Json::object();  // optional report.source_details object
+  int bucket_tokens = 64;
+  int slots = 8;
+  std::string function_name = "embed_64";
+  std::string package_dir_name = "EmbeddingGemma2Text.mlpackage";
 };
 
 // Shared graph builder/writer used by both T14 and T15: validates the full
@@ -112,5 +116,14 @@ bool convert_safetensors_tensor_to_fp16(const SafetensorsFile &file, const std::
 bool generate_gemma_coreml_package(const std::string &model_dir, const std::string &output_dir,
                                    const CoreMlSourceFingerprint *source_fingerprint,
                                    GemmaPackageReport *report, std::string *error);
+
+// T36 raw-mode multimodal helper: generates a separate text package for an
+// arbitrary static bucket (for example 512 tokens / 16 slots for audio+text).
+// The official safetensors source stays read-only and conversion remains native.
+bool generate_gemma_text_bucket_package(const std::string &model_dir, const std::string &output_dir,
+                                        int bucket_tokens, int slots, const std::string &function_name,
+                                        const std::string &package_dir_name,
+                                        const CoreMlSourceFingerprint *source_fingerprint,
+                                        GemmaPackageReport *report, std::string *error);
 
 }  // namespace ghostane

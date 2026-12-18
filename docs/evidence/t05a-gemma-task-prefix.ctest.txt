@@ -1,0 +1,21 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t05a-gemma-task-prefix/build
+    Start  1: blackbox
+1/8 Test  #1: blackbox .........................   Passed    1.31 sec
+    Start  3: wemm_unit
+2/8 Test  #3: wemm_unit ........................   Passed    0.02 sec
+    Start  9: embedding_http
+3/8 Test  #9: embedding_http ...................   Passed    0.31 sec
+    Start 10: gemma_task_prompt
+4/8 Test #10: gemma_task_prompt ................   Passed    0.07 sec
+    Start 11: model_metadata
+5/8 Test #11: model_metadata ...................   Passed    0.01 sec
+    Start 15: gemma_cache
+6/8 Test #15: gemma_cache ......................   Passed    0.04 sec
+    Start 17: http_auth
+7/8 Test #17: http_auth ........................   Passed    0.01 sec
+    Start 22: ane_quant
+8/8 Test #22: ane_quant ........................   Passed    0.01 sec
+
+100% tests passed out of 8
+
+Total Test time (real) =   1.77 sec

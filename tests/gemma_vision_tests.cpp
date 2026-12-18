@@ -396,8 +396,9 @@ void test_http_multimodal_contract() {
   response = post(R"({"input":[{"image":"/tmp/a.png"},{"image":"/tmp/b.png"}]})", &backend);
   check(response.status == 400 && contains(response.body, "multiple images"),
         "multiple images across ordered parts are explicitly rejected in this build");
-  response = post(R"({"input":{"audio":"/tmp/a.wav"}})", &backend);
-  check(response.status == 400 && contains(response.body, "audio"), "audio input is explicitly rejected");
+  response = post(R"({"input":{"audio":["/tmp/a.wav","/tmp/b.wav"]}})", &backend);
+  check(response.status == 400 && contains(response.body, "multiple audio"),
+        "multiple audio values are explicitly rejected (single audio is T36-supported)");
   response = post(R"({"input":{"video":"/tmp/a.mp4"}})", &backend);
   check(response.status == 200 && backend.last_request.video == "/tmp/a.mp4" && backend.last_request.image.empty() &&
             backend.last_request.text == "<|video|>",

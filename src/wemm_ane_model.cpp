@@ -683,7 +683,7 @@ const WemmConfig &WemmAneModel::config() const { return impl_->config; }
 const WemmPrepareStats &WemmAneModel::prepare_stats() const { return impl_->prepare; }
 
 void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<float> *native_embedding,
-                                 WemmRequestStats *stats) const {
+                                 WemmRequestStats *stats, int dimension) const {
   Impl &s = *impl_;
   const int L = static_cast<int>(input_ids.size());
   if (L <= 0 || L > kWemmShortBucketTokens) {
@@ -691,6 +691,11 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
                              std::to_string(kWemmShortBucketTokens) + " tokens");
   }
   if (L > s.max_tokens) throw std::runtime_error("input exceeds model max_tokens");
+  const int requested_dimension = dimension > 0 ? dimension : s.output_dimension;
+  if (requested_dimension < 1 || requested_dimension > s.output_dimension) {
+    throw std::runtime_error("WeMM MRL dimension " + std::to_string(dimension) +
+                             " is outside 1.." + std::to_string(s.output_dimension));
+  }
   for (const int id : input_ids) {
     if (id < 0 || id >= s.vocab_size) throw std::runtime_error("token id out of vocabulary range");
   }
@@ -882,9 +887,9 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
   rmsnorm_rows(hidden.data(), s.final_norm.data(), L, H, s.rms_eps, true, final_normed);
   const std::vector<float> result =
       mrl_prefix_pool(final_normed.data() + static_cast<std::size_t>(L - 1) * H, H,
-                      s.output_dimension, 0);
-  if (static_cast<int>(result.size()) != s.output_dimension || !all_finite(result)) {
-    throw std::runtime_error("WeMM native pooling returned a non-finite or wrong-sized embedding");
+                      s.output_dimension, requested_dimension);
+  if (static_cast<int>(result.size()) != requested_dimension || !all_finite(result)) {
+    throw std::runtime_error("WeMM bf16_prefix MRL pooling returned a non-finite or wrong-sized embedding");
   }
   const double final_ms = now_ms() - final_start;
   if (native_embedding != nullptr) *native_embedding = result;
@@ -900,6 +905,344 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
     stats->token_count = L;
     stats->ane_layers = s.config.num_hidden_layers;
     stats->ane_kernel_evaluations = static_cast<int>(s.kernels.size());
+    stats->embedding_lookup_ms = lookup_ms;
+    stats->cpu_aux_ms = compute_ms;
+    stats->ane_eval_ms = eval_after - eval_before;
+    stats->ane_pack_ms = pack_after - pack_before;
+    stats->ane_unpack_ms = unpack_after - unpack_before;
+    stats->final_norm_pool_ms = final_ms;
+    stats->forward_ms = now_ms() - request_start;
+  }
+}
+
+
+void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
+                                    std::vector<float> *native_embedding,
+                                    WemmRequestStats *stats, int dimension) const {
+  Impl &s = *impl_;
+  const int L = static_cast<int>(input.input_ids.size());
+  if (L <= 0) throw std::runtime_error("WeMM sequence forward requires at least one token");
+  if (L > s.max_tokens) throw std::runtime_error("input exceeds model max_tokens");
+  const int requested_dimension = dimension > 0 ? dimension : s.output_dimension;
+  if (requested_dimension < 1 || requested_dimension > s.output_dimension) {
+    throw std::runtime_error("WeMM MRL dimension " + std::to_string(dimension) +
+                             " is outside 1.." + std::to_string(s.output_dimension));
+  }
+  for (const int id : input.input_ids) {
+    if (id < 0 || id >= s.vocab_size) throw std::runtime_error("token id out of vocabulary range");
+  }
+  if (input.input_ids.back() != s.embedding_token_id) {
+    throw std::runtime_error("final valid token must be <embedding> (id " +
+                             std::to_string(s.embedding_token_id) + ")");
+  }
+  const bool has_positions = !input.position_t.empty() || !input.position_h.empty() ||
+                             !input.position_w.empty();
+  if (has_positions && (static_cast<int>(input.position_t.size()) != L ||
+                        static_cast<int>(input.position_h.size()) != L ||
+                        static_cast<int>(input.position_w.size()) != L)) {
+    throw std::runtime_error("3-D MRoPE position arrays must all have length L");
+  }
+  int image_occurrences = 0;
+  if (input.image_token_id >= 0) {
+    for (const int id : input.input_ids) {
+      if (id == input.image_token_id) ++image_occurrences;
+    }
+  }
+  if (image_occurrences > 0) {
+    if (input.image_embeddings.size() != static_cast<std::size_t>(image_occurrences) * s.H) {
+      throw std::runtime_error("image embeddings count does not match image placeholder tokens");
+    }
+  } else if (!input.image_embeddings.empty()) {
+    throw std::runtime_error("image embeddings supplied without matching placeholder tokens");
+  }
+
+  if (stats != nullptr) *stats = WemmRequestStats{};
+  const double request_start = now_ms();
+  const int H = s.H;
+  const int I = s.I;
+
+  double eval_before = 0.0, pack_before = 0.0, unpack_before = 0.0;
+  for (const auto &kernel : s.kernels) {
+    const ane_private::KernelTimings &t = kernel->timings();
+    eval_before += t.eval_total_ms;
+    pack_before += t.pack_total_ms;
+    unpack_before += t.unpack_total_ms;
+  }
+  double compute_ms = 0.0;
+  double lookup_ms = 0.0;
+  int injected_images = 0;
+
+  // MRoPE inverse frequencies for the partial rotary dim (64 = head_dim*0.25).
+  const int half = s.rotary_dim / 2;
+  std::vector<float> inv_freq(static_cast<std::size_t>(half));
+  for (int i = 0; i < half; ++i) {
+    const double exponent = static_cast<double>(2 * i) / static_cast<double>(s.rotary_dim);
+    inv_freq[static_cast<std::size_t>(i)] =
+        static_cast<float>(1.0 / std::pow(static_cast<double>(s.rope_theta), exponent));
+  }
+  // Checkpoint text_config.rope_parameters.mrope_section = [11, 11, 10],
+  // interleaved: T owns the remaining indices; H overwrites idx 1,4,...,31;
+  // W overwrites idx 2,5,...,29.
+  auto make_chunk_rope = [&](int start, int C, std::vector<float> &cos_table,
+                             std::vector<float> &sin_table) {
+    cos_table.assign(static_cast<std::size_t>(C) * s.rotary_dim, 0.0f);
+    sin_table.assign(static_cast<std::size_t>(C) * s.rotary_dim, 0.0f);
+    for (int t = 0; t < C; ++t) {
+      const int g = start + t;
+      for (int i = 0; i < half; ++i) {
+        int position = g;
+        if (has_positions) {
+          if ((i % 3) == 1 && i < 33) position = input.position_h[static_cast<std::size_t>(g)];
+          else if ((i % 3) == 2 && i < 30) position = input.position_w[static_cast<std::size_t>(g)];
+          else position = input.position_t[static_cast<std::size_t>(g)];
+        }
+        const float freq = static_cast<float>(position) * inv_freq[static_cast<std::size_t>(i)];
+        const float c = std::cos(freq);
+        const float sn = std::sin(freq);
+        cos_table[static_cast<std::size_t>(t) * s.rotary_dim + i] = c;
+        cos_table[static_cast<std::size_t>(t) * s.rotary_dim + half + i] = c;
+        sin_table[static_cast<std::size_t>(t) * s.rotary_dim + i] = sn;
+        sin_table[static_cast<std::size_t>(t) * s.rotary_dim + half + i] = sn;
+      }
+    }
+  };
+
+  struct GdnState {
+    std::vector<float> conv_state;
+    std::vector<float> recurrent_state;
+  };
+  struct AttnState {
+    std::vector<float> key_cache;
+    std::vector<float> value_cache;
+  };
+  const std::size_t layer_count = static_cast<std::size_t>(s.config.num_hidden_layers);
+  std::vector<GdnState> gdn_states(layer_count);
+  std::vector<AttnState> attn_states(layer_count);
+  for (std::size_t li = 0; li < layer_count; ++li) {
+    if (s.config.layer_types[li] == "linear_attention") {
+      gdn_states[li].conv_state.assign(static_cast<std::size_t>(s.conv_dim) *
+                                           (s.config.linear_conv_kernel_dim - 1), 0.0f);
+      gdn_states[li].recurrent_state.assign(static_cast<std::size_t>(s.gdn_heads) * s.key_head_dim *
+                                                s.value_head_dim, 0.0f);
+    } else {
+      attn_states[li].key_cache.assign(static_cast<std::size_t>(s.kv_heads) * s.attn_head_dim * L, 0.0f);
+      attn_states[li].value_cache.assign(static_cast<std::size_t>(s.kv_heads) * L * s.attn_head_dim, 0.0f);
+    }
+  }
+
+  int chunks = 0;
+  int last_chunk = 0;
+  std::vector<float> hidden;
+  for (int start = 0; start < L; start += kWemmShortBucketTokens) {
+    const int C = std::min(kWemmShortBucketTokens, L - start);
+    last_chunk = C;
+    ++chunks;
+    const double lookup_start = now_ms();
+    hidden.assign(static_cast<std::size_t>(C) * H, 0.0f);
+    for (int t = 0; t < C; ++t) {
+      const int g = start + t;
+      const int id = input.input_ids[static_cast<std::size_t>(g)];
+      float *dst = hidden.data() + static_cast<std::size_t>(t) * H;
+      if (input.image_token_id >= 0 && id == input.image_token_id) {
+        const float *src = input.image_embeddings.data() + static_cast<std::size_t>(injected_images) * H;
+        std::copy(src, src + H, dst);
+        ++injected_images;
+      } else {
+        const std::vector<float> row = s.weights.row_to_float32(s.embed_name, id);
+        std::copy(row.begin(), row.end(), dst);
+      }
+    }
+    lookup_ms += now_ms() - lookup_start;
+
+    std::vector<float> cos_table, sin_table;
+    make_chunk_rope(start, C, cos_table, sin_table);
+
+    std::vector<float> normed, mixer, post_mix, post_normed, mlp_out;
+    for (int li = 0; li < s.config.num_hidden_layers; ++li) {
+      const Impl::Layer &layer = s.layers[static_cast<std::size_t>(li)];
+      const std::size_t base = static_cast<std::size_t>(li) * 4;
+      auto &k_in = *s.kernels[base + 0];
+      auto &k_out = *s.kernels[base + 1];
+      auto &k_mlp_in = *s.kernels[base + 2];
+      auto &k_mlp_down = *s.kernels[base + 3];
+
+      double t0 = now_ms();
+      rmsnorm_rows(hidden.data(), layer.input_layernorm.data(), C, H, s.rms_eps, true, normed);
+      compute_ms += now_ms() - t0;
+
+      if (layer.type == "linear_attention") {
+        std::vector<float> in_out;
+        k_in.evaluate(normed.data(), C, in_out);
+        t0 = now_ms();
+        const int in_out_dim = s.conv_dim + s.value_dim + 2 * s.gdn_heads;
+        std::vector<float> qkv(static_cast<std::size_t>(C) * s.conv_dim);
+        std::vector<float> z(static_cast<std::size_t>(C) * s.value_dim);
+        std::vector<float> b(static_cast<std::size_t>(C) * s.gdn_heads);
+        std::vector<float> a(static_cast<std::size_t>(C) * s.gdn_heads);
+        for (int t = 0; t < C; ++t) {
+          const float *row = in_out.data() + static_cast<std::size_t>(t) * in_out_dim;
+          std::copy(row, row + s.conv_dim, qkv.begin() + static_cast<std::size_t>(t) * s.conv_dim);
+          row += s.conv_dim;
+          std::copy(row, row + s.value_dim, z.begin() + static_cast<std::size_t>(t) * s.value_dim);
+          row += s.value_dim;
+          std::copy(row, row + s.gdn_heads, b.begin() + static_cast<std::size_t>(t) * s.gdn_heads);
+          row += s.gdn_heads;
+          std::copy(row, row + s.gdn_heads, a.begin() + static_cast<std::size_t>(t) * s.gdn_heads);
+        }
+        compute_ms += now_ms() - t0;
+        t0 = now_ms();
+        GdnState &state = gdn_states[static_cast<std::size_t>(li)];
+        std::vector<float> mixed;
+        causal_conv1d_silu_stateful(qkv.data(), layer.conv1d.data(), C, s.conv_dim,
+                                    s.config.linear_conv_kernel_dim, state.conv_state.data(), mixed);
+        const int heads = s.gdn_heads;
+        const int key_head_dim = s.key_head_dim;
+        const int value_head_dim = s.value_head_dim;
+        std::vector<float> q(static_cast<std::size_t>(C) * heads * key_head_dim);
+        std::vector<float> k(static_cast<std::size_t>(C) * heads * key_head_dim);
+        std::vector<float> v(static_cast<std::size_t>(C) * heads * value_head_dim);
+        for (int t = 0; t < C; ++t) {
+          const float *row = mixed.data() + static_cast<std::size_t>(t) * s.conv_dim;
+          for (int h = 0; h < heads; ++h) {
+            const int kh = h * s.key_heads / heads;
+            std::copy(row + static_cast<std::size_t>(kh) * key_head_dim,
+                      row + static_cast<std::size_t>(kh + 1) * key_head_dim,
+                      q.begin() + (static_cast<std::size_t>(t) * heads + h) * key_head_dim);
+            std::copy(row + s.key_dim + static_cast<std::size_t>(kh) * key_head_dim,
+                      row + s.key_dim + static_cast<std::size_t>(kh + 1) * key_head_dim,
+                      k.begin() + (static_cast<std::size_t>(t) * heads + h) * key_head_dim);
+            std::copy(row + 2 * s.key_dim + static_cast<std::size_t>(h) * value_head_dim,
+                      row + 2 * s.key_dim + static_cast<std::size_t>(h + 1) * value_head_dim,
+                      v.begin() + (static_cast<std::size_t>(t) * heads + h) * value_head_dim);
+          }
+        }
+        std::vector<float> beta(static_cast<std::size_t>(C) * heads);
+        std::vector<float> g(static_cast<std::size_t>(C) * heads);
+        for (int t = 0; t < C; ++t) {
+          for (int h = 0; h < heads; ++h) {
+            const std::size_t idx = static_cast<std::size_t>(t) * heads + h;
+            beta[idx] = sigmoid(b[idx]);
+            const float log_decay = -std::exp(layer.a_log[static_cast<std::size_t>(h)]) *
+                                    softplus(a[idx] + layer.dt_bias[static_cast<std::size_t>(h)]);
+            g[idx] = log_decay;
+          }
+        }
+        std::vector<float> core;
+        gated_delta_recurrence_stateful(q.data(), k.data(), v.data(), g.data(), beta.data(), C,
+                                        heads, key_head_dim, value_head_dim,
+                                        state.recurrent_state.data(), core);
+        const int rows = C * heads;
+        std::vector<float> gated_norm;
+        rmsnorm_rows(core.data(), layer.gdn_norm.data(), rows, value_head_dim, s.rms_eps, false,
+                     gated_norm);
+        std::vector<float> gated(gated_norm.size());
+        for (std::size_t i = 0; i < gated.size(); ++i) gated[i] = gated_norm[i] * silu(z[i]);
+        compute_ms += now_ms() - t0;
+        k_out.evaluate(gated.data(), C, mixer);
+      } else {
+        std::vector<float> qkv_out;
+        k_in.evaluate(normed.data(), C, qkv_out);
+        t0 = now_ms();
+        const int q_out = s.q_heads * s.attn_head_dim * 2;
+        const int kv_out = s.kv_heads * s.attn_head_dim;
+        const int qkv_out_dim = q_out + 2 * kv_out;
+        std::vector<float> qg(static_cast<std::size_t>(C) * q_out);
+        std::vector<float> key_raw(static_cast<std::size_t>(C) * kv_out);
+        std::vector<float> value_raw(static_cast<std::size_t>(C) * kv_out);
+        for (int t = 0; t < C; ++t) {
+          const float *row = qkv_out.data() + static_cast<std::size_t>(t) * qkv_out_dim;
+          std::copy(row, row + q_out, qg.begin() + static_cast<std::size_t>(t) * q_out);
+          row += q_out;
+          std::copy(row, row + kv_out, key_raw.begin() + static_cast<std::size_t>(t) * kv_out);
+          row += kv_out;
+          std::copy(row, row + kv_out, value_raw.begin() + static_cast<std::size_t>(t) * kv_out);
+        }
+        std::vector<float> query(static_cast<std::size_t>(C) * s.q_stride);
+        std::vector<float> gate(static_cast<std::size_t>(C) * s.q_stride, 0.0f);
+        for (int t = 0; t < C; ++t) {
+          const float *row = qg.data() + static_cast<std::size_t>(t) * s.q_stride * 2;
+          for (int h = 0; h < s.q_heads; ++h) {
+            std::copy(row + h * s.attn_head_dim * 2,
+                      row + h * s.attn_head_dim * 2 + s.attn_head_dim,
+                      query.begin() + static_cast<std::size_t>(t) * s.q_stride + h * s.attn_head_dim);
+            std::copy(row + h * s.attn_head_dim * 2 + s.attn_head_dim,
+                      row + h * s.attn_head_dim * 2 + s.attn_head_dim * 2,
+                      gate.begin() + static_cast<std::size_t>(t) * s.q_stride + h * s.attn_head_dim);
+          }
+        }
+        std::vector<float> query_normed, key_normed;
+        rmsnorm_rows(query.data(), layer.q_norm.data(), C * s.q_heads, s.attn_head_dim, s.rms_eps,
+                     true, query_normed);
+        rmsnorm_rows(key_raw.data(), layer.k_norm.data(), C * s.kv_heads, s.attn_head_dim, s.rms_eps,
+                     true, key_normed);
+        apply_partial_rope(query_normed.data(), cos_table.data(), sin_table.data(), C, s.q_heads,
+                           s.attn_head_dim, s.rotary_dim);
+        apply_partial_rope(key_normed.data(), cos_table.data(), sin_table.data(), C, s.kv_heads,
+                           s.attn_head_dim, s.rotary_dim);
+        AttnState &state = attn_states[static_cast<std::size_t>(li)];
+        std::vector<float> attn_out;
+        const float scale = 1.0f / std::sqrt(static_cast<float>(s.attn_head_dim));
+        full_attention_gated_cache(query_normed.data(), key_normed.data(), value_raw.data(),
+                                   gate.data(), C, s.q_heads, s.kv_heads, s.attn_head_dim, scale,
+                                   start, L, state.key_cache.data(), state.value_cache.data(),
+                                   attn_out);
+        compute_ms += now_ms() - t0;
+        k_out.evaluate(attn_out.data(), C, mixer);
+      }
+
+      double t1 = now_ms();
+      post_mix.resize(hidden.size());
+      for (std::size_t i = 0; i < hidden.size(); ++i) post_mix[i] = hidden[i] + mixer[i];
+      rmsnorm_rows(post_mix.data(), layer.post_attention_layernorm.data(), C, H, s.rms_eps, true,
+                   post_normed);
+      compute_ms += now_ms() - t1;
+
+      std::vector<float> mlp_in;
+      k_mlp_in.evaluate(post_normed.data(), C, mlp_in);
+      t1 = now_ms();
+      std::vector<float> act(static_cast<std::size_t>(C) * I);
+      for (int t = 0; t < C; ++t) {
+        const float *row = mlp_in.data() + static_cast<std::size_t>(t) * 2 * I;
+        float *dst = act.data() + static_cast<std::size_t>(t) * I;
+        for (int j = 0; j < I; ++j) dst[j] = silu(row[j]) * row[I + j];
+      }
+      compute_ms += now_ms() - t1;
+      k_mlp_down.evaluate(act.data(), C, mlp_out);
+      t1 = now_ms();
+      hidden = post_mix;
+      for (std::size_t i = 0; i < hidden.size(); ++i) hidden[i] += mlp_out[i];
+      compute_ms += now_ms() - t1;
+    }
+  }
+  if (injected_images != image_occurrences) {
+    throw std::runtime_error("image placeholder token count changed during chunked forward");
+  }
+
+  const double final_start = now_ms();
+  std::vector<float> final_normed;
+  rmsnorm_rows(hidden.data(), s.final_norm.data(), last_chunk, H, s.rms_eps, true, final_normed);
+  const std::vector<float> result =
+      mrl_prefix_pool(final_normed.data() + static_cast<std::size_t>(last_chunk - 1) * H, H,
+                      s.output_dimension, requested_dimension);
+  if (static_cast<int>(result.size()) != requested_dimension || !all_finite(result)) {
+    throw std::runtime_error("WeMM bf16_prefix MRL pooling returned a non-finite or wrong-sized embedding");
+  }
+  const double final_ms = now_ms() - final_start;
+  if (native_embedding != nullptr) *native_embedding = result;
+
+  if (stats != nullptr) {
+    double eval_after = 0.0, pack_after = 0.0, unpack_after = 0.0;
+    for (const auto &kernel : s.kernels) {
+      const ane_private::KernelTimings &t = kernel->timings();
+      eval_after += t.eval_total_ms;
+      pack_after += t.pack_total_ms;
+      unpack_after += t.unpack_total_ms;
+    }
+    stats->token_count = L;
+    stats->sequence_chunks = chunks;
+    stats->image_tokens = injected_images;
+    stats->ane_layers = s.config.num_hidden_layers;
+    stats->ane_kernel_evaluations = static_cast<int>(s.kernels.size()) * chunks;
     stats->embedding_lookup_ms = lookup_ms;
     stats->cpu_aux_ms = compute_ms;
     stats->ane_eval_ms = eval_after - eval_before;

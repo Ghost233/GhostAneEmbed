@@ -3,9 +3,12 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <limits>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -14,6 +17,7 @@
 #include "ane_quant.h"
 #include "json_dom.h"
 #include "wemm_tokenizer.h"
+#include "wemm_vision.h"
 #include "wemm_weights.h"
 
 namespace ghostane {
@@ -50,6 +54,18 @@ std::string read_small_file(const std::string &path) {
   while ((got = std::fread(buffer, 1, sizeof(buffer), file)) > 0) text.append(buffer, got);
   std::fclose(file);
   return text;
+}
+
+// T25b: resolve an optional requested MRL dimension against the loaded model's
+// config-declared supported set; 0 selects the native default dimension.
+bool resolve_wemm_dimension(const ModelMetadata &metadata, std::size_t requested, std::size_t *out,
+                            std::string *error) {
+  const std::size_t value = requested == 0 ? metadata.default_dimensions : requested;
+  if (value > static_cast<std::size_t>(std::numeric_limits<long long>::max())) {
+    if (error != nullptr) *error = "'dimensions' value is out of range for this model";
+    return false;
+  }
+  return validate_dimensions(metadata, static_cast<long long>(value), out, error);
 }
 
 }  // namespace
@@ -98,6 +114,12 @@ struct WemmEmbeddingEngine::Impl {
   ModelMetadata metadata;
   WemmTokenizer tokenizer;
   std::unique_ptr<WemmAneModel> model;
+  // WeMM's persistent ANE kernels and their request scratch buffers are a
+  // single shared stateful engine. Serialize embed calls so concurrent HTTP
+  // lanes (-np > 1) cannot cross-contaminate each other's activations/timings;
+  // connection handling and control endpoints still run concurrently.
+  mutable std::mutex inference_mutex;
+  std::shared_ptr<const WemmVisionTower> vision;
 };
 
 WemmEmbeddingEngine::WemmEmbeddingEngine() : impl_(std::make_unique<Impl>()) {}
@@ -162,12 +184,58 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   }
   s.model = std::move(model);
 
+  // T40: optional vision weights in the same read-only safetensors source.
+  // Presence is detected from the header; the tower weights are loaded as CPU
+  // FP32 and the declared profile honestly reports CPU execution.
+  std::string vision_detail;
+  if (wemm_vision_weights_present(options.model_dir, &vision_detail)) {
+    std::string vision_load_error;
+    std::shared_ptr<const WemmVisionTower> vision = WemmVisionTower::load(options.model_dir, &vision_load_error);
+    if (!vision) return fail(std::string("WeMM vision tower preparation failed: ") + vision_load_error);
+    const WemmVisionLoadInfo &v = vision->load_info();
+    s.info.vision_available = v.available;
+    s.info.vision_state = v.state;
+    s.info.vision_detail = v.detail;
+    s.info.vision_profile = v.profile;
+    s.info.vision_compute_units = v.compute_units;
+    s.info.vision_blocks = v.blocks;
+    s.info.vision_weight_tensors = v.weight_tensors;
+    s.info.vision_weight_bytes_fp32 = v.weight_bytes_fp32;
+    s.info.vision_peak_rss_bytes = v.peak_rss_bytes;
+    s.info.vision_load_ms = v.load_ms;
+    s.vision = std::move(vision);
+  } else {
+    s.info.vision_available = false;
+    s.info.vision_state = "unavailable";
+    s.info.vision_detail = vision_detail;
+  }
+
   s.metadata.model = s.info.model_name;
   s.metadata.context_length = static_cast<std::size_t>(kWemmShortBucketTokens);
-  s.metadata.modalities = {"text"};
+  s.metadata.modalities = s.info.vision_available ? std::vector<std::string>{"text", "image"}
+                                                  : std::vector<std::string>{"text"};
   s.metadata.default_dimensions = static_cast<std::size_t>(cfg.output_dimension);
-  s.metadata.mrl_dimensions = {};
+  // T25b: report the model's actual MRL support set from config.json
+  // (matryoshka_dimensions), always including the native output dimension.
+  std::vector<std::size_t> mrl_dimensions;
+  for (const int dim : cfg.mrl_dimensions) {
+    if (dim > 0) mrl_dimensions.push_back(static_cast<std::size_t>(dim));
+  }
+  if (std::find(mrl_dimensions.begin(), mrl_dimensions.end(), s.metadata.default_dimensions) ==
+      mrl_dimensions.end()) {
+    mrl_dimensions.push_back(s.metadata.default_dimensions);
+  }
+  std::sort(mrl_dimensions.begin(), mrl_dimensions.end());
+  mrl_dimensions.erase(std::unique(mrl_dimensions.begin(), mrl_dimensions.end()), mrl_dimensions.end());
+  s.metadata.mrl_dimensions = std::move(mrl_dimensions);
   s.metadata.normalization = "bf16_prefix";
+  // T05b: real native pooling is last over the final valid token, which the
+  // request path requires to be the trailing <embedding> marker; normalization
+  // follows the checkpoint's embedding_inference.pooling_normalization.
+  s.metadata.pooling = "last";
+  s.metadata.pooling_normalization = cfg.pooling_normalization;
+  s.metadata.pooling_marker = "<embedding>";
+  s.metadata.pooling_marker_token_id = cfg.embedding_token_id;
   s.metadata.profile = quant_policy.effective_profile;
   s.metadata.compute_units = "privateANE+CPU";
   s.metadata.requested_quant = quant_policy.requested_quant;
@@ -186,6 +254,17 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       {"tokenizer.json", tokenizer_sha},
   };
   s.metadata.weight_source_sha256 = compute_weight_source_sha256(s.metadata.weight_source_files);
+  {
+    std::string supported;
+    for (const std::size_t dim : s.metadata.mrl_dimensions) {
+      if (!supported.empty()) supported += ", ";
+      supported += std::to_string(dim);
+    }
+    std::fprintf(stderr,
+                 "%s: wemm MRL: normalization=bf16_prefix order=truncate_then_bf16_l2_normalize "
+                 "supported_dimensions=[%s] default_dimension=%zu\n",
+                 kProgramName, supported.c_str(), s.metadata.default_dimensions);
+  }
 
   const double total_end = now_ms();
   s.info.total_prepare_ms = total_end - total_start;
@@ -218,6 +297,24 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                "24_layers_all_linear_mlp gdn_state_dtype=fp32 cpu_aux=gdn_recurrence_attention_softmax_rope_rmsnorm_gate_residual_"
                "embedding_lookup_pooling formal_ane_success=true\n",
                kProgramName);
+  if (s.info.vision_available) {
+    std::fprintf(stderr,
+                 "%s: wemm vision tower: state=loaded available=yes profile=%s compute_units=%s "
+                 "device_scope=vision_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 "
+                 "blocks=%d hidden=%d out_hidden=%d weight_tensors=%zu weight_bytes_fp32=%zu "
+                 "load_ms=%.1f peak_rss_mb=%.1f modalities=[text,image] "
+                 "text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32\n",
+                 kProgramName, s.info.vision_profile.c_str(), s.info.vision_compute_units.c_str(),
+                 s.info.vision_blocks, kWemmVisionHidden, kWemmVisionOutHidden,
+                 s.info.vision_weight_tensors, s.info.vision_weight_bytes_fp32, s.info.vision_load_ms,
+                 static_cast<double>(s.info.vision_peak_rss_bytes) / (1024.0 * 1024.0));
+  } else {
+    std::fprintf(stderr,
+                 "%s: wemm vision tower: state=unavailable available=no reason=\"%s\" "
+                 "modalities=[text] (text-only serving remains available; image requests are rejected "
+                 "with an explicit 501 diagnostic)\n",
+                 kProgramName, s.info.vision_detail.c_str());
+  }
   std::fprintf(stderr,
                "%s: wemm ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
                "profile=ane-fp16+cpu-fp32 weight_conversion=%s\n",
@@ -234,9 +331,34 @@ std::size_t WemmEmbeddingEngine::embedding_dimension() const {
 const WemmEmbeddingInfo &WemmEmbeddingEngine::info() const { return impl_->info; }
 const WemmConfig &WemmEmbeddingEngine::config() const { return impl_->model->config(); }
 
+EmbedResultKind WemmEmbeddingEngine::embed_text(const TextRequest &request, EmbeddingVector *out,
+                                               std::string *error) const {
+  if (request.input_type != TextInputType::kRaw || !request.prompt_name.empty()) {
+    // Keep the shared backend contract for task prefixes/prompt_name (WeMM
+    // task semantics are not implemented; T25a). Restore the native default
+    // dimension for the base-class rejection path.
+    TextRequest native_request = request;
+    native_request.dimensions = 0;
+    return EmbeddingBackend::embed_text(native_request, out, error);
+  }
+  return embed_raw_text_at_dimension(request.text, request.dimensions, out, error);
+}
+
 EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, EmbeddingVector *out,
                                                     std::string *error) const {
+  return embed_raw_text_at_dimension(text, impl_->metadata.default_dimensions, out, error);
+}
+
+EmbedResultKind WemmEmbeddingEngine::embed_raw_text_at_dimension(const std::string &text,
+                                                                std::size_t dimension,
+                                                                EmbeddingVector *out,
+                                                                std::string *error) const {
   Impl &s = *impl_;
+  std::size_t requested_dimension = 0;
+  if (!resolve_wemm_dimension(s.metadata, dimension, &requested_dimension, error)) {
+    return EmbedResultKind::kRejected;
+  }
+  std::lock_guard<std::mutex> inference_lock(s.inference_mutex);
   const double request_start = now_ms();
   std::vector<int> token_ids;
   std::string tokenize_error;
@@ -273,13 +395,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, Emb
   WemmRequestStats stats;
   std::vector<float> values;
   try {
-    s.model->forward_short(token_ids, &values, &stats);
+    s.model->forward_short(token_ids, &values, &stats, static_cast<int>(requested_dimension));
   } catch (const std::exception &e) {
     if (error != nullptr) *error = std::string("WeMM ANE forward failed: ") + e.what();
     std::fprintf(stderr, "%s: wemm request error: %s\n", kProgramName, e.what());
     return EmbedResultKind::kInternalError;
   }
-  if (static_cast<int>(values.size()) != s.info.output_dimension) {
+  if (values.size() != requested_dimension) {
     if (error != nullptr) *error = "WeMM forward returned a wrong-sized or non-finite embedding";
     return EmbedResultKind::kInternalError;
   }
@@ -292,6 +414,11 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, Emb
   out->values = std::move(values);
   out->token_count = static_cast<std::size_t>(token_count);
   const double total_ms = now_ms() - request_start;
+  std::fprintf(stderr,
+               "%s: wemm native pooling: strategy=last marker=%s marker_token_id=%d final_token_id=%d "
+               "final_token_matches=true normalization=%s\n",
+               kProgramName, s.metadata.pooling_marker.c_str(), s.info.embedding_token_id,
+               static_cast<int>(token_ids.back()), s.metadata.pooling_normalization.c_str());
   const double accounted = stats.ane_eval_ms + stats.ane_pack_ms + stats.ane_unpack_ms +
                            stats.cpu_aux_ms + stats.embedding_lookup_ms +
                            stats.final_norm_pool_ms;
@@ -300,11 +427,165 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, Emb
                "tokenize_ms=%.3f forward_ms=%.3f total_ms=%.3f ane_eval_ms=%.3f ane_pack_ms=%.3f "
                "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
                "other_ms=%.3f peak_rss_mb=%.1f\n",
-               kProgramName, token_count, s.info.output_dimension, stats.ane_layers,
+               kProgramName, token_count, static_cast<int>(requested_dimension), stats.ane_layers,
                stats.ane_kernel_evaluations, tokenize_ms, stats.forward_ms, total_ms,
                stats.ane_eval_ms, stats.ane_pack_ms, stats.ane_unpack_ms, stats.cpu_aux_ms,
                stats.embedding_lookup_ms, stats.final_norm_pool_ms,
                stats.forward_ms - accounted, peak_rss_mb());
+  return EmbedResultKind::kOk;
+}
+
+
+EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &request,
+                                                      EmbeddingVector *out,
+                                                      std::string *error) const {
+  Impl &s = *impl_;
+  std::size_t requested_dimension = 0;
+  if (!resolve_wemm_dimension(s.metadata, request.dimensions, &requested_dimension, error)) {
+    return EmbedResultKind::kRejected;
+  }
+  std::lock_guard<std::mutex> inference_lock(s.inference_mutex);
+  if (!s.vision || !s.info.vision_available) {
+    if (error) {
+      *error = "image input is not available: this WeMM model directory has no vision weights "
+               "(model.visual.* tensors); text-only serving remains available";
+    }
+    return EmbedResultKind::kNotImplemented;
+  }
+  if (out == nullptr) {
+    if (error) *error = "null multimodal embedding output";
+    return EmbedResultKind::kInternalError;
+  }
+  const double request_start = now_ms();
+
+  std::string before, after, prompt_error;
+  if (!wemm_split_canonical_image_prompt(request.text, &before, &after, &prompt_error)) {
+    if (error) *error = prompt_error;
+    return EmbedResultKind::kRejected;
+  }
+
+  DecodedImage decoded;
+  std::string decode_error;
+  if (!decode_image_source(request.image, &decoded, &decode_error)) {
+    if (error) *error = "image input rejected: " + decode_error;
+    return EmbedResultKind::kRejected;
+  }
+  const double preprocess_start = now_ms();
+  WemmImagePreprocessInfo prepared;
+  std::string preprocess_error;
+  if (!prepare_wemm_vision_inputs(decoded, &prepared, &preprocess_error)) {
+    if (error) *error = "image input rejected: " + preprocess_error;
+    return EmbedResultKind::kRejected;
+  }
+  const double preprocess_ms = now_ms() - preprocess_start;
+
+  const double tokenize_start = now_ms();
+  const std::string rendered = wemm_render_image_prompt(before, after, prepared.merged_tokens);
+  std::vector<int> token_ids;
+  std::string tokenize_error;
+  if (!s.tokenizer.encode_rendered_prompt(rendered, &token_ids, &tokenize_error)) {
+    if (error) *error = "WeMM multimodal tokenization failed: " + tokenize_error;
+    return EmbedResultKind::kInternalError;
+  }
+  if (token_ids.empty() || token_ids.back() != s.info.embedding_token_id) {
+    if (error) {
+      *error = "native WeMM image template did not end with <embedding> token id " +
+               std::to_string(s.info.embedding_token_id);
+    }
+    return EmbedResultKind::kInternalError;
+  }
+  const int token_count = static_cast<int>(token_ids.size());
+  const int max_tokens = s.model->config().max_tokens;
+  if (token_count > max_tokens) {
+    if (error) {
+      *error = "multimodal input is too long: " + std::to_string(token_count) +
+               " tokens (native WeMM image template plus trailing <embedding>) exceeds model max_tokens " +
+               std::to_string(max_tokens) + " (no silent truncation)";
+    }
+    return EmbedResultKind::kRejected;
+  }
+  std::vector<int> pos_t, pos_h, pos_w;
+  std::string position_error;
+  if (!wemm_build_image_position_ids(token_ids, prepared.grid_t, prepared.grid_h, prepared.grid_w,
+                                     &pos_t, &pos_h, &pos_w, &position_error)) {
+    if (error) *error = "native WeMM image template positions failed: " + position_error;
+    return EmbedResultKind::kInternalError;
+  }
+  const double tokenize_ms = now_ms() - tokenize_start;
+
+  const double vision_start = now_ms();
+  WemmVisionStats vision_stats;
+  std::vector<float> image_embeddings;
+  std::string vision_error;
+  if (!s.vision->project(prepared, &image_embeddings, &vision_stats, &vision_error)) {
+    if (error) *error = "WeMM vision tower failed: " + vision_error;
+    return EmbedResultKind::kInternalError;
+  }
+  if (image_embeddings.size() !=
+      static_cast<std::size_t>(prepared.merged_tokens) * s.info.output_dimension) {
+    if (error) *error = "WeMM vision tower returned an inconsistent projected embedding count";
+    return EmbedResultKind::kInternalError;
+  }
+  vision_stats.preprocess_ms = preprocess_ms;
+  vision_stats.total_ms = preprocess_ms + vision_stats.forward_ms;
+  const double vision_ms = now_ms() - vision_start;
+
+  WemmSequenceInput sequence;
+  sequence.input_ids = token_ids;
+  sequence.position_t = std::move(pos_t);
+  sequence.position_h = std::move(pos_h);
+  sequence.position_w = std::move(pos_w);
+  sequence.image_token_id = kWemmImageTokenId;
+  sequence.image_embeddings = std::move(image_embeddings);
+  WemmRequestStats stats;
+  std::vector<float> values;
+  try {
+    s.model->forward_sequence(sequence, &values, &stats, static_cast<int>(requested_dimension));
+  } catch (const std::exception &e) {
+    if (error) *error = std::string("WeMM ANE multimodal forward failed: ") + e.what();
+    std::fprintf(stderr, "%s: wemm multimodal request error: %s\n", kProgramName, e.what());
+    return EmbedResultKind::kInternalError;
+  }
+  if (values.size() != requested_dimension) {
+    if (error) *error = "WeMM forward returned a wrong-sized or non-finite embedding";
+    return EmbedResultKind::kInternalError;
+  }
+  for (const float value : values) {
+    if (!std::isfinite(value)) {
+      if (error) *error = "WeMM forward returned a non-finite embedding";
+      return EmbedResultKind::kInternalError;
+    }
+  }
+  out->values = std::move(values);
+  out->token_count = static_cast<std::size_t>(token_count);
+  const double total_ms = now_ms() - request_start;
+  const double vision_forward_ms = vision_stats.patch_embed_ms + vision_stats.position_embed_ms +
+                                   vision_stats.blocks_ms + vision_stats.merger_ms;
+  std::fprintf(stderr,
+               "%s: wemm vision ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 "
+               "blocks=%d original=%dx%d resized=%dx%d grid=%dx%d patches=%d merged_tokens=%d "
+               "preprocess_ms=%.3f patch_embed_ms=%.3f position_embed_ms=%.3f blocks_ms=%.3f "
+               "merger_ms=%.3f vision_forward_ms=%.3f vision_total_ms=%.3f\n",
+               kProgramName, vision_stats.blocks, prepared.original_width, prepared.original_height,
+               prepared.resized_width, prepared.resized_height, prepared.grid_h, prepared.grid_w,
+               prepared.patches, prepared.merged_tokens, vision_stats.preprocess_ms,
+               vision_stats.patch_embed_ms, vision_stats.position_embed_ms, vision_stats.blocks_ms,
+               vision_stats.merger_ms, vision_forward_ms, vision_stats.total_ms);
+  const double accounted = stats.ane_eval_ms + stats.ane_pack_ms + stats.ane_unpack_ms +
+                           stats.cpu_aux_ms + stats.embedding_lookup_ms +
+                           stats.final_norm_pool_ms;
+  std::fprintf(stderr,
+               "%s: wemm multimodal request ok: tokens=%d chunks=%d image_tokens=%d dim=%d "
+               "text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu "
+               "vision_profile=cpu-fp32 tokenize_ms=%.3f vision_ms=%.3f ane_forward_ms=%.3f "
+               "total_ms=%.3f ane_layers=%d ane_kernels=%d ane_eval_ms=%.3f ane_pack_ms=%.3f "
+               "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
+               "other_ms=%.3f peak_rss_mb=%.1f\n",
+               kProgramName, token_count, stats.sequence_chunks, stats.image_tokens,
+               static_cast<int>(requested_dimension), tokenize_ms, vision_ms, stats.forward_ms, total_ms,
+               stats.ane_layers, stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms,
+               stats.ane_unpack_ms, stats.cpu_aux_ms, stats.embedding_lookup_ms,
+               stats.final_norm_pool_ms, stats.forward_ms - accounted, peak_rss_mb());
   return EmbedResultKind::kOk;
 }
 

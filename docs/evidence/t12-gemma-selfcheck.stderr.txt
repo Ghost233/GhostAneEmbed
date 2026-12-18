@@ -1,0 +1,1 @@
+self-check report written to docs/evidence/t12-gemma-selfcheck.json

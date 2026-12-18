@@ -237,7 +237,7 @@ void test_signature_and_metadata_reports() {
   fp16.profile = "ane-fp16+cpu-fp32";
   fp16.model = "wemm-embedding-omni-0.9b";
   fp16.default_dimensions = 1024;
-  fp16.mrl_dimensions = {};
+  fp16.mrl_dimensions = {64, 128, 256, 512, 1024};
   fp16.normalization = "bf16_prefix";
   const auto root_fp16 = ghostane::json::parse(ghostane::render_model_metadata_json(fp16), &error);
   check(root_fp16.has_value(), "fp16 /props document is strict JSON: " + error);
@@ -262,6 +262,13 @@ void test_signature_and_metadata_reports() {
               root_wemm_original->find("index_signature")->string !=
                   root_fp16->find("index_signature")->string,
           "/props WeMM original and fp16 signatures differ");
+    if (root_wemm_original.has_value() && root_wemm_original->find("index_signatures")) {
+      const auto *sigs = root_wemm_original->find("index_signatures");
+      check(sigs->type == ghostane::json::Value::Type::Object && sigs->object.size() == 5 &&
+                sigs->find("64") && sigs->find("128") && sigs->find("256") && sigs->find("512") &&
+                sigs->find("1024"),
+            "WeMM /props index_signatures covers all five bf16_prefix MRL dimensions");
+    }
   }
   {
     std::string list_error;

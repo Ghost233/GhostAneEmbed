@@ -1,0 +1,27 @@
+Test project /tmp/ghostane-t08-build
+      Start  1: blackbox
+ 1/11 Test  #1: blackbox .........................   Passed    0.86 sec
+      Start  9: embedding_http
+ 2/11 Test  #9: embedding_http ...................   Passed    0.01 sec
+      Start 10: http_timeout
+ 3/11 Test #10: http_timeout .....................   Passed    4.46 sec
+      Start 12: model_metadata
+ 4/11 Test #12: model_metadata ...................   Passed    0.02 sec
+      Start 13: metrics
+ 5/11 Test #13: metrics ..........................   Passed    0.01 sec
+      Start 15: gemma_tokenizer_json
+ 6/11 Test #15: gemma_tokenizer_json .............   Passed    0.01 sec
+      Start 16: gemma_converter
+ 7/11 Test #16: gemma_converter ..................   Passed    0.04 sec
+      Start 17: gemma_vision
+ 8/11 Test #17: gemma_vision .....................   Passed    0.03 sec
+      Start 18: gemma_cache
+ 9/11 Test #18: gemma_cache ......................   Passed    0.09 sec
+      Start 21: http_auth
+10/11 Test #21: http_auth ........................   Passed    0.02 sec
+      Start 26: ane_quant
+11/11 Test #26: ane_quant ........................   Passed    0.02 sec
+
+100% tests passed out of 11
+
+Total Test time (real) =   5.58 sec

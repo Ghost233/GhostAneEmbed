@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "json_dom.h"
+#include "pooling.h"
 #include "wemm_attention.h"
 #include "wemm_gdn.h"
 #include "wemm_tensor.h"
@@ -104,6 +105,9 @@ WemmConfig load_wemm_config(const std::string &model_dir) {
   cfg.mrl_dimensions = read_int_array(root.at("matryoshka_dimensions"), "matryoshka_dimensions");
   const Json &inference = root.at("embedding_inference");
   cfg.pooling_normalization = inference.at("pooling_normalization").as_string();
+  require(root.contains("pooling_type") && root.at("pooling_type").is_string(),
+          "missing pooling_type (expected LAST: native WeMM pooling selects the final <embedding> token)");
+  cfg.pooling_type = root.at("pooling_type").as_string();
   cfg.max_tokens = inference.at("max_tokens").as_int();
 
   require(cfg.hidden_size == 1024, "hidden_size " + std::to_string(cfg.hidden_size) + " != 1024");
@@ -124,8 +128,10 @@ WemmConfig load_wemm_config(const std::string &model_dir) {
   require(cfg.hidden_act == "silu", "unsupported hidden_act " + cfg.hidden_act);
   require(cfg.attn_output_gate, "attn_output_gate must be true");
   require(!cfg.attention_bias, "attention_bias must be false");
-  require(cfg.pooling_normalization == "bf16_prefix",
-          "unsupported pooling_normalization " + cfg.pooling_normalization + " (expected bf16_prefix)");
+  std::string pooling_config_error;
+  require(ghostane::validate_wemm_native_pooling_config(cfg.pooling_type, cfg.pooling_normalization,
+                                                        &pooling_config_error),
+          pooling_config_error);
   require(cfg.embedding_token_id >= 0 && cfg.embedding_token_id < cfg.vocab_size,
           "embedding_token_id out of range");
   require(cfg.output_dimension > 0 && cfg.output_dimension <= cfg.hidden_size, "invalid embedding_dimension");

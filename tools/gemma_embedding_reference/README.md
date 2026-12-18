@@ -102,7 +102,7 @@ ctest --test-dir build --output-on-failure
 
 ## 范围边界
 
-T03 覆盖兼容 EmbeddingGemma 2 Core ML 包的单个 64-token 短桶、单条 raw 文本、`encoding_format=float`、`--embedding`/`--embeddings`/省略开关、加载 503→200、拒绝/恢复与 ANE 运行期观测；T06 覆盖 128/256/512/768 维 MRL、非法维度拒绝、`/props`/`/v1/models` 能力与确定性 IndexSignature；T13a 覆盖自动编译、内容寻址缓存、目录优先级、manifest 校验与安全重建。批量（T08）、更长桶 128–8192（T07）、媒体塔、`--pack-only`（T13b）、原始权重转换（T14）与 WeMM 签名（T25b）不在本范围。
+T03 覆盖兼容 EmbeddingGemma 2 Core ML 包的单个 64-token 短桶、单条 raw 文本、`encoding_format=float`、`--embedding`/`--embeddings`/省略开关、加载 503→200、拒绝/恢复与 ANE 运行期观测；T06 覆盖 128/256/512/768 维 MRL、非法维度拒绝、`/props`/`/v1/models` 能力与确定性 IndexSignature；T13a 覆盖自动编译、内容寻址缓存、目录优先级、manifest 校验与安全重建；T13b 覆盖 `--pack-only` 独立离线预打包、无监听退出、完整包热复用与残缺/不可编译源明确失败。批量（T08）、更长桶 128–8192（T07）、媒体塔、原始权重转换（T14）与 WeMM 签名（T25b）不在本范围。
 
 ## T13a Gemma 自动编译与缓存证据（独立采集脚本）
 
@@ -141,4 +141,90 @@ GHOSTANE_GEMMA_COREML_DIR=/path/to/junmo-k-embeddinggemma-2-ane \
   "$GHOSTANE_GEMMA_COREML_DIR" tools/gemma_embedding_reference/references/google-embeddinggemma-2
 ```
 
-T13a 范围仅限自动编译、内容寻址缓存、目录优先级、manifest 校验与安全重建；`--pack-only`（T13b）、原始权重转换（T14）仍不在本单与 T03 范围。
+T13a 范围仅限自动编译、内容寻址缓存、目录优先级、manifest 校验与安全重建。`--pack-only`（T13b）见下节；原始权重转换（T14）仍不在本单与 T03 范围。
+
+## T13b 独立离线预打包证据（独立采集脚本）
+
+- `collect_pack_only_evidence.py`：仅 Python 标准库（引擎运行时零 Python 依赖；Python 只用于外部证据采集与独立比对），驱动真实 `ghost-ane-embed --pack-only` 与后续真实服务进程：
+  - 冷预打包：空 `--cache-dir`、隔离 HOME，轮询 `--port` 验证预打包进程从未接受连接/未监听，记录 stdout 单个结构化 JSON（`valid=true`、`pack_complete=true`、`integrity_verified=true`、`listened=false`、`decision=miss/action=compile/compile_calls=1`、`cache_key`、`source_fingerprint`、实际档位/profile/桶/compute plan/耗时）；保存只读源逐文件 SHA-256（前后）、发布后的 `manifest.json` 副本与条目快照。
+  - 完整包复用：同一缓存再次 `--pack-only`（`decision=hit action=load compile_calls=0 compile_ms=0 reused=true`，条目 inode/mtime/size/SHA-256 不变）；随后真实服务进程以同一缓存/HOME 启动（`decision=hit action=load compile_calls=0`，无重编译日志）并逐项验证 9 条官方 PyTorch FP32 参考向量（有限值、L2 范数、余弦 ≥ 0.999、最大绝对差）与条目不变，SIGTERM 退出码 0。
+  - 残缺/不可编译源负例：缺 `embeddings.bf16`、缺 `EmbeddingGemma2Text.mlpackage/.../weight.bin`、视觉包存在但缺 `position_embeddings.f16`、必需文件齐备但 Core ML 编译失败；逐项断言退出码 1、JSON `status=error valid=false pack_complete=false`、缓存内无 `manifest.json`/staging，并记录 stderr 诊断。
+  - 只读源目录所有常规文件前后逐文件与聚合指纹（与 `coreml_cache.cpp` 相同的聚合算法）及 inode/mtime/size/SHA-256 不变。
+- 输出位于仓库 `docs/evidence/t13b-offline-prepack.*`：Markdown 逐项输入/预期/实际报告（`docs/evidence/t13b-offline-prepack.md`）、机器可读汇总 JSON、help 输出、cold/reuse/负例 stdout JSON 与 stderr 日志及 meta、发布 manifest 副本、缓存条目快照、warm 服务日志与逐用例参考向量结果、只读源 SHA-256 前后清单。
+- 重放命令（外部工作目录必须是全新空目录；HOME/TMPDIR 使用可写本地 /tmp 目录隔离 Core ML e5rt 缓存）：
+  ```bash
+  HOME=/tmp/ghostane-t13b-home CFFIXED_USER_HOME=/tmp/ghostane-t13b-home TMPDIR=/tmp/ghostane-t13b-tmp \
+  python3 -B tools/gemma_embedding_reference/collect_pack_only_evidence.py \
+    --binary build/ghost-ane-embed \
+    --model-dir /path/to/junmo-k-embeddinggemma-2-ane \
+    --reference-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2 \
+    --out-dir docs/evidence --prefix t13b-offline-prepack \
+    --work-dir /path/to/outside/ghostane-t13b-evidence \
+    --home /tmp/ghostane-t13b-home --tmpdir /tmp/ghostane-t13b-tmp
+  # 预期 exit 0；本次实际 exit 0，完整结果字段见 docs/evidence/t13b-offline-prepack.json
+  ```
+- 原生复核（无 Python 运行时依赖）：`./build/pack_only_tests`；`./build/pack_only_blackbox_tests ./build/ghost-ane-embed /path/to/junmo-k-embeddinggemma-2-ane tools/gemma_embedding_reference/references/google-embeddinggemma-2`；以及 T13a 回归 `./build/gemma_cache_tests` / `gemma_cache_blackbox_tests`。
+- 范围边界：`--pack-only` 在当前构建为 EmbeddingGemma 2 文本主干准备/验证 Core ML 缓存（兼容包、T14 safetensors、T15 GGUF 共用同一缓存路径），另接入 WeMM 模型目录复用 `WemmEmbeddingEngine::load` 准备/校验 `wemm-ane-fp16` 权重缓存的结构化路径（正向验收不在本次证据范围；共享主机 ANE 资源暂不可用时实测结构化失败 exit 1 / valid=false，CPU/CoreML 路径不受影响）。媒体塔保持正常服务中的懒加载（T39a/T39b 预加载/空闲释放另立工单）。
+
+## T05a Gemma 任务前缀官方参考与可复现证据
+
+- **官方模板来源**：`config_sentence_transformers.json`（1565 bytes，sha256 `031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5`）的 20 个 `prompts` key 逐项校验等于固定表；`query` => `task: search result | query: `，`document`/`Document` => `title: none | text: `，`Clustering` => `task: clustering | query: `，`Classification` => `task: classification | query: `，`STS` => `task: sentence similarity | query: ` 等全部按官方 config 对齐。
+- **`generate_task_prompt_reference.py`**：校验官方 `google/embeddinggemma-2` @ `f9972ac22e696a105c482202646979e33e4b5a1e` 的输入文件哈希（新增 `config_sentence_transformers.json`），对外部验收 venv 的官方 PyTorch FP32 CPU 计算 17 条用例：raw（省略/显式）、query、document、中文、raw 字面模板与 `<bos>/<eos>` 标记、已带官方模板不重复、带标题文档 `title: Northern Lights | text: ...`、`prompt_name` Classification/Clustering/STS 及 search_query/search_document 别名。每条显式写出预期生效文本/模板语义（不调用引擎代码），并生成 `token_ids`、`token_count`、官方 768 维向量；`overflow` 固定 raw 恰好 64 tokens、同文本加 query/document 模板为 71/70 tokens 的预算边界。输出 `references/google-embeddinggemma-2/task_prompt_cases.json` 与 `task_prompt_manifest.json`（记录 cases SHA-256、输入哈希、官方版本与参考环境）。
+- **`collect_task_prompt_evidence.py`**：仅用 Python 标准库（引擎运行时零 Python 依赖）驱动真实 `ghost-ane-embed` 进程，记录只读模型目录 5 个源文件前后 SHA-256、`/health` 加载→就绪、`/props` 实际档位/设备字段、启动日志计算计划、17 条正例逐项 HTTP 200/有限值/L2/usage/官方余弦/最大绝对差、省略=raw 字节一致、同文本 raw/query/document 互异、已带前缀/别名与规范请求向量逐值相等、flat text-only 对象 query、64-token 前缀预算超限 400 与恢复、12 类非法/冲突/媒体带前缀拒绝与恢复、运行期 12 次查询期间 `ioreg` `H1xANELoadBalancerDirectPathClient` 匹配真实 PID 及 `H11ANEIn` 硬件节点。输出 `docs/evidence/t05a-gemma-task-prefix.*`（Markdown 逐项输入/预期/实际、JSON、服务日志、ioreg 快照、stdout/stderr）。
+- **重放命令**（外部验收 venv 与沙箱 HOME/TMPDIR/缓存按实际路径替换；缓存先克隆到独立目录，不写共享缓存）：
+  ```bash
+  # 1) 官方参考重生成（外部 PyTorch venv；模型目录只读）
+  python3 -B tools/gemma_embedding_reference/generate_task_prompt_reference.py \
+    --model-dir /path/to/google-embeddinggemma-2 \
+    --out-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2
+  # 2) 真实服务证据采集（运行时仅需原生二进制；HOME/TMPDIR 在 /tmp 可写目录）
+  HOME=/tmp/ghostane-t05a-home CFFIXED_USER_HOME=/tmp/ghostane-t05a-home TMPDIR=/tmp/ghostane-t05a-tmp \
+  python3 -B tools/gemma_embedding_reference/collect_task_prompt_evidence.py \
+    --binary build/ghost-ane-embed --model-dir /path/to/junmo-k-embeddinggemma-2-ane \
+    --cache-dir /tmp/ghostane-t05a-cache \
+    --reference-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2 \
+    --out-dir docs/evidence --prefix t05a-gemma-task-prefix
+  # 预期 exit 0，summary.all_passed=true（本次实际 49/49 checks，17/17 正例，min_cosine=0.999984862）
+  ```
+- **原生复核（无 Python 运行时依赖）**：
+  ```bash
+  ./build/gemma_task_prompt_tests
+  ./build/embedding_http_tests
+  HOME=/tmp/ghostane-t05a-home CFFIXED_USER_HOME=/tmp/ghostane-t05a-home TMPDIR=/tmp/ghostane-t05a-tmp \
+  GHOSTANE_TEST_CACHE_DIR=/tmp/ghostane-t05a-cache GHOSTANE_TEST_HOME=/tmp/ghostane-t05a-home \
+  ./build/embedding_blackbox_tests ./build/ghost-ane-embed /path/to/junmo-k-embeddinggemma-2-ane \
+    tools/gemma_embedding_reference/references/google-embeddinggemma-2
+  ```
+- **范围边界**：仅 EmbeddingGemma 2 文本、64-token 短桶、768 维；媒体带任务前缀显式拒绝，未做视觉/音频模板；WeMM 任务语义归 T25a（当前保持 non-raw 400 拒绝，未改其模型模板）。
+
+## T07 长文本长度桶与截断参考/证据
+
+- 官方长参考 `references/google-embeddinggemma-2/long_cases.json`（`long_manifest.json` 记录 SHA-256 与耗时）由外部验收环境运行 `generate_long_reference.py` 生成：同一 `google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e` FP32 CPU 参考，覆盖 13 个文本函数桶的 26 个上下边界用例（`embed_64` 下界为可行的 2 tokens，即仅 `<bos>/<eos>`；其后每个桶下界=上一桶上限+1、上界=本桶容量），并额外计算超长 `" cat"*8300`（8302 tokens）按服务显式截断策略截到 8192 后的官方参考向量（等于 `winl8192_b512` upper-8192 边界序列 `[bos]+8190×5866+[eos]`，生成时断言两向量逐值一致）。
+- 每用例输入为 raw 文本 `" cat"*(N-2)`（官方与原生 tokenizer 对每个 `" cat"` 恰产生一个 id=5866 内容 token，加 `<bos>/<eos>` 后实际评估数=N）；参考向量为官方模型对所有真实 token 的均值池化再 L2 归一化（FP32 CPU）。
+- 证据采集脚本 `collect_long_evidence.py` 仅用 Python 标准库启动真实 `ghost-ane-embed` 进程，通过公开 CLI/HTTP 采集：`/props` 能力与 `length_buckets`；默认 `-c 0` 的 26 条边界正例（有限值、L2 范数、逐桶官方余弦≥0.999、实际 usage/function/bucket、首次懒加载与热请求分位耗时、峰值 RSS）；超长默认 400（`/tokenize` 独立真实 8302 tokens、错误含真实数与 `8192-token` 及 `--allow-truncate` 提示、无向量、随后恢复）；默认上下文 `--allow-truncate` 将 8302 tokens 显式截到 8192 的官方截断参考余弦与实际 usage=8192/original=8302/truncated=true；`-c 128` 接受 128 tokens 但拒绝 129 tokens；`-c 128 --allow-truncate` 将 200 tokens 截为 128 并对照官方 `embed_128` upper-128 参考；CLI 非法 `-c` 退出码 2；模型源目录前后 SHA-256 不变；进程存活时外部 `ioreg -l -w0 -r -c H1xANELoadBalancer`（匹配 `pid <N>, ghost-ane-embed`）与 `H11ANEIn` 快照。
+- 真实逐项输入/预期/实际结果见 `docs/evidence/t07-long-text-truncation.md` 与 `docs/evidence/t07-long-text-truncation.json`，并附 `.help.txt`、`.service-default.log`、`.service-allow-truncate.log`、`.service-ctx128.log`、`.service-ctx128-allow-truncate.log`、`.ane-ioreg-during.txt`、`.ane-ioreg-H11ANEIn.txt`。
+- 官方长参考重生成（外部验收 venv，模型目录只读；约 1 分钟）：
+  ```bash
+  /Volumes/外挂/cache/gemma-ref-venv/bin/python tools/gemma_embedding_reference/generate_long_reference.py \
+    --model-dir /path/to/google-embeddinggemma-2 \
+    --out-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2
+  ```
+- 真实服务证据重采集（沙箱内使用 /tmp 可写 HOME 与独立编译缓存副本；复用已预热编译缓存可避免重复冷编译，多函数包只编译一次、各函数句柄按需懒加载）：
+  ```bash
+  HOME=/tmp/ghostane-t07-home CFFIXED_USER_HOME=/tmp/ghostane-t07-home TMPDIR=/tmp/ghostane-t07-tmp \
+  python3 -B tools/gemma_embedding_reference/collect_long_evidence.py \
+    --binary build/ghost-ane-embed --model-dir /path/to/junmo-k-embeddinggemma-2-ane \
+    --official-model-dir /path/to/google-embeddinggemma-2 \
+    --reference-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2 \
+    --out-dir docs/evidence --prefix t07-long-text-truncation \
+    --cache-dir /path/to/warm-cache-copy --home-dir /tmp/ghostane-t07-home \
+    --work-dir /tmp/ghostane-t07-work --baseline <base-commit>
+  ```
+- 原生单测/黑盒复核（无 Python 依赖）：
+  ```bash
+  ./build/gemma_text_buckets_tests && ./build/cli_long_text_tests
+  GHOSTANE_TEST_CACHE_DIR=/path/to/warm-cache GHOSTANE_TEST_HOME=/tmp/ghostane-t07-home \
+    ./build/gemma_long_text_blackbox_tests ./build/ghost-ane-embed /path/to/junmo-k-embeddinggemma-2-ane \
+    tools/gemma_embedding_reference/references/google-embeddinggemma-2
+  ```
+- 范围：EmbeddingGemma 2 单条 raw 文本的 13 个长度桶（64..8192）、0/显式 `-c`、默认超长 400 与 `--allow-truncate` 显式截断；不包含批量（T08）、messages、媒体、MRL 逐桶新组合或 WeMM 长桶。

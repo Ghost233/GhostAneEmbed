@@ -1,0 +1,71 @@
+
+[CLI -a/--alias]
+ok   -a <name> is accepted in serving mode: 
+ok   --alias <name> is accepted in serving mode: 
+ok   --alias with --help is accepted and shows help
+ok   -a without a value is usage error exit 2
+ok   empty --alias value is usage error exit 2
+ok   whitespace-only alias is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   valid alias value is accepted: gemma-a
+ok   valid alias value is accepted: 中文别名
+ok   valid alias value is accepted: my alias
+ok   duplicate -a/--alias is rejected with exit 2
+ok   duplicate identical alias is rejected with exit 2
+ok   --alias is rejected outside serving mode
+ok   help documents -a, --alias <name>
+ok   help explains the preserved underlying model information
+
+[POST /v1/embeddings model binding without alias]
+ok   explicit matching instance model is accepted
+ok   response model is the instance model id
+ok   matching model reaches the backend once
+ok   explicit mismatched model is rejected with HTTP 400
+ok   mismatch error names the served model and states the instance only serves it
+ok   mismatched model never reaches the embedding backend
+ok   omitted model still embeds and reports the instance model id
+
+[metadata default instance]
+ok   /props exposes the canonical id, empty alias and underlying_model when no alias was given
+
+[metadata alias binding]
+ok   exposed_model_id returns the configured alias
+ok   exposed_model_id falls back to the canonical model id without an alias
+ok   alias does not change the IndexSignature preimage or value
+ok   /props with alias is strict JSON: 
+ok   /props id and model are bound to the alias
+ok   /props preserves the alias and underlying_model fields
+ok   /props signature stays keyed by the underlying canonical model
+ok   alias binding preserves capability fields
+ok   /v1/models with alias is strict JSON: 
+ok   /v1/models wraps the aliased capability document with preserved underlying model
+
+[metadata alias passed by serving process]
+ok   handler alias binds /props to the alias while preserving the underlying model
+ok   handler alias never mutates the loaded backend metadata
+
+[POST /v1/embeddings alias binding]
+ok   matching alias request embeds and reports the alias as model
+ok   response index_signature stays keyed by underlying model and dimensions
+ok   omitted model embeds and reports the alias as model
+ok   cross-instance alias is rejected with HTTP 400 naming the served alias
+ok   underlying canonical id on an aliased instance is rejected with HTTP 400 naming the served alias
+ok   other alias is rejected with HTTP 400 naming the served alias
+ok   all mismatched model requests are rejected before the backend
+ok   null and empty request model are still rejected as malformed
+ok   malformed model values never reach the backend
+ok   handler alias binds the accepted and reported model id
+ok   underlying model name is rejected when the instance is bound to an alias
+ok   handler alias does not mutate backend metadata
+ok   WeMM-shaped aliased instance accepts its alias and reports it
+ok   WeMM-shaped aliased instance rejects another instance's alias
+
+57 checks, 0 failures
