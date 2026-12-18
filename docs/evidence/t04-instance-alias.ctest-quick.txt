@@ -1,0 +1,19 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t04-instance-alias/build
+    Start  1: blackbox
+1/7 Test  #1: blackbox .........................   Passed    1.00 sec
+    Start  3: wemm_unit
+2/7 Test  #3: wemm_unit ........................   Passed    0.01 sec
+    Start  9: embedding_http
+3/7 Test  #9: embedding_http ...................   Passed    0.01 sec
+    Start 10: model_metadata
+4/7 Test #10: model_metadata ...................   Passed    0.01 sec
+    Start 14: gemma_cache
+5/7 Test #14: gemma_cache ......................   Passed    0.05 sec
+    Start 19: ane_quant
+6/7 Test #19: ane_quant ........................   Passed    0.01 sec
+    Start 21: instance_alias
+7/7 Test #21: instance_alias ...................   Passed    0.01 sec
+
+100% tests passed out of 7
+
+Total Test time (real) =   1.09 sec

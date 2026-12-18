@@ -1,0 +1,152 @@
+{
+  "format": "gemma-audio-reference-manifest/1",
+  "generator": "tools/gemma_audio_reference/generate_reference.py",
+  "model": {
+    "id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "license": "Apache-2.0"
+  },
+  "input_hashes": {
+    "model.safetensors": {
+      "size": 1488915288,
+      "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+    },
+    "tokenizer.json": {
+      "size": 32170510,
+      "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+    },
+    "config.json": {
+      "size": 4455,
+      "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+    },
+    "tokenizer_config.json": {
+      "size": 1599,
+      "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+    }
+  },
+  "audio_fixtures": [
+    {
+      "file": "chirp_0.5s.wav",
+      "bytes": 16044,
+      "sha256": "06c0b7de8dc162181b0ca89c1a1efd299c395ae9b6ff19cf69346e26794a68a7",
+      "samples": 8000,
+      "sample_rate": 16000,
+      "subtype": "PCM_16"
+    },
+    {
+      "file": "speech.wav",
+      "bytes": 89560,
+      "sha256": "0497e70d431e9d827c10bbaff120c9cbabf0834a747107f83cb161dc1f759880",
+      "samples": 42732,
+      "sample_rate": 16000,
+      "subtype": "PCM_16"
+    },
+    {
+      "file": "tone1k_1.6s.wav",
+      "bytes": 51244,
+      "sha256": "1907981b1d29419fc5377e86211dc0c89f740f65315e5faf7086c3ba2d784d69",
+      "samples": 25600,
+      "sample_rate": 16000,
+      "subtype": "PCM_16"
+    },
+    {
+      "file": "tone440_0.8s.wav",
+      "bytes": 25644,
+      "sha256": "17814cbd6912f599f5bd0e1571bb0468230cf2aa65a24c76723405899671158e",
+      "samples": 12800,
+      "sample_rate": 16000,
+      "subtype": "PCM_16"
+    }
+  ],
+  "reference": {
+    "profile": "official-pytorch-fp32-cpu",
+    "precision": "FP32 compute over official BF16 checkpoint weights",
+    "torch": "2.14.1",
+    "transformers": "5.22.2",
+    "device": "cpu",
+    "preprocessing": "Gemma4AudioFeatureExtractor: 16 kHz mono, frame_length=320, hop=160, periodic Hann, semicausal pad 160, rfft n=512 magnitude, 128 HTK mel filters 0-8000 Hz, log(mel+1e-3), no preemphasis/dither, scale=1.0",
+    "sequence": "processor expands <|audio|> to <|audio> + ceil(mel_frames/4) audio soft tokens + <audio|> with BOS/EOS",
+    "audio_tower": "Gemma4AudioModel (12 layers, hidden 1024, 8 heads, head_dim 128, chunk 12 local attention with 12-token left context, subsample conv 128/32, output_proj 1536) + embed_audio RMSNorm/projection to 512",
+    "pooling": "mean over all real evaluated rows of last_hidden_state",
+    "normalization": "L2",
+    "dimensions": 768,
+    "cosine_min": 0.999
+  },
+  "cases": [
+    {
+      "id": "audio-tone440-only",
+      "audio_file": "tone440_0.8s.wav",
+      "audio_sha256": "17814cbd6912f599f5bd0e1571bb0468230cf2aa65a24c76723405899671158e",
+      "audio_samples": 12800,
+      "audio_duration_s": 0.8,
+      "mel_frames": 79,
+      "mel_sha256": "94e8249d17c6985fdaef8fe3a524ac947de91e6900a3b0f014082839db422a23",
+      "audio_soft_tokens": 20,
+      "token_count": 24
+    },
+    {
+      "id": "audio-chirp-only",
+      "audio_file": "chirp_0.5s.wav",
+      "audio_sha256": "06c0b7de8dc162181b0ca89c1a1efd299c395ae9b6ff19cf69346e26794a68a7",
+      "audio_samples": 8000,
+      "audio_duration_s": 0.5,
+      "mel_frames": 50,
+      "mel_sha256": "5762c8c3f244f08b40eb33d6ade322437041777c27409d2f2579be1481be550c",
+      "audio_soft_tokens": 13,
+      "token_count": 17
+    },
+    {
+      "id": "audio-tone1k-text",
+      "audio_file": "tone1k_1.6s.wav",
+      "audio_sha256": "1907981b1d29419fc5377e86211dc0c89f740f65315e5faf7086c3ba2d784d69",
+      "audio_samples": 25600,
+      "audio_duration_s": 1.6,
+      "mel_frames": 159,
+      "mel_sha256": "f9ddd10886c095d47a15d8c582d05c10f4237b214431be7641fc89162ec1f472",
+      "audio_soft_tokens": 40,
+      "token_count": 54
+    },
+    {
+      "id": "audio-speech-only",
+      "audio_file": "speech.wav",
+      "audio_sha256": "0497e70d431e9d827c10bbaff120c9cbabf0834a747107f83cb161dc1f759880",
+      "audio_samples": 42732,
+      "audio_duration_s": 2.67075,
+      "mel_frames": 267,
+      "mel_sha256": "097b56f0b17f5997c4fed2393b244551492c7242e00e5ab8a8a97a83ef56c105",
+      "audio_soft_tokens": 67,
+      "token_count": 71
+    },
+    {
+      "id": "audio-speech-text",
+      "audio_file": "speech.wav",
+      "audio_sha256": "0497e70d431e9d827c10bbaff120c9cbabf0834a747107f83cb161dc1f759880",
+      "audio_samples": 42732,
+      "audio_duration_s": 2.67075,
+      "mel_frames": 267,
+      "mel_sha256": "097b56f0b17f5997c4fed2393b244551492c7242e00e5ab8a8a97a83ef56c105",
+      "audio_soft_tokens": 67,
+      "token_count": 80
+    },
+    {
+      "id": "audio-speech-explicit-placeholder",
+      "audio_file": "speech.wav",
+      "audio_sha256": "0497e70d431e9d827c10bbaff120c9cbabf0834a747107f83cb161dc1f759880",
+      "audio_samples": 42732,
+      "audio_duration_s": 2.67075,
+      "mel_frames": 267,
+      "mel_sha256": "097b56f0b17f5997c4fed2393b244551492c7242e00e5ab8a8a97a83ef56c105",
+      "audio_soft_tokens": 67,
+      "token_count": 82
+    }
+  ],
+  "cases_json": {
+    "sha256": "8725b6a03fce3d24bb31c555f19a77a4df94e9a1ac5c829b83880d7b2d2ff89e",
+    "size": 151435
+  },
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.14"
+  }
+}

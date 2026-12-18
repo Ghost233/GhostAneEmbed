@@ -50,14 +50,20 @@ struct HttpResponse {
 using HttpHandler = std::function<HttpResponse(const HttpRequest &)>;
 
 // Minimal single-threaded HTTP/1.1 server for loopback probes and JSON
-// endpoints. Connections are handled one at a time with socket timeouts, so a
-// stuck client cannot hold the process forever. Request bodies are bounded by
+// endpoints. Connections are handled one at a time, but every accepted
+// connection is bounded by timeout_seconds for both reading the request
+// (headers and body share one absolute deadline from accept) and writing the
+// response (one absolute deadline from the start of the response). A slow or
+// non-reading client is closed and logged when its deadline expires, so it
+// cannot hold the serve loop indefinitely. Request bodies are bounded by
 // kMaxBodyBytes.
 class HttpServer {
  public:
   static constexpr std::size_t kMaxBodyBytes = 16u << 20;
+  static constexpr int kDefaultTimeoutSeconds = 600;
 
-  HttpServer(std::string host, std::uint16_t port, HttpHandler handler);
+  HttpServer(std::string host, std::uint16_t port, HttpHandler handler,
+             int timeout_seconds = kDefaultTimeoutSeconds);
   ~HttpServer();
 
   HttpServer(const HttpServer &) = delete;
@@ -71,13 +77,15 @@ class HttpServer {
 
   const std::string &host() const { return host_; }
   std::uint16_t port() const { return port_; }
+  int timeout_seconds() const { return timeout_seconds_; }
 
  private:
-  void handle_connection(int fd);
+  void handle_connection(int fd, const std::function<bool()> &stop_requested);
 
   std::string host_;
   std::uint16_t port_;
   HttpHandler handler_;
+  int timeout_seconds_;
   int listen_fd_ = -1;
 };
 

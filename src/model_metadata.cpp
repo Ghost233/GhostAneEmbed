@@ -9,6 +9,10 @@
 
 namespace ghostane {
 
+std::string exposed_model_id(const ModelMetadata &metadata) {
+  return metadata.alias.empty() ? metadata.model : metadata.alias;
+}
+
 std::string compute_weight_source_sha256(
     const std::vector<std::pair<std::string, std::string>> &components) {
   std::vector<std::pair<std::string, std::string>> sorted = components;
@@ -98,10 +102,16 @@ bool normalize_mrl(const std::vector<float> &native_values, std::size_t dimensio
 }
 
 std::string render_model_metadata_json(const ModelMetadata &metadata) {
+  const std::string exposed = exposed_model_id(metadata);
   std::string body = "{";
   body += "\"object\":\"model\"";
-  body += ",\"id\":" + json::quote(metadata.model);
-  body += ",\"model\":" + json::quote(metadata.model);
+  // T04: id/model are the instance-bound external id (alias when set).
+  // alias and underlying_model make the binding explicit while keeping the
+  // canonical model identity observable for operations and indexing.
+  body += ",\"id\":" + json::quote(exposed);
+  body += ",\"model\":" + json::quote(exposed);
+  body += ",\"alias\":" + json::quote(metadata.alias);
+  body += ",\"underlying_model\":" + json::quote(metadata.model);
   body += ",\"owned_by\":\"ghostane\"";
   body += ",\"context_length\":" + std::to_string(metadata.context_length);
   body += ",\"modalities\":[";
@@ -170,7 +180,8 @@ std::string render_model_list_json(const ModelMetadata &metadata) {
 
 std::optional<HttpResponse> handle_model_metadata_request(const HttpRequest &request,
                                                           const EmbeddingBackend *backend,
-                                                          ReadinessState readiness) {
+                                                          ReadinessState readiness,
+                                                          const std::string &instance_alias) {
   const std::string path = request.path();
   if (path != "/props" && path != "/v1/models") return std::nullopt;
   if (request.method != "GET") {
@@ -185,8 +196,12 @@ std::optional<HttpResponse> handle_model_metadata_request(const HttpRequest &req
     return HttpResponse{503, "application/json",
                         R"({"status":"not_loaded","ready":false,"error":"embedding model not loaded: start the service with -m <model-directory>"})"};
   }
-  const std::string body = path == "/props" ? render_model_metadata_json(backend->metadata())
-                                            : render_model_list_json(backend->metadata());
+  // Work on a per-request copy; the loaded engine and its canonical metadata
+  // stay untouched, and the alias only changes the exposed instance binding.
+  ModelMetadata metadata = backend->metadata();
+  if (!instance_alias.empty()) metadata.alias = instance_alias;
+  const std::string body = path == "/props" ? render_model_metadata_json(metadata)
+                                            : render_model_list_json(metadata);
   return HttpResponse{200, "application/json", body};
 }
 

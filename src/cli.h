@@ -12,16 +12,26 @@ namespace ghostane {
 constexpr const char *kProgramName = "ghost-ane-embed";
 constexpr const char *kDefaultHost = "127.0.0.1";
 constexpr std::uint16_t kDefaultPort = 8080;
+// Per-connection HTTP request-read and response-write timeout (-to/--timeout).
+constexpr int kDefaultTimeoutSeconds = 600;
+constexpr int kMinTimeoutSeconds = 1;
+constexpr int kMaxTimeoutSeconds = 86400;
 
 struct CliOptions {
   std::string host = kDefaultHost;
   std::uint16_t port = kDefaultPort;
+  int timeout_seconds = kDefaultTimeoutSeconds;  // -to/--timeout <seconds> (1-86400)
+  bool timeout_explicit = false;                // true when -to/--timeout was supplied
   // Path passed via -m/--model: GGUF tokenizer file, Core ML model directory in serving mode,
   // or official model directory with --self-check.
   std::string model;
   bool embeddings_flag = false;   // --embedding / --embeddings (llama-server compatibility)
+  bool metrics = false;           // --metrics (enable Prometheus GET /metrics; default disabled)
   std::string cache_dir;          // --cache-dir <dir> (compiled Core ML cache root)
   std::string mmproj;             // -mm/--mmproj <path> (explicit Gemma vision Core ML package)
+  // T04 -a/--alias <name>: instance-scoped external model id (serving only).
+  // Empty means the instance exposes its canonical underlying model id.
+  std::string alias;
   std::vector<std::string> api_keys;  // --api-key <key> (repeatable; never logged)
   std::string api_key_file;       // --api-key-file <path> (line-separated keys, loaded by main)
   bool self_check = false;        // --self-check

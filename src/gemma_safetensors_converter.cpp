@@ -232,17 +232,12 @@ Architecture parse_architecture(const Json &config) {
   return arch;
 }
 
-void expect_tensor(const SafetensorsFile &file, const std::string &name,
+void expect_tensor(const GemmaWeightSource &source, const std::string &name,
                    const std::vector<std::int64_t> &expected_shape) {
-  SafetensorInfo info;
-  try {
-    info = file.info(name);
-  } catch (const std::exception &) {
-    throw std::runtime_error("model.safetensors is missing tensor '" + name + "'");
-  }
-  if (info.dtype != "BF16" && info.dtype != "F32") {
-    throw std::runtime_error("tensor '" + name + "' has unsupported dtype '" + info.dtype +
-                             "' (expected BF16 or F32)");
+  GemmaTensorDescriptor info;
+  std::string error;
+  if (!source.describe(name, expected_shape, &info, &error)) {
+    throw std::runtime_error(error.empty() ? "missing tensor '" + name + "'" : error);
   }
   if (info.shape != expected_shape) {
     throw std::runtime_error("tensor '" + name + "' has shape " + shape_string(info.shape) +
@@ -250,38 +245,84 @@ void expect_tensor(const SafetensorsFile &file, const std::string &name,
   }
 }
 
-void validate_inventory(const Architecture &arch, const SafetensorsFile &file) {
-  expect_tensor(file, "language_model.embed_tokens.weight", {arch.vocab, arch.hidden});
-  expect_tensor(file, "language_model.embedding_projection.weight", {arch.embedding_dim, arch.hidden});
-  expect_tensor(file, "language_model.norm.weight", {arch.hidden});
-  expect_tensor(file, "language_model.ple.per_layer_model_projection.weight",
+void validate_inventory(const Architecture &arch, const GemmaWeightSource &source) {
+  expect_tensor(source, "language_model.embed_tokens.weight", {arch.vocab, arch.hidden});
+  expect_tensor(source, "language_model.embedding_projection.weight", {arch.embedding_dim, arch.hidden});
+  expect_tensor(source, "language_model.norm.weight", {arch.hidden});
+  expect_tensor(source, "language_model.ple.per_layer_model_projection.weight",
                 {static_cast<std::int64_t>(arch.layers) * arch.hidden, arch.hidden});
-  expect_tensor(file, "language_model.ple.per_layer_projection_norm.weight", {arch.hidden});
+  expect_tensor(source, "language_model.ple.per_layer_projection_norm.weight", {arch.hidden});
   const std::vector<std::int64_t> hidden_shape = {arch.hidden};
   const std::vector<std::int64_t> square = {arch.hidden, arch.hidden};
   for (int i = 0; i < arch.layers; ++i) {
     const LayerArch &layer = arch.layer_arch[static_cast<std::size_t>(i)];
     const std::string p = "language_model.layers." + std::to_string(i) + ".";
     const int hd = layer.head_dim;
-    expect_tensor(file, p + "input_layernorm.weight", hidden_shape);
-    expect_tensor(file, p + "post_attention_layernorm.weight", hidden_shape);
-    expect_tensor(file, p + "pre_feedforward_layernorm.weight", hidden_shape);
-    expect_tensor(file, p + "post_feedforward_layernorm.weight", hidden_shape);
-    expect_tensor(file, p + "ple_block.post_per_layer_input_norm.weight", hidden_shape);
-    expect_tensor(file, p + "ple_block.per_layer_input_gate.weight", square);
-    expect_tensor(file, p + "ple_block.per_layer_projection.weight", square);
-    expect_tensor(file, p + "layer_scalar", {1});
-    expect_tensor(file, p + "self_attn.q_proj.weight", {static_cast<std::int64_t>(arch.num_heads) * hd, arch.hidden});
-    expect_tensor(file, p + "self_attn.k_proj.weight", {static_cast<std::int64_t>(layer.kv_heads) * hd, arch.hidden});
-    expect_tensor(file, p + "self_attn.v_proj.weight", {static_cast<std::int64_t>(layer.kv_heads) * hd, arch.hidden});
-    expect_tensor(file, p + "self_attn.o_proj.weight", {arch.hidden, static_cast<std::int64_t>(arch.num_heads) * hd});
-    expect_tensor(file, p + "self_attn.q_norm.weight", {hd});
-    expect_tensor(file, p + "self_attn.k_norm.weight", {hd});
-    expect_tensor(file, p + "mlp.gate_proj.weight", {arch.intermediate, arch.hidden});
-    expect_tensor(file, p + "mlp.up_proj.weight", {arch.intermediate, arch.hidden});
-    expect_tensor(file, p + "mlp.down_proj.weight", {arch.hidden, arch.intermediate});
+    expect_tensor(source, p + "input_layernorm.weight", hidden_shape);
+    expect_tensor(source, p + "post_attention_layernorm.weight", hidden_shape);
+    expect_tensor(source, p + "pre_feedforward_layernorm.weight", hidden_shape);
+    expect_tensor(source, p + "post_feedforward_layernorm.weight", hidden_shape);
+    expect_tensor(source, p + "ple_block.post_per_layer_input_norm.weight", hidden_shape);
+    expect_tensor(source, p + "ple_block.per_layer_input_gate.weight", square);
+    expect_tensor(source, p + "ple_block.per_layer_projection.weight", square);
+    expect_tensor(source, p + "layer_scalar", {1});
+    expect_tensor(source, p + "self_attn.q_proj.weight", {static_cast<std::int64_t>(arch.num_heads) * hd, arch.hidden});
+    expect_tensor(source, p + "self_attn.k_proj.weight", {static_cast<std::int64_t>(layer.kv_heads) * hd, arch.hidden});
+    expect_tensor(source, p + "self_attn.v_proj.weight", {static_cast<std::int64_t>(layer.kv_heads) * hd, arch.hidden});
+    expect_tensor(source, p + "self_attn.o_proj.weight", {arch.hidden, static_cast<std::int64_t>(arch.num_heads) * hd});
+    expect_tensor(source, p + "self_attn.q_norm.weight", {hd});
+    expect_tensor(source, p + "self_attn.k_norm.weight", {hd});
+    expect_tensor(source, p + "mlp.gate_proj.weight", {arch.intermediate, arch.hidden});
+    expect_tensor(source, p + "mlp.up_proj.weight", {arch.intermediate, arch.hidden});
+    expect_tensor(source, p + "mlp.down_proj.weight", {arch.hidden, arch.intermediate});
   }
 }
+
+class SafetensorsWeightSource final : public GemmaWeightSource {
+ public:
+  explicit SafetensorsWeightSource(const SafetensorsFile &file) : file_(file) {}
+
+  bool describe(const std::string &name, const std::vector<std::int64_t> &expected_shape,
+                GemmaTensorDescriptor *out, std::string *error) const override {
+    SafetensorInfo info;
+    try {
+      info = file_.info(name);
+    } catch (const std::exception &) {
+      if (error) *error = "model.safetensors is missing tensor '" + name + "'";
+      return false;
+    }
+    if (info.dtype != "BF16" && info.dtype != "F32") {
+      if (error) *error = "tensor '" + name + "' has unsupported dtype '" + info.dtype +
+                          "' (expected BF16 or F32)";
+      return false;
+    }
+    if (info.shape != expected_shape) {
+      if (error) *error = "tensor '" + name + "' has shape " + shape_string(info.shape) +
+                          ", expected " + shape_string(expected_shape);
+      return false;
+    }
+    out->dtype = info.dtype;
+    out->shape = info.shape;
+    return true;
+  }
+
+  bool read_raw(const std::string &name, const std::vector<std::int64_t> &expected_shape,
+                std::vector<std::uint8_t> *bytes, GemmaTensorDescriptor *out,
+                std::string *error) const override {
+    if (!describe(name, expected_shape, out, error)) return false;
+    try {
+      const SafetensorsFile::RawTensorView view = file_.raw_view(name);
+      bytes->assign(view.data, view.data + view.bytes);
+    } catch (const std::exception &e) {
+      if (error) *error = "cannot read tensor '" + name + "': " + e.what();
+      return false;
+    }
+    return true;
+  }
+
+ private:
+  const SafetensorsFile &file_;
+};
 
 Architecture load_architecture(const std::string &model_dir, bool *ok, std::string *error) {
   try {
@@ -333,7 +374,8 @@ bool validate_gemma_safetensors_directory(const std::string &model_dir, std::str
   if (!ok) return fail("'" + model_dir + "': " + parse_error);
   try {
     const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
-    validate_inventory(arch, file);
+    const SafetensorsWeightSource source(file);
+    validate_inventory(arch, source);
   } catch (const std::exception &e) {
     return fail("'" + model_dir + "/model.safetensors': " + e.what());
   }
@@ -461,6 +503,123 @@ bool convert_safetensors_tensor_to_fp16(const SafetensorsFile &file, const std::
 
 namespace {
 
+float float16_bits_to_float(std::uint16_t bits) {
+  const std::uint32_t sign = static_cast<std::uint32_t>(bits & 0x8000u) << 16;
+  const std::uint32_t exponent = (bits >> 10) & 0x1fu;
+  const std::uint32_t mantissa = bits & 0x3ffu;
+  std::uint32_t out_bits = 0;
+  if (exponent == 0) {
+    if (mantissa == 0) {
+      out_bits = sign;
+    } else {
+      std::uint32_t m = mantissa;
+      int exp = -14;
+      while ((m & 0x400u) == 0) {
+        m <<= 1;
+        --exp;
+      }
+      m &= 0x3ffu;
+      out_bits = sign | (static_cast<std::uint32_t>(exp + 127) << 23) | (m << 13);
+    }
+  } else if (exponent == 0x1fu) {
+    out_bits = sign | 0x7f800000u | (mantissa << 13);
+  } else {
+    out_bits = sign | ((exponent - 15 + 127) << 23) | (mantissa << 13);
+  }
+  float value = 0.0f;
+  std::memcpy(&value, &out_bits, sizeof(value));
+  return value;
+}
+
+bool convert_raw_tensor_to_fp16(const std::string &name, const GemmaTensorDescriptor &info,
+                                const std::vector<std::uint8_t> &raw, std::vector<std::uint16_t> *bits,
+                                GemmaWeightStats *stats, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  const std::uint64_t elements = static_cast<std::uint64_t>(product(info.shape));
+  std::uint64_t element_bytes = 0;
+  if (info.dtype == "F32") element_bytes = 4;
+  else if (info.dtype == "F16" || info.dtype == "BF16") element_bytes = 2;
+  else {
+    return fail("tensor '" + name + "' has unsupported dtype '" + info.dtype +
+                "' (expected F32, F16 or BF16)");
+  }
+  if (raw.size() != elements * element_bytes) {
+    return fail("tensor '" + name + "' raw byte size " + std::to_string(raw.size()) +
+                " does not match " + std::to_string(elements * element_bytes) + " bytes for " +
+                info.dtype + " shape " + shape_string(info.shape));
+  }
+  GemmaWeightStats local;
+  GemmaWeightStats &s = stats != nullptr ? *stats : local;
+  ++s.weight_tensors;
+  s.weight_elements += elements;
+  if (info.dtype == "BF16") ++s.bf16_tensors;
+  else if (info.dtype == "F16") ++s.f16_tensors;
+  else ++s.f32_tensors;
+  bits->clear();
+  bits->reserve(static_cast<std::size_t>(elements));
+  std::uint64_t overflow = 0;
+  std::uint64_t nonfinite = 0;
+  for (std::uint64_t i = 0; i < elements; ++i) {
+    float value = 0.0f;
+    if (info.dtype == "F32") {
+      std::uint32_t raw_bits = 0;
+      std::memcpy(&raw_bits, raw.data() + i * 4, 4);
+      std::memcpy(&value, &raw_bits, 4);
+    } else {
+      const std::uint16_t raw_bits = static_cast<std::uint16_t>(raw[i * 2] |
+                                                                (static_cast<std::uint16_t>(raw[i * 2 + 1]) << 8));
+      if (info.dtype == "BF16") {
+        const std::uint32_t widened = static_cast<std::uint32_t>(raw_bits) << 16;
+        std::memcpy(&value, &widened, 4);
+      } else {
+        if ((raw_bits & 0x7c00u) == 0x7c00u) {
+          ++nonfinite;
+          ++s.nonfinite_count;
+          if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
+          bits->push_back(0x7e00u);
+          continue;
+        }
+        value = float16_bits_to_float(raw_bits);
+        s.max_abs = std::max(s.max_abs, static_cast<double>(std::fabs(value)));
+        bits->push_back(raw_bits);
+        continue;
+      }
+    }
+    if (!std::isfinite(value)) {
+      ++nonfinite;
+      ++s.nonfinite_count;
+      if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
+      bits->push_back(0x7e00u);
+      continue;
+    }
+    s.max_abs = std::max(s.max_abs, static_cast<double>(std::fabs(value)));
+    const std::uint16_t converted = float32_to_float16_bits(value);
+    if ((converted & 0x7c00u) == 0x7c00u) {
+      ++overflow;
+      ++s.overflow_count;
+      if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
+    }
+    bits->push_back(converted);
+  }
+  if (overflow != 0 || nonfinite != 0) {
+    std::string message = "tensor '" + name + "' failed FP16 conversion:";
+    if (overflow != 0) message += " " + std::to_string(overflow) + " value(s) overflow FP16 (max finite 65504)";
+    if (nonfinite != 0) {
+      if (overflow != 0) message += ",";
+      message += " " + std::to_string(nonfinite) + " non-finite value(s)";
+    }
+    char range[96];
+    std::snprintf(range, sizeof(range), " (max finite magnitude %.9g)", s.max_abs);
+    message += range;
+    return fail(message);
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
 std::vector<std::uint8_t> bits_to_bytes(const std::vector<std::uint16_t> &bits) {
   std::vector<std::uint8_t> raw;
   raw.reserve(bits.size() * 2);
@@ -471,39 +630,31 @@ std::vector<std::uint8_t> bits_to_bytes(const std::vector<std::uint16_t> &bits) 
   return raw;
 }
 
-bool convert_embedding_table(const SafetensorsFile &file, const Architecture &arch,
+bool convert_embedding_table(const GemmaWeightSource &source, const Architecture &arch,
                              std::vector<std::uint8_t> *out, GemmaPackageReport *report,
                              std::string *error) {
   const std::string name = "language_model.embed_tokens.weight";
-  SafetensorInfo info;
-  try {
-    info = file.info(name);
-  } catch (const std::exception &) {
-    if (error) *error = "missing tensor '" + name + "' in model.safetensors";
-    return false;
-  }
-  if (info.dtype != "BF16" && info.dtype != "F32") {
+  const std::vector<std::int64_t> expected = {arch.vocab, arch.hidden};
+  GemmaTensorDescriptor info;
+  std::vector<std::uint8_t> raw;
+  if (!source.read_raw(name, expected, &raw, &info, error)) return false;
+  if (info.dtype != "BF16" && info.dtype != "F16" && info.dtype != "F32") {
     if (error) *error = "embedding table '" + name + "' has unsupported dtype '" + info.dtype + "'";
     return false;
   }
-  const std::vector<std::int64_t> expected = {arch.vocab, arch.hidden};
-  if (info.shape != expected) {
-    if (error) *error = "embedding table '" + name + "' has shape " + shape_string(info.shape) + ", expected " + shape_string(expected);
-    return false;
-  }
   const std::int64_t elements = product(expected);
-  const SafetensorsFile::RawTensorView view = file.raw_view(name);
   std::uint64_t nonfinite = 0;
   double max_abs = 0.0;
   out->clear();
   if (info.dtype == "BF16") {
-    if (view.bytes != static_cast<std::size_t>(elements) * 2) {
+    if (raw.size() != static_cast<std::size_t>(elements) * 2) {
       if (error) *error = "embedding table byte size mismatch";
       return false;
     }
-    out->assign(view.data, view.data + view.bytes);
+    *out = std::move(raw);
     for (std::int64_t i = 0; i < elements; ++i) {
-      const std::uint16_t bits = static_cast<std::uint16_t>(view.data[i * 2] | (static_cast<std::uint16_t>(view.data[i * 2 + 1]) << 8));
+      const std::uint16_t bits = static_cast<std::uint16_t>((*out)[static_cast<std::size_t>(i) * 2] |
+                                                           (static_cast<std::uint16_t>((*out)[static_cast<std::size_t>(i) * 2 + 1]) << 8));
       if ((bits & 0x7f80u) == 0x7f80u) {
         ++nonfinite;
         continue;
@@ -513,15 +664,34 @@ bool convert_embedding_table(const SafetensorsFile &file, const Architecture &ar
       std::memcpy(&value, &widened, 4);
       max_abs = std::max(max_abs, static_cast<double>(std::fabs(value)));
     }
+  } else if (info.dtype == "F16") {
+    if (raw.size() != static_cast<std::size_t>(elements) * 2) {
+      if (error) *error = "embedding table byte size mismatch";
+      return false;
+    }
+    out->resize(static_cast<std::size_t>(elements) * 2);
+    for (std::int64_t i = 0; i < elements; ++i) {
+      const std::uint16_t bits = static_cast<std::uint16_t>(raw[static_cast<std::size_t>(i) * 2] |
+                                                           (static_cast<std::uint16_t>(raw[static_cast<std::size_t>(i) * 2 + 1]) << 8));
+      if ((bits & 0x7c00u) == 0x7c00u) {
+        ++nonfinite;
+        continue;
+      }
+      const float value = float16_bits_to_float(bits);
+      max_abs = std::max(max_abs, static_cast<double>(std::fabs(value)));
+      const std::uint16_t converted = float32_to_bfloat16_bits(value);
+      (*out)[static_cast<std::size_t>(i) * 2] = static_cast<std::uint8_t>(converted & 0xffu);
+      (*out)[static_cast<std::size_t>(i) * 2 + 1] = static_cast<std::uint8_t>(converted >> 8);
+    }
   } else {
-    if (view.bytes != static_cast<std::size_t>(elements) * 4) {
+    if (raw.size() != static_cast<std::size_t>(elements) * 4) {
       if (error) *error = "embedding table byte size mismatch";
       return false;
     }
     out->resize(static_cast<std::size_t>(elements) * 2);
     for (std::int64_t i = 0; i < elements; ++i) {
       std::uint32_t raw_bits = 0;
-      std::memcpy(&raw_bits, view.data + i * 4, 4);
+      std::memcpy(&raw_bits, raw.data() + i * 4, 4);
       float value = 0.0f;
       std::memcpy(&value, &raw_bits, 4);
       if (!std::isfinite(value)) {
@@ -541,7 +711,8 @@ bool convert_embedding_table(const SafetensorsFile &file, const Architecture &ar
   report->embedding_table_max_abs = max_abs;
   report->embedding_table_source_dtype = info.dtype;
   if (nonfinite != 0) {
-    if (error) *error = "embedding table '" + name + "' contains " + std::to_string(nonfinite) + " non-finite value(s)";
+    if (error) *error = "embedding table '" + name + "' (" + info.dtype + ") contains " +
+                         std::to_string(nonfinite) + " non-finite value(s)";
     return false;
   }
   return true;
@@ -716,34 +887,52 @@ class GemmaGraph {
   }
 };
 
-mlp::Value tensor_blob(GemmaGraph &graph, const SafetensorsFile &file, const std::string &name,
+bool read_tensor_to_fp16(const GemmaWeightSource &source, const std::string &name,
+                         const std::vector<std::int64_t> &shape, std::vector<std::uint16_t> *bits,
+                         GemmaWeightStats *stats, std::string *error) {
+  GemmaTensorDescriptor info;
+  std::vector<std::uint8_t> raw;
+  if (!source.read_raw(name, shape, &raw, &info, error)) return false;
+  return convert_raw_tensor_to_fp16(name, info, raw, bits, stats, error);
+}
+
+mlp::Value tensor_blob(GemmaGraph &graph, const GemmaWeightSource &source, const std::string &name,
                        const std::vector<std::int64_t> &shape, GemmaWeightStats *stats,
                        const std::string &hint) {
   std::vector<std::uint16_t> bits;
-  std::string convert_error;
-  if (!convert_safetensors_tensor_to_fp16(file, name, shape, &bits, stats, &convert_error)) {
-    throw std::runtime_error(convert_error);
-  }
+  std::string error;
+  if (!read_tensor_to_fp16(source, name, shape, &bits, stats, &error)) throw std::runtime_error(error);
   return graph.program.const_blob(graph.blobs, bits_to_bytes(bits), shape, hint);
 }
 
 }  // namespace
 
-bool generate_gemma_coreml_package(const std::string &model_dir, const std::string &output_dir,
-                                   const CoreMlSourceFingerprint *source_fingerprint,
-                                   GemmaPackageReport *report_out, std::string *error) {
+bool validate_gemma_weight_source(const Json &config, const GemmaWeightSource &source, std::string *error) {
   try {
-    std::string read_error;
-    bool arch_ok = false;
-    const Architecture arch = load_architecture(model_dir, &arch_ok, &read_error);
-    if (!arch_ok) throw std::runtime_error(read_error);
-    for (const char *name : {"model.safetensors", "tokenizer.json"}) {
-      if (!regular_file(model_dir + "/" + name)) {
-        throw std::runtime_error("EmbeddingGemma 2 safetensors source is missing '" + std::string(name) + "'");
-      }
+    const Architecture arch = parse_architecture(config);
+    validate_inventory(arch, source);
+    if (error != nullptr) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = e.what();
+    return false;
+  }
+}
+
+bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSource &source,
+                                        const GemmaPackageOptions &options, const std::string &output_dir,
+                                        const CoreMlSourceFingerprint *source_fingerprint,
+                                        GemmaPackageReport *report_out, std::string *error) {
+  try {
+    const int bucket = options.bucket_tokens;
+    const int slots = options.slots;
+    const std::string &function_name = options.function_name;
+    const std::string &package_dir_name = options.package_dir_name;
+    if (bucket <= 0 || slots <= 0 || function_name.empty() || package_dir_name.empty()) {
+      throw std::runtime_error("invalid text bucket package parameters");
     }
-    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
-    validate_inventory(arch, file);
+    const Architecture arch = parse_architecture(config);
+    validate_inventory(arch, source);
 
     GemmaPackageReport report;
     GemmaGraph graph;
@@ -751,18 +940,18 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
     // ---------- weights -> MIL constants in weight.bin ----------
     const std::vector<std::int64_t> hidden_shape = {arch.hidden};
     const std::vector<std::int64_t> square = {arch.hidden, arch.hidden};
-    const mlp::Value w_proj = tensor_blob(graph, file, "language_model.embedding_projection.weight",
+    const mlp::Value w_proj = tensor_blob(graph, source, "language_model.embedding_projection.weight",
                                           {arch.embedding_dim, arch.hidden}, &report.weights, "Wproj");
-    const mlp::Value w_norm = tensor_blob(graph, file, "language_model.norm.weight", hidden_shape,
+    const mlp::Value w_norm = tensor_blob(graph, source, "language_model.norm.weight", hidden_shape,
                                           &report.weights, "Wnorm");
-    const mlp::Value w_ple_norm = tensor_blob(graph, file, "language_model.ple.per_layer_projection_norm.weight",
+    const mlp::Value w_ple_norm = tensor_blob(graph, source, "language_model.ple.per_layer_projection_norm.weight",
                                               hidden_shape, &report.weights, "Wplen");
     std::vector<std::uint16_t> ple_bits;
     {
       std::string ple_error;
-      if (!convert_safetensors_tensor_to_fp16(file, "language_model.ple.per_layer_model_projection.weight",
-                                             {static_cast<std::int64_t>(arch.layers) * arch.hidden, arch.hidden},
-                                             &ple_bits, &report.weights, &ple_error)) {
+      if (!read_tensor_to_fp16(source, "language_model.ple.per_layer_model_projection.weight",
+                               {static_cast<std::int64_t>(arch.layers) * arch.hidden, arch.hidden},
+                               &ple_bits, &report.weights, &ple_error)) {
         throw std::runtime_error(ple_error);
       }
     }
@@ -780,22 +969,22 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
       const int hd = layer_arch.head_dim;
       const int kv_heads = layer_arch.kv_heads;
       LayerValues lv;
-      lv.input_layernorm = tensor_blob(graph, file, p + "input_layernorm.weight", hidden_shape, &report.weights, "Wln");
-      lv.post_attention_layernorm = tensor_blob(graph, file, p + "post_attention_layernorm.weight", hidden_shape, &report.weights, "Wln");
-      lv.pre_feedforward_layernorm = tensor_blob(graph, file, p + "pre_feedforward_layernorm.weight", hidden_shape, &report.weights, "Wln");
-      lv.post_feedforward_layernorm = tensor_blob(graph, file, p + "post_feedforward_layernorm.weight", hidden_shape, &report.weights, "Wln");
-      lv.ple_post_norm = tensor_blob(graph, file, p + "ple_block.post_per_layer_input_norm.weight", hidden_shape, &report.weights, "Wln");
-      lv.q_proj = tensor_blob(graph, file, p + "self_attn.q_proj.weight", {static_cast<std::int64_t>(arch.num_heads) * hd, arch.hidden}, &report.weights, "Wq");
-      lv.k_proj = tensor_blob(graph, file, p + "self_attn.k_proj.weight", {static_cast<std::int64_t>(kv_heads) * hd, arch.hidden}, &report.weights, "Wk");
-      lv.v_proj = tensor_blob(graph, file, p + "self_attn.v_proj.weight", {static_cast<std::int64_t>(kv_heads) * hd, arch.hidden}, &report.weights, "Wv");
-      lv.o_proj = tensor_blob(graph, file, p + "self_attn.o_proj.weight", {arch.hidden, static_cast<std::int64_t>(arch.num_heads) * hd}, &report.weights, "Wo");
-      lv.q_norm = tensor_blob(graph, file, p + "self_attn.q_norm.weight", {hd}, &report.weights, "Wqn");
-      lv.k_norm = tensor_blob(graph, file, p + "self_attn.k_norm.weight", {hd}, &report.weights, "Wkn");
-      lv.gate_proj = tensor_blob(graph, file, p + "mlp.gate_proj.weight", {arch.intermediate, arch.hidden}, &report.weights, "Wgate");
-      lv.up_proj = tensor_blob(graph, file, p + "mlp.up_proj.weight", {arch.intermediate, arch.hidden}, &report.weights, "Wup");
-      lv.down_proj = tensor_blob(graph, file, p + "mlp.down_proj.weight", {arch.hidden, arch.intermediate}, &report.weights, "Wdown");
-      lv.ple_gate = tensor_blob(graph, file, p + "ple_block.per_layer_input_gate.weight", square, &report.weights, "Wpg");
-      lv.ple_proj = tensor_blob(graph, file, p + "ple_block.per_layer_projection.weight", square, &report.weights, "Wpp");
+      lv.input_layernorm = tensor_blob(graph, source, p + "input_layernorm.weight", hidden_shape, &report.weights, "Wln");
+      lv.post_attention_layernorm = tensor_blob(graph, source, p + "post_attention_layernorm.weight", hidden_shape, &report.weights, "Wln");
+      lv.pre_feedforward_layernorm = tensor_blob(graph, source, p + "pre_feedforward_layernorm.weight", hidden_shape, &report.weights, "Wln");
+      lv.post_feedforward_layernorm = tensor_blob(graph, source, p + "post_feedforward_layernorm.weight", hidden_shape, &report.weights, "Wln");
+      lv.ple_post_norm = tensor_blob(graph, source, p + "ple_block.post_per_layer_input_norm.weight", hidden_shape, &report.weights, "Wln");
+      lv.q_proj = tensor_blob(graph, source, p + "self_attn.q_proj.weight", {static_cast<std::int64_t>(arch.num_heads) * hd, arch.hidden}, &report.weights, "Wq");
+      lv.k_proj = tensor_blob(graph, source, p + "self_attn.k_proj.weight", {static_cast<std::int64_t>(kv_heads) * hd, arch.hidden}, &report.weights, "Wk");
+      lv.v_proj = tensor_blob(graph, source, p + "self_attn.v_proj.weight", {static_cast<std::int64_t>(kv_heads) * hd, arch.hidden}, &report.weights, "Wv");
+      lv.o_proj = tensor_blob(graph, source, p + "self_attn.o_proj.weight", {arch.hidden, static_cast<std::int64_t>(arch.num_heads) * hd}, &report.weights, "Wo");
+      lv.q_norm = tensor_blob(graph, source, p + "self_attn.q_norm.weight", {hd}, &report.weights, "Wqn");
+      lv.k_norm = tensor_blob(graph, source, p + "self_attn.k_norm.weight", {hd}, &report.weights, "Wkn");
+      lv.gate_proj = tensor_blob(graph, source, p + "mlp.gate_proj.weight", {arch.intermediate, arch.hidden}, &report.weights, "Wgate");
+      lv.up_proj = tensor_blob(graph, source, p + "mlp.up_proj.weight", {arch.intermediate, arch.hidden}, &report.weights, "Wup");
+      lv.down_proj = tensor_blob(graph, source, p + "mlp.down_proj.weight", {arch.hidden, arch.intermediate}, &report.weights, "Wdown");
+      lv.ple_gate = tensor_blob(graph, source, p + "ple_block.per_layer_input_gate.weight", square, &report.weights, "Wpg");
+      lv.ple_proj = tensor_blob(graph, source, p + "ple_block.per_layer_projection.weight", square, &report.weights, "Wpp");
       std::vector<std::uint16_t> slab;
       slab.reserve(static_cast<std::size_t>(arch.hidden) * arch.hidden);
       const std::size_t slab_offset = static_cast<std::size_t>(i) * arch.hidden * arch.hidden;
@@ -804,7 +993,7 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
       lv.ple_w = graph.program.const_blob(graph.blobs, bits_to_bytes(slab), square, "Wplew");
       std::vector<std::uint16_t> scalar_bits;
       std::string scalar_error;
-      if (!convert_safetensors_tensor_to_fp16(file, p + "layer_scalar", {1}, &scalar_bits, &report.weights, &scalar_error)) {
+      if (!read_tensor_to_fp16(source, p + "layer_scalar", {1}, &scalar_bits, &report.weights, &scalar_error)) {
         throw std::runtime_error(scalar_error);
       }
       lv.scalar = graph.program.const_f16_bits(scalar_bits, {1});
@@ -827,16 +1016,16 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
       if (layer.sliding) theta_swa = layer.rope_theta;
       else theta_glb = layer.rope_theta;
     }
-    const mlp::Value cos_swa = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(kBucket, 256, theta_swa, true)), {kBucket, 256}, "tcos");
-    const mlp::Value sin_swa = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(kBucket, 256, theta_swa, false)), {kBucket, 256}, "tsin");
-    const mlp::Value cos_glb = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(kBucket, 512, theta_glb, true)), {kBucket, 512}, "tcos");
-    const mlp::Value sin_glb = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(kBucket, 512, theta_glb, false)), {kBucket, 512}, "tsin");
+    const mlp::Value cos_swa = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(bucket, 256, theta_swa, true)), {bucket, 256}, "tcos");
+    const mlp::Value sin_swa = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(bucket, 256, theta_swa, false)), {bucket, 256}, "tsin");
+    const mlp::Value cos_glb = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(bucket, 512, theta_glb, true)), {bucket, 512}, "tcos");
+    const mlp::Value sin_glb = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(bucket, 512, theta_glb, false)), {bucket, 512}, "tsin");
 
     // ---------- embed_64 ML Program graph ----------
-    const mlp::Value x0{"inputs_embeds", mlp::kDataTypeFloat16, {1, kBucket, kHidden}};
-    const mlp::Value global_bias{"global_bias", mlp::kDataTypeFloat16, {1, 1, kBucket, kBucket}};
-    const mlp::Value local_bias{"local_bias", mlp::kDataTypeFloat16, {1, 1, kBucket, kBucket}};
-    const mlp::Value pool{"pool", mlp::kDataTypeFloat16, {kSlots, kBucket}};
+    const mlp::Value x0{"inputs_embeds", mlp::kDataTypeFloat16, {1, bucket, kHidden}};
+    const mlp::Value global_bias{"global_bias", mlp::kDataTypeFloat16, {1, 1, bucket, bucket}};
+    const mlp::Value local_bias{"local_bias", mlp::kDataTypeFloat16, {1, 1, bucket, bucket}};
+    const mlp::Value pool{"pool", mlp::kDataTypeFloat16, {slots, bucket}};
     mlp::Value x = x0;
     for (int i = 0; i < arch.layers; ++i) {
       const LayerArch &layer_arch = arch.layer_arch[static_cast<std::size_t>(i)];
@@ -848,15 +1037,15 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
       const bool sliding = layer_arch.sliding;
       const mlp::Value h = graph.rms(x, lv.input_layernorm);
       mlp::Value q = graph.linear(h, lv.q_proj, hd == 256 ? z1024 : z2048);
-      q = graph.reshape(q, {1, kBucket, nh, hd});
+      q = graph.reshape(q, {1, bucket, nh, hd});
       q = graph.transpose(q, {0, 2, 1, 3});
       q = graph.rms(q, lv.q_norm);
       mlp::Value k = graph.linear(h, lv.k_proj, z512);
-      k = graph.reshape(k, {1, kBucket, kvh, hd});
+      k = graph.reshape(k, {1, bucket, kvh, hd});
       k = graph.transpose(k, {0, 2, 1, 3});
       k = graph.rms(k, lv.k_norm);
       mlp::Value v = graph.linear(h, lv.v_proj, z512);
-      v = graph.reshape(v, {1, kBucket, kvh, hd});
+      v = graph.reshape(v, {1, bucket, kvh, hd});
       v = graph.transpose(v, {0, 2, 1, 3});
       v = graph.rms(v, std::nullopt);
       const mlp::Value &cos_table = sliding ? cos_swa : cos_glb;
@@ -864,26 +1053,26 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
       auto rope = [&](mlp::Value t) {
         const int half = hd / 2;
         const mlp::Value scaled = graph.mul(t, cos_table);
-        const std::vector<std::int32_t> dims = {1, nh, kBucket, hd};
+        const std::vector<std::int32_t> dims = {1, nh, bucket, hd};
         mlp::Value first = graph.slice_by_index(t, {0, 0, 0, half}, dims, {true, true, true, true}, nullptr);
         first = graph.mul(first, graph.program.const_f16_bits({0xbc00u}, {}));
-        mlp::Value second = graph.slice_by_index(t, {0, 0, 0, 0}, {1, nh, kBucket, half}, {true, true, true, false}, nullptr);
+        mlp::Value second = graph.slice_by_index(t, {0, 0, 0, 0}, {1, nh, bucket, half}, {true, true, true, false}, nullptr);
         mlp::Value rotated = graph.concat_last({first, second});
         rotated = graph.mul(rotated, sin_table);
         return graph.add(scaled, rotated);
       };
       const mlp::Value q_rot = rope(q);
       const mlp::Value k_rot = rope(k);
-      mlp::Value qf = graph.reshape(q_rot, {1, kvh, static_cast<std::int64_t>(gfold) * kBucket, hd});
+      mlp::Value qf = graph.reshape(q_rot, {1, kvh, static_cast<std::int64_t>(gfold) * bucket, hd});
       mlp::Value scores = graph.matmul(qf, k_rot, false, true);
-      scores = graph.reshape(scores, {1, nh, kBucket, kBucket});
+      scores = graph.reshape(scores, {1, nh, bucket, bucket});
       scores = graph.add(scores, sliding ? local_bias : global_bias);
       mlp::Value attn_weights = graph.softmax(scores);
-      attn_weights = graph.reshape(attn_weights, {1, kvh, static_cast<std::int64_t>(gfold) * kBucket, kBucket});
+      attn_weights = graph.reshape(attn_weights, {1, kvh, static_cast<std::int64_t>(gfold) * bucket, bucket});
       mlp::Value att = graph.matmul(attn_weights, v, false, false);
-      att = graph.reshape(att, {1, nh, kBucket, hd});
+      att = graph.reshape(att, {1, nh, bucket, hd});
       att = graph.transpose(att, {0, 2, 1, 3});
-      att = graph.reshape(att, {1, kBucket, static_cast<std::int64_t>(nh) * hd});
+      att = graph.reshape(att, {1, bucket, static_cast<std::int64_t>(nh) * hd});
       const mlp::Value o = graph.linear(att, lv.o_proj, z512);
       const mlp::Value attn_out = graph.rms(o, lv.post_attention_layernorm);
       const mlp::Value x1 = graph.add(x, attn_out);
@@ -907,7 +1096,7 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
     }
     mlp::Value hn = graph.rms(x, w_norm);
     const std::vector<bool> head_squeeze = {true, false, false};
-    mlp::Value hs = graph.slice_by_index(hn, {0, 0, 0}, {1, kBucket, kHidden}, {false, true, true}, &head_squeeze);
+    mlp::Value hs = graph.slice_by_index(hn, {0, 0, 0}, {1, bucket, kHidden}, {false, true, true}, &head_squeeze);
     mlp::Value pooled = graph.matmul(pool, hs, false, false);
     mlp::Value e = graph.linear(pooled, w_proj, z768);
     mlp::Value emax = graph.reduce_last("reduce_max", graph.abs(e));
@@ -919,28 +1108,28 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
     mlp::Value en = graph.mul(ediv, eroot);
     const mlp::Value dtype_value = graph.program.const_string("fp32");
     (void)graph.program.op("cast", {{"x", {en}}, {"dtype", {dtype_value}}}, mlp::kDataTypeFloat32,
-                            {kSlots, kEmbedding}, "embedding");
+                            {slots, kEmbedding}, "embedding");
 
     mlp::ModelSpec spec;
-    spec.function_name = kFunctionName;
+    spec.function_name = function_name;
     spec.opset = "CoreML8";
-    spec.inputs = {{"inputs_embeds", 65552, {1, kBucket, kHidden}},
-                   {"global_bias", 65552, {1, 1, kBucket, kBucket}},
-                   {"local_bias", 65552, {1, 1, kBucket, kBucket}},
-                   {"pool", 65552, {kSlots, kBucket}}};
-    spec.outputs = {{"embedding", 65568, {kSlots, kEmbedding}}};
+    spec.inputs = {{"inputs_embeds", 65552, {1, bucket, kHidden}},
+                   {"global_bias", 65552, {1, 1, bucket, bucket}},
+                   {"local_bias", 65552, {1, 1, bucket, bucket}},
+                   {"pool", 65552, {slots, bucket}}};
+    spec.outputs = {{"embedding", 65568, {slots, kEmbedding}}};
     const std::string model_bytes = graph.program.serialize_model(spec);
     const std::string weight_bytes = graph.blobs.serialize();
 
     // ---------- external embeddings.bf16 (raw official table) ----------
     std::vector<std::uint8_t> table;
     std::string table_error;
-    if (!convert_embedding_table(file, arch, &table, &report, &table_error)) {
+    if (!convert_embedding_table(source, arch, &table, &report, &table_error)) {
       throw std::runtime_error(table_error);
     }
 
     // ---------- write package + assets into the output directory ----------
-    const std::string package_path = output_dir + "/" + kPackageDirName;
+    const std::string package_path = output_dir + "/" + package_dir_name;
     const std::string coreml_path = package_path + "/Data/com.apple.CoreML";
     fs::create_directories(coreml_path + "/weights");
     const std::string model_path = coreml_path + "/model.mlmodel";
@@ -974,9 +1163,9 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
       out.write(reinterpret_cast<const char *>(table.data()), static_cast<std::streamsize>(table.size()));
       if (!out) throw std::runtime_error("cannot write '" + table_path + "'");
     }
-    const std::string tokenizer_path = output_dir + "/tokenizer.json";
-    {
-      std::ifstream in(model_dir + "/tokenizer.json", std::ios::binary);
+    if (!options.tokenizer_source_path.empty()) {
+      const std::string tokenizer_path = output_dir + "/tokenizer.json";
+      std::ifstream in(options.tokenizer_source_path, std::ios::binary);
       if (!in) throw std::runtime_error("cannot read source tokenizer.json");
       std::ofstream out(tokenizer_path, std::ios::binary | std::ios::trunc);
       if (!out) throw std::runtime_error("cannot write '" + tokenizer_path + "'");
@@ -996,11 +1185,16 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
     Json doc = Json::object();
     doc.set("format", Json("ghostane-embed-gemma-conversion-report/1"));
     doc.set("model_name", Json("embeddinggemma-2"));
-    doc.set("function_name", Json(kFunctionName));
-    doc.set("bucket_tokens", Json(kBucket));
+    doc.set("function_name", Json(function_name));
+    doc.set("bucket_tokens", Json(bucket));
     doc.set("profile", Json("fp16"));
     doc.set("target_compute_units", Json("cpuAndNeuralEngine"));
     doc.set("source_directory_is_read_only", Json(true));
+    doc.set("source_kind", Json(options.source_kind));
+    doc.set("source_dtype", Json(options.source_dtype));
+    if (options.source_details.is_object() && !options.source_details.as_object().empty()) {
+      doc.set("source_details", options.source_details);
+    }
     doc.set("config", arch.config);
     Json source = Json::object();
     Json files = Json::array();
@@ -1013,15 +1207,6 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
         item.set("sha256", Json(digest.sha256));
         files.push(std::move(item));
       }
-    } else {
-      for (const char *name : {"config.json", "model.safetensors", "tokenizer.json"}) {
-        const std::string path = model_dir + "/" + name;
-        Json item = Json::object();
-        item.set("path", Json(name));
-        item.set("bytes", Json(static_cast<long long>(fs::file_size(path))));
-        item.set("sha256", Json(sha256_file(path)));
-        files.push(std::move(item));
-      }
     }
     source.set("files", std::move(files));
     doc.set("source", std::move(source));
@@ -1029,6 +1214,7 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
     weights_doc.set("tensors", Json(static_cast<long long>(report.weights.weight_tensors)));
     weights_doc.set("elements", Json(static_cast<long long>(report.weights.weight_elements)));
     weights_doc.set("bf16_tensors", Json(static_cast<long long>(report.weights.bf16_tensors)));
+    weights_doc.set("f16_tensors", Json(static_cast<long long>(report.weights.f16_tensors)));
     weights_doc.set("f32_tensors", Json(static_cast<long long>(report.weights.f32_tensors)));
     weights_doc.set("overflow_count", Json(static_cast<long long>(report.weights.overflow_count)));
     weights_doc.set("nonfinite_count", Json(static_cast<long long>(report.weights.nonfinite_count)));
@@ -1061,10 +1247,12 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
     package.set("weight_bin_sha256", Json(report.weight_sha256));
     doc.set("package", std::move(package));
     Json outputs = Json::array();
-    for (const std::string &relative : {std::string(kPackageDirName) + "/Manifest.json",
-                                         std::string(kPackageDirName) + "/Data/com.apple.CoreML/model.mlmodel",
-                                         std::string(kPackageDirName) + "/Data/com.apple.CoreML/weights/weight.bin",
-                                         std::string("embeddings.bf16"), std::string("tokenizer.json")}) {
+    std::vector<std::string> output_files = {package_dir_name + "/Manifest.json",
+                                             package_dir_name + "/Data/com.apple.CoreML/model.mlmodel",
+                                             package_dir_name + "/Data/com.apple.CoreML/weights/weight.bin",
+                                             std::string("embeddings.bf16")};
+    if (!options.tokenizer_source_path.empty()) output_files.push_back("tokenizer.json");
+    for (const std::string &relative : output_files) {
       const std::string path = output_dir + "/" + relative;
       Json item = Json::object();
       item.set("path", Json(relative));
@@ -1079,6 +1267,69 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
     if (report_out != nullptr) *report_out = std::move(report);
     if (error != nullptr) error->clear();
     return true;
+  } catch (const std::exception &e) {
+    const std::string prefix = options.source_kind == "safetensors-directory"
+                                   ? "Gemma safetensors conversion failed: "
+                                   : "Gemma GGUF conversion failed: ";
+    if (error != nullptr) *error = prefix + e.what();
+    return false;
+  }
+}
+
+bool generate_gemma_coreml_package(const std::string &model_dir, const std::string &output_dir,
+                                   const CoreMlSourceFingerprint *source_fingerprint,
+                                   GemmaPackageReport *report_out, std::string *error) {
+  try {
+    std::string read_error;
+    bool arch_ok = false;
+    const Architecture arch = load_architecture(model_dir, &arch_ok, &read_error);
+    if (!arch_ok) throw std::runtime_error(read_error);
+    for (const char *name : {"model.safetensors", "tokenizer.json"}) {
+      if (!regular_file(model_dir + "/" + name)) {
+        throw std::runtime_error("EmbeddingGemma 2 safetensors source is missing '" + std::string(name) + "'");
+      }
+    }
+    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    const SafetensorsWeightSource source(file);
+    GemmaPackageOptions options;
+    options.tokenizer_source_path = model_dir + "/tokenizer.json";
+    return generate_gemma_package_from_source(arch.config, source, options, output_dir, source_fingerprint,
+                                              report_out, error);
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = std::string("Gemma safetensors conversion failed: ") + e.what();
+    return false;
+  }
+}
+
+bool generate_gemma_text_bucket_package(const std::string &model_dir, const std::string &output_dir,
+                                        int bucket_tokens, int slots, const std::string &function_name,
+                                        const std::string &package_dir_name,
+                                        const CoreMlSourceFingerprint *source_fingerprint,
+                                        GemmaPackageReport *report_out, std::string *error) {
+  if (bucket_tokens <= 0 || slots <= 0 || function_name.empty() || package_dir_name.empty()) {
+    if (error != nullptr) *error = "invalid text bucket package parameters";
+    return false;
+  }
+  try {
+    std::string read_error;
+    bool arch_ok = false;
+    const Architecture arch = load_architecture(model_dir, &arch_ok, &read_error);
+    if (!arch_ok) throw std::runtime_error(read_error);
+    for (const char *name : {"model.safetensors", "tokenizer.json"}) {
+      if (!regular_file(model_dir + "/" + name)) {
+        throw std::runtime_error("EmbeddingGemma 2 safetensors source is missing '" + std::string(name) + "'");
+      }
+    }
+    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    const SafetensorsWeightSource source(file);
+    GemmaPackageOptions options;
+    options.tokenizer_source_path = model_dir + "/tokenizer.json";
+    options.bucket_tokens = bucket_tokens;
+    options.slots = slots;
+    options.function_name = function_name;
+    options.package_dir_name = package_dir_name;
+    return generate_gemma_package_from_source(arch.config, source, options, output_dir, source_fingerprint,
+                                              report_out, error);
   } catch (const std::exception &e) {
     if (error != nullptr) *error = std::string("Gemma safetensors conversion failed: ") + e.what();
     return false;

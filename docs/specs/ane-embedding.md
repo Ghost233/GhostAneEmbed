@@ -55,7 +55,7 @@
 - GET /health 加载中返回 503，就绪返回 200 和 ok 状态。GET /props 与 GET /v1/models 提供实例和模型能力，包括上下文、模态、输出维度及 MRL 可选维度、实际档位与索引签名。提供 /tokenize、/detokenize 以及由 --metrics 开启的 Prometheus GET /metrics。
 - POST /v1/embeddings 支持 model、input、dimensions、encoding_format，基础文本支持字符串和字符串数组、浮点向量响应。多模态批次允许混排文本与包含 text、image、audio、video、use_audio_in_video、input_type 的对象。媒体仅接受本地文件和 base64 data URI。
 - messages 与 input 互斥。单组消息的有序内容形成一个嵌入样本，嵌套消息组形成独立样本批次。模型驱动按顺序生成媒体占位符并完成预处理。模型不支持的模态组合明确报错。
-- input_type 支持 raw、query、document，默认 raw，保留模型必要的特殊标记，不自动添加任务前缀。计入文本、特殊标记和媒体的共同上下文预算。超长默认 HTTP 400，仅显式 --allow-truncate 时允许截断。
+- input_type 支持 raw、query、document，默认 raw（省略等同 raw）：raw 不自动添加任务前缀；query、document 按模型官方模板路由且对已带官方模板的输入不重复添加，保留文本中必要的特殊标记。可选 prompt_name 选择模型官方 prompt key（EmbeddingGemma 2 对齐官方 config_sentence_transformers.json；当前仅文本）。模板与特殊标记计入共同上下文预算。超长默认 HTTP 400，仅显式 --allow-truncate 时允许截断。
 - 保留原生池化，拒绝改变模型语义的覆盖。Gemma 采用均值池化及投影，WeMM 取末尾专用嵌入标记并遵循模型归一化规则。按模型支持的维度输出并做 L2 归一化。每个样本一个向量，data 按输入顺序返回 index 和 embedding，响应含 model 和实际 usage。索引签名覆盖模型、维度、归一化协议、权重源指纹与实际档位。
 - 短文本批内拼装应保持样本隔离。分桶、双缓冲、跨层融合与数据布局优化以同条件实测收益决定是否启用。
 

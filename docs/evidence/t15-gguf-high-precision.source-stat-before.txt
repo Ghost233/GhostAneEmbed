@@ -1,0 +1,2 @@
+inode=298 mtime_ns=1791395781441982150 size=557950240 /Volumes/外挂/lmstudio/models/unsloth/embeddinggemma-2-GGUF/embeddinggemma-2-F16.gguf
+inode=29694808 mtime_ns=1797623159623467527 size=557950240 /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf
