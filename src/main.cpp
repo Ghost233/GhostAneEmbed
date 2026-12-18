@@ -9,6 +9,7 @@
 #include <string>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 #include "cli.h"
@@ -17,8 +18,10 @@
 #include "gemma_embedding.h"
 #include "gemma_safetensors_converter.h"
 #include "health.h"
+#include "http_auth.h"
 #include "http_server.h"
 #include "json_dom.h"
+#include "metrics.h"
 #include "model_metadata.h"
 #include "readiness.h"
 #include "self_check.h"
@@ -69,6 +72,24 @@ int main(int argc, char **argv) {
   // Serving mode. A GGUF file loads only the native tokenizer (T02); a model
   // directory containing a compatible EmbeddingGemma 2 Core ML package loads
   // the real embedding engine asynchronously while /health answers 503.
+  // API key authentication is configured before any model preparation or socket
+  // bind, so key-file errors fail fast and no key material is ever logged.
+  std::vector<std::string> api_keys = parsed.options.api_keys;
+  if (!parsed.options.api_key_file.empty()) {
+    ghostane::ApiKeyFileResult loaded = ghostane::load_api_key_file(parsed.options.api_key_file);
+    if (!loaded.ok()) {
+      std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, loaded.error.c_str());
+      return 1;
+    }
+    api_keys.insert(api_keys.end(), loaded.keys.begin(), loaded.keys.end());
+  }
+  const ghostane::HttpAuthMiddleware http_auth(std::move(api_keys));
+  if (http_auth.enabled()) {
+    std::fprintf(stderr,
+                 "%s: HTTP API key authentication enabled (%zu %s; Authorization: Bearer; "
+                 "GET/HEAD /health remains public)\n",
+                 ghostane::kProgramName, http_auth.key_count(), http_auth.key_count() == 1 ? "key" : "keys");
+  }
   std::shared_ptr<const ghostane::GemmaTokenizer> gguf_tokenizer;
   bool model_directory_mode = false;
   bool wemm_model_directory_mode = false;
@@ -142,13 +163,10 @@ int main(int argc, char **argv) {
   std::shared_ptr<const ghostane::WemmEmbeddingEngine> wemm_engine;
   std::atomic<bool> load_failed{false};
   std::string load_error;
+  ghostane::MetricsRegistry metrics(parsed.options.metrics);
 
-  ghostane::HttpServer server(
-      parsed.options.host, parsed.options.port,
-      [&readiness, &gguf_tokenizer, &engine_mutex, &gemma_engine, &wemm_engine, wemm_model_directory_mode,
-       alias = parsed.options.alias](
-          const ghostane::HttpRequest &request)
-          -> ghostane::HttpResponse {
+  auto dispatch = [&readiness, &gguf_tokenizer, &engine_mutex, &gemma_engine, &wemm_engine,
+                   wemm_model_directory_mode, alias = parsed.options.alias](const ghostane::HttpRequest &request) -> ghostane::HttpResponse {
         if (request.path() == "/health") {
           if (request.method != "GET" && request.method != "HEAD") {
             return {405, "application/json", R"({"error":"method not allowed"})"};
@@ -185,7 +203,25 @@ int main(int argc, char **argv) {
           return *response;
         }
         return {404, "application/json", R"({"error":"not found"})"};
-      });
+  };
+
+  ghostane::HttpServer server(
+      parsed.options.host, parsed.options.port,
+      [&http_auth, &metrics, &dispatch](const ghostane::HttpRequest &request) -> ghostane::HttpResponse {
+        if (auto unauthorized = http_auth.authorize(request)) {
+          ghostane::RequestTimer timer(metrics, request);
+          timer.finish(*unauthorized);
+          return *unauthorized;
+        }
+        if (request.path() == "/metrics") {
+          if (auto response = ghostane::handle_metrics_request(request, metrics)) return *response;
+        }
+        ghostane::RequestTimer timer(metrics, request);
+        ghostane::HttpResponse response = dispatch(request);
+        timer.finish(response);
+        return response;
+      },
+      parsed.options.timeout_seconds);
 
   try {
     server.listen();
@@ -204,7 +240,7 @@ int main(int argc, char **argv) {
   if (model_directory_mode) {
     const ghostane::AneQuantMode quant_mode = parsed.options.ane_quant;
     loader = std::thread([&readiness, &engine_mutex, &gemma_engine, &wemm_engine, &load_failed,
-                          &load_error, model_dir, cache_dir, mmproj = parsed.options.mmproj,
+                          &load_error, &metrics, model_dir, cache_dir, mmproj = parsed.options.mmproj,
                           wemm_model_directory_mode, quant_mode]() {
       if (wemm_model_directory_mode) {
         ghostane::WemmEmbeddingOptions options;
@@ -230,6 +266,7 @@ int main(int argc, char **argv) {
           load_failed.store(true, std::memory_order_release);
           return;
         }
+        metrics.set_modality_tower("text", "loaded", true);
         const ghostane::WemmEmbeddingInfo &info = loaded->info();
         std::fprintf(stderr,
                      "%s: embedding engine ready: model=%s compute_units=privateANE+CPU profile=ane-fp16+cpu-fp32 "
@@ -268,6 +305,7 @@ int main(int argc, char **argv) {
         load_failed.store(true, std::memory_order_release);
         return;
       }
+      metrics.set_modality_tower("text", "loaded", true);
       const ghostane::GemmaEmbeddingInfo &info = loaded->info();
       std::fprintf(stderr,
                    "%s: embedding model loaded: model=%s function=%s bucket=%zu tokens package=%s "
@@ -329,16 +367,18 @@ int main(int argc, char **argv) {
                    ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
                    md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
     });
-    std::fprintf(stderr, "%s listening on http://%s:%u (loading %s; /health returns 503)\n",
+    std::fprintf(stderr, "%s listening on http://%s:%u (loading %s; /health returns 503; read/write timeout=%ds)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
                  wemm_model_directory_mode
                      ? "WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux)"
-                     : "EmbeddingGemma 2 Core ML model");
+                      : "EmbeddingGemma 2 Core ML model",
+                  server.timeout_seconds());
   } else {
     std::fprintf(stderr,
-                 "%s listening on http://%s:%u (%s; inference model not loaded; /health returns 503)\n",
+                 "%s listening on http://%s:%u (%s; inference model not loaded; /health returns 503; "
+                 "read/write timeout=%ds)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
-                 gguf_tokenizer ? "tokenizer loaded" : "tokenizer not loaded");
+                 gguf_tokenizer ? "tokenizer loaded" : "tokenizer not loaded", server.timeout_seconds());
   }
 
   int exit_code = 0;
