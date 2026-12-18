@@ -1,0 +1,43 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t34-gemma-vision-text/build
+      Start  1: blackbox
+ 1/16 Test  #1: blackbox .........................   Passed    1.92 sec
+      Start  2: gemma_tokenizer_blackbox
+ 2/16 Test  #2: gemma_tokenizer_blackbox .........***Skipped   0.31 sec
+      Start  3: wemm_unit
+ 3/16 Test  #3: wemm_unit ........................   Passed    0.32 sec
+      Start  4: wemm_tokenizer
+ 4/16 Test  #4: wemm_tokenizer ...................   Passed    0.30 sec
+      Start  5: wemm_selfcheck
+ 5/16 Test  #5: wemm_selfcheck ...................   Passed    0.55 sec
+      Start  6: wemm_ane_segment
+ 6/16 Test  #6: wemm_ane_segment .................***Skipped   0.40 sec
+      Start  7: wemm_chunk_state
+ 7/16 Test  #7: wemm_chunk_state .................   Passed    0.67 sec
+      Start  8: wemm_serving
+ 8/16 Test  #8: wemm_serving .....................***Skipped   0.32 sec
+      Start  9: embedding_http
+ 9/16 Test  #9: embedding_http ...................   Passed    0.31 sec
+      Start 10: model_metadata
+10/16 Test #10: model_metadata ...................   Passed    0.36 sec
+      Start 11: gemma_tokenizer_json
+11/16 Test #11: gemma_tokenizer_json .............   Passed    0.31 sec
+      Start 12: gemma_vision
+12/16 Test #12: gemma_vision .....................   Passed    0.03 sec
+      Start 13: gemma_cache
+13/16 Test #13: gemma_cache ......................   Passed    0.38 sec
+      Start 14: embedding_blackbox
+14/16 Test #14: embedding_blackbox ...............   Passed   67.22 sec
+      Start 15: gemma_cache_blackbox
+15/16 Test #15: gemma_cache_blackbox .............   Passed  317.51 sec
+      Start 16: gemma_vision_blackbox
+16/16 Test #16: gemma_vision_blackbox ............   Passed  160.97 sec
+
+100% tests passed out of 16
+
+Total Test time (real) = 551.87 sec
+
+The following tests did not run:
+	  2 - gemma_tokenizer_blackbox (Skipped)
+	  6 - wemm_ane_segment (Skipped)
+	  8 - wemm_serving (Skipped)
+exit=0

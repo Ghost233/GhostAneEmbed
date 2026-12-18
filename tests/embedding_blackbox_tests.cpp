@@ -697,9 +697,19 @@ void verify_metadata_and_mrl(Service &service, const MrlReference &mrl) {
         "/props records tokenizer.json SHA-256");
   {
     const auto *modalities = p.find("modalities");
-    check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 1 &&
-              string_is(&modalities->array[0], "text"),
-          "/props modalities is [text]");
+    const bool vision_resources_present =
+        ::access((service.model_dir + "/EmbeddingGemma2Vision.mlpackage/Data/com.apple.CoreML/weights/weight.bin").c_str(),
+                 R_OK) == 0 &&
+        ::access((service.model_dir + "/position_embeddings.f16").c_str(), R_OK) == 0;
+    if (vision_resources_present) {
+      check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 2 &&
+                string_is(&modalities->array[0], "text") && string_is(&modalities->array[1], "image"),
+            "/props modalities is [text,image] when vision resources are present in the model directory");
+    } else {
+      check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 1 &&
+                string_is(&modalities->array[0], "text"),
+            "/props modalities is [text]");
+    }
   }
   {
     const auto *dims = p.find("mrl_dimensions");

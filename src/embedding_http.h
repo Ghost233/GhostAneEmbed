@@ -16,7 +16,17 @@ struct EmbeddingVector {
   std::size_t token_count = 0;
 };
 
-enum class EmbedResultKind { kOk, kRejected, kInternalError };
+enum class EmbedResultKind { kOk, kRejected, kInternalError, kNotImplemented };
+
+// One flat multimodal embedding sample. The HTTP layer has already canonicalized
+// text into the official prompt form containing exactly one <|image|>
+// placeholder in the requested position (appended after text for flat objects
+// without a placeholder). image is a local path or data:image/...;base64 URI;
+// remote URLs are rejected before reaching a backend.
+struct MultimodalRequest {
+  std::string text;
+  std::string image;
+};
 
 // Single-model embedding driver seen by the HTTP layer. The real
 // implementation is the Core ML Gemma engine; unit tests substitute a fake.
@@ -31,6 +41,15 @@ class EmbeddingBackend {
   // Encodes one raw text without adding task prefixes or truncating it.
   virtual EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                          std::string *error) const = 0;
+  // Encodes one flat single-image (or image+text) sample. Backends without
+  // image capability return kNotImplemented with a clear diagnostic.
+  virtual EmbedResultKind embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
+                                           std::string *error) const {
+    (void)request;
+    (void)out;
+    if (error) *error = "multimodal input is not supported by this backend";
+    return EmbedResultKind::kNotImplemented;
+  }
 };
 
 // Serves POST /v1/embeddings. Returns nullopt for other paths. The handler is

@@ -69,6 +69,7 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       }
       result.options.chunk_state_check = args[++index];
     } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model" ||
+               argument == "-mm" || argument == "--mmproj" ||
                argument == "--reference-dir" || argument == "--self-check-output" || argument == "--cache-dir" ||
                argument == "--chunk-size" || argument == "--chunk-sizes" ||
                argument == "--chunk-reference-dir") {
@@ -96,6 +97,12 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
         result.options.self_check_output = value;
       } else if (argument == "--cache-dir") {
         result.options.cache_dir = value;
+      } else if (argument == "-mm" || argument == "--mmproj") {
+        if (!result.options.mmproj.empty()) {
+          result.error = "option '--mmproj' cannot be given more than once";
+          return result;
+        }
+        result.options.mmproj = value;
       } else if (argument == "--chunk-size") {
         if (!parse_bounded_int(value, 1, 32768, &result.options.chunk_size)) {
           result.error = "invalid value for '--chunk-size': '" + value + "' (expected 1-32768)";
@@ -145,6 +152,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--embedding' / '--embeddings' is only valid in serving mode";
       return result;
     }
+    if (!result.options.mmproj.empty()) {
+      result.error = "option '--mmproj' is only valid in serving mode";
+      return result;
+    }
   } else if (chunk_state_mode) {
     if (result.options.model.empty()) {
       result.error = "option '--chunk-state-check' requires '-m' / '--model <model-dir>'";
@@ -168,6 +179,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (result.options.embeddings_flag) {
       result.error = "option '--embedding' / '--embeddings' is only valid in serving mode";
+      return result;
+    }
+    if (!result.options.mmproj.empty()) {
+      result.error = "option '--mmproj' is only valid in serving mode";
       return result;
     }
   } else {
@@ -208,6 +223,12 @@ std::string help_text() {
          "                             or official model directory when combined with --self-check.\n"
          "      --embedding             Compatibility flag (llama-server); embeddings are always enabled\n"
          "      --embeddings            Compatibility flag; equivalent to --embedding and omitting it.\n"
+         "  -mm, --mmproj <path>       Explicit EmbeddingGemma 2 vision Core ML package path\n"
+         "                             (EmbeddingGemma2Vision.mlpackage, or its containing directory).\n"
+         "                             When omitted, a package and position_embeddings.f16 already\n"
+         "                             present in the -m model directory are auto-discovered.\n"
+         "                             The vision tower stays unloaded at startup and is compiled,\n"
+         "                             cached and loaded lazily on the first image request.\n"
          "      --cache-dir <dir>       Cache root for compiled Core ML models and WeMM prepared FP16\n"
          "                             weights (<dir>/wemm-ane-fp16). Precedence: --cache-dir >\n"
          "                             GHOST_ANE_EMBED_CACHE_DIR > $HOME/Library/Caches/GhostAneEmbed\n"
@@ -287,6 +308,14 @@ std::string help_text() {
          "  validated manifest.json. A verified entry loads on the next start without calling\n"
          "  compileModelAtURL again. Source or config changes select/rebuild a new entry; corrupt\n"
          "  cache state is safely rebuilt; an unwritable cache path fails with a clear diagnostic.\n"
+         "  Optional image input (T34): with a vision pack, /props and /v1/models declare\n"
+         "  modalities=[\"text\",\"image\"]; without one they declare [\"text\"] and text serving\n"
+         "  remains fully available. POST /v1/embeddings accepts flat image or image+text input as\n"
+         "  input:{\"image\":<source>,\"text\":<optional>} or an ordered array of flat objects;\n"
+         "  <source> is a local image file path or data:image/{png,jpeg,webp};base64,... URI.\n"
+         "  Remote http(s) image URLs are rejected with HTTP 400 and never downloaded. Image\n"
+         "  requests use a 512-token bucket and require a vision pack; without one they return\n"
+         "  HTTP 501 with an explicit diagnostic. /props reports modalities and the text contract.\n"
          "\n"
          "Endpoints (serving mode):\n"
          "  GET  /health        Readiness probe: 200 {\"status\":\"ok\"} once the model is\n"

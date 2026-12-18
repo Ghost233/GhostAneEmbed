@@ -1,5 +1,6 @@
 #include "embedding_http.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
@@ -7,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "image_decode.h"
 #include "json.h"
 #include "model_metadata.h"
 
@@ -29,6 +31,84 @@ bool format_float(float value, std::string *out) {
   if (written <= 0 || written >= static_cast<int>(sizeof(buffer))) return false;
   out->assign(buffer, static_cast<std::size_t>(written));
   return true;
+}
+
+struct FlatPart {
+  bool has_text = false;
+  std::string text;
+  bool has_image = false;
+  std::string image;
+};
+
+bool parse_flat_part(const json::Value &value, FlatPart *part, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (value.type != json::Value::Type::Object) {
+    return fail("'input' array entries must be flat objects with 'text' and/or 'image' fields in this build");
+  }
+  for (const auto &member : value.object) {
+    const std::string &key = member.first;
+    if (key == "text") {
+      if (member.second.type != json::Value::Type::String) return fail("'text' must be a string");
+      if (part->has_text) return fail("duplicate 'text' field in input object");
+      part->has_text = true;
+      part->text = member.second.string;
+    } else if (key == "image") {
+      if (member.second.type != json::Value::Type::String) {
+        if (member.second.type == json::Value::Type::Array) {
+          return fail("multiple images are not supported in this build; 'image' must be a single local path or "
+                      "data:image/...;base64,... URI string");
+        }
+        return fail("'image' must be a string containing a local image path or data:image/...;base64,... URI");
+      }
+      if (part->has_image) return fail("duplicate 'image' field in input object");
+      part->has_image = true;
+      part->image = member.second.string;
+    } else if (key == "input_type") {
+      if (member.second.type != json::Value::Type::String || member.second.string != "raw") {
+        return fail("'input_type' inside input objects only supports 'raw' in this build");
+      }
+    } else if (key == "audio" || key == "video" || key == "use_audio_in_video") {
+      return fail("'" + key + "' input is not supported in this build; only text and one image are supported");
+    } else {
+      return fail("unknown field '" + key + "' in input object");
+    }
+  }
+  if (!part->has_text && !part->has_image) {
+    return fail("input object must contain 'text' and/or 'image'");
+  }
+  return true;
+}
+
+void append_piece(std::string *prompt, const std::string &piece) {
+  if (piece.empty()) return;
+  if (!prompt->empty() && prompt->back() != ' ') prompt->push_back(' ');
+  *prompt += piece;
+}
+
+// Builds the canonical official prompt text for one flat single-image sample.
+// Text containing the literal <|image|> placeholder keeps that position;
+// otherwise a single image part is represented by an appended/spaced
+// <|image|> placeholder in part order.
+std::string canonical_multimodal_prompt(const std::vector<FlatPart> &parts) {
+  bool has_explicit_placeholder = false;
+  for (const FlatPart &part : parts) {
+    if (part.has_text && part.text.find("<|image|>") != std::string::npos) has_explicit_placeholder = true;
+  }
+  std::string prompt;
+  if (has_explicit_placeholder) {
+    for (const FlatPart &part : parts) {
+      if (part.has_text) append_piece(&prompt, part.text);
+    }
+    return prompt;
+  }
+  for (const FlatPart &part : parts) {
+    if (part.has_text) append_piece(&prompt, part.text);
+    if (part.has_image) append_piece(&prompt, "<|image|>");
+  }
+  return prompt;
 }
 
 }  // namespace
@@ -65,10 +145,10 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
 
   const json::Value *input = parsed->find("input");
   if (input == nullptr) return json_error(400, "'input' is required and must be a string");
-  if (input->type == json::Value::Type::Array) {
-    return json_error(400, "'input' must be a single string; batch input arrays are rejected in this build");
+  if (input->type != json::Value::Type::String && input->type != json::Value::Type::Object &&
+      input->type != json::Value::Type::Array) {
+    return json_error(400, "'input' must be a string or a flat image/image+text object");
   }
-  if (input->type != json::Value::Type::String) return json_error(400, "'input' must be a string");
 
   if (const json::Value *input_type = parsed->find("input_type")) {
     if (input_type->type != json::Value::Type::String) return json_error(400, "'input_type' must be a string");
@@ -108,11 +188,75 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     }
   }
 
+  // Parse text-only string input vs flat multimodal input. Batch arrays of
+  // strings remain explicitly rejected in this build.
+  bool multimodal = false;
+  MultimodalRequest multimodal_request;
+  std::string raw_text;
+  if (input->type == json::Value::Type::String) {
+    raw_text = input->string;
+  } else if (input->type == json::Value::Type::Object) {
+    FlatPart part;
+    std::string flat_error;
+    if (!parse_flat_part(*input, &part, &flat_error)) return json_error(400, flat_error);
+    if (!part.has_image) {
+      raw_text = part.text;
+    } else {
+      std::vector<FlatPart> parts = {part};
+      multimodal_request.image = part.image;
+      multimodal_request.text = canonical_multimodal_prompt(parts);
+      multimodal = true;
+    }
+  } else {
+    // Array input: batch string arrays and empty arrays keep the T03 wording;
+    // arrays of flat objects express ordered text/image parts of one sample.
+    if (input->array.empty() || input->array.front().type == json::Value::Type::String) {
+      return json_error(400, "'input' must be a single string; batch input arrays are rejected in this build");
+    }
+    std::vector<FlatPart> parts;
+    int images = 0;
+    for (const json::Value &entry : input->array) {
+      FlatPart part;
+      std::string flat_error;
+      if (!parse_flat_part(entry, &part, &flat_error)) return json_error(400, flat_error);
+      if (part.has_image) ++images;
+      parts.push_back(part);
+    }
+    if (images == 0) {
+      return json_error(400, "'input' array of flat objects must contain exactly one image in this build "
+                             "(text-only multi-sample batches are not supported)");
+    }
+    if (images > 1) {
+      return json_error(400, "'input' contains multiple images; only one image per flat request is supported in this "
+                             "build (interleaved multi-image inputs are not implemented)");
+    }
+    for (const FlatPart &part : parts) {
+      if (part.has_image) multimodal_request.image = part.image;
+    }
+    multimodal_request.text = canonical_multimodal_prompt(parts);
+    multimodal = true;
+  }
+
+  if (multimodal) {
+    std::string source_error;
+    if (!validate_image_source_reference(multimodal_request.image, &source_error)) {
+      return json_error(400, source_error);
+    }
+  }
+
   EmbeddingVector result;
   std::string backend_error;
-  const EmbedResultKind kind = backend->embed_raw_text(input->string, &result, &backend_error);
+  EmbedResultKind kind = EmbedResultKind::kInternalError;
+  if (multimodal) {
+    kind = backend->embed_multimodal(multimodal_request, &result, &backend_error);
+  } else {
+    kind = backend->embed_raw_text(raw_text, &result, &backend_error);
+  }
   if (kind == EmbedResultKind::kRejected) {
     return json_error(400, backend_error.empty() ? "embedding request rejected" : backend_error);
+  }
+  if (kind == EmbedResultKind::kNotImplemented) {
+    return json_error(501, backend_error.empty() ? "multimodal input is not implemented in this build" : backend_error);
   }
   if (kind != EmbedResultKind::kOk) {
     return json_error(500, backend_error.empty() ? "embedding inference failed" : backend_error);

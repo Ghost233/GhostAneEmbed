@@ -10,7 +10,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ```
 
-当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T06 维度与索引签名、T13a 自动编译与内容寻址缓存，以及 T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务。
+当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T06 维度与索引签名、T13a 自动编译与内容寻址缓存、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）。
 
 - `-m/--model <embeddinggemma-2-F16.gguf>`：只读加载 GGUF 元数据中的 `tokenizer.ggml.*` 词表与分词器（要求 `tokenizer.ggml.model=gemma4`），提供 `/tokenize`、`/detokenize`；未加载推理模型，`/health` 保持 `503 {"status":"not_loaded"}`，`/v1/embeddings` 返回 503。
 - `-m/--model <model-dir>`：加载兼容的 EmbeddingGemma 2 Core ML 包与外置词表，提供真实 `POST /v1/embeddings`（单条 raw 文本，短桶 64 tokens）。目录需包含：
@@ -18,6 +18,7 @@ cmake --build build -j
   - `embeddings.bf16`：262144 × 512 小端 BF16 外置嵌入表（268435456 字节）；
   - `tokenizer.json`：官方 EmbeddingGemma 2 tokenizer（BPE + byte fallback + `<bos>`/`<eos>` post-processor；vocab 262144、merges 514906、added 24）。
   可直接使用兼容的社区包 `junmo-k/embeddinggemma-2-ane` 的上述文件；源目录只读，不修改、不入库。
+- `-mm, --mmproj <path>` 或模型目录内自动发现（`EmbeddingGemma2Vision.mlpackage` + `position_embeddings.f16`）：启用 EmbeddingGemma 2 图像/图文联合能力。视觉包为同一社区包的多函数 FP16 ML Program（`vision_70/140/280`，默认 `vision_280`，`MLComputeUnitsCPUAndNeuralEngine`）。启动时只加载文本塔与校验视觉资源是否存在；视觉塔在首次收到图片请求时按内容寻址缓存懒编译/加载（`vision_280`），图片序列使用同一文本多函数包的 `embed_512`（512-token bucket）并按需懒加载。没有视觉资源的模型目录仍以纯文本模式正常启动（`modalities=["text"]`），图片请求返回明确 HTTP 501；视觉资源可用时 `/props` 与 `/v1/models` 准确声明 `modalities=["text","image"]`，但启动日志保持 `gemma vision tower: state=lazy-unloaded`，直到首张图片请求才出现 `gemma vision tower ready: state=lazy-loaded` 与 `compute plan: function=vision_280`。
 - 未传 `-m`：保持 T01 服务壳，`/health` 返回 503 `not_loaded`，`/tokenize`、`/detokenize` 与 `/v1/embeddings` 均返回 503。
 
 T03 实际执行档位与设备：
@@ -50,7 +51,8 @@ curl -s http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json' 
 {"input": "raw text", "model": "embeddinggemma-2", "encoding_format": "float"}
 ```
 
-- `input`：必填，本单仅接受单个字符串（raw 输入，不自动加任务前缀）；字符串数组（批量）、对象、`messages` 返回 400。
+- `input`：必填，纯文本为单个字符串（raw 输入，不自动加任务前缀）；字符串数组（批量）与 `messages` 返回 400；扁平图文对象与有序对象数组见下方 T34 扩展。
+- **T34 扁平图文扩展**：`input` 可为扁平对象 `{"image": <source>, "text": <可选字符串>}`，或有序扁平对象数组（例如 `[{"text":"before"},{"image":...},{"text":"after"}]`）。`<source>` 仅接受本地图片文件路径或 `data:image/{png,jpeg,webp};base64,...` URI；`http://` 与 `https://` 远程 URL 在 HTTP 层直接 400 拒绝（`never downloads remote media`），`file://` 等其他 scheme 同样 400，损坏/缺失本地文件返回 400，拒绝后后续正常请求恢复。文本含 `<|image|>` 占位符时保持其位置；否则单图占位符追加在文本之后（仅图时为 `<|image|>`）。本单仅允许每请求一张图；多图、有序 `messages` 批次（T33）、交错多图（T35）、音频（T36）、视频（T37）明确 400 拒绝；超过 512 token 的图文输入明确 400，不静默截断。`dimensions` MRL 与 `encoding_format=float` 继续适用，`usage.prompt_tokens` 为实际评估行数（文本 token、特殊 token 与 image soft tokens 之和）。
 - `model`：可选字符串；省略时响应模型为 `embeddinggemma-2`，显式提供时按 llama-server 语义回显。
 - `encoding_format`：可选；默认且仅支持 `float`，`base64` 返回 400。
 - `input_type`：可选；本单仅接受 `raw`，`query`/`document` 返回 400（不做自动任务前缀）。
@@ -167,6 +169,14 @@ T02 证据与重放方法见 [tools/gemma_tokenizer_reference/README.md](tools/g
 - 原生单元测试 `gemma_cache_tests` 覆盖优先级、源文件/配置字段到 key 的绑定、manifest 往返、artifact 校验、原子替换与不可写路径诊断；真实进程黑盒测试 `gemma_cache_blackbox_tests` 覆盖冷启动 miss/compile、热启动 hit/load（无编译调用、缓存文件 inode/mtime/SHA 不变、冷热向量逐值一致）、`--cache-dir` / `GHOST_ANE_EMBED_CACHE_DIR` / 默认缓存根优先级、只读源临时副本改动后的新 key 重编译（旧条目不动）、manifest 元数据不匹配、损坏 manifest/artifact 安全重建、不可写路径诊断与只读源前后 SHA-256 不变。
 - 逐项输入/预期/实际证据见 [docs/evidence/t13a-gemma-compile-cache.md](docs/evidence/t13a-gemma-compile-cache.md)（机器可读结果 [t13a-gemma-compile-cache.json](docs/evidence/t13a-gemma-compile-cache.json)）；采集与重放方法见 [tools/gemma_embedding_reference/README.md](tools/gemma_embedding_reference/README.md)。
 
+## T34 Gemma 图文联合（单图 / 图文）
+
+- 官方多模态参考：`tools/gemma_vision_reference/references/google-embeddinggemma-2/vision_cases.json`（7 条用例：PNG/JPEG/WebP 单图与图+文、显式 `<|image|>` 占位符位置；每条含 128/256/512/768 MRL 参考向量），由外部验收环境运行 `tools/gemma_vision_reference/generate_reference.py` 对 `google/embeddinggemma-2 @ f9972ac2…` FP32 CPU 官方 `AutoProcessor + AutoModel` 采集；引擎运行时零 Python 依赖。
+- 图片解码与预处理：`src/image_decode.{h,mm}` 用 Apple ImageIO/CoreGraphics 解码本地 PNG/JPEG/WebP 与 `data:image/...;base64,...`，严格 base64/URI/路径校验，永不发起网络访问；`src/gemma_vision.{h,mm}` 独立承载预处理（官方等比 bicubic 缩放、16×16 patch、位置表向量、valid mask、9 宫格池化）、视觉塔懒加载与 `vision_280` 推理；`src/gemma_embedding.mm` 仅接入多模态序列装配（`<bos>` + 文本/占位展开 `<|image>` + image soft tokens + `<image|>` + `<eos>`）与 `embed_512` 懒加载调用。
+- 逐项输入/预期/实际结果、懒加载前后日志、compute plan（`vision_280`：3801 ops，其中 2183 ops 首选 neural_engine，权重 1.0）、运行期 IOKit `H1xANELoadBalancerDirectPathClient` 观测、热缓存命中（`compile_calls=0`）、缺视觉资源时文本可用与 501 诊断、同图本地路径与 data URI 响应逐字节一致均见 [docs/evidence/t34-gemma-vision-text.md](docs/evidence/t34-gemma-vision-text.md) 与机器可读 [t34-gemma-vision-text.json](docs/evidence/t34-gemma-vision-text.json)，完整日志 `docs/evidence/t34-gemma-vision-text.service-*.log`。
+- 实测最小余弦（对官方 FP32 参考，7 用例 × 768d 与 MRL 128/256/512）：`0.999854`（门限 `0.999`）；最大 L2 范数误差 `7.8e-9`；冷启动首次图片请求（含视觉 `vision_280` 懒编译/加载与 `embed_512` 懒加载）约 `76.2 s`，同缓存热启动首次图片请求（`vision_280` cache hit，仍懒加载）约 `2.77 s`。
+- JPEG 说明：官方参考用 Pillow/torchvision 解码；ImageIO 对低质量/4:2:0 JPEG 的 IDCT/色度上采样细节与 libjpeg 不同，锐利边缘合成图上可能使余弦低于 0.999。正例 JPEG 夹具采用 4:4:4 高质量编码（quality=98），跨解码器官方模型余弦实测 `0.999898`；ImageIO 仍承担全部 JPEG 解码。边界：多图/交错（T35）、messages 批次（T33）、音频（T36）、视频（T37）、预加载/空闲释放（T39a/T39b）、长文本桶（T07）不在本单。
+
 ## WeMM 分块状态连续性（T21）
 
 WeMM-Embedding-Omni-0.9B 的 CPU FP32 参考路径支持分块长序列执行：`--self-check`
@@ -226,6 +236,8 @@ ctest --test-dir build --output-on-failure
 - `embedding_blackbox`：以真实服务进程驱动兼容 Core ML 包，逐项比对官方 T03/T06 参考向量（含 128/256/512/768 维官方 MRL 参考）、`/props`/`/v1/models` 能力与每维签名、非法维度拒绝与恢复、`/tokenize`、usage、`encoding_format=float`、`model` 回显、`--embedding`/`--embeddings`/省略开关、加载期元数据 503、就绪 200、超长/字段拒绝与恢复；未提供模型目录时 SKIP（返回码 77）。可用环境变量 `GHOSTANE_GEMMA_COREML_DIR` 指定模型目录，`GHOSTANE_TEST_CACHE_DIR` 复用编译缓存，`GHOSTANE_TEST_HOME` 指定子进程可写的 Core ML 缓存 HOME（本机沙箱建议设为 `/tmp/...` 可写路径，避免 Core ML 在沙箱内加载外部卷 HOME 失败）。
 - `gemma_cache`：T13a 缓存纯单元测试（合成文件，不依赖模型目录或 Core ML）。
 - `gemma_cache_blackbox`：T13a 真实服务进程黑盒验收；模型目录通过 `-DGHOSTANE_GEMMA_COREML_DIR=<dir>` 或 `GHOSTANE_GEMMA_COREML_DIR` 提供，未提供时 SKIP（返回码 77）。测试在隔离临时 HOME/缓存目录中运行并自行校验原始只读源前后 SHA-256 不变。
+- `gemma_vision`：T34 纯单元测试（不依赖模型）：ImageIO/CoreGraphics 解码 PNG/JPEG/WebP、本地路径与 data URI 解码逐字节一致、HTTP 400 远程 URL/scheme/data URI 校验、严格 base64、目标缩放尺寸与预处理（patch/positions/valid/pool）、扁平对象/有序数组请求规范化、`-mm/--mmproj` CLI 解析、视觉资源解析（显式/自动/不完整回退纯文本）。
+- `gemma_vision_blackbox`：T34 真实服务黑盒验收；`GHOSTANE_GEMMA_COREML_DIR` 提供模型目录且含视觉资源时运行（缺少视觉资源时 SKIP 77）。覆盖 `/props`、`/v1/models` 模态声明、启动懒加载状态与首图懒加载/缓存日志、7 条官方参考用例的本地路径/data URI/MRL 对照、远程 URL 与非法媒体拒绝/恢复、文本在视觉加载前后一致、热缓存命中、以及无视觉资源目录的纯文本可用性与 501 诊断。
 - `wemm_unit`、`wemm_tokenizer`、`wemm_selfcheck`、`wemm_chunk_state`：T20/T21 WeMM CPU FP32 自检与分块状态回归（`WEMM_MODEL_DIR` 可选）。
 - `wemm_ane_segment`：T22 离线自检，真实私有 ANE 后端运行 WeMM 0.9B 第 0 层 `in_proj_qkv` 投影，复用 T20 CPU FP32 GDN 递推，再在 ANE 运行 `out_proj`，核对段输出与 CPU/官方参考（cosine ≥ 0.999）、私有接口不可用诊断与 T20 隔离；报告与设备跟踪工具见 [docs/self-check.md](docs/self-check.md) 与 `tools/ane_trace/`。
 - `wemm_serving`：T23 真实服务黑盒验收，自动识别 WeMM 目录，采样加载期 503 → 就绪 200、官方三例对 T19/T20 余弦 ≥ 0.999、原生长度/范数/usage、拒绝与恢复、冷/热缓存准备、`--embedding`/`--embeddings`/省略兼容、只读源和私有 ANE 不可用非零诊断；未提供 `WEMM_MODEL_DIR` 时显式 SKIP（返回码 77）。

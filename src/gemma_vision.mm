@@ -1,0 +1,953 @@
+#include "gemma_vision.h"
+
+#import <CoreML/CoreML.h>
+#import <Foundation/Foundation.h>
+
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <string>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+#include "coreml_cache.h"
+#include "wemm_weights.h"
+
+@interface GAEGemmaVisionCoreMlHolder : NSObject
+@property(nonatomic, strong) MLModel *model;
+@end
+@implementation GAEGemmaVisionCoreMlHolder
+@end
+
+namespace ghostane {
+namespace {
+
+namespace fs = std::filesystem;
+
+constexpr int kPatchSize = kGemmaVisionPatchSize;
+constexpr int kPoolingKernel = kGemmaVisionPoolingKernelSize;
+constexpr int kMaxPatches = kGemmaVisionMaxPatches;
+constexpr int kSoftTokens = kGemmaVisionMaxSoftTokens;
+constexpr int kSideMultiple = kGemmaVisionSideMultiple;
+constexpr int kPosRows = kGemmaVisionPositionRows;
+constexpr int kHidden = kGemmaVisionPositionHidden;
+constexpr int kTextHidden = 512;
+constexpr std::size_t kPatchesCount = static_cast<std::size_t>(kMaxPatches) * kHidden;
+constexpr std::size_t kPositionCount = static_cast<std::size_t>(kMaxPatches) * 2;
+constexpr std::size_t kPoolCount = static_cast<std::size_t>(kSoftTokens) * kMaxPatches;
+constexpr const char *kVisionPackageName = "EmbeddingGemma2Vision.mlpackage";
+constexpr const char *kPositionTableName = "position_embeddings.f16";
+
+bool is_regular_nonempty(const fs::path &path) {
+  std::error_code ec;
+  const fs::file_status status = fs::symlink_status(path, ec);
+  if (ec) return false;
+  if (!fs::is_regular_file(status)) return false;
+  const std::uint64_t size = fs::file_size(path, ec);
+  return !ec && size > 0;
+}
+
+bool validate_vision_package_dir(const fs::path &package, std::string *reason) {
+  auto fail = [&](const std::string &message) {
+    if (reason) *reason = message;
+    return false;
+  };
+  std::error_code ec;
+  if (!fs::is_directory(package, ec)) return fail("missing vision package directory '" + package.string() + "'");
+  const char *required[] = {"Manifest.json", "Data/com.apple.CoreML/model.mlmodel",
+                            "Data/com.apple.CoreML/weights/weight.bin"};
+  for (const char *relative : required) {
+    if (!is_regular_nonempty(package / relative)) {
+      return fail("vision package '" + package.string() + "' is missing or has empty '" + relative + "'");
+    }
+  }
+  return true;
+}
+
+bool validate_position_table(const fs::path &position, std::string *reason) {
+  std::error_code ec;
+  if (!fs::is_regular_file(position, ec)) {
+    if (reason) *reason = "missing vision position table '" + position.string() + "'";
+    return false;
+  }
+  const std::uint64_t size = fs::file_size(position, ec);
+  if (ec || size != kGemmaVisionPositionTableBytes) {
+    if (reason) {
+      *reason = "vision position table '" + position.string() + "' has " + std::to_string(ec ? 0 : size) +
+                " bytes; expected " + std::to_string(kGemmaVisionPositionTableBytes);
+    }
+    return false;
+  }
+  return true;
+}
+
+std::string ns_error(NSError *error) {
+  if (error == nil) return "unknown Core ML error";
+  const char *description = error.localizedDescription.UTF8String;
+  const char *domain = error.domain.UTF8String;
+  char suffix[96];
+  std::snprintf(suffix, sizeof(suffix), " (%s code %ld)", domain ? domain : "?", static_cast<long>(error.code));
+  return std::string(description ? description : "Core ML error") + suffix;
+}
+
+std::string device_name(id<MLComputeDeviceProtocol> device) {
+  if (device == nil) return "unassigned";
+  if ([device isKindOfClass:[MLNeuralEngineComputeDevice class]]) return "neural_engine";
+  if ([device isKindOfClass:[MLCPUComputeDevice class]]) return "cpu";
+  if ([device isKindOfClass:[MLGPUComputeDevice class]]) return "gpu";
+  return std::string(NSStringFromClass([device class]).UTF8String);
+}
+
+MLModel *load_model_from_compiled(NSString *compiled_path, MLModelConfiguration *configuration,
+                                  std::string *error) {
+  __block MLModel *model = nil;
+  __block NSError *load_error = nil;
+  dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+  [MLModel loadContentsOfURL:[NSURL fileURLWithPath:compiled_path]
+                configuration:configuration
+           completionHandler:^(MLModel *loaded, NSError *failure) {
+             model = loaded;
+             load_error = failure;
+             dispatch_semaphore_signal(semaphore);
+           }];
+  dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+  if (model == nil && error != nullptr) *error = ns_error(load_error);
+  return model;
+}
+
+bool compile_package_into(NSString *package_path, const std::string &staging_destination, std::string *error) {
+  __block NSURL *compiled_url = nil;
+  __block NSError *compile_error = nil;
+  dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+  [MLModel compileModelAtURL:[NSURL fileURLWithPath:package_path]
+           completionHandler:^(NSURL *url, NSError *failure) {
+             compiled_url = url;
+             compile_error = failure;
+             dispatch_semaphore_signal(semaphore);
+           }];
+  dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+  if (compiled_url == nil) {
+    if (error) *error = "vision Core ML package compilation failed: " + ns_error(compile_error);
+    return false;
+  }
+  std::error_code ec;
+  fs::remove_all(staging_destination, ec);
+  NSFileManager *manager = [NSFileManager defaultManager];
+  NSError *copy_error = nil;
+  if (![manager copyItemAtURL:compiled_url
+                           toURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:staging_destination.c_str()]]
+                          error:&copy_error]) {
+    if (error) *error = "cannot stage compiled vision Core ML model at '" + staging_destination + "': " + ns_error(copy_error);
+    fs::remove_all(staging_destination, ec);
+    return false;
+  }
+  return true;
+}
+
+bool check_multi_array_feature(MLFeatureDescription *feature, const char *name, const std::vector<NSInteger> &shape,
+                               MLMultiArrayDataType dtype, std::string *error) {
+  if (feature == nil || feature.type != MLFeatureTypeMultiArray || feature.multiArrayConstraint == nil) {
+    if (error) *error = std::string("incompatible vision Core ML package: missing multi-array feature '") + name + "'";
+    return false;
+  }
+  MLMultiArrayConstraint *constraint = feature.multiArrayConstraint;
+  if (constraint.dataType != dtype || constraint.shape.count != shape.size()) {
+    if (error) {
+      *error = std::string("incompatible vision Core ML package: feature '") + name +
+               "' has an unexpected data type or rank";
+    }
+    return false;
+  }
+  for (std::size_t i = 0; i < shape.size(); ++i) {
+    if (constraint.shape[i].integerValue != shape[i]) {
+      if (error) *error = std::string("incompatible vision Core ML package: feature '") + name + "' has an unexpected shape";
+      return false;
+    }
+  }
+  return true;
+}
+
+bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configuration, GemmaVisionInfo *info,
+                          std::string *error) {
+  __block MLComputePlan *plan = nil;
+  __block NSError *plan_error = nil;
+  dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+  [MLComputePlan loadContentsOfURL:compiled_url
+                     configuration:configuration
+                 completionHandler:^(MLComputePlan *loaded, NSError *failure) {
+                   plan = loaded;
+                   plan_error = failure;
+                   dispatch_semaphore_signal(semaphore);
+                 }];
+  dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+  if (plan == nil) {
+    if (error) *error = "cannot inspect vision Core ML compute plan: " + ns_error(plan_error);
+    return false;
+  }
+  MLModelStructureProgram *program = plan.modelStructure.program;
+  if (program == nil) {
+    if (error) *error = "vision Core ML package is not an ML Program; cannot inspect compute plan";
+    return false;
+  }
+  NSString *function_key = [NSString stringWithUTF8String:kGemmaVisionFunctionName];
+  MLModelStructureProgramFunction *function = function_key != nil ? program.functions[function_key] : nil;
+  if (function == nil) {
+    if (error) *error = "vision Core ML package does not provide the vision_280 function";
+    return false;
+  }
+  MLComputePlan *the_plan = plan;
+  std::map<std::string, std::pair<std::size_t, double>> devices;
+  std::size_t total_ops = 0;
+  std::function<void(MLModelStructureProgramBlock *)> walk = [&](MLModelStructureProgramBlock *block) {
+    for (MLModelStructureProgramOperation *operation in block.operations) {
+      MLComputePlanDeviceUsage *usage = [the_plan computeDeviceUsageForMLProgramOperation:operation];
+      MLComputePlanCost *cost = [the_plan estimatedCostOfMLProgramOperation:operation];
+      const std::string name = usage == nil ? "unassigned" : device_name(usage.preferredComputeDevice);
+      auto &entry = devices[name];
+      ++entry.first;
+      entry.second += cost == nil ? 0.0 : cost.weight;
+      ++total_ops;
+      for (MLModelStructureProgramBlock *nested in operation.blocks) walk(nested);
+    }
+  };
+  walk(function.block);
+  info->compute_plan_ops = total_ops;
+  const auto neural = devices.find("neural_engine");
+  info->compute_plan_neural_engine_ops = neural == devices.end() ? 0 : neural->second.first;
+  const auto unassigned = devices.find("unassigned");
+  info->compute_plan_unassigned_ops = unassigned == devices.end() ? 0 : unassigned->second.first;
+  std::string summary = "compute plan: function=vision_280 ops=" + std::to_string(total_ops);
+  for (const auto &entry : devices) {
+    char buffer[96];
+    std::snprintf(buffer, sizeof(buffer), " ops=%zu weight=%.6f", entry.second.first, entry.second.second);
+    summary += "; " + entry.first + buffer;
+  }
+  info->compute_plan_summary = summary;
+  return true;
+}
+
+float half_bits_to_float(std::uint16_t bits) {
+  __fp16 value;
+  std::memcpy(&value, &bits, sizeof(value));
+  return static_cast<float>(value);
+}
+
+// Pillow/torchvision uint8 bicubic (a=-0.5) separable resample with
+// antialias support and uint8 intermediate rounding.
+double bicubic_filter(double x) {
+  const double ax = std::fabs(x);
+  if (ax <= 1.0) return ((1.5 * ax - 2.5) * ax) * ax + 1.0;
+  if (ax < 2.0) return ((-0.5 * ax + 2.5) * ax - 4.0) * ax + 2.0;
+  return 0.0;
+}
+
+struct Tap {
+  int index;
+  double weight;
+};
+
+std::vector<std::vector<Tap>> build_taps(int in_size, int out_size) {
+  const double scale = static_cast<double>(in_size) / static_cast<double>(out_size);
+  const double support = 2.0 * std::max(scale, 1.0);
+  std::vector<std::vector<Tap>> taps(static_cast<std::size_t>(out_size));
+  for (int i = 0; i < out_size; ++i) {
+    const double center = (static_cast<double>(i) + 0.5) * scale - 0.5;
+    const int lo = static_cast<int>(std::floor(center - support));
+    const int hi = static_cast<int>(std::floor(center + support));
+    std::vector<double> weights;
+    std::vector<int> indices;
+    double sum = 0.0;
+    for (int j = lo; j <= hi; ++j) {
+      const double w = bicubic_filter(center - static_cast<double>(j));
+      if (w == 0.0) continue;
+      indices.push_back(std::clamp(j, 0, in_size - 1));
+      weights.push_back(w);
+      sum += w;
+    }
+    if (sum == 0.0) {
+      taps[static_cast<std::size_t>(i)].push_back({std::clamp(static_cast<int>(std::floor(center)), 0, in_size - 1), 1.0});
+      continue;
+    }
+    for (std::size_t k = 0; k < indices.size(); ++k) {
+      taps[static_cast<std::size_t>(i)].push_back({indices[k], weights[k] / sum});
+    }
+  }
+  return taps;
+}
+
+std::uint8_t clamp_rounded(double value) {
+  if (value <= 0.0) return 0;
+  if (value >= 255.0) return 255;
+  const double rounded = std::floor(value + 0.5);
+  return static_cast<std::uint8_t>(std::clamp(rounded, 0.0, 255.0));
+}
+
+std::vector<std::uint8_t> resize_bicubic_antialias(const DecodedImage &image, int target_width, int target_height) {
+  if (target_width == image.width && target_height == image.height) return image.rgb;
+  const int in_w = image.width;
+  const int in_h = image.height;
+  const auto x_taps = build_taps(in_w, target_width);
+  const auto y_taps = build_taps(in_h, target_height);
+  // Horizontal pass: uint8 -> double -> uint8.
+  std::vector<std::uint8_t> horizontal(static_cast<std::size_t>(in_h) * target_width * 3, 0);
+  for (int y = 0; y < in_h; ++y) {
+    const std::uint8_t *src_row = image.rgb.data() + static_cast<std::size_t>(y) * in_w * 3;
+    for (int x = 0; x < target_width; ++x) {
+      double acc[3] = {0.0, 0.0, 0.0};
+      for (const Tap &tap : x_taps[static_cast<std::size_t>(x)]) {
+        const std::uint8_t *pixel = src_row + static_cast<std::size_t>(tap.index) * 3;
+        acc[0] += tap.weight * pixel[0];
+        acc[1] += tap.weight * pixel[1];
+        acc[2] += tap.weight * pixel[2];
+      }
+      std::uint8_t *dst = horizontal.data() + (static_cast<std::size_t>(y) * target_width + x) * 3;
+      dst[0] = clamp_rounded(acc[0]);
+      dst[1] = clamp_rounded(acc[1]);
+      dst[2] = clamp_rounded(acc[2]);
+    }
+  }
+  // Vertical pass: uint8 -> double -> uint8.
+  std::vector<std::uint8_t> output(static_cast<std::size_t>(target_height) * target_width * 3, 0);
+  for (int y = 0; y < target_height; ++y) {
+    for (int x = 0; x < target_width; ++x) {
+      double acc[3] = {0.0, 0.0, 0.0};
+      for (const Tap &tap : y_taps[static_cast<std::size_t>(y)]) {
+        const std::uint8_t *pixel =
+            horizontal.data() + (static_cast<std::size_t>(tap.index) * target_width + x) * 3;
+        acc[0] += tap.weight * pixel[0];
+        acc[1] += tap.weight * pixel[1];
+        acc[2] += tap.weight * pixel[2];
+      }
+      std::uint8_t *dst = output.data() + (static_cast<std::size_t>(y) * target_width + x) * 3;
+      dst[0] = clamp_rounded(acc[0]);
+      dst[1] = clamp_rounded(acc[1]);
+      dst[2] = clamp_rounded(acc[2]);
+    }
+  }
+  return output;
+}
+
+// Build the Core ML cache source fingerprint for the vision package and the
+// position table. The material format matches coreml_cache.cpp aggregate.
+bool compute_vision_source_fingerprint(const fs::path &package, const fs::path &position,
+                                       CoreMlSourceFingerprint *out, std::string *error) {
+  std::vector<std::pair<std::string, std::string>> found;
+  std::error_code ec;
+  fs::recursive_directory_iterator it(package, fs::directory_options::none, ec);
+  const fs::recursive_directory_iterator end;
+  if (ec) {
+    if (error) *error = "cannot scan vision package '" + package.string() + "': " + ec.message();
+    return false;
+  }
+  const std::string prefix = std::string(kVisionPackageName) + "/";
+  for (; it != end; it.increment(ec)) {
+    if (ec) {
+      if (error) *error = "cannot scan vision package '" + package.string() + "': " + ec.message();
+      return false;
+    }
+    std::error_code status_ec;
+    const fs::file_status status = it->symlink_status(status_ec);
+    if (status_ec) {
+      if (error) *error = "cannot stat vision source '" + it->path().string() + "': " + status_ec.message();
+      return false;
+    }
+    if (!fs::is_regular_file(status)) continue;
+    const fs::path relative = it->path().lexically_relative(package);
+    found.emplace_back(prefix + relative.generic_string(), it->path().string());
+  }
+  found.emplace_back(std::string(kPositionTableName), position.string());
+  std::sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+  std::vector<CoreMlFileDigest> files;
+  files.reserve(found.size());
+  for (const auto &[relative, absolute] : found) {
+    const std::uint64_t bytes = fs::file_size(absolute, ec);
+    if (ec) {
+      if (error) *error = "cannot stat vision source '" + absolute + "': " + ec.message();
+      return false;
+    }
+    std::string digest;
+    try {
+      digest = sha256_file(absolute);
+    } catch (const std::exception &exception) {
+      if (error) *error = std::string("cannot hash vision source '") + absolute + "': " + exception.what();
+      return false;
+    }
+    files.push_back(CoreMlFileDigest{relative, bytes, digest});
+  }
+  std::string material = "ghostane-embed-coreml-source-fingerprint/1\n";
+  for (const CoreMlFileDigest &file : files) {
+    material += file.path;
+    material.push_back('\0');
+    material += std::to_string(file.bytes);
+    material.push_back('\0');
+    material += file.sha256;
+    material.push_back('\n');
+  }
+  out->sha256 = sha256_bytes(material);
+  out->files = std::move(files);
+  return true;
+}
+
+bool read_position_table(const fs::path &path, std::vector<std::uint16_t> *table, std::string *error) {
+  std::error_code ec;
+  const std::uint64_t bytes = fs::file_size(path, ec);
+  if (ec || bytes != kGemmaVisionPositionTableBytes) {
+    if (error) *error = "vision position table '" + path.string() + "' has an unexpected size";
+    return false;
+  }
+  std::ifstream in(path, std::ios::binary);
+  if (!in) {
+    if (error) *error = "cannot open vision position table '" + path.string() + "'";
+    return false;
+  }
+  table->resize(kGemmaVisionPositionTableBytes / 2);
+  in.read(reinterpret_cast<char *>(table->data()), static_cast<std::streamsize>(kGemmaVisionPositionTableBytes));
+  if (!in) {
+    if (error) *error = "cannot read vision position table '" + path.string() + "'";
+    return false;
+  }
+  return true;
+}
+
+}  // namespace
+
+bool resolve_gemma_vision_resources(const GemmaVisionOptions &options, GemmaVisionResources *out,
+                                    std::string *error) {
+  if (out == nullptr) {
+    if (error) *error = "vision resources output is null";
+    return false;
+  }
+  *out = GemmaVisionResources{};
+  std::error_code ec;
+  const fs::path model_dir(options.model_dir);
+  const fs::path auto_package = model_dir / kVisionPackageName;
+  const fs::path auto_position = model_dir / kPositionTableName;
+
+  if (!options.mmproj.empty()) {
+    const fs::path input(options.mmproj);
+    fs::path package;
+    fs::path base;
+    if (fs::is_directory(input, ec)) {
+      if (fs::is_directory(input / kVisionPackageName, ec)) {
+        package = input / kVisionPackageName;
+        base = input;
+      } else {
+        package = input;
+        base = input.parent_path();
+      }
+    } else {
+      if (error) *error = "--mmproj path '" + options.mmproj + "' does not exist";
+      return false;
+    }
+    std::string reason;
+    if (!validate_vision_package_dir(package, &reason)) {
+      if (error) *error = "--mmproj is invalid: " + reason;
+      return false;
+    }
+    fs::path position = base / kPositionTableName;
+    if (!validate_position_table(position, &reason)) {
+      if (validate_position_table(auto_position, &reason)) position = auto_position;
+    }
+    if (!validate_position_table(position, &reason)) {
+      if (error) *error = "--mmproj is missing a usable position_embeddings.f16: " + reason;
+      return false;
+    }
+    out->available = true;
+    out->package_path = package.string();
+    out->position_embeddings_path = position.string();
+    out->source = "explicit";
+    out->detail = "explicit --mmproj";
+    return true;
+  }
+
+  const bool package_present = fs::exists(auto_package, ec);
+  const bool position_present = fs::exists(auto_position, ec);
+  if (!package_present && !position_present) {
+    out->available = false;
+    out->source = "unavailable";
+    out->detail = "no " + std::string(kVisionPackageName) + " or " + kPositionTableName + " in model directory";
+    return true;
+  }
+  std::string reason;
+  if (!validate_vision_package_dir(auto_package, &reason) || !validate_position_table(auto_position, &reason)) {
+    out->available = false;
+    out->source = "unavailable";
+    out->detail = "incomplete vision resources: " + reason;
+    return true;
+  }
+  out->available = true;
+  out->package_path = auto_package.string();
+  out->position_embeddings_path = auto_position.string();
+  out->source = "auto";
+  out->detail = "auto-discovered in model directory";
+  return true;
+}
+
+bool gemma_vision_target_size(int width, int height, int *target_width, int *target_height, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (width <= 0 || height <= 0) return fail("image dimensions must be positive");
+  if (target_width == nullptr || target_height == nullptr) return fail("target size output is null");
+  const double total_px = static_cast<double>(width) * static_cast<double>(height);
+  const double target_px = static_cast<double>(kMaxPatches) * (kPatchSize * kPatchSize);
+  const double factor = std::sqrt(target_px / total_px);
+  const double ideal_width = factor * static_cast<double>(width);
+  const double ideal_height = factor * static_cast<double>(height);
+  int target_w = static_cast<int>(std::floor(ideal_width / kSideMultiple)) * kSideMultiple;
+  int target_h = static_cast<int>(std::floor(ideal_height / kSideMultiple)) * kSideMultiple;
+  if (target_w == 0 && target_h == 0) {
+    return fail("aspect-preserving resize rounded both dimensions to 0 px");
+  }
+  const int max_side_length = (kMaxPatches / (kPoolingKernel * kPoolingKernel)) * kSideMultiple;
+  if (target_h == 0) {
+    target_h = kSideMultiple;
+    target_w = std::min(static_cast<int>(std::floor(static_cast<double>(width) / height)) * kSideMultiple,
+                        max_side_length);
+  } else if (target_w == 0) {
+    target_w = kSideMultiple;
+    target_h = std::min(static_cast<int>(std::floor(static_cast<double>(height) / width)) * kSideMultiple,
+                        max_side_length);
+  }
+  if (static_cast<double>(target_h) * target_w > target_px) {
+    return fail("resized image exceeds the 2520-patch vision budget");
+  }
+  *target_width = target_w;
+  *target_height = target_h;
+  return true;
+}
+
+bool prepare_gemma_vision_inputs(const DecodedImage &image,
+                                 const std::vector<std::uint16_t> *position_table_f16,
+                                 GemmaVisionPreparedInputs *out, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (out == nullptr) return fail("vision prepared inputs output is null");
+  if (image.width <= 0 || image.height <= 0 ||
+      image.rgb.size() != static_cast<std::size_t>(image.width) * image.height * 3) {
+    return fail("decoded image RGB buffer is invalid");
+  }
+  if (position_table_f16 != nullptr &&
+      position_table_f16->size() != static_cast<std::size_t>(kPosRows) * 2 * kHidden) {
+    return fail("position_embeddings.f16 must contain 2*1024*768 fp16 values");
+  }
+  int target_w = 0;
+  int target_h = 0;
+  std::string size_error;
+  if (!gemma_vision_target_size(image.width, image.height, &target_w, &target_h, &size_error)) {
+    return fail(size_error);
+  }
+  const int cols = target_w / kPatchSize;
+  const int rows = target_h / kPatchSize;
+  const int valid_patches = cols * rows;
+  if (cols % kPoolingKernel != 0 || rows % kPoolingKernel != 0 || valid_patches > kMaxPatches ||
+      valid_patches % (kPoolingKernel * kPoolingKernel) != 0) {
+    return fail("resized dimensions do not produce a valid patch grid");
+  }
+  const int soft_tokens = valid_patches / (kPoolingKernel * kPoolingKernel);
+  if (soft_tokens <= 0 || soft_tokens > kSoftTokens) return fail("soft token count exceeds vision_280 budget");
+
+  std::vector<std::uint8_t> resized = resize_bicubic_antialias(image, target_w, target_h);
+
+  GemmaVisionPreparedInputs prepared;
+  prepared.resized_width = target_w;
+  prepared.resized_height = target_h;
+  prepared.patch_cols = cols;
+  prepared.patch_rows = rows;
+  prepared.valid_patches = valid_patches;
+  prepared.soft_tokens = soft_tokens;
+  prepared.patches.assign(kPatchesCount, 0.0f);
+  prepared.positions.assign(kPositionCount, -1.0f);
+  prepared.position_embeddings.assign(kPatchesCount, 0.0f);
+  prepared.valid.assign(static_cast<std::size_t>(kMaxPatches), 0.0f);
+  prepared.pool.assign(kPoolCount, 0.0f);
+  const float inv255 = 1.0f / 255.0f;
+  const float inv9 = 1.0f / 9.0f;
+  const int pooled_cols = cols / kPoolingKernel;
+  for (int py = 0; py < rows; ++py) {
+    for (int px = 0; px < cols; ++px) {
+      const int p = py * cols + px;
+      prepared.positions[static_cast<std::size_t>(p) * 2] = static_cast<float>(px);
+      prepared.positions[static_cast<std::size_t>(p) * 2 + 1] = static_cast<float>(py);
+      prepared.valid[static_cast<std::size_t>(p)] = 1.0f;
+      const int token_row = (px / kPoolingKernel) + pooled_cols * (py / kPoolingKernel);
+      prepared.pool[static_cast<std::size_t>(token_row) * kMaxPatches + p] = inv9;
+      float *patch_out = prepared.patches.data() + static_cast<std::size_t>(p) * (kPatchSize * kPatchSize * 3);
+      for (int r = 0; r < kPatchSize; ++r) {
+        for (int c = 0; c < kPatchSize; ++c) {
+          const std::uint8_t *pixel =
+              resized.data() +
+              (static_cast<std::size_t>(py * kPatchSize + r) * target_w + (px * kPatchSize + c)) * 3;
+          float *dst = patch_out + (static_cast<std::size_t>(r) * kPatchSize + c) * 3;
+          dst[0] = static_cast<float>(pixel[0]) * inv255;
+          dst[1] = static_cast<float>(pixel[1]) * inv255;
+          dst[2] = static_cast<float>(pixel[2]) * inv255;
+        }
+      }
+      if (position_table_f16 != nullptr) {
+        const std::vector<std::uint16_t> &table = *position_table_f16;
+        const std::size_t x_offset = static_cast<std::size_t>(px) * kHidden;
+        const std::size_t y_offset = static_cast<std::size_t>(kPosRows + py) * kHidden;
+        float *pe = prepared.position_embeddings.data() + static_cast<std::size_t>(p) * kHidden;
+        for (int k = 0; k < kHidden; ++k) {
+          pe[k] = half_bits_to_float(table[x_offset + static_cast<std::size_t>(k)]) +
+                  half_bits_to_float(table[y_offset + static_cast<std::size_t>(k)]);
+        }
+      }
+    }
+  }
+  *out = std::move(prepared);
+  return true;
+}
+
+struct GemmaVisionTower::Impl {
+  GemmaVisionOptions options;
+  GemmaVisionResources resources;
+  mutable std::mutex mutex;
+  bool loaded = false;
+  std::string load_error;
+  void *model_handle = nullptr;
+  std::vector<std::uint16_t> position_table;
+  GemmaVisionInfo info;
+
+  ~Impl() {
+    if (model_handle != nullptr) {
+      GAEGemmaVisionCoreMlHolder *holder = (__bridge_transfer GAEGemmaVisionCoreMlHolder *)model_handle;
+      (void)holder;
+      model_handle = nullptr;
+    }
+  }
+};
+
+GemmaVisionTower::GemmaVisionTower() : impl_(std::make_unique<Impl>()) {}
+GemmaVisionTower::~GemmaVisionTower() = default;
+
+std::unique_ptr<GemmaVisionTower> GemmaVisionTower::create(const GemmaVisionOptions &options,
+                                                           const GemmaVisionResources &resources,
+                                                           std::string *error) {
+  if (!resources.available) {
+    if (error) *error = "vision resources are not available";
+    return nullptr;
+  }
+  if (options.cache_dir.empty()) {
+    if (error) *error = "vision tower requires a cache directory";
+    return nullptr;
+  }
+  auto tower = std::unique_ptr<GemmaVisionTower>(new GemmaVisionTower());
+  tower->impl_->options = options;
+  tower->impl_->resources = resources;
+  tower->impl_->info.loaded = false;
+  tower->impl_->info.package_path = resources.package_path;
+  tower->impl_->info.position_embeddings_path = resources.position_embeddings_path;
+  return tower;
+}
+
+bool GemmaVisionTower::loaded() const {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  return impl_->loaded;
+}
+
+const GemmaVisionInfo &GemmaVisionTower::info() const { return impl_->info; }
+
+bool GemmaVisionTower::encode_image(const DecodedImage &image, std::vector<float> *out_tokens,
+                                    int *out_soft_tokens, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  if (!impl_->loaded) {
+    using Clock = std::chrono::steady_clock;
+    auto elapsed_ms = [](Clock::time_point start) {
+      return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    };
+    const auto total_start = Clock::now();
+    std::fprintf(stderr, "%s: gemma vision tower lazy load requested: state=unloaded -> loading function=%s package=%s\n",
+                 "ghost-ane-embed", kGemmaVisionFunctionName, impl_->resources.package_path.c_str());
+    std::string table_error;
+    if (!read_position_table(impl_->resources.position_embeddings_path, &impl_->position_table, &table_error)) {
+      impl_->load_error = table_error;
+      return fail(table_error);
+    }
+    CoreMlCacheConfig config;
+    config.model_name = "embeddinggemma-2-vision";
+    config.function_name = kGemmaVisionFunctionName;
+    config.bucket_tokens = kSoftTokens;
+    config.compute_units = "cpuAndNeuralEngine";
+    config.profile = "fp16";
+    NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
+    config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
+    CoreMlSourceFingerprint source;
+    std::string fingerprint_error;
+    if (!compute_vision_source_fingerprint(impl_->resources.package_path, impl_->resources.position_embeddings_path,
+                                          &source, &fingerprint_error)) {
+      impl_->load_error = fingerprint_error;
+      return fail(fingerprint_error);
+    }
+    const std::string cache_key = compute_coreml_cache_key(source, config);
+    const CoreMlCachePaths cache_paths = coreml_cache_paths(impl_->options.cache_dir, cache_key);
+    impl_->info.cache_key = cache_key;
+    impl_->info.cache_source_fingerprint = source.sha256;
+    impl_->info.cache_manifest_path = cache_paths.manifest_path;
+    const std::string artifact_path = cache_paths.artifact_dir;
+    MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
+    configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
+    configuration.functionName = @"vision_280";
+    configuration.modelDisplayName = @"GhostAneEmbed Gemma vision_280";
+    NSString *compiled_ns = [NSString stringWithUTF8String:artifact_path.c_str()];
+
+    const auto validate_start = Clock::now();
+    std::string reason;
+    const CoreMlCacheValidation validation =
+        validate_coreml_cache_entry(cache_paths, source, config, &reason);
+    impl_->info.cache_validate_ms = elapsed_ms(validate_start);
+    std::string decision = validation == CoreMlCacheValidation::kHit
+                               ? "hit"
+                               : (validation == CoreMlCacheValidation::kMiss ? "miss" : "invalid");
+    std::string action = validation == CoreMlCacheValidation::kHit ? "load" : "compile";
+    double compile_ms = 0.0;
+    double load_ms = 0.0;
+    int compile_calls = 0;
+    MLModel *model = nil;
+    std::string cached_error;
+    if (validation == CoreMlCacheValidation::kHit) {
+      const auto load_start = Clock::now();
+      model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+      load_ms = elapsed_ms(load_start);
+      if (model == nil) {
+        decision = "invalid";
+        action = "compile";
+        reason = "cached vision Core ML model load failed despite valid manifest: " + cached_error;
+      }
+    }
+    if (model == nil) {
+      std::string staging_path;
+      std::string cache_error;
+      if (!prepare_coreml_staging_path(cache_paths, &staging_path, &cache_error)) {
+        impl_->load_error = cache_error.empty() ? "cannot prepare vision Core ML cache staging directory" : cache_error;
+        return fail(impl_->load_error);
+      }
+      const auto compile_start = Clock::now();
+      ++compile_calls;
+      std::string compile_error;
+      const bool compiled = compile_package_into(
+          [NSString stringWithUTF8String:impl_->resources.package_path.c_str()], staging_path, &compile_error);
+      compile_ms = elapsed_ms(compile_start);
+      if (!compiled) {
+        discard_coreml_staging(staging_path);
+        impl_->load_error = compile_error + " (cache entry '" + cache_paths.entry_dir + "')";
+        return fail(impl_->load_error);
+      }
+      CoreMlCacheManifest manifest;
+      if (!build_coreml_cache_manifest(source, config, staging_path, &manifest, &cache_error)) {
+        discard_coreml_staging(staging_path);
+        impl_->load_error = "cannot record compiled vision Core ML cache manifest: " + cache_error;
+        return fail(impl_->load_error);
+      }
+      if (!publish_coreml_cache_entry(cache_paths, staging_path, manifest, &cache_error)) {
+        discard_coreml_staging(staging_path);
+        impl_->load_error = cache_error.empty() ? "cannot publish compiled vision Core ML cache entry" : cache_error;
+        return fail(impl_->load_error);
+      }
+      const auto load_start = Clock::now();
+      model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+      load_ms = elapsed_ms(load_start);
+      if (model == nil) {
+        impl_->load_error = "failed to load vision_280 from '" + artifact_path + "' after compiling: " + cached_error;
+        return fail(impl_->load_error);
+      }
+    }
+    GAEGemmaVisionCoreMlHolder *holder = [[GAEGemmaVisionCoreMlHolder alloc] init];
+    holder.model = model;
+    impl_->model_handle = (__bridge_retained void *)holder;
+
+    MLModelDescription *description = model.modelDescription;
+    std::string description_error;
+    if (!check_multi_array_feature(description.inputDescriptionsByName[@"patches"], "patches",
+                                   {1, kMaxPatches, kHidden}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.inputDescriptionsByName[@"positions"], "positions",
+                                   {1, kMaxPatches, 2}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool",
+                                   {kSoftTokens, kMaxPatches}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.inputDescriptionsByName[@"valid"], "valid",
+                                   {1, kMaxPatches}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.inputDescriptionsByName[@"position_embeddings"],
+                                   "position_embeddings", {1, kMaxPatches, kHidden},
+                                   MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.outputDescriptionsByName[@"image_tokens"], "image_tokens",
+                                   {1, kSoftTokens, kTextHidden}, MLMultiArrayDataTypeFloat16, &description_error)) {
+      impl_->load_error = description_error;
+      return fail(description_error);
+    }
+    std::string plan_error;
+    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, &impl_->info, &plan_error)) {
+      impl_->load_error = plan_error;
+      return fail(plan_error);
+    }
+    impl_->info.cache_decision = decision;
+    impl_->info.cache_action = action;
+    impl_->info.cache_reason = reason;
+    impl_->info.cache_compile_ms = compile_ms;
+    impl_->info.cache_load_ms = load_ms;
+    impl_->info.cache_total_ms = elapsed_ms(total_start);
+    impl_->info.cache_compile_calls = compile_calls;
+    impl_->info.loaded = true;
+    impl_->loaded = true;
+    std::fprintf(stderr,
+                 "%s: gemma vision tower ready: state=lazy-loaded function=vision_280 profile=fp16 "
+                 "compute_units=cpuAndNeuralEngine cache_decision=%s cache_action=%s key=%s manifest=%s artifact=%s "
+                 "validate_ms=%.3f compile_ms=%.3f load_ms=%.3f total_ms=%.3f compile_calls=%d reason=\"%s\"\n",
+                 "ghost-ane-embed", decision.c_str(), action.c_str(), cache_key.c_str(), cache_paths.manifest_path.c_str(),
+                 artifact_path.c_str(), impl_->info.cache_validate_ms, compile_ms, load_ms, impl_->info.cache_total_ms,
+                 compile_calls, reason.c_str());
+    std::fprintf(stderr, "%s: %s\n", "ghost-ane-embed", impl_->info.compute_plan_summary.c_str());
+  }
+
+  using Clock = std::chrono::steady_clock;
+  const auto preprocess_start = Clock::now();
+  GemmaVisionPreparedInputs prepared;
+  std::string preprocess_error;
+  if (!prepare_gemma_vision_inputs(image, &impl_->position_table, &prepared, &preprocess_error)) {
+    return fail("image preprocessing failed: " + preprocess_error);
+  }
+  impl_->info.last_preprocess_ms =
+      std::chrono::duration<double, std::milli>(Clock::now() - preprocess_start).count();
+
+  @autoreleasepool {
+    GAEGemmaVisionCoreMlHolder *holder = (__bridge GAEGemmaVisionCoreMlHolder *)impl_->model_handle;
+    MLModel *model = holder.model;
+    if (model == nil) return fail("vision Core ML model is no longer available");
+    NSError *alloc_error = nil;
+    MLMultiArray *patches = [[MLMultiArray alloc] initWithShape:@[@1, @2520, @768]
+                                                       dataType:MLMultiArrayDataTypeFloat16
+                                                          error:&alloc_error];
+    MLMultiArray *positions = [[MLMultiArray alloc] initWithShape:@[@1, @2520, @2]
+                                                         dataType:MLMultiArrayDataTypeFloat16
+                                                            error:&alloc_error];
+    MLMultiArray *pool = [[MLMultiArray alloc] initWithShape:@[@280, @2520]
+                                                    dataType:MLMultiArrayDataTypeFloat16
+                                                       error:&alloc_error];
+    MLMultiArray *valid = [[MLMultiArray alloc] initWithShape:@[@1, @2520]
+                                                     dataType:MLMultiArrayDataTypeFloat16
+                                                        error:&alloc_error];
+    MLMultiArray *position_embeddings = [[MLMultiArray alloc] initWithShape:@[@1, @2520, @768]
+                                                                    dataType:MLMultiArrayDataTypeFloat16
+                                                                       error:&alloc_error];
+    if (patches == nil || positions == nil || pool == nil || valid == nil || position_embeddings == nil) {
+      return fail("cannot allocate vision Core ML input arrays: " + ns_error(alloc_error));
+    }
+    auto fill = [](MLMultiArray *array, const std::vector<float> &source, std::size_t cols) {
+      [array getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
+        (void)size;
+        __fp16 *base = static_cast<__fp16 *>(mutableBytes);
+        const NSInteger d1 = strides[1].integerValue;
+        const NSInteger d2 = strides[2].integerValue;
+        const std::size_t rows = source.size() / cols;
+        for (std::size_t r = 0; r < rows; ++r) {
+          for (std::size_t c = 0; c < cols; ++c) {
+            base[static_cast<NSInteger>(r) * d1 + static_cast<NSInteger>(c) * d2] =
+                static_cast<__fp16>(source[r * cols + c]);
+          }
+        }
+      }];
+    };
+    // valid and positions: row-major 1D; patches / position_embeddings: 3D shapes.
+    [valid getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
+      (void)size;
+      (void)strides;
+      __fp16 *base = static_cast<__fp16 *>(mutableBytes);
+      for (std::size_t i = 0; i < prepared.valid.size(); ++i) base[i] = static_cast<__fp16>(prepared.valid[i]);
+    }];
+    auto fill_2d_flat = [](MLMultiArray *array, const std::vector<float> &source, std::size_t rows, std::size_t cols) {
+      [array getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
+        (void)size;
+        __fp16 *base = static_cast<__fp16 *>(mutableBytes);
+        for (std::size_t r = 0; r < rows; ++r) {
+          for (std::size_t c = 0; c < cols; ++c) {
+            base[r * strides[0].integerValue + c * strides[1].integerValue] =
+                static_cast<__fp16>(source[r * cols + c]);
+          }
+        }
+      }];
+    };
+    [positions getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
+      (void)size;
+      __fp16 *base = static_cast<__fp16 *>(mutableBytes);
+      const NSInteger d1 = strides[1].integerValue;
+      const NSInteger d2 = strides[2].integerValue;
+      for (int r = 0; r < kMaxPatches; ++r) {
+        for (int c = 0; c < 2; ++c) {
+          base[static_cast<NSInteger>(r) * d1 + static_cast<NSInteger>(c) * d2] =
+              static_cast<__fp16>(prepared.positions[static_cast<std::size_t>(r) * 2 + c]);
+        }
+      }
+    }];
+    fill_2d_flat(pool, prepared.pool, kSoftTokens, kMaxPatches);
+    fill(patches, prepared.patches, kHidden);
+    fill(position_embeddings, prepared.position_embeddings, kHidden);
+
+    NSDictionary<NSString *, id> *features = @{
+      @"patches" : patches,
+      @"positions" : positions,
+      @"pool" : pool,
+      @"valid" : valid,
+      @"position_embeddings" : position_embeddings
+    };
+    NSError *provider_error = nil;
+    MLDictionaryFeatureProvider *provider =
+        [[MLDictionaryFeatureProvider alloc] initWithDictionary:features error:&provider_error];
+    if (provider == nil) return fail("cannot build vision Core ML input provider: " + ns_error(provider_error));
+    const auto inference_start = Clock::now();
+    NSError *prediction_error = nil;
+    id<MLFeatureProvider> output = [model predictionFromFeatures:provider error:&prediction_error];
+    impl_->info.last_vision_ms = std::chrono::duration<double, std::milli>(Clock::now() - inference_start).count();
+    if (output == nil) return fail("Core ML vision_280 prediction failed: " + ns_error(prediction_error));
+    MLFeatureValue *feature_value = [output featureValueForName:@"image_tokens"];
+    MLMultiArray *image_tokens = feature_value.multiArrayValue;
+    if (image_tokens == nil || image_tokens.dataType != MLMultiArrayDataTypeFloat16 ||
+        image_tokens.shape.count != 3 || image_tokens.shape[0].integerValue != 1 ||
+        image_tokens.shape[1].integerValue != kSoftTokens || image_tokens.shape[2].integerValue != kTextHidden) {
+      return fail("Core ML vision_280 returned an unexpected image_tokens feature");
+    }
+    const int soft_tokens = prepared.soft_tokens;
+    std::vector<float> tokens(static_cast<std::size_t>(soft_tokens) * kTextHidden, 0.0f);
+    const NSInteger row_stride = image_tokens.strides[1].integerValue;
+    const NSInteger col_stride = image_tokens.strides[2].integerValue;
+    float *sink = tokens.data();
+    [image_tokens getBytesWithHandler:^(const void *bytes, NSInteger size) {
+      (void)size;
+      const __fp16 *base = static_cast<const __fp16 *>(bytes);
+      for (int r = 0; r < soft_tokens; ++r) {
+        for (int c = 0; c < kTextHidden; ++c) {
+          sink[static_cast<std::size_t>(r) * kTextHidden + c] =
+              static_cast<float>(base[static_cast<NSInteger>(r) * row_stride + static_cast<NSInteger>(c) * col_stride]);
+        }
+      }
+    }];
+    for (const float value : tokens) {
+      if (!std::isfinite(value)) return fail("Core ML vision_280 returned a non-finite image token value");
+    }
+    if (out_tokens) *out_tokens = std::move(tokens);
+    if (out_soft_tokens) *out_soft_tokens = soft_tokens;
+    ++impl_->info.loaded_images;
+    return true;
+  }
+}
+
+}  // namespace ghostane

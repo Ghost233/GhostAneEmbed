@@ -1,0 +1,170 @@
+{
+  "format": "gemma-vision-reference-manifest/1",
+  "generator": "tools/gemma_vision_reference/generate_reference.py",
+  "model": {
+    "id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "license": "Apache-2.0"
+  },
+  "input_hashes": {
+    "model.safetensors": {
+      "size": 1488915288,
+      "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+    },
+    "tokenizer.json": {
+      "size": 32170510,
+      "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+    },
+    "config.json": {
+      "size": 4455,
+      "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+    },
+    "tokenizer_config.json": {
+      "size": 1599,
+      "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+    },
+    "modules.json": {
+      "size": 413,
+      "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+    },
+    "1_Pooling/config.json": {
+      "size": 90,
+      "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+    },
+    "2_Normalize/config.json": {
+      "size": 97,
+      "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+    },
+    "preprocessor_config.json": {
+      "size": 511,
+      "sha256": "ea2ae257e901064abdd98dceb19f2b0da06af600bed15e0f99f5c85c37ee9d78"
+    },
+    "processor_config.json": {
+      "size": 1788,
+      "sha256": "168f6a08522f3ce5dea596d94d003af2fd691742d4f41fe1f9d8cce76bfbf69c"
+    }
+  },
+  "reference": {
+    "profile": "official-pytorch-fp32-cpu",
+    "precision": "FP32 compute over the official BF16 checkpoint weights",
+    "torch": "2.14.1",
+    "transformers": "5.22.2",
+    "device": "cpu",
+    "image_preprocessing": "AutoProcessor (Gemma4ImageProcessor): RGB, aspect-preserving bicubic resize to multiples of 48 px within 9*280 patches, /255, 16x16 patches padded to 2520",
+    "sequence": "processor expands <|image|> to <|image> + 256/253/... image placeholder tokens + <image|>; auto bos/eos",
+    "pooling": "mean over all real evaluated rows (text, special and image soft tokens) of last_hidden_state",
+    "mrl_rule": "keep the leading d dimensions of the projected pooled vector, then L2-normalize again",
+    "normalization": "L2",
+    "dimensions": [
+      128,
+      256,
+      512,
+      768
+    ],
+    "cosine_min": 0.999,
+    "default_vision_budget": 280
+  },
+  "dimensions": [
+    128,
+    256,
+    512,
+    768
+  ],
+  "cases": [
+    {
+      "id": "image-png-gradient-only",
+      "image_file": "vision_gradient_96x96.png",
+      "image_sha256": "d07f81c8a6158a8d04fdd06855507f2528a960b7b06c0df070d2428b81c8b7c9",
+      "token_count": 260,
+      "soft_tokens": 256,
+      "patch_grid": {
+        "cols": 48,
+        "rows": 48
+      }
+    },
+    {
+      "id": "image-jpeg-landscape-only",
+      "image_file": "vision_landscape_320x180.jpg",
+      "image_sha256": "edf24c6b2c2855b5c18b8c564334bfd6099641b56c6a1ea287ef0d138cc89b3a",
+      "token_count": 268,
+      "soft_tokens": 264,
+      "patch_grid": {
+        "cols": 66,
+        "rows": 36
+      }
+    },
+    {
+      "id": "image-webp-shapes-only",
+      "image_file": "vision_shapes_160x120.webp",
+      "image_sha256": "e27555dd8933edde58a4efe951701de47b71c6eb5b3c1ae44e8c8ef715a1cd41",
+      "token_count": 270,
+      "soft_tokens": 266,
+      "patch_grid": {
+        "cols": 57,
+        "rows": 42
+      }
+    },
+    {
+      "id": "image-text-png-circle",
+      "image_file": "vision_gradient_96x96.png",
+      "image_sha256": "d07f81c8a6158a8d04fdd06855507f2528a960b7b06c0df070d2428b81c8b7c9",
+      "token_count": 268,
+      "soft_tokens": 256,
+      "patch_grid": {
+        "cols": 48,
+        "rows": 48
+      }
+    },
+    {
+      "id": "image-text-jpeg-landscape",
+      "image_file": "vision_landscape_320x180.jpg",
+      "image_sha256": "edf24c6b2c2855b5c18b8c564334bfd6099641b56c6a1ea287ef0d138cc89b3a",
+      "token_count": 280,
+      "soft_tokens": 264,
+      "patch_grid": {
+        "cols": 66,
+        "rows": 36
+      }
+    },
+    {
+      "id": "image-text-webp-shapes",
+      "image_file": "vision_shapes_160x120.webp",
+      "image_sha256": "e27555dd8933edde58a4efe951701de47b71c6eb5b3c1ae44e8c8ef715a1cd41",
+      "token_count": 282,
+      "soft_tokens": 266,
+      "patch_grid": {
+        "cols": 57,
+        "rows": 42
+      }
+    },
+    {
+      "id": "image-text-jpeg-explicit-placeholder",
+      "image_file": "vision_landscape_320x180.jpg",
+      "image_sha256": "edf24c6b2c2855b5c18b8c564334bfd6099641b56c6a1ea287ef0d138cc89b3a",
+      "token_count": 280,
+      "soft_tokens": 264,
+      "patch_grid": {
+        "cols": 66,
+        "rows": 36
+      }
+    }
+  ],
+  "cases_json": {
+    "sha256": "0866890d9729fefda23ed4d6bba766018c23e6235303c92a8d2a9d51295d88c5",
+    "size": 411549
+  },
+  "timings_ms": {
+    "image-png-gradient-only": 5088.02,
+    "image-jpeg-landscape-only": 4200.2,
+    "image-webp-shapes-only": 5531.02,
+    "image-text-png-circle": 9068.9,
+    "image-text-jpeg-landscape": 5910.53,
+    "image-text-webp-shapes": 5038.09,
+    "image-text-jpeg-explicit-placeholder": 4332.6
+  },
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.14"
+  }
+}
