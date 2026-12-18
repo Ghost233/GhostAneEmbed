@@ -384,6 +384,14 @@ bool compute_gemma_raw_source_fingerprint(const std::string &model_dir, CoreMlSo
                                           out, error);
 }
 
+bool compute_gemma_mlx_source_fingerprint(const std::string &model_dir, CoreMlSourceFingerprint *out,
+                                          std::string *error) {
+  static const std::vector<std::string> required_source_files = {"config.json", "model.safetensors",
+                                                                   "tokenizer.json"};
+  return fingerprint_required_source_files(model_dir, "MLX affine source directory", required_source_files, out,
+                                          error);
+}
+
 bool compute_gemma_gguf_source_fingerprint(const std::string &gguf_path, CoreMlSourceFingerprint *out,
                                            std::string *error) {
   auto fail = [&](const std::string &message) {

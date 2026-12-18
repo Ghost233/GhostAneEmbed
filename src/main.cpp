@@ -824,6 +824,23 @@ int main(int argc, char **argv) {
                      static_cast<unsigned long long>(info.model_bytes),
                      static_cast<unsigned long long>(info.raw_weight_bytes));
       }
+      if (info.mlx_mode) {
+        std::fprintf(stderr,
+                     "%s: gemma mlx conversion decision=%s calls=%d conversion_ms=%.3f report=%s "
+                     "source_dtype=%s source_model_sha256=%s source_config_sha256=%s source_tokenizer_sha256=%s "
+                     "weight_tensors=%zu weight_elements=%llu overflow=%llu nonfinite=%llu max_abs=%.9g "
+                     "quantized_modules=%zu ops=%zu blobs=%zu model_bytes=%llu weight_bytes=%llu\n",
+                     ghostane::kProgramName, info.conversion_decision.c_str(), info.conversion_calls,
+                     info.conversion_ms, info.conversion_report_path.c_str(), info.mlx_source_dtype.c_str(),
+                     info.source_model_sha256.c_str(), info.source_config_sha256.c_str(),
+                     info.source_tokenizer_sha256.c_str(), info.weight_tensors,
+                     static_cast<unsigned long long>(info.weight_elements),
+                     static_cast<unsigned long long>(info.weight_overflow_count),
+                     static_cast<unsigned long long>(info.weight_nonfinite_count), info.weight_max_abs,
+                     info.mlx_quantized_modules, info.graph_operations, info.weight_blobs,
+                     static_cast<unsigned long long>(info.model_bytes),
+                     static_cast<unsigned long long>(info.raw_weight_bytes));
+      }
       std::fprintf(stderr,
                    "%s: embedding engine ready: model=%s compute_units=cpuAndNeuralEngine profile=fp16 "
                    "bucket=%zu tokens (/health 200 ok)\n",

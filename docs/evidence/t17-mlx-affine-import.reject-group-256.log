@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t17-tmp/rejects/group-256': unsupported MLX affine group_size=256 in config.quantization (supported group_size: 32, 64, 128)

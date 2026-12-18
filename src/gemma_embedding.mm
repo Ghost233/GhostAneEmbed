@@ -33,6 +33,7 @@
 #include "gemma_safetensors_converter.h"
 #include "gemma_task_prompt.h"
 #include "gemma_gguf_converter.h"
+#include "gemma_mlx_converter.h"
 #include "gemma_vision.h"
 #include "gemma_audio.h"
 #include "gemma_audio_converter.h"
@@ -383,6 +384,12 @@ bool read_conversion_report(const std::string &entry_dir, GemmaEmbeddingInfo *in
     info->weight_blobs = static_cast<std::size_t>(package->at("weight_blobs").as_int64());
     info->model_bytes = static_cast<std::uint64_t>(package->at("model_mlmodel_bytes").as_int64());
     info->raw_weight_bytes = static_cast<std::uint64_t>(package->at("weight_bin_bytes").as_int64());
+    if (const Json *details = document.find("source_details"); details != nullptr && details->is_object()) {
+      if (const Json *quantized = details->find("quantized_modules");
+          quantized != nullptr && quantized->is_number() && quantized->as_int64() >= 0) {
+        info->mlx_quantized_modules = static_cast<std::size_t>(quantized->as_int64());
+      }
+    }
     if (const Json *source = document.find("source"); source != nullptr && source->is_object()) {
       if (const Json *files = source->find("files"); files != nullptr && files->is_array()) {
         for (const Json &item : files->as_array()) {
@@ -622,6 +629,9 @@ bool validate_gemma_model_directory(const std::string &model_dir, std::string *e
   if (!std::filesystem::is_directory(root, ec)) {
     return fail("'" + model_dir + "' is not a directory");
   }
+  if (looks_like_gemma_mlx_directory(model_dir)) {
+    return validate_gemma_mlx_directory(model_dir, error);
+  }
   if (looks_like_gemma_safetensors_directory(model_dir)) {
     return validate_gemma_safetensors_directory(model_dir, error);
   }
@@ -662,8 +672,9 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     return fail("requested --ane-quant mode is not implemented by this build");
   }
   const AneQuantPolicy quant_policy = ane_quant_policy(AneQuantBackend::kGemmaCoreMl, options.quant);
-  const bool raw_mode = looks_like_gemma_safetensors_directory(options.model_dir);
   const bool gguf_mode = looks_like_gemma_gguf_file(options.model_dir);
+  const bool mlx_mode = !gguf_mode && looks_like_gemma_mlx_directory(options.model_dir);
+  const bool raw_mode = !gguf_mode && !mlx_mode && looks_like_gemma_safetensors_directory(options.model_dir);
 
   GemmaAudioOptions audio_options;
   audio_options.model_dir = options.model_dir;
@@ -672,10 +683,11 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   audio_options.raw_safetensors = raw_mode;
   GemmaAudioResources audio_resources;
   std::string audio_resolve_error;
-  if (gguf_mode) {
+  if (gguf_mode || mlx_mode) {
     audio_resources.available = false;
     audio_resources.source = "unavailable";
-    audio_resources.detail = "GGUF high-precision import serves the text trunk only (no audio package)";
+    audio_resources.detail = gguf_mode ? "GGUF import serves the text trunk only (no audio package)"
+                                       : "MLX affine import serves the text trunk only (no audio package)";
   } else if (!resolve_gemma_audio_resources(audio_options, &audio_resources, &audio_resolve_error)) {
     return fail(audio_resolve_error);
   }
@@ -687,13 +699,15 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   vision_options.requested_quant = quant_policy.requested_quant;
   GemmaVisionResources vision_resources;
   std::string vision_resolve_error;
-  if (gguf_mode) {
+  if (gguf_mode || mlx_mode) {
     if (!options.mmproj.empty()) {
-      return fail("option '--mmproj' is not supported for GGUF high-precision text import");
+      return fail(gguf_mode ? "option '--mmproj' is not supported for GGUF high-precision text import"
+                            : "option '--mmproj' is not supported for MLX affine text import");
     }
     vision_resources.available = false;
     vision_resources.source = "unavailable";
-    vision_resources.detail = "GGUF high-precision import serves the text trunk only (no vision package)";
+    vision_resources.detail = gguf_mode ? "GGUF high-precision import serves the text trunk only (no vision package)"
+                                        : "MLX affine import serves the text trunk only (no vision package)";
   } else if (!resolve_gemma_vision_resources(vision_options, &vision_resources, &vision_resolve_error)) {
     return fail(vision_resolve_error);
   }
@@ -739,10 +753,14 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.video_function = kGemmaVisionVideoFunctionName;
     impl.info.video_state = impl.vision_available ? "unloaded" : "unavailable";
     const std::string root = options.model_dir;
-    const bool generated_mode = raw_mode || gguf_mode;
+    const bool generated_mode = raw_mode || gguf_mode || mlx_mode;
     std::string gguf_source_dtype;
+    std::string mlx_source_dtype;
     std::string cache_error;
     if (gguf_mode && !gemma_gguf_source_dtype(root, &gguf_source_dtype, &cache_error)) {
+      return fail(cache_error);
+    }
+    if (mlx_mode && !gemma_mlx_source_dtype(root, &mlx_source_dtype, &cache_error)) {
       return fail(cache_error);
     }
 
@@ -757,13 +775,17 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     cache_config.compute_units = "cpuAndNeuralEngine";
     cache_config.profile = quant_policy.effective_profile;
     cache_config.requested_quant = quant_policy.requested_quant;
-    cache_config.source_dtype = gguf_mode ? gguf_source_dtype : "";
+    cache_config.source_dtype = gguf_mode ? gguf_source_dtype : (mlx_mode ? mlx_source_dtype : "");
     NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
     cache_config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
     CoreMlSourceFingerprint source_fingerprint;
     if (gguf_mode) {
       if (!compute_gemma_gguf_source_fingerprint(root, &source_fingerprint, &cache_error)) {
         return fail("cannot fingerprint read-only EmbeddingGemma 2 GGUF source: " + cache_error);
+      }
+    } else if (mlx_mode) {
+      if (!compute_gemma_mlx_source_fingerprint(root, &source_fingerprint, &cache_error)) {
+        return fail("cannot fingerprint read-only EmbeddingGemma 2 MLX affine source: " + cache_error);
       }
     } else if (raw_mode) {
       if (!compute_gemma_raw_source_fingerprint(root, &source_fingerprint, &cache_error)) {
@@ -777,8 +799,8 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     const std::string package_path = generated_mode ? cache_paths.entry_dir + "/" + kPackageDirName
                                                     : root + "/" + kPackageDirName;
     const std::string tokenizer_path = gguf_mode ? ""
-                                                 : (raw_mode ? cache_paths.entry_dir + "/tokenizer.json"
-                                                             : root + "/tokenizer.json");
+                                                 : (generated_mode ? cache_paths.entry_dir + "/tokenizer.json"
+                                                                   : root + "/tokenizer.json");
     const std::string table_path = generated_mode ? cache_paths.entry_dir + "/embeddings.bf16" : root + "/embeddings.bf16";
     auto find_source_sha = [&](const std::string &relative_path) -> std::string {
       for (const CoreMlFileDigest &entry : source_fingerprint.files) {
@@ -844,12 +866,14 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.compute_units = cache_config.compute_units;
     impl.metadata.requested_quant = quant_policy.requested_quant;
     impl.metadata.source_dtype = gguf_mode ? gguf_source_dtype
-                                           : (raw_mode ? "bf16-safetensors" : quant_policy.source_dtype);
+                                           : (mlx_mode ? mlx_source_dtype
+                                                       : (raw_mode ? "bf16-safetensors" : quant_policy.source_dtype));
     impl.metadata.effective_profile = quant_policy.effective_profile;
     impl.metadata.weight_conversion =
         gguf_mode ? gguf_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
-                  : (raw_mode ? "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant"
-                              : quant_policy.weight_conversion);
+                  : (mlx_mode ? mlx_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
+                              : (raw_mode ? "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant"
+                                          : quant_policy.weight_conversion));
     impl.metadata.function_name = kFunctionName;
     impl.metadata.bucket_tokens = kBucketTokens;
 
@@ -867,6 +891,8 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.raw_safetensors_mode = raw_mode;
     impl.info.gguf_mode = gguf_mode;
     impl.info.gguf_source_dtype = gguf_source_dtype;
+    impl.info.mlx_mode = mlx_mode;
+    impl.info.mlx_source_dtype = mlx_source_dtype;
     impl.info.conversion_decision = generated_mode ? "cache-hit" : "not-applicable";
     impl.info.conversion_report_path = generated_mode ? cache_paths.entry_dir + "/conversion_report.json" : "";
     std::vector<std::string> generated_asset_names = {std::string(kPackageDirName), std::string("embeddings.bf16")};
@@ -943,11 +969,13 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
         const auto conversion_start = Clock::now();
         ++conversion_calls;
         std::string generation_error;
-        const bool generated = gguf_mode
-                                   ? generate_gemma_gguf_coreml_package(root, generated_stage, &source_fingerprint,
-                                                                        &package_report, &generation_error)
-                                   : generate_gemma_coreml_package(root, generated_stage, &source_fingerprint,
-                                                                   &package_report, &generation_error);
+        const bool generated =
+            gguf_mode ? generate_gemma_gguf_coreml_package(root, generated_stage, &source_fingerprint,
+                                                           &package_report, &generation_error)
+                      : (mlx_mode ? generate_gemma_mlx_coreml_package(root, generated_stage, &source_fingerprint,
+                                                                      &package_report, &generation_error)
+                                  : generate_gemma_coreml_package(root, generated_stage, &source_fingerprint,
+                                                                 &package_report, &generation_error));
         if (!generated) {
           cleanup_all();
           return fail(generation_error + " (cache entry '" + cache_paths.entry_dir + "')");
