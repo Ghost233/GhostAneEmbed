@@ -68,6 +68,10 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
     last_input_type = request.input_type;
     last_prompt_name = request.prompt_name;
     seen_texts.push_back(request.text);
+    if (!reject_on_text.empty() && request.text == reject_on_text) {
+      if (error) *error = reject_on_error;
+      return ghostane::EmbedResultKind::kRejected;
+    }
     if (!supports_task_routing) {
       if (error) {
         *error = request.input_type == ghostane::TextInputType::kRaw
@@ -156,6 +160,26 @@ const ghostane::json::Value *data0(const ghostane::json::Value &root) {
   const auto *data = root.find("data");
   if (data == nullptr || data->type != ghostane::json::Value::Type::Array || data->array.empty()) return nullptr;
   return &data->array[0];
+}
+
+std::vector<double> entry_vector(const ghostane::json::Value &entry) {
+  const auto *embedding = entry.find("embedding");
+  if (embedding == nullptr || embedding->type != ghostane::json::Value::Type::Array) return {};
+  std::vector<double> out;
+  out.reserve(embedding->array.size());
+  for (const auto &item : embedding->array) {
+    if (item.type != ghostane::json::Value::Type::Number) return {};
+    out.push_back(item.number);
+  }
+  return out;
+}
+
+std::vector<double> response_vector(const ghostane::HttpResponse &response) {
+  std::string error;
+  const auto root = response.status == 200 ? ghostane::json::parse(response.body, &error) : std::nullopt;
+  if (!root.has_value()) return {};
+  const auto *entry = data0(*root);
+  return entry != nullptr ? entry_vector(*entry) : std::vector<double>{};
 }
 
 bool integer_is(const ghostane::json::Value *value, int64_t expected) {
@@ -1108,6 +1132,400 @@ void test_text_batch_duplicates_isolation_and_options() {
         "backends without batch capability reject string arrays and empty arrays without evaluation");
 }
 
+void test_messages_single_group_and_exclusion() {
+  std::printf("\n[ordered messages: single group and input exclusion]\n");
+  FakeBackend backend;
+  backend.vary_by_text = true;
+  const auto raw_baseline = post(R"({"input":"hello world"})", &backend);
+  check(raw_baseline.status == 200, "raw input baseline returns 200");
+
+  backend.seen_texts.clear();
+  const auto single = post(R"({"messages":[{"role":"user","content":"hello world"}]})", &backend);
+  check(single.status == 200 && single.body == raw_baseline.body,
+        "single message group with string content returns the exact baseline embedding response");
+  check(backend.seen_texts == std::vector<std::string>({"hello world"}),
+        "single message group is evaluated once with its ordered text");
+  {
+    std::string error;
+    const auto root = ghostane::json::parse(single.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    const auto *usage = root ? root->find("usage") : nullptr;
+    const auto *prompt = usage ? usage->find("prompt_tokens") : nullptr;
+    check(root.has_value() && data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 1 &&
+              integer_is(data->array[0].find("index"), 0) &&
+              string_is(data->array[0].find("object"), "embedding") &&
+              prompt && prompt->number_is_integer && prompt->integer == 12,
+          "single message group yields one data entry (index 0) and the joined text's evaluated token usage");
+  }
+
+  backend.seen_texts.clear();
+  const auto parts = post(
+      R"({"messages":[{"role":"user","content":[{"type":"text","text":"alpha"},{"type":"text","text":"beta"}]},{"role":"assistant","content":"gamma"}]})",
+      &backend);
+  check(parts.status == 200 && backend.seen_texts == std::vector<std::string>({"alpha beta gamma"}),
+        "multiple messages and ordered content parts in one group join in order into a single sample");
+  {
+    std::string error;
+    const auto root = ghostane::json::parse(parts.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    check(root.has_value() && data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 1,
+          "three text segments in one message group still produce exactly one vector, not three");
+  }
+
+  const int calls_before_mix = backend.calls;
+  const auto mixed = post(R"({"input":"hello world","messages":[{"role":"user","content":"hello world"}]})", &backend);
+  check(mixed.status == 400 && contains(mixed.body, "input") && contains(mixed.body, "messages") &&
+            contains(mixed.body, "mutually exclusive") && !contains(mixed.body, "\"data\""),
+        "input and messages in the same request are rejected with HTTP 400 naming both and no data");
+  const auto neither = post(R"({"model":"embeddinggemma-2"})", &backend);
+  check(neither.status == 400 && contains(neither.body, "input") && contains(neither.body, "messages"),
+        "a request with neither input nor messages is rejected with HTTP 400 naming both");
+  check(backend.calls == calls_before_mix, "mutually exclusive and missing-field requests never reach the backend");
+
+  const auto recovered = post(R"({"messages":[{"role":"user","content":"hello world"}]})", &backend);
+  check(recovered.status == 200 && recovered.body == single.body,
+        "valid messages request recovers byte-identically after input/messages exclusion errors");
+}
+
+void test_messages_nested_batches_and_options() {
+  std::printf("\n[ordered messages: nested batches, order, isolation and options]\n");
+  FakeBackend backend;
+  backend.vary_by_text = true;
+  const std::string m_alpha = R"({"role":"user","content":"alpha"})";
+  const std::string m_parts =
+      R"({"role":"user","content":[{"type":"text","text":"beta"},{"type":"text","text":"gamma"}]})";
+  const std::string m_two =
+      R"({"role":"system","content":"delta"},{"role":"assistant","content":"epsilon"})";
+  auto single_body = [](const std::string &messages, const std::string &extra = "") {
+    return std::string("{\"messages\":[") + messages + "]" + extra + "}";
+  };
+  auto batch_body = [](const std::vector<std::string> &groups, const std::string &extra = "") {
+    std::string body = "{\"messages\":[";
+    for (std::size_t i = 0; i < groups.size(); ++i) {
+      if (i != 0) body.push_back(',');
+      body += "[" + groups[i] + "]";
+    }
+    return body + "]" + extra + "}";
+  };
+
+  const auto alpha_single = post(single_body(m_alpha), &backend);
+  const auto parts_single = post(single_body(m_parts), &backend);
+  const auto two_single = post(single_body(m_two), &backend);
+  check(alpha_single.status == 200 && parts_single.status == 200 && two_single.status == 200,
+        "single-group message requests for each baseline succeed");
+  const auto alpha_vec = response_vector(alpha_single);
+  const auto parts_vec = response_vector(parts_single);
+  const auto two_vec = response_vector(two_single);
+  check(alpha_vec.size() == 768 && parts_vec.size() == 768 && two_vec.size() == 768 && alpha_vec != parts_vec &&
+            parts_vec != two_vec,
+        "distinct message groups produce distinct 768-d vectors");
+
+  backend.seen_texts.clear();
+  const int calls_before_batch = backend.calls;
+  const auto batch = post(batch_body({m_alpha, m_parts, m_two, m_alpha}), &backend);
+  check(batch.status == 200, "nested message-group batch returns HTTP 200");
+  check(backend.seen_texts == std::vector<std::string>({"alpha", "beta gamma", "delta epsilon", "alpha"}),
+        "nested batch evaluates each group exactly once in input order with its joined ordered text");
+  check(backend.calls == calls_before_batch + 4,
+        "nested batch of four groups makes four backend sample evaluations (not one per message/segment)");
+  {
+    std::string error;
+    const auto root = ghostane::json::parse(batch.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    const auto *usage = root ? root->find("usage") : nullptr;
+    const auto *prompt = usage ? usage->find("prompt_tokens") : nullptr;
+    const auto *total = usage ? usage->find("total_tokens") : nullptr;
+    check(root.has_value() && data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 4,
+          "nested batch returns one data entry per message group");
+    check(prompt && prompt->number_is_integer && prompt->integer == 37 && total && total->number_is_integer &&
+              total->integer == 37,
+          "nested batch usage sums the evaluated tokens of the joined texts (6 + 11 + 14 + 6 = 37)");
+    if (data && data->array.size() == 4) {
+      for (std::size_t i = 0; i < 4; ++i) {
+        check(integer_is(data->array[i].find("index"), static_cast<int64_t>(i)) &&
+                  string_is(data->array[i].find("object"), "embedding"),
+              "messages data[" + std::to_string(i) + "].index is " + std::to_string(i) + " and object is embedding");
+      }
+      check(entry_vector(data->array[0]) == alpha_vec && entry_vector(data->array[1]) == parts_vec &&
+                entry_vector(data->array[2]) == two_vec && entry_vector(data->array[3]) == alpha_vec,
+            "every nested batch vector matches its own single-group request vector exactly in order");
+    }
+  }
+
+  const auto one_nested = post(batch_body({m_alpha}), &backend);
+  check(one_nested.status == 200 && one_nested.body == alpha_single.body,
+        "a one-group nested batch produces the exact same response as the single-group request");
+
+  const auto reordered = post(batch_body({m_two, m_alpha, m_parts}), &backend);
+  check(reordered.status == 200, "reordered nested batch succeeds");
+  {
+    std::string error;
+    const auto root = ghostane::json::parse(reordered.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    check(root.has_value() && data && data->array.size() == 3 && entry_vector(data->array[0]) == two_vec &&
+              entry_vector(data->array[1]) == alpha_vec && entry_vector(data->array[2]) == parts_vec,
+          "reordered batch maps each vector to its new index without changing target vectors");
+  }
+  const auto companions = post(batch_body({m_two, m_parts, m_alpha}), &backend);
+  {
+    std::string error;
+    const auto root = ghostane::json::parse(companions.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    check(root.has_value() && data && data->array.size() == 3 && entry_vector(data->array[1]) == parts_vec,
+          "moving or replacing companion groups leaves the target group vector identical to its single request");
+  }
+
+  const auto alpha_128 = post(single_body(m_alpha, R"(,"dimensions":128)"), &backend);
+  const auto parts_128 = post(single_body(m_parts, R"(,"dimensions":128)"), &backend);
+  const auto mrl_batch = post(batch_body({m_alpha, m_parts}, R"(,"dimensions":128)"), &backend);
+  check(alpha_128.status == 200 && parts_128.status == 200 && mrl_batch.status == 200,
+        "messages requests with dimensions=128 succeed");
+  {
+    std::string error;
+    const auto root = ghostane::json::parse(mrl_batch.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    const auto *dims = root ? root->find("dimensions") : nullptr;
+    const auto *signature = root ? root->find("index_signature") : nullptr;
+    const auto *usage = root ? root->find("usage") : nullptr;
+    const bool shape_ok = root.has_value() && data && data->array.size() == 2 &&
+                          entry_vector(data->array[0]).size() == 128 &&
+                          entry_vector(data->array[1]).size() == 128 &&
+                          entry_vector(data->array[0]) == response_vector(alpha_128) &&
+                          entry_vector(data->array[1]) == response_vector(parts_128);
+    check(shape_ok && dims && dims->number_is_integer && dims->integer == 128 && signature &&
+              signature->type == ghostane::json::Value::Type::String && signature->string == expected_signature(128) &&
+              usage && usage->find("prompt_tokens") && usage->find("prompt_tokens")->integer == 17,
+          "dimensions=128 gives 128-d vectors matching single-group 128-d requests, summed usage 17 and the 128 signature");
+  }
+
+  const auto query = post(single_body(m_parts, R"(,"input_type":"query")"), &backend);
+  check(query.status == 200 && backend.last_text == "beta gamma" &&
+            backend.last_input_type == ghostane::TextInputType::kQuery && backend.last_prompt_name.empty(),
+        "top-level input_type=query routes the joined message text as one query sample");
+  backend.seen_texts.clear();
+  const auto document_batch =
+      post(batch_body({m_alpha, m_two}, R"(,"input_type":"document")"), &backend);
+  check(document_batch.status == 200 && backend.last_input_type == ghostane::TextInputType::kDocument &&
+            backend.seen_texts == std::vector<std::string>({"alpha", "delta epsilon"}),
+        "nested batch input_type=document applies document routing to every group in order");
+  const auto prompt_name = post(single_body(m_alpha, R"(,"prompt_name":"STS")"), &backend);
+  check(prompt_name.status == 200 && backend.last_prompt_name == "STS" &&
+            backend.last_input_type == ghostane::TextInputType::kRaw,
+        "top-level prompt_name applies to raw messages");
+  const int calls_before_conflict = backend.calls;
+  const auto conflict =
+      post(single_body(m_alpha, R"(,"input_type":"query","prompt_name":"STS")"), &backend);
+  check(conflict.status == 400 && contains(conflict.body, "prompt_name") && contains(conflict.body, "input_type") &&
+            backend.calls == calls_before_conflict,
+        "messages with conflicting input_type and prompt_name are rejected with 400 before backend evaluation");
+  const auto bad_model = post(single_body(m_alpha, R"(,"model":"other-model")"), &backend);
+  check(bad_model.status == 400 && contains(bad_model.body, "only serves") && backend.calls == calls_before_conflict,
+        "messages request naming a different model is rejected before backend evaluation");
+
+  FakeBackend single_only;
+  single_only.supports_batch = false;
+  single_only.vary_by_text = true;
+  single_only.seen_texts.clear();
+  const auto nested_single_only = post(batch_body({m_alpha, m_parts}), &single_only);
+  check(nested_single_only.status == 200 &&
+            single_only.seen_texts == std::vector<std::string>({"alpha", "beta gamma"}) && single_only.calls == 2,
+        "nested messages batch runs on backends without raw string-array batch capability, one isolated sample per group");
+}
+
+void test_messages_rejections_and_recovery() {
+  std::printf("\n[ordered messages: malformed payloads, unsupported parts and recovery]\n");
+  FakeBackend backend;
+  backend.vary_by_text = true;
+  const std::string single_body = R"({"messages":[{"role":"user","content":"alpha"}]})";
+  const auto baseline_single = post(single_body, &backend);
+  const auto baseline_other = post(R"({"messages":[{"role":"user","content":"beta"}]})", &backend);
+  check(baseline_single.status == 200 && baseline_other.status == 200 && baseline_single.body != baseline_other.body,
+        "valid single-group baselines succeed before malformed payload checks");
+
+  struct Case {
+    std::string body;
+    std::string needle;
+    std::string label;
+  };
+  const std::vector<Case> cases = {
+      {R"({"messages":null})", "messages", "messages null"},
+      {R"({"messages":"hello"})", "messages", "messages string"},
+      {R"({"messages":{"role":"user","content":"hi"}})", "messages", "messages object instead of array"},
+      {R"({"messages":[]})", "empty", "empty messages array"},
+      {R"({"messages":["hello"]})", "messages", "array of strings instead of messages"},
+      {R"({"messages":[42]})", "messages", "array of numbers instead of messages"},
+      {R"({"messages":[[]]})", "group 0", "nested batch with empty group 0"},
+      {R"({"messages":[[{"role":"user","content":"hi"}],[]]})", "group 1", "nested batch with empty group 1"},
+      {R"({"messages":[{"role":"user","content":"hi"},[{"role":"user","content":"x"}]]})", "mix",
+       "single group mixed with a nested group"},
+      {R"({"messages":[[{"role":"user","content":"hi"}],{"role":"user","content":"x"}]})", "mix",
+       "nested batch mixed with a bare message object"},
+      {R"({"messages":[[[{"role":"user","content":"hi"}]]]})", "group 0", "triple-nested messages rejected"},
+      {R"({"messages":[{"content":"hi"}]})", "role", "message missing role"},
+      {R"({"messages":[{"role":null,"content":"hi"}]})", "role", "null role"},
+      {R"({"messages":[{"role":42,"content":"hi"}]})", "role", "numeric role"},
+      {R"({"messages":[{"role":"","content":"hi"}]})", "role", "empty role"},
+      {R"({"messages":[{"role":"wizard","content":"hi"}]})", "wizard", "unsupported role"},
+      {R"({"messages":[{"role":"user"}]})", "content", "message missing content"},
+      {R"({"messages":[{"role":"user","content":42}]})", "content", "numeric content"},
+      {R"({"messages":[{"role":"user","content":null}]})", "content", "null content"},
+      {R"({"messages":[{"role":"user","content":{"type":"text","text":"hi"}}]})", "content",
+       "object content instead of string or parts array"},
+      {R"({"messages":[{"role":"user","content":[]}]})", "empty", "empty content parts array"},
+      {R"({"messages":[{"role":"user","content":["hi"]}]})", "content part 0", "string inside content parts"},
+      {R"({"messages":[{"role":"user","content":[{"text":"hi"}]}]})", "type", "content part missing type"},
+      {R"({"messages":[{"role":"user","content":[{"type":42,"text":"hi"}]}]})", "type", "numeric content part type"},
+      {R"({"messages":[{"role":"user","content":[{"type":"","text":"hi"}]}]})", "type", "empty content part type"},
+      {R"({"messages":[{"role":"user","content":[{"type":"text"}]}]})", "'text'", "text part missing text"},
+      {R"({"messages":[{"role":"user","content":[{"type":"text","text":42}]}]})", "'text'",
+       "text part with numeric text"},
+      {R"({"messages":[{"role":"user","content":[{"type":"text","text":"hi","image":"x.png"}]}]})", "unknown field",
+       "text part with extra field"},
+      {R"({"messages":[{"role":"user","content":[{"type":"text","text":""}]}]})", "non-empty text",
+       "text part with empty string"},
+      {R"({"messages":[{"role":"user","content":""}]})", "non-empty text", "empty string content"},
+      {R"({"messages":[{"role":"user","content":"hi","name":"bob"}]})", "unknown field",
+       "message object with unknown name field"},
+      {R"({"messages":[{"role":"user","content":"hi","input_type":"query"}]})", "unknown field",
+       "message object with input_type field"},
+      {R"({"messages":[{"role":"user","content":"hi","content":"again"}]})", "duplicate",
+       "duplicate content key in message object"},
+      {R"({"messages":[{"role":"user","content":[{"type":"image","image":"/tmp/a.png"}]}]})", "image",
+       "image content part rejected"},
+      {R"({"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,AA=="}}]}]})",
+       "image_url", "image_url content part rejected"},
+      {R"({"messages":[{"role":"user","content":[{"type":"text","text":"before"},{"type":"image","image":"/tmp/a.png"},{"type":"text","text":"after"}]}]})",
+       "text parts only", "ordered text+image+text content rejected as a whole"},
+      {R"({"messages":[{"role":"user","content":[{"type":"audio","audio":"/tmp/a.wav"}]}]})", "audio",
+       "audio content part rejected"},
+      {R"({"messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AA==","format":"wav"}}]}]})",
+       "input_audio", "input_audio content part rejected"},
+      {R"({"messages":[{"role":"user","content":[{"type":"video","video":"/tmp/a.mp4"}]}]})", "video",
+       "video content part rejected"},
+      {R"({"messages":[{"role":"user","content":[{"type":"file","file":"/tmp/a.pdf"}]}]})", "file",
+       "file content part rejected"},
+      {R"({"messages":[{"role":"user","content":"hi"}],"input":null})", "mutually exclusive",
+       "input present as null together with messages"},
+      {R"({"input":"hi","messages":"broken"})", "mutually exclusive", "input plus malformed messages"},
+      {R"({"messages":[{"role":"user","content":"hi"}],"bogus":1})", "unknown field", "unknown top-level field"},
+      {R"({"messages":[{"role":"user","content":"hi"}],"encoding_format":"base64"})", "only 'float'",
+       "messages with base64 encoding_format"},
+      {R"({"messages":[{"role":"user","content":"hi"}],"dimensions":384})", "dimensions",
+       "messages with unsupported MRL dimension"},
+      {R"({"messages":[{"role":"user","content":"hi"}],"input_type":"bogus"})", "input_type",
+       "messages with unsupported input_type"},
+      {R"({"messages":[{"role":"user","content":"hi"}],"prompt_name":""})", "prompt_name",
+       "messages with empty prompt_name"},
+      {R"({"messages":[{"role":"user","content":"hi"}],"pooling":"cls"})", "pooling",
+       "messages with pooling override"},
+      {R"({"messages":[[{"role":"user","content":"alpha"}],[{"role":"user","content":"ok"}],[{"role":"user","content":""}]]})",
+       "group 2", "nested batch with invalid trailing group rejected before any evaluation"},
+  };
+
+  for (const Case &c : cases) {
+    backend.seen_texts.clear();
+    const int calls_before = backend.calls;
+    const auto response = post(c.body, &backend);
+    std::string parse_error;
+    const auto root = ghostane::json::parse(response.body, &parse_error);
+    const auto *error_field = root ? root->find("error") : nullptr;
+    const bool shape_ok = response.status == 400 && root.has_value() && error_field &&
+                          error_field->type == ghostane::json::Value::Type::String &&
+                          contains(error_field->string, c.needle) && root->find("data") == nullptr;
+    check(shape_ok, c.label + " -> HTTP 400 JSON error mentioning '" + c.needle + "' and no data (got " +
+                        std::to_string(response.status) + " " + response.body.substr(0, 180) + ")");
+    check(backend.calls == calls_before && backend.seen_texts.empty(),
+          c.label + " is rejected before any backend evaluation");
+    const auto recovered = post(single_body, &backend);
+    check(recovered.status == 200 && recovered.body == baseline_single.body,
+          c.label + " is followed by an exact single-group recovery response");
+  }
+
+  // Backend rejection on a single group keeps its diagnostic and returns no partial data.
+  backend.reject_on_text = "too long beta";
+  backend.reject_on_error = "input is too long: 77 tokens exceeds the 64-token short bucket supported by this build";
+  backend.seen_texts.clear();
+  const auto single_overlong =
+      post(R"({"messages":[{"role":"user","content":"too long beta"}]})", &backend);
+  check(single_overlong.status == 400 && contains(single_overlong.body, "too long") &&
+            contains(single_overlong.body, "77") && contains(single_overlong.body, "64") &&
+            !contains(single_overlong.body, "\"data\""),
+        "single message group rejected by the backend keeps the real token count and bucket limit, with no data");
+  check(backend.seen_texts == std::vector<std::string>({"too long beta"}),
+        "single message group backend rejection evaluates the joined text once");
+
+  // Nested batch: failing middle group rejects the whole request at its index and stops evaluation.
+  backend.seen_texts.clear();
+  const auto batch_overlong = post(
+      R"({"messages":[[{"role":"user","content":"alpha"}],[{"role":"user","content":"too long beta"}],[{"role":"user","content":"gamma"}]]})",
+      &backend);
+  check(batch_overlong.status == 400 && contains(batch_overlong.body, "batch element at index 1") &&
+            contains(batch_overlong.body, "too long") && contains(batch_overlong.body, "77") &&
+            !contains(batch_overlong.body, "\"data\""),
+        "nested batch element rejected by the backend returns 400 at its group index with no partial data");
+  check(backend.seen_texts == std::vector<std::string>({"alpha", "too long beta"}),
+        "nested batch stops evaluating after the first rejected group");
+
+  backend.seen_texts.clear();
+  const auto routed_overlong = post(
+      R"({"messages":[[{"role":"user","content":"alpha"}],[{"role":"user","content":"too long beta"}],[{"role":"user","content":"gamma"}]],"input_type":"query"})",
+      &backend);
+  check(routed_overlong.status == 400 && contains(routed_overlong.body, "batch element at index 1") &&
+            contains(routed_overlong.body, "too long") && !contains(routed_overlong.body, "\"data\""),
+        "routed nested batch backend rejection is prefixed with its failing group index");
+  check(backend.seen_texts == std::vector<std::string>({"alpha", "too long beta"}),
+        "routed nested batch stops evaluating after the first rejected group");
+  backend.reject_on_text.clear();
+
+  // Backend internal errors map to 500 without partial data and recover afterwards.
+  const auto batch_recovered = post(
+      R"({"messages":[[{"role":"user","content":"alpha"}],[{"role":"user","content":"beta"}]]})", &backend);
+  check(batch_recovered.status == 200 && contains(batch_recovered.body, "\"index\":1"),
+        "nested batch recovers after backend rejections");
+  backend.kind = ghostane::EmbedResultKind::kInternalError;
+  backend.error_message = "synthetic inference failure";
+  backend.seen_texts.clear();
+  const auto single_internal = post(single_body, &backend);
+  check(single_internal.status == 500 && contains(single_internal.body, "synthetic inference failure") &&
+            !contains(single_internal.body, "\"data\""),
+        "single message group backend internal error maps to HTTP 500 without data");
+  backend.seen_texts.clear();
+  const auto batch_internal = post(
+      R"({"messages":[[{"role":"user","content":"alpha"}],[{"role":"user","content":"beta"}]]})", &backend);
+  check(batch_internal.status == 500 && contains(batch_internal.body, "batch element at index 0") &&
+            contains(batch_internal.body, "synthetic inference failure") && !contains(batch_internal.body, "\"data\""),
+        "nested batch backend internal error maps to HTTP 500 at its group index without partial data");
+  backend.kind = ghostane::EmbedResultKind::kOk;
+  backend.error_message.clear();
+  const auto internal_recovered = post(single_body, &backend);
+  check(internal_recovered.status == 200 && internal_recovered.body == baseline_single.body,
+        "single-group messages request recovers byte-identically after backend internal errors");
+
+  // Non-finite batch vector rejects at its index with no partial data.
+  backend.vary_by_text = false;
+  backend.values[10] = std::nanf("");
+  const auto nonfinite_batch = post(
+      R"({"messages":[[{"role":"user","content":"alpha"}],[{"role":"user","content":"beta"}]]})", &backend);
+  check(nonfinite_batch.status == 500 && contains(nonfinite_batch.body, "batch element at index 0") &&
+            contains(nonfinite_batch.body, "non-finite") && !contains(nonfinite_batch.body, "\"data\""),
+        "non-finite vector in a nested message batch rejects the response at its index");
+  backend.vary_by_text = true;
+  const auto nonfinite_recovered = post(
+      R"({"messages":[[{"role":"user","content":"alpha"}],[{"role":"user","content":"beta"}]]})", &backend);
+  check(nonfinite_recovered.status == 200 && nonfinite_recovered.body == batch_recovered.body,
+        "nested batch recovers byte-identically after non-finite vector rejection");
+
+  // Existing input contract remains intact after all message traffic.
+  const auto raw_after = post(R"({"input":"alpha"})", &backend);
+  const auto raw_batch_after = post(R"({"input":["alpha","beta"]})", &backend);
+  std::string error;
+  const auto raw_batch_root = ghostane::json::parse(raw_batch_after.body, &error);
+  const auto *raw_batch_data = raw_batch_root ? raw_batch_root->find("data") : nullptr;
+  check(raw_after.status == 200 && raw_batch_after.status == 200 && raw_batch_root.has_value() && raw_batch_data &&
+            raw_batch_data->array.size() == 2 && raw_batch_after.body == batch_recovered.body,
+        "existing string input and string-array batch keep their prior responses after messages support is added");
+}
+
 }  // namespace
 
 int main() {
@@ -1126,6 +1544,9 @@ int main() {
   test_text_batch_order_and_usage();
   test_text_batch_validation_and_recovery();
   test_text_batch_duplicates_isolation_and_options();
+  test_messages_single_group_and_exclusion();
+  test_messages_nested_batches_and_options();
+  test_messages_rejections_and_recovery();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }
