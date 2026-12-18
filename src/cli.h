@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -16,12 +17,21 @@ constexpr std::uint16_t kDefaultPort = 8080;
 constexpr int kDefaultTimeoutSeconds = 600;
 constexpr int kMinTimeoutSeconds = 1;
 constexpr int kMaxTimeoutSeconds = 86400;
+// EmbeddingGemma 2 serving context size (-c/--ctx-size). 0 selects the model
+// default (largest length bucket actually present in the package).
+constexpr int kMaxContextTokens = 8192;
+// HTTP dispatch worker lanes (-np/--parallel).
+constexpr int kDefaultParallelism = 1;
+constexpr int kMinParallelism = 1;
+constexpr int kMaxParallelism = 64;
 
 struct CliOptions {
   std::string host = kDefaultHost;
   std::uint16_t port = kDefaultPort;
   int timeout_seconds = kDefaultTimeoutSeconds;  // -to/--timeout <seconds> (1-86400)
   bool timeout_explicit = false;                // true when -to/--timeout was supplied
+  int parallelism = kDefaultParallelism;         // -np/--parallel <n> (1-64)
+  bool parallel_explicit = false;                // true when -np/--parallel was supplied
   // Path passed via -m/--model: GGUF tokenizer file, Core ML model directory in serving mode,
   // or official model directory with --self-check.
   std::string model;
@@ -39,6 +49,7 @@ struct CliOptions {
   std::string api_key_file;       // --api-key-file <path> (line-separated keys, loaded by main)
   bool self_check = false;        // --self-check
   bool ane_segment = false;       // --ane-segment (with --self-check)
+  bool pack_only = false;         // --pack-only (T13b offline preparation; no listener)
   std::string reference_dir;      // --reference-dir <dir> (optional)
   std::string self_check_output;  // --self-check-output <path> (optional)
   int chunk_size = 0;             // --chunk-size <tokens> (optional, --self-check only)
@@ -47,6 +58,9 @@ struct CliOptions {
   std::string chunk_reference_dir;  // --chunk-reference-dir <dir> (optional official vectors)
   AneQuantMode ane_quant = AneQuantMode::kOriginal;  // --ane-quant <mode> (serving)
   bool ane_quant_explicit = false;   // true when --ane-quant was supplied
+  std::size_t ctx_size = 0;       // -c/--ctx-size <tokens>; 0 = model default
+  bool ctx_size_explicit = false; // true when -c/--ctx-size was supplied
+  bool allow_truncate = false;    // --allow-truncate (serving mode)
   // T05b: --pooling <mode> (serving). Explicit values are checked against the
   // loaded model's real native pooling strategy before preparation/listening;
   // omitting the option always selects the native strategy.

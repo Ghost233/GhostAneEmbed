@@ -1,0 +1,30 @@
+{
+  "command": [
+    "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build/ghost-ane-embed",
+    "--pack-only",
+    "-m",
+    "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-table",
+    "--cache-dir",
+    "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-no-table"
+  ],
+  "exit_code": 1,
+  "timed_out": false,
+  "ever_connected": false,
+  "polled_port": null,
+  "elapsed_ms": 33.34795899996834,
+  "report": {
+    "mode": "pack-only",
+    "status": "error",
+    "valid": false,
+    "pack_complete": false,
+    "listened": false,
+    "backend": "coreml-gemma",
+    "model_source": "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-table",
+    "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-no-table",
+    "cache_root_source": "cli:--cache-dir",
+    "error": "'/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-table': embeddings.bf16 is missing or has the wrong size (expected 268435456 bytes)",
+    "timings_ms": {
+      "process": 2.143916
+    }
+  }
+}

@@ -567,8 +567,11 @@ Service start_service(const std::string &exe, const std::string &model_dir, cons
   service.home_dir = home_dir;
   service.tmp_dir = tmp_dir;
   service.port = reserve_free_port();
+  // T03/T06 keep their legacy 64-token short-bucket contract under an explicit
+  // -c 64; T07's gemma_long_text_blackbox covers the new default (-c 0 -> 8192),
+  // all length buckets and explicit truncation.
   std::vector<std::string> args = {"-m", model_dir, "--host", "127.0.0.1", "--port", std::to_string(service.port),
-                                   "--cache-dir", cache_dir};
+                                   "--cache-dir", cache_dir, "-c", "64"};
   args.insert(args.end(), extra_args.begin(), extra_args.end());
   service.child = spawn_child(exe, args, build_env(service.home_dir, service.tmp_dir));
   return service;
@@ -795,9 +798,10 @@ void verify_metadata_and_mrl(Service &service, const MrlReference &mrl) {
                  R_OK) == 0 &&
         ::access((service.model_dir + "/position_embeddings.f16").c_str(), R_OK) == 0;
     if (vision_resources_present) {
-      check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 2 &&
-                string_is(&modalities->array[0], "text") && string_is(&modalities->array[1], "image"),
-            "/props modalities is [text,image] when vision resources are present in the model directory");
+      check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 3 &&
+                string_is(&modalities->array[0], "text") && string_is(&modalities->array[1], "image") &&
+                string_is(&modalities->array[2], "video"),
+            "/props modalities is [text,image,video] when vision resources are present in the model directory");
     } else {
       check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 1 &&
                 string_is(&modalities->array[0], "text"),

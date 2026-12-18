@@ -1,0 +1,16 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "coreml-gemma",
+  "model_source": "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-media",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-media",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "source model package is incomplete: incomplete vision resources: missing vision position table '/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-media/position_embeddings.f16'",
+  "timings_ms": {
+    "process": 1.753708
+  }
+}
+

@@ -1,0 +1,776 @@
+{
+  "tool": "ghost-ane-embed",
+  "task": "T25b WeMM MRL dimensions and per-dimension IndexSignatures",
+  "generated_at": "2026-12-18T21:51:23Z",
+  "evidence_kind": "real-process CLI/HTTP blackbox runs captured in docs/evidence plus independent offline hashlib/reference verification",
+  "binary": {
+    "path": "build/ghost-ane-embed",
+    "sha256": "0ee8166fd5ff5de8083e6a7fb3aae8bf2d8c6981ee363b2ac12014035456b03e"
+  },
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "macos": "27.2.1"
+  },
+  "model": {
+    "id": "tencent/WeMM-Embedding-Omni-0.9B",
+    "revision": "027287f57de3d701f73361bfd35a141c997ebd81",
+    "dir": "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official",
+    "files": {
+      "config.json": "10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939",
+      "model.safetensors": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+      "tokenizer.json": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+    },
+    "weight_source_sha256": "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557",
+    "weight_source_preimage": "GhostAneEmbed|weight-source-v1|config.json=10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939|model.safetensors=31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34|tokenizer.json=40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+  },
+  "reference": {
+    "dir": "tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B",
+    "manifest_sha256": "a75caca29a49d4da63f9c602aaabb1349d92dfdfef4ef64c1c3b75193c071dac",
+    "vectors_sha256": "436402c7afbea0f7342d96e9cc0e073eb335c3924220aa0ac677ab52f93f07fb",
+    "profile": {
+      "embedding_token_id": 248077,
+      "hidden_size": 1024,
+      "layer_types": [
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention"
+      ],
+      "mrl_dimensions": [
+        64,
+        128,
+        256,
+        512,
+        1024
+      ],
+      "num_layers": 24,
+      "output_dimension": 1024,
+      "pooling_normalization": "bf16_prefix"
+    }
+  },
+  "runtime": {
+    "original": {
+      "requested_quant": "original",
+      "profile": "ane-fp16+cpu-fp32",
+      "compute_units": "privateANE+CPU",
+      "output_dimensions": 1024,
+      "mrl_dimensions": [
+        64,
+        128,
+        256,
+        512,
+        1024
+      ],
+      "normalization": "bf16_prefix",
+      "source_dtype": "bf16-safetensors",
+      "bucket_tokens": 64,
+      "actual_source_run": "docs/evidence/t25b-wemm-dim-signature.serving-blackbox.txt",
+      "blackbox_checks": 365,
+      "failures": 0,
+      "expected_signatures": {
+        "64": {
+          "preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=64|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+          "sha256": "6576c169c254d5dcc082ee0962f6247d51867d75a0f849cb75bef2efec648d01"
+        },
+        "128": {
+          "preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=128|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+          "sha256": "65074b7eb93ee21ba96b9030571135c1c78187d413de53ed3f79f8f9df2f057e"
+        },
+        "256": {
+          "preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=256|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+          "sha256": "c178b36ded29938a3f7c5cda2a884c64956f10cec5548af0c8e8c22c01478fee"
+        },
+        "512": {
+          "preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=512|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+          "sha256": "c677ad8e15bf5c692421e80050226796d8876f4121740a460fc8e284291d174e"
+        },
+        "1024": {
+          "preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+          "sha256": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e"
+        }
+      },
+      "actual_signatures_verified_by_blackbox": {
+        "64": "6576c169c254d5dcc082ee0962f6247d51867d75a0f849cb75bef2efec648d01",
+        "128": "65074b7eb93ee21ba96b9030571135c1c78187d413de53ed3f79f8f9df2f057e",
+        "256": "c178b36ded29938a3f7c5cda2a884c64956f10cec5548af0c8e8c22c01478fee",
+        "512": "c677ad8e15bf5c692421e80050226796d8876f4121740a460fc8e284291d174e",
+        "1024": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e"
+      },
+      "props_and_models_checks": [
+        "T25b GET /props and GET /v1/models return HTTP 200",
+        "T25b /props and /v1/models bodies are strict JSON",
+        "T25b /props identifies the single WeMM-Embedding-Omni-0.9B model",
+        "T25b /props reports native 1024, bf16_prefix normalization, original request and actual ANE/CPU profile",
+        "T25b /props mrl_dimensions is [64, 128, 256, 512, 1024]",
+        "T25b /props weight source aggregate and per-file SHA-256 match independently hashed pinned sources",
+        "T25b /props default 1024 index_signature, preimage, scheme and algorithm match independent SHA-256",
+        "T25b /props index_signatures has independent SHA-256 fixtures for all five dimensions",
+        "T25b /v1/models wraps the identical capability document (dimensions and signatures included)"
+      ],
+      "vectors": [
+        {
+          "case": "text-en-basic",
+          "input": "hello world",
+          "dimensions": 64,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 0.999805,
+          "l2_norm_error": 0.00019499999999994522,
+          "cosine_vs_official": 0.999949,
+          "gap_vs_full_then_renorm_native_prefix": 0.001627,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-en-basic",
+          "input": "hello world",
+          "dimensions": 128,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 0.999802,
+          "l2_norm_error": 0.00019800000000003148,
+          "cosine_vs_official": 0.999926,
+          "gap_vs_full_then_renorm_native_prefix": 0.001001,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-en-basic",
+          "input": "hello world",
+          "dimensions": 256,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 0.999535,
+          "l2_norm_error": 0.0004650000000000487,
+          "cosine_vs_official": 0.999906,
+          "gap_vs_full_then_renorm_native_prefix": 0.000823,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-en-basic",
+          "input": "hello world",
+          "dimensions": 512,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 0.999195,
+          "l2_norm_error": 0.0008049999999999446,
+          "cosine_vs_official": 0.999884,
+          "gap_vs_full_then_renorm_native_prefix": 0.0006,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-en-basic",
+          "input": "hello world",
+          "dimensions": 1024,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 0.999969,
+          "l2_norm_error": 3.100000000000325e-05,
+          "cosine_vs_official": 0.99988,
+          "gap_vs_full_then_renorm_native_prefix": 0.0,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-zh-basic",
+          "input": "微信多模态嵌入模型",
+          "dimensions": 64,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 0.99958,
+          "l2_norm_error": 0.00041999999999997595,
+          "cosine_vs_official": 0.999957,
+          "gap_vs_full_then_renorm_native_prefix": 0.001471,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-zh-basic",
+          "input": "微信多模态嵌入模型",
+          "dimensions": 128,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 1.000366,
+          "l2_norm_error": 0.0003660000000000885,
+          "cosine_vs_official": 0.999937,
+          "gap_vs_full_then_renorm_native_prefix": 0.000877,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-zh-basic",
+          "input": "微信多模态嵌入模型",
+          "dimensions": 256,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 1.000168,
+          "l2_norm_error": 0.00016799999999994597,
+          "cosine_vs_official": 0.999921,
+          "gap_vs_full_then_renorm_native_prefix": 0.001186,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-zh-basic",
+          "input": "微信多模态嵌入模型",
+          "dimensions": 512,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 1.000056,
+          "l2_norm_error": 5.6000000000056005e-05,
+          "cosine_vs_official": 0.999913,
+          "gap_vs_full_then_renorm_native_prefix": 0.000588,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-zh-basic",
+          "input": "微信多模态嵌入模型",
+          "dimensions": 1024,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 1.000103,
+          "l2_norm_error": 0.00010299999999996423,
+          "cosine_vs_official": 0.999906,
+          "gap_vs_full_then_renorm_native_prefix": 0.0,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-mixed-short",
+          "input": "GhostAneEmbed 在 Apple Silicon 上运行 WeMM 0.9B。",
+          "dimensions": 64,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 1.000127,
+          "l2_norm_error": 0.00012699999999998823,
+          "cosine_vs_official": 0.999927,
+          "gap_vs_full_then_renorm_native_prefix": 0.00063,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-mixed-short",
+          "input": "GhostAneEmbed 在 Apple Silicon 上运行 WeMM 0.9B。",
+          "dimensions": 128,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 0.999982,
+          "l2_norm_error": 1.799999999996249e-05,
+          "cosine_vs_official": 0.999903,
+          "gap_vs_full_then_renorm_native_prefix": 0.001466,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-mixed-short",
+          "input": "GhostAneEmbed 在 Apple Silicon 上运行 WeMM 0.9B。",
+          "dimensions": 256,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 1.00012,
+          "l2_norm_error": 0.00011999999999989797,
+          "cosine_vs_official": 0.999906,
+          "gap_vs_full_then_renorm_native_prefix": 0.001092,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-mixed-short",
+          "input": "GhostAneEmbed 在 Apple Silicon 上运行 WeMM 0.9B。",
+          "dimensions": 512,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 1.000025,
+          "l2_norm_error": 2.4999999999941735e-05,
+          "cosine_vs_official": 0.999897,
+          "gap_vs_full_then_renorm_native_prefix": 0.000527,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        },
+        {
+          "case": "text-mixed-short",
+          "input": "GhostAneEmbed 在 Apple Silicon 上运行 WeMM 0.9B。",
+          "dimensions": 1024,
+          "http": 200,
+          "finite": true,
+          "bf16_representable": true,
+          "l2_norm": 1.000041,
+          "l2_norm_error": 4.099999999995774e-05,
+          "cosine_vs_official": 0.999889,
+          "gap_vs_full_then_renorm_native_prefix": 0.0,
+          "signature_ok": true,
+          "response_dimensions_ok": true,
+          "normalization_ok": true,
+          "usage_ok": true,
+          "pass": true
+        }
+      ],
+      "min_cosine_by_dim": {
+        "64": 0.999927,
+        "128": 0.999903,
+        "256": 0.999906,
+        "512": 0.999884,
+        "1024": 0.99988
+      },
+      "worst_norm_error_by_dim": {
+        "64": 0.00041999999999997595,
+        "128": 0.0003660000000000885,
+        "256": 0.0004650000000000487,
+        "512": 0.0008049999999999446,
+        "1024": 0.00010299999999996423
+      },
+      "worst_gap_vs_renorm_by_dim": {
+        "64": 0.001627,
+        "128": 0.001466,
+        "256": 0.001186,
+        "512": 0.0006
+      },
+      "invalid_dimensions": [
+        {
+          "literal": "0",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "-1",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "-64",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "1",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "16",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "32",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "63",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "65",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "127",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "129",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "255",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "257",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "511",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "513",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "768",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "2047",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "2048",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "4096",
+          "expected": "HTTP 400 naming dimensions and supported set [64, 128, 256, 512, 1024]",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions and [64, 128, 256, 512, 1024]",
+          "pass": true
+        },
+        {
+          "literal": "1024.0",
+          "expected": "HTTP 400 naming dimensions",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions",
+          "pass": true
+        },
+        {
+          "literal": "256.5",
+          "expected": "HTTP 400 naming dimensions",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions",
+          "pass": true
+        },
+        {
+          "literal": "\"256\"",
+          "expected": "HTTP 400 naming dimensions",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions",
+          "pass": true
+        },
+        {
+          "literal": "true",
+          "expected": "HTTP 400 naming dimensions",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions",
+          "pass": true
+        },
+        {
+          "literal": "false",
+          "expected": "HTTP 400 naming dimensions",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions",
+          "pass": true
+        },
+        {
+          "literal": "null",
+          "expected": "HTTP 400 naming dimensions",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions",
+          "pass": true
+        },
+        {
+          "literal": "[64]",
+          "expected": "HTTP 400 naming dimensions",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions",
+          "pass": true
+        },
+        {
+          "literal": "{\"value\":256}",
+          "expected": "HTTP 400 naming dimensions",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions",
+          "pass": true
+        },
+        {
+          "literal": "1e20",
+          "expected": "HTTP 400 naming dimensions",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions",
+          "pass": true
+        },
+        {
+          "literal": "18446744073709551616",
+          "expected": "HTTP 400 naming dimensions",
+          "http": 400,
+          "actual": "HTTP 400 JSON error mentioning dimensions",
+          "pass": true
+        }
+      ],
+      "recovery": {
+        "valid_default_after_rejections_identical": true,
+        "valid_dimensions_64_after_rejections_identical": true
+      },
+      "other_checks": [
+        "T25b all 15 MRL responses carry exactly the requested number of values",
+        "T25b all 15 MRL responses are finite",
+        "T25b all MRL response components are bf16-representable (bf16_prefix pooling)",
+        "T25b all MRL responses report dimensions, bf16_prefix normalization and standard fields",
+        "T25b all MRL responses report the real evaluated token usage",
+        "T25b all 15 MRL responses carry the correct per-dimension IndexSignature",
+        "T25b every sub-native MRL vector follows truncate-then-normalize rather than full-then-renorm (worst gap 0.001627)",
+        "T25b dimensions=64: all cases cos>=0.999 (min 0.999927) and norm error<=0.005 (worst 0.000420)",
+        "T25b dimensions=128: all cases cos>=0.999 (min 0.999903) and norm error<=0.005 (worst 0.000366)",
+        "T25b dimensions=256: all cases cos>=0.999 (min 0.999906) and norm error<=0.005 (worst 0.000465)",
+        "T25b dimensions=512: all cases cos>=0.999 (min 0.999884) and norm error<=0.005 (worst 0.000805)",
+        "T25b dimensions=1024: all cases cos>=0.999 (min 0.999880) and norm error<=0.005 (worst 0.000103)",
+        "valid request after all rejections still succeeds with the identical baseline vector",
+        "T25b valid dimensions=64 request recovers after illegal-dimension rejections with the identical vector",
+        "T25b startup log records bf16_prefix MRL protocol, order and supported dimensions",
+        "T25b request log records dim=64 for MRL requests on the 7-token case",
+        "T25b request log records dim=128 for MRL requests on the 7-token case",
+        "T25b request log records dim=256 for MRL requests on the 7-token case",
+        "T25b request log records dim=512 for MRL requests on the 7-token case",
+        "T25b request log records dim=1024 for MRL requests on the 7-token case"
+      ]
+    },
+    "fp16": {
+      "requested_quant": "fp16",
+      "profile": "ane-fp16+cpu-fp32",
+      "compute_units": "privateANE+CPU",
+      "expected_signatures": {
+        "64": {
+          "preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=64|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU|requested_quant=fp16",
+          "sha256": "32d121d5b4a3d8fef2f80760331e23851ab53f106de3e8d862a91acb5ed0c244"
+        },
+        "128": {
+          "preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=128|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU|requested_quant=fp16",
+          "sha256": "caf2d9d2a184b3e015d42589b43ffb2892aacf18b5cb267fc5ac6c1157d45cdb"
+        },
+        "256": {
+          "preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=256|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU|requested_quant=fp16",
+          "sha256": "9bffc1661bcfc435783ed9be568173718f6a180aaa8e66620dca1506d97059ac"
+        },
+        "512": {
+          "preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=512|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU|requested_quant=fp16",
+          "sha256": "8f181bce6e21d2234bd0ee2da760d600269e21bb976fd488b28bfe1c188ca0ae"
+        },
+        "1024": {
+          "preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU|requested_quant=fp16",
+          "sha256": "5f752279841453cf37f43f6e929138643015a6ad61b0925218cdda240261790d"
+        }
+      },
+      "signature_deltas_original_vs_fp16": {
+        "64": {
+          "original": "6576c169c254d5dcc082ee0962f6247d51867d75a0f849cb75bef2efec648d01",
+          "fp16": "32d121d5b4a3d8fef2f80760331e23851ab53f106de3e8d862a91acb5ed0c244",
+          "distinct": true
+        },
+        "128": {
+          "original": "65074b7eb93ee21ba96b9030571135c1c78187d413de53ed3f79f8f9df2f057e",
+          "fp16": "caf2d9d2a184b3e015d42589b43ffb2892aacf18b5cb267fc5ac6c1157d45cdb",
+          "distinct": true
+        },
+        "256": {
+          "original": "c178b36ded29938a3f7c5cda2a884c64956f10cec5548af0c8e8c22c01478fee",
+          "fp16": "9bffc1661bcfc435783ed9be568173718f6a180aaa8e66620dca1506d97059ac",
+          "distinct": true
+        },
+        "512": {
+          "original": "c677ad8e15bf5c692421e80050226796d8876f4121740a460fc8e284291d174e",
+          "fp16": "8f181bce6e21d2234bd0ee2da760d600269e21bb976fd488b28bfe1c188ca0ae",
+          "distinct": true
+        },
+        "1024": {
+          "original": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e",
+          "fp16": "5f752279841453cf37f43f6e929138643015a6ad61b0925218cdda240261790d",
+          "distinct": true
+        }
+      },
+      "note": "Explicit fp16 per-dimension signature fixtures verified by unit tests (model_metadata_tests/ane_quant_tests); historical ane_quant_blackbox_tests was updated for 5 WeMM MRL dims but not rerun per tiering discipline."
+    },
+    "multimodal_supplement": {
+      "case": "image-square-only",
+      "reference_note": "official vision reference stores only the 1024-d bf16_prefix final vector; cosine is against its L2-normalized leading-d slice (same direction as official MRL d); numeric pooling semantics verified by text MRL official vectors and bf16/truncate invariants",
+      "vectors": [
+        {
+          "case": "image-square-only",
+          "dimensions": 64,
+          "l2_norm": 1.000336,
+          "l2_norm_error": 0.00033599999999989194,
+          "cosine_vs_official_final_leading_prefix": 0.999981,
+          "bf16_representable": true,
+          "gap_vs_full_then_renorm_native_prefix": 0.001815,
+          "signature_ok": true,
+          "usage_ok": true,
+          "http": 200,
+          "pass": true
+        },
+        {
+          "case": "image-square-only",
+          "dimensions": 128,
+          "l2_norm": 1.000069,
+          "l2_norm_error": 6.900000000009676e-05,
+          "cosine_vs_official_final_leading_prefix": 0.999976,
+          "bf16_representable": true,
+          "gap_vs_full_then_renorm_native_prefix": 0.000886,
+          "signature_ok": true,
+          "usage_ok": true,
+          "http": 200,
+          "pass": true
+        },
+        {
+          "case": "image-square-only",
+          "dimensions": 256,
+          "l2_norm": 1.000039,
+          "l2_norm_error": 3.8999999999900226e-05,
+          "cosine_vs_official_final_leading_prefix": 0.999966,
+          "bf16_representable": true,
+          "gap_vs_full_then_renorm_native_prefix": 0.001107,
+          "signature_ok": true,
+          "usage_ok": true,
+          "http": 200,
+          "pass": true
+        },
+        {
+          "case": "image-square-only",
+          "dimensions": 512,
+          "l2_norm": 0.999678,
+          "l2_norm_error": 0.00032200000000004447,
+          "cosine_vs_official_final_leading_prefix": 0.999956,
+          "bf16_representable": true,
+          "gap_vs_full_then_renorm_native_prefix": 0.000703,
+          "signature_ok": true,
+          "usage_ok": true,
+          "http": 200,
+          "pass": true
+        },
+        {
+          "case": "image-square-only",
+          "dimensions": 1024,
+          "l2_norm": 1.00025,
+          "l2_norm_error": 0.0002500000000000835,
+          "cosine_vs_official_final_leading_prefix": 0.999951,
+          "bf16_representable": true,
+          "gap_vs_full_then_renorm_native_prefix": 0.0,
+          "signature_ok": true,
+          "usage_ok": true,
+          "http": 200,
+          "pass": true
+        }
+      ],
+      "vision_blackbox_checks": 88,
+      "vision_failures": 0
+    },
+    "hardware_tracking": {
+      "t25b_new_trace": false,
+      "note": "T25b does not change the 24-layer ANE trunk kernels; external IOReport/ioreg trace of the same WeMM 0.9B private ANE engine is recorded in T23/T40 evidence; T25b real-process log checks confirm ane_layers=24, ane_kernels=96 and dim=<d> for MRL requests.",
+      "t23_trace": "docs/evidence/t23-wemm-0.9b-text-service.trace-wemm-service.json",
+      "t23_evidence": "docs/evidence/t23-wemm-0.9b-text-service.md"
+    },
+    "external_collector": {
+      "script": "tools/t25b_reference/collect_evidence.py",
+      "rerun_status": "blocked_by_shared_ane_contention",
+      "note": "A live raw-capture rerun on 2026-12-19 05:30-05:48 hit shared ANE resource contention (other concurrent tasks running tens of engine processes); service processes stopped with exact-PID termination. The script is provided for replay when ANE resources are free."
+    },
+    "help_exit_code": 0,
+    "help_mentions_t25b": true
+  },
+  "ok": true
+}

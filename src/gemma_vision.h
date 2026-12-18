@@ -7,23 +7,28 @@
 #include <vector>
 
 #include "image_decode.h"
+#include "video_decode.h"
 
 namespace ghostane {
 
 class MetricsRegistry;
 
 // EmbeddingGemma 2 vision front end constants (official Gemma4ImageProcessor,
-// default max_soft_tokens=280).
+// default max_soft_tokens=280 for images; EmbeddingGemma2VideoProcessor uses
+// max_soft_tokens=140 per video frame).
 inline constexpr int kGemmaVisionPatchSize = 16;
 inline constexpr int kGemmaVisionPoolingKernelSize = 3;
 inline constexpr int kGemmaVisionMaxSoftTokens = 280;
 inline constexpr int kGemmaVisionMaxPatches = 2520;
+inline constexpr int kGemmaVisionVideoMaxSoftTokens = kGemmaVideoMaxSoftTokens;
+inline constexpr int kGemmaVisionVideoMaxPatches = kGemmaVideoMaxSoftTokens * 9;
 inline constexpr int kGemmaVisionSideMultiple = 48;
 inline constexpr int kGemmaVisionPositionRows = 1024;
 inline constexpr int kGemmaVisionPositionHidden = 768;
 inline constexpr std::uint64_t kGemmaVisionPositionTableBytes =
     2ull * kGemmaVisionPositionRows * kGemmaVisionPositionHidden * 2ull;
 inline constexpr const char *kGemmaVisionFunctionName = "vision_280";
+inline constexpr const char *kGemmaVisionVideoFunctionName = kGemmaVideoVisionFunctionName;
 
 struct GemmaVisionOptions {
   std::string model_dir;
@@ -49,9 +54,13 @@ struct GemmaVisionResources {
 bool resolve_gemma_vision_resources(const GemmaVisionOptions &options,
                                     GemmaVisionResources *out, std::string *error);
 
-// HF get_aspect_ratio_preserving_size with patch=16, pooling=3, max soft
-// tokens=280 (max_patches=2520): target dimensions are multiples of 48 px
-// and the largest whose patch count fits 9*280 patches.
+// HF get_aspect_ratio_preserving_size with patch=16, pooling=3 and the given
+// soft-token budget (max_patches = budget * 9): target dimensions are
+// multiples of 48 px and the largest whose patch count fits the budget.
+// Supported budgets are 280 (images) and 140 (video frames).
+bool gemma_vision_target_size_for_budget(int width, int height, int max_soft_tokens,
+                                         int *target_width, int *target_height, std::string *error);
+// Compatibility wrapper for the default image budget 280.
 bool gemma_vision_target_size(int width, int height, int *target_width, int *target_height,
                               std::string *error);
 
@@ -62,18 +71,24 @@ struct GemmaVisionPreparedInputs {
   int patch_rows = 0;
   int valid_patches = 0;
   int soft_tokens = 0;
-  // Layouts match the vision_280 Core ML inputs.
+  // Layouts match the vision_280 (image) or vision_140 (video frame) Core ML inputs.
   std::vector<float> patches;              // max_patches * 768 (row-major [py][px][16 rows][16 cols][RGB])
   std::vector<float> positions;            // max_patches * 2 (x=patch column, y=patch row, -1 padding)
   std::vector<float> position_embeddings;  // max_patches * 768 (0 when position table absent or padding)
   std::vector<float> valid;                // max_patches (1 valid / 0 padding)
-  std::vector<float> pool;                 // 280 * max_patches (1/9 at token_row, patch)
+  std::vector<float> pool;                 // budget * max_patches (1/9 at token_row, patch)
 };
 
-// Pure preprocessing: aspect-preserving bicubic resize (Pillow-style a=-0.5
-// antialias, uint8 intermediate), /255, 16x16 patchify, positions, validity and
-// pooled token matrix. When position_table_f16 is non-null it must contain
-// 2*1024*768 IEEE fp16 values; position_embeddings = table[0][x] + table[1][y].
+// Pure preprocessing for the given soft-token budget: aspect-preserving
+// bicubic resize (Pillow-style a=-0.5 antialias, uint8 intermediate), /255,
+// 16x16 patchify, positions, validity and pooled token matrix. When
+// position_table_f16 is non-null it must contain 2*1024*768 IEEE fp16 values;
+// position_embeddings = table[0][x] + table[1][y].
+bool prepare_gemma_vision_inputs_for_budget(const DecodedImage &image,
+                                            const std::vector<std::uint16_t> *position_table_f16,
+                                            int max_soft_tokens, GemmaVisionPreparedInputs *out,
+                                            std::string *error);
+// Compatibility wrapper for the default image budget 280.
 bool prepare_gemma_vision_inputs(const DecodedImage &image,
                                  const std::vector<std::uint16_t> *position_table_f16,
                                  GemmaVisionPreparedInputs *out, std::string *error);
@@ -106,9 +121,10 @@ struct GemmaVisionInfo {
 };
 
 // Lazy EmbeddingGemma 2 vision tower. Construction and startup only resolve
-// paths and validate file presence; the package is compiled (via the shared
-// content-addressed Core ML cache), loaded and inspected on the first
-// encode_image call. Thread-safe for the single HTTP server thread.
+// paths and validate file presence; each budget's function (vision_280 for
+// images, vision_140 for video frames) is compiled (via the shared
+// content-addressed Core ML cache), loaded and inspected on first use.
+// Thread-safe for the single HTTP server thread.
 class GemmaVisionTower {
  public:
   static std::unique_ptr<GemmaVisionTower> create(const GemmaVisionOptions &options,
@@ -117,7 +133,9 @@ class GemmaVisionTower {
   ~GemmaVisionTower();
 
   bool loaded() const;
+  bool video_loaded() const;
   const GemmaVisionInfo &info() const;
+  const GemmaVisionInfo &video_info() const;
 
   // T39a: compile/load/inspect the vision tower now (before readiness when
   // --preload-all is explicit). Idempotent once loaded; failures leave the
@@ -129,9 +147,15 @@ class GemmaVisionTower {
   // failure modes are explicit diagnostics; no fabricated vectors are returned.
   bool encode_image(const DecodedImage &image, std::vector<float> *out_tokens,
                     int *out_soft_tokens, std::string *error);
+  // Encodes one sampled video frame with the official 140 soft-token budget
+  // via the vision_140 function. Same output layout as encode_image.
+  bool encode_video_frame(const DecodedImage &image, std::vector<float> *out_tokens,
+                          int *out_soft_tokens, std::string *error);
 
  private:
   GemmaVisionTower();
+  bool encode_with_budget(const DecodedImage &image, int max_soft_tokens, std::vector<float> *out_tokens,
+                          int *out_soft_tokens, std::string *error);
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

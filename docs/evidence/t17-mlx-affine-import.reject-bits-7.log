@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t17-tmp/rejects/bits-7': unsupported MLX affine bits=7 in config.quantization (supported bits: 2, 3, 4, 5, 6, 8)

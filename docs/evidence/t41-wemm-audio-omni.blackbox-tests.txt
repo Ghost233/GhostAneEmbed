@@ -1,0 +1,167 @@
+
+[offline: native features, grouping, template, positions, audio tower vs official]
+ok   audio weights present in read-only safetensors
+ok   native audio tower loaded: 
+ok   honest cpu-fp32 profile, 12 Whisper layers + 2 Q-Former layers, 244 FP32 tensors, 431389696 weight bytes
+ok   audio-tone-short-only: native AudioToolbox decode succeeds with official sample count 12800
+ok   audio-tone-short-only: native Whisper features shape [chunks=1,80,3000] / 150 audio tokens
+ok   audio-tone-short-only: audio_features vs official FP32 cosine=1.000000 max_abs=0.000007
+ok   audio-tone-short-only: standalone audio grouping built
+ok   audio-tone-short-only: group tokens/timestamps match official processor (1 groups, total 150 pads)
+ok   audio-tone-short-only: canonical prompt has exactly one <|audio|>
+ok   audio-tone-short-only: rendered native audio template tokenizes
+ok   audio-tone-short-only: input_ids match official exactly (162 tokens, trailing <embedding>=248077, official input order)
+ok   audio-tone-short-only: sequential audio 3-D MRoPE positions built
+ok   audio-tone-short-only: T/H/W position ids match official processor [3,1,L]
+ok   audio-tone-short-only: CPU FP32 Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-tone-short-only: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000037
+     audio-tone-short-only: stats conv=14.965 whisper=1272.657 qformer=22.385 proj=0.808 forward=1310.875 ms
+ok   audio-speech-only: native AudioToolbox decode succeeds with official sample count 42732
+ok   audio-speech-only: native Whisper features shape [chunks=1,80,3000] / 150 audio tokens
+ok   audio-speech-only: audio_features vs official FP32 cosine=1.000000 max_abs=0.000022
+ok   audio-speech-only: standalone audio grouping built
+ok   audio-speech-only: group tokens/timestamps match official processor (1 groups, total 150 pads)
+ok   audio-speech-only: canonical prompt has exactly one <|audio|>
+ok   audio-speech-only: rendered native audio template tokenizes
+ok   audio-speech-only: input_ids match official exactly (162 tokens, trailing <embedding>=248077, official input order)
+ok   audio-speech-only: sequential audio 3-D MRoPE positions built
+ok   audio-speech-only: T/H/W position ids match official processor [3,1,L]
+ok   audio-speech-only: CPU FP32 Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-speech-only: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000048
+     audio-speech-only: stats conv=13.296 whisper=1220.025 qformer=21.479 proj=0.375 forward=1255.183 ms
+ok   audio-text-then-appended: native AudioToolbox decode succeeds with official sample count 25600
+ok   audio-text-then-appended: native Whisper features shape [chunks=1,80,3000] / 150 audio tokens
+ok   audio-text-then-appended: audio_features vs official FP32 cosine=1.000000 max_abs=0.000007
+ok   audio-text-then-appended: standalone audio grouping built
+ok   audio-text-then-appended: group tokens/timestamps match official processor (1 groups, total 150 pads)
+ok   audio-text-then-appended: canonical prompt has exactly one <|audio|>
+ok   audio-text-then-appended: rendered native audio template tokenizes
+ok   audio-text-then-appended: input_ids match official exactly (168 tokens, trailing <embedding>=248077, official input order)
+ok   audio-text-then-appended: sequential audio 3-D MRoPE positions built
+ok   audio-text-then-appended: T/H/W position ids match official processor [3,1,L]
+ok   audio-text-then-appended: CPU FP32 Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-text-then-appended: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000035
+     audio-text-then-appended: stats conv=13.842 whisper=1210.219 qformer=15.112 proj=0.296 forward=1239.476 ms
+ok   audio-array-first-then-text: native AudioToolbox decode succeeds with official sample count 42732
+ok   audio-array-first-then-text: native Whisper features shape [chunks=1,80,3000] / 150 audio tokens
+ok   audio-array-first-then-text: audio_features vs official FP32 cosine=1.000000 max_abs=0.000022
+ok   audio-array-first-then-text: standalone audio grouping built
+ok   audio-array-first-then-text: group tokens/timestamps match official processor (1 groups, total 150 pads)
+ok   audio-array-first-then-text: canonical prompt has exactly one <|audio|>
+ok   audio-array-first-then-text: rendered native audio template tokenizes
+ok   audio-array-first-then-text: input_ids match official exactly (166 tokens, trailing <embedding>=248077, official input order)
+ok   audio-array-first-then-text: sequential audio 3-D MRoPE positions built
+ok   audio-array-first-then-text: T/H/W position ids match official processor [3,1,L]
+ok   audio-array-first-then-text: CPU FP32 Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-array-first-then-text: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000048
+     audio-array-first-then-text: stats conv=15.380 whisper=2131.345 qformer=20.198 proj=2.111 forward=2169.045 ms
+ok   audio-explicit-middle: native AudioToolbox decode succeeds with official sample count 12800
+ok   audio-explicit-middle: native Whisper features shape [chunks=1,80,3000] / 150 audio tokens
+ok   audio-explicit-middle: audio_features vs official FP32 cosine=1.000000 max_abs=0.000007
+ok   audio-explicit-middle: standalone audio grouping built
+ok   audio-explicit-middle: group tokens/timestamps match official processor (1 groups, total 150 pads)
+ok   audio-explicit-middle: canonical prompt has exactly one <|audio|>
+ok   audio-explicit-middle: rendered native audio template tokenizes
+ok   audio-explicit-middle: input_ids match official exactly (169 tokens, trailing <embedding>=248077, official input order)
+ok   audio-explicit-middle: sequential audio 3-D MRoPE positions built
+ok   audio-explicit-middle: T/H/W position ids match official processor [3,1,L]
+ok   audio-explicit-middle: CPU FP32 Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-explicit-middle: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000037
+     audio-explicit-middle: stats conv=16.662 whisper=1206.850 qformer=15.233 proj=0.336 forward=1239.088 ms
+ok   audio-boundary-exact-5s: native AudioToolbox decode succeeds with official sample count 80000
+ok   audio-boundary-exact-5s: native Whisper features shape [chunks=1,80,3000] / 150 audio tokens
+ok   audio-boundary-exact-5s: audio_features vs official FP32 cosine=1.000000 max_abs=0.000053
+ok   audio-boundary-exact-5s: standalone audio grouping built
+ok   audio-boundary-exact-5s: group tokens/timestamps match official processor (1 groups, total 150 pads)
+ok   audio-boundary-exact-5s: canonical prompt has exactly one <|audio|>
+ok   audio-boundary-exact-5s: rendered native audio template tokenizes
+ok   audio-boundary-exact-5s: input_ids match official exactly (162 tokens, trailing <embedding>=248077, official input order)
+ok   audio-boundary-exact-5s: sequential audio 3-D MRoPE positions built
+ok   audio-boundary-exact-5s: T/H/W position ids match official processor [3,1,L]
+ok   audio-boundary-exact-5s: CPU FP32 Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-boundary-exact-5s: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000029
+     audio-boundary-exact-5s: stats conv=11.787 whisper=1137.164 qformer=15.034 proj=0.653 forward=1164.645 ms
+ok   audio-boundary-5.2s: native AudioToolbox decode succeeds with official sample count 83200
+ok   audio-boundary-5.2s: native Whisper features shape [chunks=1,80,3000] / 150 audio tokens
+ok   audio-boundary-5.2s: audio_features vs official FP32 cosine=1.000000 max_abs=0.000053
+ok   audio-boundary-5.2s: standalone audio grouping built
+ok   audio-boundary-5.2s: group tokens/timestamps match official processor (2 groups, total 150 pads)
+ok   audio-boundary-5.2s: canonical prompt has exactly one <|audio|>
+ok   audio-boundary-5.2s: rendered native audio template tokenizes
+ok   audio-boundary-5.2s: input_ids match official exactly (168 tokens, trailing <embedding>=248077, official input order)
+ok   audio-boundary-5.2s: sequential audio 3-D MRoPE positions built
+ok   audio-boundary-5.2s: T/H/W position ids match official processor [3,1,L]
+ok   audio-boundary-5.2s: CPU FP32 Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-boundary-5.2s: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000031
+     audio-boundary-5.2s: stats conv=11.146 whisper=1120.323 qformer=14.642 proj=0.354 forward=1146.473 ms
+ok   audio-boundary-10.2s: native AudioToolbox decode succeeds with official sample count 163200
+ok   audio-boundary-10.2s: native Whisper features shape [chunks=1,80,3000] / 150 audio tokens
+ok   audio-boundary-10.2s: audio_features vs official FP32 cosine=1.000000 max_abs=0.000053
+ok   audio-boundary-10.2s: standalone audio grouping built
+ok   audio-boundary-10.2s: group tokens/timestamps match official processor (3 groups, total 150 pads)
+ok   audio-boundary-10.2s: canonical prompt has exactly one <|audio|>
+ok   audio-boundary-10.2s: rendered native audio template tokenizes
+ok   audio-boundary-10.2s: input_ids match official exactly (175 tokens, trailing <embedding>=248077, official input order)
+ok   audio-boundary-10.2s: sequential audio 3-D MRoPE positions built
+ok   audio-boundary-10.2s: T/H/W position ids match official processor [3,1,L]
+ok   audio-boundary-10.2s: CPU FP32 Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-boundary-10.2s: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000046
+     audio-boundary-10.2s: stats conv=11.985 whisper=1179.081 qformer=15.239 proj=0.438 forward=1206.756 ms
+ok   audio-long-30.2s-two-chunks: native AudioToolbox decode succeeds with official sample count 483200
+ok   audio-long-30.2s-two-chunks: native Whisper features shape [chunks=2,80,3000] / 300 audio tokens
+ok   audio-long-30.2s-two-chunks: audio_features vs official FP32 cosine=1.000000 max_abs=0.000053
+ok   audio-long-30.2s-two-chunks: standalone audio grouping built
+ok   audio-long-30.2s-two-chunks: group tokens/timestamps match official processor (7 groups, total 300 pads)
+ok   audio-long-30.2s-two-chunks: canonical prompt has exactly one <|audio|>
+ok   audio-long-30.2s-two-chunks: rendered native audio template tokenizes
+ok   audio-long-30.2s-two-chunks: input_ids match official exactly (353 tokens, trailing <embedding>=248077, official input order)
+ok   audio-long-30.2s-two-chunks: sequential audio 3-D MRoPE positions built
+ok   audio-long-30.2s-two-chunks: T/H/W position ids match official processor [3,1,L]
+ok   audio-long-30.2s-two-chunks: CPU FP32 Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-long-30.2s-two-chunks: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000041
+     audio-long-30.2s-two-chunks: stats conv=24.663 whisper=2328.557 qformer=30.953 proj=0.647 forward=2384.834 ms
+
+[real service: audio modalities, path/data URI, cosine, rejections, recovery]
+ok   loading state rejects embeddings with HTTP 503 "model is loading"
+ok   real ghost-ane-embed process reached /health 200; log=/tmp/ghostane-t41-tmp/ghostane-t41-bb-XNALrQ/service-1.log
+ok   observed HTTP 503 loading state before ready
+ok   startup log honestly reports CPU FP32 audio tower and private ANE+CPU text trunk
+ok   GET /props 200 and repeat deterministic
+ok   /props declares modalities [text,image,audio] for audio-bearing checkpoint
+ok   /v1/models declares modalities [text,image,audio]
+ok   T23 text-only request remains HTTP 200
+ok   audio-tone-short-only: local path HTTP 200, tokens=162 dim=1024 finite, L2 norm=0.999824, cosine_vs_official=0.999418, max_abs=0.003418
+ok   audio-tone-short-only: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-speech-only: local path HTTP 200, tokens=162 dim=1024 finite, L2 norm=0.999926, cosine_vs_official=0.999864, max_abs=0.001953
+ok   audio-speech-only: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-text-then-appended: local path HTTP 200, tokens=168 dim=1024 finite, L2 norm=0.999881, cosine_vs_official=0.999506, max_abs=0.003418
+ok   audio-text-then-appended: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-array-first-then-text: local path HTTP 200, tokens=166 dim=1024 finite, L2 norm=1.000049, cosine_vs_official=0.999702, max_abs=0.002686
+ok   audio-array-first-then-text: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-explicit-middle: local path HTTP 200, tokens=169 dim=1024 finite, L2 norm=1.000133, cosine_vs_official=0.999437, max_abs=0.003906
+ok   audio-explicit-middle: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-boundary-exact-5s: local path HTTP 200, tokens=162 dim=1024 finite, L2 norm=1.000020, cosine_vs_official=0.999790, max_abs=0.002457
+ok   audio-boundary-exact-5s: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-boundary-5.2s: local path HTTP 200, tokens=168 dim=1024 finite, L2 norm=0.999897, cosine_vs_official=0.999787, max_abs=0.002563
+ok   audio-boundary-5.2s: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-boundary-10.2s: local path HTTP 200, tokens=175 dim=1024 finite, L2 norm=1.000155, cosine_vs_official=0.999928, max_abs=0.001465
+ok   audio-boundary-10.2s: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-long-30.2s-two-chunks: local path HTTP 200, tokens=353 dim=1024 finite, L2 norm=0.999480, cosine_vs_official=0.999954, max_abs=0.001465
+ok   audio-long-30.2s-two-chunks: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   reject remote-http: HTTP 400 body={"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"}
+ok   reject remote-https: HTTP 400 body={"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"}
+ok   reject missing-local-file: HTTP 400 body={"error":"audio input rejected: audio file not found or is not a regular file: '/definitely/missing/t41.wav'"}
+ok   reject corrupt-local-file: HTTP 400 body={"error":"audio input rejected: audio decode rejected: cannot open media (ExtAudioFileOpen failed (AudioToolbox OSStatus 1954115647))"}
+ok   reject corrupt-data-uri: HTTP 400 body={"error":"audio input rejected: cannot open audio data URI: AudioFileOpenWithCallbacks failed (AudioToolbox OSStatus 1954115647)"}
+ok   reject unsupported-uri-scheme: HTTP 400 body={"error":"unsupported audio URI scheme: only local file paths and data:audio/...;base64,... data URIs are supported (HTTP 400)"}
+ok   reject multiple-audio: HTTP 400 body={"error":"multiple audio inputs are not supported in this build; 'audio' must be a single local path or data:audio/...;base64,... URI string"}
+ok   reject audio-and-image-object: HTTP 400 body={"error":"simultaneous audio and image inputs are not supported in this build; send audio-only, audio+text, image-only or image+text requests"}
+ok   reject audio-and-image-array: HTTP 400 body={"error":"simultaneous audio and image inputs are not supported in this build"}
+ok   reject video-unsupported: HTTP 400 body={"error":"'video' input is not supported in this build; audio, image and text are supported"}
+ok   reject too-long-over-360s: HTTP 400 body={"error":"audio input rejected: audio duration exceeds the official 360-second max_audio_seconds limit"}
+ok   after all rejections, valid first audio request returns HTTP 200 byte-identical vector (recovery)
+ok   text-only request after audio requests and rejections is byte-identical to before
+ok   real service shuts down cleanly on SIGTERM (exit 0)
+
+151 checks, 0 failures
+EXIT=0

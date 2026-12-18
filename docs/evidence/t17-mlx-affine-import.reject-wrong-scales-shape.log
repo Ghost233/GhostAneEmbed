@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t17-tmp/rejects/wrong-scales-shape/model.safetensors': MLX affine tensor 'language_model.layers.0.mlp.down_proj.scales' has shape [512, 16], expected [512, 32] for bits=4, group_size=64

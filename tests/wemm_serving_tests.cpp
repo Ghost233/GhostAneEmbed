@@ -296,6 +296,14 @@ double max_abs_diff(const std::vector<double> &a, const std::vector<double> &b) 
   return worst;
 }
 
+bool json_string_is(const ghostane::Json *value, const std::string &expected) {
+  return value != nullptr && value->is_string() && value->as_string() == expected;
+}
+
+bool json_int_is(const ghostane::Json *value, int64_t expected) {
+  return value != nullptr && value->is_number() && value->as_int64() == expected;
+}
+
 std::vector<double> json_numbers(const ghostane::Json &value, bool *ok) {
   std::vector<double> out;
   *ok = value.is_array();
@@ -315,6 +323,8 @@ struct ReferenceCase {
   std::string text;
   std::vector<int64_t> token_ids;
   std::vector<double> embedding_1024;
+  // T25b: official bf16_prefix MRL reference vectors keyed by dimension.
+  std::map<int, std::vector<double>> mrl_embeddings;
 };
 
 struct Reference {
@@ -336,6 +346,12 @@ bool load_reference(const std::string &reference_dir, Reference *out) {
     check(profile.at("output_dimension").as_int() == 1024, "manifest output_dimension is 1024");
     check(profile.at("pooling_normalization").as_string() == "bf16_prefix",
           "manifest pooling_normalization is native bf16_prefix");
+    std::vector<int64_t> manifest_mrl;
+    for (const ghostane::Json &item : profile.at("mrl_dimensions").as_array()) {
+      manifest_mrl.push_back(item.as_int());
+    }
+    check(manifest_mrl == std::vector<int64_t>({64, 128, 256, 512, 1024}),
+          "manifest MRL dimensions are [64, 128, 256, 512, 1024]");
     int linear = 0, full = 0;
     for (const ghostane::Json &item : profile.at("layer_types").as_array()) {
       if (item.as_string() == "linear_attention") ++linear;
@@ -355,9 +371,17 @@ bool load_reference(const std::string &reference_dir, Reference *out) {
       const auto ids_it = npz.find("tokenization/input_ids");
       if (ids_it == npz.end()) return false;
       for (const float v : ids_it->second.values) rc.token_ids.push_back(static_cast<int64_t>(std::llround(v)));
-      const auto vec_it = vectors.find(rc.id + "__1024");
-      if (vec_it == vectors.end() || vec_it->second.values.size() != 1024) return false;
-      for (const float v : vec_it->second.values) rc.embedding_1024.push_back(static_cast<double>(v));
+      for (const int dim : {64, 128, 256, 512, 1024}) {
+        const auto vec_it = vectors.find(rc.id + "__" + std::to_string(dim));
+        if (vec_it == vectors.end() || vec_it->second.values.size() != static_cast<std::size_t>(dim)) {
+          return false;
+        }
+        std::vector<double> values;
+        values.reserve(static_cast<std::size_t>(dim));
+        for (const float v : vec_it->second.values) values.push_back(static_cast<double>(v));
+        rc.mrl_embeddings[dim] = std::move(values);
+      }
+      rc.embedding_1024 = rc.mrl_embeddings.at(1024);
       out->cases.push_back(std::move(rc));
     }
   } catch (const std::exception &e) {
@@ -561,13 +585,16 @@ struct EmbedReply {
   int64_t total_tokens = -1;
   int64_t index = -1;
   std::string entry_object;
+  std::string normalization;
+  std::string index_signature;
+  int64_t dimensions = -1;
   bool has_encoding_format_field = false;
   bool valid_shape = false;
   bool numeric = false;
   std::vector<double> embedding;
 };
 
-EmbedReply request_embedding(std::uint16_t port, const std::string &body) {
+EmbedReply request_embedding(std::uint16_t port, const std::string &body, std::size_t expected_dimensions = 1024) {
   EmbedReply reply;
   const HttpResult http = post_json(port, "/v1/embeddings", body);
   reply.status = http.status;
@@ -591,6 +618,15 @@ EmbedReply request_embedding(std::uint16_t port, const std::string &body) {
     }
     reply.model = model->as_string();
     reply.object = object->as_string();
+    if (const ghostane::Json *dims = root.find("dimensions"); dims != nullptr && dims->is_number()) {
+      reply.dimensions = dims->as_int64();
+    }
+    if (const ghostane::Json *norm = root.find("normalization"); norm != nullptr && norm->is_string()) {
+      reply.normalization = norm->as_string();
+    }
+    if (const ghostane::Json *signature = root.find("index_signature"); signature != nullptr && signature->is_string()) {
+      reply.index_signature = signature->as_string();
+    }
     if (const ghostane::Json *p = usage->find("prompt_tokens"); p != nullptr && p->is_number()) {
       reply.prompt_tokens = p->as_int64();
     }
@@ -611,7 +647,7 @@ EmbedReply request_embedding(std::uint16_t port, const std::string &body) {
     bool ok = false;
     reply.embedding = json_numbers(*embedding, &ok);
     reply.numeric = ok;
-    reply.valid_shape = ok && reply.embedding.size() == 1024;
+    reply.valid_shape = ok && reply.embedding.size() == expected_dimensions;
   } catch (const std::exception &) {
     reply.json_ok = false;
   }
@@ -620,6 +656,38 @@ EmbedReply request_embedding(std::uint16_t port, const std::string &body) {
 
 std::string embed_body(const std::string &input) {
   return "{\"input\":" + ghostane::json::quote(input) + "}";
+}
+
+std::string embed_body_dim(const std::string &input, int dimensions) {
+  return "{\"input\":" + ghostane::json::quote(input) + ",\"dimensions\":" +
+         std::to_string(dimensions) + "}";
+}
+
+// T25b: independent expected WeMM IndexSignature computed from observed /props
+// fields. The formula is the v1 preimage; original keeps no suffix while
+// explicit fp16 appends |requested_quant=fp16.
+std::string expected_wemm_signature(const std::string &weight_source_sha256,
+                                    const std::string &profile, const std::string &compute_units,
+                                    std::size_t dimensions, const std::string &requested_quant = "original") {
+  std::string preimage = "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=" +
+                        std::to_string(dimensions) + "|normalization=bf16_prefix|weight_source_sha256=" +
+                        weight_source_sha256 + "|profile=" + profile + "|compute_units=" + compute_units;
+  if (!requested_quant.empty() && requested_quant != "original") {
+    preimage += "|requested_quant=" + requested_quant;
+  }
+  return ghostane::sha256_bytes(preimage);
+}
+
+// T25b: bf16_prefix pooling returns values exactly representable in bfloat16
+// (the low 16 mantissa bits of the float32 value are zero).
+bool bf16_representable(const std::vector<double> &values) {
+  for (const double value : values) {
+    const float f = static_cast<float>(value);
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &f, sizeof(bits));
+    if ((bits & 0xffffu) != 0) return false;
+  }
+  return values.empty() ? false : true;
 }
 
 bool all_finite(const std::vector<double> &v) {
@@ -634,6 +702,7 @@ void test_cli(const std::string &exe) {
   for (const char *needle :
        {"-m, --model", "/v1/embeddings", "--embedding", "--embeddings", "embeddinggemma-2", "embed_64",
         "WeMM-Embedding-Omni-0.9B", "wemm-embedding-omni-0.9b", "248077", "bf16_prefix", "1024",
+        "64, 128, 256, 512 and 1024", "truncated to the requested d first",
         "64-token", "96 persistent", "24 mixed layers", "18 GDN", "never falls back", "stage diagnostics",
         "not implemented for WeMM"}) {
     check(has(help.stdout_text, needle), std::string("--help mentions ") + needle);
@@ -681,6 +750,7 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
 
   double min_official_cos = 1.0, min_t20_cos = 1.0, worst_norm_error = 0.0;
   std::vector<double> baseline_embedding;
+  std::map<std::string, std::vector<double>> native_embeddings;
   for (const ReferenceCase &c : reference.cases) {
     const EmbedReply reply = request_embedding(service.port, embed_body(c.text));
     check(reply.status == 200 && reply.json_ok, "case " + c.id + ": HTTP 200 with strict JSON");
@@ -718,6 +788,7 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
                                                    ? max_abs_diff(reply.embedding, t20.embedding_1024.at(c.id))
                                                    : -1.0) +
                                 ")");
+    native_embeddings[c.id] = reply.embedding;
     if (baseline_embedding.empty()) baseline_embedding = reply.embedding;
   }
   check(min_official_cos >= 0.999, "all official cases clear the FP16-source cosine threshold 0.999 (min " +
@@ -726,6 +797,180 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
                                   std::to_string(min_t20_cos) + ")");
   check(worst_norm_error <= 0.005, "all native bf16_prefix vectors are L2-normalized within 0.005 (worst " +
                                        std::to_string(worst_norm_error) + ")");
+
+  // ----------------------------------------------------------------- T25b
+  // /props and /v1/models capability document: WeMM native 1024, supported
+  // bf16_prefix MRL dimensions [64, 128, 256, 512, 1024], per-dimension
+  // IndexSignatures over the pinned read-only weight source.
+  const std::string expected_config_sha =
+      "10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939";
+  const std::string expected_weights_sha =
+      "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34";
+  const std::string expected_tokenizer_sha =
+      "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0";
+  const std::string expected_weight_aggregate =
+      "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557";
+  std::map<int, std::string> per_dim_signatures;
+  {
+    const HttpResult props = http_request(service.port, "GET", "/props", "");
+    const HttpResult models = http_request(service.port, "GET", "/v1/models", "");
+    check(props.status == 200 && models.status == 200, "T25b GET /props and GET /v1/models return HTTP 200");
+    ghostane::Json props_root, models_root;
+    bool parsed = true;
+    try {
+      props_root = ghostane::Json::parse(props.body);
+      models_root = ghostane::Json::parse(models.body);
+    } catch (const std::exception &) {
+      parsed = false;
+    }
+    check(parsed, "T25b /props and /v1/models bodies are strict JSON");
+    if (parsed) {
+      check(json_string_is(props_root.find("object"), "model") &&
+                json_string_is(props_root.find("id"), "wemm-embedding-omni-0.9b") &&
+                json_string_is(props_root.find("model"), "wemm-embedding-omni-0.9b") &&
+                json_string_is(props_root.find("underlying_model"), "wemm-embedding-omni-0.9b"),
+            "T25b /props identifies the single WeMM-Embedding-Omni-0.9B model");
+      check(json_int_is(props_root.find("output_dimensions"), 1024) &&
+                json_string_is(props_root.find("normalization"), "bf16_prefix") &&
+                json_string_is(props_root.find("profile"), "ane-fp16+cpu-fp32") &&
+                json_string_is(props_root.find("effective_profile"), "ane-fp16+cpu-fp32") &&
+                json_string_is(props_root.find("compute_units"), "privateANE+CPU") &&
+                json_string_is(props_root.find("requested_quant"), "original") &&
+                json_string_is(props_root.find("source_dtype"), "bf16-safetensors"),
+            "T25b /props reports native 1024, bf16_prefix normalization, original request and actual ANE/CPU profile");
+      const ghostane::Json *dims = props_root.find("mrl_dimensions");
+      bool dims_ok = dims != nullptr && dims->is_array() && dims->as_array().size() == 5;
+      if (dims_ok) {
+        const int64_t expected_dims[] = {64, 128, 256, 512, 1024};
+        for (std::size_t i = 0; i < 5; ++i) {
+          if (!json_int_is(&dims->as_array()[i], expected_dims[i])) dims_ok = false;
+        }
+      }
+      check(dims_ok, "T25b /props mrl_dimensions is [64, 128, 256, 512, 1024]");
+      const ghostane::Json *files = props_root.find("weight_source_files");
+      check(json_string_is(props_root.find("weight_source_sha256"), expected_weight_aggregate) &&
+                files != nullptr && json_string_is(files->find("config.json"), expected_config_sha) &&
+                json_string_is(files->find("model.safetensors"), expected_weights_sha) &&
+                json_string_is(files->find("tokenizer.json"), expected_tokenizer_sha),
+            "T25b /props weight source aggregate and per-file SHA-256 match independently hashed pinned sources");
+      const std::string expected_preimage_1024 =
+          "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|"
+          "normalization=bf16_prefix|weight_source_sha256=" + expected_weight_aggregate +
+          "|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU";
+      for (const int dim : {64, 128, 256, 512, 1024}) {
+        per_dim_signatures[dim] = expected_wemm_signature(expected_weight_aggregate, "ane-fp16+cpu-fp32",
+                                                          "privateANE+CPU", static_cast<std::size_t>(dim));
+      }
+      check(json_string_is(props_root.find("index_signature"), per_dim_signatures[1024]) &&
+                json_string_is(props_root.find("index_signature_preimage"), expected_preimage_1024) &&
+                json_string_is(props_root.find("index_signature_scheme"), "GhostAneEmbed|index-signature-v1") &&
+                json_string_is(props_root.find("index_signature_algorithm"), "sha256"),
+            "T25b /props default 1024 index_signature, preimage, scheme and algorithm match independent SHA-256");
+      const ghostane::Json *signatures = props_root.find("index_signatures");
+      bool signatures_ok = signatures != nullptr && signatures->is_object() &&
+                           signatures->as_object().size() == 5;
+      for (const int dim : {64, 128, 256, 512, 1024}) {
+        if (!signatures || !json_string_is(signatures->find(std::to_string(dim)), per_dim_signatures[dim])) {
+          signatures_ok = false;
+        }
+      }
+      check(signatures_ok, "T25b /props index_signatures has independent SHA-256 fixtures for all five dimensions");
+      check(models.body == "{\"object\":\"list\",\"data\":[" + props.body + "]}",
+            "T25b /v1/models wraps the identical capability document (dimensions and signatures included)");
+    }
+  }
+
+  // T25b: per-dimension live HTTP requests. For bf16_prefix each MRL vector is
+  // produced by truncating the bf16 prefix to d first and L2-normalizing that
+  // prefix in bf16 precision; all values must be bf16-representable, norm
+  // within 0.005, and cosine >= 0.999 vs the official T19 MRL reference.
+  std::map<std::string, std::vector<double>> mrl_baseline;
+  std::map<int, double> min_cos_by_dim;
+  std::map<int, double> max_norm_err_by_dim;
+  for (const int dim : {64, 128, 256, 512, 1024}) {
+    min_cos_by_dim[dim] = 1.0;
+    max_norm_err_by_dim[dim] = 0.0;
+  }
+  bool all_mrl_finite = true, all_mrl_bf16 = true, all_mrl_shape = true, all_mrl_fields = true;
+  bool all_mrl_signatures = true, all_mrl_usage = true, all_mrl_prefix_semantics = true;
+  double worst_truncate_vs_renorm_gap = 0.0;
+  for (const ReferenceCase &c : reference.cases) {
+    for (const int dim : {64, 128, 256, 512, 1024}) {
+      const std::string label = "T25b " + c.id + " dimensions=" + std::to_string(dim);
+      const EmbedReply reply = request_embedding(service.port, embed_body_dim(c.text, dim),
+                                                 static_cast<std::size_t>(dim));
+      check(reply.status == 200 && reply.json_ok, label + ": HTTP 200 with strict JSON");
+      if (reply.status != 200 || !reply.json_ok) continue;
+      const bool shape_ok = reply.numeric && reply.valid_shape &&
+                            reply.embedding.size() == static_cast<std::size_t>(dim);
+      all_mrl_shape = all_mrl_shape && shape_ok;
+      const bool finite = all_finite(reply.embedding);
+      all_mrl_finite = all_mrl_finite && finite;
+      const double norm = l2_norm(reply.embedding);
+      const double norm_error = std::fabs(norm - 1.0);
+      max_norm_err_by_dim[dim] = std::max(max_norm_err_by_dim[dim], norm_error);
+      const bool bf16_ok = bf16_representable(reply.embedding);
+      all_mrl_bf16 = all_mrl_bf16 && bf16_ok;
+      const double cos = cosine(reply.embedding, c.mrl_embeddings.at(dim));
+      min_cos_by_dim[dim] = std::min(min_cos_by_dim[dim], cos);
+      const int64_t expected_tokens = static_cast<int64_t>(c.token_ids.size());
+      const bool usage_ok = reply.prompt_tokens == expected_tokens && reply.total_tokens == expected_tokens;
+      all_mrl_usage = all_mrl_usage && usage_ok;
+      const bool fields_ok = reply.model == "wemm-embedding-omni-0.9b" && reply.object == "list" &&
+                             reply.index == 0 && reply.entry_object == "embedding" &&
+                             reply.dimensions == dim && reply.normalization == "bf16_prefix" &&
+                             !reply.has_encoding_format_field;
+      all_mrl_fields = all_mrl_fields && fields_ok;
+      const bool signature_ok = reply.index_signature == per_dim_signatures[dim];
+      all_mrl_signatures = all_mrl_signatures && signature_ok;
+      check(shape_ok, label + ": data[0].embedding has exactly " + std::to_string(dim) + " numeric values");
+      check(finite, label + ": embedding values are finite");
+      check(norm_error <= 0.005, label + ": bf16_prefix L2 norm within 0.005 (norm=" + std::to_string(norm) + ")");
+      check(bf16_ok, label + ": every returned value is exactly bf16-representable");
+      check(cos >= 0.999, label + ": cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got " +
+                                  std::to_string(cos) + ")");
+      check(fields_ok, label + ": response reports dimensions=" + std::to_string(dim) +
+                            ", normalization=bf16_prefix, model/object/index fields");
+      check(usage_ok, label + ": usage reports real evaluated tokens " + std::to_string(expected_tokens));
+      check(signature_ok, label + ": response carries the independent dim-" + std::to_string(dim) +
+                               " IndexSignature");
+      if (dim == 1024) {
+        check(reply.embedding == native_embeddings.at(c.id),
+              label + ": explicit dimensions=1024 equals the omitted-dimensions native vector exactly");
+      } else {
+        // A wrong full-then-truncate implementation would just L2-renormalize the
+        // leading d values of the returned native vector. The official bf16_prefix
+        // protocol instead truncates the bf16 hidden prefix and normalizes in bf16,
+        // so values are bf16-quantized and measurably differ from FP64 renorm.
+        const std::vector<double> &native = native_embeddings.at(c.id);
+        std::vector<double> renorm_prefix(native.begin(), native.begin() + dim);
+        const double prefix_norm = l2_norm(renorm_prefix);
+        for (double &v : renorm_prefix) v /= prefix_norm;
+        const double gap = max_abs_diff(reply.embedding, renorm_prefix);
+        worst_truncate_vs_renorm_gap = std::max(worst_truncate_vs_renorm_gap, gap);
+        const bool prefix_ok = gap > 1e-4;
+        all_mrl_prefix_semantics = all_mrl_prefix_semantics && prefix_ok;
+        check(prefix_ok, label + ": differs from re-normalizing the full-width native prefix by " +
+                               std::to_string(gap) + " (truncate-before-normalize)");
+      }
+      mrl_baseline[c.id + ":" + std::to_string(dim)] = reply.embedding;
+    }
+  }
+  check(all_mrl_shape, "T25b all 15 MRL responses carry exactly the requested number of values");
+  check(all_mrl_finite, "T25b all 15 MRL responses are finite");
+  check(all_mrl_bf16, "T25b all MRL response components are bf16-representable (bf16_prefix pooling)");
+  check(all_mrl_fields, "T25b all MRL responses report dimensions, bf16_prefix normalization and standard fields");
+  check(all_mrl_usage, "T25b all MRL responses report the real evaluated token usage");
+  check(all_mrl_signatures, "T25b all 15 MRL responses carry the correct per-dimension IndexSignature");
+  check(all_mrl_prefix_semantics,
+        "T25b every sub-native MRL vector follows truncate-then-normalize rather than full-then-renorm "
+        "(worst gap " + std::to_string(worst_truncate_vs_renorm_gap) + ")");
+  for (const int dim : {64, 128, 256, 512, 1024}) {
+    check(min_cos_by_dim[dim] >= 0.999 && max_norm_err_by_dim[dim] <= 0.005,
+          "T25b dimensions=" + std::to_string(dim) + ": all cases cos>=0.999 (min " +
+              std::to_string(min_cos_by_dim[dim]) + ") and norm error<=0.005 (worst " +
+              std::to_string(max_norm_err_by_dim[dim]) + ")");
+  }
 
   // Request options: explicit matching model, encoding_format=float, input_type=raw (T04).
   {
@@ -761,7 +1006,6 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
       {R"({"input":["hello","world"]})", "single string", "batch string array"},
       {R"({"input":[]})", "single string", "empty array"},
       {R"({"messages":[{"role":"user","content":"hi"}]})", "messages", "messages field"},
-      {R"({"input":"hi","dimensions":256})", "dimensions", "MRL dimensions"},
       {R"({"input":"hi","encoding_format":"base64"})", "only 'float'", "base64 encoding_format"},
       {R"({"input":"hi","input_type":"query"})", "raw", "query input_type"},
       {R"({"input":"hi","input_type":"document"})", "raw", "document input_type"},
@@ -785,6 +1029,42 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
     }
     check(http.status == 400 && error_json && has(error_text, rc.needle),
           rc.label + " rejected with HTTP 400 JSON error mentioning '" + rc.needle + "'");
+  }
+  // T25b: illegal MRL dimensions are rejected with HTTP 400 naming dimensions
+  // (and the supported set for unsupported integers); the backend never runs.
+  {
+    struct InvalidDimension {
+      std::string literal;
+      bool expect_supported_set;
+    };
+    const std::vector<InvalidDimension> invalid_dimensions = {
+        {"0", true},          {"-1", true},          {"-64", true},        {"1", true},
+        {"16", true},         {"32", true},         {"63", true},         {"65", true},
+        {"127", true},        {"129", true},        {"255", true},        {"257", true},
+        {"511", true},        {"513", true},        {"768", true},        {"2047", true},
+        {"2048", true},       {"4096", true},       {"1024.0", false},    {"256.5", false},
+        {"\"256\"", false}, {"true", false},      {"false", false},     {"null", false},
+        {"[64]", false},      {"{\"value\":256}", false}, {"1e20", false},
+        {"18446744073709551616", false},
+    };
+    for (const InvalidDimension &c : invalid_dimensions) {
+      const std::string body = std::string(R"({"input":"hello world","dimensions":)") + c.literal + "}";
+      const HttpResult http = post_json(service.port, "/v1/embeddings", body);
+      bool error_json = false;
+      std::string error_text;
+      try {
+        const ghostane::Json root = ghostane::Json::parse(http.body);
+        if (const ghostane::Json *e = root.find("error"); e != nullptr && e->is_string()) {
+          error_json = true;
+          error_text = e->as_string();
+        }
+      } catch (const std::exception &) {
+      }
+      bool ok = http.status == 400 && error_json && has(error_text, "dimensions");
+      if (c.expect_supported_set && !has(error_text, "[64, 128, 256, 512, 1024]")) ok = false;
+      check(ok, "T25b invalid dimensions=" + c.literal + " is rejected with HTTP 400 naming dimensions" +
+                    (c.expect_supported_set ? " and the supported set" : ""));
+    }
   }
   {
     const HttpResult over = post_json(service.port, "/v1/embeddings", embed_body(overflow_text));
@@ -814,8 +1094,18 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
   }
   {
     const EmbedReply after = request_embedding(service.port, embed_body(reference.cases[0].text));
-    check(after.status == 200 && after.json_ok && after.embedding == baseline_embedding,
+    check(after.status == 200 && after.json_ok && after.embedding == baseline_embedding &&
+              after.dimensions == 1024 && after.normalization == "bf16_prefix" &&
+              after.index_signature == per_dim_signatures[1024],
           "valid request after all rejections still succeeds with the identical baseline vector");
+    const EmbedReply mrl_after =
+        request_embedding(service.port, embed_body_dim(reference.cases[0].text, 64), 64);
+    const std::string key = reference.cases[0].id + ":64";
+    check(mrl_after.status == 200 && mrl_after.json_ok && mrl_after.dimensions == 64 &&
+              mrl_after.normalization == "bf16_prefix" &&
+              mrl_after.index_signature == per_dim_signatures[64] &&
+              mrl_baseline.count(key) != 0 && mrl_after.embedding == mrl_baseline.at(key),
+          "T25b valid dimensions=64 request recovers after illegal-dimension rejections with the identical vector");
   }
 
   const int status = stop_service(service);
@@ -856,6 +1146,13 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
   }
   check(has(log, "wemm request rejected: tokens=" + std::to_string(overflow_ids.size()) + " limit=64"),
         "overlong rejection is logged with real token count and 64-token limit");
+  check(has(log, "wemm MRL: normalization=bf16_prefix order=truncate_then_bf16_l2_normalize "
+                 "supported_dimensions=[64, 128, 256, 512, 1024] default_dimension=1024"),
+        "T25b startup log records bf16_prefix MRL protocol, order and supported dimensions");
+  for (const int dim : {64, 128, 256, 512, 1024}) {
+    check(has(log, "wemm request ok: tokens=7 dim=" + std::to_string(dim) + " "),
+          "T25b request log records dim=" + std::to_string(dim) + " for MRL requests on the 7-token case");
+  }
   ::unlink(service.output_path.c_str());
 }
 

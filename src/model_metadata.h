@@ -30,6 +30,13 @@ struct ModalityTowerStatus {
 // input to the deterministic IndexSignature: model id, output dimensions,
 // normalization protocol, read-only weight source fingerprint, execution
 // profile and compute units must all change the signature when they differ.
+struct ModelLengthBucket {
+  std::string function;
+  std::size_t tokens = 0;
+  std::size_t slots = 0;
+  std::string schedule;  // packed_square | packed_window | long_window
+};
+
 struct ModelMetadata {
   std::string model = "embeddinggemma-2";
   // T04: optional instance-scoped alias from -a/--alias. Empty means the
@@ -37,7 +44,10 @@ struct ModelMetadata {
   // the canonical underlying model id, so IndexSignatures never depend on
   // a local alias; the exposed id is exposed_model_id(metadata).
   std::string alias;
-  std::size_t context_length = 64;
+  std::size_t context_length = 64;  // effective serving context (-c, 0 = model default)
+  std::size_t max_context_length = 64;  // largest length bucket available in the model
+  std::vector<ModelLengthBucket> length_buckets;  // available text length buckets, ascending
+  bool allow_truncate = false;  // explicit --allow-truncate serving policy
   std::vector<std::string> modalities = {"text"};
   // T39a lifecycle observation only; never part of IndexSignature preimages.
   std::vector<ModalityTowerStatus> modality_towers;

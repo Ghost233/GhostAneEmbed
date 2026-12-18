@@ -40,17 +40,21 @@ namespace fs = std::filesystem;
 
 constexpr int kPatchSize = kGemmaVisionPatchSize;
 constexpr int kPoolingKernel = kGemmaVisionPoolingKernelSize;
-constexpr int kMaxPatches = kGemmaVisionMaxPatches;
-constexpr int kSoftTokens = kGemmaVisionMaxSoftTokens;
 constexpr int kSideMultiple = kGemmaVisionSideMultiple;
 constexpr int kPosRows = kGemmaVisionPositionRows;
 constexpr int kHidden = kGemmaVisionPositionHidden;
 constexpr int kTextHidden = 512;
-constexpr std::size_t kPatchesCount = static_cast<std::size_t>(kMaxPatches) * kHidden;
-constexpr std::size_t kPositionCount = static_cast<std::size_t>(kMaxPatches) * 2;
-constexpr std::size_t kPoolCount = static_cast<std::size_t>(kSoftTokens) * kMaxPatches;
 constexpr const char *kVisionPackageName = "EmbeddingGemma2Vision.mlpackage";
 constexpr const char *kPositionTableName = "position_embeddings.f16";
+
+bool vision_budget(const char *function_name, int max_soft_tokens) {
+  if (function_name == nullptr || max_soft_tokens <= 0) return false;
+  if (max_soft_tokens == kGemmaVisionMaxSoftTokens) return std::strcmp(function_name, kGemmaVisionFunctionName) == 0;
+  if (max_soft_tokens == kGemmaVisionVideoMaxSoftTokens) {
+    return std::strcmp(function_name, kGemmaVisionVideoFunctionName) == 0;
+  }
+  return false;
+}
 
 bool is_regular_nonempty(const fs::path &path) {
   std::error_code ec;
@@ -181,8 +185,8 @@ bool check_multi_array_feature(MLFeatureDescription *feature, const char *name, 
   return true;
 }
 
-bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configuration, GemmaVisionInfo *info,
-                          std::string *error) {
+bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configuration, const char *function_name,
+                          GemmaVisionInfo *info, std::string *error) {
   __block MLComputePlan *plan = nil;
   __block NSError *plan_error = nil;
   dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
@@ -203,10 +207,10 @@ bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configurati
     if (error) *error = "vision Core ML package is not an ML Program; cannot inspect compute plan";
     return false;
   }
-  NSString *function_key = [NSString stringWithUTF8String:kGemmaVisionFunctionName];
+  NSString *function_key = [NSString stringWithUTF8String:function_name];
   MLModelStructureProgramFunction *function = function_key != nil ? program.functions[function_key] : nil;
   if (function == nil) {
-    if (error) *error = "vision Core ML package does not provide the vision_280 function";
+    if (error) *error = std::string("vision Core ML package does not provide the ") + function_name + " function";
     return false;
   }
   MLComputePlan *the_plan = plan;
@@ -230,7 +234,7 @@ bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configurati
   info->compute_plan_neural_engine_ops = neural == devices.end() ? 0 : neural->second.first;
   const auto unassigned = devices.find("unassigned");
   info->compute_plan_unassigned_ops = unassigned == devices.end() ? 0 : unassigned->second.first;
-  std::string summary = "compute plan: function=vision_280 ops=" + std::to_string(total_ops);
+  std::string summary = std::string("compute plan: function=") + function_name + " ops=" + std::to_string(total_ops);
   for (const auto &entry : devices) {
     char buffer[96];
     std::snprintf(buffer, sizeof(buffer), " ops=%zu weight=%.6f", entry.second.first, entry.second.second);
@@ -497,15 +501,24 @@ bool resolve_gemma_vision_resources(const GemmaVisionOptions &options, GemmaVisi
   return true;
 }
 
-bool gemma_vision_target_size(int width, int height, int *target_width, int *target_height, std::string *error) {
+bool gemma_vision_target_size_for_budget(int width, int height, int max_soft_tokens, int *target_width,
+                                               int *target_height, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
     return false;
   };
+  const char *function_name = max_soft_tokens == kGemmaVisionMaxSoftTokens ? kGemmaVisionFunctionName
+                              : max_soft_tokens == kGemmaVisionVideoMaxSoftTokens ? kGemmaVisionVideoFunctionName
+                                                                                   : nullptr;
+  if (!vision_budget(function_name, max_soft_tokens)) {
+    return fail("unsupported vision soft-token budget " + std::to_string(max_soft_tokens) +
+                " (supported budgets are 280 images and 140 video frames)");
+  }
   if (width <= 0 || height <= 0) return fail("image dimensions must be positive");
   if (target_width == nullptr || target_height == nullptr) return fail("target size output is null");
+  const int max_patches = max_soft_tokens * kPoolingKernel * kPoolingKernel;
   const double total_px = static_cast<double>(width) * static_cast<double>(height);
-  const double target_px = static_cast<double>(kMaxPatches) * (kPatchSize * kPatchSize);
+  const double target_px = static_cast<double>(max_patches) * (kPatchSize * kPatchSize);
   const double factor = std::sqrt(target_px / total_px);
   const double ideal_width = factor * static_cast<double>(width);
   const double ideal_height = factor * static_cast<double>(height);
@@ -514,7 +527,7 @@ bool gemma_vision_target_size(int width, int height, int *target_width, int *tar
   if (target_w == 0 && target_h == 0) {
     return fail("aspect-preserving resize rounded both dimensions to 0 px");
   }
-  const int max_side_length = (kMaxPatches / (kPoolingKernel * kPoolingKernel)) * kSideMultiple;
+  const int max_side_length = max_soft_tokens * kSideMultiple;
   if (target_h == 0) {
     target_h = kSideMultiple;
     target_w = std::min(static_cast<int>(std::floor(static_cast<double>(width) / height)) * kSideMultiple,
@@ -525,20 +538,36 @@ bool gemma_vision_target_size(int width, int height, int *target_width, int *tar
                         max_side_length);
   }
   if (static_cast<double>(target_h) * target_w > target_px) {
-    return fail("resized image exceeds the 2520-patch vision budget");
+    return fail("resized image exceeds the " + std::to_string(max_patches) + "-patch vision budget");
+  }
+  if (target_w / kPatchSize > kPosRows || target_h / kPatchSize > kPosRows) {
+    return fail("resized image exceeds the 1024-row vision position table");
   }
   *target_width = target_w;
   *target_height = target_h;
   return true;
 }
 
-bool prepare_gemma_vision_inputs(const DecodedImage &image,
-                                 const std::vector<std::uint16_t> *position_table_f16,
-                                 GemmaVisionPreparedInputs *out, std::string *error) {
+bool gemma_vision_target_size(int width, int height, int *target_width, int *target_height, std::string *error) {
+  return gemma_vision_target_size_for_budget(width, height, kGemmaVisionMaxSoftTokens, target_width, target_height,
+                                             error);
+}
+
+bool prepare_gemma_vision_inputs_for_budget(const DecodedImage &image,
+                                            const std::vector<std::uint16_t> *position_table_f16,
+                                            int max_soft_tokens, GemmaVisionPreparedInputs *out,
+                                            std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
     return false;
   };
+  const char *function_name = max_soft_tokens == kGemmaVisionMaxSoftTokens ? kGemmaVisionFunctionName
+                              : max_soft_tokens == kGemmaVisionVideoMaxSoftTokens ? kGemmaVisionVideoFunctionName
+                                                                                   : nullptr;
+  if (!vision_budget(function_name, max_soft_tokens)) {
+    return fail("unsupported vision soft-token budget " + std::to_string(max_soft_tokens) +
+                " (supported budgets are 280 images and 140 video frames)");
+  }
   if (out == nullptr) return fail("vision prepared inputs output is null");
   if (image.width <= 0 || image.height <= 0 ||
       image.rgb.size() != static_cast<std::size_t>(image.width) * image.height * 3) {
@@ -551,18 +580,22 @@ bool prepare_gemma_vision_inputs(const DecodedImage &image,
   int target_w = 0;
   int target_h = 0;
   std::string size_error;
-  if (!gemma_vision_target_size(image.width, image.height, &target_w, &target_h, &size_error)) {
+  if (!gemma_vision_target_size_for_budget(image.width, image.height, max_soft_tokens, &target_w, &target_h,
+                                           &size_error)) {
     return fail(size_error);
   }
+  const int max_patches = max_soft_tokens * kPoolingKernel * kPoolingKernel;
   const int cols = target_w / kPatchSize;
   const int rows = target_h / kPatchSize;
   const int valid_patches = cols * rows;
-  if (cols % kPoolingKernel != 0 || rows % kPoolingKernel != 0 || valid_patches > kMaxPatches ||
+  if (cols % kPoolingKernel != 0 || rows % kPoolingKernel != 0 || valid_patches > max_patches ||
       valid_patches % (kPoolingKernel * kPoolingKernel) != 0) {
     return fail("resized dimensions do not produce a valid patch grid");
   }
   const int soft_tokens = valid_patches / (kPoolingKernel * kPoolingKernel);
-  if (soft_tokens <= 0 || soft_tokens > kSoftTokens) return fail("soft token count exceeds vision_280 budget");
+  if (soft_tokens <= 0 || soft_tokens > max_soft_tokens) {
+    return fail(std::string("soft token count exceeds ") + function_name + " budget");
+  }
 
   std::vector<std::uint8_t> resized = resize_bicubic_antialias(image, target_w, target_h);
 
@@ -573,11 +606,11 @@ bool prepare_gemma_vision_inputs(const DecodedImage &image,
   prepared.patch_rows = rows;
   prepared.valid_patches = valid_patches;
   prepared.soft_tokens = soft_tokens;
-  prepared.patches.assign(kPatchesCount, 0.0f);
-  prepared.positions.assign(kPositionCount, -1.0f);
-  prepared.position_embeddings.assign(kPatchesCount, 0.0f);
-  prepared.valid.assign(static_cast<std::size_t>(kMaxPatches), 0.0f);
-  prepared.pool.assign(kPoolCount, 0.0f);
+  prepared.patches.assign(static_cast<std::size_t>(max_patches) * kHidden, 0.0f);
+  prepared.positions.assign(static_cast<std::size_t>(max_patches) * 2, -1.0f);
+  prepared.position_embeddings.assign(static_cast<std::size_t>(max_patches) * kHidden, 0.0f);
+  prepared.valid.assign(static_cast<std::size_t>(max_patches), 0.0f);
+  prepared.pool.assign(static_cast<std::size_t>(max_soft_tokens) * max_patches, 0.0f);
   const float inv255 = 1.0f / 255.0f;
   const float inv9 = 1.0f / 9.0f;
   const int pooled_cols = cols / kPoolingKernel;
@@ -588,7 +621,7 @@ bool prepare_gemma_vision_inputs(const DecodedImage &image,
       prepared.positions[static_cast<std::size_t>(p) * 2 + 1] = static_cast<float>(py);
       prepared.valid[static_cast<std::size_t>(p)] = 1.0f;
       const int token_row = (px / kPoolingKernel) + pooled_cols * (py / kPoolingKernel);
-      prepared.pool[static_cast<std::size_t>(token_row) * kMaxPatches + p] = inv9;
+      prepared.pool[static_cast<std::size_t>(token_row) * max_patches + p] = inv9;
       float *patch_out = prepared.patches.data() + static_cast<std::size_t>(p) * (kPatchSize * kPatchSize * 3);
       for (int r = 0; r < kPatchSize; ++r) {
         for (int c = 0; c < kPatchSize; ++c) {
@@ -617,15 +650,25 @@ bool prepare_gemma_vision_inputs(const DecodedImage &image,
   return true;
 }
 
+bool prepare_gemma_vision_inputs(const DecodedImage &image,
+                                 const std::vector<std::uint16_t> *position_table_f16,
+                                 GemmaVisionPreparedInputs *out, std::string *error) {
+  return prepare_gemma_vision_inputs_for_budget(image, position_table_f16, kGemmaVisionMaxSoftTokens, out, error);
+}
+
 struct GemmaVisionTower::Impl {
   GemmaVisionOptions options;
   GemmaVisionResources resources;
   mutable std::mutex mutex;
   bool loaded = false;
+  bool video_loaded = false;
   std::string load_error;
   void *model_handle = nullptr;
+  void *video_model_handle = nullptr;
+  bool position_loaded = false;
   std::vector<std::uint16_t> position_table;
   GemmaVisionInfo info;
+  GemmaVisionInfo video_info;
 
   // Requires mutex held by caller. Loads the Core ML tower on first call.
   bool ensure_loaded_locked(bool preload, std::string *error);
@@ -635,6 +678,11 @@ struct GemmaVisionTower::Impl {
       GAEGemmaVisionCoreMlHolder *holder = (__bridge_transfer GAEGemmaVisionCoreMlHolder *)model_handle;
       (void)holder;
       model_handle = nullptr;
+    }
+    if (video_model_handle != nullptr) {
+      GAEGemmaVisionCoreMlHolder *holder = (__bridge_transfer GAEGemmaVisionCoreMlHolder *)video_model_handle;
+      (void)holder;
+      video_model_handle = nullptr;
     }
   }
 };
@@ -819,6 +867,10 @@ std::unique_ptr<GemmaVisionTower> GemmaVisionTower::create(const GemmaVisionOpti
   tower->impl_->info.loaded = false;
   tower->impl_->info.package_path = resources.package_path;
   tower->impl_->info.position_embeddings_path = resources.position_embeddings_path;
+  tower->impl_->video_info.loaded = false;
+  tower->impl_->video_info.package_path = resources.package_path;
+  tower->impl_->video_info.position_embeddings_path = resources.position_embeddings_path;
+  tower->impl_->video_info.function_name = kGemmaVisionVideoFunctionName;
   return tower;
 }
 
@@ -832,44 +884,223 @@ bool GemmaVisionTower::preload(std::string *error) {
   return impl_->ensure_loaded_locked(true, error);
 }
 
+bool GemmaVisionTower::video_loaded() const {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  return impl_->video_loaded;
+}
+
 const GemmaVisionInfo &GemmaVisionTower::info() const { return impl_->info; }
+const GemmaVisionInfo &GemmaVisionTower::video_info() const { return impl_->video_info; }
 
 bool GemmaVisionTower::encode_image(const DecodedImage &image, std::vector<float> *out_tokens,
                                     int *out_soft_tokens, std::string *error) {
+  return encode_with_budget(image, kGemmaVisionMaxSoftTokens, out_tokens, out_soft_tokens, error);
+}
+
+bool GemmaVisionTower::encode_video_frame(const DecodedImage &image, std::vector<float> *out_tokens,
+                                          int *out_soft_tokens, std::string *error) {
+  return encode_with_budget(image, kGemmaVisionVideoMaxSoftTokens, out_tokens, out_soft_tokens, error);
+}
+
+bool GemmaVisionTower::encode_with_budget(const DecodedImage &image, int max_soft_tokens, std::vector<float> *out_tokens,
+                                          int *out_soft_tokens, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
     return false;
   };
+  const char *function_name =
+      max_soft_tokens == kGemmaVisionMaxSoftTokens
+          ? kGemmaVisionFunctionName
+          : (max_soft_tokens == kGemmaVisionVideoMaxSoftTokens ? kGemmaVisionVideoFunctionName : nullptr);
+  if (!vision_budget(function_name, max_soft_tokens)) {
+    return fail("unsupported vision soft-token budget " + std::to_string(max_soft_tokens));
+  }
+  const int max_patches = max_soft_tokens * kPoolingKernel * kPoolingKernel;
   std::lock_guard<std::mutex> lock(impl_->mutex);
-  if (!impl_->ensure_loaded_locked(false, error)) return false;
+  GemmaVisionInfo &info = max_soft_tokens == kGemmaVisionMaxSoftTokens ? impl_->info : impl_->video_info;
+  void *&model_handle = max_soft_tokens == kGemmaVisionMaxSoftTokens ? impl_->model_handle : impl_->video_model_handle;
+  bool &budget_loaded = max_soft_tokens == kGemmaVisionMaxSoftTokens ? impl_->loaded : impl_->video_loaded;
+  if (max_soft_tokens == kGemmaVisionMaxSoftTokens) {
+    if (!impl_->ensure_loaded_locked(false, error)) return false;
+  } else if (!budget_loaded) {
+    using Clock = std::chrono::steady_clock;
+    auto elapsed_ms = [](Clock::time_point start) {
+      return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    };
+    const auto total_start = Clock::now();
+    std::fprintf(stderr, "%s: gemma vision tower lazy load requested: state=unloaded -> loading function=%s package=%s\n",
+                 "ghost-ane-embed", function_name, impl_->resources.package_path.c_str());
+    if (!impl_->position_loaded) {
+      std::string table_error;
+      if (!read_position_table(impl_->resources.position_embeddings_path, &impl_->position_table, &table_error)) {
+        impl_->load_error = table_error;
+        return fail(table_error);
+      }
+      impl_->position_loaded = true;
+    }
+    CoreMlCacheConfig config;
+    config.model_name = "embeddinggemma-2-vision";
+    config.function_name = function_name;
+    config.bucket_tokens = static_cast<std::size_t>(max_soft_tokens);
+    config.compute_units = "cpuAndNeuralEngine";
+    config.profile = "fp16";
+    config.requested_quant = impl_->options.requested_quant.empty() ? "original" : impl_->options.requested_quant;
+    NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
+    config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
+    CoreMlSourceFingerprint source;
+    std::string fingerprint_error;
+    if (!compute_vision_source_fingerprint(impl_->resources.package_path, impl_->resources.position_embeddings_path,
+                                          &source, &fingerprint_error)) {
+      impl_->load_error = fingerprint_error;
+      return fail(fingerprint_error);
+    }
+    const std::string cache_key = compute_coreml_cache_key(source, config);
+    const CoreMlCachePaths cache_paths = coreml_cache_paths(impl_->options.cache_dir, cache_key);
+    info.cache_key = cache_key;
+    info.cache_source_fingerprint = source.sha256;
+    info.cache_manifest_path = cache_paths.manifest_path;
+    const std::string artifact_path = cache_paths.artifact_dir;
+    MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
+    configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
+    configuration.functionName = [NSString stringWithUTF8String:function_name];
+    configuration.modelDisplayName = [NSString stringWithFormat:@"GhostAneEmbed Gemma %s", function_name];
+    NSString *compiled_ns = [NSString stringWithUTF8String:artifact_path.c_str()];
+
+    const auto validate_start = Clock::now();
+    std::string reason;
+    const CoreMlCacheValidation validation =
+        validate_coreml_cache_entry(cache_paths, source, config, &reason);
+    info.cache_validate_ms = elapsed_ms(validate_start);
+    std::string decision = validation == CoreMlCacheValidation::kHit
+                               ? "hit"
+                               : (validation == CoreMlCacheValidation::kMiss ? "miss" : "invalid");
+    std::string action = validation == CoreMlCacheValidation::kHit ? "load" : "compile";
+    double compile_ms = 0.0;
+    double load_ms = 0.0;
+    int compile_calls = 0;
+    MLModel *model = nil;
+    std::string cached_error;
+    if (validation == CoreMlCacheValidation::kHit) {
+      const auto load_start = Clock::now();
+      model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+      load_ms = elapsed_ms(load_start);
+      if (model == nil) {
+        decision = "invalid";
+        action = "compile";
+        reason = "cached vision Core ML model load failed despite valid manifest: " + cached_error;
+      }
+    }
+    if (model == nil) {
+      std::string staging_path;
+      std::string cache_error;
+      if (!prepare_coreml_staging_path(cache_paths, &staging_path, &cache_error)) {
+        impl_->load_error = cache_error.empty() ? "cannot prepare vision Core ML cache staging directory" : cache_error;
+        return fail(impl_->load_error);
+      }
+      const auto compile_start = Clock::now();
+      ++compile_calls;
+      std::string compile_error;
+      const bool compiled = compile_package_into(
+          [NSString stringWithUTF8String:impl_->resources.package_path.c_str()], staging_path, &compile_error);
+      compile_ms = elapsed_ms(compile_start);
+      if (!compiled) {
+        discard_coreml_staging(staging_path);
+        impl_->load_error = compile_error + " (cache entry '" + cache_paths.entry_dir + "')";
+        return fail(impl_->load_error);
+      }
+      CoreMlCacheManifest manifest;
+      if (!build_coreml_cache_manifest(source, config, staging_path, &manifest, &cache_error)) {
+        discard_coreml_staging(staging_path);
+        impl_->load_error = "cannot record compiled vision Core ML cache manifest: " + cache_error;
+        return fail(impl_->load_error);
+      }
+      if (!publish_coreml_cache_entry(cache_paths, staging_path, manifest, &cache_error)) {
+        discard_coreml_staging(staging_path);
+        impl_->load_error = cache_error.empty() ? "cannot publish compiled vision Core ML cache entry" : cache_error;
+        return fail(impl_->load_error);
+      }
+      const auto load_start = Clock::now();
+      model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+      load_ms = elapsed_ms(load_start);
+      if (model == nil) {
+        impl_->load_error = std::string("failed to load ") + function_name + " from '" + artifact_path +
+                            "' after compiling: " + cached_error;
+        return fail(impl_->load_error);
+      }
+    }
+    GAEGemmaVisionCoreMlHolder *holder = [[GAEGemmaVisionCoreMlHolder alloc] init];
+    holder.model = model;
+    model_handle = (__bridge_retained void *)holder;
+
+    MLModelDescription *description = model.modelDescription;
+    std::string description_error;
+    if (!check_multi_array_feature(description.inputDescriptionsByName[@"patches"], "patches",
+                                   {1, max_patches, kHidden}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.inputDescriptionsByName[@"positions"], "positions",
+                                   {1, max_patches, 2}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool",
+                                   {max_soft_tokens, max_patches}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.inputDescriptionsByName[@"valid"], "valid",
+                                   {1, max_patches}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.inputDescriptionsByName[@"position_embeddings"],
+                                   "position_embeddings", {1, max_patches, kHidden},
+                                   MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.outputDescriptionsByName[@"image_tokens"], "image_tokens",
+                                   {1, max_soft_tokens, kTextHidden}, MLMultiArrayDataTypeFloat16, &description_error)) {
+      impl_->load_error = description_error;
+      return fail(description_error);
+    }
+    std::string plan_error;
+    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, function_name, &info, &plan_error)) {
+      impl_->load_error = plan_error;
+      return fail(plan_error);
+    }
+    info.cache_decision = decision;
+    info.cache_action = action;
+    info.cache_reason = reason;
+    info.cache_compile_ms = compile_ms;
+    info.cache_load_ms = load_ms;
+    info.cache_total_ms = elapsed_ms(total_start);
+    info.cache_compile_calls = compile_calls;
+    info.loaded = true;
+    budget_loaded = true;
+    std::fprintf(stderr,
+                 "%s: gemma vision tower ready: state=lazy-loaded function=%s profile=fp16 "
+                 "compute_units=cpuAndNeuralEngine cache_decision=%s cache_action=%s key=%s manifest=%s artifact=%s "
+                 "validate_ms=%.3f compile_ms=%.3f load_ms=%.3f total_ms=%.3f compile_calls=%d reason=\"%s\"\n",
+                 "ghost-ane-embed", function_name, decision.c_str(), action.c_str(), cache_key.c_str(),
+                 cache_paths.manifest_path.c_str(), artifact_path.c_str(), info.cache_validate_ms, compile_ms, load_ms,
+                 info.cache_total_ms, compile_calls, reason.c_str());
+    std::fprintf(stderr, "%s: %s\n", "ghost-ane-embed", info.compute_plan_summary.c_str());
+  }
   using Clock = std::chrono::steady_clock;
   const auto preprocess_start = Clock::now();
   GemmaVisionPreparedInputs prepared;
   std::string preprocess_error;
-  if (!prepare_gemma_vision_inputs(image, &impl_->position_table, &prepared, &preprocess_error)) {
+  if (!prepare_gemma_vision_inputs_for_budget(image, &impl_->position_table, max_soft_tokens, &prepared,
+                                              &preprocess_error)) {
     return fail("image preprocessing failed: " + preprocess_error);
   }
-  impl_->info.last_preprocess_ms =
-      std::chrono::duration<double, std::milli>(Clock::now() - preprocess_start).count();
+  info.last_preprocess_ms = std::chrono::duration<double, std::milli>(Clock::now() - preprocess_start).count();
 
   @autoreleasepool {
-    GAEGemmaVisionCoreMlHolder *holder = (__bridge GAEGemmaVisionCoreMlHolder *)impl_->model_handle;
+    GAEGemmaVisionCoreMlHolder *holder = (__bridge GAEGemmaVisionCoreMlHolder *)model_handle;
     MLModel *model = holder.model;
     if (model == nil) return fail("vision Core ML model is no longer available");
     NSError *alloc_error = nil;
-    MLMultiArray *patches = [[MLMultiArray alloc] initWithShape:@[@1, @2520, @768]
+    MLMultiArray *patches = [[MLMultiArray alloc] initWithShape:@[ @1, @(max_patches), @768 ]
                                                        dataType:MLMultiArrayDataTypeFloat16
                                                           error:&alloc_error];
-    MLMultiArray *positions = [[MLMultiArray alloc] initWithShape:@[@1, @2520, @2]
+    MLMultiArray *positions = [[MLMultiArray alloc] initWithShape:@[ @1, @(max_patches), @2 ]
                                                          dataType:MLMultiArrayDataTypeFloat16
                                                             error:&alloc_error];
-    MLMultiArray *pool = [[MLMultiArray alloc] initWithShape:@[@280, @2520]
+    MLMultiArray *pool = [[MLMultiArray alloc] initWithShape:@[ @(max_soft_tokens), @(max_patches) ]
                                                     dataType:MLMultiArrayDataTypeFloat16
                                                        error:&alloc_error];
-    MLMultiArray *valid = [[MLMultiArray alloc] initWithShape:@[@1, @2520]
+    MLMultiArray *valid = [[MLMultiArray alloc] initWithShape:@[ @1, @(max_patches) ]
                                                      dataType:MLMultiArrayDataTypeFloat16
                                                         error:&alloc_error];
-    MLMultiArray *position_embeddings = [[MLMultiArray alloc] initWithShape:@[@1, @2520, @768]
+    MLMultiArray *position_embeddings = [[MLMultiArray alloc] initWithShape:@[ @1, @(max_patches), @768 ]
                                                                     dataType:MLMultiArrayDataTypeFloat16
                                                                        error:&alloc_error];
     if (patches == nil || positions == nil || pool == nil || valid == nil || position_embeddings == nil) {
@@ -890,7 +1121,6 @@ bool GemmaVisionTower::encode_image(const DecodedImage &image, std::vector<float
         }
       }];
     };
-    // valid and positions: row-major 1D; patches / position_embeddings: 3D shapes.
     [valid getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
       (void)size;
       (void)strides;
@@ -914,14 +1144,14 @@ bool GemmaVisionTower::encode_image(const DecodedImage &image, std::vector<float
       __fp16 *base = static_cast<__fp16 *>(mutableBytes);
       const NSInteger d1 = strides[1].integerValue;
       const NSInteger d2 = strides[2].integerValue;
-      for (int r = 0; r < kMaxPatches; ++r) {
+      for (int r = 0; r < max_patches; ++r) {
         for (int c = 0; c < 2; ++c) {
           base[static_cast<NSInteger>(r) * d1 + static_cast<NSInteger>(c) * d2] =
               static_cast<__fp16>(prepared.positions[static_cast<std::size_t>(r) * 2 + c]);
         }
       }
     }];
-    fill_2d_flat(pool, prepared.pool, kSoftTokens, kMaxPatches);
+    fill_2d_flat(pool, prepared.pool, static_cast<std::size_t>(max_soft_tokens), static_cast<std::size_t>(max_patches));
     fill(patches, prepared.patches, kHidden);
     fill(position_embeddings, prepared.position_embeddings, kHidden);
 
@@ -939,14 +1169,14 @@ bool GemmaVisionTower::encode_image(const DecodedImage &image, std::vector<float
     const auto inference_start = Clock::now();
     NSError *prediction_error = nil;
     id<MLFeatureProvider> output = [model predictionFromFeatures:provider error:&prediction_error];
-    impl_->info.last_vision_ms = std::chrono::duration<double, std::milli>(Clock::now() - inference_start).count();
-    if (output == nil) return fail("Core ML vision_280 prediction failed: " + ns_error(prediction_error));
+    info.last_vision_ms = std::chrono::duration<double, std::milli>(Clock::now() - inference_start).count();
+    if (output == nil) return fail(std::string("Core ML ") + function_name + " prediction failed: " + ns_error(prediction_error));
     MLFeatureValue *feature_value = [output featureValueForName:@"image_tokens"];
     MLMultiArray *image_tokens = feature_value.multiArrayValue;
     if (image_tokens == nil || image_tokens.dataType != MLMultiArrayDataTypeFloat16 ||
         image_tokens.shape.count != 3 || image_tokens.shape[0].integerValue != 1 ||
-        image_tokens.shape[1].integerValue != kSoftTokens || image_tokens.shape[2].integerValue != kTextHidden) {
-      return fail("Core ML vision_280 returned an unexpected image_tokens feature");
+        image_tokens.shape[1].integerValue != max_soft_tokens || image_tokens.shape[2].integerValue != kTextHidden) {
+      return fail(std::string("Core ML ") + function_name + " returned an unexpected image_tokens feature");
     }
     const int soft_tokens = prepared.soft_tokens;
     std::vector<float> tokens(static_cast<std::size_t>(soft_tokens) * kTextHidden, 0.0f);
@@ -964,11 +1194,13 @@ bool GemmaVisionTower::encode_image(const DecodedImage &image, std::vector<float
       }
     }];
     for (const float value : tokens) {
-      if (!std::isfinite(value)) return fail("Core ML vision_280 returned a non-finite image token value");
+      if (!std::isfinite(value)) {
+        return fail(std::string("Core ML ") + function_name + " returned a non-finite image token value");
+      }
     }
     if (out_tokens) *out_tokens = std::move(tokens);
     if (out_soft_tokens) *out_soft_tokens = soft_tokens;
-    ++impl_->info.loaded_images;
+    ++info.loaded_images;
     return true;
   }
 }

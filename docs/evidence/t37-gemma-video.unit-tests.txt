@@ -1,0 +1,483 @@
+$ ./build/gemma_video_tests
+
+[video source validation and offline diagnostics]
+
+[official EmbeddingGemma2 video sampling rules]
+
+[vision_140 video target sizes and preprocessing]
+
+[flat video / video+text HTTP request contract]
+
+93 checks, 0 failures
+[exit 0]
+
+$ ./build/gemma_vision_tests tools/gemma_vision_reference/images
+
+[image source classification and base64]
+ok   http URL is recognized as remote
+ok   https URL is recognized case-insensitively
+ok   local path is not remote
+ok   data URI is not remote
+ok   remote URL classified as kRemoteUrl
+ok   file:// URI classified as unsupported URI
+ok   data URI classified as kDataUri
+ok   plain path classified as kLocalPath
+ok   remote HTTP URL is rejected with explicit diagnostic
+ok   remote HTTPS URL is rejected with explicit diagnostic
+ok   unsupported URI scheme is rejected
+ok   empty image source is rejected
+ok   non-image data URI is rejected
+ok   unsupported data URI media type is rejected
+ok   invalid base64 in data URI is rejected
+ok   valid data URI syntax passes
+ok   syntax validation defers local path existence to decode
+ok   base64 decodes padded input
+ok   base64 decodes unpadded-length multiple of four
+ok   base64 rejects invalid length
+ok   base64 rejects extra padding
+ok   base64 rejects whitespace
+ok   base64 rejects empty payload
+
+[ImageIO/CoreGraphics decode: PNG, JPEG, WebP]
+ok   decode_image_file vision_gradient_96x96.png
+ok   vision_gradient_96x96.png dimensions match
+ok   vision_gradient_96x96.png RGB buffer size matches
+ok   vision_gradient_96x96.png RGB pixel values match expected source image
+ok   decode_data_image_uri vision_gradient_96x96.png
+ok   vision_gradient_96x96.png local path and data URI decode to identical RGB
+ok   decode_image_file vision_landscape_320x180.jpg
+ok   vision_landscape_320x180.jpg dimensions match
+ok   vision_landscape_320x180.jpg RGB buffer size matches
+ok   vision_landscape_320x180.jpg RGB pixel values match expected source image
+ok   decode_data_image_uri vision_landscape_320x180.jpg
+ok   vision_landscape_320x180.jpg local path and data URI decode to identical RGB
+ok   decode_image_file vision_shapes_160x120.webp
+ok   vision_shapes_160x120.webp dimensions match
+ok   vision_shapes_160x120.webp RGB buffer size matches
+ok   vision_shapes_160x120.webp RGB pixel values match expected source image
+ok   decode_data_image_uri vision_shapes_160x120.webp
+ok   vision_shapes_160x120.webp local path and data URI decode to identical RGB
+ok   missing local image file is rejected with diagnostic
+ok   directory is rejected as image path
+ok   corrupt image bytes are rejected
+
+[Gemma vision preprocessing]
+ok   target size for 96x96 -> 768x768
+ok   target size for 320x180 -> 1056x576
+ok   target size for 160x120 -> 912x672
+ok   prepare_gemma_vision_inputs succeeds
+ok   96x96 PNG resizes to 768x768 with 48x48 patches
+ok   96x96 PNG has 2304 valid patches and 256 soft tokens
+ok   patches array has 2520*768 floats
+ok   positions array has 2520*2 floats
+ok   position_embeddings array has 2520*768 zeros without table
+ok   valid array has 2520 floats
+ok   pool matrix is 280x2520
+ok   patch positions are (x=column,y=row) and padding is (-1,-1)
+ok   valid mask is 1 for first 2304 patches and 0 for padding
+ok   patch pixel values are rescaled into [0,1]
+ok   padded patches and position embeddings are zero
+ok   pool assigns 1/9 at [(x/3)+(cols/3)*(y/3), p]; 256 token rows sum to 1
+
+[flat image and image+text HTTP request contract]
+ok   input object with image calls multimodal backend and returns 200
+ok   image-only input uses bare <|image|> prompt
+ok   flat text+image object calls multimodal backend
+ok   flat text+image appends <|image|> placeholder after text
+ok   explicit <|image|> placeholder position is preserved
+ok   data:image/...;base64 URI is forwarded to backend
+ok   ordered flat part objects preserve image position between text parts
+ok   ordered flat part objects support image before text
+ok   image request supports MRL dimensions
+ok   image MRL response has 128 dimensions
+ok   remote image URL http://example.com/cat.png rejected with HTTP 400 and remote-download diagnostic
+ok   remote image URL https://example.com/cat.png rejected with HTTP 400 and remote-download diagnostic
+ok   remote image URLs never reach the backend
+ok   file:// URI rejected as unsupported scheme
+ok   empty image string rejected
+ok   non-string image field rejected
+ok   multiple images in one flat object are explicitly rejected in this build
+ok   multiple images across ordered parts are explicitly rejected in this build
+ok   audio input is explicitly rejected
+ok   flat video input is accepted with the official <|video|> prompt (T37)
+ok   unknown flat input field rejected
+ok   text backend rejection maps to HTTP 400
+ok   missing vision capability maps to explicit 501 diagnostic
+ok   invalid local image maps to explicit 400 diagnostic
+ok   valid image request succeeds again after rejected requests
+ok   plain string input continues to use raw text path
+ok   batch string array rejects with single string diagnostic
+ok   empty input array rejected
+
+[CLI -mm / --mmproj]
+ok   -mm stores explicit vision package path
+ok   --mmproj stores explicit path
+ok   --mmproj without value is a parse error
+ok   duplicate --mmproj is rejected
+ok   --mmproj is rejected outside serving mode
+ok   help documents -mm/--mmproj and lazy vision loading
+
+[vision resource resolution and lazy availability]
+ok   model directory without vision package resolves to text-only availability
+ok   explicit --mmproj pointing to missing path is an error
+ok   incomplete auto-discovered vision resources (missing position table) report unavailable without error
+ok   complete auto-discovered resources report available with package and position paths
+ok   --mmproj accepts a directory containing EmbeddingGemma2Vision.mlpackage
+ok   --mmproj accepts the .mlpackage path directly
+
+100 checks, 0 failures
+[exit 0]
+
+$ ./build/embedding_http_tests
+
+[routing and readiness]
+ok   non-embedding paths are left to other handlers
+ok   GET /v1/embeddings is 405
+ok   loading backend returns 503 loading
+ok   unloaded backend returns 503 not loaded
+ok   missing backend never reports embedding success
+ok   unready requests never call the backend
+
+[success response shape]
+ok   valid raw input returns 200
+ok   backend receives the raw text unchanged
+ok   response is strict JSON: 
+ok   response model defaults to the model id
+ok   response object is 'list'
+ok   response has usage object
+ok   usage.prompt_tokens is the evaluated token count
+ok   usage.total_tokens equals prompt_tokens
+ok   single input returns exactly one data entry
+ok   data[0] exists
+ok   data[0].index is 0
+ok   data[0].object is 'embedding'
+ok   float response does not add a nonstandard encoding_format field
+ok   embedding has 768 finite numbers
+ok   omitted dimensions defaults to 768 in the response
+ok   response reports the l2 normalization protocol
+ok   response carries the 768-dimension index signature
+ok   embedding[0] is the re-normalized leading dimension
+ok   embedding[1] round-trips float32 after host normalization
+
+[request options]
+ok   explicit model, encoding_format=float and input_type=raw are accepted
+ok   matching request model reports the instance-bound model id
+ok   non-matching request model is explicitly rejected, never echoed or hot-switched
+ok   model must be a string when present
+ok   empty model is rejected
+ok   query input_type is explicitly rejected in this build
+
+[request rejections]
+ok   empty body -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: unexpected end of JSON input at offset 0"})
+ok   malformed JSON -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: expected JSON string at offset 1"})
+ok   non-object body -> 400 error mentioning 'JSON object' (got 400 {"error":"request body must be a JSON object"})
+ok   missing input -> 400 error mentioning 'input' (got 400 {"error":"'input' is required and must be a string"})
+ok   batch string array rejected -> 400 error mentioning 'single string' (got 400 {"error":"'input' must be a single string; batch input arrays are rejected in this build"})
+ok   empty array rejected -> 400 error mentioning 'single string' (got 400 {"error":"'input' must be a single string; batch input arrays are rejected in this build"})
+ok   numeric input rejected -> 400 error mentioning 'string' (got 400 {"error":"'input' must be a string or a flat image/video object with optional text"})
+ok   base64 encoding rejected -> 400 error mentioning 'only 'float'' (got 400 {"error":"encoding_format 'base64' is not supported; only 'float' is supported"})
+ok   unknown encoding rejected -> 400 error mentioning 'encoding_format' (got 400 {"error":"encoding_format 'hex' is not supported; only 'float' is supported"})
+ok   non-string encoding_format rejected -> 400 error mentioning 'string' (got 400 {"error":"'encoding_format' must be a string"})
+ok   unsupported MRL dimensions rejected -> 400 error mentioning 'dimensions' (got 400 {"error":"'dimensions' value 384 is not supported; supported dimensions are [128, 256, 512, 768]"})
+ok   unknown field rejected -> 400 error mentioning 'unknown field' (got 400 {"error":"unknown field 'bogus'"})
+ok   document input_type rejected -> 400 error mentioning 'raw' (got 400 {"error":"'input_type' 'document' is not supported in this build; only 'raw' is supported (task prefixes are not implemented)"})
+ok   rejected requests never reach the backend
+
+[MRL dimensions and signatures]
+ok   dimensions=128: explicit dimensions returns 200
+ok   dimensions=128: embedding has exactly 128 numbers
+ok   dimensions=128: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=128: returned vector has unit L2 norm
+ok   dimensions=128: response dimensions echoes 128
+ok   dimensions=128: response normalization is l2
+ok   dimensions=128: response carries the dimension-specific index signature
+ok   dimensions=128: model id is unchanged
+ok   dimensions=128: usage reports real token count
+ok   dimensions=256: explicit dimensions returns 200
+ok   dimensions=256: embedding has exactly 256 numbers
+ok   dimensions=256: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=256: returned vector has unit L2 norm
+ok   dimensions=256: response dimensions echoes 256
+ok   dimensions=256: response normalization is l2
+ok   dimensions=256: response carries the dimension-specific index signature
+ok   dimensions=256: model id is unchanged
+ok   dimensions=256: usage reports real token count
+ok   dimensions=512: explicit dimensions returns 200
+ok   dimensions=512: embedding has exactly 512 numbers
+ok   dimensions=512: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=512: returned vector has unit L2 norm
+ok   dimensions=512: response dimensions echoes 512
+ok   dimensions=512: response normalization is l2
+ok   dimensions=512: response carries the dimension-specific index signature
+ok   dimensions=512: model id is unchanged
+ok   dimensions=512: usage reports real token count
+ok   dimensions=768: explicit dimensions returns 200
+ok   dimensions=768: embedding has exactly 768 numbers
+ok   dimensions=768: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=768: returned vector has unit L2 norm
+ok   dimensions=768: response dimensions echoes 768
+ok   dimensions=768: response normalization is l2
+ok   dimensions=768: response carries the dimension-specific index signature
+ok   dimensions=768: model id is unchanged
+ok   dimensions=768: usage reports real token count
+ok   omitted dimensions defaults to 768 and matches explicit dimensions=768 exactly
+ok   response signature follows the backend source fingerprint
+
+[invalid dimensions]
+ok   valid dimensions=128 baseline succeeds
+ok   baseline request reached the backend once
+ok   dimensions=zero is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -1 is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=below range 64 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 64 and 128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 256 and 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=unsupported 384 is rejected with HTTP 400 naming dimensions
+ok   dimensions=above 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=beyond native 1024 is rejected with HTTP 400 naming dimensions
+ok   dimensions=float literal 128.0 is rejected with HTTP 400 naming dimensions
+ok   dimensions=fractional 256.5 is rejected with HTTP 400 naming dimensions
+ok   dimensions=string 256 is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean true is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean false is rejected with HTTP 400 naming dimensions
+ok   dimensions=null is rejected with HTTP 400 naming dimensions
+ok   dimensions=array [256] is rejected with HTTP 400 naming dimensions
+ok   dimensions=object is rejected with HTTP 400 naming dimensions
+ok   dimensions=very large integer is rejected with HTTP 400 naming dimensions
+ok   dimensions=int64 overflow is rejected with HTTP 400 naming dimensions
+ok   all invalid dimensions are rejected before calling the backend
+ok   valid request recovers exactly after dimension rejections
+
+[backend failures]
+ok   backend token-limit rejection becomes HTTP 400 with the diagnostic
+ok   backend inference failure becomes HTTP 500
+ok   non-finite model output is rejected instead of emitting invalid JSON
+ok   non-768 embedding is rejected
+ok   zero-norm native output cannot be L2-normalized and returns 500
+ok   non-finite native output is rejected before MRL truncation
+
+[WeMM 1024-dimension backend contract]
+ok   1024-dimension WeMM backend returns 200
+ok   WeMM response model defaults to wemm-embedding-omni-0.9b
+ok   WeMM response embeds 1024 finite values
+ok   768-dimension response from a 1024-dimension backend is rejected
+ok   WeMM backend overlong rejection maps to HTTP 400 with real token count and bucket
+
+117 checks, 0 failures
+[exit 0]
+
+$ ./build/model_metadata_tests
+
+[weight source fingerprint]
+ok   weight source aggregate matches independent SHA-256 fixture
+ok   weight source aggregate is independent of component ordering
+ok   changing one weight source component changes the aggregate deterministically
+
+[index signature]
+ok   default model id is embeddinggemma-2
+ok   default context length is the 64-token short bucket
+ok   default normalization is l2
+ok   default output dimensions are 768
+ok   MRL dimensions are [128, 256, 512, 768] in ascending order
+ok   default execution profile is fp16
+ok   default compute units are cpuAndNeuralEngine
+ok   signature preimage covers model, dimension, normalization, source fingerprint and profile
+ok   768-dim index signature matches independent SHA-256 fixture
+ok   128-dim index signature matches independent SHA-256 fixture
+ok   256-dim index signature matches independent SHA-256 fixture
+ok   512-dim index signature matches independent SHA-256 fixture
+ok   index signature is deterministic for repeated calls
+ok   signature for dimension 128 is a 64-char SHA-256 hex
+ok   signature for dimension 256 is a 64-char SHA-256 hex
+ok   signature for dimension 512 is a 64-char SHA-256 hex
+ok   signature for dimension 768 is a 64-char SHA-256 hex
+ok   model change changes the index signature
+ok   dimension change changes the index signature
+ok   normalization change changes the index signature
+ok   source fingerprint change changes the index signature
+ok   execution profile change changes the index signature
+ok   compute-unit change changes the index signature
+
+[dimension validation]
+ok   dimensions=128 is accepted
+ok   is_supported_dimensions accepts 128
+ok   dimensions=256 is accepted
+ok   is_supported_dimensions accepts 256
+ok   dimensions=512 is accepted
+ok   is_supported_dimensions accepts 512
+ok   dimensions=768 is accepted
+ok   is_supported_dimensions accepts 768
+ok   dimensions=0 is rejected with an error naming dimensions
+ok   dimensions=-1 is rejected with an error naming dimensions
+ok   dimensions=-128 is rejected with an error naming dimensions
+ok   dimensions=64 is rejected with an error naming dimensions
+ok   dimensions=127 is rejected with an error naming dimensions
+ok   dimensions=257 is rejected with an error naming dimensions
+ok   dimensions=384 is rejected with an error naming dimensions
+ok   dimensions=513 is rejected with an error naming dimensions
+ok   dimensions=1024 is rejected with an error naming dimensions
+ok   dimensions=4096 is rejected with an error naming dimensions
+
+[MRL truncation and re-normalization]
+ok   truncating to 2 dimensions returns a 2-dimensional vector
+ok   leading [3, 4] truncates to [3, 4] and re-normalizes to [0.6, 0.8]
+ok   native 4 dimensions return a 4-dimensional vector
+ok   native-dimension output is L2-normalized to unit length
+ok   normalized norm is 1
+ok   zero dimensions fails normalization with a dimensions diagnostic
+ok   dimensions beyond the native vector fail normalization
+ok   zero-norm leading slice is rejected instead of emitting NaNs
+ok   non-finite leading slice is rejected
+
+[model metadata documents]
+ok   metadata document is strict JSON: 
+ok   metadata object is a model
+ok   metadata id is embeddinggemma-2
+ok   metadata model is embeddinggemma-2
+ok   metadata owned_by is ghostane
+ok   context_length is 64 tokens
+ok   output_dimensions is 768
+ok   normalization is l2
+ok   profile is fp16
+ok   compute_units is cpuAndNeuralEngine
+ok   function is embed_64
+ok   bucket_tokens is 64
+ok   modalities reports [text]
+ok   mrl_dimensions reports [128, 256, 512, 768]
+ok   weight_source_sha256 is the aggregate source fingerprint
+ok   weight_source_files lists all five read-only source files
+ok   weight_source_files records the exact SHA-256 of each source file
+ok   index_signature is the deterministic 768-dimension signature
+ok   index_signature_preimage exposes the exact signed preimage
+ok   index_signature_algorithm is sha256
+ok   index_signatures carries one signature per supported dimension
+ok   index_signatures[128] matches fixture
+ok   index_signatures[256] matches fixture
+ok   index_signatures[512] matches fixture
+ok   index_signatures[768] matches fixture
+ok   /v1/models document is strict JSON: 
+ok   /v1/models object is list
+ok   /v1/models has one model entry
+ok   /v1/models data[0].id is embeddinggemma-2
+ok   /v1/models data[0].context_length is 64
+ok   /v1/models data[0].index_signature matches /props
+ok   /v1/models data[0] carries per-dimension signatures
+
+[metadata HTTP handler]
+ok   unrelated paths are left to other handlers
+ok   POST /props is rejected with 405 and names GET
+ok   GET /props while loading returns 503 status=loading ready=false
+ok   GET /props with no model loaded returns 503 status=not_loaded
+ok   GET /props without an embedding backend never reports ready metadata
+ok   GET /props ready returns 200 (query string ignored)
+ok   GET /props ready body is strict JSON: 
+ok   /props ready returns full model capabilities and default index signature
+ok   POST /v1/models is rejected with 405 and names GET
+ok   GET /v1/models while loading returns 503 status=loading ready=false
+ok   GET /v1/models with no model loaded returns 503 status=not_loaded
+ok   GET /v1/models without an embedding backend never reports ready metadata
+ok   GET /v1/models ready returns 200 (query string ignored)
+ok   GET /v1/models ready body is strict JSON: 
+ok   /v1/models ready wraps the same capability document as a model list
+
+100 checks, 0 failures
+[exit 0]
+
+$ ./build/gemma_cache_tests
+
+[cache directory precedence]
+ok   --cache-dir overrides env and default
+ok   resolution reports the cli source
+ok   GHOST_ANE_EMBED_CACHE_DIR overrides default when --cache-dir is absent
+ok   resolution reports the env source
+ok   default is the independent user cache under HOME
+ok   resolution reports the default source
+ok   HOME with trailing slash still resolves cleanly
+ok   passwd home is the fallback when HOME is unset
+ok   last-resort default is /tmp/GhostAneEmbed
+
+[source fingerprint and cache key]
+ok   fingerprint succeeds for a source directory
+ok   fingerprint covers every regular source file (package + runtime + config)
+ok   aggregate source fingerprint is a SHA-256 hex digest
+ok   every source file records its relative path, byte size and content SHA-256
+ok   fingerprint is deterministic across repeated reads
+ok   fingerprint is path independent (same content in a temporary copy matches)
+ok   cache key is a SHA-256 hex digest
+ok   cache key is deterministic
+ok   same content yields the same key
+ok   changing source file EmbeddingGemma2Text.mlpackage/Manifest.json changes the fingerprint and cache key
+ok   changing source file EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel changes the fingerprint and cache key
+ok   changing source file EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin changes the fingerprint and cache key
+ok   changing source file embeddings.bf16 changes the fingerprint and cache key
+ok   changing source file tokenizer.json changes the fingerprint and cache key
+ok   changing source file manifest.json changes the fingerprint and cache key
+ok   restoring the source restores the original fingerprint
+ok   cache key binds config field model_name
+ok   cache key binds config field function_name
+ok   cache key binds config field bucket_tokens
+ok   cache key binds config field compute_units
+ok   cache key binds config field profile
+ok   cache key binds config field os_version
+ok   fingerprint fails cleanly when a source file is missing
+ok   fingerprint fails cleanly when the source directory is missing
+
+[manifest and artifact inventory]
+ok   paths preserve cache dir
+ok   paths place entries under coreml/
+ok   entry dir is content-addressed by cache key
+ok   manifest path lives in the entry
+ok   compiled artifact path lives in the entry
+ok   scan_coreml_artifact succeeds for a compiled directory
+ok   scan lists all nested compiled files
+ok   artifact inventory is sorted by relative path
+ok   artifact byte total matches file inventory
+ok   scan fails for a missing artifact directory
+ok   source fingerprint for manifest fixture
+ok   build_coreml_cache_manifest succeeds
+ok   manifest records its format version
+ok   manifest records the content-addressed cache key
+ok   manifest records creation time
+ok   manifest records the compiled artifact inventory
+ok   manifest records profile, compute units and bucket
+ok   manifest records every source file hash
+ok   manifest JSON parses back
+ok   manifest roundtrip preserves all metadata
+ok   manifest parser rejects non-object documents
+ok   manifest parser rejects a wrong-typed field
+
+[validation, atomic publish and corruption handling]
+ok   fixture fingerprint
+ok   cold entry is a miss
+ok   prepare_coreml_staging_path creates the entry directory
+ok   staging path is isolated inside the content-addressed entry
+ok   manifest built for staged artifact
+ok   publish_coreml_cache_entry atomically installs artifact and manifest
+ok   published entry contains artifact and manifest
+ok   no staging or backup directories remain after publish
+ok   valid entry is a cache hit
+ok   missing manifest is a miss
+ok   truncated manifest JSON is invalid
+ok   manifest config mismatch is invalid: "profile": "w8a16"
+ok   manifest config mismatch is invalid: "compute_units": "cpuOnly"
+ok   manifest config mismatch is invalid: "bucket_tokens": 128
+ok   manifest config mismatch is invalid: "function_name": "embed_128"
+ok   manifest config mismatch is invalid: "model_name": "other"
+ok   manifest config mismatch is invalid: "os_version": "TestOS 2.0"
+ok   tampered cache key is invalid
+ok   restored manifest is a hit again
+ok   artifact content corruption is invalid
+ok   artifact restored is a hit
+ok   missing recorded artifact file is invalid
+ok   second staging prepared
+ok   manifest built for replacement artifact
+ok   replacement publish succeeds
+ok   replaced entry validates
+ok   replacement artifact is installed
+ok   replacement leaves no backup directories behind
+ok   cache path under a regular file fails with a clear cache diagnostic
+ok   unwritable cache directory fails with a clear cache diagnostic
+
+85 checks, 0 failures
+[exit 0]
+

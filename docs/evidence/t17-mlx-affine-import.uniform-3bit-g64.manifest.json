@@ -1,0 +1,94 @@
+{
+  "format": "ghostane-embed-coreml-cache-manifest/1",
+  "cache_key": "6cfa19f40beebac315d5aabff29bfc17549d04770ca8e56a52aaa1d3416fa318",
+  "created_at": "2026-12-18T21:45:05Z",
+  "source": {
+    "sha256": "d3189e5a760e8d6c2edf2da651f1ada1023a5005a2fb96cb1f672f3395ffd776",
+    "files": [
+      {
+        "path": "config.json",
+        "bytes": 4628,
+        "sha256": "78007c44dd7572e7eaf0892795b6fa7d8a2d254874e135dd00025dcd6107dfcc"
+      },
+      {
+        "path": "model.safetensors",
+        "bytes": 118787030,
+        "sha256": "bbaf40f7e9fa2bc15b0233187d73d3755b10b3b848908c21b8bff4f9fc48d797"
+      },
+      {
+        "path": "tokenizer.json",
+        "bytes": 32170510,
+        "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+      }
+    ]
+  },
+  "config": {
+    "model_name": "embeddinggemma-2",
+    "function_name": "embed_64",
+    "bucket_tokens": 64,
+    "compute_units": "cpuAndNeuralEngine",
+    "profile": "fp16",
+    "requested_quant": "original",
+    "source_dtype": "mlx-affine-3bit-g64",
+    "os_version": "Version 27.2.1 (Build 26B131)"
+  },
+  "artifact": {
+    "directory": "EmbeddingGemma2Text.mlmodelc",
+    "file_count": 4,
+    "bytes": 274365427,
+    "files": [
+      {
+        "path": "analytics/coremldata.bin",
+        "bytes": 243,
+        "sha256": "58d121de8a8d079bda10ca6dd4fdad033bdb3b4df728195f9ebef1819bbe15b8"
+      },
+      {
+        "path": "coremldata.bin",
+        "bytes": 261,
+        "sha256": "18b07441b0bc1c8cfcde870df78c2897b092d417354e9ad96928d7bc2622aa6e"
+      },
+      {
+        "path": "model.mil",
+        "bytes": 573307,
+        "sha256": "ce009f16e8019cf3a0f7ddab35e8c09901d147ab32f8bee0a3f99d1ffbe2bd80"
+      },
+      {
+        "path": "weights/weight.bin",
+        "bytes": 273791616,
+        "sha256": "c142ff123269b4d8361807ad137a1dc0f3b9a94d6470c88bb2b54d981b5a9ee4"
+      }
+    ]
+  },
+  "generated_files": [
+    {
+      "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+      "bytes": 585647,
+      "sha256": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee"
+    },
+    {
+      "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+      "bytes": 273791616,
+      "sha256": "c142ff123269b4d8361807ad137a1dc0f3b9a94d6470c88bb2b54d981b5a9ee4"
+    },
+    {
+      "path": "EmbeddingGemma2Text.mlpackage/Manifest.json",
+      "bytes": 617,
+      "sha256": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"
+    },
+    {
+      "path": "conversion_report.json",
+      "bytes": 92694,
+      "sha256": "86be28d957aaff4dbfaa61028d784192e4e6fa8b1894b235f57e15f24254904d"
+    },
+    {
+      "path": "embeddings.bf16",
+      "bytes": 268435456,
+      "sha256": "1fcc6f6b4e5d4d3523540396b5021e659d7500bef982619e7e1f83b42c01ffc1"
+    },
+    {
+      "path": "tokenizer.json",
+      "bytes": 32170510,
+      "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+    }
+  ]
+}

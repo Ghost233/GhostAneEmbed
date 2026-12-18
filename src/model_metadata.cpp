@@ -156,6 +156,20 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
   body += ",\"weight_conversion\":" + json::quote(metadata.weight_conversion);
   body += ",\"function\":" + json::quote(metadata.function_name);
   body += ",\"bucket_tokens\":" + std::to_string(metadata.bucket_tokens);
+  if (!metadata.length_buckets.empty()) {
+    body += ",\"max_context_length\":" + std::to_string(metadata.max_context_length);
+    body += ",\"length_buckets\":[";
+    for (std::size_t i = 0; i < metadata.length_buckets.size(); ++i) {
+      const ModelLengthBucket &bucket = metadata.length_buckets[i];
+      if (i != 0) body += ",";
+      body += "{\"function\":" + json::quote(bucket.function) + ",\"tokens\":" + std::to_string(bucket.tokens) +
+              ",\"slots\":" + std::to_string(bucket.slots) + ",\"schedule\":" + json::quote(bucket.schedule) + "}";
+    }
+    body += "]";
+    body += ",\"allow_truncate\":";
+    body += metadata.allow_truncate ? "true" : "false";
+    body += ",\"truncation_policy\":" + json::quote(metadata.allow_truncate ? "explicit-truncate-to-context-limit" : "reject-overlong");
+  }
   body += ",\"weight_source_sha256\":" + json::quote(metadata.weight_source_sha256);
   body += ",\"weight_source_files\":{";
   std::vector<std::pair<std::string, std::string>> sorted = metadata.weight_source_files;
