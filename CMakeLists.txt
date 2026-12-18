@@ -178,6 +178,26 @@ if(BUILD_TESTING)
   target_compile_options(embedding_http_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME embedding_http COMMAND embedding_http_tests)
 
+  add_executable(http_timeout_tests tests/http_timeout_tests.cpp)
+  target_link_libraries(http_timeout_tests PRIVATE ghostane_core)
+  target_compile_options(http_timeout_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME http_timeout COMMAND http_timeout_tests)
+  set_tests_properties(http_timeout PROPERTIES TIMEOUT 120)
+
+  # T09b: real-service read/write timeout tests reuse the read-only warm
+  # compiled cache when provided; both directories default to empty and fall
+  # back to the GHOSTANE_* environment variables, so nothing machine-specific
+  # is baked into the build.
+  set(GHOSTANE_TIMEOUT_TEST_CACHE_DIR "" CACHE PATH "Warm compiled Core ML cache directory reused read-only by T09b timeout tests")
+  add_executable(http_timeout_blackbox_tests tests/http_timeout_blackbox_tests.cpp)
+  target_link_libraries(http_timeout_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(http_timeout_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME http_timeout_blackbox
+    COMMAND http_timeout_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>,${GHOSTANE_TIMEOUT_TEST_CACHE_DIR},$ENV{GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>")
+  set_tests_properties(http_timeout_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   add_executable(model_metadata_tests tests/model_metadata_tests.cpp)
   target_link_libraries(model_metadata_tests PRIVATE ghostane_core)
   target_compile_options(model_metadata_tests PRIVATE -Wall -Wextra -Wpedantic)

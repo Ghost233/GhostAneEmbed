@@ -1,0 +1,4 @@
+http_server: connection timeout phase=request_headers timeout_s=1 elapsed_ms=1000; closing connection
+http_server: connection timeout phase=request_body timeout_s=1 elapsed_ms=1000; closing connection
+http_server: connection timeout phase=request_headers timeout_s=1 elapsed_ms=1000; closing connection
+http_server: connection timeout phase=response_write timeout_s=1 elapsed_ms=1000 bytes_sent=694812 bytes_total=4194407; closing connection

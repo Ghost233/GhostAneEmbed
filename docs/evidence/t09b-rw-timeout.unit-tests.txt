@@ -1,0 +1,66 @@
+
+[CLI -to/--timeout contract]
+ok   default timeout is 600 seconds
+ok   -to 1 selects a one-second timeout
+ok   --timeout 30 selects thirty seconds
+ok   boundary timeout value is accepted: 1
+ok   boundary timeout value is accepted: 86400
+ok   invalid --timeout value is a usage error (exit 2): zero
+ok   invalid --timeout value is a usage error (exit 2): negative
+ok   invalid --timeout value is a usage error (exit 2): large negative
+ok   invalid --timeout value is a usage error (exit 2): text
+ok   invalid --timeout value is a usage error (exit 2): fractional
+ok   invalid --timeout value is a usage error (exit 2): unit suffix
+ok   invalid --timeout value is a usage error (exit 2): above range
+ok   invalid --timeout value is a usage error (exit 2): overflow
+ok   -to 0 is rejected with exit code 2
+ok   missing timeout value is a usage error (exit 2): --timeout
+ok   missing timeout value is a usage error (exit 2): -to
+ok   missing timeout value is a usage error (exit 2): --timeout
+ok   missing timeout value is a usage error (exit 2): -to
+ok   duplicate timeout options are a usage error (exit 2)
+ok   duplicate timeout options are a usage error (exit 2)
+ok   timeout option composes with existing CLI options
+ok   --help documents -to/--timeout
+ok   --help documents the default timeout
+ok   --help documents the accepted timeout range
+ok   --help documents invalid timeout exit code 2
+
+[live server: slow reads end at the configured 1s deadline]
+ok   baseline normal request succeeds before any slow client
+ok   slow-header client connected
+     slow header: closed=1 elapsed_ms=1000 bytes_received=0 received_data=0
+ok   server closes a half-header client at the configured timeout
+ok   next normal request succeeds immediately after the header timeout
+     recovery latency_ms=0
+ok   slow-body client connected
+     slow body: closed=1 elapsed_ms=1014 bytes_received=0 received_data=0
+ok   server closes a half-body client at the configured timeout
+ok   next normal request succeeds immediately after the body timeout
+     recovery latency_ms=3
+ok   slow-trickle client connected
+     slow trickle: closed=1 elapsed_ms=1035 bytes_sent=43
+ok   trickling client is bounded by the absolute request-read deadline
+ok   next normal request succeeds immediately after the trickle timeout
+ok   server loop did not fail: 
+
+[live server: slow writer is aborted at the configured 1s deadline]
+ok   slow-writer client connected with a small receive buffer
+ok   slow-writer request sent; client deliberately does not read the response
+ok   normal request queued behind the slow writer recovers after the write timeout
+ok   write timeout released the server at the configured deadline
+     slow writer recovery elapsed_ms=1015
+ok   large response handler ran once
+ok   recovery handler ran once
+     drained_bytes=694812 peer_closed=1
+ok   server closed the slow-writer connection after aborting the write
+ok   slow writer received only a truncated prefix of the 4 MiB response
+ok   truncated slow response starts with valid headers
+ok   server loop did not fail after write timeout: 
+
+[live server: stop is prompt while a slow client is attached]
+ok   slow-reader client connected to a 60s-timeout server
+     stop latency_ms=96
+ok   server stop ends an attached slow reader instead of waiting for its 60s timeout
+
+http_timeout_tests: 48 checks, 0 failure(s)
