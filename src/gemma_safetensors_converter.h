@@ -50,14 +50,15 @@ struct GemmaPackageReport {
   std::string report_path;
 };
 
-// Read-only tensor view shared by the safetensors (T14) and GGUF (T15)
-// converters. Names and shapes use the canonical Hugging Face EmbeddingGemma 2
-// layout; each source adapter performs its own mapping/validation and returns
-// raw little-endian tensor bytes in canonical row-major order. dtype "Q8_0"
-// carries packed GGUF Q8_0 blocks (34 bytes per 32 elements); dtype "Q2_K",
-// "Q3_K", "Q4_K", "Q5_K" or "Q6_K" carries packed GGML K-quant super-blocks
-// (256 elements per block, 84/110/144/176/210 bytes). The shared conversion
-// path dequantizes them natively to FP32 before FP16/BF16 encoding.
+// Read-only tensor view shared by the safetensors (T14), GGUF (T15/T16a/T16b)
+// and MLX affine (T17) converters. Names and shapes use the canonical Hugging
+// Face EmbeddingGemma 2 layout; each source adapter performs its own
+// mapping/validation/dequantization and returns raw little-endian tensor bytes
+// in canonical row-major order. dtype "Q8_0" carries packed GGUF Q8_0 blocks
+// (34 bytes per 32 elements); dtype "Q2_K", "Q3_K", "Q4_K", "Q5_K" or "Q6_K"
+// carries packed GGML K-quant super-blocks (256 elements per block,
+// 84/110/144/176/210 bytes). The shared conversion path dequantizes them
+// natively to FP32 before FP16/BF16 encoding.
 struct GemmaTensorDescriptor {
   std::string dtype;  // "F32", "F16", "BF16", "Q8_0" or "Q2_K".."Q6_K"
   std::vector<std::int64_t> shape;

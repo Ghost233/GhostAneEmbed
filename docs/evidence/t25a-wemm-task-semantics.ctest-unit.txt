@@ -1,0 +1,15 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t25a-wemm-task-semantics/build
+    Start  3: wemm_unit
+1/5 Test  #3: wemm_unit ........................   Passed    0.00 sec
+    Start  6: wemm_tokenizer
+2/5 Test  #6: wemm_tokenizer ...................   Passed    0.21 sec
+    Start 12: embedding_http
+3/5 Test #12: embedding_http ...................   Passed    0.01 sec
+    Start 13: gemma_task_prompt
+4/5 Test #13: gemma_task_prompt ................   Passed    0.00 sec
+    Start 14: wemm_task_prompt
+5/5 Test #14: wemm_task_prompt .................   Passed    0.21 sec
+
+100% tests passed out of 5
+
+Total Test time (real) =   0.44 sec

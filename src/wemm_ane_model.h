@@ -56,6 +56,7 @@ struct WemmRequestStats {
   int token_count = 0;
   int sequence_chunks = 0;
   int image_tokens = 0;
+  int audio_tokens = 0;
   int ane_layers = 0;
   int ane_kernel_evaluations = 0;
   double embedding_lookup_ms = 0.0;
@@ -65,6 +66,18 @@ struct WemmRequestStats {
   double ane_unpack_ms = 0.0;
   double final_norm_pool_ms = 0.0;
   double forward_ms = 0.0;
+};
+
+// T32 auto selection needs the same read-only input identity that /props
+// reports as weight_source_sha256 before choosing a cache key/profile. When
+// prehashed is true WemmAneModel reuses these hashes instead of re-reading the
+// multi-GB safetensors source a second time.
+struct WemmSourceIdentity {
+  bool prehashed = false;
+  std::string config_sha256;
+  std::string weights_sha256;
+  std::string tokenizer_sha256;
+  double weights_hash_ms = 0.0;
 };
 
 // Input for the stateful chunked ANE forward used by multimodal (image+text)
@@ -83,6 +96,10 @@ struct WemmSequenceInput {
   // image_token_id consume consecutive rows of image_embeddings [N, hidden].
   int image_token_id = -1;
   std::vector<float> image_embeddings;
+  // T41: same masked-scatter contract for audio placeholder tokens
+  // (<|audio_pad|>, id 248076) consumed sequentially by the stateful trunk.
+  int audio_token_id = -1;
+  std::vector<float> audio_embeddings;
 };
 
 // WeMM-Embedding-Omni-0.9B text trunk executed as 24 mixed layers with all
@@ -93,7 +110,9 @@ struct WemmSequenceInput {
 class WemmAneModel {
  public:
   explicit WemmAneModel(const std::string &model_dir, const std::string &cache_dir = {},
-                         AneQuantMode quant = AneQuantMode::kOriginal);
+                         AneQuantMode quant = AneQuantMode::kOriginal,
+                         const AneQuantPolicy *resolved_policy = nullptr,
+                         const WemmSourceIdentity *source_identity = nullptr);
   ~WemmAneModel();
   WemmAneModel(const WemmAneModel &) = delete;
   WemmAneModel &operator=(const WemmAneModel &) = delete;

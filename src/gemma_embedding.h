@@ -4,12 +4,16 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "embedding_http.h"
 #include "ane_quant.h"
 #include "gemma_text_buckets.h"
+#include "quant_selection.h"
 
 namespace ghostane {
+
+class MetricsRegistry;
 
 class GemmaTokenizer;
 
@@ -21,6 +25,9 @@ struct GemmaEmbeddingOptions {
   // modes use the source fp16 ML Program; requested_quant still separates cache
   // entries, manifests and IndexSignatures.
   AneQuantMode quant = AneQuantMode::kOriginal;
+  // T32 replayable measurement records consulted only by explicit auto; explicit
+  // original/fp16 ignore them.
+  QuantRecordSet quant_records;
   // T13b --pack-only: after preparation/load, revalidate the published cache
   // entry checksums (manifest, compiled artifact and generated assets) so a
   // complete pack is only reported valid when a later serving process will
@@ -30,6 +37,11 @@ struct GemmaEmbeddingOptions {
   // text bucket present in the package) and explicit truncation policy.
   std::size_t ctx_size = 0;
   bool allow_truncate = false;
+  // T39a: serving lifecycle observation and explicit preload policy.
+  // metrics is optional (nullptr for standalone use); preload_all defaults false
+  // so modality towers remain lazy unless the operator explicitly opts in.
+  MetricsRegistry *metrics = nullptr;
+  bool preload_all = false;
 };
 
 struct GemmaEmbeddingInfo {
@@ -86,9 +98,25 @@ struct GemmaEmbeddingInfo {
   std::string audio_function = "audio_512";
   int audio_bucket_tokens = 512;
   int audio_last_valid_tokens = 0;
+  // T37 video front end: vision_140 per sampled frame, sampled at fps=1 with
+  // max_frames=32 and uniform overflow; text sequences use available buckets up
+  // to 8192 tokens. The vision tower stays lazy.
+  std::string video_function = "vision_140";
+  std::string video_state = "unavailable";  // unavailable | unloaded | loaded
+  std::string video_last_vision_function;
+  std::string video_last_text_function;
+  std::size_t video_last_text_bucket_tokens = 0;
+  int video_last_frames = 0;
+  int video_last_soft_tokens_per_frame = 0;
+  int video_loaded_frames = 0;
+  double video_last_decode_ms = 0.0;
+  double video_last_preprocess_ms = 0.0;
+  double video_last_vision_ms = 0.0;
+  double video_last_text_ms = 0.0;
   // T14 native safetensors -> Core ML conversion diagnostics.
   bool raw_safetensors_mode = false;
   bool gguf_mode = false;
+  bool mlx_mode = false;
   std::string conversion_decision;  // generated | cache-hit | not-applicable
   int conversion_calls = 0;
   double conversion_ms = 0.0;
@@ -98,6 +126,8 @@ struct GemmaEmbeddingInfo {
   std::string source_tokenizer_sha256;
   std::string source_gguf_sha256;
   std::string gguf_source_dtype;
+  std::string mlx_source_dtype;
+  std::size_t mlx_quantized_modules = 0;
   std::size_t weight_tensors = 0;
   std::uint64_t weight_elements = 0;
   std::uint64_t weight_overflow_count = 0;
@@ -134,12 +164,20 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
   EmbedResultKind embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
                                    std::string *error) const override;
 
+  // T39a: compile/load every available media modality tower (vision, audio)
+  // and, when any media tower is available, the shared embed_512 multimodal
+  // text bucket. Called by load() before readiness when preload_all is set.
+  bool preload_all_towers(std::string *error);
+
   const GemmaTokenizer *tokenizer() const;
   const GemmaEmbeddingInfo &info() const;
   const std::string &compute_plan_summary() const;
 
  private:
   GemmaEmbeddingEngine();
+  EmbedResultKind embed_video(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
+  EmbedResultKind run_token_rows(const std::vector<float> &rows, std::size_t row_count, std::vector<float> *values,
+                                 std::string *function_out, std::size_t *bucket_tokens_out, std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

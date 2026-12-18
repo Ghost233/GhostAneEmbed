@@ -1,0 +1,545 @@
+[T17 MLX affine import blackbox] 7 source(s)
+
+===== uniform-2bit-g64: /Volumes/外挂/cache/gemma-mlx-affine/uniform-2bit-g64 (mlx-affine-2bit-g64) =====
+ok   uniform-2bit-g64: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   uniform-2bit-g64: source safetensors header readable
+ok   uniform-2bit-g64: source header independently matches manifest for every quantized module's U32 weight, scales and biases shapes
+
+[cold conversion + Core ML compile + ANE load]
+ok   uniform-2bit-g64: cold model becomes ready (/health 200 ok)
+ok   uniform-2bit-g64: /health reports 503 loading while converting/compiling
+ok   uniform-2bit-g64: cold start records cache miss, compile action and one Core ML compile call
+ok   uniform-2bit-g64: cold start records real compile and load timing
+ok   uniform-2bit-g64: cold start records native MLX affine conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   uniform-2bit-g64: cold conversion timing recorded
+ok   uniform-2bit-g64: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   uniform-2bit-g64: ready log records actual profile/compute units/bucket
+ok   uniform-2bit-g64: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   uniform-2bit-g64: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   uniform-2bit-g64: cache manifest parses: 
+ok   uniform-2bit-g64: cache key is a distinct 64-hex content-addressed key
+ok   uniform-2bit-g64: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   uniform-2bit-g64: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   uniform-2bit-g64: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   uniform-2bit-g64: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   uniform-2bit-g64: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   uniform-2bit-g64: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   uniform-2bit-g64: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   uniform-2bit-g64: cache entry contains compiled .mlmodelc
+ok   uniform-2bit-g64: conversion report records source kind/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   uniform-2bit-g64: conversion report source_details per-module bits/group_size, U32/F32/BF16 shapes and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-affine-2bit-g64
+ok   /props reports weight_conversion=mlx-affine-2bit-g64-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-2bit-g64/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999392); min official high-precision cosine 0.587131
+ok   uniform-2bit-g64/cold: all native embedding values finite
+ok   uniform-2bit-g64/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999685)
+ok   uniform-2bit-g64/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999547)
+ok   uniform-2bit-g64/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999436)
+ok   uniform-2bit-g64/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999392)
+ok   uniform-2bit-g64/cold: all MRL replies echo the requested dimensions and vector length
+ok   uniform-2bit-g64/cold: all MRL embedding values finite
+ok   uniform-2bit-g64/cold: all MRL embeddings L2-normalized after renormalization
+ok   uniform-2bit-g64: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   uniform-2bit-g64: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   uniform-2bit-g64: warm cache entry becomes ready (/health 200 ok)
+ok   uniform-2bit-g64: warm start hits validated cache and does not call compileModelAtURL
+ok   uniform-2bit-g64: warm start reuses generated package/table without re-converting MLX
+ok   uniform-2bit-g64: warm hit leaves the validated cache manifest untouched
+ok   uniform-2bit-g64/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999392); min official high-precision cosine 0.587131
+ok   uniform-2bit-g64/warm: all native embedding values finite
+ok   uniform-2bit-g64: warm output matches cold output (max abs diff 0.000000)
+ok   uniform-2bit-g64: warm service shuts down cleanly on SIGTERM
+  timing: uniform-2bit-g64 cold ready 71474.2 ms, warm ready 46951.8 ms
+ok   uniform-2bit-g64: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+===== uniform-3bit-g64: /Volumes/外挂/cache/gemma-mlx-affine/uniform-3bit-g64 (mlx-affine-3bit-g64) =====
+ok   uniform-3bit-g64: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   uniform-3bit-g64: source safetensors header readable
+ok   uniform-3bit-g64: source header independently matches manifest for every quantized module's U32 weight, scales and biases shapes
+
+[cold conversion + Core ML compile + ANE load]
+ok   uniform-3bit-g64: cold model becomes ready (/health 200 ok)
+ok   uniform-3bit-g64: /health reports 503 loading while converting/compiling
+ok   uniform-3bit-g64: cold start records cache miss, compile action and one Core ML compile call
+ok   uniform-3bit-g64: cold start records real compile and load timing
+ok   uniform-3bit-g64: cold start records native MLX affine conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   uniform-3bit-g64: cold conversion timing recorded
+ok   uniform-3bit-g64: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   uniform-3bit-g64: ready log records actual profile/compute units/bucket
+ok   uniform-3bit-g64: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   uniform-3bit-g64: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   uniform-3bit-g64: cache manifest parses: 
+ok   uniform-3bit-g64: cache key is a distinct 64-hex content-addressed key
+ok   uniform-3bit-g64: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   uniform-3bit-g64: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   uniform-3bit-g64: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   uniform-3bit-g64: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   uniform-3bit-g64: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   uniform-3bit-g64: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   uniform-3bit-g64: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   uniform-3bit-g64: cache entry contains compiled .mlmodelc
+ok   uniform-3bit-g64: conversion report records source kind/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   uniform-3bit-g64: conversion report source_details per-module bits/group_size, U32/F32/BF16 shapes and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-affine-3bit-g64
+ok   /props reports weight_conversion=mlx-affine-3bit-g64-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-3bit-g64/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999980); min official high-precision cosine 0.880531
+ok   uniform-3bit-g64/cold: all native embedding values finite
+ok   uniform-3bit-g64/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999987)
+ok   uniform-3bit-g64/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999982)
+ok   uniform-3bit-g64/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999982)
+ok   uniform-3bit-g64/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999980)
+ok   uniform-3bit-g64/cold: all MRL replies echo the requested dimensions and vector length
+ok   uniform-3bit-g64/cold: all MRL embedding values finite
+ok   uniform-3bit-g64/cold: all MRL embeddings L2-normalized after renormalization
+ok   uniform-3bit-g64: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   uniform-3bit-g64: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   uniform-3bit-g64: warm cache entry becomes ready (/health 200 ok)
+ok   uniform-3bit-g64: warm start hits validated cache and does not call compileModelAtURL
+ok   uniform-3bit-g64: warm start reuses generated package/table without re-converting MLX
+ok   uniform-3bit-g64: warm hit leaves the validated cache manifest untouched
+ok   uniform-3bit-g64/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999980); min official high-precision cosine 0.880531
+ok   uniform-3bit-g64/warm: all native embedding values finite
+ok   uniform-3bit-g64: warm output matches cold output (max abs diff 0.000000)
+ok   uniform-3bit-g64: warm service shuts down cleanly on SIGTERM
+  timing: uniform-3bit-g64 cold ready 107545.2 ms, warm ready 1573.1 ms
+ok   uniform-3bit-g64: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+===== uniform-4bit-g64: /Volumes/外挂/cache/gemma-mlx-affine/uniform-4bit-g64 (mlx-affine-4bit-g64) =====
+ok   uniform-4bit-g64: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   uniform-4bit-g64: source safetensors header readable
+ok   uniform-4bit-g64: source header independently matches manifest for every quantized module's U32 weight, scales and biases shapes
+
+[cold conversion + Core ML compile + ANE load]
+ok   uniform-4bit-g64: cold model becomes ready (/health 200 ok)
+ok   uniform-4bit-g64: /health reports 503 loading while converting/compiling
+ok   uniform-4bit-g64: cold start records cache miss, compile action and one Core ML compile call
+ok   uniform-4bit-g64: cold start records real compile and load timing
+ok   uniform-4bit-g64: cold start records native MLX affine conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   uniform-4bit-g64: cold conversion timing recorded
+ok   uniform-4bit-g64: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   uniform-4bit-g64: ready log records actual profile/compute units/bucket
+ok   uniform-4bit-g64: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   uniform-4bit-g64: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   uniform-4bit-g64: cache manifest parses: 
+ok   uniform-4bit-g64: cache key is a distinct 64-hex content-addressed key
+ok   uniform-4bit-g64: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   uniform-4bit-g64: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   uniform-4bit-g64: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   uniform-4bit-g64: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   uniform-4bit-g64: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   uniform-4bit-g64: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   uniform-4bit-g64: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   uniform-4bit-g64: cache entry contains compiled .mlmodelc
+ok   uniform-4bit-g64: conversion report records source kind/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   uniform-4bit-g64: conversion report source_details per-module bits/group_size, U32/F32/BF16 shapes and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-affine-4bit-g64
+ok   /props reports weight_conversion=mlx-affine-4bit-g64-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-4bit-g64/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999988); min official high-precision cosine 0.946631
+ok   uniform-4bit-g64/cold: all native embedding values finite
+ok   uniform-4bit-g64/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999993)
+ok   uniform-4bit-g64/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999990)
+ok   uniform-4bit-g64/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999988)
+ok   uniform-4bit-g64/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999988)
+ok   uniform-4bit-g64/cold: all MRL replies echo the requested dimensions and vector length
+ok   uniform-4bit-g64/cold: all MRL embedding values finite
+ok   uniform-4bit-g64/cold: all MRL embeddings L2-normalized after renormalization
+ok   uniform-4bit-g64: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   uniform-4bit-g64: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   uniform-4bit-g64: warm cache entry becomes ready (/health 200 ok)
+ok   uniform-4bit-g64: warm start hits validated cache and does not call compileModelAtURL
+ok   uniform-4bit-g64: warm start reuses generated package/table without re-converting MLX
+ok   uniform-4bit-g64: warm hit leaves the validated cache manifest untouched
+ok   uniform-4bit-g64/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999988); min official high-precision cosine 0.946631
+ok   uniform-4bit-g64/warm: all native embedding values finite
+ok   uniform-4bit-g64: warm output matches cold output (max abs diff 0.000000)
+ok   uniform-4bit-g64: warm service shuts down cleanly on SIGTERM
+  timing: uniform-4bit-g64 cold ready 47531.4 ms, warm ready 1751.3 ms
+ok   uniform-4bit-g64: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+===== uniform-5bit-g64: /Volumes/外挂/cache/gemma-mlx-affine/uniform-5bit-g64 (mlx-affine-5bit-g64) =====
+ok   uniform-5bit-g64: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   uniform-5bit-g64: source safetensors header readable
+ok   uniform-5bit-g64: source header independently matches manifest for every quantized module's U32 weight, scales and biases shapes
+
+[cold conversion + Core ML compile + ANE load]
+ok   uniform-5bit-g64: cold model becomes ready (/health 200 ok)
+ok   uniform-5bit-g64: /health reports 503 loading while converting/compiling
+ok   uniform-5bit-g64: cold start records cache miss, compile action and one Core ML compile call
+ok   uniform-5bit-g64: cold start records real compile and load timing
+ok   uniform-5bit-g64: cold start records native MLX affine conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   uniform-5bit-g64: cold conversion timing recorded
+ok   uniform-5bit-g64: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   uniform-5bit-g64: ready log records actual profile/compute units/bucket
+ok   uniform-5bit-g64: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   uniform-5bit-g64: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   uniform-5bit-g64: cache manifest parses: 
+ok   uniform-5bit-g64: cache key is a distinct 64-hex content-addressed key
+ok   uniform-5bit-g64: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   uniform-5bit-g64: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   uniform-5bit-g64: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   uniform-5bit-g64: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   uniform-5bit-g64: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   uniform-5bit-g64: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   uniform-5bit-g64: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   uniform-5bit-g64: cache entry contains compiled .mlmodelc
+ok   uniform-5bit-g64: conversion report records source kind/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   uniform-5bit-g64: conversion report source_details per-module bits/group_size, U32/F32/BF16 shapes and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-affine-5bit-g64
+ok   /props reports weight_conversion=mlx-affine-5bit-g64-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-5bit-g64/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999979); min official high-precision cosine 0.986714
+ok   uniform-5bit-g64/cold: all native embedding values finite
+ok   uniform-5bit-g64/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999989)
+ok   uniform-5bit-g64/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999982)
+ok   uniform-5bit-g64/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999980)
+ok   uniform-5bit-g64/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999979)
+ok   uniform-5bit-g64/cold: all MRL replies echo the requested dimensions and vector length
+ok   uniform-5bit-g64/cold: all MRL embedding values finite
+ok   uniform-5bit-g64/cold: all MRL embeddings L2-normalized after renormalization
+ok   uniform-5bit-g64: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   uniform-5bit-g64: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   uniform-5bit-g64: warm cache entry becomes ready (/health 200 ok)
+ok   uniform-5bit-g64: warm start hits validated cache and does not call compileModelAtURL
+ok   uniform-5bit-g64: warm start reuses generated package/table without re-converting MLX
+ok   uniform-5bit-g64: warm hit leaves the validated cache manifest untouched
+ok   uniform-5bit-g64/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999979); min official high-precision cosine 0.986714
+ok   uniform-5bit-g64/warm: all native embedding values finite
+ok   uniform-5bit-g64: warm output matches cold output (max abs diff 0.000000)
+ok   uniform-5bit-g64: warm service shuts down cleanly on SIGTERM
+  timing: uniform-5bit-g64 cold ready 42388.3 ms, warm ready 1509.2 ms
+ok   uniform-5bit-g64: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+===== uniform-6bit-g64: /Volumes/外挂/cache/gemma-mlx-affine/uniform-6bit-g64 (mlx-affine-6bit-g64) =====
+ok   uniform-6bit-g64: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   uniform-6bit-g64: source safetensors header readable
+ok   uniform-6bit-g64: source header independently matches manifest for every quantized module's U32 weight, scales and biases shapes
+
+[cold conversion + Core ML compile + ANE load]
+ok   uniform-6bit-g64: cold model becomes ready (/health 200 ok)
+ok   uniform-6bit-g64: /health reports 503 loading while converting/compiling
+ok   uniform-6bit-g64: cold start records cache miss, compile action and one Core ML compile call
+ok   uniform-6bit-g64: cold start records real compile and load timing
+ok   uniform-6bit-g64: cold start records native MLX affine conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   uniform-6bit-g64: cold conversion timing recorded
+ok   uniform-6bit-g64: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   uniform-6bit-g64: ready log records actual profile/compute units/bucket
+ok   uniform-6bit-g64: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   uniform-6bit-g64: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   uniform-6bit-g64: cache manifest parses: 
+ok   uniform-6bit-g64: cache key is a distinct 64-hex content-addressed key
+ok   uniform-6bit-g64: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   uniform-6bit-g64: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   uniform-6bit-g64: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   uniform-6bit-g64: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   uniform-6bit-g64: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   uniform-6bit-g64: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   uniform-6bit-g64: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   uniform-6bit-g64: cache entry contains compiled .mlmodelc
+ok   uniform-6bit-g64: conversion report records source kind/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   uniform-6bit-g64: conversion report source_details per-module bits/group_size, U32/F32/BF16 shapes and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-affine-6bit-g64
+ok   /props reports weight_conversion=mlx-affine-6bit-g64-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-6bit-g64/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999980); min official high-precision cosine 0.995431
+ok   uniform-6bit-g64/cold: all native embedding values finite
+ok   uniform-6bit-g64/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999988)
+ok   uniform-6bit-g64/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999984)
+ok   uniform-6bit-g64/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999981)
+ok   uniform-6bit-g64/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999980)
+ok   uniform-6bit-g64/cold: all MRL replies echo the requested dimensions and vector length
+ok   uniform-6bit-g64/cold: all MRL embedding values finite
+ok   uniform-6bit-g64/cold: all MRL embeddings L2-normalized after renormalization
+ok   uniform-6bit-g64: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   uniform-6bit-g64: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   uniform-6bit-g64: warm cache entry becomes ready (/health 200 ok)
+ok   uniform-6bit-g64: warm start hits validated cache and does not call compileModelAtURL
+ok   uniform-6bit-g64: warm start reuses generated package/table without re-converting MLX
+ok   uniform-6bit-g64: warm hit leaves the validated cache manifest untouched
+ok   uniform-6bit-g64/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999980); min official high-precision cosine 0.995431
+ok   uniform-6bit-g64/warm: all native embedding values finite
+ok   uniform-6bit-g64: warm output matches cold output (max abs diff 0.000000)
+ok   uniform-6bit-g64: warm service shuts down cleanly on SIGTERM
+  timing: uniform-6bit-g64 cold ready 30821.1 ms, warm ready 1514.5 ms
+ok   uniform-6bit-g64: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+===== uniform-8bit-g64: /Volumes/外挂/cache/gemma-mlx-affine/uniform-8bit-g64 (mlx-affine-8bit-g64) =====
+ok   uniform-8bit-g64: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   uniform-8bit-g64: source safetensors header readable
+ok   uniform-8bit-g64: source header independently matches manifest for every quantized module's U32 weight, scales and biases shapes
+
+[cold conversion + Core ML compile + ANE load]
+ok   uniform-8bit-g64: cold model becomes ready (/health 200 ok)
+ok   uniform-8bit-g64: /health reports 503 loading while converting/compiling
+ok   uniform-8bit-g64: cold start records cache miss, compile action and one Core ML compile call
+ok   uniform-8bit-g64: cold start records real compile and load timing
+ok   uniform-8bit-g64: cold start records native MLX affine conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   uniform-8bit-g64: cold conversion timing recorded
+ok   uniform-8bit-g64: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   uniform-8bit-g64: ready log records actual profile/compute units/bucket
+ok   uniform-8bit-g64: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   uniform-8bit-g64: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   uniform-8bit-g64: cache manifest parses: 
+ok   uniform-8bit-g64: cache key is a distinct 64-hex content-addressed key
+ok   uniform-8bit-g64: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   uniform-8bit-g64: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   uniform-8bit-g64: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   uniform-8bit-g64: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   uniform-8bit-g64: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   uniform-8bit-g64: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   uniform-8bit-g64: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   uniform-8bit-g64: cache entry contains compiled .mlmodelc
+ok   uniform-8bit-g64: conversion report records source kind/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   uniform-8bit-g64: conversion report source_details per-module bits/group_size, U32/F32/BF16 shapes and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-affine-8bit-g64
+ok   /props reports weight_conversion=mlx-affine-8bit-g64-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-8bit-g64/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999981); min official high-precision cosine 0.999498
+ok   uniform-8bit-g64/cold: all native embedding values finite
+ok   uniform-8bit-g64/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999988)
+ok   uniform-8bit-g64/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999984)
+ok   uniform-8bit-g64/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999982)
+ok   uniform-8bit-g64/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999981)
+ok   uniform-8bit-g64/cold: all MRL replies echo the requested dimensions and vector length
+ok   uniform-8bit-g64/cold: all MRL embedding values finite
+ok   uniform-8bit-g64/cold: all MRL embeddings L2-normalized after renormalization
+ok   uniform-8bit-g64: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   uniform-8bit-g64: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   uniform-8bit-g64: warm cache entry becomes ready (/health 200 ok)
+ok   uniform-8bit-g64: warm start hits validated cache and does not call compileModelAtURL
+ok   uniform-8bit-g64: warm start reuses generated package/table without re-converting MLX
+ok   uniform-8bit-g64: warm hit leaves the validated cache manifest untouched
+ok   uniform-8bit-g64/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999981); min official high-precision cosine 0.999498
+ok   uniform-8bit-g64/warm: all native embedding values finite
+ok   uniform-8bit-g64: warm output matches cold output (max abs diff 0.000000)
+ok   uniform-8bit-g64: warm service shuts down cleanly on SIGTERM
+  timing: uniform-8bit-g64 cold ready 44304.8 ms, warm ready 1453.7 ms
+ok   uniform-8bit-g64: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+===== mixed-overrides: /Volumes/外挂/cache/gemma-mlx-affine/mixed-overrides (mlx-affine-mixed) =====
+ok   mixed-overrides: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   mixed-overrides: source safetensors header readable
+ok   mixed-overrides: source header independently matches manifest for every quantized module's U32 weight, scales and biases shapes
+
+[cold conversion + Core ML compile + ANE load]
+ok   mixed-overrides: cold model becomes ready (/health 200 ok)
+ok   mixed-overrides: /health reports 503 loading while converting/compiling
+ok   mixed-overrides: cold start records cache miss, compile action and one Core ML compile call
+ok   mixed-overrides: cold start records real compile and load timing
+ok   mixed-overrides: cold start records native MLX affine conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   mixed-overrides: cold conversion timing recorded
+ok   mixed-overrides: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   mixed-overrides: ready log records actual profile/compute units/bucket
+ok   mixed-overrides: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   mixed-overrides: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   mixed-overrides: cache manifest parses: 
+ok   mixed-overrides: cache key is a distinct 64-hex content-addressed key
+ok   mixed-overrides: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   mixed-overrides: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   mixed-overrides: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   mixed-overrides: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   mixed-overrides: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   mixed-overrides: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   mixed-overrides: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   mixed-overrides: cache entry contains compiled .mlmodelc
+ok   mixed-overrides: conversion report records source kind/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   mixed-overrides: conversion report source_details per-module bits/group_size, U32/F32/BF16 shapes and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-affine-mixed
+ok   /props reports weight_conversion=mlx-affine-mixed-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   mixed-overrides/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999986); min official high-precision cosine 0.957971
+ok   mixed-overrides/cold: all native embedding values finite
+ok   mixed-overrides/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999992)
+ok   mixed-overrides/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999987)
+ok   mixed-overrides/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999986)
+ok   mixed-overrides/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999986)
+ok   mixed-overrides/cold: all MRL replies echo the requested dimensions and vector length
+ok   mixed-overrides/cold: all MRL embedding values finite
+ok   mixed-overrides/cold: all MRL embeddings L2-normalized after renormalization
+ok   mixed-overrides: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   mixed-overrides: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   mixed-overrides: warm cache entry becomes ready (/health 200 ok)
+ok   mixed-overrides: warm start hits validated cache and does not call compileModelAtURL
+ok   mixed-overrides: warm start reuses generated package/table without re-converting MLX
+ok   mixed-overrides: warm hit leaves the validated cache manifest untouched
+ok   mixed-overrides/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999986); min official high-precision cosine 0.957971
+ok   mixed-overrides/warm: all native embedding values finite
+ok   mixed-overrides: warm output matches cold output (max abs diff 0.000000)
+ok   mixed-overrides: warm service shuts down cleanly on SIGTERM
+  timing: mixed-overrides cold ready 35222.4 ms, warm ready 1520.2 ms
+ok   mixed-overrides: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+ok   every tested MLX affine source has its own distinct cache key
+
+[requested_quant isolation: same MLX source with --ane-quant fp16 selects a distinct cache entry]
+ok   uniform-2bit-g64/fp16: model becomes ready with --ane-quant fp16
+ok   uniform-2bit-g64/fp16: selects a new distinct content-addressed cache entry
+ok   uniform-2bit-g64/fp16: manifest records requested_quant=fp16, source_dtype=mlx-affine-2bit-g64 and profile=fp16
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=fp16
+ok   /props reports actual source_dtype=mlx-affine-2bit-g64
+ok   /props reports weight_conversion=mlx-affine-2bit-g64-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-2bit-g64/fp16: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999392); min official high-precision cosine 0.587131
+ok   uniform-2bit-g64/fp16: all native embedding values finite
+ok   uniform-2bit-g64/fp16: service shuts down cleanly on SIGTERM
+ok   uniform-2bit-g64: requested_quant=fp16 run leaves the original-mode cache manifest untouched
+
+[read-only source preservation after all runs]
+ok   uniform-2bit-g64: source still contains config.json/model.safetensors/tokenizer.json
+ok   uniform-3bit-g64: source still contains config.json/model.safetensors/tokenizer.json
+ok   uniform-4bit-g64: source still contains config.json/model.safetensors/tokenizer.json
+ok   uniform-5bit-g64: source still contains config.json/model.safetensors/tokenizer.json
+ok   uniform-6bit-g64: source still contains config.json/model.safetensors/tokenizer.json
+ok   uniform-8bit-g64: source still contains config.json/model.safetensors/tokenizer.json
+ok   mixed-overrides: source still contains config.json/model.safetensors/tokenizer.json
+
+[rejection diagnostics: bits/group/mode/missing scales/biases/wrong shapes/read-only derived copies]
+ok   MLX rejection base config readable
+ok   bits=1 derived config written
+ok   bits=1 rejected with supported bit-width list
+ok   bits=7 derived config written
+ok   bits=7 rejected with supported bit-width list
+ok   group_size=16 derived config written
+ok   group_size=16 rejected with supported group sizes
+ok   group_size=256 derived config written
+ok   group_size=256 rejected with supported group sizes
+ok   mode=mxfp4 derived config written
+ok   non-affine mode mxfp4 rejected with affine-only diagnostic
+ok   mode=nvfp4 derived config written
+ok   non-affine mode nvfp4 rejected before group size
+ok   unknown override derived config written
+ok   unknown per-module override key rejected
+ok   override bits=9 derived config written
+ok   per-module override bits=9 rejected naming module
+ok   missing-scales derived sparse safetensors written
+ok   missing .scales tensor rejected naming module and scales tensor
+ok   missing-biases derived sparse safetensors written
+ok   missing .biases tensor rejected naming module and biases tensor
+ok   missing-weight derived sparse safetensors written
+ok   missing packed .weight tensor rejected naming module
+ok   wrong-scales-shape derived sparse safetensors written
+ok   wrong scales shape rejected with actual and expected grouped shape
+ok   wrong-weight-dtype derived sparse safetensors written
+ok   non-U32 packed weight dtype rejected naming tensor and expected dtype
+ok   missing tokenizer.json rejected with diagnostic
+ok   missing model.safetensors rejected with diagnostic
+ok   uniform-2bit-g64: source directory unchanged after rejection runs on derived copies
+ok   uniform-3bit-g64: source directory unchanged after rejection runs on derived copies
+ok   uniform-4bit-g64: source directory unchanged after rejection runs on derived copies
+ok   uniform-5bit-g64: source directory unchanged after rejection runs on derived copies
+ok   uniform-6bit-g64: source directory unchanged after rejection runs on derived copies
+ok   uniform-8bit-g64: source directory unchanged after rejection runs on derived copies
+ok   mixed-overrides: source directory unchanged after rejection runs on derived copies
+
+470 checks, 0 failures
+EXIT=0

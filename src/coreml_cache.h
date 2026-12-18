@@ -96,6 +96,13 @@ bool compute_gemma_raw_source_fingerprint(const std::string &model_dir, CoreMlSo
 bool compute_gemma_gguf_source_fingerprint(const std::string &gguf_path, CoreMlSourceFingerprint *out,
                                            std::string *error);
 
+// Fingerprints a read-only MLX affine quantized source directory (config.json,
+// model.safetensors, tokenizer.json and any other regular files) using the
+// sorted-file aggregate scheme, so any weight/config/tokenizer change selects
+// a new cache entry.
+bool compute_gemma_mlx_source_fingerprint(const std::string &model_dir, CoreMlSourceFingerprint *out,
+                                          std::string *error);
+
 // SHA-256 over format version, source fingerprint, model, function, bucket,
 // compute units, actual profile, requested_quant and OS version.
 std::string compute_coreml_cache_key(const CoreMlSourceFingerprint &source,

@@ -1,0 +1,81 @@
+$ HOME=/tmp/ghostane-t37-home CFFIXED_USER_HOME=/tmp/ghostane-t37-home TMPDIR=/tmp/ghostane-t37-tmp GHOSTANE_TEST_CACHE_DIR=/Volumes/外挂/cache/ghostane-t37-cache GHOSTANE_TEST_HOME=/tmp/ghostane-t37-home ./build/gemma_video_blackbox_tests ./build/ghost-ane-embed /Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane tools/gemma_video_reference/references/google-embeddinggemma-2 tools/gemma_video_reference/videos
+T37 Gemma video black-box tests
+ok   video reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e
+ok   video reference cosine threshold is at least 0.999
+ok   reference includes video-only, video+text, explicit placeholder, MRL and all bucket boundaries
+
+[live service: auto-discovered vision, lazy vision_140, official video sampling and buckets]
+ok   service becomes ready with auto-discovered vision resources
+ok   startup declares text/image/video capabilities but keeps vision_280 and vision_140 lazy and unloaded
+ok   GET /props declares modalities [text,image,video] with a vision pack
+ok   GET /v1/models data[0] declares video in modalities
+ok   video-short-only: HTTP 200 with one 768-d finite vector and official evaluated token count 276
+ok   video-short-only: returned vector is L2-normalized
+     video-short-only: frames=2 soft/frame=135 tokens=276 norm=1.000000001 cosine=0.999286010
+ok   video-short-only: cosine against official FP32 reference is >= 0.999 (got 0.999286)
+ok   video-bucket1024-8f: HTTP 200 with one 768-d finite vector and official evaluated token count 986
+ok   video-bucket1024-8f: returned vector is L2-normalized
+     video-bucket1024-8f: frames=8 soft/frame=121 tokens=986 norm=0.999999999 cosine=0.999892104
+ok   video-bucket1024-8f: cosine against official FP32 reference is >= 0.999 (got 0.999892)
+ok   video-bucket1280-10f: HTTP 200 with one 768-d finite vector and official evaluated token count 1232
+ok   video-bucket1280-10f: returned vector is L2-normalized
+     video-bucket1280-10f: frames=10 soft/frame=121 tokens=1232 norm=0.999999999 cosine=0.999899279
+ok   video-bucket1280-10f: cosine against official FP32 reference is >= 0.999 (got 0.999899)
+ok   video-window1536-11f: HTTP 200 with one 768-d finite vector and official evaluated token count 1355
+ok   video-window1536-11f: returned vector is L2-normalized
+     video-window1536-11f: frames=11 soft/frame=121 tokens=1355 norm=1.000000008 cosine=0.999913116
+ok   video-window1536-11f: cosine against official FP32 reference is >= 0.999 (got 0.999913)
+ok   video-window2048-15f: HTTP 200 with one 768-d finite vector and official evaluated token count 1847
+ok   video-window2048-15f: returned vector is L2-normalized
+     video-window2048-15f: frames=15 soft/frame=121 tokens=1847 norm=1.000000000 cosine=0.999903766
+ok   video-window2048-15f: cosine against official FP32 reference is >= 0.999 (got 0.999904)
+ok   video-short-text-appended: HTTP 200 with one 768-d finite vector and official evaluated token count 282
+ok   video-short-text-appended: returned vector is L2-normalized
+     video-short-text-appended: frames=2 soft/frame=135 tokens=282 norm=0.999999999 cosine=0.999500996
+ok   video-short-text-appended: cosine against official FP32 reference is >= 0.999 (got 0.999501)
+ok   video-medium-text-explicit: HTTP 200 with one 768-d finite vector and official evaluated token count 521
+ok   video-medium-text-explicit: returned vector is L2-normalized
+     video-medium-text-explicit: frames=4 soft/frame=120 tokens=521 norm=0.999999993 cosine=0.999679010
+ok   video-medium-text-explicit: cosine against official FP32 reference is >= 0.999 (got 0.999679)
+ok   video-long-uniform-overflow: HTTP 200 with one 768-d finite vector and official evaluated token count 3938
+ok   video-long-uniform-overflow: returned vector is L2-normalized
+     video-long-uniform-overflow: frames=32 soft/frame=121 tokens=3938 norm=0.999999994 cosine=0.999944518
+ok   video-long-uniform-overflow: cosine against official FP32 reference is >= 0.999 (got 0.999945)
+ok   video MRL dimensions=128 matches official leading-d renormalized vector (cos 0.999590)
+ok   video MRL dimensions=256 matches official leading-d renormalized vector (cos 0.999420)
+ok   video MRL dimensions=512 matches official leading-d renormalized vector (cos 0.999328)
+ok   video MRL dimensions=768 matches official leading-d renormalized vector (cos 0.999286)
+ok   data:video/quicktime;base64 URI decodes offline and matches local MOV embedding (cos 1.000000)
+ok   remote video URL rejected with HTTP 400 and never downloaded: http://example.com/a.mp4
+ok   remote video URL rejected with HTTP 400 and never downloaded: https://example.com/a.mp4
+ok   file:// video URI rejected as unsupported scheme (HTTP 400)
+ok   empty video reference rejected (HTTP 400)
+ok   non-string video field rejected (HTTP 400)
+ok   array-valued video field rejected (HTTP 400)
+ok   multiple videos across ordered parts rejected (HTTP 400)
+ok   image+video mix rejected in this build (HTTP 400)
+ok   audio field remains explicitly rejected (HTTP 400)
+ok   use_audio_in_video=true rejected for T37 visual-only scope (HTTP 400)
+ok   non-boolean use_audio_in_video rejected (HTTP 400)
+ok   use_audio_in_video without video rejected (HTTP 400)
+ok   invalid video data URI base64 rejected (HTTP 400)
+ok   unsupported video data media type rejected (HTTP 400)
+ok   corrupt data URI payload rejected as video input (HTTP 400)
+ok   corrupt local video rejected by AVFoundation with HTTP 400 (HTTP 400)
+ok   missing local video rejected with HTTP 400 (HTTP 400)
+ok   use_audio_in_video=false succeeds as visual-only and matches the prior embedding after rejections
+ok   service logs official frame indices, vision_140 lazy load, soft-token budget and uniform 32-frame overflow
+ok   video text rows exercise every needed bucket: embed_512/768/1024/1280, winp1536/2048 and winl4096
+ok   video-capable service shuts down cleanly on SIGTERM
+
+[live service: missing vision resources keeps text serving and rejects video with 501]
+ok   text-only model directory prepared without vision package or position table
+ok   text-only service starts normally without vision resources
+ok   text-only /props declares only [text] (no video capability)
+ok   text request remains usable
+ok   video request without vision resources returns explicit HTTP 501 (no crash)
+ok   remote video URL is still HTTP 400 before capability dispatch
+ok   text serving recovers after video 501/400
+ok   text-only service shuts down cleanly on SIGTERM
+
+65 checks, 0 failures

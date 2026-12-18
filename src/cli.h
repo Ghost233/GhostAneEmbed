@@ -37,6 +37,9 @@ struct CliOptions {
   std::string model;
   bool embeddings_flag = false;   // --embedding / --embeddings (llama-server compatibility)
   bool metrics = false;           // --metrics (enable Prometheus GET /metrics; default disabled)
+  // T39a --preload-all: serving only. Default false keeps modality towers lazy;
+  // true compiles/loads all available media towers before readiness.
+  bool preload_all = false;
   std::string cache_dir;          // --cache-dir <dir> (compiled Core ML cache root)
   std::string mmproj;             // -mm/--mmproj <path> (explicit Gemma vision Core ML package)
   // T04 -a/--alias <name>: instance-scoped external model id (serving only).
@@ -55,6 +58,8 @@ struct CliOptions {
   std::string chunk_reference_dir;  // --chunk-reference-dir <dir> (optional official vectors)
   AneQuantMode ane_quant = AneQuantMode::kOriginal;  // --ane-quant <mode> (serving)
   bool ane_quant_explicit = false;   // true when --ane-quant was supplied
+  std::string ane_quant_records;     // --ane-quant-records <path> (serving; consulted by auto)
+  bool ane_quant_records_explicit = false;  // true when --ane-quant-records was supplied
   std::size_t ctx_size = 0;       // -c/--ctx-size <tokens>; 0 = model default
   bool ctx_size_explicit = false; // true when -c/--ctx-size was supplied
   bool allow_truncate = false;    // --allow-truncate (serving mode)

@@ -123,6 +123,8 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.alias = value;
     } else if (argument == "--metrics") {
       result.options.metrics = true;
+    } else if (argument == "--preload-all") {
+      result.options.preload_all = true;
     } else if (argument == "-np" || argument == "--parallel") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '" + argument + "' requires a value";
@@ -163,6 +165,17 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       }
       result.options.ane_quant = quant.mode;
       result.options.ane_quant_explicit = true;
+    } else if (argument == "--ane-quant-records") {
+      if (index + 1 >= args.size() || args[index + 1].empty()) {
+        result.error = "option '--ane-quant-records' requires a value";
+        return result;
+      }
+      if (result.options.ane_quant_records_explicit) {
+        result.error = "option '--ane-quant-records' cannot be given more than once";
+        return result;
+      }
+      result.options.ane_quant_records = args[++index];
+      result.options.ane_quant_records_explicit = true;
     } else if (argument == "--allow-truncate") {
       result.options.allow_truncate = true;
     } else if (argument == "-c" || argument == "--ctx-size" || argument.rfind("--ctx-size=", 0) == 0 ||
@@ -378,6 +391,11 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     result.error = "options '--pack-only' and '--chunk-state-check' are mutually exclusive";
     return result;
   }
+  if (result.options.ane_quant_records_explicit &&
+      (result.options.self_check || chunk_state_mode || result.options.pack_only)) {
+    result.error = "option '--ane-quant-records' is only valid in serving mode";
+    return result;
+  }
   if (result.options.ane_quant_explicit &&
       (result.options.self_check || chunk_state_mode)) {
     result.error = "option '--ane-quant' is only valid in serving mode";
@@ -419,6 +437,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--metrics' is only valid in serving mode";
       return result;
     }
+    if (result.options.preload_all) {
+      result.error = "option '--preload-all' is only valid in serving mode";
+      return result;
+    }
     if (result.options.parallel_explicit) {
       result.error = "option '-np' / '--parallel' is only valid in serving mode";
       return result;
@@ -458,6 +480,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (result.options.metrics) {
       result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.preload_all) {
+      result.error = "option '--preload-all' is only valid in serving mode";
       return result;
     }
     if (result.options.parallel_explicit) {
@@ -505,6 +531,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--pooling' is only valid in serving mode";
       return result;
     }
+    if (result.options.preload_all) {
+      result.error = "option '--preload-all' is only valid in serving mode";
+      return result;
+    }
   } else {
     if (!result.options.reference_dir.empty()) {
       result.error = "option '--reference-dir' is only valid with '--self-check'";
@@ -540,6 +570,9 @@ std::string help_text() {
          "                             embeddings up to 8192 tokens (lazy length buckets, -c/--ctx-size),\n"
          "                             or an official read-only EmbeddingGemma 2 safetensors directory\n"
          "                             (config.json, model.safetensors, tokenizer.json; auto-detected):\n"
+         "                             or an MLX affine quantized EmbeddingGemma 2 directory (config.json with\n"
+         "                             quantization bits 2/3/4/5/6/8 and group_size 32/64/128, packed U32\n"
+         "                             model.safetensors with scales/biases, tokenizer.json; auto-detected):\n"
          "                             native C++/ObjC++ conversion emits EmbeddingGemma2Text.mlpackage\n"
          "                             + external embeddings.bf16 into the content-addressed cache and\n"
          "                             checks FP16 overflow/non-finite weights (no Python required);\n"
@@ -583,15 +616,48 @@ std::string help_text() {
          "      --ane-quant <mode>      Serving quantization request mode (default: original).\n"
          "                             Implemented modes: original (preserve source values; required\n"
          "                             dequantization/layout/compile conversions only, no proactive\n"
-         "                             second quantization) and explicit fp16. This build implements\n"
-         "                             only 'original' and 'fp16': known reserved modes auto, w8a16,\n"
-         "                             w8a8 and w4a16 are rejected with a non-zero diagnostic naming\n"
-         "                             those two implemented values; any unknown value, missing value\n"
-         "                             or duplicate option exits with exit code 2.\n"
-         "                             Serving mode only (rejected with --self-check /\n"
-         "                             --chunk-state-check). The mode is part of Core ML cache\n"
-         "                             keys/manifests (requested_quant) and WeMM cache keys/index\n"
-         "                             entries, so original and fp16 never share cached entries.\n"
+         "                             second quantization), explicit fp16, and explicit auto.\n"
+         "                             only 'original', 'fp16' and 'auto' are implemented in this\n"
+         "                             build; known reserved modes w8a16, w8a8 and w4a16 are\n"
+         "                             rejected with a non-zero diagnostic naming the three\n"
+         "                             implemented values; any unknown value, missing value or\n"
+         "                             duplicate option exits with exit code 2. Serving mode only\n"
+         "                             (rejected with --self-check / --chunk-state-check).\n"
+         "                             auto (T32) selects only among actual execution profiles\n"
+         "                             backed by replayable accuracy/performance measurement\n"
+         "                             records for this backend, model and read-only input\n"
+         "                             version; without verified records it stably falls back\n"
+         "                             to the fidelity original path and reports the reason.\n"
+         "                             Records are grouped by actual effective_profile, so\n"
+         "                             original and fp16 names for the same actual fp16 profile\n"
+         "                             count once (one candidate, conservative worst measured\n"
+         "                             latency/lowest throughput). Accuracy failures are\n"
+         "                             rejected by the common thresholds: FP16 against official\n"
+         "                             PyTorch >= 0.999; W8A16/W8A8 against official >= 0.995;\n"
+         "                             W4A16 or quantized source against same-source CPU FP32\n"
+         "                             dequantized reference >= 0.995. Profiles not implemented\n"
+         "                             by this build are excluded. Selection is fastest by\n"
+         "                             highest measured throughput, ties broken by lower p50\n"
+         "                             latency then effective_profile name.\n"
+         "                             requested_quant stays auto and effective_profile reports\n"
+         "                             the actual execution profile. Startup log, GET /props,\n"
+         "                             GET /v1/models and POST /v1/embeddings report\n"
+         "                             quant_selection {decision, reason, detail, input_version,\n"
+         "                             records_source, records_total, matching_records,\n"
+         "                             unique_profiles, selected_profile, qualified_candidates,\n"
+         "                             rejected}; fallback reasons include no-records-source,\n"
+         "                             no-records, no-matching-records, no-qualified-profiles\n"
+         "                             and no-implemented-profiles. The mode is part of Core ML\n"
+         "                             cache keys/manifests (requested_quant) and WeMM cache\n"
+         "                             keys/index entries; auto IndexSignatures append\n"
+         "                             |requested_quant=auto, isolated from original and fp16.\n"
+         "      --ane-quant-records <path>  Serving-mode replayable JSON measurement records\n"
+         "                             (format GhostAneEmbed|quant-selection-records-v1) consulted\n"
+         "                             only by --ane-quant auto; explicit original/fp16 always\n"
+         "                             take precedence and ignore records. Missing, unreadable\n"
+         "                             or malformed record files fail startup (exit 1); valid\n"
+         "                             empty or non-matching records fall back to original and\n"
+         "                             report the fallback reason.\n"
           "      --pooling <mode>         Serving mode only (rejected with --self-check /\n"
           "                             --chunk-state-check, exit code 2). Native pooling constraint:\n"
           "                             preserves each model's real pooling semantics and accepts\n"
@@ -611,20 +677,31 @@ std::string help_text() {
           "                             request time: POST /v1/embeddings accepts omitted or the\n"
           "                             same native 'pooling' value and rejects any other value\n"
           "                             with HTTP 400.\n"
-         "      --metrics              Enable Prometheus runtime metrics at GET /metrics (default: disabled).\n"
-         "                             Disabled: GET /metrics returns HTTP 404 explicitly noting that\n"
-         "                             --metrics is required, and inference endpoints behave identically.\n"
-         "                             Enabled: GET /metrics returns Prometheus text exposition format 0.0.4\n"
-         "                             (Content-Type: text/plain; version=0.0.4; charset=utf-8) with request\n"
-         "                             counts by normalized endpoint/method/status, actual encoded embedding\n"
-         "                             prompt/total token counters from successful responses, request\n"
-         "                             processing duration histogram (count/sum/cumulative buckets), current\n"
-         "                             in-flight and in-process queue depth gauges, live process RSS from\n"
-         "                             mach_task_basic_info and physical footprint from task_vm_info, and\n"
-         "                             modality-tower loaded/info/memory/RSS observation fields reserved for\n"
-         "                             T39a/T39b load and release verification. /metrics scrapes are\n"
-         "                             excluded from request counters. Serving mode only (rejected with\n"
-         "                             --self-check / --chunk-state-check).\n"
+        "      --metrics              Enable Prometheus runtime metrics at GET /metrics (default: disabled).\n"
+        "                             Disabled: GET /metrics returns HTTP 404 explicitly noting that\n"
+        "                             --metrics is required, and inference endpoints behave identically.\n"
+        "                             Enabled: GET /metrics returns Prometheus text exposition format 0.0.4\n"
+        "                             (Content-Type: text/plain; version=0.0.4; charset=utf-8) with request\n"
+        "                             counts by normalized endpoint/method/status, actual encoded embedding\n"
+        "                             prompt/total token counters from successful responses, request\n"
+        "                             processing duration histogram (count/sum/cumulative buckets), current\n"
+        "                             in-flight and in-process queue depth gauges, live process RSS from\n"
+        "                             mach_task_basic_info and physical footprint from task_vm_info, and\n"
+        "                             modality-tower loaded/info/memory/RSS observation fields reserved for\n"
+        "                             T39a/T39b load and release verification. /metrics scrapes are\n"
+        "                             excluded from request counters. Serving mode only (rejected with\n"
+        "                             --self-check / --chunk-state-check).\n"
+        "      --preload-all          Serving mode only (rejected with --self-check / --chunk-state-check,\n"
+        "                             exit code 2). Explicitly preload every available media modality tower\n"
+        "                             (EmbeddingGemma 2 vision/audio) and the shared multimodal text bucket\n"
+        "                             before /health becomes ready, so the first media request performs no\n"
+        "                             tower compile/load. Default is disabled: media towers stay unloaded and\n"
+        "                             compile/load lazily on first use. Unavailable towers (for example a\n"
+        "                             text-only package or missing audio/vision resources) stay explicitly\n"
+        "                             reported as unavailable/no and are never claimed loaded or preloaded;\n"
+        "                             a failure preparing an available tower fails startup rather than\n"
+        "                             reporting ready. /props, /v1/models modality_towers and --metrics\n"
+        "                             loaded/info fields report the real lifecycle state.\n"
          "      --api-key <key>         Serving mode only. Require HTTP API key authentication:\n"
          "                             every request except the public GET/HEAD /health probe\n"
          "                             must send 'Authorization: Bearer <key>'. May be repeated\n"
@@ -765,9 +842,12 @@ std::string help_text() {
          "  -m <dir> selects the single WeMM model per process (same --embedding / --embeddings\n"
          "  compatibility flags and omitted flag behave identically).\n"
          "  Tokenization uses the native WeMM tokenizer/user-turn template with the trailing\n"
-         "  <embedding> marker (id 248077); bf16_prefix output is 1024-d by default and\n"
-         "  supports the config-declared MRL dimensions 64, 128, 256, 512 and 1024: the\n"
-         "  bf16 prefix is truncated to the requested d first, then L2-normalized in bf16.\n"
+         "  <embedding> marker (id 248077); inputs already rendered as one native user turn\n"
+         "  (optional trailing <embedding>) are unwrapped once by the official _plain_text\n"
+         "  rules and re-rendered without a duplicate wrapper or marker; a malformed wrapper\n"
+         "  (missing <|im_end|> close) returns 400. The native bf16_prefix output is 1024-d\n"
+         "  by default and supports the config-declared MRL dimensions 64, 128, 256, 512\n"
+         "  and 1024 (truncated first, then L2-normalized in bf16).\n"
          "  All 24 mixed layers (18 GDN + 6 gated full attention) execute heavy linear\n"
          "  projections and MLP on the private AppleNeuralEngine backend as 96 persistent\n"
          "  FP16 MIL/IOSurface kernels; GDN FP32 recurrence state, full-attention softmax,\n"
@@ -777,11 +857,24 @@ std::string help_text() {
          "  (original or fp16), actual fp16 profile and bucket; warm startup verifies source\n"
          "  stat and all 96 blob sizes before reuse. original (default) and explicit fp16\n"
          "  use distinct keys, index files and manifests and never reuse each other's blobs.\n"
-         "  Only the 64-token short-text bucket is served (single raw string). Longer inputs\n"
-         "  return HTTP 400 with the real token count and are never silently truncated; batch\n"
-         "  arrays, messages, non-raw input_type, prompt_name and other encodings are 400\n"
-         "  (WeMM task semantics are not implemented in this build); unsupported dimensions\n"
-         "  values are 400 naming the supported [64, 128, 256, 512, 1024] set.\n"
+         "  Only the 64-token short-text bucket is served per sample (single string or isolated string-array batch, T25c). Task semantics\n"
+         "  (T25a): prompts are read from the model's config_sentence_transformers.json\n"
+         "  'prompts' map (missing file = empty map); input_type defaults to raw and adds no\n"
+         "  task prompt. query/document apply the configured 'query'/'document' prompt when\n"
+         "  present and otherwise keep the official empty-catalog behavior (native template\n"
+         "  only; the official 0.9B config declares prompts={}). prompt_name selects any\n"
+         "  configured non-empty key when input_type is raw/omitted; unknown/unconfigured\n"
+         "  names and non-raw input_type + prompt_name conflicts return 400. A selected\n"
+         "  instruction is injected once as instruction + newline + content and is not\n"
+         "  stacked when already present. All instruction, user-turn and <embedding> tokens\n"
+         "  count toward the 64-token budget; longer inputs return HTTP 400 with the real\n"
+         "  token count and are never silently truncated. Ordered text-only messages (T33: one\n"
+         "  message-list group or a nested batch of independent groups) and raw string-array\n"
+         "  batches (T25c: every element validated first, evaluated with fresh zero-initialized\n"
+         "  24-layer state; overlong/non-string items reject the whole batch with HTTP 400\n"
+         "  naming the failing index) are supported; media parts inside messages, input/messages\n"
+         "  mixing and non-text inputs with task semantics remain 400; unsupported dimensions values\n"
+         "  return 400 naming the supported [64, 128, 256, 512, 1024] set.\n"
          "  POST /v1/embeddings returns 503 while loading and 200 with a 1024-d vector by\n"
          "  default (or the requested supported MRL dimension) once ready; GET /health is\n"
          "  503 {\"status\":\"loading\"} then 200 {\"status\":\"ok\"}.\n"
@@ -826,6 +919,18 @@ std::string help_text() {
          "  config prompt key (e.g. SearchQuery, Document, Clustering, Classification, STS)\n"
          "  and cannot be combined with non-raw input_type. Task prefixes apply to text-only\n"
          "  inputs; image inputs with a task prefix return HTTP 400.\n"
+         "  Optional video input (T37): with a vision pack, /props and /v1/models declare\n"
+         "  modalities=[\"text\",\"image\",\"video\"]; POST /v1/embeddings accepts flat video or\n"
+         "  video+text input as input:{\"video\":<source>,\"text\":<optional>} or ordered flat\n"
+         "  objects. <source> is a local MP4/MOV/M4V file path or data:video/{mp4,mov,quicktime,m4v};base64,\n"
+         "  URI decoded offline with AVFoundation/CoreMedia (no ffmpeg subprocess, remote URLs 400).\n"
+         "  Official EmbeddingGemma2VideoProcessor rules: fps=1, max_frames=32, uniform overflow,\n"
+         "  140 soft tokens per frame via vision_140; frames are inserted in order into one sequence\n"
+         "  [<image> + frame soft tokens + <image|>] per frame and mean-pooled to one L2 vector.\n"
+         "  Text token rows select the smallest available fp16 bucket embed_64..1280, winp1536/2048\n"
+         "  or winl3072..8192 up to 8192 rows; longer video requests return HTTP 400.\n"
+         "  use_audio_in_video=false (or omitted) is visual-only; true, audio and image+video mixes\n"
+         "  return HTTP 400; without a vision pack video requests return HTTP 501.\n"
          "\n"
          "Endpoints (serving mode):\n"
          "  GET  /props, /v1/models and POST /v1/embeddings report requested_quant\n"
@@ -860,9 +965,18 @@ std::string help_text() {
          "                      Response: model, object=list, usage.prompt_tokens/total_tokens\n"
          "                      (real evaluated token count including <bos>/<eos> and any\n"
          "                      applied template), data[0] with object=embedding, index=0 and\n"
-         "                      embedding[768]. Batch string arrays, messages and media inputs\n"
-         "                      with task prefixes are rejected with 400 in this build;\n"
-         "                      /v1/embeddings returns 503 while loading or unloaded.\n"
+         "                      embedding[768]. Batch string arrays are supported for raw\n"
+         "                      text batches (T08). Ordered text-only messages (T33) are also\n"
+         "                      accepted via \"messages\": one message-list group\n"
+         "                      [{\"role\",\"content\"}] forms one embedding sample and a nested\n"
+         "                      array of message-list groups forms an ordered batch of\n"
+         "                      independent samples; content is a string or ordered\n"
+         "                      [{\"type\":\"text\",\"text\":...}] parts joined in order.\n"
+         "                      \"messages\" and \"input\" are mutually exclusive (400 otherwise);\n"
+         "                      media parts inside messages, unsupported modal combinations and\n"
+         "                      malformed structures return 400. Media inputs with task prefixes\n"
+         "                      are rejected with 400 in this build; /v1/embeddings returns 503\n"
+         "                      while loading or unloaded.\n"
          "  POST /tokenize      {\"content\": \"text\", \"add_special\": true, \"parse_special\": true,\n"
          "                       \"with_pieces\": false} -> {\"tokens\": [ids]}\n"
          "                      Defaults match the official EmbeddingGemma 2 tokenizer:\n"
