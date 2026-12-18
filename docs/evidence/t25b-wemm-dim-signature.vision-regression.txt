@@ -1,0 +1,99 @@
+
+[offline: preprocessing, native template, vision tower/projector vs official]
+ok   vision weights present in read-only safetensors
+ok   native vision tower loaded: 
+ok   honest cpu-fp32 profile, 12 blocks, 153 FP32 tensors, 402371584 weight bytes
+ok   image-square-only: ImageIO decode succeeds
+ok   image-square-only: resized/grid/patches/merged tokens match official grid 16x16
+ok   image-square-only: pixel_values max_abs=0.000000 differing=0/393216 (lossless format: exact expected)
+ok   image-square-only: CPU FP32 vision tower + merger/projector output shape matches official
+ok   image-square-only: image_embeds cosine flat=1.000000 token_min=1.000000 token_mean=1.000000
+ok   image-square-only: canonical prompt has exactly one <|image|>
+ok   image-square-only: rendered native template tokenizes
+ok   image-square-only: input_ids match official exactly (70 tokens, trailing <embedding>=248077)
+ok   image-square-only: 3-D MRoPE positions built
+ok   image-square-only: T/H/W position ids match official processor [3,1,L]
+     image-square-only: stats patch_embed=0.642 pos=0.120 blocks=115.587 merger=3.252 forward=119.602 ms
+ok   image-wide-text-appended: ImageIO decode succeeds
+ok   image-wide-text-appended: resized/grid/patches/merged tokens match official grid 16x40
+ok   image-wide-text-appended: pixel_values max_abs=0.023529 differing=41506/983040 (JPEG: decoder rounding only)
+ok   image-wide-text-appended: CPU FP32 vision tower + merger/projector output shape matches official
+ok   image-wide-text-appended: image_embeds cosine flat=0.995890 token_min=0.687971 token_mean=0.996547
+ok   image-wide-text-appended: canonical prompt has exactly one <|image|>
+ok   image-wide-text-appended: rendered native template tokenizes
+ok   image-wide-text-appended: input_ids match official exactly (177 tokens, trailing <embedding>=248077)
+ok   image-wide-text-appended: 3-D MRoPE positions built
+ok   image-wide-text-appended: T/H/W position ids match official processor [3,1,L]
+     image-wide-text-appended: stats patch_embed=1.211 pos=0.267 blocks=344.954 merger=5.844 forward=352.275 ms
+ok   image-portrait-array-first: ImageIO decode succeeds
+ok   image-portrait-array-first: resized/grid/patches/merged tokens match official grid 30x12
+ok   image-portrait-array-first: pixel_values max_abs=0.000000 differing=0/552960 (lossless format: exact expected)
+ok   image-portrait-array-first: CPU FP32 vision tower + merger/projector output shape matches official
+ok   image-portrait-array-first: image_embeds cosine flat=1.000000 token_min=1.000000 token_mean=1.000000
+ok   image-portrait-array-first: canonical prompt has exactly one <|image|>
+ok   image-portrait-array-first: rendered native template tokenizes
+ok   image-portrait-array-first: input_ids match official exactly (102 tokens, trailing <embedding>=248077)
+ok   image-portrait-array-first: 3-D MRoPE positions built
+ok   image-portrait-array-first: T/H/W position ids match official processor [3,1,L]
+     image-portrait-array-first: stats patch_embed=0.903 pos=0.299 blocks=169.574 merger=3.304 forward=174.080 ms
+ok   image-asymmetric-explicit-middle: ImageIO decode succeeds
+ok   image-asymmetric-explicit-middle: resized/grid/patches/merged tokens match official grid 14x22
+ok   image-asymmetric-explicit-middle: pixel_values max_abs=0.000000 differing=0/473088 (lossless format: exact expected)
+ok   image-asymmetric-explicit-middle: CPU FP32 vision tower + merger/projector output shape matches official
+ok   image-asymmetric-explicit-middle: image_embeds cosine flat=1.000000 token_min=1.000000 token_mean=1.000000
+ok   image-asymmetric-explicit-middle: canonical prompt has exactly one <|image|>
+ok   image-asymmetric-explicit-middle: rendered native template tokenizes
+ok   image-asymmetric-explicit-middle: input_ids match official exactly (88 tokens, trailing <embedding>=248077)
+ok   image-asymmetric-explicit-middle: 3-D MRoPE positions built
+ok   image-asymmetric-explicit-middle: T/H/W position ids match official processor [3,1,L]
+     image-asymmetric-explicit-middle: stats patch_embed=0.603 pos=0.110 blocks=144.184 merger=3.763 forward=148.660 ms
+ok   image-large-text-appended: ImageIO decode succeeds
+ok   image-large-text-appended: resized/grid/patches/merged tokens match official grid 28x64
+ok   image-large-text-appended: pixel_values max_abs=0.000000 differing=0/2752512 (lossless format: exact expected)
+ok   image-large-text-appended: CPU FP32 vision tower + merger/projector output shape matches official
+ok   image-large-text-appended: image_embeds cosine flat=1.000000 token_min=1.000000 token_mean=1.000000
+ok   image-large-text-appended: canonical prompt has exactly one <|image|>
+ok   image-large-text-appended: rendered native template tokenizes
+ok   image-large-text-appended: input_ids match official exactly (466 tokens, trailing <embedding>=248077)
+ok   image-large-text-appended: 3-D MRoPE positions built
+ok   image-large-text-appended: T/H/W position ids match official processor [3,1,L]
+     image-large-text-appended: stats patch_embed=2.678 pos=0.589 blocks=1752.640 merger=15.392 forward=1771.299 ms
+
+[real service: modalities, path/data URI, cosine, rejections, recovery]
+ok   loading state rejects embeddings with HTTP 503 "model is loading"
+ok   real ghost-ane-embed process reached /health 200; log=/tmp/ghostane-t25b-tmp/ghostane-t40-bb-xbKYKN/service-1.log
+ok   observed HTTP 503 loading state before ready
+ok   startup log honestly reports CPU FP32 vision tower and private ANE+CPU text trunk
+ok   GET /props 200 and repeat deterministic
+ok   /props declares modalities [text,image] for vision-bearing checkpoint
+ok   /v1/models declares modalities [text,image]
+ok   T25b /props on the vision-bearing checkpoint reports bf16_prefix MRL dimensions and five signatures
+ok   T23 text-only request remains HTTP 200
+ok   image-square-only: local path HTTP 200, tokens=70 dim=1024 finite, L2 norm=1.000250, cosine_vs_official=0.999951, max_abs=0.001038
+ok   image-square-only: data:image/...;base64 URI returns byte-identical response to local path
+ok   image-wide-text-appended: local path HTTP 200, tokens=177 dim=1024 finite, L2 norm=0.999775, cosine_vs_official=0.999403, max_abs=0.003906
+ok   image-wide-text-appended: data:image/...;base64 URI returns byte-identical response to local path
+ok   image-portrait-array-first: local path HTTP 200, tokens=102 dim=1024 finite, L2 norm=1.000208, cosine_vs_official=0.999920, max_abs=0.001465
+ok   image-portrait-array-first: data:image/...;base64 URI returns byte-identical response to local path
+ok   image-asymmetric-explicit-middle: local path HTTP 200, tokens=88 dim=1024 finite, L2 norm=1.000172, cosine_vs_official=0.999807, max_abs=0.002197
+ok   image-asymmetric-explicit-middle: data:image/...;base64 URI returns byte-identical response to local path
+ok   image-large-text-appended: local path HTTP 200, tokens=466 dim=1024 finite, L2 norm=1.000345, cosine_vs_official=0.999811, max_abs=0.002686
+ok   image-large-text-appended: data:image/...;base64 URI returns byte-identical response to local path
+ok   T25b multimodal image-square-only dimensions=64: HTTP 200 64-d bf16_prefix, signature=1, norm=1.000336, cosine_vs_official_prefix=0.999981, bf16=1, gap_vs_renorm=0.001815
+ok   T25b multimodal image-square-only dimensions=128: HTTP 200 128-d bf16_prefix, signature=1, norm=1.000069, cosine_vs_official_prefix=0.999976, bf16=1, gap_vs_renorm=0.000886
+ok   T25b multimodal image-square-only dimensions=256: HTTP 200 256-d bf16_prefix, signature=1, norm=1.000039, cosine_vs_official_prefix=0.999966, bf16=1, gap_vs_renorm=0.001107
+ok   T25b multimodal image-square-only dimensions=512: HTTP 200 512-d bf16_prefix, signature=1, norm=0.999678, cosine_vs_official_prefix=0.999956, bf16=1, gap_vs_renorm=0.000703
+ok   T25b multimodal image-square-only dimensions=1024: HTTP 200 1024-d bf16_prefix, signature=1, norm=1.000250, cosine_vs_official_prefix=0.999951, bf16=1, gap_vs_renorm=0.000000
+ok   reject remote-http: HTTP 400 body={"error":"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI"}
+ok   reject remote-https: HTTP 400 body={"error":"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI"}
+ok   reject missing-file: HTTP 400 body={"error":"image input rejected: image file not found or is not a regular file: '/definitely/missing/t40.png'"}
+ok   reject corrupt-data-uri: HTTP 400 body={"error":"image input rejected: image data URI: ImageIO could not decode the image (unsupported or corrupt media)"}
+ok   reject unsupported-scheme: HTTP 400 body={"error":"unsupported image URI scheme: only local file paths and data:image/...;base64,... data URIs are supported (HTTP 400)"}
+ok   reject multiple-images: HTTP 400 body={"error":"multiple images are not supported in this build; 'image' must be a single local path or data:image/...;base64,... URI string"}
+ok   reject invalid-dimensions-integer: HTTP 400 body={"error":"'dimensions' value 2048 is not supported; supported dimensions are [64, 128, 256, 512, 1024]"}
+ok   reject invalid-dimensions-string: HTTP 400 body={"error":"'dimensions' must be an integer choosing one of the supported MRL dimensions"}
+ok   after all rejections, valid first image request returns HTTP 200 byte-identical vector (recovery)
+ok   text-only request after image requests and rejections is byte-identical to before
+ok   real service shuts down cleanly on SIGTERM (exit 0)
+
+88 checks, 0 failures

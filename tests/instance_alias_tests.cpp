@@ -339,7 +339,7 @@ void test_http_aliased_model_binding() {
     FakeBackend backend;
     backend.metadata_.model = "wemm-embedding-omni-0.9b";
     backend.metadata_.default_dimensions = 1024;
-    backend.metadata_.mrl_dimensions = {};
+    backend.metadata_.mrl_dimensions = {64, 128, 256, 512, 1024};
     backend.metadata_.normalization = "bf16_prefix";
     backend.values.assign(1024, 0.03125f);
     backend.metadata_.alias = "wemm-b";

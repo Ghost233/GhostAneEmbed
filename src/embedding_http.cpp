@@ -277,6 +277,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   // strings remain explicitly rejected in this build.
   bool multimodal = false;
   MultimodalRequest multimodal_request;
+  multimodal_request.dimensions = requested_dimensions;
   std::string raw_text;
   TextInputType effective_input_type = top_input_type;
   bool non_raw_part_input_type = false;
@@ -383,7 +384,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
                                std::string(text_input_type_name(effective_input_type)) +
                                "'; omit 'input_type' (default raw) when selecting an official prompt_name");
     }
-    const TextRequest text_request{raw_text, effective_input_type, prompt_name};
+    const TextRequest text_request{raw_text, effective_input_type, prompt_name, requested_dimensions};
     kind = backend->embed_text(text_request, &result, &backend_error);
   }
   if (kind == EmbedResultKind::kRejected) {
@@ -395,16 +396,27 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   if (kind != EmbedResultKind::kOk) {
     return json_error(500, backend_error.empty() ? "embedding inference failed" : backend_error);
   }
-  if (result.values.size() != metadata.default_dimensions) {
+  // T25b: bf16_prefix backends (WeMM) pool natively at the requested MRL
+  // dimension (truncate to d, then bf16 L2-normalize), so their response width
+  // is the requested dimension. l2 backends return their native width and the
+  // HTTP layer applies the official EmbeddingGemma 2 truncate-then-renormalize
+  // rule below.
+  const bool native_bf16_prefix_mrl = metadata.normalization == "bf16_prefix";
+  const std::size_t expected_backend_dimensions =
+      native_bf16_prefix_mrl ? requested_dimensions : metadata.default_dimensions;
+  if (result.values.size() != expected_backend_dimensions) {
     return json_error(500, "model returned " + std::to_string(result.values.size()) +
-                               " dimensions; expected " + std::to_string(metadata.default_dimensions));
+                               " dimensions; expected " + std::to_string(expected_backend_dimensions));
   }
   for (const float value : result.values) {
     if (!std::isfinite(value)) return json_error(500, "model returned a non-finite embedding");
   }
   std::vector<float> output_values;
-  if (metadata.normalization == "bf16_prefix" && requested_dimensions == metadata.default_dimensions) {
-    // WeMM native pooling already applies bf16_prefix L2 normalization.
+  if (native_bf16_prefix_mrl) {
+    // WeMM bf16_prefix: the backend already truncated the native bf16 prefix to
+    // the requested dimension and L2-normalized that prefix in bf16 precision.
+    // Pass those values through unchanged; never re-normalize in FP64 or reuse
+    // the full-width native vector's leading slice.
     double norm_squared = 0.0;
     for (const float value : result.values) {
       norm_squared += static_cast<double>(value) * static_cast<double>(value);
