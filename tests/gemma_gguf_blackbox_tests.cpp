@@ -61,6 +61,25 @@ void check(bool condition, const std::string &what) {
 
 bool has(const std::string &text, const std::string &needle) { return text.find(needle) != std::string::npos; }
 
+std::map<std::string, long long> json_int_map(const ghostane::Json &object) {
+  std::map<std::string, long long> out;
+  for (const auto &entry : object.as_object()) out[entry.first] = entry.second.as_int64();
+  return out;
+}
+
+const char *report_weight_count_key(const std::string &type_name) {
+  if (type_name == "F32") return "f32_tensors";
+  if (type_name == "F16") return "f16_tensors";
+  if (type_name == "BF16") return "bf16_tensors";
+  if (type_name == "Q8_0") return "q8_0_tensors";
+  if (type_name == "Q2_K") return "q2_k_tensors";
+  if (type_name == "Q3_K") return "q3_k_tensors";
+  if (type_name == "Q4_K") return "q4_k_tensors";
+  if (type_name == "Q5_K") return "q5_k_tensors";
+  if (type_name == "Q6_K") return "q6_k_tensors";
+  return "";
+}
+
 std::string read_file(const std::string &path) {
   std::ifstream in(path, std::ios::binary);
   return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
@@ -884,6 +903,8 @@ void verify_rejection(const std::string &exe, const std::string &source_path, co
   const std::uint64_t source_size = fs::file_size(source_path);
   const bool f16 = source_dtype == "f16-gguf";
   const bool q8 = source_dtype == "q8_0-gguf";
+  const bool bf16 = source_dtype == "bf16-gguf";
+  const bool block_quantized = !f16 && !bf16;
   int index = 0;
   auto derive = [&](const std::string &label, const std::vector<std::string> &needles,
                     std::function<bool(std::string &)> mutate) {
@@ -910,24 +931,27 @@ void verify_rejection(const std::string &exe, const std::string &source_path, co
            write_u64_at(header, entry.dims_offset, 1024);
            return true;
          });
-  derive(q8 ? std::string("incompatible graph tensor type rejected naming tensor and source dtype (BF16 in q8_0-gguf)")
-           : std::string("incompatible high-precision tensor type rejected naming tensor and source dtype (") +
-                 (f16 ? "BF16 in f16-gguf" : "F16 in bf16-gguf") + ")",
-         q8 ? std::vector<std::string>{"blk.0.attn_v.weight", "BF16", source_dtype, "expects Q8_0, F16 or F32"}
-            : std::vector<std::string>{"blk.0.attn_v.weight", f16 ? "BF16" : "F16", source_dtype,
-                                        f16 ? "expects F16 or F32" : "expects BF16 or F32"},
-         [f16, q8](std::string &header) {
+  derive(block_quantized
+             ? std::string("incompatible block-quantized graph tensor type rejected naming tensor, BF16 and source dtype")
+             : std::string("incompatible high-precision tensor type rejected naming tensor and source dtype (") +
+                   (f16 ? "BF16 in f16-gguf" : "F16 in bf16-gguf") + ")",
+         block_quantized
+             ? std::vector<std::string>{"blk.0.attn_v.weight", "BF16", source_dtype, "expects Q8_0, K-quant"}
+             : std::vector<std::string>{"blk.0.attn_v.weight", f16 ? "BF16" : "F16", source_dtype,
+                                         f16 ? "expects F16 or F32" : "expects BF16 or F32"},
+         [f16, block_quantized](std::string &header) {
            TensorEntry entry;
            if (!locate_tensor(header, "blk.0.attn_v.weight", &entry)) return false;
-           write_u32_at(header, entry.type_offset, (q8 || f16) ? 30u : 1u);
+           write_u32_at(header, entry.type_offset, (block_quantized || f16) ? 30u : 1u);
            return true;
          });
-  derive("quantized ggml type Q4_K rejected with tensor name and unsupported type diagnostic",
-         {"blk.0.attn_q.weight", "Q4_K", "unsupported ggml type", "F32, F16, BF16 and Q8_0"},
+  derive("unsupported quantized ggml type Q8_1 rejected with tensor name and support-set diagnostic",
+         {"blk.0.attn_q.weight", "Q8_1", "code 9", "unsupported ggml type",
+          "F32, F16, BF16, Q8_0 and K-quant Q2_K, Q3_K, Q4_K, Q5_K, Q6_K"},
          [](std::string &header) {
            TensorEntry entry;
            if (!locate_tensor(header, "blk.0.attn_q.weight", &entry)) return false;
-           write_u32_at(header, entry.type_offset, 12u);
+           write_u32_at(header, entry.type_offset, 9u);
            return true;
          });
   derive("misaligned tensor data offset rejected naming tensor and alignment",
@@ -1012,13 +1036,129 @@ void verify_rejection(const std::string &exe, const std::string &source_path, co
   }
 }
 
+void verify_k_quant_rejections(const std::string &exe, const std::string &source_path,
+                               const std::string &source_label, const std::string &scratch,
+                               const std::string &home) {
+  std::printf("\n[%s K-quant layout rejection diagnostics]\n", source_label.c_str());
+  ghostane::gguf::MappedModel model;
+  std::string model_error;
+  if (!ghostane::gguf::read_model(source_path, &model, &model_error)) {
+    check(false, source_label + ": K-quant rejection source parses read-only: " + model_error);
+    return;
+  }
+  const std::string tensor_name = "blk.0.attn_q.weight";
+  const ghostane::gguf::TensorInfo *target = model.find_tensor(tensor_name);
+  if (target == nullptr || !ghostane::gguf::is_k_quant_type(target->ggml_type)) {
+    check(false, source_label + ": blk.0.attn_q.weight is a K-quant tensor for layout rejection checks");
+    return;
+  }
+  const std::uint32_t type = target->ggml_type;
+  const std::string type_name = target->type_name;
+  const std::size_t block_bytes = static_cast<std::size_t>(ghostane::gguf::k_quant_block_bytes(type));
+  std::size_t d_offset = 0;
+  int dmin_offset = -1;
+  switch (type) {
+    case 10: d_offset = 80; dmin_offset = 82; break;
+    case 11: d_offset = 108; break;
+    case 12:
+    case 13: d_offset = 0; dmin_offset = 2; break;
+    case 14: d_offset = 208; break;
+    default: break;
+  }
+  auto run_reject = [&](const std::string &path, const std::vector<std::string> &needles,
+                        const std::string &label) {
+    const std::vector<std::string> args = {"-m", path, "--host", "127.0.0.1", "--port",
+                                           std::to_string(reserve_free_port()), "--cache-dir", scratch + "/k-cache"};
+    Child child = spawn_child(exe, args, build_env(home, home));
+    const int status = wait_for_exit(child.pid, 30000);
+    const std::string log = read_file(child.output_path);
+    ::unlink(child.output_path.c_str());
+    bool ok = exited_nonzero(status);
+    for (const std::string &needle : needles) ok = ok && has(log, needle);
+    check(ok, label);
+    if (!ok) std::printf("  log: %.1600s\n", log.c_str());
+  };
+  fs::create_directories(scratch);
+  const std::uint64_t source_size = fs::file_size(source_path);
+  int index = 0;
+  auto derive = [&](const std::string &label, const std::vector<std::string> &needles,
+                    std::function<bool(std::string &)> mutate) {
+    const std::string path = scratch + "/" + source_label + "-k-derived-" + std::to_string(++index) + ".gguf";
+    std::string error;
+    check(write_modified_sparse_gguf(source_path, path, mutate, &error),
+          label + ": derived header written (" + error + ")");
+    run_reject(path, needles, label);
+  };
+  derive(source_label + " " + type_name + " super-block alignment violation rejected naming tensor, type and ne[0]",
+         {tensor_name, type_name, "super-block alignment", "ne[0]=128", "multiple of 256"},
+         [tensor_name](std::string &header) {
+           TensorEntry entry;
+           if (!locate_tensor(header, tensor_name, &entry)) return false;
+           write_u64_at(header, entry.dims_offset, 128);
+           return true;
+         });
+  {
+    const std::string sparse = scratch + "/" + source_label + "-k-nonfinite-d-" + std::to_string(++index) + ".gguf";
+    std::string error;
+    const bool written = write_modified_sparse_gguf(source_path, sparse, [](std::string &) { return true; }, &error);
+    check(written, source_label + ": derived sparse payload prepared for non-finite scale (" + error + ")");
+    const int fd = ::open(sparse.c_str(), O_WRONLY);
+    bool pwrite_ok = false;
+    if (fd >= 0) {
+      const unsigned char bad_scale[2] = {0x00, 0x7c};
+      pwrite_ok = ::pwrite(fd, bad_scale, 2, static_cast<off_t>(target->absolute_offset + d_offset)) == 2;
+      ::close(fd);
+    }
+    check(pwrite_ok, source_label + ": derived copy carries +inf FP16 d super-scale in block 0");
+    run_reject(sparse,
+               {tensor_name, type_name, "non-finite " + type_name + " scale d", "raw fp16 0x7c00", "block 0"},
+               source_label + " non-finite " + type_name + " d super-scale rejected naming tensor, type, field and block 0");
+  }
+  if (dmin_offset >= 0) {
+    const std::string sparse = scratch + "/" + source_label + "-k-nonfinite-dmin-" + std::to_string(++index) + ".gguf";
+    std::string error;
+    const bool written = write_modified_sparse_gguf(source_path, sparse, [](std::string &) { return true; }, &error);
+    check(written, source_label + ": derived sparse payload prepared for non-finite dmin (" + error + ")");
+    const int fd = ::open(sparse.c_str(), O_WRONLY);
+    bool pwrite_ok = false;
+    if (fd >= 0) {
+      const unsigned char bad_scale[2] = {0x01, 0x7e};
+      pwrite_ok = ::pwrite(fd, bad_scale, 2,
+                           static_cast<off_t>(target->absolute_offset + block_bytes +
+                                              static_cast<std::size_t>(dmin_offset))) == 2;
+      ::close(fd);
+    }
+    check(pwrite_ok, source_label + ": derived copy carries NaN FP16 dmin super-scale in block 1");
+    run_reject(sparse,
+               {tensor_name, type_name, "non-finite " + type_name + " scale dmin", "raw fp16 0x7e01", "block 1"},
+               source_label + " non-finite " + type_name + " dmin super-scale rejected naming tensor, type, field and block 1");
+  }
+  {
+    std::string last_name;
+    for (const auto &tensor : model.tensors()) {
+      if (tensor.absolute_offset + tensor.byte_size == source_size) last_name = tensor.name;
+    }
+    if (!last_name.empty()) {
+      const std::string truncated = scratch + "/" + source_label + "-k-truncated-" + std::to_string(++index) + ".gguf";
+      std::string trunc_error;
+      const bool written_trunc =
+          write_modified_sparse_gguf(source_path, truncated, [](std::string &) { return true; }, &trunc_error);
+      std::error_code ec;
+      if (written_trunc) fs::resize_file(truncated, source_size - 1, ec);
+      check(written_trunc && !ec, source_label + ": derived sparse copy truncated by one byte removes the final super-block byte");
+      run_reject(truncated, {last_name, "exceeds file size"},
+                 source_label + " truncated final super-block rejected naming tensor with file bounds diagnostic");
+    }
+  }
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   if (argc < 6) {
     std::fprintf(stderr,
-                 "usage: %s <ghost-ane-embed> <embeddinggemma-2-F16.gguf> <embeddinggemma-2-BF16.gguf> <reference-dir> <tokenizer-cases.json> [q8_0.gguf q8-reference-dir]\n",
+                 "usage: %s <ghost-ane-embed> <embeddinggemma-2-F16.gguf> <embeddinggemma-2-BF16.gguf> <reference-dir> <tokenizer-cases.json> [quantized.gguf reference-dir]...\n",
                  argv[0]);
     return 2;
   }
@@ -1030,20 +1170,31 @@ int main(int argc, char **argv) {
     FileState before;
     std::string entry_dir;
     bool q8_0 = false;
+    bool k_quant = false;
+    std::string reference_dir;
+    std::string embedding_type;
+    std::map<std::string, long long> manifest_type_counts;
+    std::map<std::string, long long> manifest_k_blocks;
+    long long manifest_q8_blocks = 0;
+    Reference same_source_reference;
+    std::vector<MrlCase> same_source_mrl;
   };
   std::vector<SourceSpec> sources;
   auto add_source = [&](const std::string &path, const char *label, const char *dtype, bool q8_0) {
-    if (!path.empty() && fs::is_regular_file(path)) sources.push_back({label, path, dtype, {}, {}, q8_0});
+    if (!path.empty() && fs::is_regular_file(path)) {
+      SourceSpec spec;
+      spec.label = label;
+      spec.path = path;
+      spec.source_dtype = dtype;
+      spec.q8_0 = q8_0;
+      sources.push_back(std::move(spec));
+    }
   };
   add_source(argv[2], "F16", "f16-gguf", false);
   add_source(argv[3], "BF16", "bf16-gguf", false);
   const std::string q8_path = argc >= 7 ? argv[6] : "";
   const std::string q8_reference_dir = argc >= 8 ? argv[7] : "";
   add_source(q8_path, "Q8_0", "q8_0-gguf", true);
-  if (sources.empty()) {
-    std::printf("SKIP: no supported EmbeddingGemma 2 GGUF files configured\n");
-    return 77;
-  }
   const std::string reference_dir = argv[4];
   const std::string tokenizer_cases = argv[5];
   Reference native_reference;
@@ -1061,11 +1212,54 @@ int main(int argc, char **argv) {
       return 2;
     }
   }
+  for (int argi = 8; argi + 1 < argc; argi += 2) {
+    const std::string k_path = argv[argi];
+    const std::string k_ref = argv[argi + 1];
+    if (k_path.empty()) continue;
+    if (!fs::is_regular_file(k_path) || k_ref.empty()) {
+      std::fprintf(stderr, "K-quant GGUF source or reference dir missing: %s | %s\n", k_path.c_str(), k_ref.c_str());
+      return 2;
+    }
+    SourceSpec spec;
+    try {
+      const ghostane::Json manifest = ghostane::Json::parse(read_file(k_ref + "/manifest.json"));
+      const ghostane::Json *label = manifest.find("label");
+      const ghostane::Json *dtype = manifest.find("expected_source_dtype");
+      const ghostane::Json *source_info = manifest.find("source");
+      if (label == nullptr || dtype == nullptr || source_info == nullptr || !label->is_string() ||
+          !dtype->is_string()) {
+        std::fprintf(stderr, "K-quant reference manifest missing label/expected_source_dtype/source: %s\n", k_ref.c_str());
+        return 2;
+      }
+      spec.label = label->as_string();
+      spec.path = k_path;
+      spec.source_dtype = dtype->as_string();
+      spec.k_quant = true;
+      spec.reference_dir = k_ref;
+      spec.embedding_type = source_info->at("embedding_table_type").as_string();
+      spec.manifest_type_counts = json_int_map(source_info->at("tensor_type_counts"));
+      spec.manifest_k_blocks = json_int_map(source_info->at("k_quant_blocks"));
+      spec.manifest_q8_blocks = source_info->at("q8_0_blocks").as_int64();
+      if (!load_native_reference(k_ref, &spec.same_source_reference) ||
+          !load_mrl_reference(k_ref, &spec.same_source_mrl)) {
+        std::fprintf(stderr, "cannot load same-source K-quant reference vectors from %s\n", k_ref.c_str());
+        return 2;
+      }
+    } catch (const std::exception &e) {
+      std::fprintf(stderr, "cannot parse K-quant reference manifest from %s: %s\n", k_ref.c_str(), e.what());
+      return 2;
+    }
+    sources.push_back(std::move(spec));
+  }
+  if (sources.empty()) {
+    std::printf("SKIP: no supported EmbeddingGemma 2 GGUF files configured\n");
+    return 77;
+  }
   const std::string temp = make_temp_dir("ghostane-t15-blackbox");
   const std::string home = temp + "/home";
   const std::string cache = temp + "/cache";
   fs::create_directories(home);
-  std::printf("[T15/T16a GGUF import blackbox] %zu source(s)\n", sources.size());
+  std::printf("[T15/T16a/T16b GGUF import blackbox] %zu source(s)\n", sources.size());
   std::set<std::string> known_entries;
   std::set<std::string> seen_keys;
   for (SourceSpec &source : sources) {
@@ -1074,9 +1268,11 @@ int main(int argc, char **argv) {
           source.label + " GGUF source snapshot captured before conversion (" + source.label + ")");
     std::printf("\n===== %s source: %s (%s) =====\n", source.label.c_str(), source.path.c_str(),
                 source.source_dtype.c_str());
-    const Reference &primary_reference = source.q8_0 ? q8_native_reference : native_reference;
-    const std::vector<MrlCase> &primary_mrl = source.q8_0 ? q8_mrl_cases : mrl_cases;
-    const double primary_mrl_threshold = source.q8_0 ? 0.995 : 0.999;
+    const Reference &primary_reference =
+        source.k_quant ? source.same_source_reference : (source.q8_0 ? q8_native_reference : native_reference);
+    const std::vector<MrlCase> &primary_mrl =
+        source.k_quant ? source.same_source_mrl : (source.q8_0 ? q8_mrl_cases : mrl_cases);
+    const double primary_mrl_threshold = (source.k_quant || source.q8_0) ? primary_reference.cosine_min : 0.999;
     std::printf("\n[cold conversion + Core ML compile + ANE load]\n");
     Service cold = start_service(exe, source.path, cache, home);
     RunResult cold_run = wait_ready(cold, 300000);
@@ -1188,10 +1384,27 @@ int main(int argc, char **argv) {
         const ghostane::Json *dtype = report_json.find("source_dtype");
         const bool f16_source = source.source_dtype == "f16-gguf";
         const bool q8_source = source.source_dtype == "q8_0-gguf";
-        const std::string table_dtype = q8_source ? "Q8_0" : (f16_source ? "F16" : "BF16");
+        const bool k_source = source.k_quant;
+        const std::string table_dtype = k_source ? source.embedding_type
+                                                 : (q8_source ? "Q8_0" : (f16_source ? "F16" : "BF16"));
         const char *weight_count_key = f16_source ? "f16_tensors" : "bf16_tensors";
-        bool weight_counts_ok = weights && weights->at("f32_tensors").as_int64() == 194;
-        if (weight_counts_ok) {
+        bool weight_counts_ok = weights != nullptr;
+        if (weight_counts_ok && k_source) {
+          std::map<std::string, long long> expected = source.manifest_type_counts;
+          if (expected.count(table_dtype) == 0) {
+            weight_counts_ok = false;
+          } else {
+            expected[table_dtype] -= 1;  // token embedding table is external, not a graph weight
+            for (const auto &entry : expected) {
+              const char *key = report_weight_count_key(entry.first);
+              if (key == nullptr || *key == '\0' || weights->find(key) == nullptr ||
+                  weights->at(key).as_int64() != entry.second) {
+                weight_counts_ok = false;
+                break;
+              }
+            }
+          }
+        } else if (weight_counts_ok && weights->at("f32_tensors").as_int64() == 194) {
           if (q8_source) {
             weight_counts_ok = weights->at("q8_0_tensors").as_int64() == 217 &&
                                weights->at("f16_tensors").as_int64() == 1 &&
@@ -1200,10 +1413,29 @@ int main(int argc, char **argv) {
             weight_counts_ok = weights->at(weight_count_key).as_int64() == 218 &&
                                weights->at("q8_0_tensors").as_int64() == 0;
           }
+        } else {
+          weight_counts_ok = false;
         }
         bool details_ok = details && details->at("tensor_type_counts").at("F32").as_int64() == 194 &&
                           details->at("sliding_window_effective_for_embed64").as_int64() == 512;
-        if (details_ok && q8_source) {
+        if (details_ok && k_source) {
+          const ghostane::Json *types = details->find("tensor_type_counts");
+          const ghostane::Json *kblocks = details->find("k_quant_blocks");
+          const ghostane::Json *kelements = details->find("k_quant_elements");
+          const ghostane::Json *q8blocks = details->find("q8_0_blocks");
+          details_ok = types != nullptr && kblocks != nullptr && kelements != nullptr && q8blocks != nullptr &&
+                       q8blocks->as_int64() == source.manifest_q8_blocks;
+          for (const auto &entry : source.manifest_type_counts) {
+            if (!details_ok) break;
+            details_ok = types->find(entry.first) != nullptr && types->at(entry.first).as_int64() == entry.second;
+          }
+          for (const auto &entry : source.manifest_k_blocks) {
+            if (!details_ok) break;
+            details_ok = kblocks->find(entry.first) != nullptr && kblocks->at(entry.first).as_int64() == entry.second &&
+                         kelements->find(entry.first) != nullptr &&
+                         kelements->at(entry.first).as_int64() == entry.second * 256;
+          }
+        } else if (details_ok && q8_source) {
           details_ok = details->at("tensor_type_counts").at("Q8_0").as_int64() == 218 &&
                        details->at("tensor_type_counts").at("F16").as_int64() == 1 &&
                        details->at("q8_0_blocks").as_int64() == 8269824 &&
@@ -1228,8 +1460,11 @@ int main(int argc, char **argv) {
     if (cold_run.ready) {
       verify_tokenize_endpoints(cold.port, tokenizer_cases);
       verify_native(cold.port, primary_reference, source.label + "/cold", &cold_first);
-      if (source.q8_0) {
-        verify_native(cold.port, native_reference, source.label + "/official-crosscheck-cold", nullptr);
+      if (source.q8_0 || source.k_quant) {
+        Reference official_record = native_reference;
+        if (source.k_quant) official_record.cosine_min = 0.0;  // K-quant sources are recorded against official high-precision; gate is same-source FP32 >= 0.995
+        verify_native(cold.port, official_record,
+                      source.label + (source.k_quant ? "/official-record-cold" : "/official-crosscheck-cold"), nullptr);
       }
       verify_mrl(cold.port, primary_mrl, source.label + "/cold", primary_mrl_threshold);
       const HttpResult too_long = http_request(cold.port, "POST", "/v1/embeddings",
@@ -1285,6 +1520,11 @@ int main(int argc, char **argv) {
           source.label + " GGUF source inode/mtime/size/SHA-256 unchanged after cold+warm service runs");
   }
   verify_rejection(exe, sources.front().path, sources.front().source_dtype, temp + "/rejects", home);
+  for (const SourceSpec &source : sources) {
+    if (source.k_quant) {
+      verify_k_quant_rejections(exe, source.path, source.label, temp + "/rejects", home);
+    }
+  }
   for (const SourceSpec &source : sources) {
     const FileState after = snapshot_file(source.path);
     check(after == source.before, source.label + " GGUF source unchanged after rejection runs on derived copies");

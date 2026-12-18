@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16b-rejects-25920/q4_k_m/type.gguf': GGUF tensor 'blk.0.attn_v.weight' (canonical 'language_model.layers.0.self_attn.v_proj.weight') has type BF16; q4_k-gguf source expects Q8_0, K-quant (Q2_K, Q3_K, Q4_K, Q5_K, Q6_K), F16 or F32 graph weights

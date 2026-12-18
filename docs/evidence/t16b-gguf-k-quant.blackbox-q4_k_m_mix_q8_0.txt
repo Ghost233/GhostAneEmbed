@@ -1,0 +1,119 @@
+[T15/T16a/T16b GGUF import blackbox] 1 source(s)
+ok   Q4_K_M-mix-Q8_0 GGUF source snapshot captured before conversion (Q4_K_M-mix-Q8_0)
+
+===== Q4_K_M-mix-Q8_0 source: /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q4_K_M-mix-Q8_0.gguf (q4_k-gguf) =====
+
+[cold conversion + Core ML compile + ANE load]
+ok   Q4_K_M-mix-Q8_0: cold model becomes ready (/health 200 ok)
+ok   Q4_K_M-mix-Q8_0: /health reports 503 loading while converting/compiling
+ok   Q4_K_M-mix-Q8_0: cold start records cache miss, compile action and one Core ML compile call
+ok   Q4_K_M-mix-Q8_0: cold start records real compile and load timing
+ok   Q4_K_M-mix-Q8_0: cold start records native GGUF conversion, zero overflow/non-finite, actual dtype and source SHA-256
+ok   Q4_K_M-mix-Q8_0: cold conversion timing recorded
+ok   Q4_K_M-mix-Q8_0: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   Q4_K_M-mix-Q8_0: ready log records actual profile/compute units/bucket
+ok   Q4_K_M-mix-Q8_0: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   Q4_K_M-mix-Q8_0: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   Q4_K_M-mix-Q8_0: cache manifest parses: 
+ok   Q4_K_M-mix-Q8_0: cache key is a distinct 64-hex content-addressed key
+ok   Q4_K_M-mix-Q8_0: manifest inventories 5 generated assets (no tokenizer.json)
+ok   Q4_K_M-mix-Q8_0: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   Q4_K_M-mix-Q8_0: manifest source inventory records read-only GGUF basename/size/SHA-256
+ok   Q4_K_M-mix-Q8_0: cache entry validates against live GGUF fingerprint and generated asset checksums
+ok   Q4_K_M-mix-Q8_0: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   Q4_K_M-mix-Q8_0: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   Q4_K_M-mix-Q8_0: cache entry contains conversion_report.json and no synthesized tokenizer.json
+ok   Q4_K_M-mix-Q8_0: cache entry contains compiled .mlmodelc
+ok   Q4_K_M-mix-Q8_0: conversion report records GGUF source dtype, mapping stats, weights/table stats and package hashes
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual fp16 profile
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant original
+ok   /props reports actual source_dtype=q4_k-gguf
+ok   /props reports actual fp16 execution and GGUF weight conversion route
+ok   /props reports text-only modalities for GGUF high-precision import
+ok   /props reports MRL dimensions [128, 256, 512, 768]
+ok   /props reports the served weight-source SHA-256
+ok   /v1/models lists embeddinggemma-2
+
+[HTTP /tokenize and /detokenize against pinned Gemma 4 reference cases]
+ok   tokenizer reference cases parse: 
+ok   tokenizer reference contains tokenize and detokenize case arrays
+ok   all 43 official /tokenize cases match exactly (0 failures)
+ok   all 101 official /detokenize cases match exactly (0 failures)
+ok   Q4_K_M-mix-Q8_0/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 (min 0.999987)
+ok   Q4_K_M-mix-Q8_0/cold: all native embedding values finite
+ok   Q4_K_M-mix-Q8_0/official-record-cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.000000 (min 0.978471)
+ok   Q4_K_M-mix-Q8_0/official-record-cold: all native embedding values finite
+ok   Q4_K_M-mix-Q8_0/cold: MRL dimensions 128 cosine >= 0.995000 against reference (min 0.999993)
+ok   Q4_K_M-mix-Q8_0/cold: MRL dimensions 256 cosine >= 0.995000 against reference (min 0.999989)
+ok   Q4_K_M-mix-Q8_0/cold: MRL dimensions 512 cosine >= 0.995000 against reference (min 0.999988)
+ok   Q4_K_M-mix-Q8_0/cold: MRL dimensions 768 cosine >= 0.995000 against reference (min 0.999987)
+ok   Q4_K_M-mix-Q8_0/cold: all MRL replies echo the requested dimensions and vector length
+ok   Q4_K_M-mix-Q8_0/cold: all MRL embedding values finite
+ok   Q4_K_M-mix-Q8_0/cold: all MRL embeddings L2-normalized after renormalization
+ok   Q4_K_M-mix-Q8_0: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   Q4_K_M-mix-Q8_0: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   Q4_K_M-mix-Q8_0: warm cache entry becomes ready (/health 200 ok)
+ok   Q4_K_M-mix-Q8_0: warm start hits validated cache and does not call compileModelAtURL
+ok   Q4_K_M-mix-Q8_0: warm start reuses generated package/table without re-converting GGUF
+ok   Q4_K_M-mix-Q8_0: warm hit leaves the validated cache manifest untouched
+ok   Q4_K_M-mix-Q8_0/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 (min 0.999987)
+ok   Q4_K_M-mix-Q8_0/warm: all native embedding values finite
+ok   Q4_K_M-mix-Q8_0/warm: MRL dimensions 128 cosine >= 0.995000 against reference (min 0.999993)
+ok   Q4_K_M-mix-Q8_0/warm: MRL dimensions 256 cosine >= 0.995000 against reference (min 0.999989)
+ok   Q4_K_M-mix-Q8_0/warm: MRL dimensions 512 cosine >= 0.995000 against reference (min 0.999988)
+ok   Q4_K_M-mix-Q8_0/warm: MRL dimensions 768 cosine >= 0.995000 against reference (min 0.999987)
+ok   Q4_K_M-mix-Q8_0/warm: all MRL replies echo the requested dimensions and vector length
+ok   Q4_K_M-mix-Q8_0/warm: all MRL embedding values finite
+ok   Q4_K_M-mix-Q8_0/warm: all MRL embeddings L2-normalized after renormalization
+ok   Q4_K_M-mix-Q8_0: warm output matches cold output (max abs diff 0.000000)
+ok   Q4_K_M-mix-Q8_0: warm service shuts down cleanly on SIGTERM
+  timing: Q4_K_M-mix-Q8_0 cold ready 26398.6 ms, warm ready 24266.7 ms
+ok   every configured GGUF source_dtype gets a distinct cache key under the same cache root
+
+[read-only source preservation]
+ok   Q4_K_M-mix-Q8_0 GGUF source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+[rejection diagnostics: malformed GGUF shapes/types/offsets/missing tensors]
+ok   missing tensor renamed (blk.0.proj.weight -> blk.0.pr0j.weight) rejected naming tensor and canonical slot: derived header written ()
+ok   missing tensor renamed (blk.0.proj.weight -> blk.0.pr0j.weight) rejected naming tensor and canonical slot
+ok   wrong tensor shape rejected with tensor name, actual and expected shapes: derived header written ()
+ok   wrong tensor shape rejected with tensor name, actual and expected shapes
+ok   incompatible block-quantized graph tensor type rejected naming tensor, BF16 and source dtype: derived header written ()
+ok   incompatible block-quantized graph tensor type rejected naming tensor, BF16 and source dtype
+ok   unsupported quantized ggml type Q8_1 rejected with tensor name and support-set diagnostic: derived header written ()
+ok   unsupported quantized ggml type Q8_1 rejected with tensor name and support-set diagnostic
+ok   misaligned tensor data offset rejected naming tensor and alignment: derived header written ()
+ok   misaligned tensor data offset rejected naming tensor and alignment
+ok   out-of-bounds tensor data offset rejected naming tensor and file size: derived header written ()
+ok   out-of-bounds tensor data offset rejected naming tensor and file size
+ok   architecture metadata mismatch rejected naming general.architecture: derived header written ()
+ok   architecture metadata mismatch rejected naming general.architecture
+ok   truncated GGUF header rejected with unexpected end of file
+ok   non-GGUF file rejected with bad magic diagnostic
+
+[Q4_K_M-mix-Q8_0 K-quant layout rejection diagnostics]
+ok   Q4_K_M-mix-Q8_0 Q4_K super-block alignment violation rejected naming tensor, type and ne[0]: derived header written ()
+ok   Q4_K_M-mix-Q8_0 Q4_K super-block alignment violation rejected naming tensor, type and ne[0]
+ok   Q4_K_M-mix-Q8_0: derived sparse payload prepared for non-finite scale ()
+ok   Q4_K_M-mix-Q8_0: derived copy carries +inf FP16 d super-scale in block 0
+ok   Q4_K_M-mix-Q8_0 non-finite Q4_K d super-scale rejected naming tensor, type, field and block 0
+ok   Q4_K_M-mix-Q8_0: derived sparse payload prepared for non-finite dmin ()
+ok   Q4_K_M-mix-Q8_0: derived copy carries NaN FP16 dmin super-scale in block 1
+ok   Q4_K_M-mix-Q8_0 non-finite Q4_K dmin super-scale rejected naming tensor, type, field and block 1
+ok   Q4_K_M-mix-Q8_0: derived sparse copy truncated by one byte removes the final super-block byte
+ok   Q4_K_M-mix-Q8_0 truncated final super-block rejected naming tensor with file bounds diagnostic
+ok   Q4_K_M-mix-Q8_0 GGUF source unchanged after rejection runs on derived copies
+
+99 checks, 0 failures

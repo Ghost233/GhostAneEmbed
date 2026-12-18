@@ -21,6 +21,11 @@ struct GemmaWeightStats {
   std::uint64_t f16_tensors = 0;
   std::uint64_t f32_tensors = 0;
   std::uint64_t q8_0_tensors = 0;
+  std::uint64_t q2_k_tensors = 0;
+  std::uint64_t q3_k_tensors = 0;
+  std::uint64_t q4_k_tensors = 0;
+  std::uint64_t q5_k_tensors = 0;
+  std::uint64_t q6_k_tensors = 0;
   std::uint64_t overflow_count = 0;   // finite source values rounded to +/-inf in FP16
   std::uint64_t nonfinite_count = 0;  // NaN or infinity in the source tensor
   double max_abs = 0.0;               // maximum finite magnitude before FP16 conversion
@@ -49,10 +54,12 @@ struct GemmaPackageReport {
 // converters. Names and shapes use the canonical Hugging Face EmbeddingGemma 2
 // layout; each source adapter performs its own mapping/validation and returns
 // raw little-endian tensor bytes in canonical row-major order. dtype "Q8_0"
-// carries packed GGUF Q8_0 blocks (34 bytes per 32 elements) which the shared
-// conversion path dequantizes natively to FP32 before FP16/BF16 encoding.
+// carries packed GGUF Q8_0 blocks (34 bytes per 32 elements); dtype "Q2_K",
+// "Q3_K", "Q4_K", "Q5_K" or "Q6_K" carries packed GGML K-quant super-blocks
+// (256 elements per block, 84/110/144/176/210 bytes). The shared conversion
+// path dequantizes them natively to FP32 before FP16/BF16 encoding.
 struct GemmaTensorDescriptor {
-  std::string dtype;  // "F32", "F16", "BF16" or "Q8_0"
+  std::string dtype;  // "F32", "F16", "BF16", "Q8_0" or "Q2_K".."Q6_K"
   std::vector<std::int64_t> shape;
 };
 
