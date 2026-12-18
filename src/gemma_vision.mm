@@ -20,6 +20,7 @@
 #include <mutex>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -242,6 +243,29 @@ bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configurati
   }
   info->compute_plan_summary = summary;
   return true;
+}
+
+// T39a/T39b: bounded retry for Apple CoreML's transient MLComputePlan internal
+// failure (documented in T39a evidence) so a media reload under host
+// contention succeeds; persistent failures keep the real diagnostic.
+bool inspect_compute_plan_with_retry(NSURL *compiled_url, MLModelConfiguration *configuration, const char *function_name,
+                                     GemmaVisionInfo *info, std::string *error) {
+  for (int attempt = 1; attempt <= 3; ++attempt) {
+    std::string attempt_error;
+    if (inspect_compute_plan(compiled_url, configuration, function_name, info, &attempt_error)) return true;
+    const bool transient =
+        attempt_error.find("Failed to construct compute plan, internal failure") != std::string::npos;
+    std::fprintf(stderr,
+                 "%s: gemma vision tower compute plan inspection failed: attempt=%d/3 function=%s transient=%s "
+                 "error=%s\n",
+                 "ghost-ane-embed", attempt, function_name, transient ? "yes" : "no", attempt_error.c_str());
+    if (!transient || attempt == 3) {
+      if (error) *error = attempt_error;
+      return false;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  }
+  return false;
 }
 
 float half_bits_to_float(std::uint16_t bits) {
@@ -806,6 +830,15 @@ bool GemmaVisionTower::Impl::ensure_loaded_locked(bool preload, std::string *err
     GAEGemmaVisionCoreMlHolder *holder = [[GAEGemmaVisionCoreMlHolder alloc] init];
     holder.model = model;
     model_handle = (__bridge_retained void *)holder;
+    auto discard_loaded_model = [this]() {
+      if (model_handle == nullptr) return;
+      @autoreleasepool {
+        GAEGemmaVisionCoreMlHolder *loaded_holder =
+            (__bridge_transfer GAEGemmaVisionCoreMlHolder *)model_handle;
+        model_handle = nullptr;
+        loaded_holder.model = nil;
+      }
+    };
 
     MLModelDescription *description = model.modelDescription;
     std::string description_error;
@@ -823,11 +856,14 @@ bool GemmaVisionTower::Impl::ensure_loaded_locked(bool preload, std::string *err
         !check_multi_array_feature(description.outputDescriptionsByName[@"image_tokens"], "image_tokens",
                                    {1, kSoftTokens, kTextHidden}, MLMultiArrayDataTypeFloat16, &description_error)) {
       load_error = description_error;
+      discard_loaded_model();
       return fail(description_error);
     }
     std::string plan_error;
-    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, kGemmaVisionFunctionName, &info, &plan_error)) {
+    if (!inspect_compute_plan_with_retry([NSURL fileURLWithPath:compiled_ns], configuration,
+                                         kGemmaVisionFunctionName, &info, &plan_error)) {
       load_error = plan_error;
+      discard_loaded_model();
       return fail(plan_error);
     }
     info.cache_decision = decision;
@@ -884,6 +920,33 @@ bool GemmaVisionTower::loaded() const {
 bool GemmaVisionTower::preload(std::string *error) {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   return impl_->ensure_loaded_locked(true, error);
+}
+
+bool GemmaVisionTower::unload(std::string *error) {
+  (void)error;
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  @autoreleasepool {
+    if (impl_->model_handle != nullptr) {
+      GAEGemmaVisionCoreMlHolder *holder =
+          (__bridge_transfer GAEGemmaVisionCoreMlHolder *)impl_->model_handle;
+      impl_->model_handle = nullptr;
+      holder.model = nil;
+      impl_->loaded = false;
+      impl_->info.loaded = false;
+    }
+    if (impl_->video_model_handle != nullptr) {
+      GAEGemmaVisionCoreMlHolder *holder =
+          (__bridge_transfer GAEGemmaVisionCoreMlHolder *)impl_->video_model_handle;
+      impl_->video_model_handle = nullptr;
+      holder.model = nil;
+      impl_->video_loaded = false;
+      impl_->video_info.loaded = false;
+    }
+  }
+  impl_->position_table.clear();
+  impl_->position_table.shrink_to_fit();
+  impl_->position_loaded = false;
+  return true;
 }
 
 bool GemmaVisionTower::video_loaded() const {
@@ -1033,6 +1096,15 @@ bool GemmaVisionTower::encode_with_budget(const DecodedImage &image, int max_sof
     GAEGemmaVisionCoreMlHolder *holder = [[GAEGemmaVisionCoreMlHolder alloc] init];
     holder.model = model;
     model_handle = (__bridge_retained void *)holder;
+    auto discard_budget_model = [&]() {
+      if (model_handle == nullptr) return;
+      @autoreleasepool {
+        GAEGemmaVisionCoreMlHolder *loaded_holder =
+            (__bridge_transfer GAEGemmaVisionCoreMlHolder *)model_handle;
+        model_handle = nullptr;
+        loaded_holder.model = nil;
+      }
+    };
 
     MLModelDescription *description = model.modelDescription;
     std::string description_error;
@@ -1050,11 +1122,14 @@ bool GemmaVisionTower::encode_with_budget(const DecodedImage &image, int max_sof
         !check_multi_array_feature(description.outputDescriptionsByName[@"image_tokens"], "image_tokens",
                                    {1, max_soft_tokens, kTextHidden}, MLMultiArrayDataTypeFloat16, &description_error)) {
       impl_->load_error = description_error;
+      discard_budget_model();
       return fail(description_error);
     }
     std::string plan_error;
-    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, function_name, &info, &plan_error)) {
+    if (!inspect_compute_plan_with_retry([NSURL fileURLWithPath:compiled_ns], configuration, function_name, &info,
+                                         &plan_error)) {
       impl_->load_error = plan_error;
+      discard_budget_model();
       return fail(plan_error);
     }
     info.cache_decision = decision;
@@ -1066,6 +1141,7 @@ bool GemmaVisionTower::encode_with_budget(const DecodedImage &image, int max_sof
     info.cache_compile_calls = compile_calls;
     info.loaded = true;
     budget_loaded = true;
+    if (impl_->options.metrics != nullptr) impl_->options.metrics->set_modality_tower("vision", "loaded", true);
     std::fprintf(stderr,
                  "%s: gemma vision tower ready: state=lazy-loaded function=%s profile=fp16 "
                  "compute_units=cpuAndNeuralEngine cache_decision=%s cache_action=%s key=%s manifest=%s artifact=%s "

@@ -223,7 +223,7 @@ std::optional<HttpResponse> handle_model_metadata_request(const HttpRequest &req
   }
   // Work on a per-request copy; the loaded engine and its canonical metadata
   // stay untouched, and the alias only changes the exposed instance binding.
-  ModelMetadata metadata = backend->metadata();
+  ModelMetadata metadata = backend->metadata_copy();
   if (!instance_alias.empty()) metadata.alias = instance_alias;
   const std::string body = path == "/props" ? render_model_metadata_json(metadata)
                                             : render_model_list_json(metadata);

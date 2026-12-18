@@ -239,7 +239,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   }
   // T04: per-request metadata copy carrying this instance's alias. The engine
   // metadata and canonical model id (used by IndexSignature) are unchanged.
-  ModelMetadata metadata = backend->metadata();
+  ModelMetadata metadata = backend->metadata_copy();
   if (!instance_alias.empty()) metadata.alias = instance_alias;
   const std::string served_model = exposed_model_id(metadata);
 

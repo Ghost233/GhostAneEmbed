@@ -23,6 +23,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,6 +40,7 @@
 #include "gemma_audio.h"
 #include "gemma_audio_converter.h"
 #include "json_dom.h"
+#include "modality_idle.h"
 #include "video_decode.h"
 #include "wemm_weights.h"
 
@@ -509,16 +511,27 @@ struct GemmaEmbeddingEngine::Impl {
   std::size_t table_mapping_size = 0;
   GemmaEmbeddingInfo info;
   ModelMetadata metadata;
+  mutable std::mutex state_mutex;
   std::string raw_model_dir;
   std::string cache_dir;
   MetricsRegistry *metrics = nullptr;
+  std::shared_ptr<ModalityIdleController> idle;
 
   // T39a helpers: synchronize /props tower status and ensure the shared
   // 512-token multimodal text bucket is loaded (or fail explicitly).
   void sync_modality_towers();
   bool ensure_embed512_loaded(bool preload, std::string *error);
+  // T39b helpers: release idle media Core ML handles (called while the
+  // ModalityIdleController media lock is held), and lock-checked bucket map
+  // observations for concurrent text requests.
+  void release_idle_modalities(const std::vector<ModalityIdleController::Resource> &resources);
+  bool has_loaded_buckets() const;
 
   ~Impl() {
+    if (idle) {
+      idle->stop();
+      idle.reset();
+    }
     if (table_mapping != MAP_FAILED && table_mapping != nullptr) {
       ::munmap(table_mapping, table_mapping_size);
       table_mapping = nullptr;
@@ -559,6 +572,7 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
   const std::string display_name = "GhostAneEmbed Gemma " + bucket.function;
   configuration.modelDisplayName = [NSString stringWithUTF8String:display_name.c_str()];
   std::string bucket_compiled = impl.info.compiled_model_path;
+  int compile_calls = 0;
   if (bucket.function == "embed_512" && impl.info.raw_safetensors_mode) {
     const std::string source_hash = sha256_file(impl.raw_model_dir + "/model.safetensors");
     const std::string base = impl.cache_dir + "/raw_text512/" + source_hash;
@@ -582,6 +596,7 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
     if (!std::filesystem::is_directory(artifact512, ec)) {
       const std::string staging = base + "/staging-text512-" + std::to_string(::getpid());
       std::string ce;
+      ++compile_calls;
       if (!compile_package_into([NSString stringWithUTF8String:package512.c_str()], staging, &ce)) {
         if (error) *error = "cannot compile raw 512-token text package for multimodal: " + ce;
         return nullptr;
@@ -613,23 +628,112 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
   impl.bucket_handles[bucket.function] = (__bridge_retained void *)holder;
   std::fprintf(stderr,
                "%s: gemma text bucket %s: state=loaded function=%s profile=fp16 "
-               "compute_units=cpuAndNeuralEngine bucket_tokens=%zu slots=%zu artifact=%s load_ms=%.3f\n",
+               "compute_units=cpuAndNeuralEngine bucket_tokens=%zu slots=%zu artifact=%s load_ms=%.3f compile_calls=%d\n",
                "ghost-ane-embed", preload ? "preloaded" : "lazy-loaded", bucket.function.c_str(), bucket.tokens, bucket.slots,
-               bucket_compiled.c_str(), load_ms);
+               bucket_compiled.c_str(), load_ms, compile_calls);
   return holder;
 }
 
 void GemmaEmbeddingEngine::Impl::sync_modality_towers() {
-  const bool text_loaded = !bucket_handles.empty();
   const bool vision_loaded = vision_available && vision && (vision->loaded() || vision->video_loaded());
+  const bool video_loaded = vision_available && vision && vision->video_loaded();
   const bool audio_loaded = audio_available && audio && audio->loaded();
-  info.vision_state = vision_loaded ? "loaded" : (vision_available ? "unloaded" : "unavailable");
-  info.audio_state = audio_loaded ? "loaded" : (audio_available ? "unloaded" : "unavailable");
+  bool text_loaded = false;
+  {
+    std::lock_guard<std::mutex> bucket_lock(bucket_mutex);
+    text_loaded = !bucket_handles.empty();
+  }
+  const std::string vision_state = vision_loaded ? "loaded" : (vision_available ? "unloaded" : "unavailable");
+  const std::string audio_state = audio_loaded ? "loaded" : (audio_available ? "unloaded" : "unavailable");
+  std::lock_guard<std::mutex> state_lock(state_mutex);
+  info.vision_state = vision_state;
+  info.video_state = video_loaded ? "loaded" : (vision_available ? "unloaded" : "unavailable");
+  info.audio_state = audio_state;
   metadata.modality_towers = {
       {"text", true, text_loaded, text_loaded ? "loaded" : "unloaded"},
-      {"vision", vision_available, vision_loaded, info.vision_state},
-      {"audio", audio_available, audio_loaded, info.audio_state},
+      {"vision", vision_available, vision_loaded, vision_state},
+      {"audio", audio_available, audio_loaded, audio_state},
   };
+}
+
+bool GemmaEmbeddingEngine::Impl::has_loaded_buckets() const {
+  std::lock_guard<std::mutex> bucket_lock(bucket_mutex);
+  return !bucket_handles.empty();
+}
+
+void GemmaEmbeddingEngine::Impl::release_idle_modalities(
+    const std::vector<ModalityIdleController::Resource> &resources) {
+  if (resources.empty()) return;
+  std::vector<std::string> released;
+  const long long timeout_ms = idle ? static_cast<long long>(idle->timeout().count()) : 0;
+  @autoreleasepool {
+    for (const ModalityIdleController::Resource resource : resources) {
+      switch (resource) {
+        case ModalityIdleController::Resource::kVision: {
+          if (metrics != nullptr) metrics->set_modality_tower("vision", "unloading", true);
+          std::fprintf(stderr,
+                       "%s: modality idle unload: tower=vision state=loaded -> unloading (timeout_ms=%lld)\n",
+                       "ghost-ane-embed", timeout_ms);
+          if (vision && !vision->unload(nullptr)) {
+            if (metrics != nullptr) metrics->set_modality_tower("vision", "loaded", true);
+            break;
+          }
+          released.push_back("vision");
+          if (metrics != nullptr) metrics->set_modality_tower("vision", "unloaded", true);
+          std::fprintf(stderr, "%s: modality idle unload: tower=vision state=unloading -> unloaded\n",
+                       "ghost-ane-embed");
+          break;
+        }
+        case ModalityIdleController::Resource::kAudio: {
+          if (metrics != nullptr) metrics->set_modality_tower("audio", "unloading", true);
+          std::fprintf(stderr,
+                       "%s: modality idle unload: tower=audio state=loaded -> unloading (timeout_ms=%lld)\n",
+                       "ghost-ane-embed", timeout_ms);
+          if (audio && !audio->unload(nullptr)) {
+            if (metrics != nullptr) metrics->set_modality_tower("audio", "loaded", true);
+            break;
+          }
+          released.push_back("audio");
+          if (metrics != nullptr) metrics->set_modality_tower("audio", "unloaded", true);
+          std::fprintf(stderr, "%s: modality idle unload: tower=audio state=unloading -> unloaded\n",
+                       "ghost-ane-embed");
+          break;
+        }
+        case ModalityIdleController::Resource::kMultimodalText: {
+          void *handle = nullptr;
+          {
+            std::lock_guard<std::mutex> bucket_lock(bucket_mutex);
+            const auto existing = bucket_handles.find("embed_512");
+            if (existing != bucket_handles.end() && existing->second != nullptr) {
+              handle = existing->second;
+              bucket_handles.erase(existing);
+            }
+          }
+          if (handle != nullptr) {
+            GAEGemmaCoreMlHolder *holder = (__bridge_transfer GAEGemmaCoreMlHolder *)handle;
+            holder.model = nil;
+            released.push_back("embed_512");
+            std::fprintf(stderr,
+                         "%s: gemma text bucket embed_512: state=loaded -> unloaded (idle timeout_ms=%lld)\n",
+                         "ghost-ane-embed", timeout_ms);
+          }
+          break;
+        }
+      }
+    }
+  }
+  sync_modality_towers();
+  if (!released.empty()) {
+    std::string joined;
+    for (const std::string &name : released) {
+      if (!joined.empty()) joined += ",";
+      joined += name;
+    }
+    std::fprintf(stderr,
+                 "%s: modality idle unload: timeout_ms=%lld released=[%s] "
+                 "note=coreml-handles-released-text-trunk-online\n",
+                 "ghost-ane-embed", timeout_ms, joined.c_str());
+  }
 }
 
 bool GemmaEmbeddingEngine::Impl::ensure_embed512_loaded(bool preload, std::string *error) {
@@ -752,6 +856,18 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.raw_model_dir = options.model_dir;
     impl.cache_dir = options.cache_dir;
     impl.metrics = options.metrics;
+    {
+      ModalityIdleController::Options idle_options;
+      const int idle_seconds =
+          options.modality_idle_timeout_seconds > 0 ? options.modality_idle_timeout_seconds : 0;
+      idle_options.timeout = std::chrono::milliseconds(static_cast<long long>(idle_seconds) * 1000LL);
+      idle_options.background_thread = true;
+      Impl *const impl_ptr = &impl;
+      idle_options.on_release = [impl_ptr](const std::vector<ModalityIdleController::Resource> &resources) {
+        impl_ptr->release_idle_modalities(resources);
+      };
+      impl.idle = std::make_shared<ModalityIdleController>(std::move(idle_options));
+    }
     if (vision_resources.available) {
       std::string vision_create_error;
       impl.vision = GemmaVisionTower::create(vision_options, vision_resources, &vision_create_error);
@@ -1221,6 +1337,27 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
       std::string preload_error;
       if (!engine->preload_all_towers(&preload_error)) return fail(preload_error);
     }
+    if (impl.idle) {
+      impl.idle->note_loaded(ModalityIdleController::Resource::kVision,
+                             impl.vision_available && impl.vision &&
+                                 (impl.vision->loaded() || impl.vision->video_loaded()));
+      impl.idle->note_loaded(ModalityIdleController::Resource::kAudio,
+                             impl.audio_available && impl.audio && impl.audio->loaded());
+      bool text_bucket_loaded = false;
+      {
+        std::lock_guard<std::mutex> bucket_lock(impl.bucket_mutex);
+        const auto existing = impl.bucket_handles.find("embed_512");
+        text_bucket_loaded = existing != impl.bucket_handles.end() && existing->second != nullptr;
+      }
+      impl.idle->note_loaded(ModalityIdleController::Resource::kMultimodalText, text_bucket_loaded);
+      if (impl.idle->enabled()) {
+        impl.idle->start();
+        std::fprintf(stderr,
+                     "%s: modality idle unload: timeout_seconds=%d enabled=yes default=disabled "
+                     "towers=[vision,audio] shared_text_bucket=embed_512 text_trunk=always-online\n",
+                     "ghost-ane-embed", static_cast<int>(impl.idle->timeout().count() / 1000));
+      }
+    }
     return engine;
   }
 }
@@ -1257,6 +1394,10 @@ bool GemmaEmbeddingEngine::preload_all_towers(std::string *error) {
 
 const std::string &GemmaEmbeddingEngine::model_name() const { return impl_->metadata.model; }
 const ModelMetadata &GemmaEmbeddingEngine::metadata() const { return impl_->metadata; }
+ModelMetadata GemmaEmbeddingEngine::metadata_copy() const {
+  std::lock_guard<std::mutex> lock(impl_->state_mutex);
+  return impl_->metadata;
+}
 
 const GemmaTokenizer *GemmaEmbeddingEngine::tokenizer() const { return impl_->tokenizer.get(); }
 const GemmaEmbeddingInfo &GemmaEmbeddingEngine::info() const { return impl_->info; }
@@ -1486,7 +1627,7 @@ EmbedResultKind run_gemma_text_bucket(ImplT &impl, const GemmaTextBucket &bucket
 
 EmbedResultKind GemmaEmbeddingEngine::embed_raw_text(const std::string &text, EmbeddingVector *out,
                                                      std::string *error) const {
-  if (impl_ == nullptr || impl_->tokenizer == nullptr || impl_->bucket_handles.empty() ||
+  if (impl_ == nullptr || impl_->tokenizer == nullptr || !impl_->has_loaded_buckets() ||
       impl_->embedding_table == nullptr) {
     if (error) *error = "embedding engine is not loaded";
     return EmbedResultKind::kInternalError;
@@ -1547,11 +1688,13 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
   constexpr int64_t kImageTokenId = 258880;  // <|image|> placeholder
   constexpr int64_t kBoiTokenId = 255999;    // <|image>
   constexpr int64_t kEoiTokenId = 258882;    // <image|>
-  if (impl_ == nullptr || impl_->tokenizer == nullptr || impl_->bucket_handles.empty() ||
+  if (impl_ == nullptr || impl_->tokenizer == nullptr || !impl_->has_loaded_buckets() ||
       impl_->embedding_table == nullptr) {
     if (error) *error = "embedding engine is not loaded";
     return EmbedResultKind::kInternalError;
   }
+  std::optional<ModalityIdleController::Lease> media_lease;
+  if (impl_->idle) media_lease.emplace(impl_->idle->lock_media());
   const bool audio_input = !request.audio.empty();
   constexpr int64_t kAudioTokenId = 258881;  // <|audio|> placeholder
   constexpr int64_t kBoaTokenId = 256000;    // <|audio>
@@ -1590,6 +1733,9 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
     }
     std::string audio_error;
     const bool audio_ok = impl_->audio->encode_audio(features, &image_tokens, &soft_tokens, &audio_error);
+    if (impl_->idle) {
+      impl_->idle->note_loaded(ModalityIdleController::Resource::kAudio, impl_->audio->loaded());
+    }
     impl_->sync_modality_towers();
     if (!audio_ok) {
       if (error) *error = "audio tower failed: " + audio_error;
@@ -1615,6 +1761,9 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
     }
     std::string vision_error;
     const bool vision_ok = impl_->vision->encode_image(decoded, &image_tokens, &soft_tokens, &vision_error);
+    if (impl_->idle) {
+      impl_->idle->note_loaded(ModalityIdleController::Resource::kVision, impl_->vision->loaded());
+    }
     impl_->sync_modality_towers();
     if (!vision_ok) {
       if (error) *error = "vision tower failed: " + vision_error;
@@ -1699,6 +1848,9 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
                                     GemmaBucketKind::kPackedSquare};
     GAEGemmaCoreMlHolder *bucket_holder = load_gemma_bucket_handle(*impl_, image_bucket, error);
     if (bucket_holder == nullptr) return EmbedResultKind::kInternalError;
+    if (impl_->idle) {
+      impl_->idle->note_loaded(ModalityIdleController::Resource::kMultimodalText, true);
+    }
     MLModel *bucket_model = bucket_holder.model;
     if (bucket_model == nil) {
       if (error) *error = "Core ML function embed_512 is no longer available";
@@ -1825,7 +1977,7 @@ EmbedResultKind GemmaEmbeddingEngine::run_token_rows(const std::vector<float> &r
                                                       std::vector<float> *values, std::string *function_out,
                                                       std::size_t *bucket_tokens_out, std::string *error) const {
   if (impl_ == nullptr || impl_->tokenizer == nullptr || impl_->embedding_table == nullptr ||
-      impl_->bucket_handles.empty()) {
+      !impl_->has_loaded_buckets()) {
     if (error) *error = "embedding engine is not loaded";
     return EmbedResultKind::kInternalError;
   }
@@ -2212,6 +2364,8 @@ EmbedResultKind GemmaEmbeddingEngine::embed_video(const MultimodalRequest &reque
     }
     return EmbedResultKind::kNotImplemented;
   }
+  std::optional<ModalityIdleController::Lease> media_lease;
+  if (impl_->idle) media_lease.emplace(impl_->idle->lock_media());
   using Clock = std::chrono::steady_clock;
   auto elapsed_ms = [](Clock::time_point start) {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
@@ -2311,6 +2465,9 @@ EmbedResultKind GemmaEmbeddingEngine::embed_video(const MultimodalRequest &reque
   if (!impl_->vision->video_loaded()) {
     if (error) *error = "vision_140 reported success without marking the video function loaded";
     return EmbedResultKind::kInternalError;
+  }
+  if (impl_->idle) {
+    impl_->idle->note_loaded(ModalityIdleController::Resource::kVision, true);
   }
   const GemmaVisionInfo &video_info = impl_->vision->video_info();
   impl_->info.video_state = "loaded";

@@ -14,6 +14,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -201,6 +202,30 @@ bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configurati
   }
   info->compute_plan_summary = std::move(summary);
   return true;
+}
+
+// T39a/T39b: Apple CoreML can transiently fail MLComputePlan construction with
+// an internal failure under host contention (documented in T39a evidence).
+// Retry only that explicit transient diagnostic a bounded number of times so
+// an on-demand media reload does not turn a transient plan failure into a
+// request error; persistent failures still report the real diagnostic.
+bool inspect_compute_plan_with_retry(NSURL *compiled_url, MLModelConfiguration *configuration, GemmaAudioInfo *info,
+                                     std::string *error) {
+  for (int attempt = 1; attempt <= 3; ++attempt) {
+    std::string attempt_error;
+    if (inspect_compute_plan(compiled_url, configuration, info, &attempt_error)) return true;
+    const bool transient =
+        attempt_error.find("Failed to construct compute plan, internal failure") != std::string::npos;
+    std::fprintf(stderr,
+                 "%s: gemma audio tower compute plan inspection failed: attempt=%d/3 transient=%s error=%s\n",
+                 "ghost-ane-embed", attempt, transient ? "yes" : "no", attempt_error.c_str());
+    if (!transient || attempt == 3) {
+      if (error) *error = attempt_error;
+      return false;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  }
+  return false;
 }
 
 }  // namespace
@@ -437,6 +462,15 @@ bool GemmaAudioTower::Impl::ensure_loaded_locked(bool preload, std::string *erro
     GAEGemmaAudioCoreMlHolder *holder = [[GAEGemmaAudioCoreMlHolder alloc] init];
     holder.model = model;
     model_handle = (__bridge_retained void *)holder;
+    auto discard_loaded_model = [this]() {
+      if (model_handle == nullptr) return;
+      @autoreleasepool {
+        GAEGemmaAudioCoreMlHolder *loaded_holder =
+            (__bridge_transfer GAEGemmaAudioCoreMlHolder *)model_handle;
+        model_handle = nullptr;
+        loaded_holder.model = nil;
+      }
+    };
     MLModelDescription *description = model.modelDescription;
     std::string description_error;
     if (!check_feature(description.inputDescriptionsByName[@"input_features"], "input_features",
@@ -448,11 +482,13 @@ bool GemmaAudioTower::Impl::ensure_loaded_locked(bool preload, std::string *erro
         !check_feature(description.outputDescriptionsByName[@"audio_tokens"], "audio_tokens",
                        {1, kBucketTokens, kSoftDim}, MLMultiArrayDataTypeFloat32, &description_error)) {
       load_error = description_error;
+      discard_loaded_model();
       return fail(description_error);
     }
     std::string plan_error;
-    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, &info, &plan_error)) {
+    if (!inspect_compute_plan_with_retry([NSURL fileURLWithPath:compiled_ns], configuration, &info, &plan_error)) {
       load_error = plan_error;
+      discard_loaded_model();
       return fail(plan_error);
     }
     info.cache_decision = decision;
@@ -501,6 +537,22 @@ bool GemmaAudioTower::loaded() const {
 bool GemmaAudioTower::preload(std::string *error) {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   return impl_->ensure_loaded_locked(true, error);
+}
+
+bool GemmaAudioTower::unload(std::string *error) {
+  (void)error;
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  @autoreleasepool {
+    if (impl_->model_handle != nullptr) {
+      GAEGemmaAudioCoreMlHolder *holder =
+          (__bridge_transfer GAEGemmaAudioCoreMlHolder *)impl_->model_handle;
+      impl_->model_handle = nullptr;
+      holder.model = nil;
+      impl_->loaded = false;
+      impl_->info.loaded = false;
+    }
+  }
+  return true;
 }
 
 const GemmaAudioInfo &GemmaAudioTower::info() const { return impl_->info; }

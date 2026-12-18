@@ -74,6 +74,10 @@ class GemmaAudioTower final {
   // T39a: prepare/load the audio tower now (before readiness when
   // --preload-all is explicit). Idempotent once loaded.
   bool preload(std::string *error);
+  // T39b: release the audio Core ML handle while idle. Safe when already
+  // unloaded; the next encode reloads from the validated compiled cache
+  // without recompiling.
+  bool unload(std::string *error);
   bool encode_audio(const GemmaAudioFeatures &features, std::vector<float> *out_tokens, int *out_soft_tokens,
                     std::string *error);
 
