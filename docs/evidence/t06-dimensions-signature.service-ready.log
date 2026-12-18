@@ -1,0 +1,5 @@
+ghost-ane-embed listening on http://127.0.0.1:64523 (loading EmbeddingGemma 2 Core ML model; /health returns 503)
+ghost-ane-embed: embedding model loaded: model=embeddinggemma-2 function=embed_64 bucket=64 tokens package=/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/EmbeddingGemma2Text.mlpackage tokenizer=tokenizer.json (vocab=262144, merges=514906, added=24)
+ghost-ane-embed: compiled Core ML model cache: /Volumes/外挂/cache/ghostane-t06-cache/coreml/eb88eea034dbf1616403cbb071a2e882f96488b103a6aab06ce4adddd77784cb/EmbeddingGemma2Text.mlmodelc
+ghost-ane-embed: compute plan: function=embed_64 ops=7551; neural_engine ops=4321 weight=1.000000; unassigned ops=3230 weight=0.000000
+ghost-ane-embed: embedding engine ready: model=embeddinggemma-2 compute_units=cpuAndNeuralEngine profile=fp16 bucket=64 tokens (/health 200 ok)

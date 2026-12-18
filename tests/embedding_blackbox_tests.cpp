@@ -14,7 +14,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
+#include <array>
 #include <cmath>
 #include <csignal>
 #include <cstdint>
@@ -23,6 +25,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -341,6 +344,64 @@ struct Reference {
   int64_t overflow_token_count = -1;
 };
 
+struct MrlReferenceCase {
+  std::string id;
+  std::string input;
+  std::vector<int64_t> token_ids;
+  std::map<int64_t, std::vector<double>> embeddings;
+};
+
+struct MrlReference {
+  std::vector<MrlReferenceCase> cases;
+  std::vector<int64_t> dimensions;
+  double cosine_min = 0.999;
+  std::string model_id;
+  std::string revision;
+};
+
+bool load_mrl_reference(const std::string &reference_dir, MrlReference *out) {
+  std::string error;
+  const auto root = ghostane::json::parse(read_file(reference_dir + "/mrl_cases.json"), &error);
+  if (!root.has_value()) {
+    std::printf("FAIL mrl_cases.json does not parse: %s\n", error.c_str());
+    return false;
+  }
+  const auto *model = root->find("model");
+  const auto *ref = root->find("reference");
+  const auto *cases = root->find("cases");
+  if (!model || !ref || !cases) return false;
+  out->model_id = model->find("id") ? model->find("id")->string : "";
+  out->revision = model->find("revision") ? model->find("revision")->string : "";
+  if (const auto *th = ref->find("cosine_min")) out->cosine_min = th->number;
+  const auto *dims = ref->find("dimensions");
+  if (!dims || dims->type != ghostane::json::Value::Type::Array) return false;
+  for (const auto &dim : dims->array) {
+    if (dim.type != ghostane::json::Value::Type::Number || !dim.number_is_integer) return false;
+    out->dimensions.push_back(dim.integer);
+  }
+  if (out->dimensions != std::vector<int64_t>({128, 256, 512, 768})) return false;
+  for (const auto &item : cases->array) {
+    MrlReferenceCase c;
+    c.id = item.find("id")->string;
+    c.input = item.find("input")->string;
+    bool ints_ok = false;
+    c.token_ids = json_ints(*item.find("token_ids"), &ints_ok);
+    if (!ints_ok) return false;
+    const auto *mrl = item.find("mrl_embeddings");
+    if (!mrl || mrl->type != ghostane::json::Value::Type::Object) return false;
+    for (const int64_t dim : out->dimensions) {
+      const auto *vec = mrl->find(std::to_string(dim));
+      if (!vec) return false;
+      bool ok = false;
+      std::vector<double> values = json_numbers(*vec, &ok);
+      if (!ok || values.size() != static_cast<std::size_t>(dim)) return false;
+      c.embeddings[dim] = std::move(values);
+    }
+    out->cases.push_back(std::move(c));
+  }
+  return !out->cases.empty();
+}
+
 bool load_reference(const std::string &reference_dir, Reference *out) {
   std::string error;
   const auto root = ghostane::json::parse(read_file(reference_dir + "/cases.json"), &error);
@@ -422,8 +483,9 @@ Service start_service(const std::string &exe, const std::string &model_dir, cons
 
 // Waits until /health returns 200, asserting that the loading phase is 503 loading.
 bool wait_ready_and_observe_loading(Service &service, int timeout_ms, bool *saw_loading_503,
-                                    std::string *first_body) {
+                                    std::string *first_body, bool *metadata_loading_ok = nullptr) {
   *saw_loading_503 = false;
+  bool metadata_probed = false;
   const int start_ms = timeout_ms;
   bool connected = false;
   while (!connected && timeout_ms > 0) {
@@ -442,6 +504,14 @@ bool wait_ready_and_observe_loading(Service &service, int timeout_ms, bool *saw_
     if (health.status == 503 && has(health.body, "loading")) {
       if (!*saw_loading_503 && first_body) *first_body = health.body;
       *saw_loading_503 = true;
+      if (metadata_loading_ok && !metadata_probed) {
+        metadata_probed = true;
+        const HttpResult props = http_request(service.port, "GET", "/props", "");
+        const HttpResult models = http_request(service.port, "GET", "/v1/models", "");
+        *metadata_loading_ok =
+            props.status == 503 && has(props.body, "\"status\":\"loading\"") && has(props.body, "\"ready\":false") &&
+            models.status == 503 && has(models.body, "\"status\":\"loading\"") && has(models.body, "\"ready\":false");
+      }
     }
     if (health.status == 200 && has(health.body, "ok")) return true;
     int status = 0;
@@ -471,8 +541,12 @@ struct EmbedReply {
   int64_t prompt_tokens = -1;
   int64_t total_tokens = -1;
   bool valid_shape = false;
+  bool valid_embedding = false;
   bool has_encoding_format_field = false;
   std::string object;
+  int64_t dimensions = -1;
+  std::string normalization;
+  std::string index_signature;
 };
 
 EmbedReply request_embedding(std::uint16_t port, const std::string &body) {
@@ -493,6 +567,17 @@ EmbedReply request_embedding(std::uint16_t port, const std::string &body) {
       object->string != "list" || data->array.size() != 1) return reply;
   reply.model = model->string;
   reply.object = object->string;
+  if (const auto *dimensions = root->find("dimensions"); dimensions && dimensions->number_is_integer) {
+    reply.dimensions = dimensions->integer;
+  }
+  if (const auto *normalization = root->find("normalization");
+      normalization && normalization->type == ghostane::json::Value::Type::String) {
+    reply.normalization = normalization->string;
+  }
+  if (const auto *signature = root->find("index_signature");
+      signature && signature->type == ghostane::json::Value::Type::String) {
+    reply.index_signature = signature->string;
+  }
   if (const auto *p = usage->find("prompt_tokens"); p && p->number_is_integer) reply.prompt_tokens = p->integer;
   if (const auto *t = usage->find("total_tokens"); t && t->number_is_integer) reply.total_tokens = t->integer;
   const auto &entry = data->array[0];
@@ -504,12 +589,266 @@ EmbedReply request_embedding(std::uint16_t port, const std::string &body) {
   reply.object = obj->string;
   reply.has_encoding_format_field = entry.find("encoding_format") != nullptr;
   reply.embedding = json_numbers(*emb, &ok);
+  reply.valid_embedding = ok;
   reply.valid_shape = ok && reply.embedding.size() == 768;
   return reply;
 }
 
 std::string embedding_body(const std::string &input) {
   return "{\"input\":" + ghostane::json::quote(input) + "}";
+}
+
+constexpr const char *kExpectedWeightSourceSha =
+    "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8";
+constexpr const char *kExpectedPreimage768 =
+    "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|"
+    "weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|"
+    "profile=fp16|compute_units=cpuAndNeuralEngine";
+
+const char *expected_mrl_signature(int64_t dimensions) {
+  switch (dimensions) {
+    case 128:
+      return "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283";
+    case 256:
+      return "0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc";
+    case 512:
+      return "d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859";
+    case 768:
+      return "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403";
+    default:
+      return "";
+  }
+}
+
+bool string_is(const ghostane::json::Value *value, const std::string &expected) {
+  return value != nullptr && value->type == ghostane::json::Value::Type::String && value->string == expected;
+}
+
+bool integer_is(const ghostane::json::Value *value, int64_t expected) {
+  return value != nullptr && value->type == ghostane::json::Value::Type::Number && value->number_is_integer &&
+         value->integer == expected;
+}
+
+std::vector<double> truncate_and_normalize(const std::vector<double> &native, std::size_t dimensions) {
+  double norm_squared = 0.0;
+  for (std::size_t i = 0; i < dimensions; ++i) norm_squared += native[i] * native[i];
+  const double norm = std::sqrt(norm_squared);
+  std::vector<double> out;
+  out.reserve(dimensions);
+  for (std::size_t i = 0; i < dimensions; ++i) out.push_back(native[i] / norm);
+  return out;
+}
+
+void verify_metadata_and_mrl(Service &service, const MrlReference &mrl) {
+  std::printf("\n[T06: /props, /v1/models and IndexSignature]\n");
+  const HttpResult props = http_request(service.port, "GET", "/props", "");
+  const HttpResult props_again = http_request(service.port, "GET", "/props", "");
+  const HttpResult models = http_request(service.port, "GET", "/v1/models", "");
+  const HttpResult models_again = http_request(service.port, "GET", "/v1/models", "");
+  check(props.status == 200, "GET /props ready returns 200");
+  check(props.body == props_again.body, "GET /props is deterministic across repeated requests");
+  check(models.status == 200, "GET /v1/models ready returns 200");
+  check(models.body == models_again.body, "GET /v1/models is deterministic across repeated requests");
+  const HttpResult post_props = http_request(service.port, "POST", "/props", "");
+  check(post_props.status == 405 && has(post_props.body, "method not allowed"),
+        "POST /props is rejected with 405");
+
+  std::string error;
+  const auto props_root = ghostane::json::parse(props.body, &error);
+  const auto models_root = ghostane::json::parse(models.body, &error);
+  check(props_root.has_value(), "/props body is strict JSON: " + error);
+  check(models_root.has_value(), "/v1/models body is strict JSON: " + error);
+  if (!props_root.has_value() || !models_root.has_value()) return;
+  const ghostane::json::Value &p = *props_root;
+  check(string_is(p.find("object"), "model") && string_is(p.find("id"), "embeddinggemma-2") &&
+            string_is(p.find("model"), "embeddinggemma-2"),
+        "/props reports model id embeddinggemma-2");
+  check(integer_is(p.find("context_length"), 64), "/props context_length is 64 tokens");
+  check(integer_is(p.find("output_dimensions"), 768), "/props output_dimensions is 768");
+  check(string_is(p.find("normalization"), "l2"), "/props normalization is l2");
+  check(string_is(p.find("profile"), "fp16"), "/props profile is fp16");
+  check(string_is(p.find("compute_units"), "cpuAndNeuralEngine"), "/props compute_units is cpuAndNeuralEngine");
+  check(string_is(p.find("function"), "embed_64") && integer_is(p.find("bucket_tokens"), 64),
+        "/props reports the loaded embed_64 64-token function");
+  check(string_is(p.find("weight_source_sha256"), kExpectedWeightSourceSha),
+        "/props weight_source_sha256 matches the independent SHA-256 of the five read-only source files");
+  check(string_is(p.find("weight_source_files") ? p.find("weight_source_files")->find(
+                      "EmbeddingGemma2Text.mlpackage/Manifest.json")
+                                                : nullptr,
+                  "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"),
+        "/props records the package Manifest.json SHA-256");
+  check(string_is(p.find("weight_source_files") ? p.find("weight_source_files")->find(
+                      "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel")
+                                                : nullptr,
+                  "2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430"),
+        "/props records the Core ML model.mlmodel SHA-256");
+  check(string_is(p.find("weight_source_files") ? p.find("weight_source_files")->find(
+                      "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin")
+                                                : nullptr,
+                  "44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d"),
+        "/props records the Core ML weight.bin SHA-256");
+  check(string_is(p.find("weight_source_files") ? p.find("weight_source_files")->find("embeddings.bf16")
+                                                : nullptr,
+                  "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"),
+        "/props records the external embeddings.bf16 SHA-256");
+  check(string_is(p.find("weight_source_files") ? p.find("weight_source_files")->find("tokenizer.json")
+                                                : nullptr,
+                  "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"),
+        "/props records tokenizer.json SHA-256");
+  {
+    const auto *modalities = p.find("modalities");
+    check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 1 &&
+              string_is(&modalities->array[0], "text"),
+          "/props modalities is [text]");
+  }
+  {
+    const auto *dims = p.find("mrl_dimensions");
+    check(dims && dims->type == ghostane::json::Value::Type::Array && dims->array.size() == 4 &&
+              integer_is(&dims->array[0], 128) && integer_is(&dims->array[1], 256) &&
+              integer_is(&dims->array[2], 512) && integer_is(&dims->array[3], 768),
+          "/props mrl_dimensions is [128, 256, 512, 768]");
+  }
+  check(string_is(p.find("index_signature"), expected_mrl_signature(768)),
+        "/props default index_signature matches the independent 768-dim signature");
+  check(string_is(p.find("index_signature_preimage"), kExpectedPreimage768),
+        "/props exposes the exact signed preimage of the default signature");
+  check(string_is(p.find("index_signature_algorithm"), "sha256") &&
+            string_is(p.find("index_signature_scheme"), "GhostAneEmbed|index-signature-v1"),
+        "/props declares the sha256 signature scheme");
+  {
+    const auto *signatures = p.find("index_signatures");
+    bool all_ok = signatures && signatures->type == ghostane::json::Value::Type::Object &&
+                  signatures->object.size() == 4;
+    if (all_ok) {
+      for (const int64_t dim : {128, 256, 512, 768}) {
+        if (!string_is(signatures->find(std::to_string(dim)), expected_mrl_signature(dim))) all_ok = false;
+      }
+    }
+    check(all_ok, "/props index_signatures matches independent fixtures for all four dimensions");
+  }
+  {
+    const auto *data = models_root->find("data");
+    check(string_is(models_root->find("object"), "list") && data &&
+              data->type == ghostane::json::Value::Type::Array && data->array.size() == 1,
+          "/v1/models is a list with one model");
+    if (data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 1) {
+      const auto &m = data->array[0];
+      check(string_is(m.find("id"), "embeddinggemma-2") && string_is(m.find("object"), "model"),
+            "/v1/models data[0] is model embeddinggemma-2");
+      check(integer_is(m.find("context_length"), 64) && integer_is(m.find("output_dimensions"), 768),
+            "/v1/models data[0] reports context 64 and output dimensions 768");
+      check(string_is(m.find("normalization"), "l2") &&
+                string_is(m.find("weight_source_sha256"), kExpectedWeightSourceSha) &&
+                string_is(m.find("profile"), "fp16") &&
+                string_is(m.find("compute_units"), "cpuAndNeuralEngine"),
+            "/v1/models data[0] reports normalization, weight source fingerprint and execution profile");
+      check(string_is(m.find("index_signature"), expected_mrl_signature(768)),
+            "/v1/models data[0] carries the default index signature");
+      const auto *signatures = m.find("index_signatures");
+      bool all_ok = signatures && signatures->type == ghostane::json::Value::Type::Object &&
+                    signatures->object.size() == 4;
+      if (all_ok) {
+        for (const int64_t dim : {128, 256, 512, 768}) {
+          if (!string_is(signatures->find(std::to_string(dim)), expected_mrl_signature(dim))) all_ok = false;
+        }
+      }
+      check(all_ok, "/v1/models data[0] carries per-dimension index signatures matching fixtures");
+    }
+  }
+
+  std::printf("\n[T06: MRL 128/256/512/768 vs official PyTorch FP32 reference]\n");
+  std::map<int64_t, double> min_cosine_by_dim;
+  for (const int64_t dim : mrl.dimensions) min_cosine_by_dim[dim] = 1.0;
+  bool all_mrl_finite = true;
+  bool all_mrl_norm_ok = true;
+  bool all_mrl_usage_ok = true;
+  bool all_mrl_signatures_ok = true;
+  for (const MrlReferenceCase &c : mrl.cases) {
+    std::map<int64_t, std::vector<double>> actual_by_dim;
+    for (const int64_t dim : mrl.dimensions) {
+      const std::string body = "{\"input\":" + ghostane::json::quote(c.input) +
+                               ",\"dimensions\":" + std::to_string(dim) + "}";
+      const EmbedReply reply = request_embedding(service.port, body);
+      const std::string label = "MRL " + c.id + " dim=" + std::to_string(dim);
+      const bool status_ok = reply.status == 200;
+      check(status_ok, label + ": HTTP 200");
+      if (!status_ok) {
+        std::printf("  body: %.240s\n", reply.raw.c_str());
+        continue;
+      }
+      check(reply.valid_embedding && reply.embedding.size() == static_cast<std::size_t>(dim),
+            label + ": embedding has " + std::to_string(dim) + " numeric values");
+      if (!reply.valid_embedding || reply.embedding.size() != static_cast<std::size_t>(dim)) continue;
+      actual_by_dim[dim] = reply.embedding;
+      bool finite = true;
+      for (double v : reply.embedding) if (!std::isfinite(v)) finite = false;
+      all_mrl_finite = all_mrl_finite && finite;
+      const double norm = l2_norm(reply.embedding);
+      const bool norm_ok = std::fabs(norm - 1.0) <= 1e-5;
+      all_mrl_norm_ok = all_mrl_norm_ok && norm_ok;
+      const auto &official = c.embeddings.at(dim);
+      const double cos = cosine(reply.embedding, official);
+      min_cosine_by_dim[dim] = std::min(min_cosine_by_dim[dim], cos);
+      const int64_t expected_tokens = static_cast<int64_t>(c.token_ids.size());
+      const bool usage_ok = reply.prompt_tokens == expected_tokens && reply.total_tokens == expected_tokens;
+      all_mrl_usage_ok = all_mrl_usage_ok && usage_ok;
+      const bool signature_ok = reply.model == "embeddinggemma-2" && reply.object == "embedding" &&
+                                reply.index == 0 && reply.dimensions == dim && reply.normalization == "l2" &&
+                                reply.index_signature == expected_mrl_signature(dim);
+      all_mrl_signatures_ok = all_mrl_signatures_ok && signature_ok;
+      check(finite, label + ": values are finite");
+      check(norm_ok, label + ": L2 norm within 1e-5 of 1 (norm=" + std::to_string(norm) + ")");
+      check(cos >= mrl.cosine_min, label + ": cosine vs official MRL reference >= " +
+                                       std::to_string(mrl.cosine_min) + " (got " + std::to_string(cos) + ")");
+      check(usage_ok, label + ": usage matches real token count " + std::to_string(expected_tokens));
+      check(signature_ok, label + ": response carries dimensions, l2 normalization and the dimension signature");
+    }
+    if (actual_by_dim.count(768) != 0) {
+      const std::vector<double> &native = actual_by_dim[768];
+      for (const int64_t dim : {128, 256, 512}) {
+        if (actual_by_dim.count(dim) == 0) continue;
+        const std::vector<double> expected = truncate_and_normalize(native, static_cast<std::size_t>(dim));
+        const std::vector<double> &actual = actual_by_dim[dim];
+        double max_diff = 0.0;
+        for (std::size_t i = 0; i < expected.size(); ++i) {
+          max_diff = std::max(max_diff, std::fabs(actual[i] - expected[i]));
+        }
+        check(max_diff <= 1e-5, "MRL " + c.id + " dim=" + std::to_string(dim) +
+                                   ": equals leading slice of 768-dim response re-normalized (max diff " +
+                                   std::to_string(max_diff) + ")");
+      }
+    }
+    if (c.id == mrl.cases.front().id) {
+      const EmbedReply omitted = request_embedding(service.port, embedding_body(c.input));
+      check(omitted.status == 200 && omitted.dimensions == 768 && omitted.normalization == "l2" &&
+                omitted.index_signature == expected_mrl_signature(768) &&
+                omitted.embedding == actual_by_dim[768],
+            "omitted dimensions defaults to 768 and matches explicit dimensions=768");
+    }
+  }
+  check(all_mrl_finite, "all T06 MRL vectors are finite");
+  check(all_mrl_norm_ok, "all T06 MRL vectors are L2-normalized");
+  check(all_mrl_usage_ok, "all T06 MRL responses report real usage");
+  check(all_mrl_signatures_ok, "all T06 MRL responses carry the correct per-dimension IndexSignature");
+  for (const auto &entry : min_cosine_by_dim) {
+    std::printf("  dim=%lld min_cosine=%.9f\n", static_cast<long long>(entry.first), entry.second);
+  }
+
+  std::printf("\n[T06: invalid dimensions and recovery]\n");
+  const std::vector<std::string> invalid_dimensions = {
+      "0", "-1", "-128", "64", "127", "257", "384", "513", "1024",
+      "128.0", "256.5", "\"256\"", "true", "false", "null", "[256]", "{\"value\":256}"};
+  for (const std::string &literal : invalid_dimensions) {
+    const HttpResult rejected = post_json(service.port, "/v1/embeddings",
+                                          "{\"input\":\"hello world\",\"dimensions\":" + literal + "}");
+    check(rejected.status == 400 && has(rejected.body, "dimensions") && has(rejected.body, "\"error\""),
+          "live dimensions=" + literal + " is rejected with HTTP 400 naming dimensions");
+  }
+  const auto recovery = request_embedding(service.port, "{\"input\":" + ghostane::json::quote(mrl.cases[0].input) +
+                                                           ",\"dimensions\":128}");
+  check(recovery.status == 200 && recovery.embedding.size() == 128 &&
+            recovery.index_signature == expected_mrl_signature(128),
+        "valid dimensions=128 request succeeds after invalid-dimension rejections");
 }
 
 void test_cli(const std::string &exe) {
@@ -525,9 +864,12 @@ void test_cli(const std::string &exe) {
 }
 
 void verify_ready_service(Service &service, const Reference &reference,
-                          bool *saw_loading, const std::string &label, bool check_full_suite) {
+                          const MrlReference *mrl_reference, bool *saw_loading, const std::string &label,
+                          bool check_full_suite) {
   std::string first_body;
-  const bool ready = wait_ready_and_observe_loading(service, 360000, saw_loading, &first_body);
+  bool metadata_loading_ok = false;
+  const bool ready = wait_ready_and_observe_loading(service, 360000, saw_loading, &first_body,
+                                                    &metadata_loading_ok);
   check(ready, label + ": service becomes ready (200 ok)");
   if (!ready) {
     const std::string log = read_file(service.child.output_path);
@@ -538,6 +880,8 @@ void verify_ready_service(Service &service, const Reference &reference,
   if (saw_loading) {
     check(*saw_loading && first_body.find("loading") != std::string::npos,
           label + ": /health returned 503 loading while the model was loading");
+    check(metadata_loading_ok,
+          label + ": /props and /v1/models returned 503 status=loading ready=false while loading");
   }
   const HttpResult health = http_request(service.port, "GET", "/health", "");
   check(health.status == 200 && health.body.find("\"status\":\"ok\"") != std::string::npos,
@@ -619,8 +963,8 @@ void verify_ready_service(Service &service, const Reference &reference,
     check(array.status == 400 && has(array.body, "single string"), "batch input array is rejected in T03");
     const auto missing = post_json(service.port, "/v1/embeddings", "{\"model\":\"x\"}");
     check(missing.status == 400 && has(missing.body, "input"), "missing input is rejected with 400");
-    const auto dims = post_json(service.port, "/v1/embeddings", "{\"input\":\"hi\",\"dimensions\":256}");
-    check(dims.status == 400 && has(dims.body, "dimensions"), "dimensions (MRL) is rejected in T03");
+    const auto dims = post_json(service.port, "/v1/embeddings", "{\"input\":\"hi\",\"dimensions\":384}");
+    check(dims.status == 400 && has(dims.body, "dimensions"), "unsupported dimensions=384 is rejected with 400");
     const auto unknown = post_json(service.port, "/v1/embeddings", "{\"input\":\"hi\",\"nope\":1}");
     check(unknown.status == 400 && has(unknown.body, "unknown field"), "unknown fields are rejected with 400");
     const auto bad_type = post_json(service.port, "/v1/embeddings", "{\"input\":\"hi\",\"input_type\":\"query\"}");
@@ -640,6 +984,7 @@ void verify_ready_service(Service &service, const Reference &reference,
   }
 
   const std::string log = read_file(service.child.output_path);
+  if (mrl_reference != nullptr) verify_metadata_and_mrl(service, *mrl_reference);
   check(has(log, "compute plan") && has(log, "neural_engine"),
         "startup log records the Core ML compute plan with neural_engine preference");
   check(has(log, "embed_64"), "startup log names the loaded embed_64 function");
@@ -673,6 +1018,16 @@ int main(int argc, char **argv) {
     std::printf("FAIL cannot load reference vectors from %s\n", reference_dir.c_str());
     return 1;
   }
+  MrlReference mrl_reference;
+  if (!load_mrl_reference(reference_dir, &mrl_reference)) {
+    std::printf("FAIL cannot load official MRL reference vectors from %s/mrl_cases.json\n",
+                reference_dir.c_str());
+    return 1;
+  }
+  check(mrl_reference.model_id == "google/embeddinggemma-2" &&
+            mrl_reference.revision == "f9972ac22e696a105c482202646979e33e4b5a1e",
+        "MRL reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e");
+  check(mrl_reference.cosine_min >= 0.999, "MRL reference threshold is at least 0.999");
   check(reference.model_id == "google/embeddinggemma-2" &&
             reference.revision == "f9972ac22e696a105c482202646979e33e4b5a1e",
         "reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e");
@@ -691,7 +1046,7 @@ int main(int argc, char **argv) {
   {
     Service service = start_service(exe, model_dir, cache_dir, test_home, test_tmp, {});
     bool saw_loading = false;
-    verify_ready_service(service, reference, &saw_loading, "omitted-flag", true);
+    verify_ready_service(service, reference, &mrl_reference, &saw_loading, "omitted-flag", true);
     bool clean = false;
     cleanup_service(service, &clean);
     check(clean, "omitted-flag service shuts down cleanly on SIGTERM");
@@ -700,7 +1055,7 @@ int main(int argc, char **argv) {
   {
     Service service = start_service(exe, model_dir, cache_dir, test_home, test_tmp, {"--embedding"});
     bool saw_loading = false;
-    verify_ready_service(service, reference, &saw_loading, "--embedding", false);
+    verify_ready_service(service, reference, &mrl_reference, &saw_loading, "--embedding", false);
     bool clean = false;
     cleanup_service(service, &clean);
     check(clean, "--embedding service shuts down cleanly on SIGTERM");
@@ -709,7 +1064,7 @@ int main(int argc, char **argv) {
   {
     Service service = start_service(exe, model_dir, cache_dir, test_home, test_tmp, {"--embeddings"});
     bool saw_loading = false;
-    verify_ready_service(service, reference, &saw_loading, "--embeddings", false);
+    verify_ready_service(service, reference, &mrl_reference, &saw_loading, "--embeddings", false);
     bool clean = false;
     cleanup_service(service, &clean);
     check(clean, "--embeddings service shuts down cleanly on SIGTERM");

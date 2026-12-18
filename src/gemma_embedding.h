@@ -44,6 +44,7 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
   ~GemmaEmbeddingEngine() override;
 
   const std::string &model_name() const override;
+  const ModelMetadata &metadata() const override;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
 
