@@ -1,0 +1,53 @@
+
+[MLX affine raw decode vs MLX reference fixture: 2/3/4/5/6/8-bit x group 32/64/128 + BF16/F16 scales]
+ok   fixture contains 18 F32 scheme cases plus BF16 x2 and F16 x1 scale-encoding cases
+ok   all 21 MLX fixture cases decode to the MLX FP32 reference values (float32 q*scale+bias, tolerance 1e-5)
+ok   unsupported bits 7 rejected naming bits and module: MLX affine module 'language_model.layers.0.self_attn.q_proj' has unsupported bits=7 (supported bits: 2, 3, 4, 5, 6, 8)
+ok   unsupported bits 1 rejected: MLX affine module 'language_model.layers.0.self_attn.q_proj' has unsupported bits=1 (supported bits: 2, 3, 4, 5, 6, 8)
+ok   unsupported group_size 16 rejected naming group_size: MLX affine module 'language_model.layers.0.self_attn.q_proj' has unsupported group_size=16 (supported group_size: 32, 64, 128)
+ok   cols not divisible by group_size rejected: MLX affine module 'language_model.layers.0.self_attn.q_proj' has invalid shape [1, 32]: cols is not divisible by group_size=64 or packed width is not whole U32 words
+ok   truncated packed U32 weight rejected naming byte counts: MLX affine tensor 'language_model.layers.0.self_attn.q_proj.weight' packed weight byte size mismatch: expected 16, got 12
+ok   truncated scales rejected naming tensor: MLX affine tensor 'language_model.layers.0.self_attn.q_proj.scales' byte size mismatch: expected 4, got 2
+ok   truncated biases rejected naming tensor: MLX affine tensor 'language_model.layers.0.self_attn.q_proj.biases' byte size mismatch: expected 4, got 3
+ok   non-finite FP32 scale rejected naming scales tensor: MLX affine tensor 'language_model.layers.0.self_attn.q_proj.scales' contains non-finite value(s)
+ok   non-finite FP32 bias rejected naming biases tensor: MLX affine tensor 'language_model.layers.0.self_attn.q_proj.biases' contains non-finite value(s)
+
+[MLX quantization config parsing: 2/3/4/5/6/8-bit x group 32/64/128 and per-module overrides]
+ok   all 18 bit/group_size combinations accepted with expected source_dtype and 219 quantizable modules
+ok   equal quantization and quantization_config alias accepted: 
+ok   conflicting quantization and quantization_config alias rejected: config.quantization and config.quantization_config disagree
+ok   per-module false/true/object overrides recorded with bits and group_size; mixed source_dtype: 
+ok   uniform scheme with one disabled module stays mlx-affine-4bit-g64 (list override recorded): 
+ok   config disabling all 219 quantizable modules rejected: config.quantization marks no EmbeddingGemma 2 text-trunk module as quantized
+ok   missing quantization rejected: config.json is missing MLX quantization settings ('quantization' or 'quantization_config' object)
+ok   non-object quantization rejected: config.quantization must be a JSON object
+ok   bits=1 rejected with supported list: unsupported MLX affine bits=1 in config.quantization (supported bits: 2, 3, 4, 5, 6, 8)
+ok   bits=7 rejected: unsupported MLX affine bits=7 in config.quantization (supported bits: 2, 3, 4, 5, 6, 8)
+ok   non-integer bits rejected: config.quantization.bits must be an integer
+ok   string bits rejected: config.quantization.bits must be an integer
+ok   missing bits rejected: config.quantization.bits is missing (expected integer)
+ok   group_size=16 rejected: unsupported MLX affine group_size=16 in config.quantization (supported group_size: 32, 64, 128)
+ok   group_size=256 rejected: unsupported MLX affine group_size=256 in config.quantization (supported group_size: 32, 64, 128)
+ok   group_size 0 rejected: unsupported MLX affine group_size=0 in config.quantization (supported group_size: 32, 64, 128)
+ok   missing group_size rejected: config.quantization.group_size is missing (expected integer)
+ok   mode mxfp4 rejected: unsupported MLX quantization mode 'mxfp4' in config.quantization (only 'affine' is supported)
+ok   mode nvfp4 rejected: unsupported MLX quantization mode 'nvfp4' in config.quantization (only 'affine' is supported)
+ok   unknown module override rejected: unsupported config.quantization module key 'language_model.layers.0.self_attn.typo_proj': not an EmbeddingGemma 2 text-trunk quantizable module
+ok   override missing bits rejected: config.quantization.language_model.layers.0.self_attn.q_proj.bits is missing (expected integer)
+ok   override invalid group_size rejected: unsupported MLX affine group_size=16 in config.quantization.language_model.layers.0.self_attn.q_proj (supported group_size: 32, 64, 128)
+ok   override non-affine mode rejected: unsupported MLX quantization mode 'mxfp4' in config.quantization.language_model.layers.0.self_attn.q_proj (only 'affine' is supported)
+ok   override invalid type rejected: config.quantization.language_model.layers.0.self_attn.q_proj must be false, true, or an object with group_size, bits and mode
+
+[MLX directory detection, fingerprint and cache source_dtype/requested_quant isolation]
+ok   MLX Gemma directory with quantization config detected
+ok   raw safetensors Gemma directory without quantization is not MLX mode
+ok   missing directory is not MLX mode
+ok   directory carrying a Core ML package is not MLX mode
+ok   MLX source fingerprint succeeds: 
+ok   MLX fingerprint covers config/model/tokenizer files
+ok   MLX source fingerprint is deterministic
+ok   changing tokenizer.json changes the MLX source fingerprint
+ok   missing MLX config.json rejected with clear diagnostic
+ok   cache keys isolate MLX source_dtype (4bit/8bit/mixed) and requested_quant (original/fp16)
+
+45 checks, 0 failures

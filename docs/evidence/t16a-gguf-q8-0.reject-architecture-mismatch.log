@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16a-rejects-54680/arch.gguf': unsupported GGUF architecture: general.architecture='gemma-embeddingX' (expected 'gemma-embedding2')

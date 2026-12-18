@@ -1,0 +1,16 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "coreml-gemma",
+  "model_source": "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-table",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-no-table",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "'/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-table': embeddings.bf16 is missing or has the wrong size (expected 268435456 bytes)",
+  "timings_ms": {
+    "process": 2.143916
+  }
+}
+

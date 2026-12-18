@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t17-tmp/rejects/wrong-weight-dtype/model.safetensors': MLX affine tensor 'language_model.layers.0.self_attn.q_proj.weight' has dtype 'U16' (expected U32 packed uint32 for bits=4, group_size=64)

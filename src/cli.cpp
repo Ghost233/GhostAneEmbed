@@ -99,6 +99,8 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.show_version = true;
     } else if (argument == "--self-check") {
       result.options.self_check = true;
+    } else if (argument == "--pack-only") {
+      result.options.pack_only = true;
     } else if (argument == "--ane-segment") {
       result.options.ane_segment = true;
     } else if (argument == "--embedding" || argument == "--embeddings") {
@@ -353,7 +355,8 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
   }
   if (result.options.show_help || result.options.show_version) return result;
   if ((!result.options.api_keys.empty() || !result.options.api_key_file.empty()) &&
-      (result.options.self_check || !result.options.chunk_state_check.empty())) {
+      (result.options.self_check || !result.options.chunk_state_check.empty() ||
+       result.options.pack_only)) {
     result.error = "options '--api-key' / '--api-key-file' are only valid in serving mode";
     return result;
   }
@@ -361,12 +364,20 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     result.error = "option '--ane-segment' is only valid with '--self-check'";
     return result;
   }
+  if (result.options.pack_only && result.options.self_check) {
+    result.error = "options '--pack-only' and '--self-check' are mutually exclusive";
+    return result;
+  }
   if ((result.options.ctx_size_explicit || result.options.allow_truncate) &&
-      (result.options.self_check || !result.options.chunk_state_check.empty())) {
+      (result.options.self_check || !result.options.chunk_state_check.empty() || result.options.pack_only)) {
     result.error = "options '-c' / '--ctx-size' and '--allow-truncate' are only valid in serving mode";
     return result;
   }
   const bool chunk_state_mode = !result.options.chunk_state_check.empty();
+  if (result.options.pack_only && chunk_state_mode) {
+    result.error = "options '--pack-only' and '--chunk-state-check' are mutually exclusive";
+    return result;
+  }
   if (result.options.ane_quant_explicit &&
       (result.options.self_check || chunk_state_mode)) {
     result.error = "option '--ane-quant' is only valid in serving mode";
@@ -453,6 +464,47 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '-np' / '--parallel' is only valid in serving mode";
       return result;
     }
+  } else if (result.options.pack_only) {
+    if (result.options.model.empty()) {
+      result.error = "option '--pack-only' requires '-m' / '--model <model-path>'";
+      return result;
+    }
+    if (!result.options.reference_dir.empty()) {
+      result.error = "option '--reference-dir' is only valid with '--self-check'";
+      return result;
+    }
+    if (!result.options.self_check_output.empty()) {
+      result.error = "option '--self-check-output' is only valid with '--self-check'";
+      return result;
+    }
+    if (result.options.chunk_size != 0) {
+      result.error = "option '--chunk-size' is only valid with '--self-check'";
+      return result;
+    }
+    if (!result.options.chunk_sizes.empty() || !result.options.chunk_reference_dir.empty()) {
+      result.error = "options '--chunk-sizes' / '--chunk-reference-dir' are only valid with '--chunk-state-check'";
+      return result;
+    }
+    if (result.options.embeddings_flag) {
+      result.error = "option '--embedding' / '--embeddings' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.metrics) {
+      result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
+    if (!result.options.alias.empty()) {
+      result.error = "option '--alias' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.parallel_explicit) {
+      result.error = "option '-np' / '--parallel' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.pooling_explicit) {
+      result.error = "option '--pooling' is only valid in serving mode";
+      return result;
+    }
   } else {
     if (!result.options.reference_dir.empty()) {
       result.error = "option '--reference-dir' is only valid with '--self-check'";
@@ -488,9 +540,14 @@ std::string help_text() {
          "                             embeddings up to 8192 tokens (lazy length buckets, -c/--ctx-size),\n"
          "                             or an official read-only EmbeddingGemma 2 safetensors directory\n"
          "                             (config.json, model.safetensors, tokenizer.json; auto-detected):\n"
+         "                             or an MLX affine quantized EmbeddingGemma 2 directory (config.json with\n"
+         "                             quantization bits 2/3/4/5/6/8 and group_size 32/64/128, packed U32\n"
+         "                             model.safetensors with scales/biases, tokenizer.json; auto-detected):\n"
          "                             native C++/ObjC++ conversion emits EmbeddingGemma2Text.mlpackage\n"
          "                             + external embeddings.bf16 into the content-addressed cache and\n"
-         "                             checks FP16 overflow/non-finite weights (no Python required),\n"
+         "                             checks FP16 overflow/non-finite weights (no Python required);\n"
+         "                             complete F16/BF16/Q8_0 GGUF files load the native text trunk\n"
+         "                             via read-only mmap and Q8_0 block dequantization (no Python),\n"
          "                             a WeMM-Embedding-Omni-0.9B directory (config.json, model.safetensors,\n"
          "                             tokenizer.json; auto-detected) for the native 24-layer ANE text\n"
          "                             service (wemm-embedding-omni-0.9b, 64-token short bucket, 1024-d),\n"
@@ -589,6 +646,21 @@ std::string help_text() {
          "                             request without exactly one valid Authorization: Bearer\n"
          "                             credential receives HTTP 401 with 'WWW-Authenticate: Bearer'\n"
          "                             and JSON body {\"error\":\"missing or invalid API key\"}.\n"
+         "      --pack-only            Offline pre-packaging: prepare (convert/compile/publish) the\n"
+         "                             reusable model artifacts in the selected cache root, verify\n"
+         "                             source and cache-entry integrity, print a structured JSON\n"
+         "                             report to stdout and exit without binding or listening on\n"
+         "                             any service port. Accepts -m/--model, --cache-dir,\n"
+         "                             GHOST_ANE_EMBED_CACHE_DIR, --ane-quant (original/fp16),\n"
+         "                             -mm/--mmproj and ignores --host/--port. A complete pack\n"
+         "                             is reused directly by a later serving process\n"
+         "                             (cache decision=hit action=load compile_calls=0); an\n"
+         "                             incomplete or failed source/cache pack exits 1 with a\n"
+         "                             status=error valid=false report and leaves no valid\n"
+         "                             manifest.json. Media towers stay lazy in serving mode.\n"
+         "                             Exit codes: 0 = pack prepared/reused and integrity-verified;\n"
+         "                             1 = source validation, conversion, compilation or cache\n"
+         "                             verification failed; 2 = usage error.\n"
          "      --self-check           Run offline golden-vector self-check and exit (does not listen):\n"
          "                             WeMM-Embedding-Omni-0.9B CPU FP32 reference, or EmbeddingGemma 2\n"
          "                             Core ML fp16 ML Program (embed_64) on the cpuAndNeuralEngine path\n"
@@ -699,8 +771,9 @@ std::string help_text() {
          "  <embedding> marker (id 248077); inputs already rendered as one native user turn\n"
          "  (optional trailing <embedding>) are unwrapped once by the official _plain_text\n"
          "  rules and re-rendered without a duplicate wrapper or marker; a malformed wrapper\n"
-         "  (missing <|im_end|> close) returns 400. The native bf16_prefix L2-normalized output is\n"
-         "  1024-dimensional (MRL dimensions are not implemented in this build).\n"
+         "  (missing <|im_end|> close) returns 400. The native bf16_prefix output is 1024-d\n"
+         "  by default and supports the config-declared MRL dimensions 64, 128, 256, 512\n"
+         "  and 1024 (truncated first, then L2-normalized in bf16).\n"
          "  All 24 mixed layers (18 GDN + 6 gated full attention) execute heavy linear\n"
          "  projections and MLP on the private AppleNeuralEngine backend as 96 persistent\n"
          "  FP16 MIL/IOSurface kernels; GDN FP32 recurrence state, full-attention softmax,\n"
@@ -721,10 +794,12 @@ std::string help_text() {
          "  instruction is injected once as instruction + newline + content and is not\n"
          "  stacked when already present. All instruction, user-turn and <embedding> tokens\n"
          "  count toward the 64-token budget; longer inputs return HTTP 400 with the real\n"
-         "  token count and are never silently truncated. Batch arrays, messages,\n"
-         "  dimensions/MRL and non-text inputs with task semantics remain 400.\n"
-         "  POST /v1/embeddings returns 503 while loading and 200 with a 1024-d vector once\n"
-         "  ready; GET /health is 503 {\"status\":\"loading\"} then 200 {\"status\":\"ok\"}.\n"
+         "  token count and are never silently truncated. Batch arrays, messages and\n"
+         "  non-text inputs with task semantics remain 400; unsupported dimensions values\n"
+         "  return 400 naming the supported [64, 128, 256, 512, 1024] set.\n"
+         "  POST /v1/embeddings returns 503 while loading and 200 with a 1024-d vector by\n"
+         "  default (or the requested supported MRL dimension) once ready; GET /health is\n"
+         "  503 {\"status\":\"loading\"} then 200 {\"status\":\"ok\"}.\n"
          "  /tokenize and /detokenize are not implemented for WeMM serving in this build\n"
          "  (HTTP 501 with an explicit diagnostic).\n"
          "  If the private ANE backend is unavailable (e.g. dlopen/resolve_classes failure)\n"
@@ -766,6 +841,18 @@ std::string help_text() {
          "  config prompt key (e.g. SearchQuery, Document, Clustering, Classification, STS)\n"
          "  and cannot be combined with non-raw input_type. Task prefixes apply to text-only\n"
          "  inputs; image inputs with a task prefix return HTTP 400.\n"
+         "  Optional video input (T37): with a vision pack, /props and /v1/models declare\n"
+         "  modalities=[\"text\",\"image\",\"video\"]; POST /v1/embeddings accepts flat video or\n"
+         "  video+text input as input:{\"video\":<source>,\"text\":<optional>} or ordered flat\n"
+         "  objects. <source> is a local MP4/MOV/M4V file path or data:video/{mp4,mov,quicktime,m4v};base64,\n"
+         "  URI decoded offline with AVFoundation/CoreMedia (no ffmpeg subprocess, remote URLs 400).\n"
+         "  Official EmbeddingGemma2VideoProcessor rules: fps=1, max_frames=32, uniform overflow,\n"
+         "  140 soft tokens per frame via vision_140; frames are inserted in order into one sequence\n"
+         "  [<image> + frame soft tokens + <image|>] per frame and mean-pooled to one L2 vector.\n"
+         "  Text token rows select the smallest available fp16 bucket embed_64..1280, winp1536/2048\n"
+         "  or winl3072..8192 up to 8192 rows; longer video requests return HTTP 400.\n"
+         "  use_audio_in_video=false (or omitted) is visual-only; true, audio and image+video mixes\n"
+         "  return HTTP 400; without a vision pack video requests return HTTP 501.\n"
          "\n"
          "Endpoints (serving mode):\n"
          "  GET  /props, /v1/models and POST /v1/embeddings report requested_quant\n"

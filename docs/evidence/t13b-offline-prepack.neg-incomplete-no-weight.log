@@ -1,0 +1,2 @@
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-no-weight (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: '/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-no-weight': Core ML package is missing 'Data/com.apple.CoreML/weights/weight.bin'

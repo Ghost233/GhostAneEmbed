@@ -1,7 +1,7 @@
 #pragma once
 
-// Native EmbeddingGemma 2 high-precision GGUF (F16 / BF16) -> Core ML ML
-// Program converter (T15). Parses the GGUF tensor namespace read-only through
+// Native EmbeddingGemma 2 GGUF (F16 / BF16 high-precision, plus Q8_0 block
+// dequantization for T16a) -> Core ML ML Program converter (T15/T16a). Parses the GGUF tensor namespace read-only through
 // gguf::MappedModel, maps llama.cpp gemma-embedding2 tensor names and reversed
 // GGUF dimensions to the canonical Hugging Face layout, reuses the shared T14
 // graph/writer and emits an embed_64 package + external embeddings.bf16 +
@@ -25,11 +25,11 @@ bool looks_like_gemma_gguf_file(const std::string &path);
 
 // Read-only validation before serving: GGUF tensor region/alignment/bounds,
 // architecture metadata, full EmbeddingGemma 2 text-trunk inventory (names,
-// shapes, high-precision types) and embedded gemma4 tokenizer metadata. Errors
+// shapes, allowed source types) and embedded gemma4 tokenizer metadata. Errors
 // name the offending tensor/file and expected/actual shape or type.
 bool validate_gemma_gguf_file(const std::string &path, std::string *error);
 
-// Reports the actual high-precision source dtype: "f16-gguf" or "bf16-gguf".
+// Reports the actual source dtype: "f16-gguf", "bf16-gguf" or "q8_0-gguf".
 bool gemma_gguf_source_dtype(const std::string &path, std::string *source_dtype, std::string *error);
 
 // Generates EmbeddingGemma2Text.mlpackage/, embeddings.bf16 and

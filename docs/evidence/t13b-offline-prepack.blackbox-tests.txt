@@ -1,0 +1,78 @@
+ok   reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e
+ok   reference threshold is at least 0.999 for FP16 package output
+ok   source snapshot captured 15 files, 998383802 bytes
+ok   source fingerprint computed before tests
+
+[CLI help: --pack-only offline preparation]
+ok   --help exits 0
+ok   --help documents --pack-only offline preparation and no listening
+
+[cold --pack-only: prepare + verify without listening]
+ok   cold --pack-only exits 0 after offline preparation (elapsed 169046.285709 ms)
+ok   cold --pack-only never accepts a TCP connection on its --port (no listener)
+ok   cold --pack-only never logs a listening socket
+ok   --pack-only honors --cache-dir precedence and leaves env cache untouched
+ok   cold pack-only: stdout is one structured JSON report
+ok   report records mode=pack-only status=ok
+ok   report marks the prepared pack valid, complete and integrity-verified
+ok   report identifies Gemma compatible-package backend/model/source kind
+ok   report explicitly states no service port was bound/listened on
+ok   report records resolved cache root and source
+ok   cold pack reports decision=miss action=compile compile_calls=1 reused=false
+ok   report cache key is content-addressed over the read-only source fingerprint
+ok   report records function=embed_64 bucket=64 compute_units=cpuAndNeuralEngine profile=fp16 requested_quant=original
+ok   report includes post-preparation manifest/artifact checksum verification
+ok   report includes compute plan and timings sections
+ok   report manifest/artifact paths match the content-addressed cache entry
+ok   prepared cache manifest.json parses
+ok   manifest records source hashes, config/profile/bucket/units/OS, artifact inventory and creation time
+ok   prepared entry independently validates as a complete hit (manifest + artifact + generated assets)
+ok   prepared entry contains compiled artifact and manifest 5 files, 388327331 bytes
+ok   no staging directory remains in the prepared entry
+
+[reuse --pack-only: complete pack validates and is reused untouched]
+ok   reuse --pack-only exits 0 (elapsed 7560.563208 ms)
+ok   reuse --pack-only never accepts a TCP connection on its --port
+ok   reuse pack-only: stdout is one structured JSON report
+ok   reuse report marks the complete pack valid and verified
+ok   reuse reports decision=hit action=load compile_calls=0 compile_ms=0 reused=true
+ok   reuse selects the same content-addressed entry and manifest
+ok   complete pack reuse does not rewrite manifest or artifact (inode/mtime/size/SHA-256 unchanged)
+
+[warm serving: prepacked complete cache is loaded directly without compilation]
+ok   warm service becomes ready (200 ok) after --pack-only (elapsed 6938.598208 ms)
+ok   warm serving log records decision=hit action=load compile_calls=0 compile_ms=0
+ok   warm serving reuses the exact prepacked key, manifest, artifact and source fingerprint
+ok   warm serving performs no compilation after --pack-only
+ok   warm serving startup is faster than cold offline preparation (6938.598208 ms < 169046.285709 ms)
+ok   pack-only+warm-serving: all 9 cases match official reference (finite, L2-normalized, cosine >= 0.999000, min observed 0.999984)
+ok   pack-only+warm-serving: all embedding values finite
+ok   pack-only+warm-serving: all embeddings L2-normalized
+ok   warm serving reads the prepacked entry without rewriting manifest or artifact
+ok   warm-serving: service shuts down cleanly on SIGTERM (exit 0)
+
+[incomplete source package: explicit failure, no valid manifest]
+ok   incomplete package missing embeddings.bf16 exits 1 explicitly
+ok   missing embeddings.bf16: stdout is one structured JSON report
+ok   incomplete source report is status=error valid=false pack_complete=false
+ok   error names the missing embeddings.bf16 and reason
+ok   stderr diagnostic explains the incomplete source failure
+ok   incomplete source leaves no manifest.json marking any pack valid
+ok   incomplete Core ML package missing weight.bin exits 1 explicitly
+ok   missing weight.bin: stdout is one structured JSON report
+ok   incomplete Core ML package report marks the pack invalid/incomplete
+ok   error names the missing Core ML package file
+ok   incomplete Core ML package leaves no valid cache manifest
+ok   source with an incomplete media pack exits 1 explicitly
+ok   incomplete media pack: stdout is one structured JSON report
+ok   incomplete media report is invalid and names the incomplete vision resources
+ok   incomplete media source leaves no valid cache manifest
+ok   uncompilable fixture carries valid package manifest and real regular embeddings/tokenizer files
+ok   uncompilable source package exits 1 explicitly
+ok   uncompilable package: stdout is one structured JSON report
+ok   compile failure report is invalid and names the Core ML compilation failure
+ok   failed compilation publishes no manifest.json marking the entry valid
+ok   failed compilation discards its staging artifact directory
+ok   read-only source directory unchanged after all pack-only and serving runs 15 files, 998383802 bytes
+
+66 checks, 0 failures

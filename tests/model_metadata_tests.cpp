@@ -383,6 +383,107 @@ void test_metadata_handler() {
   }
 }
 
+void test_wemm_mrl_metadata() {
+  std::printf("\n[WeMM MRL dimensions and per-dimension IndexSignatures]\n");
+  // Independent SHA-256 fixture over the pinned read-only WeMM-Embedding-Omni-0.9B
+  // source (config.json / model.safetensors / tokenizer.json) and the canonical
+  // bf16_prefix MRL preimages for [64, 128, 256, 512, 1024].
+  const std::string aggregate =
+      "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557";
+  ghostane::ModelMetadata wemm;
+  wemm.model = "wemm-embedding-omni-0.9b";
+  wemm.context_length = 64;
+  wemm.default_dimensions = 1024;
+  wemm.mrl_dimensions = {64, 128, 256, 512, 1024};
+  wemm.normalization = "bf16_prefix";
+  wemm.weight_source_sha256 = aggregate;
+  wemm.profile = "ane-fp16+cpu-fp32";
+  wemm.compute_units = "privateANE+CPU";
+  wemm.function_name = "wemm_ane_24l_64";
+  wemm.bucket_tokens = 64;
+  wemm.requested_quant = "original";
+  wemm.source_dtype = "bf16-safetensors";
+  wemm.effective_profile = "ane-fp16+cpu-fp32";
+  const std::pair<std::size_t, const char *> fixtures[] = {
+      {64, "6576c169c254d5dcc082ee0962f6247d51867d75a0f849cb75bef2efec648d01"},
+      {128, "65074b7eb93ee21ba96b9030571135c1c78187d413de53ed3f79f8f9df2f057e"},
+      {256, "c178b36ded29938a3f7c5cda2a884c64956f10cec5548af0c8e8c22c01478fee"},
+      {512, "c677ad8e15bf5c692421e80050226796d8876f4121740a460fc8e284291d174e"},
+      {1024, "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e"},
+  };
+  const std::string expected_preimage_1024 =
+      "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|"
+      "normalization=bf16_prefix|weight_source_sha256=" + aggregate +
+      "|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU";
+  check(ghostane::index_signature_preimage(wemm, 1024) == expected_preimage_1024,
+        "WeMM 1024 preimage uses the canonical model id, bf16_prefix, weight source, profile and compute units");
+  for (const auto &fixture : fixtures) {
+    check(ghostane::compute_index_signature(wemm, fixture.first) == fixture.second,
+          "WeMM dimension " + std::to_string(fixture.first) + " signature matches independent SHA-256 fixture");
+    check(ghostane::is_supported_dimensions(wemm, fixture.first),
+          "WeMM dimension " + std::to_string(fixture.first) + " is supported");
+    std::size_t parsed = 0;
+    std::string error;
+    check(ghostane::validate_dimensions(wemm, static_cast<long long>(fixture.first), &parsed, &error) &&
+              parsed == fixture.first,
+          "WeMM dimension " + std::to_string(fixture.first) + " passes validate_dimensions");
+  }
+  for (const long long bad : {0LL, -64LL, 1LL, 32LL, 63LL, 65LL, 127LL, 129LL, 513LL, 768LL, 2048LL, 4096LL}) {
+    std::size_t parsed = 7;
+    std::string error;
+    const bool rejected = !ghostane::validate_dimensions(wemm, bad, &parsed, &error);
+    check(rejected && has(error, "dimensions") && has(error, "[64, 128, 256, 512, 1024]") && parsed == 7,
+          "WeMM invalid dimension " + std::to_string(bad) + " is rejected naming the supported set");
+  }
+  ghostane::ModelMetadata fp16 = wemm;
+  fp16.requested_quant = "fp16";
+  check(ghostane::index_signature_preimage(fp16, 1024) == expected_preimage_1024 + "|requested_quant=fp16",
+        "WeMM explicit fp16 appends |requested_quant=fp16 to every dimension preimage");
+  check(ghostane::compute_index_signature(fp16, 1024) ==
+            "5f752279841453cf37f43f6e929138643015a6ad61b0925218cdda240261790d" &&
+            ghostane::compute_index_signature(fp16, 64) ==
+                "32d121d5b4a3d8fef2f80760331e23851ab53f106de3e8d862a91acb5ed0c244",
+        "WeMM fp16 per-dimension signatures match independent fixtures and differ from original");
+  std::string error;
+  const auto props = ghostane::json::parse(ghostane::render_model_metadata_json(wemm), &error);
+  check(props.has_value(), "WeMM /props document is strict JSON: " + error);
+  if (props.has_value()) {
+    check(is_int_value(props->find("output_dimensions"), 1024) &&
+              is_string_value(props->find("normalization"), "bf16_prefix") &&
+              is_string_value(props->find("profile"), "ane-fp16+cpu-fp32") &&
+              is_string_value(props->find("compute_units"), "privateANE+CPU"),
+          "WeMM /props reports output_dimensions=1024, normalization=bf16_prefix and actual ANE/CPU profile");
+    const auto *dims = props->find("mrl_dimensions");
+    bool dims_ok = dims && dims->type == ghostane::json::Value::Type::Array && dims->array.size() == 5;
+    if (dims_ok) {
+      for (std::size_t i = 0; i < 5; ++i) {
+        if (!dims->array[i].number_is_integer ||
+            dims->array[i].integer != static_cast<int64_t>(fixtures[i].first)) dims_ok = false;
+      }
+    }
+    check(dims_ok, "WeMM /props mrl_dimensions is [64, 128, 256, 512, 1024]");
+    check(is_string_value(props->find("index_signature"), fixtures[4].second) &&
+              is_string_value(props->find("index_signature_preimage"), expected_preimage_1024),
+          "WeMM /props default 1024 index_signature and preimage match independent fixtures");
+    const auto *signatures = props->find("index_signatures");
+    bool signatures_ok = signatures && signatures->type == ghostane::json::Value::Type::Object &&
+                         signatures->object.size() == 5;
+    for (const auto &fixture : fixtures) {
+      if (!signatures || !is_string_value(signatures->find(std::to_string(fixture.first)), fixture.second)) {
+        signatures_ok = false;
+      }
+    }
+    check(signatures_ok, "WeMM /props index_signatures carries independent fixtures for all five dimensions");
+  }
+  const auto models = ghostane::json::parse(ghostane::render_model_list_json(wemm), &error);
+  const auto *data = models ? models->find("data") : nullptr;
+  check(models.has_value() && data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 1 &&
+            is_int_value(data->array[0].find("output_dimensions"), 1024) &&
+            is_string_value(data->array[0].find("normalization"), "bf16_prefix") &&
+            is_string_value(data->array[0].find("index_signature"), fixtures[4].second) &&
+            data->array[0].find("index_signatures") != nullptr,
+        "WeMM /v1/models data[0] exposes the same dimensions, normalization and signatures");
+}
 
 void test_t07_bucket_and_truncation_metadata() {
   std::printf("\n[T07: length buckets, context limit and truncation metadata]\n");
@@ -449,6 +550,7 @@ int main() {
   test_mrl_normalization();
   test_metadata_documents();
   test_metadata_handler();
+  test_wemm_mrl_metadata();
   test_t07_bucket_and_truncation_metadata();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
