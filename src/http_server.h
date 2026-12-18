@@ -1,0 +1,57 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <string>
+
+namespace ghostane {
+
+struct HttpRequest {
+  std::string method;
+  std::string target;
+
+  // Request target without the query string.
+  std::string path() const {
+    const std::size_t query = target.find('?');
+    return query == std::string::npos ? target : target.substr(0, query);
+  }
+};
+
+struct HttpResponse {
+  int status = 200;
+  std::string content_type = "application/json";
+  std::string body;
+};
+
+using HttpHandler = std::function<HttpResponse(const HttpRequest &)>;
+
+// Minimal single-threaded HTTP/1.1 server for loopback health/control probes.
+// Connections are handled one at a time with socket timeouts, so a stuck
+// client cannot hold the process forever.
+class HttpServer {
+ public:
+  HttpServer(std::string host, std::uint16_t port, HttpHandler handler);
+  ~HttpServer();
+
+  HttpServer(const HttpServer &) = delete;
+  HttpServer &operator=(const HttpServer &) = delete;
+
+  // Resolves, binds and listens; throws std::runtime_error on failure.
+  void listen();
+
+  // Accepts connections until stop_requested() returns true.
+  void serve(const std::function<bool()> &stop_requested);
+
+  const std::string &host() const { return host_; }
+  std::uint16_t port() const { return port_; }
+
+ private:
+  void handle_connection(int fd);
+
+  std::string host_;
+  std::uint16_t port_;
+  HttpHandler handler_;
+  int listen_fd_ = -1;
+};
+
+}  // namespace ghostane
