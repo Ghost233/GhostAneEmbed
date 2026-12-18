@@ -405,6 +405,15 @@ GHOSTANE_TEST_CACHE_DIR=/path/to/warm-cache GHOSTANE_TEST_HOME=/tmp/ghostane-t11
 - **数值与证据**：官方 PyTorch FP32 CPU 参考 6 条（纯音 0.8s/0.5s chirp/1kHz+文/真实语音 2.67s 纯音/音+文/显式占位符）真实 HTTP 输出全部有限、768d、L2 范数误差 <1e-8；最小余弦 **0.999905487**（门限 0.999）。同音频本地路径与 data URI 响应逐字节一致；远程/缺失/损坏媒体/音频+图像/多音频 400 后恢复字节一致。raw 模式响应对官方余弦 0.999980210。运行期 compute plan：audio_512 3069 ops，ANE 2414 ops 权重 0.972448，CPU 26 ops 权重 0.027487；真实请求期间 ioreg H1xANELoadBalancer 命中服务 PID，H11ANEIn 16 核 h17 FirmwareLoaded=Yes。
 - **证据与限制**：逐项输入/预期/实际、源版本/SHA-256/转换条件/预处理、冷热缓存与 raw/-mm/缺塔证据见 [docs/evidence/t36-gemma-audio-tower.md](docs/evidence/t36-gemma-audio-tower.md)（机器可读 [t36-gemma-audio-tower.json](docs/evidence/t36-gemma-audio-tower.json)）。首份音频塔为静态 **audio_512** 桶（≤512 soft tokens ≈20.48 s，含文本总行数 ≤512），因此 8192 共享上下文边界/更长音频与性能分位优化不在本单完成证据内，留待长上下文工单；本单不提前实现视频 T37、音图混合 T38 或 T45b 统一自动转换。
 
+## T41 WeMM-Embedding-Omni-0.9B 音频与音文联合服务
+
+- **接入范围**：WeMM-Embedding-Omni-0.9B 的 Whisper 音频编码器（12 层、80-bin log-mel、30 s 输入/1500 帧）→ 2 层 Q-Former（每个 10 帧窗口 1 个 query）→ `audio_proj 768→1024`，再以 `<|audio_pad|>` 掩码散射进入既有 24 层私有 ANE 有状态 64-token 分块文本主干。文本主干仍为 `ane-fp16+cpu-fp32`（96 个常驻私有 ANE kernel）；音频塔/特征如实记录为 **CPU FP32**（Accelerate `cblas_sgemm` + 标量 FP32），不虚报 ANE/GPU。只读源 BF16 权重在进程内无损升位 FP32，不写源目录、不链接私有框架、运行时零 Python。
+- **请求格式**：`POST /v1/embeddings` 的扁平 `input` 支持 `{"audio": <source>}`、`{"audio": <source>, "text": "..."}` 或有序扁平对象数组（例如 `[{"audio": ...},{"text": "..."}]`）。`<source>` 只接受本地音频文件路径或 `data:audio/...;base64,...` URI，由 `src/audio_decode.mm` 经 AudioToolbox 离线解码并转为 16 kHz mono FP32；`http://`/`https://` 远程 URL 在 HTTP 层 400 拒绝且绝不下载，`file://`/其他 scheme、缺失/损坏文件、多音频、音频+图像混合、视频字段及超过官方 `max_audio_seconds=360` 的输入均显式拒绝并可恢复。文本含 `<|audio|>` 时保持其位置，否则单个音频占位符按扁平对象顺序追加在文本之后（仅音频时为 `<|audio|>`）。
+- **原生音频特征**：`src/wemm_audio.cpp` 复现官方 `WhisperFeatureExtractor` Torch 路径：16 kHz mono、30 s（480000 样本）零填充分块、`n_fft=400`、`hop=160`、periodic Hann、`center=True` 反射填充、`80` 个 Slaney mel 滤波器、`log10(max(mel,1e-10))` 后 `max-8` 下限与 `(x+4)/4`，输出 `[chunks,80,3000]`。短于 1 s 的音频先补到 16000 样本再分块；30 s 以上按 30 s 块分批，每块产生 150 个音频 soft token。
+- **独立音频分组与模板**：standalone 音频按官方 `second_per_window=0.2`、`sample_fps=0.2` 分组：每组 25 个 `<|audio_pad|>`（5 s），在组边界插入 `<0.0 seconds>`/`<5.0 seconds>`/… 时间戳 token，填充 token 计入最后一组；例如 0.8 s 与精确 5.0 s 为单组 `[150]`（时间戳 0.0），5.2 s 为 `[25,125]`（0.0/5.0），10.2 s 为 `[25,25,100]`（0.0/5.0/10.0），30.2 s 为 2 块共 300 pads、分组 `[25,25,25,25,25,25,150]`（0.0…30.0）。原生模板 `\n<|im_start|>user\n` + 左侧 strip 文本 + `<|audio_start|>` + 各组时间戳/pads + `<|audio_end|>` + 右侧 strip 文本 + `<|im_end|>\n`，末尾 `<embedding>`(248077)；音频位置与官方 `get_rope_index_qwen3_5` 一致为三轴顺序 `0..L-1`。
+- **模态与数值**：`config.json`/只读 safetensors 含 `model.audio.*` 时加载音频塔，`/props` 与 `/v1/models` 声明 `modalities=["text","image","audio"]`；缺少音频权重时不虚报 audio 并对音频请求返回明确 501。CPU FP32 音频塔对官方 PyTorch FP32 参考逐窗余弦 ≥ 0.99999（实测 1.000000，`audio_embeds` max_abs ≤ 4.8e-5）；真实服务最终嵌入经 ANE FP16 文本主干后仍须 ≥ 0.999。
+- **证据与重放**：9 个确定性夹具用例（短音、真实语音、音+文追加/数组前置/显式中间占位符、5.0/5.2/10.2 s 分组边界、30.2 s 两块 300 tokens）的外部官方参考与逐项输入/预期/实际、冷/热启动与缓存、延迟分位/吞吐、拒绝/恢复、IOReport 与 IORegistry 证据见 [docs/evidence/t41-wemm-audio-omni.md](docs/evidence/t41-wemm-audio-omni.md)（机器可读 [t41-wemm-audio-omni.json](docs/evidence/t41-wemm-audio-omni.json)）；夹具与外部采集/独立复核工具见 [tools/wemm_audio_reference/README.md](tools/wemm_audio_reference/README.md)。
+
 ## 测试
 
 ```bash
@@ -439,5 +448,6 @@ ctest --test-dir build --output-on-failure
 - `gemma_audio` / `gemma_audio_blackbox`：T36 原生音频解码/128-bin log-mel 特征/请求校验单测及对照官方 6 例参考验证（max_abs < 0.01、cosine > 0.9999）。
 - `ane_quant` / `ane_quant_blackbox`：T28 `--ane-quant original` / `fp16` 档位与缓存隔离单测与真实服务黑盒验收。
 - `wemm_unit`、`wemm_tokenizer`、`wemm_selfcheck`、`wemm_chunk_state`、`wemm_ane_segment`、`wemm_serving`：T20–T23 WeMM CPU FP32、分块状态、私有 ANE 段与 24 层正式短文本服务测试。
+- `wemm_audio` / `wemm_audio_blackbox`：T41 原生音频分组/模板/3-D 位置/log-mel 单测（41 checks）与真实 WeMM 音频黑盒验收（离线特征/分组/模板/token/位置/CPU FP32 音频塔对照官方 9 例参考 + 真实服务路径/data URI、拒绝/恢复、模态声明；模型目录缺失时 SKIP 77）。
 
 T03 全量 CTest 输出示例见 [docs/evidence/t03-gemma-single-embedding.ctest.txt](docs/evidence/t03-gemma-single-embedding.ctest.txt)。

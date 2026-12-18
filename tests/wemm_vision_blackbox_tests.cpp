@@ -401,17 +401,18 @@ bool run_service_tests(const std::string &exe, const std::string &model_dir, con
   try {
     const ghostane::Json p = ghostane::Json::parse(props.body);
     const auto &mods = p.at("modalities").as_array();
-    props_ok = p.at("id").as_string() == "wemm-embedding-omni-0.9b" && mods.size() == 2 &&
-               mods[0].as_string() == "text" && mods[1].as_string() == "image" &&
+    props_ok = p.at("id").as_string() == "wemm-embedding-omni-0.9b" && mods.size() == 3 &&
+               mods[0].as_string() == "text" && mods[1].as_string() == "image" && mods[2].as_string() == "audio" &&
                p.at("compute_units").as_string() == "privateANE+CPU";
     const ghostane::Json m = ghostane::Json::parse(models.body);
     const ghostane::Json &item = m.at("data").as_array()[0];
-    models_ok = item.at("modalities").as_array().size() == 2 &&
+    models_ok = item.at("modalities").as_array().size() == 3 &&
                 item.at("modalities").as_array()[0].as_string() == "text" &&
-                item.at("modalities").as_array()[1].as_string() == "image";
+                item.at("modalities").as_array()[1].as_string() == "image" &&
+                item.at("modalities").as_array()[2].as_string() == "audio";
   } catch (const std::exception &e) { std::printf("FAIL parsing /props or /v1/models: %s\n", e.what()); }
-  check(props_ok, "/props declares modalities [text,image] for vision-bearing checkpoint");
-  check(models_ok && models.status == 200, "/v1/models declares modalities [text,image]");
+  check(props_ok, "/props declares modalities [text,image,audio] for vision+audio checkpoint");
+  check(models_ok && models.status == 200, "/v1/models declares modalities [text,image,audio]");
   service_ok = service_ok && props_ok && models_ok;
 
   const std::string text_body = "{\"input\":\"hello\"}";
