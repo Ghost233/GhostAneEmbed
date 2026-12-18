@@ -40,7 +40,12 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
     last_input_type = ghostane::TextInputType::kRaw;
     last_prompt_name.clear();
     last_dimensions = metadata_.default_dimensions;
-    return respond(out, error);
+    seen_texts.push_back(text);
+    if (!reject_on_text.empty() && text == reject_on_text) {
+      if (error) *error = reject_on_error;
+      return ghostane::EmbedResultKind::kRejected;
+    }
+    return respond(text, out, error);
   }
   ghostane::EmbedResultKind embed_text(const ghostane::TextRequest &request, ghostane::EmbeddingVector *out,
                                        std::string *error) const override {
@@ -53,7 +58,8 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
         last_text = request.text;
         last_input_type = request.input_type;
         last_prompt_name = request.prompt_name;
-        return respond(out, error);
+        seen_texts.push_back(request.text);
+        return respond(request.text, out, error);
       }
       return embed_raw_text(request.text, out, error);
     }
@@ -61,6 +67,7 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
     last_text = request.text;
     last_input_type = request.input_type;
     last_prompt_name = request.prompt_name;
+    seen_texts.push_back(request.text);
     if (!supports_task_routing) {
       if (error) {
         *error = request.input_type == ghostane::TextInputType::kRaw
@@ -70,15 +77,31 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
       }
       return ghostane::EmbedResultKind::kRejected;
     }
-    return respond(out, error);
+    return respond(request.text, out, error);
   }
-  ghostane::EmbedResultKind respond(ghostane::EmbeddingVector *out, std::string *error) const {
+  ghostane::EmbedResultKind respond(const std::string &text, ghostane::EmbeddingVector *out,
+                                    std::string *error) const {
     if (error) *error = error_message;
     if (kind != ghostane::EmbedResultKind::kOk) return kind;
-    out->values = values;
-    out->token_count = token_count;
+    if (vary_by_text) {
+      std::uint64_t hash = 1469598103934665603ull;
+      for (const unsigned char c : text) hash = (hash ^ c) * 1099511628211ull;
+      out->values.assign(768, 0.0f);
+      out->values[0] = -0.6f;
+      out->values[1] = 0.8f;
+      out->values[2 + static_cast<std::size_t>(hash % 700)] = static_cast<float>(hash % 13) * 0.01f + 0.05f;
+      out->token_count = 1 + text.size();
+    } else {
+      out->values = values;
+      out->token_count = token_count;
+    }
+    out->original_token_count = original_token_count;
+    out->truncated = truncated;
+    out->function_name = function_name;
+    out->bucket_tokens = bucket_tokens;
     return kind;
   }
+  bool supports_text_batches() const override { return supports_batch; }
 
   std::string name = "embeddinggemma-2";
   ghostane::ModelMetadata metadata_ = fake_metadata();
@@ -89,13 +112,22 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
     return v;
   }();
   std::size_t token_count = 6;
+  std::size_t original_token_count = 0;
+  bool truncated = false;
+  std::string function_name;
+  std::size_t bucket_tokens = 0;
   ghostane::EmbedResultKind kind = ghostane::EmbedResultKind::kOk;
   std::string error_message = "rejected by backend";
+  std::string reject_on_text;
+  std::string reject_on_error = "rejected by backend";
+  bool supports_batch = true;
+  bool vary_by_text = false;
   bool supports_task_routing = true;
   bool bf16_prefix_pooled = false;
   mutable int calls = 0;
   mutable std::size_t last_dimensions = 0;
   mutable std::string last_text;
+  mutable std::vector<std::string> seen_texts;
   mutable ghostane::TextInputType last_input_type = ghostane::TextInputType::kRaw;
   mutable std::string last_prompt_name;
 };
@@ -124,6 +156,15 @@ const ghostane::json::Value *data0(const ghostane::json::Value &root) {
   const auto *data = root.find("data");
   if (data == nullptr || data->type != ghostane::json::Value::Type::Array || data->array.empty()) return nullptr;
   return &data->array[0];
+}
+
+bool integer_is(const ghostane::json::Value *value, int64_t expected) {
+  return value != nullptr && value->type == ghostane::json::Value::Type::Number && value->number_is_integer &&
+         value->integer == expected;
+}
+
+bool string_is(const ghostane::json::Value *value, const std::string &expected) {
+  return value != nullptr && value->type == ghostane::json::Value::Type::String && value->string == expected;
 }
 
 bool all_finite(const ghostane::json::Value *embedding) {
@@ -338,8 +379,7 @@ void test_rejections() {
       {"{not json", 400, "invalid JSON", "malformed JSON"},
       {"[]", 400, "JSON object", "non-object body"},
       {R"({"model":"x"})", 400, "input", "missing input"},
-      {R"({"input":["a","b"]})", 400, "single string", "batch string array rejected"},
-      {R"({"input":[]})", 400, "single string", "empty array rejected"},
+
       {R"({"input":42})", 400, "string", "numeric input rejected"},
       {R"({"input":"a","encoding_format":"base64"})", 400, "only 'float'", "base64 encoding rejected"},
       {R"({"input":"a","encoding_format":"hex"})", 400, "encoding_format", "unknown encoding rejected"},
@@ -700,6 +740,374 @@ void test_weMM_backend_dimension() {
         "WeMM backend overlong rejection maps to HTTP 400 with real token count and bucket");
 }
 
+
+void test_t07_observed_bucket_and_truncation_fields() {
+  std::printf("\n[T07: observed function/bucket/truncation fields in embedding response]\n");
+  FakeBackend backend;
+  backend.token_count = 128;
+  backend.original_token_count = 129;
+  backend.truncated = true;
+  backend.function_name = "embed_128";
+  backend.bucket_tokens = 128;
+  const auto response = post(R"({"input":"long text"})", &backend);
+  check(response.status == 200, "truncated Gemma backend response returns 200");
+  std::string error;
+  const auto root = ghostane::json::parse(response.body, &error);
+  check(root.has_value(), "truncation response is strict JSON: " + error);
+  if (!root.has_value()) return;
+  const auto *usage = root->find("usage");
+  check(usage && usage->find("prompt_tokens") && usage->find("prompt_tokens")->integer == 128 &&
+            usage->find("total_tokens")->integer == 128,
+        "usage.prompt_tokens/total_tokens report the actual evaluated (truncated) token count 128");
+  check(root->find("function") && root->find("function")->string == "embed_128" &&
+            root->find("bucket_tokens") && root->find("bucket_tokens")->integer == 128,
+        "response records the actually executed function and bucket");
+  check(root->find("truncated") && root->find("truncated")->type == ghostane::json::Value::Type::Boolean &&
+            root->find("truncated")->boolean,
+        "response explicitly marks truncated=true");
+  check(root->find("original_tokens") && root->find("original_tokens")->integer == 129,
+        "response records original_tokens=129 alongside evaluated usage=128");
+  FakeBackend wemm_bucket;
+  wemm_bucket.name = "wemm-embedding-omni-0.9b";
+  wemm_bucket.metadata_.model = "wemm-embedding-omni-0.9b";
+  wemm_bucket.metadata_.default_dimensions = 1024;
+  wemm_bucket.metadata_.normalization = "bf16_prefix";
+  wemm_bucket.metadata_.mrl_dimensions = {};
+  wemm_bucket.values.assign(1024, 0.03125f);
+  const auto wemm_bucket_resp = post(R"({"input":"hello world"})", &wemm_bucket);
+  check(wemm_bucket_resp.status == 200 && !contains(wemm_bucket_resp.body, "\"function\""),
+        "backends that do not report a selected bucket omit the Gemma bucket fields");
+}
+
+void test_native_pooling_overrides() {
+  std::printf("\n[native pooling constraints at HTTP]\n");
+  FakeBackend backend;
+  const auto baseline = post(R"({"input":"hello world","encoding_format":"float"})", &backend);
+  check(baseline.status == 200 && backend.calls == 1,
+        "Gemma baseline request without pooling succeeds exactly once");
+  {
+    const auto response = post(R"({"input":"hello world","encoding_format":"float","pooling":"mean"})", &backend);
+    check(response.status == 200 && response.body == baseline.body && backend.calls == 2,
+          "Gemma explicit pooling=mean matches omitted pooling: HTTP 200 body byte-identical to baseline");
+    std::string error;
+    const auto root = ghostane::json::parse(response.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    check(root.has_value() && root->find("pooling") == nullptr && data &&
+              data->type == ghostane::json::Value::Type::Array && data->array.size() == 1 &&
+              data->array[0].find("index") && data->array[0].find("index")->integer == 0,
+          "matching pooling keeps exactly one vector for the one input (data[0].index=0)");
+  }
+  const int calls_before_rejections = backend.calls;
+  struct PoolingCase {
+    const char *json;
+    const char *label;
+  };
+  const std::vector<PoolingCase> bad_strings = {
+      {R"("last")", "last"}, {R"("cls")", "cls"}, {R"("none")", "none"}, {R"("rank")", "rank"},
+      {R"("bogus")", "bogus"}, {R"("MEAN")", "MEAN"}, {R"("")", "empty string"}};
+  for (const auto &c : bad_strings) {
+    const std::string body = std::string(R"({"input":"hello world","pooling":)") + c.json + "}";
+    const auto response = post(body, &backend);
+    const bool names_value = std::string(c.label) == "empty string" || contains(response.body, c.label);
+    check(response.status == 400 && contains(response.body, "pooling") &&
+              contains(response.body, "native") && contains(response.body, "'mean'") &&
+              contains(response.body, "rejected") && names_value && contains(response.body, R"("error")"),
+          std::string("Gemma pooling=") + c.label + " is rejected with HTTP 400 naming native mean pooling");
+  }
+  for (const char *json_value : {"null", "1", "true", "false", "[]", "{}"}) {
+    const std::string body = std::string(R"({"input":"hello world","pooling":)") + json_value + "}";
+    const auto response = post(body, &backend);
+    check(response.status == 400 && contains(response.body, "'pooling' must be a string"),
+          std::string("non-string pooling value ") + json_value + " is rejected with HTTP 400");
+  }
+  check(backend.calls == calls_before_rejections,
+        "all rejected pooling overrides are refused before reaching the backend");
+  const auto recovered = post(R"({"input":"hello world","encoding_format":"float"})", &backend);
+  check(recovered.status == 200 && recovered.body == baseline.body && backend.calls == calls_before_rejections + 1,
+        "valid request recovers exactly after pooling rejections");
+  FakeBackend wemm;
+  wemm.name = "wemm-embedding-omni-0.9b";
+  wemm.metadata_.model = "wemm-embedding-omni-0.9b";
+  wemm.metadata_.default_dimensions = 1024;
+  wemm.metadata_.mrl_dimensions = {};
+  wemm.metadata_.normalization = "bf16_prefix";
+  wemm.metadata_.pooling = "last";
+  wemm.metadata_.pooling_normalization = "bf16_prefix";
+  wemm.metadata_.pooling_marker = "<embedding>";
+  wemm.metadata_.pooling_marker_token_id = 248077;
+  wemm.values.assign(1024, 0.03125f);
+  wemm.token_count = 7;
+  const auto wemm_baseline = post(R"({"input":"hello world"})", &wemm);
+  check(wemm_baseline.status == 200 && wemm.calls == 1, "WeMM baseline request without pooling succeeds");
+  {
+    const auto response = post(R"({"input":"hello world","pooling":"last"})", &wemm);
+    check(response.status == 200 && response.body == wemm_baseline.body && wemm.calls == 2,
+          "WeMM explicit pooling=last matches omitted pooling: HTTP 200 body byte-identical to baseline");
+    std::string error;
+    const auto root = ghostane::json::parse(response.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    check(root.has_value() && data && data->type == ghostane::json::Value::Type::Array &&
+              data->array.size() == 1 && data->array[0].find("embedding") &&
+              data->array[0].find("embedding")->array.size() == 1024,
+          "WeMM matching pooling still returns exactly one 1024-d vector for one input");
+  }
+  for (const char *value : {"mean", "cls", "none", "rank", "bogus"}) {
+    const std::string body = std::string(R"({"input":"hello world","pooling":")") + value + R"("})";
+    const auto response = post(body, &wemm);
+    check(response.status == 400 && contains(response.body, "pooling") &&
+              contains(response.body, value) && contains(response.body, "native") &&
+              contains(response.body, "'last'") && contains(response.body, "<embedding>") &&
+              contains(response.body, "248077"),
+          std::string("WeMM pooling=") + value + " is rejected with HTTP 400 naming native last over <embedding>");
+  }
+  check(wemm.calls == 2, "rejected WeMM pooling overrides never reach the backend");
+  const auto wemm_recovered = post(R"({"input":"hello world"})", &wemm);
+  check(wemm_recovered.status == 200 && wemm_recovered.body == wemm_baseline.body && wemm.calls == 3,
+        "WeMM valid request recovers exactly after pooling rejections");
+}
+
+void test_text_batch_order_and_usage() {
+  std::printf("\n[text batch: order, index and summed usage]\n");
+  FakeBackend backend;
+  backend.vary_by_text = true;
+  auto single = [&](const std::string &text) {
+    const auto response = post("{\"input\":" + ghostane::json::quote(text) + "}", &backend);
+    std::string error;
+    const auto root = response.status == 200 ? ghostane::json::parse(response.body, &error) : std::nullopt;
+    const auto *entry = root ? data0(*root) : nullptr;
+    const auto *embedding = entry ? entry->find("embedding") : nullptr;
+    return embedding ? embedding->array : std::vector<ghostane::json::Value>{};
+  };
+  const auto alpha_single = single("alpha");
+  const auto beta_single = single("beta");
+  backend.seen_texts.clear();
+  const auto response = post(R"({"input":["alpha","beta"]})", &backend);
+  check(response.status == 200, "string array input returns HTTP 200");
+  check(backend.seen_texts == std::vector<std::string>({"alpha", "beta"}),
+        "backend evaluates every batch element once in input order");
+  std::string error;
+  const auto root = ghostane::json::parse(response.body, &error);
+  check(root.has_value(), "batch response is strict JSON: " + error);
+  if (!root.has_value()) return;
+  const auto *data = root->find("data");
+  const auto *usage = root->find("usage");
+  const auto *prompt = usage ? usage->find("prompt_tokens") : nullptr;
+  const auto *total = usage ? usage->find("total_tokens") : nullptr;
+  check(data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 2,
+        "batch response has one data entry per input string");
+  check(prompt && prompt->number_is_integer && prompt->integer == 11 && total && total->number_is_integer &&
+            total->integer == 11,
+        "batch usage sums the evaluated tokens of every element (6 + 5 = 11)");
+  if (!data || data->array.size() != 2) return;
+  for (std::size_t i = 0; i < data->array.size(); ++i) {
+    const auto &entry = data->array[i];
+    check(integer_is(entry.find("index"), static_cast<int64_t>(i)), "data[" + std::to_string(i) + "].index is " + std::to_string(i));
+    check(string_is(entry.find("object"), "embedding"), "data[" + std::to_string(i) + "].object is embedding");
+  }
+  const auto *first = data->array[0].find("embedding");
+  const auto *second = data->array[1].find("embedding");
+  bool first_matches = first && first->array.size() == 768;
+  bool second_matches = second && second->array.size() == 768;
+  bool distinct = first && second && first->array.size() == 768 && second->array.size() == 768;
+  bool identical = false;
+  for (std::size_t i = 0; i < 768; ++i) {
+    if (first_matches && first->array[i].number != alpha_single[i].number) first_matches = false;
+    if (second_matches && second->array[i].number != beta_single[i].number) second_matches = false;
+    if (distinct && first->array[i].number != second->array[i].number) identical = false;
+  }
+  distinct = distinct && !identical;
+  check(first_matches, "batch data[0] equals the single-request embedding for alpha");
+  check(second_matches, "batch data[1] equals the single-request embedding for beta");
+  check(distinct, "different batch elements produce distinct vectors");
+}
+
+void test_text_batch_validation_and_recovery() {
+  std::printf("\n[text batch: whole-request rejection and recovery]\n");
+  FakeBackend backend;
+  backend.vary_by_text = true;
+  const auto baseline = post(R"({"input":["alpha","beta"]})", &backend);
+  check(baseline.status == 200, "valid two-element batch establishes baseline");
+  backend.seen_texts.clear();
+
+  auto rejected = [&](const std::string &body, const std::string &needle) {
+    const auto response = post(body, &backend);
+    std::string error;
+    const auto root = ghostane::json::parse(response.body, &error);
+    const auto *error_field = root ? root->find("error") : nullptr;
+    const bool ok = response.status == 400 && root.has_value() && error_field &&
+                    error_field->type == ghostane::json::Value::Type::String && contains(error_field->string, needle);
+    check(ok, "batch request '" + needle + "' diagnostic: " + response.body.substr(0, 180));
+    return response;
+  };
+  rejected(R"({"input":[]})", "empty");
+  rejected(R"({"input":["alpha",42]})", "index 1");
+  rejected(R"({"input":["alpha",null]})", "index 1");
+  rejected(R"({"input":["alpha",{"text":"beta"}]})", "index 1");
+  rejected(R"({"input":[42]})", "input");
+  check(backend.seen_texts.empty(), "empty and malformed batches are rejected before any backend evaluation");
+
+  backend.reject_on_text = "too long beta";
+  backend.reject_on_error = "input is too long: 77 tokens exceeds the 64-token short bucket supported by this build";
+  backend.seen_texts.clear();
+  const auto overlong = rejected(R"({"input":["alpha","too long beta","gamma"]})", "index 1");
+  check(contains(overlong.body, "too long") && contains(overlong.body, "77") && contains(overlong.body, "64"),
+        "overlong batch element keeps the real token count and bucket limit in the error");
+  const bool no_data = !overlong.body.empty() && overlong.body.find("\"data\"") == std::string::npos;
+  check(no_data, "overlong batch element returns an error only, never partial data");
+  check(backend.seen_texts == std::vector<std::string>({"alpha", "too long beta"}),
+        "evaluation stops at the first rejected batch element");
+
+  backend.reject_on_text.clear();
+  backend.kind = ghostane::EmbedResultKind::kInternalError;
+  backend.error_message = "inference failed";
+  const auto internal = post(R"({"input":["alpha","beta"]})", &backend);
+  check(internal.status == 500 && contains(internal.body, "index 0") && contains(internal.body, "inference failed"),
+        "batch backend internal failure keeps HTTP 500 and identifies the failing index");
+  backend.kind = ghostane::EmbedResultKind::kOk;
+  backend.seen_texts.clear();
+  const auto recovered = post(R"({"input":["alpha","beta"]})", &backend);
+  check(recovered.status == 200 && recovered.body == baseline.body,
+        "valid batch recovers byte-identically after rejected and failed batches");
+  check(backend.seen_texts == std::vector<std::string>({"alpha", "beta"}),
+        "backend receives both samples again after recovery");
+}
+
+void test_text_batch_duplicates_isolation_and_options() {
+  std::printf("\n[text batch: duplicates, mixed lengths, isolation and options]\n");
+  FakeBackend backend;
+  backend.vary_by_text = true;
+  auto embed_single = [&](const std::string &text, int dimensions) {
+    const std::string body = "{\"input\":" + ghostane::json::quote(text) +
+                             ",\"dimensions\":" + std::to_string(dimensions) + "}";
+    const auto response = post(body, &backend);
+    std::string error;
+    const auto root = response.status == 200 ? ghostane::json::parse(response.body, &error) : std::nullopt;
+    const auto *entry = root ? data0(*root) : nullptr;
+    const auto *embedding = entry ? entry->find("embedding") : nullptr;
+    return embedding ? embedding->array : std::vector<ghostane::json::Value>{};
+  };
+  auto vectors_equal = [](const std::vector<ghostane::json::Value> &a, const std::vector<ghostane::json::Value> &b) {
+    if (a.empty() || a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+      if (a[i].type != ghostane::json::Value::Type::Number || b[i].type != ghostane::json::Value::Type::Number ||
+          a[i].number != b[i].number) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const std::string repeated = "alpha";
+  const std::string other = "beta";
+  const std::string longest = "gamma long";
+  const auto alpha128 = embed_single(repeated, 128);
+  const auto beta128 = embed_single(other, 128);
+  const auto longest128 = embed_single(longest, 128);
+  check(alpha128.size() == 128 && beta128.size() == 128 && longest128.size() == 128,
+        "single-request 128-dimension baselines exist for three different lengths");
+
+  backend.seen_texts.clear();
+  const auto batch = post("{\"input\":[\"alpha\",\"beta\",\"alpha\",\"gamma long\"],"
+                          "\"dimensions\":128,\"model\":\"embeddinggemma-2\",\"encoding_format\":\"float\","
+                          "\"input_type\":\"raw\"}", &backend);
+  std::string error;
+  const auto root = ghostane::json::parse(batch.body, &error);
+  check(batch.status == 200 && root.has_value(), "mixed-length batch with request options returns 200 strict JSON");
+  if (!root.has_value()) return;
+  const auto *data = root->find("data");
+  check(data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 4,
+        "duplicate inputs produce four data entries");
+  if (!data || data->array.size() != 4) return;
+  auto batch_vector = [&](std::size_t i) {
+    const auto *embedding = data->array[i].find("embedding");
+    return embedding ? embedding->array : std::vector<ghostane::json::Value>{};
+  };
+  const auto first = batch_vector(0);
+  const auto second = batch_vector(1);
+  const auto duplicate = batch_vector(2);
+  const auto third = batch_vector(3);
+  check(integer_is(data->array[0].find("index"), 0) && integer_is(data->array[1].find("index"), 1) &&
+            integer_is(data->array[2].find("index"), 2) && integer_is(data->array[3].find("index"), 3),
+        "batch data indices are 0, 1, 2, 3 in input order");
+  check(vectors_equal(first, alpha128) && vectors_equal(second, beta128) && vectors_equal(third, longest128),
+        "every batch vector matches its same-length single-request 128-dimension vector");
+  check(vectors_equal(first, duplicate), "duplicate batch inputs at indices 0 and 2 return identical vectors");
+  check(vectors_equal(first, alpha128) && !vectors_equal(second, alpha128),
+        "distinct inputs in the same batch keep distinct vectors");
+  const auto *usage = root->find("usage");
+  check(usage && integer_is(usage->find("prompt_tokens"), 28) && integer_is(usage->find("total_tokens"), 28),
+        "usage sums all four evaluations (6 + 5 + 6 + 11 = 28)");
+  check(string_is(root->find("model"), "embeddinggemma-2") && string_is(root->find("normalization"), "l2") &&
+            integer_is(root->find("dimensions"), 128) && string_is(root->find("index_signature"), expected_signature(128)),
+        "batch response echoes model, dimensions, normalization and signature");
+  bool all_unit = true;
+  for (const auto *vector : {&first, &second, &duplicate, &third}) {
+    double norm_squared = 0.0;
+    for (const auto &value : *vector) {
+      if (value.type != ghostane::json::Value::Type::Number || !std::isfinite(value.number)) all_unit = false;
+      else norm_squared += value.number * value.number;
+    }
+    if ((*vector).size() != 128 || std::fabs(std::sqrt(norm_squared) - 1.0) > 1e-6) all_unit = false;
+  }
+  check(all_unit, "every batch vector has 128 finite values with unit L2 norm");
+
+  // Replacing or reordering the other samples must not change a target vector.
+  const auto with_beta = post(R"({"input":["alpha","beta"],"dimensions":128})", &backend);
+  const auto with_long = post(R"({"input":["gamma long","alpha"],"dimensions":128})", &backend);
+  const auto at_end = post(R"({"input":["beta","gamma long","alpha"],"dimensions":128})", &backend);
+  auto first_vector = [&](const ghostane::HttpResponse &response) {
+    std::string parse_error;
+    const auto parsed = ghostane::json::parse(response.body, &parse_error);
+    const auto *entry = parsed ? data0(*parsed) : nullptr;
+    const auto *embedding = entry ? entry->find("embedding") : nullptr;
+    return embedding ? embedding->array : std::vector<ghostane::json::Value>{};
+  };
+  auto last_vector = [&](const ghostane::HttpResponse &response) {
+    std::string parse_error;
+    const auto parsed = ghostane::json::parse(response.body, &parse_error);
+    const auto *entries = parsed ? parsed->find("data") : nullptr;
+    const auto *embedding = entries && !entries->array.empty() ? entries->array.back().find("embedding") : nullptr;
+    return embedding ? embedding->array : std::vector<ghostane::json::Value>{};
+  };
+  check(with_beta.status == 200 && with_long.status == 200 && at_end.status == 200,
+        "companion-replacement and reordered batches succeed");
+  check(vectors_equal(first_vector(with_beta), alpha128) && vectors_equal(first_vector(with_long), alpha128),
+        "alpha remains identical when its companion is replaced or when it moves to a later index");
+  check(vectors_equal(last_vector(at_end), alpha128), "alpha remains identical as the last item of another batch");
+
+  backend.seen_texts.clear();
+  const auto invalid_dims = post(R"({"input":["alpha","beta"],"dimensions":384})", &backend);
+  const auto invalid_type = post(R"({"input":["alpha"],"input_type":"unknown"})", &backend);
+  const auto invalid_format = post(R"({"input":["alpha"],"encoding_format":"base64"})", &backend);
+  check(invalid_dims.status == 400 && contains(invalid_dims.body, "dimensions") &&
+            invalid_type.status == 400 && contains(invalid_type.body, "raw") &&
+            invalid_format.status == 400 && contains(invalid_format.body, "only 'float'"),
+        "invalid dimensions, input_type and encoding_format reject batches before evaluation");
+  check(backend.seen_texts.empty(), "rejected batch options never reach the backend");
+
+  const auto unspecified = post(R"({"input":["alpha"]})", &backend);
+  const auto single = post(R"({"input":"alpha"})", &backend);
+  check(unspecified.status == 200 && single.status == 200 && unspecified.body == single.body,
+        "a one-element string array produces the same response as the equivalent single string");
+
+  const int calls_before_nonfinite = backend.calls;
+  backend.vary_by_text = false;
+  backend.values[10] = std::nanf("");
+  backend.kind = ghostane::EmbedResultKind::kOk;
+  const auto nonfinite = post(R"({"input":["alpha","beta","gamma"]})", &backend);
+  check(nonfinite.status == 500 && contains(nonfinite.body, "index 0") &&
+            contains(nonfinite.body, "non-finite") && backend.calls == calls_before_nonfinite + 3,
+        "a non-finite vector in a batch rejects the whole response at its index");
+
+  FakeBackend single_backend;
+  single_backend.supports_batch = false;
+  const auto unsupported = post(R"({"input":["alpha","beta"]})", &single_backend);
+  const auto unsupported_empty = post(R"({"input":[]})", &single_backend);
+  check(unsupported.status == 400 && contains(unsupported.body, "single string") &&
+            unsupported_empty.status == 400 && contains(unsupported_empty.body, "single string") &&
+            single_backend.calls == 0,
+        "backends without batch capability reject string arrays and empty arrays without evaluation");
+}
+
 }  // namespace
 
 int main() {
@@ -713,6 +1121,11 @@ int main() {
   test_invalid_dimensions();
   test_backend_failures();
   test_weMM_backend_dimension();
+  test_t07_observed_bucket_and_truncation_fields();
+  test_native_pooling_overrides();
+  test_text_batch_order_and_usage();
+  test_text_batch_validation_and_recovery();
+  test_text_batch_duplicates_isolation_and_options();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }

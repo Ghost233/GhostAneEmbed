@@ -1,0 +1,313 @@
+
+[help]
+ok   --help exits 0
+ok   --help mentions --self-check
+ok   --help mentions -m, --model
+ok   --help mentions --reference-dir
+ok   --help mentions --self-check-output
+ok   --help mentions cpu-fp32-reference
+ok   --help mentions ane_used=false
+ok   --help mentions formal_ane_success=false
+ok   --help mentions CPU
+ok   --help mentions reference path only
+ok   --help mentions without listening
+
+[cli rejections]
+ok   --self-check without -m exits non-zero
+ok   missing model diagnostic mentions model
+ok   -m without a value exits non-zero
+ok   missing -m value names the option
+ok   non-existent model directory exits non-zero
+ok   missing model diagnostic names the path
+ok   model dir missing weights exits non-zero
+ok   missing weights diagnostic names model.safetensors
+ok   unsupported architecture exits non-zero
+ok   unsupported architecture diagnostic is explicit
+ok   --reference-dir without --self-check is rejected
+ok   -m without --self-check is rejected (no fake serving)
+
+[real official weights + golden reference]
+ok   positive self-check exits 0 (code 0)
+ok   summary reports PASSED
+ok   summary states ane_used: false
+ok   summary states formal_ane_success: false
+ok   summary states cpu-fp32-reference profile
+ok   summary has CPU-reference-only scope note
+ok   report JSON parses
+ok   report device is cpu
+ok   report profile is cpu-fp32-reference
+ok   report ane_used is false
+ok   report formal_ane_success is false
+ok   report reference_only is true
+ok   report names official model id
+ok   report records official revision
+ok   report actual compute dtype is float32
+ok   report weight source is safetensors
+ok   report source_read_only true
+ok   report GDN state FP32
+ok   report zero ANE layers
+ok   report 18 linear attention layers
+ok   report 6 full attention layers
+ok   report summary all_passed
+ok   report has no failures
+ok   report checks count matches summary
+ok   report has 15 result vectors (3 cases x 5 dimensions)
+ok   report records timing of hash and model load
+ok   report records input file hashes
+ok   recorded weights sha256 matches official manifest
+ok   report status passed for text-en-basic
+ok   report contains case text-en-basic
+ok   case text-en-basic passed
+ok   final token is <embedding> 248077
+ok   report contains 24 layer checkpoints
+ok   report shows 18 GDN + 6 full-attention layers
+ok   all 24 layer inputs/mixers/outputs align (cosine >= 0.9999)
+ok   aggregate min layer cosine >= 0.9999 (got 1.000000)
+ok   every mixer checkpoint cosine >= 0.9999
+ok   report lists 5 MRL dimensions for text-en-basic
+ok   report has MRL dimension 64
+ok   vector check passed for dim 64
+ok   vector finite for dim 64
+ok   L2 norm within bf16 tolerance for dim 64
+ok   cosine vs official >= 0.9999 for dim 64
+ok   results contains text-en-basic dim 64
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 64
+ok   independent cosine >= 0.9999 for text-en-basic dim 64 (got 0.999997)
+ok   independent L2 norm within tolerance for dim 64
+ok   report has MRL dimension 128
+ok   vector check passed for dim 128
+ok   vector finite for dim 128
+ok   L2 norm within bf16 tolerance for dim 128
+ok   cosine vs official >= 0.9999 for dim 128
+ok   results contains text-en-basic dim 128
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 128
+ok   independent cosine >= 0.9999 for text-en-basic dim 128 (got 0.999996)
+ok   independent L2 norm within tolerance for dim 128
+ok   report has MRL dimension 256
+ok   vector check passed for dim 256
+ok   vector finite for dim 256
+ok   L2 norm within bf16 tolerance for dim 256
+ok   cosine vs official >= 0.9999 for dim 256
+ok   results contains text-en-basic dim 256
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 256
+ok   independent cosine >= 0.9999 for text-en-basic dim 256 (got 0.999997)
+ok   independent L2 norm within tolerance for dim 256
+ok   report has MRL dimension 512
+ok   vector check passed for dim 512
+ok   vector finite for dim 512
+ok   L2 norm within bf16 tolerance for dim 512
+ok   cosine vs official >= 0.9999 for dim 512
+ok   results contains text-en-basic dim 512
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 512
+ok   independent cosine >= 0.9999 for text-en-basic dim 512 (got 0.999999)
+ok   independent L2 norm within tolerance for dim 512
+ok   report has MRL dimension 1024
+ok   vector check passed for dim 1024
+ok   vector finite for dim 1024
+ok   L2 norm within bf16 tolerance for dim 1024
+ok   cosine vs official >= 0.9999 for dim 1024
+ok   results contains text-en-basic dim 1024
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 1024
+ok   independent cosine >= 0.9999 for text-en-basic dim 1024 (got 0.999997)
+ok   independent L2 norm within tolerance for dim 1024
+ok   report status passed for text-zh-basic
+ok   report contains case text-zh-basic
+ok   case text-zh-basic passed
+ok   final token is <embedding> 248077
+ok   report contains 24 layer checkpoints
+ok   report shows 18 GDN + 6 full-attention layers
+ok   all 24 layer inputs/mixers/outputs align (cosine >= 0.9999)
+ok   aggregate min layer cosine >= 0.9999 (got 1.000000)
+ok   every mixer checkpoint cosine >= 0.9999
+ok   report lists 5 MRL dimensions for text-zh-basic
+ok   report has MRL dimension 64
+ok   vector check passed for dim 64
+ok   vector finite for dim 64
+ok   L2 norm within bf16 tolerance for dim 64
+ok   cosine vs official >= 0.9999 for dim 64
+ok   results contains text-zh-basic dim 64
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 64
+ok   independent cosine >= 0.9999 for text-zh-basic dim 64 (got 0.999997)
+ok   independent L2 norm within tolerance for dim 64
+ok   report has MRL dimension 128
+ok   vector check passed for dim 128
+ok   vector finite for dim 128
+ok   L2 norm within bf16 tolerance for dim 128
+ok   cosine vs official >= 0.9999 for dim 128
+ok   results contains text-zh-basic dim 128
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 128
+ok   independent cosine >= 0.9999 for text-zh-basic dim 128 (got 0.999999)
+ok   independent L2 norm within tolerance for dim 128
+ok   report has MRL dimension 256
+ok   vector check passed for dim 256
+ok   vector finite for dim 256
+ok   L2 norm within bf16 tolerance for dim 256
+ok   cosine vs official >= 0.9999 for dim 256
+ok   results contains text-zh-basic dim 256
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 256
+ok   independent cosine >= 0.9999 for text-zh-basic dim 256 (got 0.999995)
+ok   independent L2 norm within tolerance for dim 256
+ok   report has MRL dimension 512
+ok   vector check passed for dim 512
+ok   vector finite for dim 512
+ok   L2 norm within bf16 tolerance for dim 512
+ok   cosine vs official >= 0.9999 for dim 512
+ok   results contains text-zh-basic dim 512
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 512
+ok   independent cosine >= 0.9999 for text-zh-basic dim 512 (got 0.999996)
+ok   independent L2 norm within tolerance for dim 512
+ok   report has MRL dimension 1024
+ok   vector check passed for dim 1024
+ok   vector finite for dim 1024
+ok   L2 norm within bf16 tolerance for dim 1024
+ok   cosine vs official >= 0.9999 for dim 1024
+ok   results contains text-zh-basic dim 1024
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 1024
+ok   independent cosine >= 0.9999 for text-zh-basic dim 1024 (got 0.999999)
+ok   independent L2 norm within tolerance for dim 1024
+ok   report status passed for text-mixed-short
+ok   report contains case text-mixed-short
+ok   case text-mixed-short passed
+ok   final token is <embedding> 248077
+ok   report contains 24 layer checkpoints
+ok   report shows 18 GDN + 6 full-attention layers
+ok   all 24 layer inputs/mixers/outputs align (cosine >= 0.9999)
+ok   aggregate min layer cosine >= 0.9999 (got 1.000000)
+ok   every mixer checkpoint cosine >= 0.9999
+ok   report lists 5 MRL dimensions for text-mixed-short
+ok   report has MRL dimension 64
+ok   vector check passed for dim 64
+ok   vector finite for dim 64
+ok   L2 norm within bf16 tolerance for dim 64
+ok   cosine vs official >= 0.9999 for dim 64
+ok   results contains text-mixed-short dim 64
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 64
+ok   independent cosine >= 0.9999 for text-mixed-short dim 64 (got 0.999998)
+ok   independent L2 norm within tolerance for dim 64
+ok   report has MRL dimension 128
+ok   vector check passed for dim 128
+ok   vector finite for dim 128
+ok   L2 norm within bf16 tolerance for dim 128
+ok   cosine vs official >= 0.9999 for dim 128
+ok   results contains text-mixed-short dim 128
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 128
+ok   independent cosine >= 0.9999 for text-mixed-short dim 128 (got 0.999999)
+ok   independent L2 norm within tolerance for dim 128
+ok   report has MRL dimension 256
+ok   vector check passed for dim 256
+ok   vector finite for dim 256
+ok   L2 norm within bf16 tolerance for dim 256
+ok   cosine vs official >= 0.9999 for dim 256
+ok   results contains text-mixed-short dim 256
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 256
+ok   independent cosine >= 0.9999 for text-mixed-short dim 256 (got 0.999997)
+ok   independent L2 norm within tolerance for dim 256
+ok   report has MRL dimension 512
+ok   vector check passed for dim 512
+ok   vector finite for dim 512
+ok   L2 norm within bf16 tolerance for dim 512
+ok   cosine vs official >= 0.9999 for dim 512
+ok   results contains text-mixed-short dim 512
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 512
+ok   independent cosine >= 0.9999 for text-mixed-short dim 512 (got 1.000000)
+ok   independent L2 norm within tolerance for dim 512
+ok   report has MRL dimension 1024
+ok   vector check passed for dim 1024
+ok   vector finite for dim 1024
+ok   L2 norm within bf16 tolerance for dim 1024
+ok   cosine vs official >= 0.9999 for dim 1024
+ok   results contains text-mixed-short dim 1024
+ok   embedding length matches dimension
+ok   embedding values are finite
+ok   independent reference vector present for dim 1024
+ok   independent cosine >= 0.9999 for text-mixed-short dim 1024 (got 0.999999)
+ok   independent L2 norm within tolerance for dim 1024
+ok   self-check succeeds even when --port is already bound (does not listen)
+ok   self-check never logs a listening port
+ok   without --self-check-output the JSON report is printed to stdout
+ok   summary goes to stderr in stdout-report mode
+ok   default --reference-dir discovery from repo cwd succeeds
+ok   auto-discovered reference report passed
+ok   missing reference dir exits non-zero
+ok   missing reference diagnostic names reference directory
+ok   tampered offset-vector fails with exit code 1 (got 1)
+ok   tampered offset-vector prints FAILED summary
+ok   tampered offset-vector names profile
+ok   tampered offset-vector names bucket mrl/064/cosine_vs_official
+ok   tampered offset-vector report status failed
+ok   tampered offset-vector report keeps device/profile/ANE fields
+ok   tampered offset-vector report lists failures
+ok   tampered offset-vector failure names case text-en-basic and bucket mrl/064/cosine_vs_official
+ok   tampered failure names model
+ok   tampered failure names profile
+ok   tampered failure includes deviation
+ok   tampered failure deviation has cosine_gap
+ok   tampered non-finite fails with exit code 1 (got 1)
+ok   tampered non-finite prints FAILED summary
+ok   tampered non-finite names profile
+ok   tampered non-finite names bucket mrl/128/cosine_vs_official
+ok   tampered non-finite report status failed
+ok   tampered non-finite report keeps device/profile/ANE fields
+ok   tampered non-finite report lists failures
+ok   tampered non-finite failure names case text-zh-basic and bucket mrl/128/cosine_vs_official
+ok   tampered failure names model
+ok   tampered failure names profile
+ok   tampered failure includes deviation
+ok   tampered failure deviation carries non-finite reason for non-finite
+ok   non-finite check reports null cosine instead of invalid JSON
+ok   tampered layer-offset fails with exit code 1 (got 1)
+ok   tampered layer-offset prints FAILED summary
+ok   tampered layer-offset names profile
+ok   tampered layer-offset names bucket recurrence/layer_03.mixer
+ok   tampered layer-offset report status failed
+ok   tampered layer-offset report keeps device/profile/ANE fields
+ok   tampered layer-offset report lists failures
+ok   tampered layer-offset failure names case text-mixed-short and bucket recurrence/layer_03.mixer
+ok   tampered failure names model
+ok   tampered failure names profile
+ok   tampered failure includes deviation
+ok   tampered failure deviation has cosine_gap
+ok   tampered tokenization fails with exit code 1 (got 1)
+ok   tampered tokenization prints FAILED summary
+ok   tampered tokenization names profile
+ok   tampered tokenization names bucket tokenization/input_ids
+ok   tampered tokenization report status failed
+ok   tampered tokenization report keeps device/profile/ANE fields
+ok   tampered tokenization report lists failures
+ok   tampered tokenization failure names case text-en-basic and bucket tokenization/input_ids
+ok   tampered failure names model
+ok   tampered failure names profile
+ok   tampered failure includes deviation
+ok   tampered tokenization failure reports the first differing token
+ok   source checkpoint directory is unchanged after self-check runs (read-only)
+
+304 checks, 0 failures, 0 skipped groups
+exit=0

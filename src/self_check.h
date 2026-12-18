@@ -16,6 +16,7 @@ struct SelfCheckOptions {
   std::string model_dir;
   std::string reference_dir;  // optional; auto-discovered when empty
   std::string output_path;    // optional; stdout gets the JSON report when empty
+  std::string cache_dir;      // optional; Gemma Core ML compiled cache root (--cache-dir)
   bool ane_segment = false;   // --ane-segment (T22 offline layer-0 ANE segment)
   int chunk_size = 0;         // 0 = whole-sequence forward; >0 = chunked stateful execution
 };

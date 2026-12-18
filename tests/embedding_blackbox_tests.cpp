@@ -567,8 +567,11 @@ Service start_service(const std::string &exe, const std::string &model_dir, cons
   service.home_dir = home_dir;
   service.tmp_dir = tmp_dir;
   service.port = reserve_free_port();
+  // T03/T06 keep their legacy 64-token short-bucket contract under an explicit
+  // -c 64; T07's gemma_long_text_blackbox covers the new default (-c 0 -> 8192),
+  // all length buckets and explicit truncation.
   std::vector<std::string> args = {"-m", model_dir, "--host", "127.0.0.1", "--port", std::to_string(service.port),
-                                   "--cache-dir", cache_dir};
+                                   "--cache-dir", cache_dir, "-c", "64"};
   args.insert(args.end(), extra_args.begin(), extra_args.end());
   service.child = spawn_child(exe, args, build_env(service.home_dir, service.tmp_dir));
   return service;
@@ -1229,8 +1232,10 @@ void verify_ready_service(Service &service, const Reference &reference,
     const auto base64 = post_json(service.port, "/v1/embeddings",
                                   "{\"input\":\"hi\",\"encoding_format\":\"base64\"}");
     check(base64.status == 400 && has(base64.body, "float"), "encoding_format=base64 is rejected with 400");
-    const auto array = post_json(service.port, "/v1/embeddings", "{\"input\":[\"a\",\"b\"]}");
-    check(array.status == 400 && has(array.body, "single string"), "batch input array is rejected in T03");
+    const auto empty_batch = post_json(service.port, "/v1/embeddings", "{\"input\":[]}");
+    check(empty_batch.status == 400 && has(empty_batch.body, "empty"), "empty batch array is rejected with 400");
+    const auto bad_batch = post_json(service.port, "/v1/embeddings", "{\"input\":[\"a\",42]}");
+    check(bad_batch.status == 400 && has(bad_batch.body, "index 1"), "malformed batch element is rejected with its index");
     const auto missing = post_json(service.port, "/v1/embeddings", "{\"model\":\"x\"}");
     check(missing.status == 400 && has(missing.body, "input"), "missing input is rejected with 400");
     const auto dims = post_json(service.port, "/v1/embeddings", "{\"input\":\"hi\",\"dimensions\":384}");

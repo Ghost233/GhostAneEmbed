@@ -8,21 +8,29 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cerrno>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string_view>
+#include <thread>
 #include <utility>
+#include <vector>
 
 namespace ghostane {
 namespace {
 
 constexpr std::size_t kMaxHeaderBytes = 16384;
+constexpr std::size_t kMaxConcurrentConnections = 256;
 using Clock = std::chrono::steady_clock;
 
 std::string http_status_text(int status) {
@@ -179,11 +187,15 @@ bool parse_content_length(const std::string &value, std::size_t *out) {
 
 }  // namespace
 
-HttpServer::HttpServer(std::string host, std::uint16_t port, HttpHandler handler, int timeout_seconds)
+HttpServer::HttpServer(std::string host, std::uint16_t port, HttpHandler handler, int timeout_seconds,
+                       int parallelism, HttpServerHooks hooks)
     : host_(std::move(host)), port_(port), handler_(std::move(handler)),
-      timeout_seconds_(timeout_seconds) {
+      timeout_seconds_(timeout_seconds), parallelism_(parallelism), hooks_(std::move(hooks)) {
   if (timeout_seconds <= 0) {
     throw std::invalid_argument("HTTP timeout must be a positive number of seconds");
+  }
+  if (parallelism <= 0) {
+    throw std::invalid_argument("HTTP parallelism must be a positive number of dispatch workers");
   }
 }
 
@@ -234,29 +246,64 @@ void HttpServer::listen() {
   throw std::runtime_error("cannot listen on " + host_ + ":" + port_text + ": " + last_error);
 }
 
-void HttpServer::serve(const std::function<bool()> &stop_requested) {
-  while (!stop_requested()) {
-    pollfd descriptor{listen_fd_, POLLIN, 0};
-    const int rc = ::poll(&descriptor, 1, 200);
-    if (rc < 0) {
-      if (errno == EINTR) continue;
-      throw std::runtime_error(std::string("poll failed: ") + std::strerror(errno));
-    }
-    if (rc == 0) continue;
+namespace {
 
-    sockaddr_storage peer{};
-    socklen_t peer_length = sizeof(peer);
-    const int fd = ::accept(listen_fd_, reinterpret_cast<sockaddr *>(&peer), &peer_length);
-    if (fd < 0) {
-      if (errno == EINTR || errno == ECONNABORTED) continue;
-      throw std::runtime_error(std::string("accept failed: ") + std::strerror(errno));
+std::string json_error_body(const char *message) {
+  return std::string("{\"error\":\"") + message + "\"}";
+}
+
+struct DispatchJob {
+  int fd = -1;
+  HttpRequest request;
+  std::mutex mutex;
+  std::condition_variable cv;
+  bool done = false;
+};
+
+struct DispatchQueue {
+  std::mutex mutex;
+  std::condition_variable cv;
+  std::deque<std::shared_ptr<DispatchJob>> jobs;
+  bool closed = false;
+};
+
+void write_response(int fd, const std::string &method, const HttpResponse &response,
+                    int timeout_seconds, const std::function<bool()> &stop_requested) {
+  std::string outgoing = "HTTP/1.1 " + std::to_string(response.status) + " " +
+                         http_status_text(response.status) + "\r\n";
+  outgoing += "Content-Type: " + response.content_type + "\r\n";
+  outgoing += "Content-Length: " + std::to_string(response.body.size()) + "\r\n";
+  for (const auto &[name, value] : response.headers) {
+    if (name.empty() || name.find_first_of("\r\n") != std::string::npos ||
+        value.find_first_of("\r\n") != std::string::npos) {
+      continue;
     }
-    handle_connection(fd, stop_requested);
-    ::close(fd);
+    outgoing += name + ": " + value + "\r\n";
+  }
+  outgoing += "Connection: close\r\n\r\n";
+  if (method != "HEAD") outgoing += response.body;
+
+  // A fresh absolute deadline bounds the whole response write. If the client
+  // stops reading and the socket buffers fill, poll() wakes at the deadline
+  // and the caller closes the connection, releasing the dispatch worker.
+  const auto write_started = Clock::now();
+  const auto write_deadline = write_started + std::chrono::seconds(timeout_seconds);
+  const SendResult sent = send_all_with_deadline(fd, outgoing, write_deadline, stop_requested);
+  if (sent.status == IoStatus::kTimeout) {
+    log_write_timeout(timeout_seconds, write_started, sent.bytes_sent, outgoing.size());
   }
 }
 
-void HttpServer::handle_connection(int fd, const std::function<bool()> &stop_requested) {
+// Reads, parses and frames one connection. Complete requests matching the
+// bypass_dispatch_queue fast path run the handler and write the response on
+// this connection's I/O thread. Other complete application requests are handed
+// to the shared dispatch queue (one of parallelism_ worker threads runs the
+// handler and writes the response); transport/malformed-request responses are
+// written directly here. A slow reader never blocks a dispatch worker.
+void serve_connection(int fd, int timeout_seconds, DispatchQueue &queue, const HttpServerHooks &hooks,
+                      const HttpHandler &handler,
+                      const std::function<bool()> &stop_requested) {
+  if (stop_requested()) return;
   const int one = 1;
   ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
   const int flags = ::fcntl(fd, F_GETFL, 0);
@@ -264,7 +311,7 @@ void HttpServer::handle_connection(int fd, const std::function<bool()> &stop_req
 
   // One absolute deadline covers the whole request read (headers and body).
   const auto read_started = Clock::now();
-  const auto read_deadline = read_started + std::chrono::seconds(timeout_seconds_);
+  const auto read_deadline = read_started + std::chrono::seconds(timeout_seconds);
 
   std::string request;
   char buffer[8192];
@@ -287,24 +334,26 @@ void HttpServer::handle_connection(int fd, const std::function<bool()> &stop_req
     request.append(buffer, static_cast<std::size_t>(n));
   }
   if (read_timed_out) {
-    log_timeout(timeout_phase, timeout_seconds_, read_started);
+    log_timeout(timeout_phase, timeout_seconds, read_started);
     return;
   }
+  if (stop_requested()) return;
 
   HttpResponse response;
   std::string method;
+  std::optional<HttpRequest> dispatch_request;
   const std::size_t header_end = request.find("\r\n\r\n");
   if (headers_too_large) {
-    response = {413, "application/json", R"({"error":"request headers too large"})"};
+    response = {413, "application/json", json_error_body("request headers too large")};
   } else if (header_end == std::string::npos) {
-    response = {400, "application/json", R"({"error":"malformed request"})"};
+    response = {400, "application/json", json_error_body("malformed request")};
   } else {
     const std::string request_line = request.substr(0, request.find("\r\n"));
     const std::size_t first_space = request_line.find(' ');
     const std::size_t second_space =
         first_space == std::string::npos ? std::string::npos : request_line.find(' ', first_space + 1);
     if (first_space == std::string::npos || second_space == std::string::npos) {
-      response = {400, "application/json", R"({"error":"malformed request line"})"};
+      response = {400, "application/json", json_error_body("malformed request line")};
     } else {
       HttpRequest parsed;
       parsed.method = request_line.substr(0, first_space);
@@ -344,22 +393,23 @@ void HttpServer::handle_connection(int fd, const std::function<bool()> &stop_req
       }
 
       if (parsed.method != "GET" && parsed.method != "HEAD" && parsed.method != "POST") {
-        response = {405, "application/json", R"({"error":"method not allowed"})"};
+        response = {405, "application/json", json_error_body("method not allowed")};
       } else if (header_error) {
-        response = {400, "application/json", R"({"error":"invalid request headers"})"};
+        response = {400, "application/json", json_error_body("invalid request headers")};
       } else if (parsed.method == "POST" && !content_length.has_value()) {
-        response = {411, "application/json", R"({"error":"Content-Length is required for POST"})"};
-      } else if (content_length.has_value() && *content_length > kMaxBodyBytes) {
-        response = {413, "application/json", R"({"error":"request body too large"})"};
+        response = {411, "application/json", json_error_body("Content-Length is required for POST")};
+      } else if (content_length.has_value() && *content_length > HttpServer::kMaxBodyBytes) {
+        response = {413, "application/json", json_error_body("request body too large")};
       } else {
         if (parsed.method == "POST" && *content_length > 0) {
           if (expect_continue) {
             const SendResult interim = send_all_with_deadline(
                 fd, "HTTP/1.1 100 Continue\r\n\r\n", read_deadline, stop_requested);
             if (interim.status == IoStatus::kTimeout) {
-              log_timeout("continue_write", timeout_seconds_, read_started);
+              log_timeout("continue_write", timeout_seconds, read_started);
               return;
             }
+            if (interim.status != IoStatus::kOk) return;
           }
           const std::size_t body_start = header_end + 4;
           const std::string initial_body = request.substr(body_start);
@@ -382,48 +432,173 @@ void HttpServer::handle_connection(int fd, const std::function<bool()> &stop_req
               parsed.body.append(buffer, static_cast<std::size_t>(n));
             }
             if (read_timed_out) {
-              log_timeout(timeout_phase, timeout_seconds_, read_started);
+              log_timeout(timeout_phase, timeout_seconds, read_started);
               return;
             }
             if (parsed.body.size() != *content_length) {
-              response = {400, "application/json", R"({"error":"request body shorter than Content-Length"})"};
+              response = {400, "application/json", json_error_body("request body shorter than Content-Length")};
             }
           }
         }
-        if (response.status == 200) {
-          try {
-            response = handler_(parsed);
-          } catch (...) {
-            response = {500, "application/json", R"({"error":"internal error"})"};
-          }
-        }
+        if (response.status == 200) dispatch_request = std::move(parsed);
       }
     }
   }
 
-  std::string outgoing = "HTTP/1.1 " + std::to_string(response.status) + " " +
-                         http_status_text(response.status) + "\r\n";
-  outgoing += "Content-Type: " + response.content_type + "\r\n";
-  outgoing += "Content-Length: " + std::to_string(response.body.size()) + "\r\n";
-  for (const auto &[name, value] : response.headers) {
-    if (name.empty() || name.find_first_of("\r\n") != std::string::npos ||
-        value.find_first_of("\r\n") != std::string::npos) {
-      continue;
+  if (dispatch_request.has_value()) {
+    if (hooks.bypass_dispatch_queue && hooks.bypass_dispatch_queue(*dispatch_request)) {
+      HttpResponse direct_response;
+      try {
+        direct_response = handler(*dispatch_request);
+      } catch (...) {
+        direct_response = {500, "application/json", json_error_body("internal error")};
+      }
+      write_response(fd, dispatch_request->method, direct_response, timeout_seconds, stop_requested);
+      return;
     }
-    outgoing += name + ": " + value + "\r\n";
+    auto job = std::make_shared<DispatchJob>();
+    job->fd = fd;
+    job->request = std::move(*dispatch_request);
+    bool queued = false;
+    {
+      std::lock_guard<std::mutex> lock(queue.mutex);
+      if (!queue.closed && !stop_requested()) {
+        queue.jobs.push_back(job);
+        if (hooks.request_enqueued) hooks.request_enqueued();
+        queue.cv.notify_one();
+        queued = true;
+      }
+    }
+    if (!queued) return;
+    std::unique_lock<std::mutex> lock(job->mutex);
+    job->cv.wait(lock, [&] { return job->done; });
+    return;
   }
-  outgoing += "Connection: close\r\n\r\n";
-  if (method != "HEAD") outgoing += response.body;
+  write_response(fd, method, response, timeout_seconds, stop_requested);
+}
 
-  // A fresh absolute deadline bounds the whole response write. If the client
-  // stops reading and the socket buffers fill, poll() wakes at the deadline
-  // and the caller closes the connection, releasing the serve loop.
-  const auto write_started = Clock::now();
-  const auto write_deadline = write_started + std::chrono::seconds(timeout_seconds_);
-  const SendResult sent = send_all_with_deadline(fd, outgoing, write_deadline, stop_requested);
-  if (sent.status == IoStatus::kTimeout) {
-    log_write_timeout(timeout_seconds_, write_started, sent.bytes_sent, outgoing.size());
+}  // namespace
+
+void HttpServer::serve(const std::function<bool()> &stop_requested) {
+  DispatchQueue queue;
+  std::atomic<bool> abort{false};
+  auto stop_all = [&]() -> bool {
+    return abort.load(std::memory_order_acquire) || (stop_requested && stop_requested());
+  };
+
+  std::vector<std::thread> workers;
+  workers.reserve(static_cast<std::size_t>(parallelism_));
+  struct ConnectionEntry {
+    std::thread thread;
+    std::shared_ptr<std::atomic<bool>> done;
+  };
+  std::vector<ConnectionEntry> connections;
+  connections.reserve(kMaxConcurrentConnections);
+  std::exception_ptr failure;
+
+  try {
+    for (int i = 0; i < parallelism_; ++i) {
+      workers.emplace_back([this, &queue, &stop_all]() {
+        for (;;) {
+          std::shared_ptr<DispatchJob> job;
+          {
+            std::unique_lock<std::mutex> lock(queue.mutex);
+            queue.cv.wait(lock, [&] { return queue.closed || !queue.jobs.empty(); });
+            if (queue.jobs.empty()) return;  // closed and fully drained/cancelled
+            job = std::move(queue.jobs.front());
+            queue.jobs.pop_front();
+            if (hooks_.request_dequeued) hooks_.request_dequeued();
+          }
+          if (stop_all()) {
+            std::lock_guard<std::mutex> lock(job->mutex);
+            job->done = true;
+            job->cv.notify_all();
+            continue;
+          }
+          HttpResponse response;
+          try {
+            response = handler_(job->request);
+          } catch (...) {
+            response = {500, "application/json", json_error_body("internal error")};
+          }
+          write_response(job->fd, job->request.method, response, timeout_seconds_, stop_all);
+          {
+            std::lock_guard<std::mutex> lock(job->mutex);
+            job->done = true;
+          }
+          job->cv.notify_all();
+        }
+      });
+    }
+
+    for (;;) {
+      if (stop_all()) break;
+      for (auto it = connections.begin(); it != connections.end();) {
+        if (it->done->load(std::memory_order_acquire)) {
+          if (it->thread.joinable()) it->thread.join();
+          it = connections.erase(it);
+        } else {
+          ++it;
+        }
+      }
+      pollfd descriptor{listen_fd_, POLLIN, 0};
+      const int rc = ::poll(&descriptor, 1, 200);
+      if (rc < 0) {
+        if (errno == EINTR) continue;
+        throw std::runtime_error(std::string("poll failed: ") + std::strerror(errno));
+      }
+      if (rc == 0) continue;
+
+      sockaddr_storage peer{};
+      socklen_t peer_length = sizeof(peer);
+      const int fd = ::accept(listen_fd_, reinterpret_cast<sockaddr *>(&peer), &peer_length);
+      if (fd < 0) {
+        if (errno == EINTR || errno == ECONNABORTED) continue;
+        throw std::runtime_error(std::string("accept failed: ") + std::strerror(errno));
+      }
+      if (connections.size() >= kMaxConcurrentConnections) {
+        std::fprintf(stderr,
+                     "http_server: concurrent connection cap reached (%zu); closing accepted connection\n",
+                     connections.size());
+        std::fflush(stderr);
+        ::close(fd);
+        continue;
+      }
+      auto done = std::make_shared<std::atomic<bool>>(false);
+      try {
+        std::thread thread([fd, done, this, &queue, &stop_all]() {
+          serve_connection(fd, timeout_seconds_, queue, hooks_, handler_, stop_all);
+          ::close(fd);
+          done->store(true, std::memory_order_release);
+        });
+        connections.push_back(ConnectionEntry{std::move(thread), done});
+      } catch (...) {
+        ::close(fd);
+        throw;
+      }
+    }
+  } catch (...) {
+    failure = std::current_exception();
   }
+
+  // Stop accepting, let connection threads finish/cancel their queued jobs
+  // (workers stay alive until every connection thread has returned), then
+  // close the queue so idle workers exit and all threads are joined.
+  abort.store(true, std::memory_order_release);
+  queue.cv.notify_all();
+  for (auto &connection : connections) {
+    if (connection.thread.joinable()) connection.thread.join();
+  }
+  connections.clear();
+  {
+    std::lock_guard<std::mutex> lock(queue.mutex);
+    queue.closed = true;
+  }
+  queue.cv.notify_all();
+  for (auto &worker : workers) {
+    if (worker.joinable()) worker.join();
+  }
+  if (failure) std::rethrow_exception(failure);
 }
 
 }  // namespace ghostane
