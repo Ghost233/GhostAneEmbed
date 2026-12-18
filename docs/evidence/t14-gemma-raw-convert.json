@@ -1,0 +1,1167 @@
+{
+  "format": "ghostane-t14-gemma-raw-convert-evidence/1",
+  "collected_at": "2026-12-18T18:32:06.376953+00:00",
+  "binary": {
+    "path": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t14-gemma-raw-convert/build/ghost-ane-embed",
+    "sha256": "28599d1acbaf79286d146fbe4b120449b979cc36ec2aa774e283051e42e9a48d"
+  },
+  "source_dir": "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+  "cache_dir": "/Volumes/外挂/cache/t14-evidence-cache",
+  "environment": {
+    "HOME": "/tmp/ghostane-t14-home",
+    "CFFIXED_USER_HOME": "/tmp/ghostane-t14-home",
+    "TMPDIR": "/tmp/ghostane-t14-home"
+  },
+  "reference_files": {
+    "cases.json": "90775a092247503c9934110903d00e376bd512ac3347bbe23fcff9443c71a3b1",
+    "mrl_cases.json": "2a40805926f2d40b052bc58cbca00f7eed7ff523295b491046f51c212b36b5a9",
+    "manifest.json": "16b6d2fe3c3b5946d91df30e3df1f510c6fd0718fef2757750db20a1248707e4",
+    "mrl_manifest.json": "0d7f88cf4093a7155555280dea2e267e596158211c17d654c1774427e3d705ff"
+  },
+  "cold_start": {
+    "ready": true,
+    "ready_ms": 105479.3,
+    "loading_samples": 1909,
+    "first_health": {
+      "status": 503,
+      "body": "{\"status\":\"loading\"}"
+    },
+    "embedding_during_loading": {
+      "status": 503,
+      "body": "{\"error\":\"model is loading\"}"
+    }
+  },
+  "cold_props": "{\"object\":\"model\",\"id\":\"embeddinggemma-2\",\"model\":\"embeddinggemma-2\",\"owned_by\":\"ghostane\",\"context_length\":64,\"modalities\":[\"text\"],\"output_dimensions\":768,\"mrl_dimensions\":[128,256,512,768],\"normalization\":\"l2\",\"profile\":\"fp16\",\"compute_units\":\"cpuAndNeuralEngine\",\"function\":\"embed_64\",\"bucket_tokens\":64,\"weight_source_sha256\":\"48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87\",\"weight_source_files\":{\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel\":\"a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee\",\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin\":\"149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592\",\"EmbeddingGemma2Text.mlpackage/Manifest.json\":\"d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3\",\"embeddings.bf16\":\"56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877\",\"tokenizer.json\":\"4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4\"},\"index_signature_algorithm\":\"sha256\",\"index_signature_scheme\":\"GhostAneEmbed|index-signature-v1\",\"index_signature\":\"37f775a4e983c437af2bc823b5d4d5c69398f76ae2670669aaf8f0da6075d5c9\",\"index_signature_preimage\":\"GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87|profile=fp16|compute_units=cpuAndNeuralEngine\",\"index_signatures\":{\"128\":\"3b01c0c7309ad57b80461b4b0c82f380192d23063afd27cb97cca65eea9d0253\",\"256\":\"1fb91024a85efb9adc3dc69e0fbbaf4c4d84dd4e4ce6a9bf23a1d575fa209fae\",\"512\":\"6693d118bf30f344135faaccfc119a431afb5f2d49382999e4e218659f936d39\",\"768\":\"37f775a4e983c437af2bc823b5d4d5c69398f76ae2670669aaf8f0da6075d5c9\"}}",
+  "cold_models": "{\"object\":\"list\",\"data\":[{\"object\":\"model\",\"id\":\"embeddinggemma-2\",\"model\":\"embeddinggemma-2\",\"owned_by\":\"ghostane\",\"context_length\":64,\"modalities\":[\"text\"],\"output_dimensions\":768,\"mrl_dimensions\":[128,256,512,768],\"normalization\":\"l2\",\"profile\":\"fp16\",\"compute_units\":\"cpuAndNeuralEngine\",\"function\":\"embed_64\",\"bucket_tokens\":64,\"weight_source_sha256\":\"48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87\",\"weight_source_files\":{\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel\":\"a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee\",\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin\":\"149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592\",\"EmbeddingGemma2Text.mlpackage/Manifest.json\":\"d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3\",\"embeddings.bf16\":\"56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877\",\"tokenizer.json\":\"4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4\"},\"index_signature_algorithm\":\"sha256\",\"index_signature_scheme\":\"GhostAneEmbed|index-signature-v1\",\"index_signature\":\"37f775a4e983c437af2bc823b5d4d5c69398f76ae2670669aaf8f0da6075d5c9\",\"index_signature_preimage\":\"GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87|profile=fp16|compute_units=cpuAndNeuralEngine\",\"index_signatures\":{\"128\":\"3b01c0c7309ad57b80461b4b0c82f380192d23063afd27cb97cca65eea9d0253\",\"256\":\"1fb91024a85efb9adc3dc69e0fbbaf4c4d84dd4e4ce6a9bf23a1d575fa209fae\",\"512\":\"6693d118bf30f344135faaccfc119a431afb5f2d49382999e4e218659f936d39\",\"768\":\"37f775a4e983c437af2bc823b5d4d5c69398f76ae2670669aaf8f0da6075d5c9\"}}]}",
+  "cold_vectors": {
+    "label": "cold",
+    "native": [
+      {
+        "id": "text-en-short",
+        "input": "hello world",
+        "http": 200,
+        "usage_tokens": 4,
+        "reference_tokens": 4,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999947803723,
+        "cosine": 0.9999956051152777,
+        "max_abs_diff": 0.0003437549574661358
+      },
+      {
+        "id": "text-en-sentence",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "http": 200,
+        "usage_tokens": 12,
+        "reference_tokens": 12,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999999096129,
+        "cosine": 0.9999840935370622,
+        "max_abs_diff": 0.0006555523326211912
+      },
+      {
+        "id": "text-zh-basic",
+        "input": "北京今天的天气怎么样？",
+        "http": 200,
+        "usage_tokens": 8,
+        "reference_tokens": 8,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999969706383,
+        "cosine": 0.9999972358836563,
+        "max_abs_diff": 0.00028623449744720475
+      },
+      {
+        "id": "text-code",
+        "input": "def add(a, b):\n    return a + b\n",
+        "http": 200,
+        "usage_tokens": 16,
+        "reference_tokens": 16,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.000000001220333,
+        "cosine": 0.9999919848308477,
+        "max_abs_diff": 0.0005383640245916373
+      },
+      {
+        "id": "text-multilingual",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "http": 200,
+        "usage_tokens": 22,
+        "reference_tokens": 22,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000047270956,
+        "cosine": 0.9999938896301926,
+        "max_abs_diff": 0.00044938178543091345
+      },
+      {
+        "id": "text-raw-literal",
+        "input": "task: search result | query: What is the capital of France?",
+        "http": 200,
+        "usage_tokens": 16,
+        "reference_tokens": 16,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999983941865,
+        "cosine": 0.9999971565197153,
+        "max_abs_diff": 0.0002660007777862683
+      },
+      {
+        "id": "text-punctuation-whitespace",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "http": 200,
+        "usage_tokens": 18,
+        "reference_tokens": 18,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000003248486,
+        "cosine": 0.9999944334344121,
+        "max_abs_diff": 0.0003561750145477313
+      },
+      {
+        "id": "text-near-bucket",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "http": 200,
+        "usage_tokens": 53,
+        "reference_tokens": 53,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000034340977,
+        "cosine": 0.9999954992398266,
+        "max_abs_diff": 0.00039312612856369153
+      },
+      {
+        "id": "text-at-bucket-64",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "http": 200,
+        "usage_tokens": 64,
+        "reference_tokens": 64,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000004395428,
+        "cosine": 0.9999954010672985,
+        "max_abs_diff": 0.0003647906666144371
+      }
+    ],
+    "native_min_cosine": 0.9999840935370622,
+    "mrl": [
+      {
+        "id": "text-en-short@128",
+        "input": "hello world",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 0.9999999915598272,
+        "cosine": 0.9999974304043007,
+        "max_abs_diff": 0.0005763175887908978
+      },
+      {
+        "id": "text-en-short@256",
+        "input": "hello world",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.0000000090388277,
+        "cosine": 0.9999966137882127,
+        "max_abs_diff": 0.0004965062077560423
+      },
+      {
+        "id": "text-en-short@512",
+        "input": "hello world",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 0.9999999950758148,
+        "cosine": 0.999995853520911,
+        "max_abs_diff": 0.00039713128527069097
+      },
+      {
+        "id": "text-en-short@768",
+        "input": "hello world",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999947803723,
+        "cosine": 0.9999956051152777,
+        "max_abs_diff": 0.0003437549574661358
+      },
+      {
+        "id": "text-en-sentence@128",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 1.0000000108967992,
+        "cosine": 0.9999898696745001,
+        "max_abs_diff": 0.0010714605291389442
+      },
+      {
+        "id": "text-en-sentence@256",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.0000000098016013,
+        "cosine": 0.9999868311882592,
+        "max_abs_diff": 0.0009309612492961888
+      },
+      {
+        "id": "text-en-sentence@512",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 1.0000000015002155,
+        "cosine": 0.9999855294544958,
+        "max_abs_diff": 0.00074388827615509
+      },
+      {
+        "id": "text-en-sentence@768",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999999096129,
+        "cosine": 0.9999840935370622,
+        "max_abs_diff": 0.0006555523326211912
+      },
+      {
+        "id": "text-zh-basic@128",
+        "input": "北京今天的天气怎么样？",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 0.9999999869403442,
+        "cosine": 0.9999984943192144,
+        "max_abs_diff": 0.0004760326313171248
+      },
+      {
+        "id": "text-zh-basic@256",
+        "input": "北京今天的天气怎么样？",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.000000009303524,
+        "cosine": 0.9999978131013936,
+        "max_abs_diff": 0.0004043278804931605
+      },
+      {
+        "id": "text-zh-basic@512",
+        "input": "北京今天的天气怎么样？",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 1.0000000005173315,
+        "cosine": 0.9999974489018386,
+        "max_abs_diff": 0.00032524388617038644
+      },
+      {
+        "id": "text-zh-basic@768",
+        "input": "北京今天的天气怎么样？",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999969706383,
+        "cosine": 0.9999972358836563,
+        "max_abs_diff": 0.00028623449744720475
+      },
+      {
+        "id": "text-code@128",
+        "input": "def add(a, b):\n    return a + b\n",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 0.9999999973959898,
+        "cosine": 0.9999953748561813,
+        "max_abs_diff": 0.0006828792537357312
+      },
+      {
+        "id": "text-code@256",
+        "input": "def add(a, b):\n    return a + b\n",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.000000018545178,
+        "cosine": 0.9999929271790388,
+        "max_abs_diff": 0.0007758177944343567
+      },
+      {
+        "id": "text-code@512",
+        "input": "def add(a, b):\n    return a + b\n",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 0.9999999929269253,
+        "cosine": 0.999992032860451,
+        "max_abs_diff": 0.0006128046525157929
+      },
+      {
+        "id": "text-code@768",
+        "input": "def add(a, b):\n    return a + b\n",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.000000001220333,
+        "cosine": 0.9999919848308477,
+        "max_abs_diff": 0.0005383640245916373
+      },
+      {
+        "id": "text-multilingual@128",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 0.9999999825177035,
+        "cosine": 0.9999956383093096,
+        "max_abs_diff": 0.0007219167787017866
+      },
+      {
+        "id": "text-multilingual@256",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 0.9999999986267084,
+        "cosine": 0.999994510273095,
+        "max_abs_diff": 0.0006248356888198803
+      },
+      {
+        "id": "text-multilingual@512",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 1.0000000009180834,
+        "cosine": 0.9999940911674573,
+        "max_abs_diff": 0.0005014616169967678
+      },
+      {
+        "id": "text-multilingual@768",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000047270956,
+        "cosine": 0.9999938896301926,
+        "max_abs_diff": 0.00044938178543091345
+      },
+      {
+        "id": "text-raw-literal@128",
+        "input": "task: search result | query: What is the capital of France?",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 1.0000000086016971,
+        "cosine": 0.9999980875184494,
+        "max_abs_diff": 0.00043333787833070743
+      },
+      {
+        "id": "text-raw-literal@256",
+        "input": "task: search result | query: What is the capital of France?",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.0000000074607969,
+        "cosine": 0.9999974653892391,
+        "max_abs_diff": 0.0003846285966339069
+      },
+      {
+        "id": "text-raw-literal@512",
+        "input": "task: search result | query: What is the capital of France?",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 1.0000000042862345,
+        "cosine": 0.9999971578906646,
+        "max_abs_diff": 0.0002976801368713422
+      },
+      {
+        "id": "text-raw-literal@768",
+        "input": "task: search result | query: What is the capital of France?",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999983941865,
+        "cosine": 0.9999971565197153,
+        "max_abs_diff": 0.0002660007777862683
+      },
+      {
+        "id": "text-punctuation-whitespace@128",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 1.0000000055185425,
+        "cosine": 0.9999971797926673,
+        "max_abs_diff": 0.0005809925572109256
+      },
+      {
+        "id": "text-punctuation-whitespace@256",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.0000000072274773,
+        "cosine": 0.9999956281516734,
+        "max_abs_diff": 0.0005018860031719211
+      },
+      {
+        "id": "text-punctuation-whitespace@512",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 1.0000000037818093,
+        "cosine": 0.9999949156196635,
+        "max_abs_diff": 0.0004033334729709598
+      },
+      {
+        "id": "text-punctuation-whitespace@768",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000003248486,
+        "cosine": 0.9999944334344121,
+        "max_abs_diff": 0.0003561750145477313
+      },
+      {
+        "id": "text-near-bucket@128",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 1.0000000201504797,
+        "cosine": 0.9999973552379269,
+        "max_abs_diff": 0.0006674342245712311
+      },
+      {
+        "id": "text-near-bucket@256",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 0.9999999978890077,
+        "cosine": 0.9999962598795803,
+        "max_abs_diff": 0.0005589723688259121
+      },
+      {
+        "id": "text-near-bucket@512",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 1.000000002355601,
+        "cosine": 0.999995739617847,
+        "max_abs_diff": 0.00044676656929664577
+      },
+      {
+        "id": "text-near-bucket@768",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000034340977,
+        "cosine": 0.9999954992398266,
+        "max_abs_diff": 0.00039312612856369153
+      },
+      {
+        "id": "text-at-bucket-64@128",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 1.0000000105323126,
+        "cosine": 0.9999972305068834,
+        "max_abs_diff": 0.0006095669208698749
+      },
+      {
+        "id": "text-at-bucket-64@256",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.0000000092270658,
+        "cosine": 0.999996398330744,
+        "max_abs_diff": 0.0005142586318458561
+      },
+      {
+        "id": "text-at-bucket-64@512",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 0.9999999963568404,
+        "cosine": 0.9999956912038699,
+        "max_abs_diff": 0.000412124678114357
+      },
+      {
+        "id": "text-at-bucket-64@768",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000004395428,
+        "cosine": 0.9999954010672985,
+        "max_abs_diff": 0.0003647906666144371
+      }
+    ],
+    "mrl_min_cosine": {
+      "128": 0.9999898696745001,
+      "256": 0.9999868311882592,
+      "512": 0.9999855294544958,
+      "768": 0.9999840935370622
+    },
+    "all_finite": true,
+    "all_l2_normalized": true,
+    "too_long": {
+      "status": 400,
+      "body": "{\"error\":\"input is too long: 77 tokens exceeds the 64-token short bucket supported by this build\"}",
+      "expected_token_count": 77
+    }
+  },
+  "workload_requests": {
+    "count": 50,
+    "ok": 50,
+    "ms": 222.1
+  },
+  "ane_ioreg": {
+    "server_pid": 91107,
+    "H1xANELoadBalancer_contains_ghostane_embed": true,
+    "matching_lines": [
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\"",
+      "|     \"IOUserClientCreator\" = \"pid 88529, ghost-ane-embed\""
+    ],
+    "H11ANEIn_core_count_lines": [
+      "\"DeviceProperties\" = {\"ANEDevicePropertyANECPUSubType\"=9,\"ANEDevicePropertyIsInternalBuild\"=No,\"ANEDevicePropertyANEVersion\"=256,\"ANEDevicePropertyANEMinorVersion\"=17,\"ANEDevicePropertyANEHWBoardType\"=544,\"ANEDevicePropertyANEHWBoardSubType\"=0,\"ANEDevicePropertyNumANECores\"=16,\"ANEDevicePropertyTypeANEArchitectureTypeStr\"=\"h17\",\"ANEDevicePropertyBondedModeSupported\"=0}"
+    ],
+    "own_pid_observed": true,
+    "own_pid_lines": [
+      "|     \"IOUserClientCreator\" = \"pid 91107, ghost-ane-embed\""
+    ],
+    "own_pid_context": [
+      "  |     \"IOUserClientDefaultLocking\" = Yes",
+      "  |     \"IOUserClientCreator\" = \"pid 91107, ghost-ane-embed\"",
+      "  |     \"IOUserClientDefaultLockingSingleThreadExternalMethod\" = Yes",
+      "  |     \"IOUserClientEntitlements\" = No",
+      "  |     \"IOUserClientDefaultLockingSetProperties\" = Yes",
+      "  |   }",
+      "  |   ",
+      "  +-o H1xANELoadBalancerDirectPathClient  <class H1xANELoadBalancerDirectPathClient, id 0x10023b5bc, !registered, !matched, active, busy 0, retain 5>",
+      "  |   {"
+    ],
+    "note": "Shared macOS host also ran unrelated ghost-ane-embed processes from other worktrees during capture; only lines whose IOUserClientCreator is the collected server pid 91107 are attributed to this T14 run."
+  },
+  "cache_entry": "/Volumes/外挂/cache/t14-evidence-cache/coreml/643f8070a2712e9e4671e79286c8fdb5951005c62c076ffaea8b52bea7169f3d",
+  "cache_entry_files": {
+    "manifest.json": "69522698a1ea508aac2f4d72eb79f7af410491d7f072374bf24319b67c68d114",
+    "conversion_report.json": "cfc7673b46fe1143d1d382dec4d56bb0db81f56285e3d85087c235d679144c68",
+    "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+  },
+  "cache_entry_sizes": {
+    "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": 585647,
+    "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": 273791616,
+    "embeddings.bf16": 268435456,
+    "tokenizer.json": 32170510,
+    "EmbeddingGemma2Text.mlmodelc/model.mil": 573307,
+    "EmbeddingGemma2Text.mlmodelc/weights/weight.bin": 273791616
+  },
+  "cold_exit_code": 0,
+  "warm_start": {
+    "ready": true,
+    "ready_ms": 3411.1,
+    "loading_samples": 63,
+    "first_health": {
+      "status": 503,
+      "body": "{\"status\":\"loading\"}"
+    },
+    "embedding_during_loading": {
+      "status": 503,
+      "body": "{\"error\":\"model is loading\"}"
+    }
+  },
+  "warm_vectors": {
+    "label": "warm",
+    "native": [
+      {
+        "id": "text-en-short",
+        "input": "hello world",
+        "http": 200,
+        "usage_tokens": 4,
+        "reference_tokens": 4,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999947803723,
+        "cosine": 0.9999956051152777,
+        "max_abs_diff": 0.0003437549574661358
+      },
+      {
+        "id": "text-en-sentence",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "http": 200,
+        "usage_tokens": 12,
+        "reference_tokens": 12,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999999096129,
+        "cosine": 0.9999840935370622,
+        "max_abs_diff": 0.0006555523326211912
+      },
+      {
+        "id": "text-zh-basic",
+        "input": "北京今天的天气怎么样？",
+        "http": 200,
+        "usage_tokens": 8,
+        "reference_tokens": 8,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999969706383,
+        "cosine": 0.9999972358836563,
+        "max_abs_diff": 0.00028623449744720475
+      },
+      {
+        "id": "text-code",
+        "input": "def add(a, b):\n    return a + b\n",
+        "http": 200,
+        "usage_tokens": 16,
+        "reference_tokens": 16,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.000000001220333,
+        "cosine": 0.9999919848308477,
+        "max_abs_diff": 0.0005383640245916373
+      },
+      {
+        "id": "text-multilingual",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "http": 200,
+        "usage_tokens": 22,
+        "reference_tokens": 22,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000047270956,
+        "cosine": 0.9999938896301926,
+        "max_abs_diff": 0.00044938178543091345
+      },
+      {
+        "id": "text-raw-literal",
+        "input": "task: search result | query: What is the capital of France?",
+        "http": 200,
+        "usage_tokens": 16,
+        "reference_tokens": 16,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999983941865,
+        "cosine": 0.9999971565197153,
+        "max_abs_diff": 0.0002660007777862683
+      },
+      {
+        "id": "text-punctuation-whitespace",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "http": 200,
+        "usage_tokens": 18,
+        "reference_tokens": 18,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000003248486,
+        "cosine": 0.9999944334344121,
+        "max_abs_diff": 0.0003561750145477313
+      },
+      {
+        "id": "text-near-bucket",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "http": 200,
+        "usage_tokens": 53,
+        "reference_tokens": 53,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000034340977,
+        "cosine": 0.9999954992398266,
+        "max_abs_diff": 0.00039312612856369153
+      },
+      {
+        "id": "text-at-bucket-64",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "http": 200,
+        "usage_tokens": 64,
+        "reference_tokens": 64,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000004395428,
+        "cosine": 0.9999954010672985,
+        "max_abs_diff": 0.0003647906666144371
+      }
+    ],
+    "native_min_cosine": 0.9999840935370622,
+    "mrl": [
+      {
+        "id": "text-en-short@128",
+        "input": "hello world",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 0.9999999915598272,
+        "cosine": 0.9999974304043007,
+        "max_abs_diff": 0.0005763175887908978
+      },
+      {
+        "id": "text-en-short@256",
+        "input": "hello world",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.0000000090388277,
+        "cosine": 0.9999966137882127,
+        "max_abs_diff": 0.0004965062077560423
+      },
+      {
+        "id": "text-en-short@512",
+        "input": "hello world",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 0.9999999950758148,
+        "cosine": 0.999995853520911,
+        "max_abs_diff": 0.00039713128527069097
+      },
+      {
+        "id": "text-en-short@768",
+        "input": "hello world",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999947803723,
+        "cosine": 0.9999956051152777,
+        "max_abs_diff": 0.0003437549574661358
+      },
+      {
+        "id": "text-en-sentence@128",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 1.0000000108967992,
+        "cosine": 0.9999898696745001,
+        "max_abs_diff": 0.0010714605291389442
+      },
+      {
+        "id": "text-en-sentence@256",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.0000000098016013,
+        "cosine": 0.9999868311882592,
+        "max_abs_diff": 0.0009309612492961888
+      },
+      {
+        "id": "text-en-sentence@512",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 1.0000000015002155,
+        "cosine": 0.9999855294544958,
+        "max_abs_diff": 0.00074388827615509
+      },
+      {
+        "id": "text-en-sentence@768",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999999096129,
+        "cosine": 0.9999840935370622,
+        "max_abs_diff": 0.0006555523326211912
+      },
+      {
+        "id": "text-zh-basic@128",
+        "input": "北京今天的天气怎么样？",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 0.9999999869403442,
+        "cosine": 0.9999984943192144,
+        "max_abs_diff": 0.0004760326313171248
+      },
+      {
+        "id": "text-zh-basic@256",
+        "input": "北京今天的天气怎么样？",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.000000009303524,
+        "cosine": 0.9999978131013936,
+        "max_abs_diff": 0.0004043278804931605
+      },
+      {
+        "id": "text-zh-basic@512",
+        "input": "北京今天的天气怎么样？",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 1.0000000005173315,
+        "cosine": 0.9999974489018386,
+        "max_abs_diff": 0.00032524388617038644
+      },
+      {
+        "id": "text-zh-basic@768",
+        "input": "北京今天的天气怎么样？",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999969706383,
+        "cosine": 0.9999972358836563,
+        "max_abs_diff": 0.00028623449744720475
+      },
+      {
+        "id": "text-code@128",
+        "input": "def add(a, b):\n    return a + b\n",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 0.9999999973959898,
+        "cosine": 0.9999953748561813,
+        "max_abs_diff": 0.0006828792537357312
+      },
+      {
+        "id": "text-code@256",
+        "input": "def add(a, b):\n    return a + b\n",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.000000018545178,
+        "cosine": 0.9999929271790388,
+        "max_abs_diff": 0.0007758177944343567
+      },
+      {
+        "id": "text-code@512",
+        "input": "def add(a, b):\n    return a + b\n",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 0.9999999929269253,
+        "cosine": 0.999992032860451,
+        "max_abs_diff": 0.0006128046525157929
+      },
+      {
+        "id": "text-code@768",
+        "input": "def add(a, b):\n    return a + b\n",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.000000001220333,
+        "cosine": 0.9999919848308477,
+        "max_abs_diff": 0.0005383640245916373
+      },
+      {
+        "id": "text-multilingual@128",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 0.9999999825177035,
+        "cosine": 0.9999956383093096,
+        "max_abs_diff": 0.0007219167787017866
+      },
+      {
+        "id": "text-multilingual@256",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 0.9999999986267084,
+        "cosine": 0.999994510273095,
+        "max_abs_diff": 0.0006248356888198803
+      },
+      {
+        "id": "text-multilingual@512",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 1.0000000009180834,
+        "cosine": 0.9999940911674573,
+        "max_abs_diff": 0.0005014616169967678
+      },
+      {
+        "id": "text-multilingual@768",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000047270956,
+        "cosine": 0.9999938896301926,
+        "max_abs_diff": 0.00044938178543091345
+      },
+      {
+        "id": "text-raw-literal@128",
+        "input": "task: search result | query: What is the capital of France?",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 1.0000000086016971,
+        "cosine": 0.9999980875184494,
+        "max_abs_diff": 0.00043333787833070743
+      },
+      {
+        "id": "text-raw-literal@256",
+        "input": "task: search result | query: What is the capital of France?",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.0000000074607969,
+        "cosine": 0.9999974653892391,
+        "max_abs_diff": 0.0003846285966339069
+      },
+      {
+        "id": "text-raw-literal@512",
+        "input": "task: search result | query: What is the capital of France?",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 1.0000000042862345,
+        "cosine": 0.9999971578906646,
+        "max_abs_diff": 0.0002976801368713422
+      },
+      {
+        "id": "text-raw-literal@768",
+        "input": "task: search result | query: What is the capital of France?",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999983941865,
+        "cosine": 0.9999971565197153,
+        "max_abs_diff": 0.0002660007777862683
+      },
+      {
+        "id": "text-punctuation-whitespace@128",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 1.0000000055185425,
+        "cosine": 0.9999971797926673,
+        "max_abs_diff": 0.0005809925572109256
+      },
+      {
+        "id": "text-punctuation-whitespace@256",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.0000000072274773,
+        "cosine": 0.9999956281516734,
+        "max_abs_diff": 0.0005018860031719211
+      },
+      {
+        "id": "text-punctuation-whitespace@512",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 1.0000000037818093,
+        "cosine": 0.9999949156196635,
+        "max_abs_diff": 0.0004033334729709598
+      },
+      {
+        "id": "text-punctuation-whitespace@768",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000003248486,
+        "cosine": 0.9999944334344121,
+        "max_abs_diff": 0.0003561750145477313
+      },
+      {
+        "id": "text-near-bucket@128",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 1.0000000201504797,
+        "cosine": 0.9999973552379269,
+        "max_abs_diff": 0.0006674342245712311
+      },
+      {
+        "id": "text-near-bucket@256",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 0.9999999978890077,
+        "cosine": 0.9999962598795803,
+        "max_abs_diff": 0.0005589723688259121
+      },
+      {
+        "id": "text-near-bucket@512",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 1.000000002355601,
+        "cosine": 0.999995739617847,
+        "max_abs_diff": 0.00044676656929664577
+      },
+      {
+        "id": "text-near-bucket@768",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000034340977,
+        "cosine": 0.9999954992398266,
+        "max_abs_diff": 0.00039312612856369153
+      },
+      {
+        "id": "text-at-bucket-64@128",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "dimensions": 128,
+        "http": 200,
+        "echo_dimensions": 128,
+        "finite": true,
+        "l2_norm": 1.0000000105323126,
+        "cosine": 0.9999972305068834,
+        "max_abs_diff": 0.0006095669208698749
+      },
+      {
+        "id": "text-at-bucket-64@256",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "dimensions": 256,
+        "http": 200,
+        "echo_dimensions": 256,
+        "finite": true,
+        "l2_norm": 1.0000000092270658,
+        "cosine": 0.999996398330744,
+        "max_abs_diff": 0.0005142586318458561
+      },
+      {
+        "id": "text-at-bucket-64@512",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "dimensions": 512,
+        "http": 200,
+        "echo_dimensions": 512,
+        "finite": true,
+        "l2_norm": 0.9999999963568404,
+        "cosine": 0.9999956912038699,
+        "max_abs_diff": 0.000412124678114357
+      },
+      {
+        "id": "text-at-bucket-64@768",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "dimensions": 768,
+        "http": 200,
+        "echo_dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000004395428,
+        "cosine": 0.9999954010672985,
+        "max_abs_diff": 0.0003647906666144371
+      }
+    ],
+    "mrl_min_cosine": {
+      "128": 0.9999898696745001,
+      "256": 0.9999868311882592,
+      "512": 0.9999855294544958,
+      "768": 0.9999840935370622
+    },
+    "all_finite": true,
+    "all_l2_normalized": true,
+    "too_long": {
+      "status": 400,
+      "body": "{\"error\":\"input is too long: 77 tokens exceeds the 64-token short bucket supported by this build\"}",
+      "expected_token_count": 77
+    }
+  },
+  "warm_native_min_equal_cold": true,
+  "warm_exit_code": 0,
+  "warm_manifest_unchanged": true
+}

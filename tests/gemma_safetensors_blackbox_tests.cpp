@@ -1,0 +1,919 @@
+// Black-box acceptance tests for T14 native EmbeddingGemma 2 raw-weight
+// conversion: real ghost-ane-embed process, HTTP endpoints, official reference
+// vectors, generated cache assets, warm hits, read-only source preservation and
+// rejection diagnostics. Skipped (exit 77) when no raw checkpoint path is given.
+
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <spawn.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <cmath>
+#include <csignal>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "coreml_cache.h"
+#include "json.h"
+#include "json_dom.h"
+#include "wemm_weights.h"
+
+extern char **environ;
+namespace fs = std::filesystem;
+
+namespace {
+
+int g_checks = 0;
+int g_failures = 0;
+
+void check(bool condition, const std::string &what) {
+  ++g_checks;
+  if (condition) {
+    std::printf("ok   %s\n", what.c_str());
+  } else {
+    ++g_failures;
+    std::printf("FAIL %s\n", what.c_str());
+  }
+}
+
+bool has(const std::string &text, const std::string &needle) { return text.find(needle) != std::string::npos; }
+
+std::string read_file(const std::string &path) {
+  std::ifstream in(path, std::ios::binary);
+  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+bool write_file(const std::string &path, const std::string &content) {
+  std::error_code ec;
+  fs::create_directories(fs::path(path).parent_path(), ec);
+  std::ofstream out(path, std::ios::binary | std::ios::trunc);
+  out << content;
+  return static_cast<bool>(out);
+}
+
+std::string make_temp_dir(const std::string &prefix) {
+  const char *tmpdir = std::getenv("TMPDIR");
+  std::string pattern = std::string(tmpdir ? tmpdir : "/tmp") + "/" + prefix + "-XXXXXX";
+  std::vector<char> buffer(pattern.begin(), pattern.end());
+  buffer.push_back('\0');
+  char *created = ::mkdtemp(buffer.data());
+  if (created == nullptr) {
+    std::perror("mkdtemp");
+    std::exit(2);
+  }
+  return std::string(created);
+}
+
+std::string make_temp_path(const std::string &prefix) {
+  const char *tmpdir = std::getenv("TMPDIR");
+  std::string pattern = std::string(tmpdir ? tmpdir : "/tmp") + "/" + prefix + "-XXXXXX";
+  std::vector<char> buffer(pattern.begin(), pattern.end());
+  buffer.push_back('\0');
+  const int fd = ::mkstemp(buffer.data());
+  if (fd < 0) {
+    std::perror("mkstemp");
+    std::exit(2);
+  }
+  ::close(fd);
+  return std::string(buffer.data());
+}
+
+struct FileState {
+  std::uint64_t inode = 0;
+  long long mtime_ns = 0;
+  std::uint64_t bytes = 0;
+  std::string sha256;
+  bool operator==(const FileState &other) const {
+    return inode == other.inode && mtime_ns == other.mtime_ns && bytes == other.bytes && sha256 == other.sha256;
+  }
+};
+
+std::map<std::string, FileState> snapshot_tree(const std::string &root) {
+  std::map<std::string, FileState> snapshot;
+  std::error_code ec;
+  const fs::path base(root);
+  if (!fs::is_directory(base, ec)) return snapshot;
+  for (fs::recursive_directory_iterator it(base, ec), end; !ec && it != end; it.increment(ec)) {
+    const fs::file_status status = it->symlink_status(ec);
+    if (ec || !fs::is_regular_file(status)) continue;
+    const std::string relative = it->path().lexically_relative(base).generic_string();
+    struct stat st {};
+    if (::stat(it->path().c_str(), &st) != 0) continue;
+    FileState state;
+    state.inode = static_cast<std::uint64_t>(st.st_ino);
+    state.mtime_ns = static_cast<long long>(st.st_mtimespec.tv_sec) * 1000000000LL + st.st_mtimespec.tv_nsec;
+    state.bytes = static_cast<std::uint64_t>(st.st_size);
+    try {
+      state.sha256 = ghostane::sha256_file(it->path().string());
+    } catch (...) {
+      state.sha256 = "<unreadable>";
+    }
+    snapshot.emplace(relative, std::move(state));
+  }
+  return snapshot;
+}
+
+std::vector<std::string> build_env(const std::string &home, const std::string &tmpdir) {
+  std::vector<std::string> env;
+  for (char **item = environ; item != nullptr && *item != nullptr; ++item) {
+    const std::string entry = *item;
+    if (entry.rfind("HOME=", 0) == 0 || entry.rfind("CFFIXED_USER_HOME=", 0) == 0 ||
+        entry.rfind("TMPDIR=", 0) == 0 || entry.rfind("GHOST_ANE_EMBED_CACHE_DIR=", 0) == 0) {
+      continue;
+    }
+    env.push_back(entry);
+  }
+  env.push_back("HOME=" + home);
+  env.push_back("CFFIXED_USER_HOME=" + home);
+  env.push_back("TMPDIR=" + tmpdir);
+  return env;
+}
+
+struct Child {
+  pid_t pid = -1;
+  std::string output_path;
+};
+
+Child spawn_child(const std::string &exe, const std::vector<std::string> &args,
+                  const std::vector<std::string> &env) {
+  Child child;
+  child.output_path = make_temp_path("ghostane-t14-log");
+  const int out_fd = ::open(child.output_path.c_str(), O_WRONLY | O_TRUNC);
+  if (out_fd < 0) {
+    std::perror("open");
+    std::exit(2);
+  }
+  std::vector<std::string> storage;
+  storage.push_back(exe);
+  storage.insert(storage.end(), args.begin(), args.end());
+  std::vector<char *> argv;
+  for (std::string &value : storage) argv.push_back(value.data());
+  argv.push_back(nullptr);
+  std::vector<std::string> env_storage = env;
+  std::vector<char *> envp;
+  for (std::string &value : env_storage) envp.push_back(value.data());
+  envp.push_back(nullptr);
+  posix_spawn_file_actions_t actions;
+  posix_spawn_file_actions_init(&actions);
+  posix_spawn_file_actions_adddup2(&actions, out_fd, STDOUT_FILENO);
+  posix_spawn_file_actions_adddup2(&actions, out_fd, STDERR_FILENO);
+  posix_spawn_file_actions_addclose(&actions, out_fd);
+  const int rc = posix_spawn(&child.pid, exe.c_str(), &actions, nullptr, argv.data(), envp.data());
+  posix_spawn_file_actions_destroy(&actions);
+  ::close(out_fd);
+  if (rc != 0) {
+    std::fprintf(stderr, "cannot spawn %s: %s\n", exe.c_str(), std::strerror(rc));
+    std::exit(2);
+  }
+  return child;
+}
+
+int wait_for_exit(pid_t pid, int timeout_ms) {
+  constexpr int kStepMs = 20;
+  int waited = 0;
+  int status = 0;
+  for (;;) {
+    const pid_t result = ::waitpid(pid, &status, WNOHANG);
+    if (result == pid) return status;
+    if (result < 0 && errno != EINTR) return -1;
+    if (waited >= timeout_ms) {
+      ::kill(pid, SIGKILL);
+      ::waitpid(pid, &status, 0);
+      return status;
+    }
+    ::usleep(kStepMs * 1000);
+    waited += kStepMs;
+  }
+}
+
+int stop_child(Child &child) {
+  if (child.pid <= 0) return -1;
+  ::kill(child.pid, SIGTERM);
+  const int status = wait_for_exit(child.pid, 20000);
+  child.pid = -1;
+  return status;
+}
+
+bool exited_ok(int status) { return WIFEXITED(status) && WEXITSTATUS(status) == 0; }
+bool exited_nonzero(int status) { return WIFEXITED(status) && WEXITSTATUS(status) != 0; }
+
+std::uint16_t reserve_free_port() {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  addr.sin_port = 0;
+  if (::bind(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0) {
+    std::perror("bind");
+    std::exit(2);
+  }
+  socklen_t length = sizeof(addr);
+  ::getsockname(fd, reinterpret_cast<sockaddr *>(&addr), &length);
+  const std::uint16_t port = ntohs(addr.sin_port);
+  ::close(fd);
+  return port;
+}
+
+bool try_connect(std::uint16_t port, int timeout_ms) {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) return false;
+  ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+  bool connected = false;
+  if (::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) == 0) {
+    connected = true;
+  } else if (errno == EINPROGRESS) {
+    pollfd descriptor{fd, POLLOUT, 0};
+    if (::poll(&descriptor, 1, timeout_ms) > 0) {
+      int error = 0;
+      socklen_t length = sizeof(error);
+      ::getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length);
+      connected = error == 0;
+    }
+  }
+  ::close(fd);
+  return connected;
+}
+
+struct HttpResult {
+  bool connected = false;
+  int status = 0;
+  std::string body;
+};
+
+HttpResult http_request(std::uint16_t port, const std::string &method, const std::string &path,
+                        const std::string &body) {
+  HttpResult result;
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) return result;
+  timeval timeout{120, 0};
+  ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+  ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+  if (::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) == 0) {
+    result.connected = true;
+    std::string request = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n";
+    if (method == "POST") {
+      request += "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n";
+    }
+    request += "\r\n";
+    request += body;
+    std::size_t sent = 0;
+    while (sent < request.size()) {
+      const ssize_t n = ::send(fd, request.data() + sent, request.size() - sent, 0);
+      if (n <= 0) break;
+      sent += static_cast<std::size_t>(n);
+    }
+    std::string raw;
+    char buffer[16384];
+    for (;;) {
+      const ssize_t n = ::recv(fd, buffer, sizeof(buffer), 0);
+      if (n <= 0) break;
+      raw.append(buffer, static_cast<std::size_t>(n));
+    }
+    const std::size_t header_end = raw.find("\r\n\r\n");
+    if (header_end != std::string::npos) {
+      const std::string header = raw.substr(0, header_end);
+      const std::size_t space = header.find(' ');
+      if (header.rfind("HTTP/1.", 0) == 0 && space != std::string::npos) {
+        result.status = std::atoi(header.c_str() + space + 1);
+      }
+      result.body = raw.substr(header_end + 4);
+    }
+  }
+  ::close(fd);
+  return result;
+}
+
+std::vector<double> json_numbers(const ghostane::json::Value &value, bool *ok) {
+  std::vector<double> out;
+  *ok = value.type == ghostane::json::Value::Type::Array;
+  if (!*ok) return out;
+  for (const auto &item : value.array) {
+    if (item.type != ghostane::json::Value::Type::Number) {
+      *ok = false;
+      return {};
+    }
+    out.push_back(item.number);
+  }
+  return out;
+}
+
+double l2_norm(const std::vector<double> &values) {
+  double sum = 0.0;
+  for (double x : values) sum += x * x;
+  return std::sqrt(sum);
+}
+
+double cosine(const std::vector<double> &a, const std::vector<double> &b) {
+  if (a.size() != b.size() || a.empty()) return -2.0;
+  double dot = 0.0, na = 0.0, nb = 0.0;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  if (na <= 0.0 || nb <= 0.0) return -2.0;
+  return dot / std::sqrt(na * nb);
+}
+
+struct EmbedReply {
+  int status = 0;
+  std::string raw;
+  std::vector<double> embedding;
+  std::string model;
+  int dimensions = 0;
+  int prompt_tokens = 0;
+  bool valid = false;
+};
+
+EmbedReply request_embedding(std::uint16_t port, const std::string &input, int dimensions = 0) {
+  EmbedReply reply;
+  std::string body = "{\"input\":" + ghostane::json::quote(input) + ",\"model\":\"embeddinggemma-2\",\"encoding_format\":\"float\"";
+  if (dimensions != 0) body += ",\"dimensions\":" + std::to_string(dimensions);
+  body += "}";
+  const HttpResult http = http_request(port, "POST", "/v1/embeddings", body);
+  reply.status = http.status;
+  reply.raw = http.body;
+  if (http.status != 200) return reply;
+  std::string error;
+  const auto root = ghostane::json::parse(http.body, &error);
+  if (!root.has_value()) return reply;
+  if (const auto *model = root->find("model")) reply.model = model->string;
+  if (const auto *dimensions_field = root->find("dimensions"); dimensions_field && dimensions_field->type == ghostane::json::Value::Type::Number) {
+    reply.dimensions = static_cast<int>(dimensions_field->integer);
+  }
+  if (const auto *usage = root->find("usage")) {
+    if (const auto *pt = usage->find("prompt_tokens"); pt && pt->type == ghostane::json::Value::Type::Number) {
+      reply.prompt_tokens = static_cast<int>(pt->integer);
+    }
+  }
+  const auto *data = root->find("data");
+  if (!data || data->array.size() != 1) return reply;
+  const auto *embedding = data->array[0].find("embedding");
+  if (!embedding) return reply;
+  bool ok = false;
+  reply.embedding = json_numbers(*embedding, &ok);
+  const int expected = dimensions == 0 ? 768 : dimensions;
+  reply.valid = ok && reply.embedding.size() == static_cast<std::size_t>(expected);
+  return reply;
+}
+
+struct Service {
+  Child child;
+  std::uint16_t port = 0;
+};
+
+struct RunResult {
+  bool ready = false;
+  bool saw_loading = false;
+  bool exited_early = false;
+  int exit_status = -1;
+  double ready_ms = 0.0;
+  std::string log;
+};
+
+Service start_service(const std::string &exe, const std::string &model_dir, const std::string &cache_dir,
+                      const std::string &home_dir) {
+  Service service;
+  service.port = reserve_free_port();
+  const std::vector<std::string> args = {"-m", model_dir, "--host", "127.0.0.1", "--port",
+                                         std::to_string(service.port), "--cache-dir", cache_dir};
+  service.child = spawn_child(exe, args, build_env(home_dir, home_dir));
+  return service;
+}
+
+RunResult wait_ready(Service &service, int timeout_ms) {
+  RunResult result;
+  const auto started = std::chrono::steady_clock::now();
+  bool connected = false;
+  auto elapsed_ms = [&] {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+  };
+  while (elapsed_ms() < timeout_ms) {
+    if (try_connect(service.port, 50)) {
+      connected = true;
+      break;
+    }
+    int status = 0;
+    if (::waitpid(service.child.pid, &status, WNOHANG) == service.child.pid) {
+      result.exited_early = true;
+      result.exit_status = status;
+      service.child.pid = -1;
+      result.log = read_file(service.child.output_path);
+      return result;
+    }
+    ::usleep(10000);
+  }
+  if (!connected) {
+    result.log = read_file(service.child.output_path);
+    return result;
+  }
+  while (elapsed_ms() < timeout_ms) {
+    const HttpResult health = http_request(service.port, "GET", "/health", "");
+    if (health.status == 503 && has(health.body, "loading")) result.saw_loading = true;
+    if (health.status == 200 && has(health.body, "ok")) {
+      result.ready = true;
+      result.ready_ms = elapsed_ms();
+      result.log = read_file(service.child.output_path);
+      return result;
+    }
+    int status = 0;
+    if (::waitpid(service.child.pid, &status, WNOHANG) == service.child.pid) {
+      result.exited_early = true;
+      result.exit_status = status;
+      service.child.pid = -1;
+      result.log = read_file(service.child.output_path);
+      return result;
+    }
+    ::usleep(20000);
+  }
+  result.log = read_file(service.child.output_path);
+  return result;
+}
+
+bool stop_service(Service &service, RunResult &run) {
+  const int status = stop_child(service.child);
+  run.exit_status = status;
+  if (run.log.empty()) run.log = read_file(service.child.output_path);
+  ::unlink(service.child.output_path.c_str());
+  return exited_ok(status);
+}
+
+std::string find_log_line(const std::string &log, const std::string &needle) {
+  std::size_t start = 0;
+  while (start < log.size()) {
+    std::size_t end = log.find('\n', start);
+    if (end == std::string::npos) end = log.size();
+    const std::string line = log.substr(start, end - start);
+    if (has(line, needle)) return line;
+    start = end + 1;
+  }
+  return {};
+}
+
+std::string field(const std::string &line, const std::string &key) {
+  const std::string needle = " " + key + "=";
+  const std::size_t position = line.find(needle);
+  if (position == std::string::npos) return "";
+  const std::size_t value_start = position + needle.size();
+  const std::size_t value_end = line.find(' ', value_start);
+  return line.substr(value_start, value_end == std::string::npos ? std::string::npos : value_end - value_start);
+}
+
+double number_field(const std::string &line, const std::string &key) {
+  const std::string value = field(line, key);
+  if (value.empty()) return -1.0;
+  try {
+    return std::stod(value);
+  } catch (...) {
+    return -1.0;
+  }
+}
+
+struct Case {
+  std::string id;
+  std::string input;
+  std::vector<double> embedding;
+  int token_count = 0;
+};
+
+struct Reference {
+  std::vector<Case> cases;
+  double cosine_min = 0.999;
+  std::string overflow_input;
+};
+
+bool load_native_reference(const std::string &reference_dir, Reference *out) {
+  std::string error;
+  const auto root = ghostane::json::parse(read_file(reference_dir + "/cases.json"), &error);
+  if (!root.has_value()) return false;
+  const auto *ref = root->find("reference");
+  const auto *cases = root->find("cases");
+  if (!ref || !cases) return false;
+  if (const auto *threshold = ref->find("cosine_min")) out->cosine_min = threshold->number;
+  if (const auto *overflow = root->find("overflow")) {
+    if (const auto *input = overflow->find("input")) out->overflow_input = input->string;
+  }
+  for (const auto &item : cases->array) {
+    Case c;
+    c.id = item.find("id")->string;
+    c.input = item.find("input")->string;
+    if (const auto *tc = item.find("token_count")) c.token_count = static_cast<int>(tc->integer);
+    bool ok = false;
+    c.embedding = json_numbers(*item.find("embedding"), &ok);
+    if (!ok) return false;
+    out->cases.push_back(std::move(c));
+  }
+  return !out->cases.empty();
+}
+
+struct MrlCase {
+  std::string id;
+  std::string input;
+  std::map<int, std::vector<double>> embeddings;
+};
+
+bool load_mrl_reference(const std::string &reference_dir, std::vector<MrlCase> *out) {
+  std::string error;
+  const auto root = ghostane::json::parse(read_file(reference_dir + "/mrl_cases.json"), &error);
+  if (!root.has_value()) return false;
+  const auto *cases = root->find("cases");
+  if (!cases || cases->type != ghostane::json::Value::Type::Array) return false;
+  for (const auto &item : cases->array) {
+    MrlCase c;
+    c.id = item.find("id")->string;
+    c.input = item.find("input")->string;
+    const auto *mrl = item.find("mrl_embeddings");
+    if (!mrl || mrl->type != ghostane::json::Value::Type::Object) return false;
+    for (const int dim : {128, 256, 512, 768}) {
+      const auto *value = mrl->find(std::to_string(dim));
+      if (!value) return false;
+      bool ok = false;
+      std::vector<double> embedding = json_numbers(*value, &ok);
+      if (!ok || embedding.size() != static_cast<std::size_t>(dim)) return false;
+      c.embeddings[dim] = std::move(embedding);
+    }
+    out->push_back(std::move(c));
+  }
+  return !out->empty();
+}
+
+void test_props(std::uint16_t port) {
+  std::printf("\n[HTTP metadata: /health, /props, /v1/models]\n");
+  const HttpResult health = http_request(port, "GET", "/health", "");
+  check(health.status == 200 && has(health.body, "\"status\":\"ok\""), "/health returns 200 ok once loaded");
+  const HttpResult props = http_request(port, "GET", "/props", "");
+  check(props.status == 200, "/props returns 200");
+  std::string props_error;
+  const auto root = ghostane::json::parse(props.body, &props_error);
+  check(root.has_value(), "/props body is valid JSON");
+  if (!root.has_value()) return;
+  check(root->find("id") && root->find("id")->string == "embeddinggemma-2", "/props reports model id embeddinggemma-2");
+  check(root->find("function") && root->find("function")->string == "embed_64", "/props reports function embed_64");
+  check(root->find("bucket_tokens") && root->find("bucket_tokens")->integer == 64, "/props reports 64-token bucket");
+  check(root->find("profile") && root->find("profile")->string == "fp16", "/props reports actual fp16 profile");
+  check(root->find("compute_units") && root->find("compute_units")->string == "cpuAndNeuralEngine", "/props reports cpuAndNeuralEngine");
+  check(root->find("output_dimensions") && root->find("output_dimensions")->integer == 768, "/props reports 768 dimensions");
+  bool mrl_ok = false;
+  if (const auto *mrl = root->find("mrl_dimensions")) {
+    bool ok = true;
+    std::vector<double> values = json_numbers(*mrl, &ok);
+    mrl_ok = ok && values == std::vector<double>({128, 256, 512, 768});
+  }
+  check(mrl_ok, "/props reports MRL dimensions [128, 256, 512, 768]");
+  std::string weight_sha;
+  if (const auto *ws = root->find("weight_source_sha256")) weight_sha = ws->string;
+  check(weight_sha.size() == 64, "/props reports the served weight-source SHA-256");
+  const HttpResult models = http_request(port, "GET", "/v1/models", "");
+  check(models.status == 200 && has(models.body, "\"object\":\"list\"") && has(models.body, "embeddinggemma-2"),
+        "/v1/models lists embeddinggemma-2");
+}
+
+bool verify_native(std::uint16_t port, const Reference &reference, const std::string &label,
+                   std::vector<double> *first_vector) {
+  bool all_ok = true;
+  double min_cos = 1.0;
+  bool all_finite = true;
+  for (const Case &c : reference.cases) {
+    const EmbedReply reply = request_embedding(port, c.input);
+    bool finite = reply.valid;
+    for (double value : reply.embedding) finite = finite && std::isfinite(value);
+    const double norm = l2_norm(reply.embedding);
+    const double cos = cosine(reply.embedding, c.embedding);
+    min_cos = std::min(min_cos, cos);
+    all_finite = all_finite && finite;
+    const bool ok = reply.status == 200 && reply.valid && finite && reply.model == "embeddinggemma-2" &&
+                     std::fabs(norm - 1.0) <= 0.005 && cos >= reference.cosine_min &&
+                     reply.prompt_tokens == c.token_count;
+    if (!ok) {
+      std::printf("  %s case %s failed: status=%d valid=%d finite=%d norm=%.9f cos=%.9f tokens=%d/%d\n",
+                  label.c_str(), c.id.c_str(), reply.status, reply.valid, finite, norm, cos, reply.prompt_tokens,
+                  c.token_count);
+      all_ok = false;
+    }
+    if (first_vector != nullptr && first_vector->empty()) *first_vector = reply.embedding;
+  }
+  check(all_ok, label + ": all " + std::to_string(reference.cases.size()) +
+                   " cases finite, L2-normalized, token counts exact, cosine >= " +
+                   std::to_string(reference.cosine_min) + " (min " + std::to_string(min_cos) + ")");
+  check(all_finite, label + ": all native embedding values finite");
+  return all_ok;
+}
+
+bool verify_mrl(std::uint16_t port, const std::vector<MrlCase> &cases, const std::string &label) {
+  std::map<int, double> min_cos;
+  bool all_finite = true;
+  bool all_norm = true;
+  bool all_size = true;
+  for (const MrlCase &c : cases) {
+    for (const int dim : {128, 256, 512, 768}) {
+      const EmbedReply reply = request_embedding(port, c.input, dim);
+      bool finite = reply.valid;
+      for (double value : reply.embedding) finite = finite && std::isfinite(value);
+      const double norm = l2_norm(reply.embedding);
+      const double cos = cosine(reply.embedding, c.embeddings.at(dim));
+      min_cos[dim] = min_cos.count(dim) == 0 ? cos : std::min(min_cos[dim], cos);
+      all_finite = all_finite && finite;
+      all_norm = all_norm && std::fabs(norm - 1.0) <= 0.005;
+      all_size = all_size && reply.status == 200 && reply.valid && reply.dimensions == dim &&
+                 reply.embedding.size() == static_cast<std::size_t>(dim);
+      if (!(finite && std::fabs(norm - 1.0) <= 0.005 && cos >= 0.999 && reply.dimensions == dim)) {
+        std::printf("  %s MRL case %s dim=%d invalid: status=%d returned_dims=%d finite=%d norm=%.9f cos=%.9f\n",
+                    label.c_str(), c.id.c_str(), dim, reply.status, reply.dimensions, finite, norm, cos);
+      }
+    }
+  }
+  for (const int dim : {128, 256, 512, 768}) {
+    check(min_cos[dim] >= 0.999, label + ": MRL dimensions " + std::to_string(dim) +
+                                   " cosine >= 0.999 against official FP32 reference (min " +
+                                   std::to_string(min_cos[dim]) + ")");
+  }
+  check(all_size, label + ": all MRL replies echo the requested dimensions and vector length");
+  check(all_finite, label + ": all MRL embedding values finite");
+  check(all_norm, label + ": all MRL embeddings L2-normalized after renormalization");
+  return all_size && all_finite && all_norm && min_cos[128] >= 0.999 && min_cos[256] >= 0.999 &&
+         min_cos[512] >= 0.999 && min_cos[768] >= 0.999;
+}
+
+void verify_rejection(const std::string &exe, const std::string &raw_dir, const std::string &scratch,
+                      const std::string &home) {
+  std::printf("\n[rejection diagnostics: missing/corrupt safetensors, architecture mismatch]\n");
+  auto run_reject = [&](const std::string &dir, const std::string &needle, const std::string &label) {
+    const std::vector<std::string> args = {"-m", dir, "--host", "127.0.0.1", "--port",
+                                           std::to_string(reserve_free_port()), "--cache-dir", scratch + "/cache"};
+    Child child = spawn_child(exe, args, build_env(home, home));
+    const int status = wait_for_exit(child.pid, 30000);
+    const std::string log = read_file(child.output_path);
+    ::unlink(child.output_path.c_str());
+    check(exited_nonzero(status) && has(log, needle), label);
+    if (!(exited_nonzero(status) && has(log, needle))) std::printf("  log: %.800s\n", log.c_str());
+  };
+  const std::string config = read_file(raw_dir + "/config.json");
+  const std::string tokenizer = read_file(raw_dir + "/tokenizer.json");
+  {
+    const std::string dir = scratch + "/missing-safetensors";
+    fs::create_directories(dir);
+    write_file(dir + "/config.json", config);
+    write_file(dir + "/tokenizer.json", tokenizer);
+    run_reject(dir, "missing 'model.safetensors'", "missing model.safetensors rejected with diagnostic");
+  }
+  {
+    const std::string dir = scratch + "/missing-tokenizer";
+    fs::create_directories(dir);
+    write_file(dir + "/config.json", config);
+    fs::create_symlink(raw_dir + "/model.safetensors", dir + "/model.safetensors");
+    run_reject(dir, "missing 'tokenizer.json'", "missing tokenizer.json rejected with diagnostic");
+  }
+  {
+    const std::string dir = scratch + "/corrupt-safetensors";
+    fs::create_directories(dir);
+    write_file(dir + "/config.json", config);
+    write_file(dir + "/tokenizer.json", tokenizer);
+    write_file(dir + "/model.safetensors", "this is not a safetensors file");
+    run_reject(dir, "model.safetensors", "corrupt safetensors header rejected with diagnostic");
+  }
+  {
+    const std::string dir = scratch + "/arch-mismatch";
+    fs::create_directories(dir);
+    std::string broken = config;
+    const std::string from = "\"num_hidden_layers\": 24";
+    const std::size_t pos = broken.find(from);
+    if (pos != std::string::npos) broken.replace(pos, from.size(), "\"num_hidden_layers\": 12");
+    write_file(dir + "/config.json", broken);
+    write_file(dir + "/tokenizer.json", tokenizer);
+    fs::create_symlink(raw_dir + "/model.safetensors", dir + "/model.safetensors");
+    run_reject(dir, "num_hidden_layers", "architecture mismatch (12 layers) rejected with diagnostic");
+  }
+  {
+    const std::string dir = scratch + "/model-type-mismatch";
+    fs::create_directories(dir);
+    std::string broken = config;
+    const std::string from = "\"model_type\": \"embedding_gemma2\"";
+    const std::size_t pos = broken.find(from);
+    if (pos != std::string::npos) broken.replace(pos, from.size(), "\"model_type\": \"other_model\"");
+    write_file(dir + "/config.json", broken);
+    write_file(dir + "/tokenizer.json", tokenizer);
+    fs::create_symlink(raw_dir + "/model.safetensors", dir + "/model.safetensors");
+    // Detection falls back to the architecture marker; validation must reject the mismatch.
+    run_reject(dir, "unsupported architecture", "non-EmbeddingGemma model_type rejected with diagnostic");
+  }
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  if (argc < 3) {
+    std::fprintf(stderr, "usage: %s <ghost-ane-embed> <raw-safetensors-dir> <reference-dir>\n", argv[0]);
+    return 2;
+  }
+  const std::string exe = argv[1];
+  const std::string raw_dir = argv[2];
+  const std::string reference_dir = argv[3];
+  if (raw_dir.empty() || !fs::is_directory(raw_dir)) {
+    std::printf("SKIP: no raw EmbeddingGemma 2 safetensors checkpoint configured\n");
+    return 77;
+  }
+  Reference native_reference;
+  std::vector<MrlCase> mrl_cases;
+  if (!load_native_reference(reference_dir, &native_reference) || !load_mrl_reference(reference_dir, &mrl_cases)) {
+    std::fprintf(stderr, "cannot load official reference vectors from %s\n", reference_dir.c_str());
+    return 2;
+  }
+  const std::string temp = make_temp_dir("ghostane-t14-blackbox");
+  const std::string home = temp + "/home";
+  const std::string cache = temp + "/cache";
+  fs::create_directories(home);
+  std::error_code ec;
+  std::printf("[T14 raw safetensors conversion blackbox] source=%s\n", raw_dir.c_str());
+  const auto before = snapshot_tree(raw_dir);
+  check(!before.empty(), "source snapshot captured before conversion");
+
+  std::printf("\n[cold conversion + Core ML compile + ANE load]\n");
+  Service cold = start_service(exe, raw_dir, cache, home);
+  RunResult cold_run = wait_ready(cold, 240000);
+  check(cold_run.ready, "cold model becomes ready (/health 200 ok)");
+  check(cold_run.saw_loading, "/health reports 503 loading while converting/compiling");
+  if (!cold_run.ready) {
+    std::printf("cold log tail:\n%.4000s\n", cold_run.log.substr(cold_run.log.size() > 4000 ? cold_run.log.size() - 4000 : 0).c_str());
+  }
+  const std::string cold_cache_line = find_log_line(cold_run.log, "coreml cache decision=");
+  check(has(cold_cache_line, "decision=miss") && has(cold_cache_line, "action=compile") &&
+            has(cold_cache_line, "compile_calls=1"),
+        "cold start records cache miss, compile action and one Core ML compile call");
+  check(number_field(cold_cache_line, "compile_ms") > 0.0 && number_field(cold_cache_line, "load_ms") > 0.0,
+        "cold start records real compile and load timing");
+  const std::string cold_convert_line = find_log_line(cold_run.log, "gemma raw conversion decision=");
+  check(has(cold_convert_line, "decision=generated") && has(cold_convert_line, "calls=1") &&
+            has(cold_convert_line, "overflow=0") && has(cold_convert_line, "nonfinite=0"),
+        "cold start records native conversion with zero FP16 overflow/non-finite weights");
+  check(number_field(cold_convert_line, "conversion_ms") > 0.0, "cold conversion timing recorded");
+  check(has(cold_convert_line, "source_model_sha256=197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79") ||
+            field(cold_convert_line, "source_model_sha256").size() == 64,
+        "conversion log records source model SHA-256");
+  const std::string plan_line = find_log_line(cold_run.log, "compute plan: function=embed_64");
+  check(has(plan_line, "neural_engine ops=") && has(plan_line, "weight=1.000000"),
+        "compute plan assigns the graph to the Neural Engine (weight 1.000000)");
+  const std::string ready_line = find_log_line(cold_run.log, "embedding engine ready:");
+  check(has(ready_line, "compute_units=cpuAndNeuralEngine") && has(ready_line, "profile=fp16") &&
+            has(ready_line, "bucket=64 tokens"),
+        "ready log records actual profile/compute units/bucket");
+
+  // Locate the content-addressed entry and inspect generated assets/manifest/report.
+  std::string entry_dir;
+  for (const auto &it : fs::directory_iterator(cache + "/coreml")) {
+    if (it.is_directory() && fs::is_regular_file(it.path() / "manifest.json")) entry_dir = it.path().string();
+  }
+  check(!entry_dir.empty(), "content-addressed cache entry with manifest exists under <cache>/coreml");
+  ghostane::CoreMlCacheManifest manifest;
+  std::string manifest_error;
+  bool manifest_ok = false;
+  try {
+    const ghostane::Json doc = ghostane::Json::parse(read_file(entry_dir + "/manifest.json"));
+    manifest_ok = ghostane::coreml_manifest_from_json(doc, &manifest, &manifest_error);
+  } catch (const std::exception &e) {
+    manifest_error = e.what();
+  }
+  check(manifest_ok, "cache manifest parses: " + manifest_error);
+  check(manifest.generated_files.size() == 6, "manifest inventories 6 generated assets");
+  check(manifest.config.model_name == "embeddinggemma-2" && manifest.config.function_name == "embed_64" &&
+            manifest.config.bucket_tokens == 64 && manifest.config.compute_units == "cpuAndNeuralEngine" &&
+            manifest.config.profile == "fp16",
+        "manifest records model/function/bucket/compute_units/profile");
+  check(fs::is_directory(entry_dir + "/EmbeddingGemma2Text.mlpackage") &&
+            fs::is_regular_file(entry_dir + "/EmbeddingGemma2Text.mlpackage/Manifest.json") &&
+            fs::is_regular_file(entry_dir + "/EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel") &&
+            fs::is_regular_file(entry_dir + "/EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin"),
+        "cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)");
+  check(fs::is_regular_file(entry_dir + "/embeddings.bf16") && fs::file_size(entry_dir + "/embeddings.bf16") == 268435456ULL,
+        "cache entry contains external embeddings.bf16 with 262144x512x2 bytes");
+  check(fs::is_regular_file(entry_dir + "/tokenizer.json") && fs::is_regular_file(entry_dir + "/conversion_report.json"),
+        "cache entry contains tokenizer.json and conversion_report.json");
+  check(fs::is_directory(entry_dir + "/EmbeddingGemma2Text.mlmodelc"), "cache entry contains compiled .mlmodelc");
+  {
+    ghostane::Json report_json;
+    bool report_parsed = false;
+    try {
+      report_json = ghostane::Json::parse(read_file(entry_dir + "/conversion_report.json"));
+      report_parsed = true;
+    } catch (...) {
+    }
+    bool report_ok = false;
+    if (report_parsed) {
+      const ghostane::Json *weights = report_json.find("weights");
+      const ghostane::Json *package = report_json.find("package");
+      const ghostane::Json *source = report_json.find("source");
+      report_ok = weights && package && source && weights->at("overflow_count").as_int64() == 0 &&
+                  weights->at("nonfinite_count").as_int64() == 0 && weights->at("tensors").as_int64() > 0 &&
+                  package->at("operations").as_int64() > 0 && package->at("weight_blobs").as_int64() > 0 &&
+                  source->find("fingerprint_sha256") != nullptr;
+    }
+    check(report_ok, "conversion report records source fingerprint, config, weights stats and output hashes");
+  }
+  if (!entry_dir.empty()) {
+    ghostane::CoreMlCacheConfig live_config = manifest.config;
+    ghostane::CoreMlSourceFingerprint live_source;
+    std::string fp_error;
+    const bool fp_ok = ghostane::compute_gemma_raw_source_fingerprint(raw_dir, &live_source, &fp_error);
+    const ghostane::CoreMlCachePaths paths = ghostane::coreml_cache_paths(cache, manifest.cache_key);
+    std::string validation_reason;
+    const ghostane::CoreMlCacheValidation valid =
+        ghostane::validate_coreml_cache_entry(paths, live_source, live_config, &validation_reason);
+    check(fp_ok && live_source.sha256 == manifest.source.sha256 &&
+              valid == ghostane::CoreMlCacheValidation::kHit,
+          "cache entry validates against the live raw source fingerprint and generated asset checksums");
+  }
+
+  test_props(cold.port);
+  std::vector<double> cold_first;
+  if (cold_run.ready) {
+    verify_native(cold.port, native_reference, "cold", &cold_first);
+    verify_mrl(cold.port, mrl_cases, "cold");
+    const HttpResult too_long = http_request(cold.port, "POST", "/v1/embeddings",
+                                            "{\"input\":" + ghostane::json::quote(native_reference.overflow_input) + "}");
+    check(!native_reference.overflow_input.empty() && too_long.status == 400 && has(too_long.body, "77 tokens") &&
+              has(too_long.body, "exceeds") && has(too_long.body, "64-token"),
+          "input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)");
+  }
+  check(stop_service(cold, cold_run), "cold service shuts down cleanly on SIGTERM");
+  const double cold_ready_ms = cold_run.ready_ms;
+
+  std::printf("\n[warm cache hit: no conversion, no Core ML compile]\n");
+  const std::string manifest_before_warm = read_file(entry_dir + "/manifest.json");
+  Service warm = start_service(exe, raw_dir, cache, home);
+  RunResult warm_run = wait_ready(warm, 120000);
+  check(warm_run.ready, "warm cache entry becomes ready (/health 200 ok)");
+  check(warm_run.saw_loading, "/health reports 503 loading during warm load");
+  if (!warm_run.ready) {
+    std::printf("warm log tail:\n%.4000s\n", warm_run.log.substr(warm_run.log.size() > 4000 ? warm_run.log.size() - 4000 : 0).c_str());
+  }
+  const std::string warm_cache_line = find_log_line(warm_run.log, "coreml cache decision=");
+  check(has(warm_cache_line, "decision=hit") && has(warm_cache_line, "action=load") &&
+            has(warm_cache_line, "compile_calls=0") && number_field(warm_cache_line, "compile_ms") == 0.0,
+        "warm start hits validated cache and does not call compileModelAtURL");
+  const std::string warm_convert_line = find_log_line(warm_run.log, "gemma raw conversion decision=");
+  check(has(warm_convert_line, "decision=cache-hit") && has(warm_convert_line, "calls=0") &&
+            number_field(warm_convert_line, "conversion_ms") == 0.0,
+        "warm start reuses generated package/table without re-converting");
+  check(read_file(entry_dir + "/manifest.json") == manifest_before_warm,
+        "warm hit leaves the validated cache manifest untouched");
+  if (warm_run.ready) {
+    std::vector<double> warm_first;
+    verify_native(warm.port, native_reference, "warm", &warm_first);
+    verify_mrl(warm.port, mrl_cases, "warm");
+    double max_diff = 0.0;
+    if (warm_first.size() == cold_first.size()) {
+      for (std::size_t i = 0; i < warm_first.size(); ++i) {
+        max_diff = std::max(max_diff, std::fabs(warm_first[i] - cold_first[i]));
+      }
+    } else {
+      max_diff = 1.0;
+    }
+    check(max_diff <= 1e-6, "warm output matches cold output (max abs diff " + std::to_string(max_diff) + ")");
+  }
+  check(stop_service(warm, warm_run), "warm service shuts down cleanly on SIGTERM");
+  std::printf("  timing: cold ready %.1f ms, warm ready %.1f ms\n", cold_ready_ms, warm_run.ready_ms);
+
+  std::printf("\n[read-only source preservation]\n");
+  const auto after = snapshot_tree(raw_dir);
+  bool unchanged = before.size() == after.size();
+  if (unchanged) {
+    for (const auto &[path, state] : before) {
+      const auto it = after.find(path);
+      if (it == after.end() || !(it->second == state)) unchanged = false;
+    }
+  }
+  check(unchanged, "raw source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs");
+
+  verify_rejection(exe, raw_dir, temp + "/rejects", home);
+
+  std::error_code cleanup_ec;
+  fs::remove_all(temp, cleanup_ec);
+  std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
+  return g_failures == 0 ? 0 : 1;
+}

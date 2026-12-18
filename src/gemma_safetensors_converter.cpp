@@ -1,0 +1,1088 @@
+#include "gemma_safetensors_converter.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "json_dom.h"
+#include "mlprogram_writer.h"
+
+namespace ghostane {
+namespace {
+
+namespace fs = std::filesystem;
+namespace mlp = mlprogram;
+
+constexpr const char *kPackageDirName = "EmbeddingGemma2Text.mlpackage";
+constexpr const char *kFunctionName = "embed_64";
+constexpr const char *kConversationReportName = "conversion_report.json";
+constexpr int kBucket = 64;
+constexpr int kHidden = 512;
+constexpr int kEmbedding = 768;
+constexpr int kHeads = 4;
+constexpr int kSlots = 8;
+constexpr int kVocab = 262144;
+constexpr int kLayers = 24;
+
+bool regular_file(const std::string &path) {
+  std::error_code ec;
+  return fs::is_regular_file(fs::path(path), ec);
+}
+
+bool dir_exists(const std::string &path) {
+  std::error_code ec;
+  return fs::is_directory(fs::path(path), ec);
+}
+
+std::string read_text_file(const std::string &path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return {};
+  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+void write_text_file(const std::string &path, const std::string &content) {
+  fs::create_directories(fs::path(path).parent_path());
+  std::ofstream out(path, std::ios::binary | std::ios::trunc);
+  if (!out) throw std::runtime_error("cannot write '" + path + "'");
+  out.write(content.data(), static_cast<std::streamsize>(content.size()));
+  if (!out) throw std::runtime_error("cannot write '" + path + "'");
+}
+
+std::string shape_string(const std::vector<std::int64_t> &shape) {
+  std::string out = "[";
+  for (std::size_t i = 0; i < shape.size(); ++i) {
+    if (i != 0) out += ", ";
+    out += std::to_string(shape[i]);
+  }
+  return out + "]";
+}
+
+std::int64_t product(const std::vector<std::int64_t> &shape) {
+  std::int64_t total = 1;
+  for (const std::int64_t dim : shape) total *= dim;
+  return total;
+}
+
+struct LayerArch {
+  bool sliding = true;
+  int head_dim = 256;
+  int kv_heads = 2;
+  double rope_theta = 10000.0;
+};
+
+struct Architecture {
+  int layers = kLayers;
+  int hidden = kHidden;
+  int embedding_dim = kEmbedding;
+  int num_heads = kHeads;
+  int intermediate = 2048;
+  int vocab = kVocab;
+  int sliding_window = 512;
+  double rms_norm_eps = 1e-6;
+  std::vector<LayerArch> layer_arch;
+  Json config;
+};
+
+const Json &member(const Json &object, const char *key, const std::string &context) {
+  if (!object.is_object()) throw std::runtime_error(context + " must be a JSON object");
+  const Json *value = object.find(key);
+  if (value == nullptr) throw std::runtime_error(context + " is missing field '" + key + "'");
+  return *value;
+}
+
+std::string string_field(const Json &object, const char *key, const std::string &context) {
+  const Json &value = member(object, key, context);
+  if (!value.is_string()) throw std::runtime_error(context + "." + key + " must be a string");
+  return value.as_string();
+}
+
+long long int_field(const Json &object, const char *key, const std::string &context) {
+  const Json &value = member(object, key, context);
+  if (!value.is_number()) throw std::runtime_error(context + "." + key + " must be a number");
+  return value.as_int64();
+}
+
+double number_field(const Json &object, const char *key, const std::string &context) {
+  const Json &value = member(object, key, context);
+  if (!value.is_number()) throw std::runtime_error(context + "." + key + " must be a number");
+  return value.as_number();
+}
+
+void require_equal(long long found, long long expected, const char *name) {
+  if (found != expected) {
+    throw std::runtime_error(std::string("unsupported EmbeddingGemma 2 architecture: ") + name + "=" +
+                             std::to_string(found) + " (expected " + std::to_string(expected) + ")");
+  }
+}
+
+Architecture parse_architecture(const Json &config) {
+  Architecture arch;
+  arch.config = config;
+  const std::string context = "config";
+  const std::string model_type = string_field(config, "model_type", context);
+  if (model_type != "embedding_gemma2" && model_type != "embeddinggemma2") {
+    throw std::runtime_error("unsupported architecture: config.model_type='" + model_type +
+                             "' (expected 'embedding_gemma2')");
+  }
+  if (const Json *architectures = config.find("architectures"); architectures != nullptr &&
+      architectures->is_array()) {
+    bool matched = false;
+    for (const Json &item : architectures->as_array()) {
+      if (item.is_string() && item.as_string() == "EmbeddingGemma2Model") matched = true;
+    }
+    if (!matched) {
+      throw std::runtime_error("unsupported architecture: config.architectures does not contain EmbeddingGemma2Model");
+    }
+  }
+  const Json &tc = member(config, "text_config", context);
+  const std::string tc_context = "config.text_config";
+  const std::string text_type = string_field(tc, "model_type", tc_context);
+  if (text_type != "embedding_gemma2_text" && text_type != "embeddinggemma2_text") {
+    throw std::runtime_error("unsupported architecture: config.text_config.model_type='" + text_type +
+                             "' (expected 'embedding_gemma2_text')");
+  }
+  arch.layers = static_cast<int>(int_field(tc, "num_hidden_layers", tc_context));
+  require_equal(arch.layers, kLayers, "num_hidden_layers");
+  arch.hidden = static_cast<int>(int_field(tc, "hidden_size", tc_context));
+  require_equal(arch.hidden, kHidden, "hidden_size");
+  arch.embedding_dim = static_cast<int>(int_field(tc, "embedding_dim", tc_context));
+  require_equal(arch.embedding_dim, kEmbedding, "embedding_dim");
+  arch.num_heads = static_cast<int>(int_field(tc, "num_attention_heads", tc_context));
+  require_equal(arch.num_heads, kHeads, "num_attention_heads");
+  arch.intermediate = static_cast<int>(int_field(tc, "intermediate_size", tc_context));
+  require_equal(arch.intermediate, 2048, "intermediate_size");
+  arch.vocab = static_cast<int>(int_field(tc, "vocab_size", tc_context));
+  require_equal(arch.vocab, kVocab, "vocab_size");
+  arch.sliding_window = static_cast<int>(int_field(tc, "sliding_window", tc_context));
+  require_equal(arch.sliding_window, 512, "sliding_window");
+  require_equal(int_field(tc, "num_key_value_heads", tc_context), 2, "num_key_value_heads");
+  require_equal(int_field(tc, "head_dim", tc_context), 256, "head_dim");
+  require_equal(int_field(tc, "hidden_size_per_layer_input", tc_context), 512, "hidden_size_per_layer_input");
+  require_equal(int_field(tc, "max_position_embeddings", tc_context) >= 8192 ? 8192 : 0, 8192,
+                "max_position_embeddings");
+  if (string_field(tc, "hidden_activation", tc_context) != "gelu_pytorch_tanh") {
+    throw std::runtime_error("unsupported architecture: hidden_activation must be gelu_pytorch_tanh");
+  }
+  arch.rms_norm_eps = number_field(tc, "rms_norm_eps", tc_context);
+  if (!(std::fabs(arch.rms_norm_eps - 1e-6) <= 1e-9)) {
+    throw std::runtime_error("unsupported architecture: rms_norm_eps must be 1e-6");
+  }
+  const Json &layer_types = member(tc, "layer_types", tc_context);
+  if (!layer_types.is_array() || layer_types.as_array().size() != static_cast<std::size_t>(kLayers)) {
+    throw std::runtime_error("unsupported architecture: layer_types must list 24 layers");
+  }
+  const Json *per_layer = tc.find("per_layer_config");
+  const Json *rope = tc.find("rope_parameters");
+  if (rope == nullptr || !rope->is_object()) {
+    throw std::runtime_error("unsupported architecture: config.text_config.rope_parameters is missing");
+  }
+  const int full_layers[4] = {5, 11, 17, 23};
+  for (int i = 0; i < kLayers; ++i) {
+    const Json &entry = layer_types.as_array()[static_cast<std::size_t>(i)];
+    if (!entry.is_string()) throw std::runtime_error("unsupported architecture: layer_types entries must be strings");
+    const std::string type = entry.as_string();
+    LayerArch layer;
+    if (type == "sliding_attention") {
+      layer.sliding = true;
+    } else if (type == "full_attention") {
+      layer.sliding = false;
+    } else {
+      throw std::runtime_error("unsupported architecture: unknown layer type '" + type + "'");
+    }
+    const bool expected_full = std::find(std::begin(full_layers), std::end(full_layers), i) != std::end(full_layers);
+    if (layer.sliding == expected_full) {
+      throw std::runtime_error("unsupported architecture: layer_types must place full_attention at layers 5, 11, 17 and 23");
+    }
+    layer.head_dim = layer.sliding ? 256 : 512;
+    layer.kv_heads = layer.sliding ? 2 : 1;
+    if (per_layer != nullptr && !layer.sliding) {
+      char key[3];
+      std::snprintf(key, sizeof(key), "%02d", i);
+      if (const Json *override_cfg = per_layer->find(key); override_cfg != nullptr && override_cfg->is_object()) {
+        if (override_cfg->contains("head_dim")) {
+          layer.head_dim = static_cast<int>(int_field(*override_cfg, "head_dim", std::string("config.text_config.per_layer_config.") + key));
+        }
+        if (override_cfg->contains("num_key_value_heads")) {
+          layer.kv_heads = static_cast<int>(int_field(*override_cfg, "num_key_value_heads", std::string("config.text_config.per_layer_config.") + key));
+        }
+      }
+    }
+    if (layer.head_dim != (layer.sliding ? 256 : 512) || layer.kv_heads != (layer.sliding ? 2 : 1)) {
+      throw std::runtime_error("unsupported architecture: per-layer head_dim/num_key_value_heads does not match EmbeddingGemma 2");
+    }
+    const Json &rope_for_type = member(*rope, type.c_str(), tc_context + ".rope_parameters");
+    if (rope_for_type.is_object() && rope_for_type.contains("rope_type")) {
+      const std::string rope_type = string_field(rope_for_type, "rope_type", tc_context + ".rope_parameters." + type);
+      if (rope_type != "default") throw std::runtime_error("unsupported architecture: rope_type must be default");
+    }
+    layer.rope_theta = number_field(rope_for_type, "rope_theta", tc_context + ".rope_parameters." + type);
+    if (!(layer.rope_theta > 0.0)) throw std::runtime_error("unsupported architecture: rope_theta must be positive");
+    arch.layer_arch.push_back(layer);
+  }
+  return arch;
+}
+
+void expect_tensor(const SafetensorsFile &file, const std::string &name,
+                   const std::vector<std::int64_t> &expected_shape) {
+  SafetensorInfo info;
+  try {
+    info = file.info(name);
+  } catch (const std::exception &) {
+    throw std::runtime_error("model.safetensors is missing tensor '" + name + "'");
+  }
+  if (info.dtype != "BF16" && info.dtype != "F32") {
+    throw std::runtime_error("tensor '" + name + "' has unsupported dtype '" + info.dtype +
+                             "' (expected BF16 or F32)");
+  }
+  if (info.shape != expected_shape) {
+    throw std::runtime_error("tensor '" + name + "' has shape " + shape_string(info.shape) +
+                             ", expected " + shape_string(expected_shape));
+  }
+}
+
+void validate_inventory(const Architecture &arch, const SafetensorsFile &file) {
+  expect_tensor(file, "language_model.embed_tokens.weight", {arch.vocab, arch.hidden});
+  expect_tensor(file, "language_model.embedding_projection.weight", {arch.embedding_dim, arch.hidden});
+  expect_tensor(file, "language_model.norm.weight", {arch.hidden});
+  expect_tensor(file, "language_model.ple.per_layer_model_projection.weight",
+                {static_cast<std::int64_t>(arch.layers) * arch.hidden, arch.hidden});
+  expect_tensor(file, "language_model.ple.per_layer_projection_norm.weight", {arch.hidden});
+  const std::vector<std::int64_t> hidden_shape = {arch.hidden};
+  const std::vector<std::int64_t> square = {arch.hidden, arch.hidden};
+  for (int i = 0; i < arch.layers; ++i) {
+    const LayerArch &layer = arch.layer_arch[static_cast<std::size_t>(i)];
+    const std::string p = "language_model.layers." + std::to_string(i) + ".";
+    const int hd = layer.head_dim;
+    expect_tensor(file, p + "input_layernorm.weight", hidden_shape);
+    expect_tensor(file, p + "post_attention_layernorm.weight", hidden_shape);
+    expect_tensor(file, p + "pre_feedforward_layernorm.weight", hidden_shape);
+    expect_tensor(file, p + "post_feedforward_layernorm.weight", hidden_shape);
+    expect_tensor(file, p + "ple_block.post_per_layer_input_norm.weight", hidden_shape);
+    expect_tensor(file, p + "ple_block.per_layer_input_gate.weight", square);
+    expect_tensor(file, p + "ple_block.per_layer_projection.weight", square);
+    expect_tensor(file, p + "layer_scalar", {1});
+    expect_tensor(file, p + "self_attn.q_proj.weight", {static_cast<std::int64_t>(arch.num_heads) * hd, arch.hidden});
+    expect_tensor(file, p + "self_attn.k_proj.weight", {static_cast<std::int64_t>(layer.kv_heads) * hd, arch.hidden});
+    expect_tensor(file, p + "self_attn.v_proj.weight", {static_cast<std::int64_t>(layer.kv_heads) * hd, arch.hidden});
+    expect_tensor(file, p + "self_attn.o_proj.weight", {arch.hidden, static_cast<std::int64_t>(arch.num_heads) * hd});
+    expect_tensor(file, p + "self_attn.q_norm.weight", {hd});
+    expect_tensor(file, p + "self_attn.k_norm.weight", {hd});
+    expect_tensor(file, p + "mlp.gate_proj.weight", {arch.intermediate, arch.hidden});
+    expect_tensor(file, p + "mlp.up_proj.weight", {arch.intermediate, arch.hidden});
+    expect_tensor(file, p + "mlp.down_proj.weight", {arch.hidden, arch.intermediate});
+  }
+}
+
+Architecture load_architecture(const std::string &model_dir, bool *ok, std::string *error) {
+  try {
+    const std::string text = read_text_file(model_dir + "/config.json");
+    if (text.empty()) throw std::runtime_error("cannot read '" + model_dir + "/config.json'");
+    Json config;
+    try {
+      config = Json::parse(text);
+    } catch (const JsonError &e) {
+      throw std::runtime_error(std::string("config.json is not valid JSON: ") + e.what());
+    }
+    Architecture arch = parse_architecture(config);
+    if (ok != nullptr) *ok = true;
+    return arch;
+  } catch (const std::exception &e) {
+    if (ok != nullptr) *ok = false;
+    if (error != nullptr) *error = e.what();
+    return {};
+  }
+}
+
+}  // namespace
+
+bool looks_like_gemma_safetensors_directory(const std::string &model_dir) {
+  if (!dir_exists(model_dir)) return false;
+  if (dir_exists(model_dir + "/" + kPackageDirName)) return false;
+  const std::string config_path = model_dir + "/config.json";
+  if (!regular_file(config_path)) return false;
+  const std::string text = read_text_file(config_path);
+  if (text.find("EmbeddingGemma2Model") != std::string::npos) return true;
+  if (text.find("embeddinggemma2") != std::string::npos) return true;
+  return false;
+}
+
+bool validate_gemma_safetensors_directory(const std::string &model_dir, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (!dir_exists(model_dir)) return fail("'" + model_dir + "' is not a directory");
+  for (const char *name : {"config.json", "model.safetensors", "tokenizer.json"}) {
+    if (!regular_file(model_dir + "/" + name)) {
+      return fail("'" + model_dir + "': EmbeddingGemma 2 safetensors source is missing '" + name + "'");
+    }
+  }
+  std::string parse_error;
+  bool ok = false;
+  const Architecture arch = load_architecture(model_dir, &ok, &parse_error);
+  if (!ok) return fail("'" + model_dir + "': " + parse_error);
+  try {
+    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    validate_inventory(arch, file);
+  } catch (const std::exception &e) {
+    return fail("'" + model_dir + "/model.safetensors': " + e.what());
+  }
+  return true;
+}
+
+std::uint16_t float32_to_float16_bits(float value) {
+  std::uint32_t bits = 0;
+  std::memcpy(&bits, &value, sizeof(bits));
+  const std::uint16_t sign = static_cast<std::uint16_t>((bits >> 16) & 0x8000u);
+  const std::uint32_t abs = bits & 0x7fffffffu;
+  if (abs >= 0x7f800000u) {
+    if (abs == 0x7f800000u) return static_cast<std::uint16_t>(sign | 0x7c00u);
+    const std::uint16_t payload = static_cast<std::uint16_t>((abs >> 13) & 0x03ffu);
+    return static_cast<std::uint16_t>(sign | 0x7c00u | 0x0200u | (payload == 0 ? 1u : payload));
+  }
+  if (abs >= 0x47800000u) return static_cast<std::uint16_t>(sign | 0x7c00u);
+  if (abs < 0x33000000u) return sign;
+  if (abs < 0x38800000u) {
+    const std::uint32_t exponent = (abs >> 23) & 0xffu;
+    const std::uint64_t mantissa = (abs & 0x7fffffu) | 0x800000u;
+    const int shift = 126 - static_cast<int>(exponent);
+    const std::uint64_t quotient = mantissa >> shift;
+    const std::uint64_t remainder = mantissa & ((1ull << shift) - 1ull);
+    const std::uint64_t halfway = 1ull << (shift - 1);
+    std::uint64_t result = quotient;
+    if (remainder > halfway || (remainder == halfway && (quotient & 1ull) != 0)) ++result;
+    return static_cast<std::uint16_t>(sign | result);
+  }
+  int half_exponent = static_cast<int>((abs >> 23) & 0xffu) - 127 + 15;
+  const std::uint32_t mantissa = abs & 0x7fffffu;
+  std::uint32_t quotient = mantissa >> 13;
+  const std::uint32_t remainder = mantissa & 0x1fffu;
+  if (remainder > 0x1000u || (remainder == 0x1000u && (quotient & 1u) != 0)) ++quotient;
+  if (quotient == 0x400u) {
+    quotient = 0;
+    ++half_exponent;
+  }
+  if (half_exponent >= 31) return static_cast<std::uint16_t>(sign | 0x7c00u);
+  return static_cast<std::uint16_t>(sign | (half_exponent << 10) | quotient);
+}
+
+std::uint16_t float32_to_bfloat16_bits(float value) {
+  std::uint32_t bits = 0;
+  std::memcpy(&bits, &value, sizeof(bits));
+  const std::uint32_t lsb = (bits >> 16) & 1u;
+  bits += 0x7fffu + lsb;
+  return static_cast<std::uint16_t>(bits >> 16);
+}
+
+bool convert_safetensors_tensor_to_fp16(const SafetensorsFile &file, const std::string &name,
+                                        const std::vector<std::int64_t> &expected_shape,
+                                        std::vector<std::uint16_t> *bits,
+                                        GemmaWeightStats *stats, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  SafetensorInfo info;
+  try {
+    info = file.info(name);
+  } catch (const std::exception &) {
+    return fail("missing tensor '" + name + "' in model.safetensors");
+  }
+  if (info.dtype != "BF16" && info.dtype != "F32") {
+    return fail("tensor '" + name + "' has unsupported dtype '" + info.dtype + "' (expected BF16 or F32)");
+  }
+  if (info.shape != expected_shape) {
+    return fail("tensor '" + name + "' shape mismatch: found " + shape_string(info.shape) +
+                ", expected " + shape_string(expected_shape));
+  }
+  std::vector<float> values;
+  try {
+    values = file.to_float32(name);
+  } catch (const std::exception &e) {
+    return fail("cannot decode tensor '" + name + "': " + e.what());
+  }
+  GemmaWeightStats local;
+  GemmaWeightStats &s = stats != nullptr ? *stats : local;
+  ++s.weight_tensors;
+  s.weight_elements += values.size();
+  if (info.dtype == "BF16") {
+    ++s.bf16_tensors;
+  } else {
+    ++s.f32_tensors;
+  }
+  if (bits != nullptr) {
+    bits->clear();
+    bits->reserve(values.size());
+  }
+  std::uint64_t overflow = 0;
+  std::uint64_t nonfinite = 0;
+  for (const float value : values) {
+    if (!std::isfinite(value)) {
+      ++nonfinite;
+      ++s.nonfinite_count;
+      if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
+      if (bits != nullptr) bits->push_back(0x7e00u);
+      continue;
+    }
+    s.max_abs = std::max(s.max_abs, static_cast<double>(std::fabs(value)));
+    const std::uint16_t converted = float32_to_float16_bits(value);
+    if ((converted & 0x7c00u) == 0x7c00u) {
+      ++overflow;
+      ++s.overflow_count;
+      if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
+    }
+    if (bits != nullptr) bits->push_back(converted);
+  }
+  if (overflow != 0 || nonfinite != 0) {
+    std::string message = "tensor '" + name + "' failed FP16 conversion:";
+    if (overflow != 0) message += " " + std::to_string(overflow) + " value(s) overflow FP16 (max finite 65504)";
+    if (nonfinite != 0) {
+      if (overflow != 0) message += ",";
+      message += " " + std::to_string(nonfinite) + " non-finite value(s)";
+    }
+    char range[96];
+    std::snprintf(range, sizeof(range), " (max finite magnitude %.9g)", s.max_abs);
+    message += range;
+    return fail(message);
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
+namespace {
+
+std::vector<std::uint8_t> bits_to_bytes(const std::vector<std::uint16_t> &bits) {
+  std::vector<std::uint8_t> raw;
+  raw.reserve(bits.size() * 2);
+  for (const std::uint16_t value : bits) {
+    raw.push_back(static_cast<std::uint8_t>(value & 0xffu));
+    raw.push_back(static_cast<std::uint8_t>(value >> 8));
+  }
+  return raw;
+}
+
+bool convert_embedding_table(const SafetensorsFile &file, const Architecture &arch,
+                             std::vector<std::uint8_t> *out, GemmaPackageReport *report,
+                             std::string *error) {
+  const std::string name = "language_model.embed_tokens.weight";
+  SafetensorInfo info;
+  try {
+    info = file.info(name);
+  } catch (const std::exception &) {
+    if (error) *error = "missing tensor '" + name + "' in model.safetensors";
+    return false;
+  }
+  if (info.dtype != "BF16" && info.dtype != "F32") {
+    if (error) *error = "embedding table '" + name + "' has unsupported dtype '" + info.dtype + "'";
+    return false;
+  }
+  const std::vector<std::int64_t> expected = {arch.vocab, arch.hidden};
+  if (info.shape != expected) {
+    if (error) *error = "embedding table '" + name + "' has shape " + shape_string(info.shape) + ", expected " + shape_string(expected);
+    return false;
+  }
+  const std::int64_t elements = product(expected);
+  const SafetensorsFile::RawTensorView view = file.raw_view(name);
+  std::uint64_t nonfinite = 0;
+  double max_abs = 0.0;
+  out->clear();
+  if (info.dtype == "BF16") {
+    if (view.bytes != static_cast<std::size_t>(elements) * 2) {
+      if (error) *error = "embedding table byte size mismatch";
+      return false;
+    }
+    out->assign(view.data, view.data + view.bytes);
+    for (std::int64_t i = 0; i < elements; ++i) {
+      const std::uint16_t bits = static_cast<std::uint16_t>(view.data[i * 2] | (static_cast<std::uint16_t>(view.data[i * 2 + 1]) << 8));
+      if ((bits & 0x7f80u) == 0x7f80u) {
+        ++nonfinite;
+        continue;
+      }
+      const std::uint32_t widened = static_cast<std::uint32_t>(bits) << 16;
+      float value = 0.0f;
+      std::memcpy(&value, &widened, 4);
+      max_abs = std::max(max_abs, static_cast<double>(std::fabs(value)));
+    }
+  } else {
+    if (view.bytes != static_cast<std::size_t>(elements) * 4) {
+      if (error) *error = "embedding table byte size mismatch";
+      return false;
+    }
+    out->resize(static_cast<std::size_t>(elements) * 2);
+    for (std::int64_t i = 0; i < elements; ++i) {
+      std::uint32_t raw_bits = 0;
+      std::memcpy(&raw_bits, view.data + i * 4, 4);
+      float value = 0.0f;
+      std::memcpy(&value, &raw_bits, 4);
+      if (!std::isfinite(value)) {
+        ++nonfinite;
+        continue;
+      }
+      max_abs = std::max(max_abs, static_cast<double>(std::fabs(value)));
+      const std::uint16_t converted = float32_to_bfloat16_bits(value);
+      (*out)[static_cast<std::size_t>(i) * 2] = static_cast<std::uint8_t>(converted & 0xffu);
+      (*out)[static_cast<std::size_t>(i) * 2 + 1] = static_cast<std::uint8_t>(converted >> 8);
+    }
+  }
+  report->embedding_table_elements = static_cast<std::uint64_t>(elements);
+  report->embedding_table_bytes = static_cast<std::uint64_t>(out->size());
+  report->embedding_table_nonfinite = nonfinite;
+  report->embedding_table_overflow = 0;
+  report->embedding_table_max_abs = max_abs;
+  report->embedding_table_source_dtype = info.dtype;
+  if (nonfinite != 0) {
+    if (error) *error = "embedding table '" + name + "' contains " + std::to_string(nonfinite) + " non-finite value(s)";
+    return false;
+  }
+  return true;
+}
+
+std::vector<std::uint16_t> rope_table_bits(int n, int hd, double theta, bool cosine) {
+  std::vector<std::uint16_t> bits(static_cast<std::size_t>(n) * hd);
+  const float theta_f = static_cast<float>(theta);
+  for (int pos = 0; pos < n; ++pos) {
+    for (int k = 0; k < hd / 2; ++k) {
+      const float exponent = static_cast<float>(2 * k) / static_cast<float>(hd);
+      const float inv = 1.0f / std::pow(theta_f, exponent);
+      const float angle = static_cast<float>(pos) * inv;
+      const float value = cosine ? std::cos(angle) : std::sin(angle);
+      const std::uint16_t encoded = float32_to_float16_bits(value);
+      bits[static_cast<std::size_t>(pos) * hd + k] = encoded;
+      bits[static_cast<std::size_t>(pos) * hd + hd / 2 + k] = encoded;
+    }
+  }
+  return bits;
+}
+
+mlp::Shape broadcast_shape(const mlp::Shape &a, const mlp::Shape &b) {
+  mlp::Shape out;
+  const std::size_t rank = std::max(a.size(), b.size());
+  out.resize(rank);
+  for (std::size_t i = 0; i < rank; ++i) {
+    const std::int64_t da = i < a.size() ? a[a.size() - 1 - i] : 1;
+    const std::int64_t db = i < b.size() ? b[b.size() - 1 - i] : 1;
+    if (da != db && da != 1 && db != 1) throw std::runtime_error("incompatible tensor shapes for broadcast");
+    out[rank - 1 - i] = std::max(da, db);
+  }
+  return out;
+}
+
+class GemmaGraph {
+ public:
+  mlp::MilProgram program;
+  mlp::WeightBlobStore blobs;
+
+  mlp::Value add(mlp::Value x, mlp::Value y) {
+    return program.op("add", {{"x", {x}}, {"y", {y}}}, mlp::kDataTypeFloat16, broadcast_shape(x.shape, y.shape));
+  }
+  mlp::Value mul(mlp::Value x, mlp::Value y) {
+    return program.op("mul", {{"x", {x}}, {"y", {y}}}, mlp::kDataTypeFloat16, broadcast_shape(x.shape, y.shape));
+  }
+  mlp::Value maximum(mlp::Value x, mlp::Value y) {
+    return program.op("maximum", {{"x", {x}}, {"y", {y}}}, mlp::kDataTypeFloat16, broadcast_shape(x.shape, y.shape));
+  }
+  mlp::Value real_div(mlp::Value x, mlp::Value y) {
+    return program.op("real_div", {{"x", {x}}, {"y", {y}}}, mlp::kDataTypeFloat16, broadcast_shape(x.shape, y.shape));
+  }
+  mlp::Value abs(mlp::Value x) { return program.op("abs", {{"x", {x}}}, mlp::kDataTypeFloat16, x.shape); }
+  mlp::Value tanh(mlp::Value x) { return program.op("tanh", {{"x", {x}}}, mlp::kDataTypeFloat16, x.shape); }
+  mlp::Value reduce_last(const std::string &type, mlp::Value x) {
+    const mlp::Value axes = program.const_i32({-1}, {1});
+    const mlp::Value keep = program.const_bool(true);
+    mlp::Shape out = x.shape;
+    out.back() = 1;
+    return program.op(type, {{"x", {x}}, {"axes", {axes}}, {"keep_dims", {keep}}}, mlp::kDataTypeFloat16, out);
+  }
+  mlp::Value inverse(mlp::Value x, mlp::Value epsilon) {
+    return program.op("inverse", {{"x", {x}}, {"epsilon", {epsilon}}}, mlp::kDataTypeFloat16, x.shape);
+  }
+  mlp::Value rsqrt(mlp::Value x, mlp::Value epsilon) {
+    return program.op("rsqrt", {{"x", {x}}, {"epsilon", {epsilon}}}, mlp::kDataTypeFloat16, x.shape);
+  }
+  mlp::Value reshape(mlp::Value x, const mlp::Shape &shape) {
+    std::vector<std::int32_t> dims;
+    for (const std::int64_t dim : shape) dims.push_back(static_cast<std::int32_t>(dim));
+    const mlp::Value shape_value = program.const_i32(dims, {static_cast<std::int64_t>(dims.size())});
+    return program.op("reshape", {{"x", {x}}, {"shape", {shape_value}}}, x.data_type, shape);
+  }
+  mlp::Value transpose(mlp::Value x, const std::vector<std::int32_t> &perm) {
+    const mlp::Value perm_value = program.const_i32(perm, {static_cast<std::int64_t>(perm.size())});
+    mlp::Shape out;
+    for (const std::int32_t axis : perm) out.push_back(x.shape[static_cast<std::size_t>(axis)]);
+    return program.op("transpose", {{"x", {x}}, {"perm", {perm_value}}}, x.data_type, out);
+  }
+  mlp::Value slice_by_index(mlp::Value x, const std::vector<std::int32_t> &begin,
+                            const std::vector<std::int32_t> &end, const std::vector<bool> &end_mask,
+                            const std::vector<bool> *squeeze_mask) {
+    mlp::Shape out;
+    for (std::size_t d = 0; d < x.shape.size(); ++d) {
+      const std::int64_t size = end_mask[d] ? (x.shape[d] - begin[d]) : (end[d] - begin[d]);
+      if (squeeze_mask != nullptr && (*squeeze_mask)[d]) {
+        if (size != 1) throw std::runtime_error("squeeze_mask dimension is not one");
+        continue;
+      }
+      out.push_back(size);
+    }
+    const std::size_t rank = begin.size();
+    const mlp::Value begin_value = program.const_i32(begin, {static_cast<std::int64_t>(rank)});
+    const mlp::Value end_value = program.const_i32(end, {static_cast<std::int64_t>(rank)});
+    const mlp::Value mask_value = program.const_bools(end_mask);
+    mlp::MilProgram::Inputs inputs = {{"x", {x}}, {"begin", {begin_value}}, {"end", {end_value}}, {"end_mask", {mask_value}}};
+    if (squeeze_mask != nullptr) {
+      inputs.push_back({"squeeze_mask", {program.const_bools(*squeeze_mask)}});
+    }
+    return program.op("slice_by_index", inputs, x.data_type, out);
+  }
+  mlp::Value concat_last(const std::vector<mlp::Value> &values) {
+    mlp::Shape out = values.front().shape;
+    out.back() = 0;
+    for (const mlp::Value &value : values) {
+      if (value.shape.size() != out.size()) throw std::runtime_error("concat rank mismatch");
+      out.back() += value.shape.back();
+    }
+    const mlp::Value axis = program.const_i32({-1}, {});
+    const mlp::Value interleave = program.const_bool(false);
+    return program.op("concat", {{"values", values}, {"axis", {axis}}, {"interleave", {interleave}}},
+                       mlp::kDataTypeFloat16, out);
+  }
+  mlp::Value matmul(mlp::Value x, mlp::Value y, bool transpose_x, bool transpose_y) {
+    const mlp::Shape &xs = x.shape;
+    const mlp::Shape &ys = y.shape;
+    if (xs.size() < 2 || ys.size() < 2) throw std::runtime_error("matmul requires rank >= 2 tensors");
+    const std::int64_t xm = transpose_x ? xs.back() : xs[xs.size() - 2];
+    const std::int64_t xn = transpose_x ? xs[xs.size() - 2] : xs.back();
+    const std::int64_t ym = transpose_y ? ys.back() : ys[ys.size() - 2];
+    const std::int64_t yn = transpose_y ? ys[ys.size() - 2] : ys.back();
+    if (xn != ym) throw std::runtime_error("matmul inner dimensions do not match");
+    const mlp::Shape xb(xs.begin(), xs.end() - 2);
+    const mlp::Shape yb(ys.begin(), ys.end() - 2);
+    mlp::Shape out = broadcast_shape(xb, yb);
+    out.push_back(xm);
+    out.push_back(yn);
+    const mlp::Value tx = program.const_bool(transpose_x);
+    const mlp::Value ty = program.const_bool(transpose_y);
+    return program.op("matmul", {{"x", {x}}, {"y", {y}}, {"transpose_x", {tx}}, {"transpose_y", {ty}}},
+                       mlp::kDataTypeFloat16, out);
+  }
+  mlp::Value softmax(mlp::Value x) {
+    const mlp::Value axis = program.const_i32({-1}, {});
+    return program.op("softmax", {{"x", {x}}, {"axis", {axis}}}, mlp::kDataTypeFloat16, x.shape);
+  }
+  mlp::Value linear(mlp::Value x, mlp::Value weight, mlp::Value bias) {
+    if (weight.shape.size() != 2 || x.shape.back() != weight.shape[1]) throw std::runtime_error("linear shape mismatch");
+    mlp::Shape out(x.shape.begin(), x.shape.end() - 1);
+    out.push_back(weight.shape[0]);
+    return program.op("linear", {{"x", {x}}, {"weight", {weight}}, {"bias", {bias}}},
+                       mlp::kDataTypeFloat16, out);
+  }
+  mlp::Value rms(mlp::Value x, std::optional<mlp::Value> weight) {
+    const mlp::Value magnitude = reduce_last("reduce_max", abs(x));
+    const mlp::Value floor = program.const_f16_bits({0x068eu}, {});
+    const mlp::Value scale = maximum(magnitude, floor);
+    const mlp::Value normalized = real_div(x, scale);
+    const mlp::Value mean = reduce_last("reduce_mean", mul(normalized, normalized));
+    const mlp::Value scale_sq = mul(scale, scale);
+    const mlp::Value inv = inverse(scale_sq, program.const_f32(1e-4f));
+    const mlp::Value eps16 = program.const_f16_bits({0x0011u}, {});
+    const mlp::Value corrected = mul(inv, eps16);
+    const mlp::Value added = add(mean, corrected);
+    const mlp::Value root = rsqrt(added, program.const_f32(1e-12f));
+    mlp::Value out = mul(normalized, root);
+    if (weight.has_value()) out = mul(out, *weight);
+    return out;
+  }
+  mlp::Value gelu_exact(mlp::Value x) {
+    const mlp::Value c1 = program.const_f16_bits({0x2891u}, {});
+    const mlp::Value c2 = program.const_f16_bits({0x3a62u}, {});
+    const mlp::Value half = program.const_f16_bits({0x3800u}, {});
+    const mlp::Value t = mul(x, c1);
+    const mlp::Value t2 = mul(x, t);
+    const mlp::Value t3 = add(t2, c2);
+    const mlp::Value t4 = mul(t3, x);
+    const mlp::Value th = tanh(t4);
+    const mlp::Value t5 = mul(th, half);
+    const mlp::Value t6 = add(t5, half);
+    return mul(t6, x);
+  }
+};
+
+mlp::Value tensor_blob(GemmaGraph &graph, const SafetensorsFile &file, const std::string &name,
+                       const std::vector<std::int64_t> &shape, GemmaWeightStats *stats,
+                       const std::string &hint) {
+  std::vector<std::uint16_t> bits;
+  std::string convert_error;
+  if (!convert_safetensors_tensor_to_fp16(file, name, shape, &bits, stats, &convert_error)) {
+    throw std::runtime_error(convert_error);
+  }
+  return graph.program.const_blob(graph.blobs, bits_to_bytes(bits), shape, hint);
+}
+
+}  // namespace
+
+bool generate_gemma_coreml_package(const std::string &model_dir, const std::string &output_dir,
+                                   const CoreMlSourceFingerprint *source_fingerprint,
+                                   GemmaPackageReport *report_out, std::string *error) {
+  try {
+    std::string read_error;
+    bool arch_ok = false;
+    const Architecture arch = load_architecture(model_dir, &arch_ok, &read_error);
+    if (!arch_ok) throw std::runtime_error(read_error);
+    for (const char *name : {"model.safetensors", "tokenizer.json"}) {
+      if (!regular_file(model_dir + "/" + name)) {
+        throw std::runtime_error("EmbeddingGemma 2 safetensors source is missing '" + std::string(name) + "'");
+      }
+    }
+    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    validate_inventory(arch, file);
+
+    GemmaPackageReport report;
+    GemmaGraph graph;
+
+    // ---------- weights -> MIL constants in weight.bin ----------
+    const std::vector<std::int64_t> hidden_shape = {arch.hidden};
+    const std::vector<std::int64_t> square = {arch.hidden, arch.hidden};
+    const mlp::Value w_proj = tensor_blob(graph, file, "language_model.embedding_projection.weight",
+                                          {arch.embedding_dim, arch.hidden}, &report.weights, "Wproj");
+    const mlp::Value w_norm = tensor_blob(graph, file, "language_model.norm.weight", hidden_shape,
+                                          &report.weights, "Wnorm");
+    const mlp::Value w_ple_norm = tensor_blob(graph, file, "language_model.ple.per_layer_projection_norm.weight",
+                                              hidden_shape, &report.weights, "Wplen");
+    std::vector<std::uint16_t> ple_bits;
+    {
+      std::string ple_error;
+      if (!convert_safetensors_tensor_to_fp16(file, "language_model.ple.per_layer_model_projection.weight",
+                                             {static_cast<std::int64_t>(arch.layers) * arch.hidden, arch.hidden},
+                                             &ple_bits, &report.weights, &ple_error)) {
+        throw std::runtime_error(ple_error);
+      }
+    }
+
+    struct LayerValues {
+      mlp::Value input_layernorm, post_attention_layernorm, pre_feedforward_layernorm, post_feedforward_layernorm,
+          ple_post_norm, q_proj, k_proj, v_proj, o_proj, q_norm, k_norm, gate_proj, up_proj, down_proj,
+          ple_gate, ple_proj, ple_w, scalar;
+    };
+    std::vector<LayerValues> weights;
+    weights.reserve(static_cast<std::size_t>(arch.layers));
+    for (int i = 0; i < arch.layers; ++i) {
+      const LayerArch &layer_arch = arch.layer_arch[static_cast<std::size_t>(i)];
+      const std::string p = "language_model.layers." + std::to_string(i) + ".";
+      const int hd = layer_arch.head_dim;
+      const int kv_heads = layer_arch.kv_heads;
+      LayerValues lv;
+      lv.input_layernorm = tensor_blob(graph, file, p + "input_layernorm.weight", hidden_shape, &report.weights, "Wln");
+      lv.post_attention_layernorm = tensor_blob(graph, file, p + "post_attention_layernorm.weight", hidden_shape, &report.weights, "Wln");
+      lv.pre_feedforward_layernorm = tensor_blob(graph, file, p + "pre_feedforward_layernorm.weight", hidden_shape, &report.weights, "Wln");
+      lv.post_feedforward_layernorm = tensor_blob(graph, file, p + "post_feedforward_layernorm.weight", hidden_shape, &report.weights, "Wln");
+      lv.ple_post_norm = tensor_blob(graph, file, p + "ple_block.post_per_layer_input_norm.weight", hidden_shape, &report.weights, "Wln");
+      lv.q_proj = tensor_blob(graph, file, p + "self_attn.q_proj.weight", {static_cast<std::int64_t>(arch.num_heads) * hd, arch.hidden}, &report.weights, "Wq");
+      lv.k_proj = tensor_blob(graph, file, p + "self_attn.k_proj.weight", {static_cast<std::int64_t>(kv_heads) * hd, arch.hidden}, &report.weights, "Wk");
+      lv.v_proj = tensor_blob(graph, file, p + "self_attn.v_proj.weight", {static_cast<std::int64_t>(kv_heads) * hd, arch.hidden}, &report.weights, "Wv");
+      lv.o_proj = tensor_blob(graph, file, p + "self_attn.o_proj.weight", {arch.hidden, static_cast<std::int64_t>(arch.num_heads) * hd}, &report.weights, "Wo");
+      lv.q_norm = tensor_blob(graph, file, p + "self_attn.q_norm.weight", {hd}, &report.weights, "Wqn");
+      lv.k_norm = tensor_blob(graph, file, p + "self_attn.k_norm.weight", {hd}, &report.weights, "Wkn");
+      lv.gate_proj = tensor_blob(graph, file, p + "mlp.gate_proj.weight", {arch.intermediate, arch.hidden}, &report.weights, "Wgate");
+      lv.up_proj = tensor_blob(graph, file, p + "mlp.up_proj.weight", {arch.intermediate, arch.hidden}, &report.weights, "Wup");
+      lv.down_proj = tensor_blob(graph, file, p + "mlp.down_proj.weight", {arch.hidden, arch.intermediate}, &report.weights, "Wdown");
+      lv.ple_gate = tensor_blob(graph, file, p + "ple_block.per_layer_input_gate.weight", square, &report.weights, "Wpg");
+      lv.ple_proj = tensor_blob(graph, file, p + "ple_block.per_layer_projection.weight", square, &report.weights, "Wpp");
+      std::vector<std::uint16_t> slab;
+      slab.reserve(static_cast<std::size_t>(arch.hidden) * arch.hidden);
+      const std::size_t slab_offset = static_cast<std::size_t>(i) * arch.hidden * arch.hidden;
+      slab.insert(slab.end(), ple_bits.begin() + static_cast<std::ptrdiff_t>(slab_offset),
+                  ple_bits.begin() + static_cast<std::ptrdiff_t>(slab_offset + static_cast<std::size_t>(arch.hidden) * arch.hidden));
+      lv.ple_w = graph.program.const_blob(graph.blobs, bits_to_bytes(slab), square, "Wplew");
+      std::vector<std::uint16_t> scalar_bits;
+      std::string scalar_error;
+      if (!convert_safetensors_tensor_to_fp16(file, p + "layer_scalar", {1}, &scalar_bits, &report.weights, &scalar_error)) {
+        throw std::runtime_error(scalar_error);
+      }
+      lv.scalar = graph.program.const_f16_bits(scalar_bits, {1});
+      weights.push_back(std::move(lv));
+    }
+    // Zero biases shared by output width (deduplicated in weight.bin).
+    auto zero_bias = [&](int width) {
+      return graph.program.const_blob(graph.blobs, bits_to_bytes(std::vector<std::uint16_t>(static_cast<std::size_t>(width), 0)),
+                                      {width}, "bias");
+    };
+    const mlp::Value z512 = zero_bias(arch.hidden);
+    const mlp::Value z768 = zero_bias(arch.embedding_dim);
+    const mlp::Value z1024 = zero_bias(1024);
+    const mlp::Value z2048 = zero_bias(arch.intermediate);
+
+    // RoPE tables at absolute positions 0..63 come from the config rope_theta values.
+    double theta_swa = 0.0;
+    double theta_glb = 0.0;
+    for (const LayerArch &layer : arch.layer_arch) {
+      if (layer.sliding) theta_swa = layer.rope_theta;
+      else theta_glb = layer.rope_theta;
+    }
+    const mlp::Value cos_swa = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(kBucket, 256, theta_swa, true)), {kBucket, 256}, "tcos");
+    const mlp::Value sin_swa = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(kBucket, 256, theta_swa, false)), {kBucket, 256}, "tsin");
+    const mlp::Value cos_glb = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(kBucket, 512, theta_glb, true)), {kBucket, 512}, "tcos");
+    const mlp::Value sin_glb = graph.program.const_blob(graph.blobs, bits_to_bytes(rope_table_bits(kBucket, 512, theta_glb, false)), {kBucket, 512}, "tsin");
+
+    // ---------- embed_64 ML Program graph ----------
+    const mlp::Value x0{"inputs_embeds", mlp::kDataTypeFloat16, {1, kBucket, kHidden}};
+    const mlp::Value global_bias{"global_bias", mlp::kDataTypeFloat16, {1, 1, kBucket, kBucket}};
+    const mlp::Value local_bias{"local_bias", mlp::kDataTypeFloat16, {1, 1, kBucket, kBucket}};
+    const mlp::Value pool{"pool", mlp::kDataTypeFloat16, {kSlots, kBucket}};
+    mlp::Value x = x0;
+    for (int i = 0; i < arch.layers; ++i) {
+      const LayerArch &layer_arch = arch.layer_arch[static_cast<std::size_t>(i)];
+      const LayerValues &lv = weights[static_cast<std::size_t>(i)];
+      const int hd = layer_arch.head_dim;
+      const int kvh = layer_arch.kv_heads;
+      const int nh = arch.num_heads;
+      const int gfold = nh / kvh;
+      const bool sliding = layer_arch.sliding;
+      const mlp::Value h = graph.rms(x, lv.input_layernorm);
+      mlp::Value q = graph.linear(h, lv.q_proj, hd == 256 ? z1024 : z2048);
+      q = graph.reshape(q, {1, kBucket, nh, hd});
+      q = graph.transpose(q, {0, 2, 1, 3});
+      q = graph.rms(q, lv.q_norm);
+      mlp::Value k = graph.linear(h, lv.k_proj, z512);
+      k = graph.reshape(k, {1, kBucket, kvh, hd});
+      k = graph.transpose(k, {0, 2, 1, 3});
+      k = graph.rms(k, lv.k_norm);
+      mlp::Value v = graph.linear(h, lv.v_proj, z512);
+      v = graph.reshape(v, {1, kBucket, kvh, hd});
+      v = graph.transpose(v, {0, 2, 1, 3});
+      v = graph.rms(v, std::nullopt);
+      const mlp::Value &cos_table = sliding ? cos_swa : cos_glb;
+      const mlp::Value &sin_table = sliding ? sin_swa : sin_glb;
+      auto rope = [&](mlp::Value t) {
+        const int half = hd / 2;
+        const mlp::Value scaled = graph.mul(t, cos_table);
+        const std::vector<std::int32_t> dims = {1, nh, kBucket, hd};
+        mlp::Value first = graph.slice_by_index(t, {0, 0, 0, half}, dims, {true, true, true, true}, nullptr);
+        first = graph.mul(first, graph.program.const_f16_bits({0xbc00u}, {}));
+        mlp::Value second = graph.slice_by_index(t, {0, 0, 0, 0}, {1, nh, kBucket, half}, {true, true, true, false}, nullptr);
+        mlp::Value rotated = graph.concat_last({first, second});
+        rotated = graph.mul(rotated, sin_table);
+        return graph.add(scaled, rotated);
+      };
+      const mlp::Value q_rot = rope(q);
+      const mlp::Value k_rot = rope(k);
+      mlp::Value qf = graph.reshape(q_rot, {1, kvh, static_cast<std::int64_t>(gfold) * kBucket, hd});
+      mlp::Value scores = graph.matmul(qf, k_rot, false, true);
+      scores = graph.reshape(scores, {1, nh, kBucket, kBucket});
+      scores = graph.add(scores, sliding ? local_bias : global_bias);
+      mlp::Value attn_weights = graph.softmax(scores);
+      attn_weights = graph.reshape(attn_weights, {1, kvh, static_cast<std::int64_t>(gfold) * kBucket, kBucket});
+      mlp::Value att = graph.matmul(attn_weights, v, false, false);
+      att = graph.reshape(att, {1, nh, kBucket, hd});
+      att = graph.transpose(att, {0, 2, 1, 3});
+      att = graph.reshape(att, {1, kBucket, static_cast<std::int64_t>(nh) * hd});
+      const mlp::Value o = graph.linear(att, lv.o_proj, z512);
+      const mlp::Value attn_out = graph.rms(o, lv.post_attention_layernorm);
+      const mlp::Value x1 = graph.add(x, attn_out);
+      const mlp::Value h2 = graph.rms(x1, lv.pre_feedforward_layernorm);
+      const mlp::Value gate = graph.linear(h2, lv.gate_proj, z2048);
+      const mlp::Value up = graph.linear(h2, lv.up_proj, z2048);
+      const mlp::Value gated = graph.mul(graph.gelu_exact(gate), up);
+      const mlp::Value down = graph.linear(gated, lv.down_proj, z512);
+      const mlp::Value ff = graph.rms(down, lv.post_feedforward_layernorm);
+      const mlp::Value x2 = graph.add(x1, ff);
+      mlp::Value ple = graph.linear(x0, lv.ple_w, z512);
+      ple = graph.mul(ple, graph.program.const_f16_bits({0x29a8u}, {}));
+      ple = graph.rms(ple, w_ple_norm);
+      mlp::Value ple_gate = graph.linear(x2, lv.ple_gate, z512);
+      ple_gate = graph.gelu_exact(ple_gate);
+      mlp::Value gte = graph.mul(ple_gate, ple);
+      mlp::Value ple_out = graph.linear(gte, lv.ple_proj, z512);
+      ple_out = graph.rms(ple_out, lv.ple_post_norm);
+      const mlp::Value x3 = graph.add(x2, ple_out);
+      x = graph.mul(x3, lv.scalar);
+    }
+    mlp::Value hn = graph.rms(x, w_norm);
+    const std::vector<bool> head_squeeze = {true, false, false};
+    mlp::Value hs = graph.slice_by_index(hn, {0, 0, 0}, {1, kBucket, kHidden}, {false, true, true}, &head_squeeze);
+    mlp::Value pooled = graph.matmul(pool, hs, false, false);
+    mlp::Value e = graph.linear(pooled, w_proj, z768);
+    mlp::Value emax = graph.reduce_last("reduce_max", graph.abs(e));
+    emax = graph.maximum(emax, graph.program.const_f16_bits({0x068eu}, {}));
+    mlp::Value ediv = graph.real_div(e, emax);
+    mlp::Value esum = graph.reduce_last("reduce_sum", graph.mul(ediv, ediv));
+    mlp::Value eadd = graph.add(esum, graph.program.const_f16_bits({0x0011u}, {}));
+    mlp::Value eroot = graph.rsqrt(eadd, graph.program.const_f32(1e-12f));
+    mlp::Value en = graph.mul(ediv, eroot);
+    const mlp::Value dtype_value = graph.program.const_string("fp32");
+    (void)graph.program.op("cast", {{"x", {en}}, {"dtype", {dtype_value}}}, mlp::kDataTypeFloat32,
+                            {kSlots, kEmbedding}, "embedding");
+
+    mlp::ModelSpec spec;
+    spec.function_name = kFunctionName;
+    spec.opset = "CoreML8";
+    spec.inputs = {{"inputs_embeds", 65552, {1, kBucket, kHidden}},
+                   {"global_bias", 65552, {1, 1, kBucket, kBucket}},
+                   {"local_bias", 65552, {1, 1, kBucket, kBucket}},
+                   {"pool", 65552, {kSlots, kBucket}}};
+    spec.outputs = {{"embedding", 65568, {kSlots, kEmbedding}}};
+    const std::string model_bytes = graph.program.serialize_model(spec);
+    const std::string weight_bytes = graph.blobs.serialize();
+
+    // ---------- external embeddings.bf16 (raw official table) ----------
+    std::vector<std::uint8_t> table;
+    std::string table_error;
+    if (!convert_embedding_table(file, arch, &table, &report, &table_error)) {
+      throw std::runtime_error(table_error);
+    }
+
+    // ---------- write package + assets into the output directory ----------
+    const std::string package_path = output_dir + "/" + kPackageDirName;
+    const std::string coreml_path = package_path + "/Data/com.apple.CoreML";
+    fs::create_directories(coreml_path + "/weights");
+    const std::string model_path = coreml_path + "/model.mlmodel";
+    const std::string weight_path = coreml_path + "/weights/weight.bin";
+    write_text_file(model_path, model_bytes);
+    write_text_file(weight_path, weight_bytes);
+    static const char *kPackageManifest =
+        "{\n"
+        "    \"fileFormatVersion\": \"1.0.0\",\n"
+        "    \"itemInfoEntries\": {\n"
+        "        \"22C12B36-3B73-4306-AB4B-92147B640919\": {\n"
+        "            \"author\": \"com.apple.CoreML\",\n"
+        "            \"description\": \"CoreML Model Weights\",\n"
+        "            \"name\": \"weights\",\n"
+        "            \"path\": \"com.apple.CoreML/weights\"\n"
+        "        },\n"
+        "        \"DE532AB6-1D84-4DCA-AE15-36229747E3A4\": {\n"
+        "            \"author\": \"com.apple.CoreML\",\n"
+        "            \"description\": \"CoreML Model Specification\",\n"
+        "            \"name\": \"model.mlmodel\",\n"
+        "            \"path\": \"com.apple.CoreML/model.mlmodel\"\n"
+        "        }\n"
+        "    },\n"
+        "    \"rootModelIdentifier\": \"DE532AB6-1D84-4DCA-AE15-36229747E3A4\"\n"
+        "}\n";
+    write_text_file(package_path + "/Manifest.json", kPackageManifest);
+    const std::string table_path = output_dir + "/embeddings.bf16";
+    {
+      std::ofstream out(table_path, std::ios::binary | std::ios::trunc);
+      if (!out) throw std::runtime_error("cannot write '" + table_path + "'");
+      out.write(reinterpret_cast<const char *>(table.data()), static_cast<std::streamsize>(table.size()));
+      if (!out) throw std::runtime_error("cannot write '" + table_path + "'");
+    }
+    const std::string tokenizer_path = output_dir + "/tokenizer.json";
+    {
+      std::ifstream in(model_dir + "/tokenizer.json", std::ios::binary);
+      if (!in) throw std::runtime_error("cannot read source tokenizer.json");
+      std::ofstream out(tokenizer_path, std::ios::binary | std::ios::trunc);
+      if (!out) throw std::runtime_error("cannot write '" + tokenizer_path + "'");
+      out << in.rdbuf();
+      if (!out || in.bad()) throw std::runtime_error("cannot copy tokenizer.json into the cache entry");
+    }
+
+    report.operation_count = graph.program.operation_count();
+    report.weight_blob_count = graph.blobs.count();
+    report.model_bytes = model_bytes.size();
+    report.weight_bytes = weight_bytes.size();
+    report.model_sha256 = sha256_bytes(model_bytes);
+    report.weight_sha256 = sha256_bytes(weight_bytes);
+    report.embedding_table_sha256 = sha256_file(table_path);
+
+    // ---------- deterministic conversion report ----------
+    Json doc = Json::object();
+    doc.set("format", Json("ghostane-embed-gemma-conversion-report/1"));
+    doc.set("model_name", Json("embeddinggemma-2"));
+    doc.set("function_name", Json(kFunctionName));
+    doc.set("bucket_tokens", Json(kBucket));
+    doc.set("profile", Json("fp16"));
+    doc.set("target_compute_units", Json("cpuAndNeuralEngine"));
+    doc.set("source_directory_is_read_only", Json(true));
+    doc.set("config", arch.config);
+    Json source = Json::object();
+    Json files = Json::array();
+    if (source_fingerprint != nullptr && !source_fingerprint->files.empty()) {
+      source.set("fingerprint_sha256", Json(source_fingerprint->sha256));
+      for (const CoreMlFileDigest &digest : source_fingerprint->files) {
+        Json item = Json::object();
+        item.set("path", Json(digest.path));
+        item.set("bytes", Json(static_cast<long long>(digest.bytes)));
+        item.set("sha256", Json(digest.sha256));
+        files.push(std::move(item));
+      }
+    } else {
+      for (const char *name : {"config.json", "model.safetensors", "tokenizer.json"}) {
+        const std::string path = model_dir + "/" + name;
+        Json item = Json::object();
+        item.set("path", Json(name));
+        item.set("bytes", Json(static_cast<long long>(fs::file_size(path))));
+        item.set("sha256", Json(sha256_file(path)));
+        files.push(std::move(item));
+      }
+    }
+    source.set("files", std::move(files));
+    doc.set("source", std::move(source));
+    Json weights_doc = Json::object();
+    weights_doc.set("tensors", Json(static_cast<long long>(report.weights.weight_tensors)));
+    weights_doc.set("elements", Json(static_cast<long long>(report.weights.weight_elements)));
+    weights_doc.set("bf16_tensors", Json(static_cast<long long>(report.weights.bf16_tensors)));
+    weights_doc.set("f32_tensors", Json(static_cast<long long>(report.weights.f32_tensors)));
+    weights_doc.set("overflow_count", Json(static_cast<long long>(report.weights.overflow_count)));
+    weights_doc.set("nonfinite_count", Json(static_cast<long long>(report.weights.nonfinite_count)));
+    weights_doc.set("max_abs", Json(report.weights.max_abs));
+    weights_doc.set("fp16_max_finite", Json(65504.0));
+    doc.set("weights", std::move(weights_doc));
+    Json table_doc = Json::object();
+    table_doc.set("file", Json("embeddings.bf16"));
+    table_doc.set("source_dtype", Json(report.embedding_table_source_dtype));
+    table_doc.set("dtype", Json("bfloat16"));
+    {
+      Json shape = Json::array();
+      shape.push(Json(arch.vocab));
+      shape.push(Json(arch.hidden));
+      table_doc.set("shape", std::move(shape));
+    }
+    table_doc.set("elements", Json(static_cast<long long>(report.embedding_table_elements)));
+    table_doc.set("bytes", Json(static_cast<long long>(report.embedding_table_bytes)));
+    table_doc.set("nonfinite_count", Json(static_cast<long long>(report.embedding_table_nonfinite)));
+    table_doc.set("overflow_count", Json(static_cast<long long>(report.embedding_table_overflow)));
+    table_doc.set("max_abs", Json(report.embedding_table_max_abs));
+    table_doc.set("sha256", Json(report.embedding_table_sha256));
+    doc.set("embedding_table", std::move(table_doc));
+    Json package = Json::object();
+    package.set("operations", Json(static_cast<long long>(report.operation_count)));
+    package.set("weight_blobs", Json(static_cast<long long>(report.weight_blob_count)));
+    package.set("model_mlmodel_bytes", Json(static_cast<long long>(report.model_bytes)));
+    package.set("model_mlmodel_sha256", Json(report.model_sha256));
+    package.set("weight_bin_bytes", Json(static_cast<long long>(report.weight_bytes)));
+    package.set("weight_bin_sha256", Json(report.weight_sha256));
+    doc.set("package", std::move(package));
+    Json outputs = Json::array();
+    for (const std::string &relative : {std::string(kPackageDirName) + "/Manifest.json",
+                                         std::string(kPackageDirName) + "/Data/com.apple.CoreML/model.mlmodel",
+                                         std::string(kPackageDirName) + "/Data/com.apple.CoreML/weights/weight.bin",
+                                         std::string("embeddings.bf16"), std::string("tokenizer.json")}) {
+      const std::string path = output_dir + "/" + relative;
+      Json item = Json::object();
+      item.set("path", Json(relative));
+      item.set("bytes", Json(static_cast<long long>(fs::file_size(path))));
+      item.set("sha256", Json(sha256_file(path)));
+      outputs.push(std::move(item));
+    }
+    doc.set("outputs", std::move(outputs));
+    const std::string report_path = output_dir + "/" + kConversationReportName;
+    write_text_file(report_path, doc.dump(2) + "\n");
+    report.report_path = report_path;
+    if (report_out != nullptr) *report_out = std::move(report);
+    if (error != nullptr) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = std::string("Gemma safetensors conversion failed: ") + e.what();
+    return false;
+  }
+}
+
+}  // namespace ghostane
