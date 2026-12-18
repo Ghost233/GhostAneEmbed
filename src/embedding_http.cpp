@@ -39,9 +39,32 @@ struct FlatPart {
   std::string text;
   bool has_image = false;
   std::string image;
+  bool has_input_type = false;
+  TextInputType input_type = TextInputType::kRaw;
   bool has_audio = false;
   std::string audio;
 };
+
+bool parse_text_input_type(const json::Value &value, TextInputType *out, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (value.type != json::Value::Type::String) {
+    return fail("'input_type' must be a string choosing one of raw, query or document");
+  }
+  if (value.string == "raw") {
+    *out = TextInputType::kRaw;
+  } else if (value.string == "query") {
+    *out = TextInputType::kQuery;
+  } else if (value.string == "document") {
+    *out = TextInputType::kDocument;
+  } else {
+    return fail("'input_type' '" + value.string +
+                "' is not supported; supported values are raw, query and document");
+  }
+  return true;
+}
 
 bool parse_flat_part(const json::Value &value, FlatPart *part, std::string *error) {
   auto fail = [&](const std::string &message) {
@@ -70,9 +93,12 @@ bool parse_flat_part(const json::Value &value, FlatPart *part, std::string *erro
       part->has_image = true;
       part->image = member.second.string;
     } else if (key == "input_type") {
-      if (member.second.type != json::Value::Type::String || member.second.string != "raw") {
-        return fail("'input_type' inside input objects only supports 'raw' in this build");
+      if (part->has_input_type) return fail("duplicate 'input_type' field in input object");
+      std::string type_error;
+      if (!parse_text_input_type(member.second, &part->input_type, &type_error)) {
+        return fail(type_error + " inside input objects");
       }
+      part->has_input_type = true;
     } else if (key == "audio") {
       if (member.second.type != json::Value::Type::String) {
         if (member.second.type == json::Value::Type::Array) {
@@ -176,7 +202,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   for (const auto &member : parsed->object) {
     const std::string &key = member.first;
     if (key == "input" || key == "model" || key == "encoding_format" || key == "input_type" ||
-        key == "dimensions") {
+        key == "prompt_name" || key == "dimensions") {
       continue;
     }
     if (key == "messages") {
@@ -192,13 +218,21 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     return json_error(400, "'input' must be a string or a flat image/image+text object");
   }
 
+  bool has_top_input_type = false;
+  TextInputType top_input_type = TextInputType::kRaw;
   if (const json::Value *input_type = parsed->find("input_type")) {
-    if (input_type->type != json::Value::Type::String) return json_error(400, "'input_type' must be a string");
-    if (input_type->string != "raw") {
-      return json_error(400, "'input_type' '" + input_type->string +
-                               "' is not supported in this build; only 'raw' is supported (task prefixes are "
-                               "not implemented)");
+    has_top_input_type = true;
+    std::string input_type_error;
+    if (!parse_text_input_type(*input_type, &top_input_type, &input_type_error)) {
+      return json_error(400, input_type_error);
     }
+  }
+  std::string prompt_name;
+  if (const json::Value *prompt = parsed->find("prompt_name")) {
+    if (prompt->type != json::Value::Type::String || prompt->string.empty()) {
+      return json_error(400, "'prompt_name' must be a non-empty string naming an official EmbeddingGemma 2 prompt");
+    }
+    prompt_name = prompt->string;
   }
 
   std::string response_model = served_model;
@@ -244,6 +278,8 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   bool multimodal = false;
   MultimodalRequest multimodal_request;
   std::string raw_text;
+  TextInputType effective_input_type = top_input_type;
+  bool non_raw_part_input_type = false;
   if (input->type == json::Value::Type::String) {
     raw_text = input->string;
   } else if (input->type == json::Value::Type::Object) {
@@ -260,7 +296,14 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       multimodal = true;
     } else if (!part.has_image) {
       raw_text = part.text;
+      if (part.has_input_type) {
+        if (has_top_input_type && top_input_type != part.input_type) {
+          return json_error(400, "'input_type' inside the input object conflicts with the top-level 'input_type'");
+        }
+        effective_input_type = part.input_type;
+      }
     } else {
+      if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
       std::vector<FlatPart> parts = {part};
       multimodal_request.image = part.image;
       multimodal_request.text = canonical_multimodal_prompt(parts);
@@ -278,6 +321,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       std::string flat_error;
       if (!parse_flat_part(entry, &part, &flat_error)) return json_error(400, flat_error);
       if (part.has_image) ++images;
+      if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
       if (part.has_audio) ++audios;
       parts.push_back(part);
     }
@@ -312,6 +356,14 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   }
 
   if (multimodal) {
+    if (top_input_type != TextInputType::kRaw || non_raw_part_input_type) {
+      return json_error(400, "'input_type' task prefixes are only supported for text-only inputs in this build; "
+                               "image inputs must be sent with raw/omitted 'input_type'");
+    }
+    if (!prompt_name.empty()) {
+      return json_error(400, "'prompt_name' task prefixes are only supported for text-only inputs in this build; "
+                               "image inputs must be sent without a task prefix");
+    }
     std::string source_error;
     if (!multimodal_request.audio.empty()) {
       if (!validate_audio_source_reference(multimodal_request.audio, &source_error)) return json_error(400, source_error);
@@ -326,7 +378,13 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   if (multimodal) {
     kind = backend->embed_multimodal(multimodal_request, &result, &backend_error);
   } else {
-    kind = backend->embed_raw_text(raw_text, &result, &backend_error);
+    if (!prompt_name.empty() && effective_input_type != TextInputType::kRaw) {
+      return json_error(400, "'prompt_name' cannot be combined with non-raw 'input_type' '" +
+                               std::string(text_input_type_name(effective_input_type)) +
+                               "'; omit 'input_type' (default raw) when selecting an official prompt_name");
+    }
+    const TextRequest text_request{raw_text, effective_input_type, prompt_name};
+    kind = backend->embed_text(text_request, &result, &backend_error);
   }
   if (kind == EmbedResultKind::kRejected) {
     return json_error(400, backend_error.empty() ? "embedding request rejected" : backend_error);

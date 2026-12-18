@@ -40,6 +40,7 @@ add_library(ghostane_core STATIC
   src/gemma_embedding.mm
   src/gemma_gguf_converter.cpp
   src/gemma_safetensors_converter.cpp
+  src/gemma_task_prompt.cpp
   src/gemma_vision.mm
   src/gguf.cpp
   src/health.cpp
@@ -207,6 +208,11 @@ if(BUILD_TESTING)
   target_link_libraries(embedding_http_tests PRIVATE ghostane_core)
   target_compile_options(embedding_http_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME embedding_http COMMAND embedding_http_tests)
+
+  add_executable(gemma_task_prompt_tests tests/gemma_task_prompt_tests.cpp)
+  target_link_libraries(gemma_task_prompt_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_task_prompt_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_task_prompt COMMAND gemma_task_prompt_tests)
 
   add_executable(http_timeout_tests tests/http_timeout_tests.cpp)
   target_link_libraries(http_timeout_tests PRIVATE ghostane_core)

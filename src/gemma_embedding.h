@@ -108,6 +108,8 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
   const ModelMetadata &metadata() const override;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
+  EmbedResultKind embed_text(const TextRequest &request, EmbeddingVector *out,
+                             std::string *error) const override;
   EmbedResultKind embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
                                    std::string *error) const override;
 

@@ -30,6 +30,7 @@
 #include "ane_quant.h"
 #include "coreml_cache.h"
 #include "gemma_safetensors_converter.h"
+#include "gemma_task_prompt.h"
 #include "gemma_gguf_converter.h"
 #include "gemma_vision.h"
 #include "gemma_audio.h"
@@ -997,6 +998,19 @@ EmbedResultKind GemmaEmbeddingEngine::embed_raw_text(const std::string &text, Em
   }
 }
 
+EmbedResultKind GemmaEmbeddingEngine::embed_text(const TextRequest &request, EmbeddingVector *out,
+                                              std::string *error) const {
+  // T05a: route raw/query/document and official prompt_name values to the exact
+  // official EmbeddingGemma 2 task template, never stacking duplicate templates,
+  // then reuse the existing raw-text tokenization/Core ML path unchanged.
+  GemmaPromptResult prompt;
+  std::string routing_error;
+  if (!apply_gemma_task_prompt(request.text, request.input_type, request.prompt_name, &prompt, &routing_error)) {
+    if (error != nullptr) *error = routing_error;
+    return EmbedResultKind::kRejected;
+  }
+  return embed_raw_text(prompt.effective_text, out, error);
+}
 EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
                                                        std::string *error) const {
   constexpr std::size_t kImageBucketTokens = 512;
