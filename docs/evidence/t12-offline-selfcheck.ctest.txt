@@ -1,0 +1,9 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t12-offline-self-check/build
+    Start 31: selfcheck_cli
+1/2 Test #31: selfcheck_cli ....................   Passed    0.01 sec
+    Start 32: offline_selfcheck
+2/2 Test #32: offline_selfcheck ................   Passed   43.76 sec
+
+100% tests passed out of 2
+
+Total Test time (real) =  43.77 sec

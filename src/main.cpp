@@ -57,6 +57,7 @@ int main(int argc, char **argv) {
     options.model_dir = parsed.options.model;
     options.reference_dir = parsed.options.reference_dir;
     options.output_path = parsed.options.self_check_output;
+    options.cache_dir = parsed.options.cache_dir;
     options.ane_segment = parsed.options.ane_segment;
     options.chunk_size = parsed.options.chunk_size;
     return ghostane::run_self_check(options);
