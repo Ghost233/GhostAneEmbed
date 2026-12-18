@@ -205,6 +205,176 @@ void test_full_attention() {
   check(near(out[0], 0.5f) && near(out[1], 1.0f), "GQA head 0 row0");
 }
 
+void test_stateful_causal_conv() {
+  std::printf("\n[stateful causal conv1d + silu]\n");
+  const int channels = 3, kernel = 4, length = 13;
+  std::vector<float> x(static_cast<std::size_t>(length) * channels);
+  std::vector<float> w(static_cast<std::size_t>(channels) * kernel);
+  for (int t = 0; t < length; ++t)
+    for (int c = 0; c < channels; ++c) x[t * channels + c] = 0.17f * (t + 1) - 0.09f * c;
+  for (int c = 0; c < channels; ++c)
+    for (int k = 0; k < kernel; ++k) w[c * kernel + k] = 0.11f + 0.07f * c - 0.03f * k;
+  std::vector<float> reference;
+  ghostane::causal_conv1d_silu(x.data(), w.data(), length, channels, kernel, reference);
+  const int chunks[] = {1, 2, 5, 5};
+  std::vector<float> state(static_cast<std::size_t>(channels) * (kernel - 1), 0.0f);
+  std::vector<float> chunked;
+  int offset = 0;
+  for (const int chunk : chunks) {
+    std::vector<float> out;
+    ghostane::causal_conv1d_silu_stateful(x.data() + static_cast<std::size_t>(offset) * channels,
+                                          w.data(), chunk, channels, kernel, state.data(), out);
+    chunked.insert(chunked.end(), out.begin(), out.end());
+    offset += chunk;
+  }
+  check(offset == length && chunked.size() == reference.size(), "chunked conv shape matches full sequence");
+  bool all_close = chunked.size() == reference.size();
+  for (std::size_t i = 0; i < std::min(chunked.size(), reference.size()); ++i) {
+    if (!near(chunked[i], reference[i], 1e-6f)) all_close = false;
+  }
+  check(all_close, "chunked conv outputs match full-sequence conv+silu");
+  bool history_ok = true;
+  for (int c = 0; c < channels; ++c) {
+    for (int r = 0; r < kernel - 1; ++r) {
+      const int t = length - (kernel - 1) + r;
+      if (!near(state[c * (kernel - 1) + r], x[t * channels + c], 1e-7f)) history_ok = false;
+    }
+  }
+  check(history_ok, "conv state retains the last kernel-1 raw projected inputs per channel");
+  std::fill(state.begin(), state.end(), 0.0f);
+  std::vector<float> repeated;
+  offset = 0;
+  for (const int chunk : chunks) {
+    std::vector<float> out;
+    ghostane::causal_conv1d_silu_stateful(x.data() + static_cast<std::size_t>(offset) * channels,
+                                          w.data(), chunk, channels, kernel, state.data(), out);
+    repeated.insert(repeated.end(), out.begin(), out.end());
+    offset += chunk;
+  }
+  check(repeated == chunked, "zeroed conv state reproduces the first request exactly");
+}
+
+void test_stateful_gdn_recurrence() {
+  std::printf("\n[stateful GDN recurrence]\n");
+  const int heads = 2, kd = 3, vd = 2, length = 9;
+  std::vector<float> q(static_cast<std::size_t>(length) * heads * kd);
+  std::vector<float> k(q.size()), v(static_cast<std::size_t>(length) * heads * vd);
+  std::vector<float> g(static_cast<std::size_t>(length) * heads);
+  std::vector<float> beta(g.size());
+  for (int t = 0; t < length; ++t) {
+    for (int h = 0; h < heads; ++h) {
+      for (int d = 0; d < kd; ++d) {
+        const int idx = (t * heads + h) * kd + d;
+        q[idx] = 0.3f * std::sin(0.7f * (t + 1) + 1.1f * (d + 1) + h);
+        k[idx] = 0.4f * std::cos(0.5f * (t + 1) + 0.8f * (d + 2) - h);
+      }
+      for (int d = 0; d < vd; ++d) {
+        v[(t * heads + h) * vd + d] = 0.6f * std::sin(0.4f * (t + 2) + 0.9f * (d + 1) - 0.3f * h);
+      }
+      g[t * heads + h] = -0.15f - 0.03f * ((t + h) % 4);
+      beta[t * heads + h] = 0.2f + 0.05f * ((t * 2 + h) % 5);
+    }
+  }
+  std::vector<float> reference;
+  ghostane::gated_delta_recurrence(q.data(), k.data(), v.data(), g.data(), beta.data(), length,
+                                     heads, kd, vd, reference);
+  const std::size_t state_size = static_cast<std::size_t>(heads) * kd * vd;
+  std::vector<float> state(state_size, 0.0f);
+  const int chunks[] = {1, 2, 4, 2};
+  std::vector<float> chunked;
+  int offset = 0;
+  for (const int chunk : chunks) {
+    std::vector<float> out;
+    const std::size_t off = static_cast<std::size_t>(offset) * heads;
+    ghostane::gated_delta_recurrence_stateful(
+        q.data() + off * kd, k.data() + off * kd, v.data() + off * vd,
+        g.data() + off, beta.data() + off, chunk, heads, kd, vd, state.data(), out);
+    chunked.insert(chunked.end(), out.begin(), out.end());
+    offset += chunk;
+  }
+  bool all_close = chunked.size() == reference.size() && offset == length;
+  for (std::size_t i = 0; i < std::min(chunked.size(), reference.size()); ++i) {
+    if (!near(chunked[i], reference[i], 1e-5f)) all_close = false;
+  }
+  check(all_close, "chunked GDN outputs match the carried FP32 recurrence state");
+  check(ghostane::all_finite(state) && !(state == std::vector<float>(state_size, 0.0f)),
+        "recurrence state matrix is finite and updated across chunks");
+  std::fill(state.begin(), state.end(), 0.0f);
+  std::vector<float> repeated;
+  offset = 0;
+  for (const int chunk : chunks) {
+    std::vector<float> out;
+    const std::size_t off = static_cast<std::size_t>(offset) * heads;
+    ghostane::gated_delta_recurrence_stateful(
+        q.data() + off * kd, k.data() + off * kd, v.data() + off * vd,
+        g.data() + off, beta.data() + off, chunk, heads, kd, vd, state.data(), out);
+    repeated.insert(repeated.end(), out.begin(), out.end());
+    offset += chunk;
+  }
+  check(repeated == chunked, "zeroed recurrence state reproduces the first request exactly");
+}
+
+void test_full_attention_cache() {
+  std::printf("\n[stateful full attention cache]\n");
+  const int L = 7, qheads = 4, kvheads = 2, D = 3;
+  const int qs = qheads * D, ks = kvheads * D;
+  std::vector<float> q(static_cast<std::size_t>(L) * qs), k(static_cast<std::size_t>(L) * ks);
+  std::vector<float> v(k.size()), gate(static_cast<std::size_t>(L) * qs);
+  for (int t = 0; t < L; ++t) {
+    for (int h = 0; h < qheads; ++h)
+      for (int d = 0; d < D; ++d) {
+        q[t * qs + h * D + d] = 0.5f * std::sin(0.3f * (t + 1) + 0.7f * d + 0.2f * h);
+        gate[t * qs + h * D + d] = 0.25f * std::cos(0.4f * t + 0.8f * d - h);
+      }
+    for (int kh = 0; kh < kvheads; ++kh)
+      for (int d = 0; d < D; ++d) {
+        k[t * ks + kh * D + d] = 0.4f * std::cos(0.2f * (t + 2) + 0.9f * d - 0.3f * kh);
+        v[t * ks + kh * D + d] = 0.6f * std::sin(0.5f * (t + 1) + 0.4f * d + 0.8f * kh);
+      }
+  }
+  std::vector<float> reference;
+  ghostane::full_attention_gated(q.data(), k.data(), v.data(), gate.data(), L, qheads, kvheads, D,
+                                  0.73f, reference);
+  const int chunks[] = {1, 2, 1, 3};
+  const int capacity = L;
+  std::vector<float> key_cache(static_cast<std::size_t>(kvheads) * D * capacity, 0.0f);
+  std::vector<float> value_cache(static_cast<std::size_t>(kvheads) * capacity * D, 0.0f);
+  std::vector<float> chunked;
+  int offset = 0;
+  for (const int chunk : chunks) {
+    std::vector<float> out;
+    ghostane::full_attention_gated_cache(
+        q.data() + static_cast<std::size_t>(offset) * qs,
+        k.data() + static_cast<std::size_t>(offset) * ks,
+        v.data() + static_cast<std::size_t>(offset) * ks,
+        gate.data() + static_cast<std::size_t>(offset) * qs, chunk, qheads, kvheads, D, 0.73f,
+        offset, capacity, key_cache.data(), value_cache.data(), out);
+    chunked.insert(chunked.end(), out.begin(), out.end());
+    offset += chunk;
+  }
+  bool all_close = chunked.size() == reference.size() && offset == L;
+  for (std::size_t i = 0; i < std::min(chunked.size(), reference.size()); ++i) {
+    if (!near(chunked[i], reference[i], 2e-5f)) all_close = false;
+  }
+  check(all_close, "chunked GQA attention with KV cache matches full causal attention");
+  std::fill(key_cache.begin(), key_cache.end(), 0.0f);
+  std::fill(value_cache.begin(), value_cache.end(), 0.0f);
+  std::vector<float> repeated;
+  offset = 0;
+  for (const int chunk : chunks) {
+    std::vector<float> out;
+    ghostane::full_attention_gated_cache(
+        q.data() + static_cast<std::size_t>(offset) * qs,
+        k.data() + static_cast<std::size_t>(offset) * ks,
+        v.data() + static_cast<std::size_t>(offset) * ks,
+        gate.data() + static_cast<std::size_t>(offset) * qs, chunk, qheads, kvheads, D, 0.73f,
+        offset, capacity, key_cache.data(), value_cache.data(), out);
+    repeated.insert(repeated.end(), out.begin(), out.end());
+    offset += chunk;
+  }
+  check(repeated == chunked, "cleared KV cache reproduces the first request exactly");
+}
+
 }  // namespace
 
 int main() {
@@ -216,6 +386,9 @@ int main() {
   test_gated_delta_recurrence();
   test_causal_conv();
   test_full_attention();
+  test_stateful_causal_conv();
+  test_stateful_gdn_recurrence();
+  test_full_attention_cache();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }

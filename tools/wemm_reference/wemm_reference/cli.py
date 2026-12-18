@@ -21,6 +21,7 @@ from .checkpoints import (
 from .compare import PROFILE_NOTES, compare_vectors, threshold_for_profile
 from .mrl import check_vector, norm_tolerance, pool
 from .report import CheckResult, render_case_report, render_summary
+from . import chunk_state
 
 HASHED_FILES = (
     "config.json", "tokenizer.json", "tokenizer_config.json",
@@ -284,6 +285,31 @@ def build_parser():
     compare.add_argument("--profile", choices=("fp32", "fp16", "w8a16", "w8a8", "w4a16"),
                          default="fp32")
     compare.set_defaults(func=command_compare)
+
+    chunk_cases = sub.add_parser("chunk-cases", help="write deterministic explicit token-id cases for long chunk-state checks")
+    chunk_cases.add_argument("--lengths", default="64,512,2048,8192,32768")
+    chunk_cases.add_argument("--embedding-token", type=int, default=248077)
+    chunk_cases.add_argument("--out", required=True)
+    chunk_cases.set_defaults(func=chunk_state.command_chunk_cases)
+
+    chunk_reference = sub.add_parser("chunk-reference", help="collect official PyTorch long-sequence vectors and chunk-boundary hiddens")
+    chunk_reference.add_argument("--model-dir", required=True)
+    chunk_reference.add_argument("--cases", required=True)
+    chunk_reference.add_argument("--chunk-sizes", required=True)
+    chunk_reference.add_argument("--probe-plan", default="", help="optional per-length boundary probe plan length:cs[,cs];..." )
+    chunk_reference.add_argument("--out", required=True)
+    chunk_reference.add_argument("--dtype", choices=("float32", "bfloat16"), default="float32")
+    chunk_reference.add_argument("--device", default="cpu")
+    chunk_reference.add_argument("--model-id", default="tencent/WeMM-Embedding-Omni-0.9B")
+    chunk_reference.add_argument("--revision", default="027287f57de3d701f73361bfd35a141c997ebd81")
+    chunk_reference.set_defaults(func=chunk_state.command_chunk_reference)
+
+    chunk_compare = sub.add_parser("chunk-compare", help="independently compare every chunk schedule against saved long references")
+    chunk_compare.add_argument("--reference-dir", required=True)
+    chunk_compare.add_argument("--candidate", required=True)
+    chunk_compare.add_argument("--profile", choices=("fp32", "fp16", "w8a16", "w8a8", "w4a16"), default="fp32")
+    chunk_compare.add_argument("--allow-subset", action="store_true", help="candidate report only covers a subset of reference cases")
+    chunk_compare.set_defaults(func=chunk_state.command_chunk_compare)
     return parser
 
 

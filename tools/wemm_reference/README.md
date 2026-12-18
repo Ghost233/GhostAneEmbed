@@ -75,6 +75,42 @@ PYTHONPATH=tools/wemm_reference .venv/bin/python -m wemm_reference compare \
 `--profile` 对应项目精度口径：`fp32` 0.9999，`fp16` 0.999，
 `w8a16`/`w8a8` 0.995，`w4a16` 0.995（对同源 CPU FP32 反量化参考）。
 
+## 长序列分块状态连续性（T21）
+
+这条验收路径把 WeMM 0.9B CPU FP32 参考前向延伸到长序列：引擎以显式 token id
+逐块执行，跨块携带 18 层 GDN 的因果 conv1d 历史与 FP32 递推矩阵、绝对位置
+RoPE 偏移和 6 层全注意力 KV 缓存；官方参考仍由外部 Python 环境独立采集。
+
+```bash
+# 1. 生成可复现的显式 token 输入（64/512/2048/8192/32768）
+PYTHONPATH=tools/wemm_reference .venv/bin/python -m wemm_reference chunk-cases \
+  --out tools/wemm_reference/cases/long-sequence.json
+
+# 2. 外部官方 PyTorch FP32 整段前向参考：末位池化向量 + 块边界 final-norm hidden
+PYTHONPATH=tools/wemm_reference .venv/bin/python -m wemm_reference chunk-reference \
+  --model-dir /path/to/WeMM-Embedding-Omni-0.9B \
+  --cases tools/wemm_reference/cases/long-sequence.json \
+  --chunk-sizes 7,64,333,512,1000,3000 \
+  --probe-plan '64:7,64,333,1000;512:7,64,333,1000;2048:7,64,333,1000,512,3000;8192:512,3000;32768:512,3000' \
+  --out tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B-long-state
+
+# 3. 真实引擎 CLI：整段前向 vs 多分块调度，输出 JSON 报告
+./build/ghost-ane-embed -m /path/to/WeMM-Embedding-Omni-0.9B \
+  --chunk-state-check tools/wemm_reference/cases/long-sequence.json \
+  --chunk-sizes 512,3000 \
+  --chunk-reference-dir tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B-long-state \
+  --self-check-output /tmp/t21-long.json
+
+# 4. 外部独立复核每项调度向量与块边界覆盖
+PYTHONPATH=tools/wemm_reference .venv/bin/python -m wemm_reference chunk-compare \
+  --reference-dir tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B-long-state \
+  --candidate /tmp/t21-long.json --profile fp32
+```
+
+`--probe-plan` 为每个长度指定需要官方块边界 hidden 的块大小，使参考证据保持紧凑；
+同一 cases 文件也可截取短长度子集（例如 `chunk-cases --lengths 64,512,2048`）以增加
+非对齐/奇数块大小调度。引擎运行时不需要 Python，也不读取 Python 虚拟环境。
+
 ## 产物
 
 ```

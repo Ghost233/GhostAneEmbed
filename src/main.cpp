@@ -21,6 +21,7 @@
 #include "signals.h"
 #include "tokenizer.h"
 #include "tokenizer_http.h"
+#include "wemm_chunk_check.h"
 
 namespace {
 
@@ -64,7 +65,17 @@ int main(int argc, char **argv) {
     options.model_dir = parsed.options.model;
     options.reference_dir = parsed.options.reference_dir;
     options.output_path = parsed.options.self_check_output;
+    options.chunk_size = parsed.options.chunk_size;
     return ghostane::run_self_check(options);
+  }
+  if (!parsed.options.chunk_state_check.empty()) {
+    ghostane::ChunkStateCheckOptions options;
+    options.model_dir = parsed.options.model;
+    options.cases_path = parsed.options.chunk_state_check;
+    options.chunk_sizes = parsed.options.chunk_sizes;
+    options.reference_dir = parsed.options.chunk_reference_dir;
+    options.output_path = parsed.options.self_check_output;
+    return ghostane::run_chunk_state_check(options);
   }
 
   // Serving mode. A GGUF file loads only the native tokenizer (T02); a model

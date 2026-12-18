@@ -16,6 +16,7 @@ struct SelfCheckOptions {
   std::string model_dir;
   std::string reference_dir;  // optional; auto-discovered when empty
   std::string output_path;    // optional; stdout gets the JSON report when empty
+  int chunk_size = 0;         // 0 = whole-sequence forward; >0 = chunked stateful execution
 };
 
 int run_self_check(const SelfCheckOptions &options);

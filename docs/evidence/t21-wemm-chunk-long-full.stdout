@@ -1,0 +1,24 @@
+ghost-ane-embed chunk-state check: WeMM-Embedding-Omni-0.9B CPU FP32 reference
+model: tencent/WeMM-Embedding-Omni-0.9B @ 027287f57de3d701f73361bfd35a141c997ebd81
+source: /Volumes/外挂/cache/wemm-embedding-omni-0.9B-official (read-only)
+inputs: tools/wemm_reference/cases/long-sequence.json (5 cases, sha256=f80de405dcd76306fdaeb674bfe1f790dfde4c792bc68ffcd6a39adfdf57f3d6)
+device: cpu   profile: cpu-fp32-reference   ane_used: false   formal_ane_success: false
+scope: CPU FP32 reference only; chunked recurrent state carrying GDN conv/recurrence, RoPE offsets and KV cache.
+case long-64: tokens=64 PASS baseline_ms=1908.34992
+  chunk_size=512 chunks=1 ms=1682.56054 PASS hidden_cos=1 hidden_mad=0 min_official_vec_cos=0.999995515 boundary_min_cos=1
+  chunk_size=3000 chunks=1 ms=1065.53729 PASS hidden_cos=1 hidden_mad=0 min_official_vec_cos=0.999995515 boundary_min_cos=1
+case long-512: tokens=512 PASS baseline_ms=4949.99075
+  chunk_size=512 chunks=1 ms=5455.06992 PASS hidden_cos=1 hidden_mad=0 min_official_vec_cos=0.999995773 boundary_min_cos=1
+  chunk_size=3000 chunks=1 ms=6217.54771 PASS hidden_cos=1 hidden_mad=0 min_official_vec_cos=0.999995773 boundary_min_cos=1
+case long-2048: tokens=2048 PASS baseline_ms=17592.6482
+  chunk_size=512 chunks=4 ms=21978.0408 PASS hidden_cos=1 hidden_mad=0 min_official_vec_cos=0.999995897 boundary_min_cos=1
+  chunk_size=3000 chunks=1 ms=13747.4264 PASS hidden_cos=1 hidden_mad=0 min_official_vec_cos=0.999995897 boundary_min_cos=1
+case long-8192: tokens=8192 PASS baseline_ms=62422.6957
+  chunk_size=512 chunks=16 ms=65572.4947 PASS hidden_cos=1 hidden_mad=0 min_official_vec_cos=0.999995819 boundary_min_cos=1
+  chunk_size=3000 chunks=3 ms=66247.2639 PASS hidden_cos=1 hidden_mad=0 min_official_vec_cos=0.999995819 boundary_min_cos=1
+case long-32768: tokens=32768 PASS baseline_ms=438606.613
+  chunk_size=512 chunks=64 ms=288434.796 PASS hidden_cos=1 hidden_mad=0 min_official_vec_cos=0.999996024 boundary_min_cos=1
+  chunk_size=3000 chunks=11 ms=190625.736 PASS hidden_cos=1 hidden_mad=0 min_official_vec_cos=0.999996024 boundary_min_cos=1
+request isolation: replay of long-64 bit-identical (baseline and chunked)
+chunk-state check PASSED: 335/335 checks passed, 0 failed across 5/5 cases and 10 chunk schedules (CPU FP32 reference only; formal_ane_success=false)
+EXIT:0

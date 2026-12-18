@@ -1,0 +1,79 @@
+test_accepts_object_with_cases_key (test_cases.CasesTest.test_accepts_object_with_cases_key) ... ok
+test_json_roundtrip_is_replayable (test_cases.CasesTest.test_json_roundtrip_is_replayable) ... ok
+test_loads_minimal_text_cases (test_cases.CasesTest.test_loads_minimal_text_cases) ... ok
+test_rejects_duplicate_ids (test_cases.CasesTest.test_rejects_duplicate_ids) ... ok
+test_rejects_invalid_id (test_cases.CasesTest.test_rejects_invalid_id) ... ok
+test_rejects_media_samples_explicitly (test_cases.CasesTest.test_rejects_media_samples_explicitly) ... ok
+test_rejects_missing_or_non_string_text (test_cases.CasesTest.test_rejects_missing_or_non_string_text) ... ok
+test_rejects_unknown_keys (test_cases.CasesTest.test_rejects_unknown_keys) ... ok
+test_checkpoint_names_cover_layers_and_pooling (test_checkpoints.RecorderTest.test_checkpoint_names_cover_layers_and_pooling) ... ok
+test_npz_roundtrip (test_checkpoints.RecorderTest.test_npz_roundtrip) ... ok
+test_records_in_declared_order (test_checkpoints.RecorderTest.test_records_in_declared_order) ... ok
+test_rejects_duplicate_names (test_checkpoints.RecorderTest.test_rejects_duplicate_names) ... ok
+test_rejects_empty_name (test_checkpoints.RecorderTest.test_rejects_empty_name) ... ok
+test_validate_accepts_complete_set (test_checkpoints.RecorderTest.test_validate_accepts_complete_set) ... ok
+test_validate_reports_missing_and_unexpected (test_checkpoints.RecorderTest.test_validate_reports_missing_and_unexpected) ... ok
+test_compare_accepts_matching_schedules_and_probes (test_chunk_state.ChunkStateToolTest.test_compare_accepts_matching_schedules_and_probes) ... ok
+test_compare_rejects_tampered_schedule_and_missing_probe (test_chunk_state.ChunkStateToolTest.test_compare_rejects_tampered_schedule_and_missing_probe) ... ok
+test_deterministic_cases_match_committed_file (test_chunk_state.ChunkStateToolTest.test_deterministic_cases_match_committed_file) ... ok
+test_check_accepts_saved_reference (test_cli.CliTest.test_check_accepts_saved_reference) ... ok
+test_check_rejects_tampered_vector (test_cli.CliTest.test_check_rejects_tampered_vector) ... ok
+test_compare_accepts_matching_candidate (test_cli.CliTest.test_compare_accepts_matching_candidate) ... ok
+test_compare_rejects_different_candidate (test_cli.CliTest.test_compare_rejects_different_candidate) ... ok
+test_compare_flags_low_cosine (test_compare.CompareTest.test_compare_flags_low_cosine) ... ok
+test_compare_rejects_missing_dimension (test_compare.CompareTest.test_compare_rejects_missing_dimension) ... ok
+test_compare_reports_each_dimension (test_compare.CompareTest.test_compare_reports_each_dimension) ... ok
+test_cosine_identical (test_compare.CompareTest.test_cosine_identical) ... ok
+test_cosine_orthogonal (test_compare.CompareTest.test_cosine_orthogonal) ... ok
+test_cosine_rejects_shape_mismatch (test_compare.CompareTest.test_cosine_rejects_shape_mismatch) ... ok
+test_cosine_rejects_zero_vector (test_compare.CompareTest.test_cosine_rejects_zero_vector) ... ok
+test_thresholds_follow_acceptance_matrix (test_compare.CompareTest.test_thresholds_follow_acceptance_matrix) ... ok
+test_accepts_finite_unit_vector (test_mrl.CheckVectorTest.test_accepts_finite_unit_vector) ... ok
+test_reports_empty (test_mrl.CheckVectorTest.test_reports_empty) ... ok
+test_reports_non_finite (test_mrl.CheckVectorTest.test_reports_non_finite) ... ok
+test_reports_non_unit_norm (test_mrl.CheckVectorTest.test_reports_non_unit_norm) ... ok
+test_bf16_prefix_slices_before_normalizing (test_mrl.PoolTest.test_bf16_prefix_slices_before_normalizing) ... ok
+test_check_vector_reports_bf16_norm_error_without_explicit_tolerance (test_mrl.PoolTest.test_check_vector_reports_bf16_norm_error_without_explicit_tolerance) ... ok
+test_every_mrl_output_is_unit_norm_to_bf16_precision (test_mrl.PoolTest.test_every_mrl_output_is_unit_norm_to_bf16_precision) ... ok
+test_full_then_mrl_normalizes_twice (test_mrl.PoolTest.test_full_then_mrl_normalizes_twice) ... ok
+test_mrl_dimensions_rejects_out_of_range (test_mrl.PoolTest.test_mrl_dimensions_rejects_out_of_range) ... ok
+test_mrl_dimensions_unions_native_dimension (test_mrl.PoolTest.test_mrl_dimensions_unions_native_dimension) ... ok
+test_native_dimension_keeps_full_width (test_mrl.PoolTest.test_native_dimension_keeps_full_width) ... ok
+test_native_vector_prefix_is_not_an_mrl_vector (test_mrl.PoolTest.test_native_vector_prefix_is_not_an_mrl_vector) ... ok
+test_rejects_dimension_above_output_dimension (test_mrl.PoolTest.test_rejects_dimension_above_output_dimension) ... ok
+test_rejects_output_dimension_above_hidden (test_mrl.PoolTest.test_rejects_output_dimension_above_hidden) ... ok
+test_rejects_unknown_normalization (test_mrl.PoolTest.test_rejects_unknown_normalization) ... ok
+test_rejects_zero_and_negative_dimension (test_mrl.PoolTest.test_rejects_zero_and_negative_dimension) ... ok
+[transformers] `layer_type_validation` is deprecated and will be removed in v5.20. Use `PreTrainedConfig.validate_layer_type` instead
+[transformers] `layer_type_validation` is deprecated and will be removed in v5.20. Use `PreTrainedConfig.validate_layer_type` instead
+[transformers] `layer_type_validation` is deprecated and will be removed in v5.20. Use `PreTrainedConfig.validate_layer_type` instead
+The fast path is not available because one of the required library is not installed. Falling back to torch implementation. To install follow https://github.com/fla-org/flash-linear-attention#installation and https://github.com/Dao-AILab/causal-conv1d
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+[transformers] BertLMHeadModel has generative capabilities, as `prepare_inputs_for_generation` is explicitly defined. However, it doesn't directly inherit from `GenerationMixin`. From 👉v4.50👈 onwards, `PreTrainedModel` will NOT inherit from `GenerationMixin`, and this model will lose the ability to call `generate` and other related functions.
+  - If you're using `trust_remote_code=True`, you can get rid of this warning by loading the model with an auto class. See https://huggingface.co/docs/transformers/en/model_doc/auto#auto-classes
+  - If you are the owner of the model architecture code, please modify your model class such that it inherits from `GenerationMixin` (after `PreTrainedModel`, otherwise you'll get an exception).
+  - If you are not the owner of the model architecture class, please contact the model code owner to update it.
+Loading weights:   0%|          | 0/719 [00:00<?, ?it/s]Loading weights:  18%|█▊        | 132/719 [00:00<00:00, 1160.25it/s]Loading weights:  35%|███▍      | 249/719 [00:02<00:05, 88.05it/s]  Loading weights: 100%|██████████| 719/719 [00:02<00:00, 297.23it/s]
+test_independent_pooling_matches_official_forward (test_official_reference.OfficialReferenceTest.test_independent_pooling_matches_official_forward) ... /Volumes/外挂/cache/wemm-ref-venv/lib/python3.12/site-packages/transformers/processing_utils.py:928: DeprecationWarning: __array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword
+  tokenizer_input = np.array(tokenizer_input)
+ok
+test_is_deterministic (test_official_reference.OfficialReferenceTest.test_is_deterministic) ... ok
+test_layered_recurrence_checkpoints (test_official_reference.OfficialReferenceTest.test_layered_recurrence_checkpoints) ... ok
+test_mrl_prefix_consistency_from_saved_hidden (test_official_reference.OfficialReferenceTest.test_mrl_prefix_consistency_from_saved_hidden) ... ok
+test_native_and_mrl_vectors_are_valid (test_official_reference.OfficialReferenceTest.test_native_and_mrl_vectors_are_valid) ... ok
+test_profile_matches_checkpoint_config (test_official_reference.OfficialReferenceTest.test_profile_matches_checkpoint_config) ... ok
+test_rejects_unsupported_dimension (test_official_reference.OfficialReferenceTest.test_rejects_unsupported_dimension) ... ok
+test_tokenization_is_replayable (test_official_reference.OfficialReferenceTest.test_tokenization_is_replayable) ... ok
+test_defaults_to_full_then_fp32_mrl (test_profile.ProfileTest.test_defaults_to_full_then_fp32_mrl) ... ok
+test_from_model_dir (test_profile.ProfileTest.test_from_model_dir) ... ok
+test_reads_declared_profile (test_profile.ProfileTest.test_reads_declared_profile) ... ok
+test_rejects_dimension_above_hidden (test_profile.ProfileTest.test_rejects_dimension_above_hidden) ... ok
+test_rejects_unknown_normalization (test_profile.ProfileTest.test_rejects_unknown_normalization) ... ok
+test_case_report_shows_input_expected_actual (test_report.ReportTest.test_case_report_shows_input_expected_actual) ... ok
+test_failure_is_marked (test_report.ReportTest.test_failure_is_marked) ... ok
+test_summary_counts (test_report.ReportTest.test_summary_counts) ... ok
+
+----------------------------------------------------------------------
+Ran 62 tests in 47.243s
+
+OK

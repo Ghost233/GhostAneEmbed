@@ -21,6 +21,10 @@ struct CliOptions {
   bool self_check = false;        // --self-check
   std::string reference_dir;      // --reference-dir <dir> (optional)
   std::string self_check_output;  // --self-check-output <path> (optional)
+  int chunk_size = 0;             // --chunk-size <tokens> (optional, --self-check only)
+  std::string chunk_state_check;  // --chunk-state-check <cases.json> (long-sequence mode)
+  std::vector<int> chunk_sizes;   // --chunk-sizes <n[,n...]> (long-sequence schedules)
+  std::string chunk_reference_dir;  // --chunk-reference-dir <dir> (optional official vectors)
   bool show_help = false;
   bool show_version = false;
 };

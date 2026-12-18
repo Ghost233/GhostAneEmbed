@@ -1,0 +1,8 @@
+test_compare_accepts_matching_schedules_and_probes (tests.test_chunk_state.ChunkStateToolTest.test_compare_accepts_matching_schedules_and_probes) ... ok
+test_compare_rejects_tampered_schedule_and_missing_probe (tests.test_chunk_state.ChunkStateToolTest.test_compare_rejects_tampered_schedule_and_missing_probe) ... ok
+test_deterministic_cases_match_committed_file (tests.test_chunk_state.ChunkStateToolTest.test_deterministic_cases_match_committed_file) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.077s
+
+OK
