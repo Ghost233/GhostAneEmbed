@@ -1,0 +1,8 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t14-gemma-raw-convert/build
+    Start 16: gemma_cache_blackbox
+1/1 Test #16: gemma_cache_blackbox .............   Passed  425.67 sec
+
+100% tests passed out of 1
+
+Total Test time (real) = 425.67 sec
+CTEST_EXIT:0

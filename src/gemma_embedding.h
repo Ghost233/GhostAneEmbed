@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -47,6 +48,24 @@ struct GemmaEmbeddingInfo {
   double cache_load_ms = 0.0;
   double cache_total_ms = 0.0;
   int cache_compile_calls = 0;
+  // T14 native safetensors -> Core ML conversion diagnostics.
+  bool raw_safetensors_mode = false;
+  std::string conversion_decision;  // generated | cache-hit | not-applicable
+  int conversion_calls = 0;
+  double conversion_ms = 0.0;
+  std::string conversion_report_path;
+  std::string source_model_sha256;
+  std::string source_config_sha256;
+  std::string source_tokenizer_sha256;
+  std::size_t weight_tensors = 0;
+  std::uint64_t weight_elements = 0;
+  std::uint64_t weight_overflow_count = 0;
+  std::uint64_t weight_nonfinite_count = 0;
+  double weight_max_abs = 0.0;
+  std::size_t graph_operations = 0;
+  std::size_t weight_blobs = 0;
+  std::uint64_t model_bytes = 0;
+  std::uint64_t raw_weight_bytes = 0;
 };
 
 // Fast, read-only validation of a compatible EmbeddingGemma 2 Core ML model

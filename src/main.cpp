@@ -15,6 +15,7 @@
 #include "coreml_cache.h"
 #include "embedding_http.h"
 #include "gemma_embedding.h"
+#include "gemma_safetensors_converter.h"
 #include "health.h"
 #include "http_server.h"
 #include "json_dom.h"
@@ -80,7 +81,9 @@ int main(int argc, char **argv) {
     if (model_directory_mode) {
       model_dir = parsed.options.model;
       std::string error;
-      wemm_model_directory_mode = ghostane::looks_like_wemm_model_directory(model_dir);
+      const bool gemma_safetensors_mode = ghostane::looks_like_gemma_safetensors_directory(model_dir);
+      wemm_model_directory_mode =
+          !gemma_safetensors_mode && ghostane::looks_like_wemm_model_directory(model_dir);
       if (wemm_model_directory_mode) {
         if (!ghostane::validate_wemm_model_directory(model_dir, &error)) {
           std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
@@ -271,6 +274,21 @@ int main(int argc, char **argv) {
                    info.compiled_model_path.c_str(), info.cache_validate_ms, info.cache_compile_ms,
                    info.cache_load_ms, info.cache_total_ms, info.cache_compile_calls, quoted_reason.c_str());
       std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, loaded->compute_plan_summary().c_str());
+      if (info.raw_safetensors_mode) {
+        std::fprintf(stderr,
+                     "%s: gemma raw conversion decision=%s calls=%d conversion_ms=%.3f report=%s "
+                     "source_model_sha256=%s source_config_sha256=%s source_tokenizer_sha256=%s "
+                     "weight_tensors=%zu weight_elements=%llu overflow=%llu nonfinite=%llu max_abs=%.9g "
+                     "ops=%zu blobs=%zu model_bytes=%llu weight_bytes=%llu\n",
+                     ghostane::kProgramName, info.conversion_decision.c_str(), info.conversion_calls,
+                     info.conversion_ms, info.conversion_report_path.c_str(), info.source_model_sha256.c_str(),
+                     info.source_config_sha256.c_str(), info.source_tokenizer_sha256.c_str(), info.weight_tensors,
+                     static_cast<unsigned long long>(info.weight_elements),
+                     static_cast<unsigned long long>(info.weight_overflow_count),
+                     static_cast<unsigned long long>(info.weight_nonfinite_count), info.weight_max_abs,
+                     info.graph_operations, info.weight_blobs, static_cast<unsigned long long>(info.model_bytes),
+                     static_cast<unsigned long long>(info.raw_weight_bytes));
+      }
       std::fprintf(stderr,
                    "%s: embedding engine ready: model=%s compute_units=cpuAndNeuralEngine profile=fp16 "
                    "bucket=64 tokens (/health 200 ok)\n",

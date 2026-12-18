@@ -32,11 +32,13 @@ add_library(ghostane_core STATIC
   src/coreml_cache.cpp
   src/embedding_http.cpp
   src/gemma_embedding.mm
+  src/gemma_safetensors_converter.cpp
   src/gguf.cpp
   src/health.cpp
   src/http_server.cpp
   src/json.cpp
   src/json_dom.cpp
+  src/mlprogram_writer.cpp
   src/model_metadata.cpp
   src/readiness.cpp
   src/self_check.cpp
@@ -177,6 +179,11 @@ if(BUILD_TESTING)
   target_compile_options(gemma_tokenizer_json_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME gemma_tokenizer_json COMMAND gemma_tokenizer_json_tests)
 
+  add_executable(gemma_converter_tests tests/gemma_converter_tests.cpp)
+  target_link_libraries(gemma_converter_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_converter COMMAND gemma_converter_tests)
+
   add_executable(gemma_cache_tests tests/gemma_cache_tests.cpp)
   target_link_libraries(gemma_cache_tests PRIVATE ghostane_core)
   target_compile_options(gemma_cache_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -195,6 +202,19 @@ if(BUILD_TESTING)
             "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
   set_tests_properties(embedding_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # T14: read-only official EmbeddingGemma 2 safetensors checkpoint for native
+  # raw-weight conversion tests; override with -DGHOSTANE_GEMMA_SAFETENSORS_DIR
+  # or the GHOSTANE_GEMMA_SAFETENSORS_DIR environment variable.
+  set(GHOSTANE_GEMMA_SAFETENSORS_DIR "" CACHE PATH "Read-only official EmbeddingGemma 2 safetensors checkpoint directory for tests")
+  add_executable(gemma_safetensors_blackbox_tests tests/gemma_safetensors_blackbox_tests.cpp)
+  target_link_libraries(gemma_safetensors_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_safetensors_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_safetensors_blackbox
+    COMMAND gemma_safetensors_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_SAFETENSORS_DIR}>,${GHOSTANE_GEMMA_SAFETENSORS_DIR},$ENV{GHOSTANE_GEMMA_SAFETENSORS_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
+  set_tests_properties(gemma_safetensors_blackbox PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
 
   add_executable(gemma_cache_blackbox_tests tests/gemma_cache_blackbox_tests.cpp)
   target_link_libraries(gemma_cache_blackbox_tests PRIVATE ghostane_core)

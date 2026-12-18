@@ -175,6 +175,11 @@ std::vector<float> SafetensorsFile::row_to_float32(const std::string &name, std:
   return out;
 }
 
+SafetensorsFile::RawTensorView SafetensorsFile::raw_view(const std::string &name) const {
+  const SafetensorInfo &t = info(name);
+  return RawTensorView{data_ptr(t), t.nbytes};
+}
+
 std::string sha256_bytes(const std::string &data) {
   unsigned char digest[CC_SHA256_DIGEST_LENGTH];
   CC_SHA256(data.data(), static_cast<CC_LONG>(data.size()), digest);

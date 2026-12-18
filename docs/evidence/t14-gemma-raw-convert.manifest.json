@@ -1,0 +1,122 @@
+{
+  "format": "ghostane-embed-coreml-cache-manifest/1",
+  "cache_key": "643f8070a2712e9e4671e79286c8fdb5951005c62c076ffaea8b52bea7169f3d",
+  "created_at": "2026-12-18T18:32:18Z",
+  "source": {
+    "sha256": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+    "files": [
+      {
+        "path": "1_Pooling/config.json",
+        "bytes": 90,
+        "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+      },
+      {
+        "path": "2_Normalize/config.json",
+        "bytes": 97,
+        "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+      },
+      {
+        "path": "README.md",
+        "bytes": 22234,
+        "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+      },
+      {
+        "path": "config.json",
+        "bytes": 4455,
+        "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+      },
+      {
+        "path": "config_sentence_transformers.json",
+        "bytes": 1565,
+        "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+      },
+      {
+        "path": "model.safetensors",
+        "bytes": 1488915288,
+        "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+      },
+      {
+        "path": "modules.json",
+        "bytes": 413,
+        "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+      },
+      {
+        "path": "tokenizer.json",
+        "bytes": 32170510,
+        "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+      },
+      {
+        "path": "tokenizer_config.json",
+        "bytes": 1599,
+        "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+      }
+    ]
+  },
+  "config": {
+    "model_name": "embeddinggemma-2",
+    "function_name": "embed_64",
+    "bucket_tokens": 64,
+    "compute_units": "cpuAndNeuralEngine",
+    "profile": "fp16",
+    "os_version": "Version 27.2.1 (Build 26B131)"
+  },
+  "artifact": {
+    "directory": "EmbeddingGemma2Text.mlmodelc",
+    "file_count": 4,
+    "bytes": 274365427,
+    "files": [
+      {
+        "path": "analytics/coremldata.bin",
+        "bytes": 243,
+        "sha256": "58d121de8a8d079bda10ca6dd4fdad033bdb3b4df728195f9ebef1819bbe15b8"
+      },
+      {
+        "path": "coremldata.bin",
+        "bytes": 261,
+        "sha256": "18b07441b0bc1c8cfcde870df78c2897b092d417354e9ad96928d7bc2622aa6e"
+      },
+      {
+        "path": "model.mil",
+        "bytes": 573307,
+        "sha256": "ce009f16e8019cf3a0f7ddab35e8c09901d147ab32f8bee0a3f99d1ffbe2bd80"
+      },
+      {
+        "path": "weights/weight.bin",
+        "bytes": 273791616,
+        "sha256": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592"
+      }
+    ]
+  },
+  "generated_files": [
+    {
+      "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+      "bytes": 585647,
+      "sha256": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee"
+    },
+    {
+      "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+      "bytes": 273791616,
+      "sha256": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592"
+    },
+    {
+      "path": "EmbeddingGemma2Text.mlpackage/Manifest.json",
+      "bytes": 617,
+      "sha256": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"
+    },
+    {
+      "path": "conversion_report.json",
+      "bytes": 8452,
+      "sha256": "cfc7673b46fe1143d1d382dec4d56bb0db81f56285e3d85087c235d679144c68"
+    },
+    {
+      "path": "embeddings.bf16",
+      "bytes": 268435456,
+      "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+    },
+    {
+      "path": "tokenizer.json",
+      "bytes": 32170510,
+      "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+    }
+  ]
+}

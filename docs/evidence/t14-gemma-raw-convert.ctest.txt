@@ -1,0 +1,6 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t14-gemma-raw-convert/build
+    Start 14: embedding_blackbox
+1/3 Test #14: embedding_blackbox ...............   Passed   88.57 sec
+    Start 15: gemma_safetensors_blackbox
+2/3 Test #15: gemma_safetensors_blackbox .......   Passed   72.99 sec
+    Start 16: gemma_cache_blackbox

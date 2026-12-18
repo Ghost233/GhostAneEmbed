@@ -320,20 +320,19 @@ CacheDirResolution resolve_cache_directory(const CacheDirInputs &inputs) {
   return {"/tmp/GhostAneEmbed", "default:/tmp/GhostAneEmbed"};
 }
 
-bool compute_coreml_source_fingerprint(const std::string &model_dir, CoreMlSourceFingerprint *out,
-                                       std::string *error) {
+namespace {
+
+bool fingerprint_required_source_files(const std::string &model_dir, const char *description,
+                                       const std::vector<std::string> &required_source_files,
+                                       CoreMlSourceFingerprint *out, std::string *error) {
   std::vector<std::pair<std::string, std::string>> paths;
-  if (!collect_regular_files(model_dir, "Core ML source directory", &paths, error)) return false;
-  const std::vector<std::string> required_source_files = {
-      "EmbeddingGemma2Text.mlpackage/Manifest.json",
-      "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
-      "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
-      "embeddings.bf16", "tokenizer.json"};
+  if (!collect_regular_files(model_dir, description, &paths, error)) return false;
   for (const std::string &required : required_source_files) {
-    const bool present = std::any_of(paths.begin(), paths.end(), [&](const auto &entry) { return entry.first == required; });
+    const bool present =
+        std::any_of(paths.begin(), paths.end(), [&](const auto &entry) { return entry.first == required; });
     if (!present) {
       if (error != nullptr) {
-        *error = "Core ML source directory '" + model_dir + "' is missing required file '" + required + "'";
+        *error = std::string(description) + " '" + model_dir + "' is missing required file '" + required + "'";
       }
       return false;
     }
@@ -361,6 +360,27 @@ bool compute_coreml_source_fingerprint(const std::string &model_dir, CoreMlSourc
   fingerprint.files = std::move(files);
   *out = std::move(fingerprint);
   return true;
+}
+
+}  // namespace
+
+bool compute_coreml_source_fingerprint(const std::string &model_dir, CoreMlSourceFingerprint *out,
+                                       std::string *error) {
+  static const std::vector<std::string> required_source_files = {
+      "EmbeddingGemma2Text.mlpackage/Manifest.json",
+      "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+      "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+      "embeddings.bf16", "tokenizer.json"};
+  return fingerprint_required_source_files(model_dir, "Core ML source directory", required_source_files, out,
+                                          error);
+}
+
+bool compute_gemma_raw_source_fingerprint(const std::string &model_dir, CoreMlSourceFingerprint *out,
+                                          std::string *error) {
+  static const std::vector<std::string> required_source_files = {"config.json", "model.safetensors",
+                                                                   "tokenizer.json"};
+  return fingerprint_required_source_files(model_dir, "raw safetensors source directory", required_source_files,
+                                          out, error);
 }
 
 std::string compute_coreml_cache_key(const CoreMlSourceFingerprint &source, const CoreMlCacheConfig &config) {
@@ -397,6 +417,9 @@ Json coreml_manifest_to_json(const CoreMlCacheManifest &manifest) {
   artifact.set("bytes", Json(static_cast<long long>(manifest.artifact_bytes)));
   artifact.set("files", files_to_json(manifest.artifact_files));
   document.set("artifact", std::move(artifact));
+  if (!manifest.generated_files.empty()) {
+    document.set("generated_files", files_to_json(manifest.generated_files));
+  }
   return document;
 }
 
@@ -464,6 +487,10 @@ bool coreml_manifest_from_json(const Json &document, CoreMlCacheManifest *out, s
   if (file_count != manifest.artifact_files.size()) {
     if (error != nullptr) *error = "manifest.artifact.file_count does not match its files array";
     return false;
+  }
+  if (document.find("generated_files") != nullptr) {
+    manifest.generated_files.clear();
+    if (!read_files_field(document, "generated_files", context, &manifest.generated_files, error)) return false;
   }
   *out = std::move(manifest);
   return true;
@@ -639,9 +666,35 @@ CoreMlCacheValidation validate_coreml_cache_entry(const CoreMlCachePaths &paths,
                      ", expected " + file.sha256);
     }
   }
+  for (const CoreMlFileDigest &file : manifest.generated_files) {
+    const fs::path full = fs::path(paths.entry_dir) / fs::path(file.path);
+    std::error_code status_ec;
+    const fs::file_status status = fs::symlink_status(full, status_ec);
+    if (status_ec || !fs::is_regular_file(status)) {
+      return invalid("manifest generated asset is missing or not a regular file: '" + file.path + "'");
+    }
+    const std::uint64_t actual_bytes = static_cast<std::uint64_t>(fs::file_size(full, status_ec));
+    if (status_ec) {
+      return invalid("cannot stat generated asset '" + file.path + "': " + status_ec.message());
+    }
+    if (actual_bytes != file.bytes) {
+      return invalid("manifest generated asset size mismatch for '" + file.path + "': found " +
+                     std::to_string(actual_bytes) + " bytes, expected " + std::to_string(file.bytes) + " bytes");
+    }
+    std::string actual_sha256;
+    try {
+      actual_sha256 = sha256_file(full.string());
+    } catch (const std::exception &exception) {
+      return invalid("cannot hash generated asset '" + file.path + "': " + exception.what());
+    }
+    if (actual_sha256 != file.sha256) {
+      return invalid("manifest generated asset checksum mismatch for '" + file.path + "': found " + actual_sha256 +
+                     ", expected " + file.sha256);
+    }
+  }
   if (reason != nullptr) {
     *reason = "manifest and artifact checksums verified (" + std::to_string(manifest.artifact_files.size()) +
-              " files)";
+              " compiled files, " + std::to_string(manifest.generated_files.size()) + " generated assets)";
   }
   return CoreMlCacheValidation::kHit;
 }
