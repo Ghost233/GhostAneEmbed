@@ -1,0 +1,2 @@
+ghost-ane-embed: invalid value for '--pooling': 'average' (expected one of: none, mean, cls, last, rank; each model accepts only its real native pooling strategy; values that change pooling semantics are rejected)
+Try 'ghost-ane-embed --help' for more information.

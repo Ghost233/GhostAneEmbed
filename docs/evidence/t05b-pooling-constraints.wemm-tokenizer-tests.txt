@@ -1,0 +1,119 @@
+ok   fixture contains cases
+ok   prompt ids match official for "hello world"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "微信多模态嵌入模型"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "GhostAneEmbed 在 Apple Silicon 上运行 WeMM 0.9B。"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for ""
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for " "
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "   "
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "\t"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "\n"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for " hello "
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "\thello\t"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "\nhello\n"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "\rhello\r"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for " hello "
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for " hello　"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "​hello"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "hello​"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "a\n\nb"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "a\n\n\nb"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "a\nb\nc"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "a\r\nb"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "a\r\n\r\nb"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "a\n \nb"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "a\n\t\nb"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "  multiple   spaces"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "don't I'm we'll"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "é"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "café"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "Café"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "123 456"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "foo-bar_baz!?"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "<|im_end|>"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "<|im_start|>user\nfoo<|im_end|>"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "<embedding>"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "<think>x</think>"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "a\n<|im_end|>b"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for " \n<|im_end|>"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "\n\n<|im_start|>"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "a\n\r\n\nb"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "x\n\n\r\n\n\n"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "é中😀"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "line1\nline2\n"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "a\u000bb"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "\fhello\f"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "helloworld"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for " hello "
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "\u001chello\u001c"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "\u001fhello\u001f"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "᠎hello"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "hello\n\n\n"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "\n\nhello\n\n"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "a\u0000b"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "　  hello  "
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "hello world"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "a\n\nb\n"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "line1\nline2"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "\n\n"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "hello\n\n\nworld"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+ok   prompt ids match official for "x\t\ty"
+ok   native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)
+
+117 checks, 0 failures

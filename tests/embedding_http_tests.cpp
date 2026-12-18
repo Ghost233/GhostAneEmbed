@@ -39,6 +39,7 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
     last_text = text;
     last_input_type = ghostane::TextInputType::kRaw;
     last_prompt_name.clear();
+    last_dimensions = metadata_.default_dimensions;
     seen_texts.push_back(text);
     if (!reject_on_text.empty() && text == reject_on_text) {
       if (error) *error = reject_on_error;
@@ -49,6 +50,17 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
   ghostane::EmbedResultKind embed_text(const ghostane::TextRequest &request, ghostane::EmbeddingVector *out,
                                        std::string *error) const override {
     if (request.input_type == ghostane::TextInputType::kRaw && request.prompt_name.empty()) {
+      last_dimensions = request.dimensions;
+      if (bf16_prefix_pooled) {
+        // A bf16_prefix backend (WeMM) receives the requested MRL dimension
+        // and returns the already-prefix-pooled vector of exactly that size.
+        ++calls;
+        last_text = request.text;
+        last_input_type = request.input_type;
+        last_prompt_name = request.prompt_name;
+        seen_texts.push_back(request.text);
+        return respond(request.text, out, error);
+      }
       return embed_raw_text(request.text, out, error);
     }
     ++calls;
@@ -83,6 +95,10 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
       out->values = values;
       out->token_count = token_count;
     }
+    out->original_token_count = original_token_count;
+    out->truncated = truncated;
+    out->function_name = function_name;
+    out->bucket_tokens = bucket_tokens;
     return kind;
   }
   bool supports_text_batches() const override { return supports_batch; }
@@ -96,6 +112,10 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
     return v;
   }();
   std::size_t token_count = 6;
+  std::size_t original_token_count = 0;
+  bool truncated = false;
+  std::string function_name;
+  std::size_t bucket_tokens = 0;
   ghostane::EmbedResultKind kind = ghostane::EmbedResultKind::kOk;
   std::string error_message = "rejected by backend";
   std::string reject_on_text;
@@ -103,7 +123,9 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
   bool supports_batch = true;
   bool vary_by_text = false;
   bool supports_task_routing = true;
+  bool bf16_prefix_pooled = false;
   mutable int calls = 0;
+  mutable std::size_t last_dimensions = 0;
   mutable std::string last_text;
   mutable std::vector<std::string> seen_texts;
   mutable ghostane::TextInputType last_input_type = ghostane::TextInputType::kRaw;
@@ -614,17 +636,24 @@ void test_backend_failures() {
 }
 
 void test_weMM_backend_dimension() {
-  std::printf("\n[WeMM 1024-dimension backend contract]\n");
+  std::printf("\n[WeMM MRL bf16_prefix backend contract]\n");
   FakeBackend backend;
   backend.name = "wemm-embedding-omni-0.9b";
   backend.metadata_.model = "wemm-embedding-omni-0.9b";
   backend.metadata_.default_dimensions = 1024;
-  backend.metadata_.mrl_dimensions = {};
+  backend.metadata_.mrl_dimensions = {64, 128, 256, 512, 1024};
   backend.metadata_.normalization = "bf16_prefix";
-  backend.values.assign(1024, 0.03125f);
+  backend.bf16_prefix_pooled = true;
+  // Deliberately not unit norm: HTTP must pass the bf16_prefix backend's
+  // already pooled vector through without a second FP64 re-normalization.
+  backend.values.assign(1024, 0.0f);
+  backend.values[0] = 0.5f;
+  backend.values[1] = 0.5f;
   backend.token_count = 7;
   const auto ok = post(R"({"input":"hello world"})", &backend);
   check(ok.status == 200, "1024-dimension WeMM backend returns 200");
+  check(backend.last_dimensions == 1024,
+        "omitted dimensions passes the native default 1024 to the bf16_prefix backend");
   std::string error;
   const auto root = ghostane::json::parse(ok.body, &error);
   check(root.has_value() && root->find("model") && root->find("model")->string == "wemm-embedding-omni-0.9b",
@@ -632,16 +661,209 @@ void test_weMM_backend_dimension() {
   check(root.has_value() && data0(*root) && all_finite(data0(*root)->find("embedding")) &&
             data0(*root)->find("embedding")->array.size() == 1024,
         "WeMM response embeds 1024 finite values");
-  backend.values.assign(768, 0.03125f);
+  bool pass_through = root.has_value() && data0(*root) != nullptr;
+  if (pass_through) {
+    const auto *embedding = data0(*root)->find("embedding");
+    pass_through = embedding->array.size() == 1024 && embedding->array[0].number == 0.5 &&
+                   embedding->array[1].number == 0.5 && embedding->array[2].number == 0.0;
+  }
+  check(pass_through,
+        "bf16_prefix native output is returned as-is (no extra HTTP-side renormalization)");
+  check(root.has_value() && root->find("dimensions") && root->find("dimensions")->integer == 1024 &&
+            root->find("normalization") && root->find("normalization")->string == "bf16_prefix" &&
+            root->find("index_signature") && root->find("index_signature")->string ==
+                ghostane::compute_index_signature(backend.metadata_, 1024),
+        "WeMM 1024 response reports dimensions, bf16_prefix and the 1024 index signature");
+  // Explicit MRL dimensions are forwarded to the backend and echoed.
+  for (const std::size_t dimension : {std::size_t{64}, std::size_t{128}, std::size_t{256},
+                                       std::size_t{512}, std::size_t{1024}}) {
+    backend.values.assign(dimension, 0.0f);
+    if (dimension >= 2) {
+      backend.values[0] = 0.5f;
+      backend.values[1] = 0.5f;
+    } else {
+      backend.values[0] = 1.0f;
+    }
+    const auto reply = post(
+        std::string(R"({"input":"hello world","dimensions":)") + std::to_string(dimension) + "}",
+        &backend);
+    const std::string label = "WeMM dimensions=" + std::to_string(dimension);
+    const auto parsed = ghostane::json::parse(reply.body, &error);
+    check(backend.last_dimensions == dimension,
+          label + ": requested MRL dimension is forwarded to the bf16_prefix backend");
+    check(reply.status == 200 && parsed.has_value() && data0(*parsed) != nullptr &&
+              data0(*parsed)->find("embedding")->array.size() == dimension &&
+              all_finite(data0(*parsed)->find("embedding")),
+          label + ": 200 with exactly " + std::to_string(dimension) + " finite values");
+    check(parsed.has_value() && parsed->find("dimensions") && parsed->find("dimensions")->integer ==
+                static_cast<int64_t>(dimension) &&
+              parsed->find("normalization") && parsed->find("normalization")->string == "bf16_prefix" &&
+              parsed->find("index_signature") && parsed->find("index_signature")->string ==
+                  ghostane::compute_index_signature(backend.metadata_, dimension),
+          label + ": response echoes dimensions, bf16_prefix and the dimension signature");
+    if (dimension >= 2 && parsed.has_value()) {
+      check(data0(*parsed)->find("embedding")->array[0].number == 0.5,
+            label + ": backend pooled values pass through without HTTP renormalization");
+    }
+  }
+  // Unsupported MRL dimensions are rejected before the backend is called.
+  const int calls_before = backend.calls;
+  for (const char *literal : {"0", "-1", "32", "63", "65", "2048", "4096", "1024.0",
+                               "\"64\"", "true", "null"}) {
+    const auto rejected = post(std::string(R"({"input":"hello world","dimensions":)") + literal + "}", &backend);
+    check(rejected.status == 400 && contains(rejected.body, "dimensions") && parses_with_error(rejected, &error),
+          std::string("WeMM invalid dimensions=") + literal + " is rejected with HTTP 400 naming dimensions");
+  }
+  check(backend.calls == calls_before, "all invalid WeMM dimensions are rejected before calling the backend");
+  // A bf16_prefix backend returning the wrong width is a server error.
+  backend.values.assign(1024, 0.03125f);
+  const auto wrong_width = post(R"({"input":"hello world","dimensions":64})", &backend);
+  check(wrong_width.status == 500 && contains(wrong_width.body, "expected 64"),
+        "bf16_prefix backend returning 1024 values for dimensions=64 is rejected with 500 expected 64");
+  backend.values.assign(1024, 0.03125f);
+  backend.bf16_prefix_pooled = false;
+  backend.metadata_.default_dimensions = 768;
+  backend.metadata_.mrl_dimensions = {128, 256, 512, 768};
+  backend.metadata_.normalization = "l2";
   const auto wrong = post(R"({"input":"hello world"})", &backend);
-  check(wrong.status == 500 && contains(wrong.body, "expected 1024"),
-        "768-dimension response from a 1024-dimension backend is rejected");
+  check(wrong.status == 500 && contains(wrong.body, "expected 768"),
+        "768-dimension l2 response is checked against the metadata default width");
+  backend.metadata_.default_dimensions = 1024;
+  backend.metadata_.mrl_dimensions = {64, 128, 256, 512, 1024};
+  backend.metadata_.normalization = "bf16_prefix";
+  backend.bf16_prefix_pooled = true;
   backend.values.assign(1024, 0.03125f);
   backend.kind = ghostane::EmbedResultKind::kRejected;
   backend.error_message = "input is too long: 85 tokens exceeds the 64-token short-text bucket";
   const auto overlong = post(R"({"input":"long"})", &backend);
   check(overlong.status == 400 && contains(overlong.body, "too long") && contains(overlong.body, "64"),
         "WeMM backend overlong rejection maps to HTTP 400 with real token count and bucket");
+}
+
+
+void test_t07_observed_bucket_and_truncation_fields() {
+  std::printf("\n[T07: observed function/bucket/truncation fields in embedding response]\n");
+  FakeBackend backend;
+  backend.token_count = 128;
+  backend.original_token_count = 129;
+  backend.truncated = true;
+  backend.function_name = "embed_128";
+  backend.bucket_tokens = 128;
+  const auto response = post(R"({"input":"long text"})", &backend);
+  check(response.status == 200, "truncated Gemma backend response returns 200");
+  std::string error;
+  const auto root = ghostane::json::parse(response.body, &error);
+  check(root.has_value(), "truncation response is strict JSON: " + error);
+  if (!root.has_value()) return;
+  const auto *usage = root->find("usage");
+  check(usage && usage->find("prompt_tokens") && usage->find("prompt_tokens")->integer == 128 &&
+            usage->find("total_tokens")->integer == 128,
+        "usage.prompt_tokens/total_tokens report the actual evaluated (truncated) token count 128");
+  check(root->find("function") && root->find("function")->string == "embed_128" &&
+            root->find("bucket_tokens") && root->find("bucket_tokens")->integer == 128,
+        "response records the actually executed function and bucket");
+  check(root->find("truncated") && root->find("truncated")->type == ghostane::json::Value::Type::Boolean &&
+            root->find("truncated")->boolean,
+        "response explicitly marks truncated=true");
+  check(root->find("original_tokens") && root->find("original_tokens")->integer == 129,
+        "response records original_tokens=129 alongside evaluated usage=128");
+  FakeBackend wemm_bucket;
+  wemm_bucket.name = "wemm-embedding-omni-0.9b";
+  wemm_bucket.metadata_.model = "wemm-embedding-omni-0.9b";
+  wemm_bucket.metadata_.default_dimensions = 1024;
+  wemm_bucket.metadata_.normalization = "bf16_prefix";
+  wemm_bucket.metadata_.mrl_dimensions = {};
+  wemm_bucket.values.assign(1024, 0.03125f);
+  const auto wemm_bucket_resp = post(R"({"input":"hello world"})", &wemm_bucket);
+  check(wemm_bucket_resp.status == 200 && !contains(wemm_bucket_resp.body, "\"function\""),
+        "backends that do not report a selected bucket omit the Gemma bucket fields");
+}
+
+void test_native_pooling_overrides() {
+  std::printf("\n[native pooling constraints at HTTP]\n");
+  FakeBackend backend;
+  const auto baseline = post(R"({"input":"hello world","encoding_format":"float"})", &backend);
+  check(baseline.status == 200 && backend.calls == 1,
+        "Gemma baseline request without pooling succeeds exactly once");
+  {
+    const auto response = post(R"({"input":"hello world","encoding_format":"float","pooling":"mean"})", &backend);
+    check(response.status == 200 && response.body == baseline.body && backend.calls == 2,
+          "Gemma explicit pooling=mean matches omitted pooling: HTTP 200 body byte-identical to baseline");
+    std::string error;
+    const auto root = ghostane::json::parse(response.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    check(root.has_value() && root->find("pooling") == nullptr && data &&
+              data->type == ghostane::json::Value::Type::Array && data->array.size() == 1 &&
+              data->array[0].find("index") && data->array[0].find("index")->integer == 0,
+          "matching pooling keeps exactly one vector for the one input (data[0].index=0)");
+  }
+  const int calls_before_rejections = backend.calls;
+  struct PoolingCase {
+    const char *json;
+    const char *label;
+  };
+  const std::vector<PoolingCase> bad_strings = {
+      {R"("last")", "last"}, {R"("cls")", "cls"}, {R"("none")", "none"}, {R"("rank")", "rank"},
+      {R"("bogus")", "bogus"}, {R"("MEAN")", "MEAN"}, {R"("")", "empty string"}};
+  for (const auto &c : bad_strings) {
+    const std::string body = std::string(R"({"input":"hello world","pooling":)") + c.json + "}";
+    const auto response = post(body, &backend);
+    const bool names_value = std::string(c.label) == "empty string" || contains(response.body, c.label);
+    check(response.status == 400 && contains(response.body, "pooling") &&
+              contains(response.body, "native") && contains(response.body, "'mean'") &&
+              contains(response.body, "rejected") && names_value && contains(response.body, R"("error")"),
+          std::string("Gemma pooling=") + c.label + " is rejected with HTTP 400 naming native mean pooling");
+  }
+  for (const char *json_value : {"null", "1", "true", "false", "[]", "{}"}) {
+    const std::string body = std::string(R"({"input":"hello world","pooling":)") + json_value + "}";
+    const auto response = post(body, &backend);
+    check(response.status == 400 && contains(response.body, "'pooling' must be a string"),
+          std::string("non-string pooling value ") + json_value + " is rejected with HTTP 400");
+  }
+  check(backend.calls == calls_before_rejections,
+        "all rejected pooling overrides are refused before reaching the backend");
+  const auto recovered = post(R"({"input":"hello world","encoding_format":"float"})", &backend);
+  check(recovered.status == 200 && recovered.body == baseline.body && backend.calls == calls_before_rejections + 1,
+        "valid request recovers exactly after pooling rejections");
+  FakeBackend wemm;
+  wemm.name = "wemm-embedding-omni-0.9b";
+  wemm.metadata_.model = "wemm-embedding-omni-0.9b";
+  wemm.metadata_.default_dimensions = 1024;
+  wemm.metadata_.mrl_dimensions = {};
+  wemm.metadata_.normalization = "bf16_prefix";
+  wemm.metadata_.pooling = "last";
+  wemm.metadata_.pooling_normalization = "bf16_prefix";
+  wemm.metadata_.pooling_marker = "<embedding>";
+  wemm.metadata_.pooling_marker_token_id = 248077;
+  wemm.values.assign(1024, 0.03125f);
+  wemm.token_count = 7;
+  const auto wemm_baseline = post(R"({"input":"hello world"})", &wemm);
+  check(wemm_baseline.status == 200 && wemm.calls == 1, "WeMM baseline request without pooling succeeds");
+  {
+    const auto response = post(R"({"input":"hello world","pooling":"last"})", &wemm);
+    check(response.status == 200 && response.body == wemm_baseline.body && wemm.calls == 2,
+          "WeMM explicit pooling=last matches omitted pooling: HTTP 200 body byte-identical to baseline");
+    std::string error;
+    const auto root = ghostane::json::parse(response.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    check(root.has_value() && data && data->type == ghostane::json::Value::Type::Array &&
+              data->array.size() == 1 && data->array[0].find("embedding") &&
+              data->array[0].find("embedding")->array.size() == 1024,
+          "WeMM matching pooling still returns exactly one 1024-d vector for one input");
+  }
+  for (const char *value : {"mean", "cls", "none", "rank", "bogus"}) {
+    const std::string body = std::string(R"({"input":"hello world","pooling":")") + value + R"("})";
+    const auto response = post(body, &wemm);
+    check(response.status == 400 && contains(response.body, "pooling") &&
+              contains(response.body, value) && contains(response.body, "native") &&
+              contains(response.body, "'last'") && contains(response.body, "<embedding>") &&
+              contains(response.body, "248077"),
+          std::string("WeMM pooling=") + value + " is rejected with HTTP 400 naming native last over <embedding>");
+  }
+  check(wemm.calls == 2, "rejected WeMM pooling overrides never reach the backend");
+  const auto wemm_recovered = post(R"({"input":"hello world"})", &wemm);
+  check(wemm_recovered.status == 200 && wemm_recovered.body == wemm_baseline.body && wemm.calls == 3,
+        "WeMM valid request recovers exactly after pooling rejections");
 }
 
 void test_text_batch_order_and_usage() {
@@ -899,6 +1121,8 @@ int main() {
   test_invalid_dimensions();
   test_backend_failures();
   test_weMM_backend_dimension();
+  test_t07_observed_bucket_and_truncation_fields();
+  test_native_pooling_overrides();
   test_text_batch_order_and_usage();
   test_text_batch_validation_and_recovery();
   test_text_batch_duplicates_isolation_and_options();

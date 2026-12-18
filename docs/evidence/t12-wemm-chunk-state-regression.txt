@@ -1,0 +1,281 @@
+
+[chunk CLI help and rejections]
+ok   --help exits 0
+ok   --help mentions --chunk-size
+ok   --help mentions --chunk-state-check
+ok   --help mentions --chunk-sizes
+ok   --help mentions --chunk-reference-dir
+ok   invalid --chunk-size 0 is rejected with diagnostic
+ok   invalid --chunk-size -1 is rejected with diagnostic
+ok   invalid --chunk-size abc is rejected with diagnostic
+ok   --chunk-size without --self-check is rejected
+ok   --chunk-state-check without -m is rejected
+ok   --chunk-state-check without --chunk-sizes is rejected
+ok   --self-check and --chunk-state-check are mutually exclusive
+ok   invalid --chunk-sizes 0 is rejected
+ok   invalid --chunk-sizes 1, is rejected
+ok   invalid --chunk-sizes abc is rejected
+ok   invalid --chunk-sizes 1,-2 is rejected
+ok   --chunk-sizes without --chunk-state-check is rejected
+
+[chunked golden self-check]
+ok   whole-sequence golden self-check passes
+ok   golden self-check passes with --chunk-size 1
+ok   chunk-1 report status passed
+ok   chunk-1 reports chunked-recurrent-state mode
+ok   chunk-1 reports chunk size
+ok   chunk-1 has zero failed checks
+ok   case text-en-basic records chunk_count for cs=1
+ok   case chunk boundaries end at sequence length
+ok   case text-zh-basic records chunk_count for cs=1
+ok   case chunk boundaries end at sequence length
+ok   case text-mixed-short records chunk_count for cs=1
+ok   case chunk boundaries end at sequence length
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 1024
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 1024
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 1024
+ok   whole-sequence result exists
+ok   golden self-check passes with --chunk-size 3
+ok   chunk-3 report status passed
+ok   chunk-3 reports chunked-recurrent-state mode
+ok   chunk-3 reports chunk size
+ok   chunk-3 has zero failed checks
+ok   case text-en-basic records chunk_count for cs=3
+ok   case chunk boundaries end at sequence length
+ok   case text-zh-basic records chunk_count for cs=3
+ok   case chunk boundaries end at sequence length
+ok   case text-mixed-short records chunk_count for cs=3
+ok   case chunk boundaries end at sequence length
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 1024
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 1024
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 1024
+ok   whole-sequence result exists
+ok   golden self-check passes with --chunk-size 5
+ok   chunk-5 report status passed
+ok   chunk-5 reports chunked-recurrent-state mode
+ok   chunk-5 reports chunk size
+ok   chunk-5 has zero failed checks
+ok   case text-en-basic records chunk_count for cs=5
+ok   case chunk boundaries end at sequence length
+ok   case text-zh-basic records chunk_count for cs=5
+ok   case chunk boundaries end at sequence length
+ok   case text-mixed-short records chunk_count for cs=5
+ok   case chunk boundaries end at sequence length
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 1024
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 1024
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 1024
+ok   whole-sequence result exists
+ok   golden self-check passes with --chunk-size 7
+ok   chunk-7 report status passed
+ok   chunk-7 reports chunked-recurrent-state mode
+ok   chunk-7 reports chunk size
+ok   chunk-7 has zero failed checks
+ok   case text-en-basic records chunk_count for cs=7
+ok   case chunk boundaries end at sequence length
+ok   case text-zh-basic records chunk_count for cs=7
+ok   case chunk boundaries end at sequence length
+ok   case text-mixed-short records chunk_count for cs=7
+ok   case chunk boundaries end at sequence length
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 1024
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 1024
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 1024
+ok   whole-sequence result exists
+ok   golden self-check passes with --chunk-size 24
+ok   chunk-24 report status passed
+ok   chunk-24 reports chunked-recurrent-state mode
+ok   chunk-24 reports chunk size
+ok   chunk-24 has zero failed checks
+ok   case text-en-basic records chunk_count for cs=24
+ok   case chunk boundaries end at sequence length
+ok   case text-zh-basic records chunk_count for cs=24
+ok   case chunk boundaries end at sequence length
+ok   case text-mixed-short records chunk_count for cs=24
+ok   case chunk boundaries end at sequence length
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-en-basic dim 1024
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-zh-basic dim 1024
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 64
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 128
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 256
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 512
+ok   whole-sequence result exists
+ok   chunked embedding matches whole-sequence embedding for text-mixed-short dim 1024
+ok   whole-sequence result exists
+
+[long chunk-state check CLI]
+ok   chunk-state-check exits 0 with PASSED summary (code 0)
+ok   chunk-state report status passed
+ok   report mode is chunk-state-check
+ok   report declares cpu/cpu-fp32-reference
+ok   report states GDN state fp32
+ok   chunk-state report has zero failed checks
+ok   chunk-state failures list is empty
+ok   report lists both cases
+ok   baseline is single whole-sequence pass for iso-en
+ok   six chunk schedules recorded for iso-en
+ok   schedule boundaries match cs=1
+ok   schedule cs=1 passed for iso-en
+ok   schedule boundaries match cs=3
+ok   schedule cs=3 passed for iso-en
+ok   schedule boundaries match cs=4
+ok   schedule cs=4 passed for iso-en
+ok   schedule boundaries match cs=7
+ok   schedule cs=7 passed for iso-en
+ok   schedule boundaries match cs=11
+ok   schedule cs=11 passed for iso-en
+ok   schedule boundaries match cs=20
+ok   schedule cs=20 passed for iso-en
+ok   baseline is single whole-sequence pass for iso-zh
+ok   six chunk schedules recorded for iso-zh
+ok   schedule boundaries match cs=1
+ok   schedule cs=1 passed for iso-zh
+ok   schedule boundaries match cs=3
+ok   schedule cs=3 passed for iso-zh
+ok   schedule boundaries match cs=4
+ok   schedule cs=4 passed for iso-zh
+ok   schedule boundaries match cs=7
+ok   schedule cs=7 passed for iso-zh
+ok   schedule boundaries match cs=11
+ok   schedule cs=11 passed for iso-zh
+ok   schedule boundaries match cs=20
+ok   schedule cs=20 passed for iso-zh
+ok   request isolation probe passed
+ok   replayed requests are bit-identical after all other cases
+ok   missing chunk cases file exits 2 and names path
+ok   long case not ending in <embedding> is rejected
+ok   long case token out of vocabulary range is rejected
+ok   empty long-case list is rejected
+ok   duplicate case id is rejected
+ok   chunk-state-check passes against matching saved official reference vectors
+ok   official reference checks are recorded and pass
+ok   tampered official chunk reference fails with exit 1 and FAILED summary
+ok   tampered reference report fails with listed failures
+ok   tampered reference failure names cosine_vs_official bucket with cosine_gap
+ok   missing chunk reference directory exits 2 and names path
+
+272 checks, 0 failures
+exit=0

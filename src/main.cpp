@@ -28,6 +28,7 @@
 #include "json_dom.h"
 #include "metrics.h"
 #include "model_metadata.h"
+#include "pooling.h"
 #include "readiness.h"
 #include "self_check.h"
 #include "signals.h"
@@ -35,6 +36,7 @@
 #include "tokenizer_http.h"
 #include "wemm_chunk_check.h"
 #include "wemm_embedding.h"
+#include "wemm_model.h"
 
 namespace {
 
@@ -386,6 +388,7 @@ int main(int argc, char **argv) {
     options.model_dir = parsed.options.model;
     options.reference_dir = parsed.options.reference_dir;
     options.output_path = parsed.options.self_check_output;
+    options.cache_dir = parsed.options.cache_dir;
     options.ane_segment = parsed.options.ane_segment;
     options.chunk_size = parsed.options.chunk_size;
     return ghostane::run_self_check(options);
@@ -430,6 +433,8 @@ int main(int argc, char **argv) {
   bool model_directory_mode = false;
   bool gguf_model_file_mode = false;
   bool wemm_model_directory_mode = false;
+  bool pooling_model_available = false;
+  ghostane::PoolingConstraint pooling_constraint;
   std::string model_dir;
   std::string cache_dir;
   ghostane::CacheDirResolution cache_resolution;
@@ -460,6 +465,20 @@ int main(int argc, char **argv) {
       wemm_model_directory_mode =
           !gemma_safetensors_mode && ghostane::looks_like_wemm_model_directory(model_dir);
       if (wemm_model_directory_mode) {
+        if (parsed.options.allow_truncate) {
+          std::fprintf(stderr,
+                       "%s: option '--allow-truncate' is only supported for EmbeddingGemma 2 serving; "
+                       "WeMM serving keeps the fixed 64-token short bucket and rejects overlong inputs\n",
+                       ghostane::kProgramName);
+          return 1;
+        }
+        if (parsed.options.ctx_size_explicit && parsed.options.ctx_size != 0 && parsed.options.ctx_size != 64) {
+          std::fprintf(stderr,
+                       "%s: -c/--ctx-size %zu is only supported for EmbeddingGemma 2 serving; "
+                       "WeMM serving keeps the fixed 64-token short bucket\n",
+                       ghostane::kProgramName, parsed.options.ctx_size);
+          return 1;
+        }
         if (!parsed.options.mmproj.empty()) {
           std::fprintf(stderr, "%s: option '--mmproj' is only supported for EmbeddingGemma 2 models\n",
                        ghostane::kProgramName);
@@ -469,12 +488,54 @@ int main(int argc, char **argv) {
           std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
           return 1;
         }
-      } else if (!ghostane::validate_gemma_model_directory(model_dir, &error)) {
-        std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
+        // The native WeMM marker id comes from the validated read-only config.
+        try {
+          const ghostane::WemmConfig wemm_config = ghostane::load_wemm_config(model_dir);
+          pooling_constraint = ghostane::wemm_pooling_constraint(wemm_config.embedding_token_id);
+        } catch (const std::exception &config_error) {
+          std::fprintf(stderr, "%s: invalid WeMM model configuration: %s\n", ghostane::kProgramName,
+                       config_error.what());
+          return 1;
+        }
+      } else {
+        if (!ghostane::validate_gemma_model_directory(model_dir, &error)) {
+          std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
+          return 1;
+        }
+        pooling_constraint = ghostane::gemma_pooling_constraint();
+      }
+      pooling_model_available = true;
+      // T05b: validate --pooling against the model's real native strategy
+      // before any cache preparation, model preparation or port binding.
+      const ghostane::PoolingDecision pooling_decision = ghostane::resolve_pooling_constraint(
+          pooling_constraint, parsed.options.pooling_explicit, parsed.options.pooling);
+      if (!pooling_decision.ok) {
+        std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, pooling_decision.error.c_str());
         return 1;
       }
+      std::fprintf(stderr,
+                   "%s: pooling constraint: model=%s native=%s normalization=%s requested=%s action=%s",
+                   ghostane::kProgramName, pooling_constraint.model.c_str(),
+                   ghostane::pooling_mode_name(pooling_decision.effective),
+                   pooling_constraint.normalization.c_str(),
+                   parsed.options.pooling_explicit
+                       ? ghostane::pooling_mode_name(parsed.options.pooling)
+                       : "omitted",
+                   parsed.options.pooling_explicit ? "accepted-explicit-native" : "accepted-native");
+      if (!pooling_constraint.marker.empty()) {
+        std::fprintf(stderr, " marker=%s marker_token_id=%d", pooling_constraint.marker.c_str(),
+                     pooling_constraint.marker_token_id);
+      }
+      std::fprintf(stderr, "\n");
       resolve_cache_directory();
     } else {
+      if (parsed.options.pooling_explicit) {
+        std::fprintf(stderr,
+                     "%s: option '--pooling' is only valid with a loaded embedding model directory "
+                     "(EmbeddingGemma 2 Core ML or WeMM-Embedding-Omni-0.9B)\n",
+                     ghostane::kProgramName);
+        return 1;
+      }
       std::string error;
       const std::optional<ghostane::gguf::Metadata> metadata =
           ghostane::gguf::read_metadata(parsed.options.model, &error);
@@ -505,6 +566,13 @@ int main(int argc, char **argv) {
         resolve_cache_directory();
       }
     }
+  }
+  if (parsed.options.pooling_explicit && !pooling_model_available) {
+    std::fprintf(stderr,
+                 "%s: option '--pooling' is only valid with a loaded embedding model directory "
+                 "(EmbeddingGemma 2 Core ML or WeMM-Embedding-Omni-0.9B)\n",
+                 ghostane::kProgramName);
+    return 1;
   }
 
   ghostane::install_shutdown_handlers();
@@ -580,7 +648,11 @@ int main(int argc, char **argv) {
         timer.finish(response);
         return response;
       },
-      parsed.options.timeout_seconds);
+      parsed.options.timeout_seconds, parsed.options.parallelism,
+      ghostane::HttpServerHooks{
+          [&metrics] { metrics.enqueue_request(); },
+          [&metrics] { metrics.dequeue_request(); },
+          [](const ghostane::HttpRequest &request) { return request.path() != "/v1/embeddings"; }});
 
   try {
     server.listen();
@@ -598,9 +670,11 @@ int main(int argc, char **argv) {
   std::thread loader;
   if (model_directory_mode) {
     const ghostane::AneQuantMode quant_mode = parsed.options.ane_quant;
+    const std::size_t ctx_size = parsed.options.ctx_size;
+    const bool allow_truncate = parsed.options.allow_truncate;
     loader = std::thread([&readiness, &engine_mutex, &gemma_engine, &wemm_engine, &load_failed,
                           &load_error, &metrics, model_dir, cache_dir, mmproj = parsed.options.mmproj,
-                          wemm_model_directory_mode, quant_mode]() {
+                          wemm_model_directory_mode, quant_mode, ctx_size, allow_truncate]() {
       if (wemm_model_directory_mode) {
         ghostane::WemmEmbeddingOptions options;
         options.model_dir = model_dir;
@@ -645,6 +719,8 @@ int main(int argc, char **argv) {
       options.cache_dir = cache_dir;
       options.mmproj = mmproj;
       options.quant = quant_mode;
+      options.ctx_size = ctx_size;
+      options.allow_truncate = allow_truncate;
       std::string error;
       std::shared_ptr<const ghostane::GemmaEmbeddingEngine> loaded =
           ghostane::GemmaEmbeddingEngine::load(options, &error);
@@ -749,8 +825,21 @@ int main(int argc, char **argv) {
       }
       std::fprintf(stderr,
                    "%s: embedding engine ready: model=%s compute_units=cpuAndNeuralEngine profile=fp16 "
-                   "bucket=64 tokens (/health 200 ok)\n",
-                   ghostane::kProgramName, info.model_name.c_str());
+                   "bucket=%zu tokens (/health 200 ok)\n",
+                   ghostane::kProgramName, info.model_name.c_str(), info.bucket_tokens);
+      {
+        std::string bucket_functions;
+        for (const ghostane::GemmaTextBucket &bucket : info.text_buckets) {
+          if (!bucket_functions.empty()) bucket_functions += ",";
+          bucket_functions += bucket.function + ":" + std::to_string(bucket.tokens);
+        }
+        std::fprintf(stderr,
+                     "%s: gemma text context: context_length=%zu tokens max_context_length=%zu tokens "
+                     "buckets=[%s] allow_truncate=%s truncation_policy=%s\n",
+                     ghostane::kProgramName, info.context_limit, info.max_context_length,
+                     bucket_functions.c_str(), info.allow_truncate ? "true" : "false",
+                     info.allow_truncate ? "explicit-truncate-to-context-limit" : "reject-overlong");
+      }
       const ghostane::ModelMetadata &md = loaded->metadata();
       std::fprintf(stderr,
                    "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
@@ -758,20 +847,23 @@ int main(int argc, char **argv) {
                    ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
                    md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
     });
-    std::fprintf(stderr, "%s listening on http://%s:%u (loading %s; /health returns 503; read/write timeout=%ds)\n",
+    std::fprintf(stderr,
+                 "%s listening on http://%s:%u (loading %s; /health returns 503; read/write timeout=%ds; "
+                 "parallelism=%d)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
                  wemm_model_directory_mode
                      ? "WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux)"
                       : (gguf_model_file_mode
                              ? "EmbeddingGemma 2 high-precision GGUF native conversion (F16/BF16 -> Core ML embed_64)"
                              : "EmbeddingGemma 2 Core ML model"),
-                  server.timeout_seconds());
+                  server.timeout_seconds(), server.parallelism());
   } else {
     std::fprintf(stderr,
                  "%s listening on http://%s:%u (%s; inference model not loaded; /health returns 503; "
-                 "read/write timeout=%ds)\n",
+                 "read/write timeout=%ds; parallelism=%d)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
-                 gguf_tokenizer ? "tokenizer loaded" : "tokenizer not loaded", server.timeout_seconds());
+                 gguf_tokenizer ? "tokenizer loaded" : "tokenizer not loaded", server.timeout_seconds(),
+                 server.parallelism());
   }
 
   int exit_code = 0;

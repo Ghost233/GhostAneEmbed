@@ -66,10 +66,12 @@ bool looks_like_wemm_model_directory(const std::string &model_dir);
 // Fast, read-only validation before the HTTP server enters loading state.
 bool validate_wemm_model_directory(const std::string &model_dir, std::string *error);
 
-// Formal WeMM 0.9B text embedding driver (T23): native user-turn template +
-// trailing <embedding> marker, 24-layer mixed trunk with all heavy linear
+// Formal WeMM 0.9B text embedding driver (T23/T25b): native user-turn template
+// + trailing <embedding> marker, 24-layer mixed trunk with all heavy linear
 // projections/MLP on the private ANE backend, CPU FP32 GDN state/attention
-// auxiliary math, and native bf16_prefix L2-normalized output (1024-d).
+// auxiliary math, and native bf16_prefix MRL output: 1024-d by default, or
+// one of the config-declared dimensions [64, 128, 256, 512, 1024], each
+// produced by truncating the bf16 prefix to d before bf16 L2 normalization.
 class WemmEmbeddingEngine final : public EmbeddingBackend {
  public:
   static std::shared_ptr<const WemmEmbeddingEngine> load(const WemmEmbeddingOptions &options,
@@ -81,6 +83,11 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   std::size_t embedding_dimension() const;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
+  // T25b: raw text at the requested MRL dimension (request.dimensions). The
+  // non-raw/prompt_name task-routing rejection stays delegated to the base
+  // EmbeddingBackend contract (WeMM task prefixes are not implemented, T25a).
+  EmbedResultKind embed_text(const TextRequest &request, EmbeddingVector *out,
+                             std::string *error) const override;
   // One flat single-image or image+text sample: CPU FP32 WeMM vision tower +
   // merger/projector, native WeMM <|vision_start|><|image_pad|>*N
   // <|vision_end|> template, then the 24-layer private ANE text trunk in
@@ -94,6 +101,8 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
 
  private:
   WemmEmbeddingEngine();
+  EmbedResultKind embed_raw_text_at_dimension(const std::string &text, std::size_t dimension,
+                                              EmbeddingVector *out, std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

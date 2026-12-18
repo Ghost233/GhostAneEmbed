@@ -7,6 +7,7 @@
 
 #include "embedding_http.h"
 #include "ane_quant.h"
+#include "gemma_text_buckets.h"
 
 namespace ghostane {
 
@@ -25,6 +26,10 @@ struct GemmaEmbeddingOptions {
   // complete pack is only reported valid when a later serving process will
   // reuse it as a cache hit.
   bool verify_cache_entry = false;
+  // T07: serving context size (-c/--ctx-size; 0 = model default = largest
+  // text bucket present in the package) and explicit truncation policy.
+  std::size_t ctx_size = 0;
+  bool allow_truncate = false;
 };
 
 struct GemmaEmbeddingInfo {
@@ -49,6 +54,11 @@ struct GemmaEmbeddingInfo {
   std::string cache_reason;
   std::string cache_profile = "fp16";
   std::string cache_compute_units = "cpuAndNeuralEngine";
+  // T07 text context / length buckets discovered in the loaded package.
+  std::size_t context_limit = 0;
+  std::size_t max_context_length = 0;
+  bool allow_truncate = false;
+  std::vector<GemmaTextBucket> text_buckets;
   double cache_validate_ms = 0.0;
   double cache_compile_ms = 0.0;
   double cache_load_ms = 0.0;
@@ -105,8 +115,9 @@ struct GemmaEmbeddingInfo {
 bool validate_gemma_model_directory(const std::string &model_dir, std::string *error);
 
 // EmbeddingGemma 2 single-text driver: native tokenizer.json tokenization,
-// external BF16 embedding table lookup and the Core ML fp16 ML Program
-// embed_64 bucket executed with MLComputeUnitsCPUAndNeuralEngine.
+// external BF16 embedding table lookup and the Core ML fp16 ML Program text
+// length buckets (embed_64 loaded at startup, longer buckets lazily from the
+// same multi-function artifact) executed with MLComputeUnitsCPUAndNeuralEngine.
 class GemmaEmbeddingEngine final : public EmbeddingBackend {
  public:
   static std::shared_ptr<const GemmaEmbeddingEngine> load(const GemmaEmbeddingOptions &options,

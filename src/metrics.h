@@ -56,10 +56,12 @@ class MetricsRegistry {
   // in-flight gauge; request_finished() decrements it without underflow.
   void request_started();
   void request_finished();
-  // In-process queue observation for requests accepted but not yet dispatched
-  // to a handler. The current single-threaded HTTP server dispatches each
-  // accepted request synchronously, so the main path leaves this at zero; the
-  // transitions are exercised by unit tests and are ready for a worker queue.
+  // In-process queue observation for fully parsed POST /v1/embeddings requests
+  // waiting for a dispatch worker (-np/--parallel). HttpServerHooks in main.cpp calls these
+  // when HttpServer pushes/pops its real request queue; default -np 1 has one
+  // dispatch worker, so the gauge is normally zero except concurrent arrivals
+  // waiting while that single worker is occupied. OS listen backlog and
+  // connections still sending headers/body are never counted.
   void enqueue_request();
   void dequeue_request();
 

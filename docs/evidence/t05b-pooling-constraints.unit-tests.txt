@@ -1,0 +1,110 @@
+
+[pooling strategy parsing]
+ok   'none' parses to its canonical PoolingMode
+ok   mode name round-trips for 'none'
+ok   'mean' parses to its canonical PoolingMode
+ok   mode name round-trips for 'mean'
+ok   'cls' parses to its canonical PoolingMode
+ok   mode name round-trips for 'cls'
+ok   'last' parses to its canonical PoolingMode
+ok   mode name round-trips for 'last'
+ok   'rank' parses to its canonical PoolingMode
+ok   mode name round-trips for 'rank'
+ok   unknown pooling value '' is rejected with explicit diagnostics
+ok   unknown pooling value 'MEAN' is rejected with explicit diagnostics
+ok   unknown pooling value 'Mean' is rejected with explicit diagnostics
+ok   unknown pooling value 'average' is rejected with explicit diagnostics
+ok   unknown pooling value 'avg' is rejected with explicit diagnostics
+ok   unknown pooling value 'auto' is rejected with explicit diagnostics
+ok   unknown pooling value 'native' is rejected with explicit diagnostics
+ok   unknown pooling value 'mean ' is rejected with explicit diagnostics
+ok   unknown pooling value ' last' is rejected with explicit diagnostics
+ok   unknown pooling value 'last
+' is rejected with explicit diagnostics
+ok   unknown pooling value 'none2' is rejected with explicit diagnostics
+ok   unknown pooling value 'pool' is rejected with explicit diagnostics
+ok   unknown pooling value 'sum' is rejected with explicit diagnostics
+ok   documented valid strategy list matches llama-server vocabulary
+
+[native pooling constraints]
+ok   EmbeddingGemma 2 native constraint is mean pooling (all real tokens), then projection + L2, no marker
+ok   WeMM native constraint is last pooling over the final <embedding> marker (248077) + bf16_prefix
+ok   omitted --pooling resolves to the native strategy (placeholder requested value ignored)
+ok   explicit --pooling mean matches Gemma native mean and resolves to it
+ok   Gemma rejects --pooling none as changing native mean pooling semantics
+ok   Gemma rejects --pooling cls as changing native mean pooling semantics
+ok   Gemma rejects --pooling last as changing native mean pooling semantics
+ok   Gemma rejects --pooling rank as changing native mean pooling semantics
+ok   WeMM rejects --pooling none as changing native last pooling semantics
+ok   WeMM rejects --pooling mean as changing native last pooling semantics
+ok   WeMM rejects --pooling cls as changing native last pooling semantics
+ok   WeMM rejects --pooling rank as changing native last pooling semantics
+ok   WeMM accepts explicit --pooling last matching its native strategy
+ok   WeMM omitted --pooling resolves to native last
+
+[WeMM config.json pooling validation]
+ok   official pooling_type=LAST with embedding_inference.pooling_normalization=bf16_prefix is accepted
+ok   WeMM config pooling_type 'MEAN' is rejected explicitly
+ok   WeMM config pooling_type 'last' is rejected explicitly
+ok   WeMM config pooling_type 'CLS' is rejected explicitly
+ok   WeMM config pooling_type 'NONE' is rejected explicitly
+ok   WeMM config pooling_type 'RANK' is rejected explicitly
+ok   WeMM config pooling_type '' is rejected explicitly
+ok   WeMM config pooling_type 'LAST ' is rejected explicitly
+ok   WeMM config pooling_normalization 'bf16_full_then_fp32_mrl' is rejected explicitly
+ok   WeMM config pooling_normalization 'l2' is rejected explicitly
+ok   WeMM config pooling_normalization '' is rejected explicitly
+ok   WeMM config pooling_normalization 'BF16_PREFIX' is rejected explicitly
+ok   incompatible pooling_type is reported first even when normalization also mismatches
+
+[CLI --pooling]
+ok   default CLI has no explicit --pooling override
+ok   --pooling none is parsed as an explicit known strategy
+ok   --pooling mean is parsed as an explicit known strategy
+ok   --pooling cls is parsed as an explicit known strategy
+ok   --pooling last is parsed as an explicit known strategy
+ok   --pooling rank is parsed as an explicit known strategy
+ok   --pooling=<value> equals form is accepted
+ok   --pooling without a value is a usage error (exit 2)
+ok   --pooling= with empty value is a usage error (exit 2)
+ok   duplicate --pooling is rejected (exit 2)
+ok   --pooling bogus is an unknown strategy with exit code 2
+ok   --pooling MEAN is an unknown strategy with exit code 2
+ok   --pooling Last is an unknown strategy with exit code 2
+ok   --pooling average is an unknown strategy with exit code 2
+ok   --pooling auto is an unknown strategy with exit code 2
+ok   --pooling native is an unknown strategy with exit code 2
+ok   --pooling mean  is an unknown strategy with exit code 2
+ok   --pooling is rejected with --self-check as serving-only (exit 2)
+ok   --pooling is rejected with --chunk-state-check as serving-only (exit 2)
+ok   --pooling without -m parses; runtime rejects it explicitly when no embedding model is loaded
+ok   --help documents pooling contract: --pooling
+ok   --help documents pooling contract: none
+ok   --help documents pooling contract: mean
+ok   --help documents pooling contract: cls
+ok   --help documents pooling contract: last
+ok   --help documents pooling contract: rank
+ok   --help documents pooling contract: native
+ok   --help documents pooling contract: EmbeddingGemma 2
+ok   --help documents pooling contract: WeMM
+ok   --help documents pooling contract: <embedding>
+ok   --help documents pooling contract: 248077
+ok   --help documents pooling contract: bf16_prefix
+ok   --help documents pooling contract: exit code 1
+ok   --help documents pooling contract: exit code 2
+ok   --help documents pooling contract: request time
+ok   --help documents pooling contract: Pooling can never be overridden
+
+[/props and /v1/models pooling fields]
+ok   Gemma ModelMetadata defaults report native mean + l2 pooling with no marker
+ok   Gemma /props with pooling fields is strict JSON: 
+ok   Gemma /props reports pooling=mean and pooling_normalization=l2
+ok   Gemma /props omits marker fields (its native pooling uses no dedicated marker token)
+ok   WeMM /props with pooling fields is strict JSON: 
+ok   WeMM /props reports pooling=last, pooling_normalization=bf16_prefix, pooling_marker=<embedding>
+ok   WeMM /props reports integer pooling_marker_token_id=248077
+ok   existing WeMM normalization field remains bf16_prefix
+ok   /v1/models data[0] shares the same real pooling capability fields as /props
+ok   IndexSignature preimage is unchanged: native pooling is fixed by model identity
+
+97 checks, 0 failures
