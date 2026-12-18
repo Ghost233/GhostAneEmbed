@@ -23,6 +23,8 @@ std::string http_status_text(int status) {
   switch (status) {
     case 200:
       return "OK";
+    case 401:
+      return "Unauthorized";
     case 400:
       return "Bad Request";
     case 404:
@@ -208,6 +210,7 @@ void HttpServer::handle_connection(int fd) {
         if (colon != std::string::npos) {
           const std::string name = to_lower(trim(line.substr(0, colon)));
           const std::string value = trim(line.substr(colon + 1));
+          if (!name.empty()) parsed.headers.emplace_back(name, value);
           if (name == "content-length") {
             std::size_t length = 0;
             if (!parse_content_length(value, &length) || (content_length.has_value() && *content_length != length)) {
@@ -273,6 +276,13 @@ void HttpServer::handle_connection(int fd) {
                          http_status_text(response.status) + "\r\n";
   outgoing += "Content-Type: " + response.content_type + "\r\n";
   outgoing += "Content-Length: " + std::to_string(response.body.size()) + "\r\n";
+  for (const auto &[name, value] : response.headers) {
+    if (name.empty() || name.find_first_of("\r\n") != std::string::npos ||
+        value.find_first_of("\r\n") != std::string::npos) {
+      continue;
+    }
+    outgoing += name + ": " + value + "\r\n";
+  }
   outgoing += "Connection: close\r\n\r\n";
   if (method != "HEAD") outgoing += response.body;
   send_all(fd, outgoing);

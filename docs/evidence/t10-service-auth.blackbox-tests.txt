@@ -1,0 +1,280 @@
+ok   reference-pinned
+     input:    official reference dataset tools/gemma_embedding_reference/references/google-embeddinggemma-2/cases.json
+     expected: google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e; cosine_min >= 0.999
+     actual:   google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e; cosine_min=0.999000; cases=9
+ok   reference-case-present
+     input:    reference case id text-en-short (input hello world)
+     expected: case present with 768-d embedding
+     actual:   input=hello world; embedding_dims=768
+ok   cli-help-documents-auth
+     input:    ghost-ane-embed --help
+     expected: exit 0; help lists --api-key, --api-key-file, Authorization: Bearer, WWW-Authenticate: Bearer and public /health
+     actual:   exit code 0; documents_auth=true; output=ghost-ane-embed 0.1.0 - ANE-first native multimodal embedding service |  | Usage: ghost-ane-embed [options] |  | Options: |   -m, --model <path>         Model path (read-only): EmbeddingGemma 2 GGUF file in serving |
+ok   startup-inline-key-missing-value
+     input:    ghost-ane-embed --api-key (no value)
+     expected: exit code 2; usage error names --api-key; no key echoed
+     actual:   exit code 2; output=ghost-ane-embed: option '--api-key' requires a non-empty value (use --api-key=<key> if the key starts with '-') | Try 'ghost-ane-embed --help' for more information. |
+ok   startup-inline-key-empty-value
+     input:    ghost-ane-embed --api-key ''
+     expected: exit code 2; usage error names --api-key; no key echoed
+     actual:   exit code 2; output=ghost-ane-embed: option '--api-key' requires a non-empty value (use --api-key=<key> if the key starts with '-') | Try 'ghost-ane-embed --help' for more information. |
+ok   startup-inline-key-invalid-whitespace
+     input:    ghost-ane-embed --api-key '<synthetic key containing a space>'
+     expected: exit code 2; invalid value error; key material not echoed
+     actual:   exit code 2; no_key_material=true; output=ghost-ane-embed: invalid value for '--api-key': keys must be non-empty single tokens without whitespace or control characters | Try 'ghost-ane-embed --help' for more information. |
+ok   startup-unknown-api-key-option-redacted
+     input:    ghost-ane-embed --api-key-extra=<synthetic secret>
+     expected: exit code 2; unknown option error; option value redacted from stderr
+     actual:   exit code 2; no_key_material=true; output=ghost-ane-embed: unknown option '--api-key-extra=<redacted>' | Try 'ghost-ane-embed --help' for more information. |
+ok   startup-key-file-missing
+     input:    ghost-ane-embed ... --api-key-file /tmp/ghostane-t10-tmp/ghostane-t10-fixtures-VZsWvi/missing-keys.txt
+     expected: non-zero exit (1); explicit cannot-read error naming the path; service never listens
+     actual:   exit code 1; output=ghost-ane-embed: cannot read API key file '/tmp/ghostane-t10-tmp/ghostane-t10-fixtures-VZsWvi/missing-keys.txt': No such file or directory |
+ok   startup-key-file-empty
+     input:    ghost-ane-embed ... --api-key-file /tmp/ghostane-t10-tmp/ghostane-t10-fixtures-VZsWvi/empty-keys.txt (0 bytes)
+     expected: non-zero exit (1); explicit empty key-file error; service never listens
+     actual:   exit code 1; output=ghost-ane-embed: API key file '/tmp/ghostane-t10-tmp/ghostane-t10-fixtures-VZsWvi/empty-keys.txt' contains no usable keys |
+ok   startup-key-file-comments-only
+     input:    ghost-ane-embed ... --api-key-file /tmp/ghostane-t10-tmp/ghostane-t10-fixtures-VZsWvi/comments-only-keys.txt
+     expected: non-zero exit (1); file has no usable keys; service never listens
+     actual:   exit code 1; output=ghost-ane-embed: API key file '/tmp/ghostane-t10-tmp/ghostane-t10-fixtures-VZsWvi/comments-only-keys.txt' contains no usable keys |
+ok   startup-key-file-invalid-line
+     input:    ghost-ane-embed ... --api-key-file /tmp/ghostane-t10-tmp/ghostane-t10-fixtures-VZsWvi/invalid-key-line.txt (line 3 contains a space inside synthetic key material)
+     expected: non-zero exit (1); error names line 3; no key material or other file keys echoed
+     actual:   exit code 1; no_key_material=true; output=ghost-ane-embed: invalid API key in file '/tmp/ghostane-t10-tmp/ghostane-t10-fixtures-VZsWvi/invalid-key-line.txt' at line 3: keys must be non-empty single tokens without whitespace or control characters |
+
+[service: authentication disabled]
+ok   disabled-service-ready
+     input:    ghost-ane-embed -m <gemma> --cache-dir <warm-cache> (no auth flags)
+     expected: service becomes ready (GET /health 200 ok)
+     actual:   ready=true
+ok   disabled-health-no-credentials
+     input:    GET /health with no Authorization header
+     expected: HTTP 200 {"status":"ok"} (same as before T10)
+     actual:   HTTP 200; Content-Type: application/json; body={"status":"ok"}
+ok   disabled-health-ignores-arbitrary-header
+     input:    GET /health with arbitrary Authorization: Bearer <unconfigured-key>
+     expected: HTTP 200 (auth disabled ignores credentials)
+     actual:   HTTP 200; Content-Type: application/json; body={"status":"ok"}
+ok   disabled-embeddings-no-credentials
+     input:    POST /v1/embeddings body={"input":"hello world","encoding_format":"float"} headers=none
+     expected: HTTP 200 with JSON embedding (existing behavior preserved)
+     actual:   HTTP 200; Content-Type: application/json; body_bytes=11012
+ok   disabled-embeddings-shape
+     input:    POST /v1/embeddings (auth disabled)
+     expected: HTTP 200; JSON data[0].embedding has 768 finite float values
+     actual:   HTTP 200; dimensions=768; finite=true
+ok   disabled-embeddings-l2
+     input:    POST /v1/embeddings (auth disabled)
+     expected: L2 norm within 0.01 of 1.0 (normalized embedding)
+     actual:   L2 norm=0.999999995
+ok   disabled-embeddings-official-cosine
+     input:    POST /v1/embeddings input hello world (auth disabled)
+     expected: cosine against official google/embeddinggemma-2 reference >= 0.999000
+     actual:   cosine=0.999995605
+ok   disabled-embeddings-ignore-arbitrary-header
+     input:    POST /v1/embeddings with arbitrary Authorization: Bearer <unconfigured-key>
+     expected: HTTP 200 (auth disabled does not reject requests)
+     actual:   HTTP 200; Content-Type: application/json; body_bytes=11012
+ok   disabled-props-no-credentials
+     input:    GET /props with no Authorization header
+     expected: HTTP 200 (existing behavior preserved)
+     actual:   HTTP 200; Content-Type: application/json; body_bytes=1904
+ok   disabled-models-no-credentials
+     input:    GET /v1/models with no Authorization header
+     expected: HTTP 200 (existing behavior preserved)
+     actual:   HTTP 200; Content-Type: application/json; body_bytes=1931
+ok   disabled-tokenize-no-credentials
+     input:    POST /tokenize with no Authorization header
+     expected: HTTP 200 with tokens (existing behavior preserved)
+     actual:   HTTP 200; Content-Type: application/json; body={"tokens":[2,23391,1902,1]}
+ok   disabled-log-no-auth-notice
+     input:    service stderr/stdout while running without auth flags
+     expected: log has no 'API key authentication enabled' notice
+     actual:   contains_auth_notice=false; log_bytes=2404
+ok   disabled-service-clean-shutdown
+     input:    SIGTERM to service process after disabled-auth requests
+     expected: clean exit code 0
+     actual:   exit code 0
+
+[service: --api-key]
+ok   inline-service-ready
+     input:    ghost-ane-embed -m <gemma> ... --api-key <synthetic-inline-key>
+     expected: service becomes ready (public GET /health 200 ok while auth is enabled)
+     actual:   ready=true
+ok   inline-public-health-no-credentials
+     input:    GET /health with no Authorization header (auth enabled)
+     expected: HTTP 200 {"status":"ok"} (llama-server compatible public probe)
+     actual:   HTTP 200; Content-Type: application/json; body={"status":"ok"}
+ok   inline-public-health-wrong-credentials
+     input:    GET /health with wrong Authorization: Bearer <wrong-key> (auth enabled)
+     expected: HTTP 200 {"status":"ok"} (public probe ignores credentials)
+     actual:   HTTP 200; Content-Type: application/json; body={"status":"ok"}
+ok   inline-embeddings-missing-credentials
+     input:    POST /v1/embeddings body={"input":"hello world","encoding_format":"float"} headers=none
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   inline-embeddings-wrong-credentials
+     input:    POST /v1/embeddings with Authorization: Bearer <wrong-test-key>
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   inline-401-uniform-error-body
+     input:    compare missing-credentials 401 body vs wrong-credentials 401 body
+     expected: both 401 responses carry the same JSON error body (no credential oracle)
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}
+ok   inline-embeddings-non-bearer-scheme
+     input:    POST /v1/embeddings with Authorization: Basic <base64>
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   inline-embeddings-empty-bearer-token
+     input:    POST /v1/embeddings with Authorization: Bearer <empty>
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   inline-x-api-key-header-not-accepted
+     input:    POST /v1/embeddings with x-api-key: <configured-inline-test-key> only
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   inline-props-missing-credentials
+     input:    GET /props headers=none
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   inline-models-missing-credentials
+     input:    GET /v1/models headers=none
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   inline-tokenize-missing-credentials
+     input:    POST /tokenize headers=none
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   inline-detokenize-missing-credentials
+     input:    POST /detokenize headers=none
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   inline-unknown-route-missing-credentials
+     input:    GET /not-a-route headers=none
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   inline-post-health-missing-credentials
+     input:    POST /health headers=none (only GET/HEAD /health is public)
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   inline-props-valid-credentials
+     input:    GET /props with Authorization: Bearer <configured-inline-test-key>
+     expected: HTTP 200 with model metadata (Bearer grants access)
+     actual:   HTTP 200; Content-Type: application/json; body_bytes=1904
+ok   inline-models-valid-credentials
+     input:    GET /v1/models with Authorization: Bearer <configured-inline-test-key>
+     expected: HTTP 200 with model list (Bearer grants access)
+     actual:   HTTP 200; Content-Type: application/json; body_bytes=1931
+ok   inline-tokenize-valid-credentials
+     input:    POST /tokenize with Authorization: Bearer <configured-inline-test-key>
+     expected: HTTP 200 with tokens (Bearer grants access)
+     actual:   HTTP 200; Content-Type: application/json; body={"tokens":[2,23391,1902,1]}
+ok   inline-embeddings-valid-credentials
+     input:    POST /v1/embeddings body={"input":"hello world","encoding_format":"float"} with Authorization: Bearer <configured-inline-test-key>
+     expected: HTTP 200 after 401 rejections (correct credentials restore access)
+     actual:   HTTP 200; Content-Type: application/json; body_bytes=11012
+ok   inline-embeddings-shape
+     input:    POST /v1/embeddings with Authorization: Bearer <configured-inline-test-key>
+     expected: HTTP 200; JSON data[0].embedding has 768 finite float values
+     actual:   HTTP 200; dimensions=768; finite=true
+ok   inline-embeddings-l2
+     input:    POST /v1/embeddings with Authorization: Bearer <configured-inline-test-key>
+     expected: L2 norm within 0.01 of 1.0 (normalized embedding)
+     actual:   L2 norm=0.999999995
+ok   inline-embeddings-official-cosine
+     input:    POST /v1/embeddings input hello world with Authorization: Bearer <configured-inline-test-key>
+     expected: cosine against official google/embeddinggemma-2 reference >= 0.999000
+     actual:   cosine=0.999995605
+ok   inline-embeddings-matches-unauth-baseline
+     input:    compare authenticated response with auth-disabled baseline for same input
+     expected: HTTP 200 response body is byte-identical to unauthenticated baseline
+     actual:   byte_identical=true
+ok   inline-valid-response-no-key-echo
+     input:    search authenticated 200 response headers/body for the configured key
+     expected: configured key is never echoed in the response
+     actual:   key_echo=false
+ok   inline-service-log-no-plaintext-key
+     input:    service stdout/stderr after startup and authenticated + rejected requests
+     expected: log contains auth-enabled notice; no plaintext configured or supplied key
+     actual:   contains_auth_notice=true; contains_inline_key=false; log_bytes=2521
+ok   inline-service-clean-shutdown
+     input:    SIGTERM to --api-key service after requests
+     expected: clean exit code 0
+     actual:   exit code 0
+ok   inline-shutdown-log-no-plaintext-key
+     input:    complete --api-key service log after shutdown
+     expected: no plaintext key anywhere in log
+     actual:   contains_inline_key=false; contains_wrong_key=false
+
+[service: --api-key-file]
+ok   file-service-ready
+     input:    ghost-ane-embed -m <gemma> ... --api-key-file <file with 2 keys + comments>
+     expected: service becomes ready (public GET /health 200 ok while file-based auth is enabled)
+     actual:   ready=true
+ok   file-public-health-no-credentials
+     input:    GET /health with no Authorization header (file auth enabled)
+     expected: HTTP 200 {"status":"ok"} (llama-server compatible public probe)
+     actual:   HTTP 200; Content-Type: application/json; body={"status":"ok"}
+ok   file-embeddings-missing-credentials
+     input:    POST /v1/embeddings headers=none (file auth enabled)
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   file-embeddings-wrong-credentials
+     input:    POST /v1/embeddings with Authorization: Bearer <wrong-test-key>
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   file-props-missing-credentials
+     input:    GET /props headers=none
+     expected: HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; JSON error object; no key echo
+     actual:   HTTP 401; WWW-Authenticate: Bearer; Content-Type: application/json; body={"error":"missing or invalid API key"}; key_echo=false:yes
+ok   file-embeddings-primary-valid-credentials
+     input:    POST /v1/embeddings with Authorization: Bearer <file-primary-key> (after 401 rejections)
+     expected: HTTP 200 (correct credentials restore access and encode)
+     actual:   HTTP 200; Content-Type: application/json; body_bytes=11012
+ok   file-embeddings-primary-shape
+     input:    POST /v1/embeddings with <file-primary-key>
+     expected: HTTP 200; JSON data[0].embedding has 768 finite float values
+     actual:   HTTP 200; dimensions=768; finite=true
+ok   file-embeddings-primary-l2
+     input:    POST /v1/embeddings with <file-primary-key>
+     expected: L2 norm within 0.01 of 1.0 (normalized embedding)
+     actual:   L2 norm=0.999999995
+ok   file-embeddings-primary-official-cosine
+     input:    POST /v1/embeddings input hello world with <file-primary-key>
+     expected: cosine against official google/embeddinggemma-2 reference >= 0.999000
+     actual:   cosine=0.999995605
+ok   file-embeddings-primary-matches-unauth-baseline
+     input:    compare file-primary authenticated response with auth-disabled baseline
+     expected: HTTP 200 response body is byte-identical to unauthenticated baseline
+     actual:   byte_identical=true
+ok   file-embeddings-secondary-valid-credentials
+     input:    POST /v1/embeddings with Authorization: Bearer <file-secondary-key> (second line of key file)
+     expected: HTTP 200 (every key line in the file is accepted)
+     actual:   HTTP 200; Content-Type: application/json; body_bytes=11012
+ok   file-embeddings-secondary-matches-unauth-baseline
+     input:    compare file-secondary authenticated response with auth-disabled baseline
+     expected: HTTP 200 response body is byte-identical to unauthenticated baseline
+     actual:   byte_identical=true
+ok   file-props-valid-credentials
+     input:    GET /props with Authorization: Bearer <file-primary-key>
+     expected: HTTP 200 with model metadata (file-loaded key grants access)
+     actual:   HTTP 200; Content-Type: application/json; body_bytes=1904
+ok   file-valid-responses-no-key-echo
+     input:    search all file-auth 200 response bodies for either configured key
+     expected: no configured key is echoed in responses
+     actual:   key_echo=false
+ok   file-service-log-no-plaintext-key
+     input:    service stdout/stderr after startup and primary/secondary/rejected requests
+     expected: log contains auth-enabled notice with 2 keys; no plaintext key material
+     actual:   contains_auth_notice=true; contains_2_keys_notice=true; contains_file_primary=false; contains_file_secondary=false; log_bytes=2521
+ok   file-service-clean-shutdown
+     input:    SIGTERM to --api-key-file service after requests
+     expected: clean exit code 0
+     actual:   exit code 0
+ok   file-shutdown-log-no-plaintext-key
+     input:    complete --api-key-file service log after shutdown
+     expected: no plaintext primary/secondary key anywhere in log
+     actual:   contains_file_primary=false; contains_file_secondary=false
+
+68 checks, 0 failures
