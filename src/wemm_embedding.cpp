@@ -17,6 +17,7 @@
 #include "ane_quant.h"
 #include "json_dom.h"
 #include "wemm_tokenizer.h"
+#include "wemm_audio.h"
 #include "wemm_vision.h"
 #include "wemm_weights.h"
 
@@ -120,6 +121,7 @@ struct WemmEmbeddingEngine::Impl {
   // connection handling and control endpoints still run concurrently.
   mutable std::mutex inference_mutex;
   std::shared_ptr<const WemmVisionTower> vision;
+  std::shared_ptr<const WemmAudioTower> audio;
 };
 
 WemmEmbeddingEngine::WemmEmbeddingEngine() : impl_(std::make_unique<Impl>()) {}
@@ -210,10 +212,38 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     s.info.vision_detail = vision_detail;
   }
 
+  // T41: optional audio tower/Q-Former/projector weights in the same
+  // read-only safetensors source. Loaded as CPU FP32; the text trunk stays on
+  // private ANE and the declared profile reports the honest device split.
+  std::string audio_detail;
+  if (wemm_audio_weights_present(options.model_dir, &audio_detail)) {
+    std::string audio_load_error;
+    std::shared_ptr<const WemmAudioTower> audio = WemmAudioTower::load(options.model_dir, &audio_load_error);
+    if (!audio) return fail(std::string("WeMM audio tower preparation failed: ") + audio_load_error);
+    const WemmAudioLoadInfo &a = audio->load_info();
+    s.info.audio_available = a.available;
+    s.info.audio_state = a.state;
+    s.info.audio_detail = a.detail;
+    s.info.audio_profile = a.profile;
+    s.info.audio_compute_units = a.compute_units;
+    s.info.audio_whisper_layers = a.whisper_layers;
+    s.info.audio_qformer_layers = a.qformer_layers;
+    s.info.audio_weight_tensors = a.weight_tensors;
+    s.info.audio_weight_bytes_fp32 = a.weight_bytes_fp32;
+    s.info.audio_peak_rss_bytes = a.peak_rss_bytes;
+    s.info.audio_load_ms = a.load_ms;
+    s.audio = std::move(audio);
+  } else {
+    s.info.audio_available = false;
+    s.info.audio_state = "unavailable";
+    s.info.audio_detail = audio_detail;
+  }
+
   s.metadata.model = s.info.model_name;
   s.metadata.context_length = static_cast<std::size_t>(kWemmShortBucketTokens);
-  s.metadata.modalities = s.info.vision_available ? std::vector<std::string>{"text", "image"}
-                                                  : std::vector<std::string>{"text"};
+  s.metadata.modalities = {"text"};
+  if (s.info.vision_available) s.metadata.modalities.push_back("image");
+  if (s.info.audio_available) s.metadata.modalities.push_back("audio");
   s.metadata.default_dimensions = static_cast<std::size_t>(cfg.output_dimension);
   // T25b: report the model's actual MRL support set from config.json
   // (matryoshka_dimensions), always including the native output dimension.
@@ -314,6 +344,25 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                  "modalities=[text] (text-only serving remains available; image requests are rejected "
                  "with an explicit 501 diagnostic)\n",
                  kProgramName, s.info.vision_detail.c_str());
+  }
+  if (s.info.audio_available) {
+    std::fprintf(stderr,
+                 "%s: wemm audio tower: state=loaded available=yes profile=%s compute_units=%s "
+                 "device_scope=audio_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 "
+                 "whisper_layers=%d qformer_layers=%d hidden=%d out_hidden=%d weight_tensors=%zu "
+                 "weight_bytes_fp32=%zu load_ms=%.1f peak_rss_mb=%.1f modalities=[text,image,audio] "
+                 "text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32\n",
+                 kProgramName, s.info.audio_profile.c_str(), s.info.audio_compute_units.c_str(),
+                 s.info.audio_whisper_layers, s.info.audio_qformer_layers, kWemmAudioWhisperHidden,
+                 kWemmAudioOutputHidden, s.info.audio_weight_tensors, s.info.audio_weight_bytes_fp32,
+                 s.info.audio_load_ms,
+                 static_cast<double>(s.info.audio_peak_rss_bytes) / (1024.0 * 1024.0));
+  } else {
+    std::fprintf(stderr,
+                 "%s: wemm audio tower: state=unavailable available=no reason=\"%s\" "
+                 "(other modalities remain available; audio requests are rejected with an explicit "
+                 "501 diagnostic)\n",
+                 kProgramName, s.info.audio_detail.c_str());
   }
   std::fprintf(stderr,
                "%s: wemm ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
@@ -445,6 +494,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
     return EmbedResultKind::kRejected;
   }
   std::lock_guard<std::mutex> inference_lock(s.inference_mutex);
+  if (!request.audio.empty()) {
+    if (!request.image.empty()) {
+      if (error) *error = "simultaneous audio and image inputs are not supported in this build";
+      return EmbedResultKind::kRejected;
+    }
+    return embed_audio_request(request, requested_dimension, out, error);
+  }
   if (!s.vision || !s.info.vision_available) {
     if (error) {
       *error = "image input is not available: this WeMM model directory has no vision weights "
@@ -584,6 +640,163 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
                kProgramName, token_count, stats.sequence_chunks, stats.image_tokens,
                static_cast<int>(requested_dimension), tokenize_ms, vision_ms, stats.forward_ms, total_ms,
                stats.ane_layers, stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms,
+               stats.ane_unpack_ms, stats.cpu_aux_ms, stats.embedding_lookup_ms,
+               stats.final_norm_pool_ms, stats.forward_ms - accounted, peak_rss_mb());
+  return EmbedResultKind::kOk;
+}
+
+EmbedResultKind WemmEmbeddingEngine::embed_audio_request(const MultimodalRequest &request,
+                                                       std::size_t requested_dimension,
+                                                       EmbeddingVector *out,
+                                                       std::string *error) const {
+  Impl &s = *impl_;
+  if (!s.audio || !s.info.audio_available) {
+    if (error) {
+      *error = "audio input is not available: this WeMM model directory has no audio tower weights "
+               "(model.audio.* tensors); other modalities remain available";
+    }
+    return EmbedResultKind::kNotImplemented;
+  }
+  if (out == nullptr) {
+    if (error) *error = "null audio embedding output";
+    return EmbedResultKind::kInternalError;
+  }
+  const double request_start = now_ms();
+
+  std::string before, after, prompt_error;
+  if (!wemm_split_canonical_audio_prompt(request.text, &before, &after, &prompt_error)) {
+    if (error) *error = prompt_error;
+    return EmbedResultKind::kRejected;
+  }
+
+  const double decode_start = now_ms();
+  DecodedAudio decoded;
+  std::string decode_error;
+  if (!decode_audio_source(request.audio, &decoded, &decode_error)) {
+    if (error) *error = "audio input rejected: " + decode_error;
+    return EmbedResultKind::kRejected;
+  }
+  const double decode_ms = now_ms() - decode_start;
+
+  const double audio_start = now_ms();
+  WemmAudioFeatures features;
+  std::string feature_error;
+  if (!prepare_wemm_audio_features(decoded, &features, &feature_error)) {
+    if (error) *error = "audio input rejected: " + feature_error;
+    return EmbedResultKind::kRejected;
+  }
+  const double features_ms = now_ms() - audio_start;
+  WemmAudioGroups groups;
+  std::string group_error;
+  if (!wemm_build_audio_groups(features.sample_count, features.chunks, &groups, &group_error)) {
+    if (error) *error = "WeMM audio grouping failed: " + group_error;
+    return EmbedResultKind::kInternalError;
+  }
+
+  const double tokenize_start = now_ms();
+  const std::string rendered = wemm_render_audio_prompt(before, after, groups);
+  std::vector<int> token_ids;
+  std::string tokenize_error;
+  if (!s.tokenizer.encode_rendered_prompt(rendered, &token_ids, &tokenize_error)) {
+    if (error) *error = "WeMM audio tokenization failed: " + tokenize_error;
+    return EmbedResultKind::kInternalError;
+  }
+  if (token_ids.empty() || token_ids.back() != s.info.embedding_token_id) {
+    if (error) {
+      *error = "native WeMM audio template did not end with <embedding> token id " +
+               std::to_string(s.info.embedding_token_id);
+    }
+    return EmbedResultKind::kInternalError;
+  }
+  const int token_count = static_cast<int>(token_ids.size());
+  const int max_tokens = s.model->config().max_tokens;
+  if (token_count > max_tokens) {
+    if (error) {
+      *error = "audio input is too long: " + std::to_string(token_count) +
+               " tokens (native WeMM audio template plus trailing <embedding>) exceeds model max_tokens " +
+               std::to_string(max_tokens) + " (no silent truncation)";
+    }
+    return EmbedResultKind::kRejected;
+  }
+  std::vector<int> pos_t, pos_h, pos_w;
+  std::string position_error;
+  if (!wemm_build_audio_position_ids(token_ids, features.audio_tokens, &pos_t, &pos_h, &pos_w,
+                                     &position_error)) {
+    if (error) *error = "native WeMM audio template positions failed: " + position_error;
+    return EmbedResultKind::kInternalError;
+  }
+  const double tokenize_ms = now_ms() - tokenize_start;
+
+  WemmAudioStats audio_stats;
+  std::vector<float> audio_embeddings;
+  std::string audio_error;
+  if (!s.audio->project(features, &audio_embeddings, &audio_stats, &audio_error)) {
+    if (error) *error = "WeMM audio tower failed: " + audio_error;
+    return EmbedResultKind::kInternalError;
+  }
+  if (audio_embeddings.size() != static_cast<std::size_t>(features.audio_tokens) *
+                                       s.info.output_dimension) {
+    if (error) *error = "WeMM audio tower returned an inconsistent projected embedding count";
+    return EmbedResultKind::kInternalError;
+  }
+  audio_stats.preprocess_ms = features_ms;
+  audio_stats.total_ms = features_ms + audio_stats.forward_ms;
+  const double audio_ms = now_ms() - audio_start;
+
+  WemmSequenceInput sequence;
+  sequence.input_ids = token_ids;
+  sequence.position_t = std::move(pos_t);
+  sequence.position_h = std::move(pos_h);
+  sequence.position_w = std::move(pos_w);
+  sequence.audio_token_id = kWemmAudioTokenId;
+  sequence.audio_embeddings = std::move(audio_embeddings);
+  WemmRequestStats stats;
+  std::vector<float> values;
+  try {
+    s.model->forward_sequence(sequence, &values, &stats, static_cast<int>(requested_dimension));
+  } catch (const std::exception &e) {
+    if (error) *error = std::string("WeMM ANE audio multimodal forward failed: ") + e.what();
+    std::fprintf(stderr, "%s: wemm audio request error: %s\n", kProgramName, e.what());
+    return EmbedResultKind::kInternalError;
+  }
+  if (values.size() != requested_dimension) {
+    if (error) *error = "WeMM forward returned a wrong-sized or non-finite embedding";
+    return EmbedResultKind::kInternalError;
+  }
+  for (const float value : values) {
+    if (!std::isfinite(value)) {
+      if (error) *error = "WeMM forward returned a non-finite embedding";
+      return EmbedResultKind::kInternalError;
+    }
+  }
+  out->values = std::move(values);
+  out->token_count = static_cast<std::size_t>(token_count);
+  const double total_ms = now_ms() - request_start;
+  const double audio_forward_ms = audio_stats.conv_ms + audio_stats.whisper_ms +
+                                  audio_stats.qformer_ms + audio_stats.project_ms;
+  std::fprintf(stderr,
+               "%s: wemm audio ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 "
+               "whisper_layers=%d qformer_layers=%d chunks=%d mel_frames=%d windows=%d audio_tokens=%d "
+               "duration_s=%.4f samples=%d decode_ms=%.3f features_ms=%.3f conv_ms=%.3f whisper_ms=%.3f "
+               "qformer_ms=%.3f project_ms=%.3f audio_forward_ms=%.3f audio_total_ms=%.3f\n",
+               kProgramName, audio_stats.whisper_layers, audio_stats.qformer_layers, audio_stats.chunks,
+               audio_stats.mel_frames, audio_stats.windows, audio_stats.tokens, features.duration_seconds,
+               features.sample_count, decode_ms, features_ms, audio_stats.conv_ms, audio_stats.whisper_ms,
+               audio_stats.qformer_ms, audio_stats.project_ms, audio_forward_ms, audio_stats.total_ms);
+  const double accounted = stats.ane_eval_ms + stats.ane_pack_ms + stats.ane_unpack_ms +
+                           stats.cpu_aux_ms + stats.embedding_lookup_ms +
+                           stats.final_norm_pool_ms;
+  std::fprintf(stderr,
+               "%s: wemm audio request ok: tokens=%d chunks=%d audio_tokens=%d audio_groups=%d dim=%d "
+               "text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu "
+               "audio_profile=cpu-fp32 tokenize_ms=%.3f decode_ms=%.3f audio_ms=%.3f ane_forward_ms=%.3f "
+               "total_ms=%.3f ane_layers=%d ane_kernels=%d ane_eval_ms=%.3f ane_pack_ms=%.3f "
+               "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
+               "other_ms=%.3f peak_rss_mb=%.1f\n",
+               kProgramName, token_count, stats.sequence_chunks, stats.audio_tokens,
+               static_cast<int>(groups.group_tokens.size()), s.info.output_dimension, tokenize_ms,
+               decode_ms, audio_ms, stats.forward_ms, total_ms, stats.ane_layers,
+               stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms,
                stats.ane_unpack_ms, stats.cpu_aux_ms, stats.embedding_lookup_ms,
                stats.final_norm_pool_ms, stats.forward_ms - accounted, peak_rss_mb());
   return EmbedResultKind::kOk;

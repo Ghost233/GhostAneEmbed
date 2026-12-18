@@ -67,6 +67,7 @@ add_library(ghostane_core STATIC
   src/wemm_attention.cpp
   src/wemm_ane_model.cpp
   src/wemm_ane_segment.cpp
+  src/wemm_audio.cpp
   src/wemm_chunk_check.cpp
   src/wemm_embedding.cpp
   src/wemm_gdn.cpp
@@ -147,6 +148,11 @@ if(BUILD_TESTING)
   target_compile_options(wemm_vision_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_vision COMMAND wemm_vision_tests)
 
+  add_executable(wemm_audio_tests tests/wemm_audio_tests.cpp)
+  target_link_libraries(wemm_audio_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_audio COMMAND wemm_audio_tests)
+
   # Read-only official WeMM-Embedding-Omni-0.9B checkpoint used by integration
   # tests when present; override with -DWEMM_MODEL_DIR=<dir> or WEMM_MODEL_DIR.
   set(WEMM_MODEL_DIR "" CACHE PATH "Official read-only WeMM-Embedding-Omni-0.9B checkpoint directory for tests")
@@ -166,6 +172,21 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_vision_reference/images"
             "$<IF:$<BOOL:${WEMM_VISION_TEST_CACHE_DIR}>,${WEMM_VISION_TEST_CACHE_DIR},$ENV{GHOSTANE_WEMM_VISION_TEST_CACHE_DIR}>")
   set_tests_properties(wemm_vision_blackbox PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
+  # T41: real WeMM audio/joint-encoding acceptance. Skips (77) when the
+  # read-only official checkpoint is absent; optional cache dir comes from
+  # -DWEMM_AUDIO_TEST_CACHE_DIR or GHOSTANE_WEMM_AUDIO_TEST_CACHE_DIR.
+  set(WEMM_AUDIO_TEST_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for WeMM audio blackbox tests")
+  add_executable(wemm_audio_blackbox_tests tests/wemm_audio_blackbox_tests.cpp)
+  target_link_libraries(wemm_audio_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_audio_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_audio_blackbox
+    COMMAND wemm_audio_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_audio_reference/references/WeMM-Embedding-Omni-0.9B-audio"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_audio_reference/audio"
+            "$<IF:$<BOOL:${WEMM_AUDIO_TEST_CACHE_DIR}>,${WEMM_AUDIO_TEST_CACHE_DIR},$ENV{GHOSTANE_WEMM_AUDIO_TEST_CACHE_DIR}>")
+  set_tests_properties(wemm_audio_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
   add_executable(wemm_tokenizer_tests tests/wemm_tokenizer_tests.cpp)
   target_link_libraries(wemm_tokenizer_tests PRIVATE ghostane_core)

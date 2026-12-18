@@ -1,0 +1,26 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t41-wemm-omni-audio/build
+      Start  3: wemm_unit
+ 1/10 Test  #3: wemm_unit ........................   Passed    0.01 sec
+      Start  4: wemm_vision
+ 2/10 Test  #4: wemm_vision ......................   Passed    0.30 sec
+      Start  5: wemm_audio
+ 3/10 Test  #5: wemm_audio .......................   Passed    3.13 sec
+      Start  6: wemm_vision_blackbox
+ 4/10 Test  #6: wemm_vision_blackbox .............   Passed   52.15 sec
+      Start  7: wemm_audio_blackbox
+ 5/10 Test  #7: wemm_audio_blackbox ..............   Passed   99.24 sec
+      Start  8: wemm_tokenizer
+ 6/10 Test  #8: wemm_tokenizer ...................   Passed    0.24 sec
+      Start 12: wemm_serving
+ 7/10 Test #12: wemm_serving .....................   Passed   76.63 sec
+      Start 13: embedding_http
+ 8/10 Test #13: embedding_http ...................   Passed    0.01 sec
+      Start 17: model_metadata
+ 9/10 Test #17: model_metadata ...................   Passed    0.01 sec
+      Start 36: ane_quant
+10/10 Test #36: ane_quant ........................   Passed    0.01 sec
+
+100% tests passed out of 10
+
+Total Test time (real) = 231.74 sec
+EXIT=0

@@ -1,0 +1,257 @@
+{
+  "ok": true,
+  "cases": [
+    {
+      "case": "audio-tone-short-only",
+      "mode": "audio-only-short-single-group",
+      "audio": "tone440_0.8s.wav",
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0
+      ],
+      "expected_tokens": 162,
+      "usage": {
+        "prompt_tokens": 162,
+        "total_tokens": 162
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 0.9998239947699913,
+      "cosine_vs_official_fp32": 0.9994182833237332,
+      "max_abs_vs_official": 0.003417968699999996,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "audio-speech-only",
+      "mode": "audio-only-real-speech",
+      "audio": "speech.wav",
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0
+      ],
+      "expected_tokens": 162,
+      "usage": {
+        "prompt_tokens": 162,
+        "total_tokens": 162
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 0.9999261852403066,
+      "cosine_vs_official_fp32": 0.9998642676293787,
+      "max_abs_vs_official": 0.0019531249499999959,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "audio-text-then-appended",
+      "mode": "joint-text-first-audio-appended",
+      "audio": "chord_1.6s.wav",
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0
+      ],
+      "expected_tokens": 168,
+      "usage": {
+        "prompt_tokens": 168,
+        "total_tokens": 168
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 0.9998814734112941,
+      "cosine_vs_official_fp32": 0.9995064020603639,
+      "max_abs_vs_official": 0.003417968700000003,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "audio-array-first-then-text",
+      "mode": "joint-audio-first-array",
+      "audio": "speech.wav",
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0
+      ],
+      "expected_tokens": 166,
+      "usage": {
+        "prompt_tokens": 166,
+        "total_tokens": 166
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 1.00004905963759,
+      "cosine_vs_official_fp32": 0.9997021378373072,
+      "max_abs_vs_official": 0.002685546875,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "audio-explicit-middle",
+      "mode": "joint-explicit-placeholder-middle",
+      "audio": "tone440_0.8s.wav",
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0
+      ],
+      "expected_tokens": 169,
+      "usage": {
+        "prompt_tokens": 169,
+        "total_tokens": 169
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 1.000132615640637,
+      "cosine_vs_official_fp32": 0.9994365775247219,
+      "max_abs_vs_official": 0.00390625,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "audio-boundary-exact-5s",
+      "mode": "group-boundary-exact-5s",
+      "audio": "boundary_5.0s.wav",
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0
+      ],
+      "expected_tokens": 162,
+      "usage": {
+        "prompt_tokens": 162,
+        "total_tokens": 162
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 1.000019716199691,
+      "cosine_vs_official_fp32": 0.9997897370407207,
+      "max_abs_vs_official": 0.0024566650375,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "audio-boundary-5.2s",
+      "mode": "group-boundary-split-5.2s",
+      "audio": "boundary_5.2s.wav",
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        25,
+        125
+      ],
+      "audio_group_timestamps": [
+        0.0,
+        5.0
+      ],
+      "expected_tokens": 168,
+      "usage": {
+        "prompt_tokens": 168,
+        "total_tokens": 168
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 0.9998974174154841,
+      "cosine_vs_official_fp32": 0.9997865168738491,
+      "max_abs_vs_official": 0.002563476575000001,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "audio-boundary-10.2s",
+      "mode": "group-boundary-three-groups-10.2s",
+      "audio": "boundary_10.2s.wav",
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        25,
+        25,
+        100
+      ],
+      "audio_group_timestamps": [
+        0.0,
+        5.0,
+        10.0
+      ],
+      "expected_tokens": 175,
+      "usage": {
+        "prompt_tokens": 175,
+        "total_tokens": 175
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 1.0001553883558274,
+      "cosine_vs_official_fp32": 0.9999279737091876,
+      "max_abs_vs_official": 0.00146484375,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "audio-long-30.2s-two-chunks",
+      "mode": "multi-chunk-30.2s",
+      "audio": "long_30.2s.wav",
+      "audio_chunks": 2,
+      "audio_tokens": 300,
+      "audio_group_tokens": [
+        25,
+        25,
+        25,
+        25,
+        25,
+        25,
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0,
+        5.0,
+        10.0,
+        15.0,
+        20.0,
+        25.0,
+        30.0
+      ],
+      "expected_tokens": 353,
+      "usage": {
+        "prompt_tokens": 353,
+        "total_tokens": 353
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 0.9994799026650462,
+      "cosine_vs_official_fp32": 0.9999543078477373,
+      "max_abs_vs_official": 0.0014648438000000041,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    }
+  ]
+}
