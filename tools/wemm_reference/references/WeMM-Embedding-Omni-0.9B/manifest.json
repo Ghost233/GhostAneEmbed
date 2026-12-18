@@ -1,0 +1,207 @@
+{
+  "cases": [
+    {
+      "id": "text-en-basic",
+      "sha256": "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9",
+      "text": "hello world"
+    },
+    {
+      "id": "text-zh-basic",
+      "sha256": "1b696100c8e75e65f6fe13758be8089a8751201d914471fc9542952a5ab1c031",
+      "text": "微信多模态嵌入模型"
+    },
+    {
+      "id": "text-mixed-short",
+      "sha256": "5290c61d9dc3b9180f74313c37d89a88b9850e4dc2554b58795f02c03ee29efd",
+      "text": "GhostAneEmbed 在 Apple Silicon 上运行 WeMM 0.9B。"
+    }
+  ],
+  "checkpoints": [
+    "tokenization/input_ids",
+    "tokenization/attention_mask",
+    "tokenization/position_ids",
+    "embedding/token_embeddings",
+    "recurrence/layer_00.input",
+    "recurrence/layer_00.mixer",
+    "recurrence/layer_00.output",
+    "recurrence/layer_01.input",
+    "recurrence/layer_01.mixer",
+    "recurrence/layer_01.output",
+    "recurrence/layer_02.input",
+    "recurrence/layer_02.mixer",
+    "recurrence/layer_02.output",
+    "recurrence/layer_03.input",
+    "recurrence/layer_03.mixer",
+    "recurrence/layer_03.output",
+    "recurrence/layer_04.input",
+    "recurrence/layer_04.mixer",
+    "recurrence/layer_04.output",
+    "recurrence/layer_05.input",
+    "recurrence/layer_05.mixer",
+    "recurrence/layer_05.output",
+    "recurrence/layer_06.input",
+    "recurrence/layer_06.mixer",
+    "recurrence/layer_06.output",
+    "recurrence/layer_07.input",
+    "recurrence/layer_07.mixer",
+    "recurrence/layer_07.output",
+    "recurrence/layer_08.input",
+    "recurrence/layer_08.mixer",
+    "recurrence/layer_08.output",
+    "recurrence/layer_09.input",
+    "recurrence/layer_09.mixer",
+    "recurrence/layer_09.output",
+    "recurrence/layer_10.input",
+    "recurrence/layer_10.mixer",
+    "recurrence/layer_10.output",
+    "recurrence/layer_11.input",
+    "recurrence/layer_11.mixer",
+    "recurrence/layer_11.output",
+    "recurrence/layer_12.input",
+    "recurrence/layer_12.mixer",
+    "recurrence/layer_12.output",
+    "recurrence/layer_13.input",
+    "recurrence/layer_13.mixer",
+    "recurrence/layer_13.output",
+    "recurrence/layer_14.input",
+    "recurrence/layer_14.mixer",
+    "recurrence/layer_14.output",
+    "recurrence/layer_15.input",
+    "recurrence/layer_15.mixer",
+    "recurrence/layer_15.output",
+    "recurrence/layer_16.input",
+    "recurrence/layer_16.mixer",
+    "recurrence/layer_16.output",
+    "recurrence/layer_17.input",
+    "recurrence/layer_17.mixer",
+    "recurrence/layer_17.output",
+    "recurrence/layer_18.input",
+    "recurrence/layer_18.mixer",
+    "recurrence/layer_18.output",
+    "recurrence/layer_19.input",
+    "recurrence/layer_19.mixer",
+    "recurrence/layer_19.output",
+    "recurrence/layer_20.input",
+    "recurrence/layer_20.mixer",
+    "recurrence/layer_20.output",
+    "recurrence/layer_21.input",
+    "recurrence/layer_21.mixer",
+    "recurrence/layer_21.output",
+    "recurrence/layer_22.input",
+    "recurrence/layer_22.mixer",
+    "recurrence/layer_22.output",
+    "recurrence/layer_23.input",
+    "recurrence/layer_23.mixer",
+    "recurrence/layer_23.output",
+    "recurrence/final_norm",
+    "pooling/last_token_hidden",
+    "pooling/mrl_064",
+    "pooling/mrl_128",
+    "pooling/mrl_256",
+    "pooling/mrl_512",
+    "pooling/mrl_1024",
+    "final/embedding_1024"
+  ],
+  "model": {
+    "architectures": [
+      "WeMMEmbeddingOmniModel"
+    ],
+    "directory": "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official",
+    "files": {
+      "config.json": {
+        "bytes": 6280,
+        "sha256": "10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939"
+      },
+      "configuration_qwen3_5.py": {
+        "bytes": 36347,
+        "sha256": "8241706dd5719024ded7dd5aa800e8706558bb943f06a1a6b5ea9443368d8540"
+      },
+      "embedding_output.py": {
+        "bytes": 7360,
+        "sha256": "a5378a7385ac9229ed9253fd53a8a5d70ed21720c9ab5e7fcf212461842e4b5c"
+      },
+      "model.safetensors": {
+        "bytes": 1921263018,
+        "sha256": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34"
+      },
+      "modeling_qwen3_5.py": {
+        "bytes": 102901,
+        "sha256": "16f68fbccbd5f81fdddf6a2f3f2d4ac5697d2a53fb3d734e1f0c999793ea8e4f"
+      },
+      "modeling_wemm_embedding.py": {
+        "bytes": 1392,
+        "sha256": "8e3715c37acb540d4d7dbb14d5a9477bc315b92d9049973d82091a8fad53d02b"
+      },
+      "processing_wemm_embedding.py": {
+        "bytes": 137348,
+        "sha256": "974566a2ea2857004062d5070d0d7f8be96d01e54dd9f9f9e343a61e49368591"
+      },
+      "tokenizer.json": {
+        "bytes": 19990378,
+        "sha256": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+      },
+      "tokenizer_config.json": {
+        "bytes": 1129,
+        "sha256": "1fc5c245a8105b366e6bb103d448e462fda0e1177405f02678aa0c7b3f1dbeb3"
+      }
+    },
+    "id": "tencent/WeMM-Embedding-Omni-0.9B",
+    "revision": "027287f57de3d701f73361bfd35a141c997ebd81"
+  },
+  "profile": {
+    "embedding_token_id": 248077,
+    "hidden_size": 1024,
+    "layer_types": [
+      "linear_attention",
+      "linear_attention",
+      "linear_attention",
+      "full_attention",
+      "linear_attention",
+      "linear_attention",
+      "linear_attention",
+      "full_attention",
+      "linear_attention",
+      "linear_attention",
+      "linear_attention",
+      "full_attention",
+      "linear_attention",
+      "linear_attention",
+      "linear_attention",
+      "full_attention",
+      "linear_attention",
+      "linear_attention",
+      "linear_attention",
+      "full_attention",
+      "linear_attention",
+      "linear_attention",
+      "linear_attention",
+      "full_attention"
+    ],
+    "mrl_dimensions": [
+      64,
+      128,
+      256,
+      512,
+      1024
+    ],
+    "num_layers": 24,
+    "output_dimension": 1024,
+    "pooling_normalization": "bf16_prefix"
+  },
+  "requested": {
+    "device": "cpu",
+    "dtype": "float32"
+  },
+  "runtime": {
+    "machine": "arm64",
+    "numpy": "2.5.3",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.15",
+    "torch": "2.14.1",
+    "transformers": "5.11.0"
+  },
+  "tool": {
+    "name": "wemm-reference",
+    "version": "0.1.0"
+  }
+}
