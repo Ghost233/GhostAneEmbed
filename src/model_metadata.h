@@ -20,6 +20,11 @@ class EmbeddingBackend;
 // profile and compute units must all change the signature when they differ.
 struct ModelMetadata {
   std::string model = "embeddinggemma-2";
+  // T04: optional instance-scoped alias from -a/--alias. Empty means the
+  // instance is addressed by its canonical model id. `model` always stays
+  // the canonical underlying model id, so IndexSignatures never depend on
+  // a local alias; the exposed id is exposed_model_id(metadata).
+  std::string alias;
   std::size_t context_length = 64;
   std::vector<std::string> modalities = {"text"};
   std::size_t default_dimensions = 768;
@@ -48,6 +53,11 @@ inline constexpr const char *kIndexSignatureScheme = "GhostAneEmbed|index-signat
 std::string compute_weight_source_sha256(
     const std::vector<std::pair<std::string, std::string>> &components);
 
+// T04: the model id this instance exposes to clients: the alias when one was
+// configured, otherwise the canonical underlying model id. IndexSignature
+// preimages keep using metadata.model directly and are unaffected by alias.
+std::string exposed_model_id(const ModelMetadata &metadata);
+
 // Canonical text preimage and its SHA-256 signature for one output dimension.
 std::string index_signature_preimage(const ModelMetadata &metadata, std::size_t dimensions);
 std::string compute_index_signature(const ModelMetadata &metadata, std::size_t dimensions);
@@ -67,6 +77,7 @@ std::string render_model_metadata_json(const ModelMetadata &metadata);
 std::string render_model_list_json(const ModelMetadata &metadata);
 std::optional<HttpResponse> handle_model_metadata_request(const HttpRequest &request,
                                                           const EmbeddingBackend *backend,
-                                                          ReadinessState readiness);
+                                                          ReadinessState readiness,
+                                                          const std::string &instance_alias = {});
 
 }  // namespace ghostane

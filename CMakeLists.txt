@@ -39,10 +39,12 @@ add_library(ghostane_core STATIC
   src/gemma_vision.mm
   src/gguf.cpp
   src/health.cpp
+  src/http_auth.cpp
   src/http_server.cpp
   src/image_decode.mm
   src/json.cpp
   src/json_dom.cpp
+  src/metrics.cpp
   src/mlprogram_writer.cpp
   src/model_metadata.cpp
   src/readiness.cpp
@@ -178,10 +180,48 @@ if(BUILD_TESTING)
   target_compile_options(embedding_http_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME embedding_http COMMAND embedding_http_tests)
 
+  add_executable(http_timeout_tests tests/http_timeout_tests.cpp)
+  target_link_libraries(http_timeout_tests PRIVATE ghostane_core)
+  target_compile_options(http_timeout_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME http_timeout COMMAND http_timeout_tests)
+  set_tests_properties(http_timeout PROPERTIES TIMEOUT 120)
+
+  # T09b: real-service read/write timeout tests reuse the read-only warm
+  # compiled cache when provided; both directories default to empty and fall
+  # back to the GHOSTANE_* environment variables, so nothing machine-specific
+  # is baked into the build.
+  set(GHOSTANE_TIMEOUT_TEST_CACHE_DIR "" CACHE PATH "Warm compiled Core ML cache directory reused read-only by T09b timeout tests")
+  add_executable(http_timeout_blackbox_tests tests/http_timeout_blackbox_tests.cpp)
+  target_link_libraries(http_timeout_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(http_timeout_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME http_timeout_blackbox
+    COMMAND http_timeout_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>,${GHOSTANE_TIMEOUT_TEST_CACHE_DIR},$ENV{GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>")
+  set_tests_properties(http_timeout_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   add_executable(model_metadata_tests tests/model_metadata_tests.cpp)
   target_link_libraries(model_metadata_tests PRIVATE ghostane_core)
   target_compile_options(model_metadata_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME model_metadata COMMAND model_metadata_tests)
+
+  # T11: optional runtime metrics (--metrics). Unit tests cover the registry,
+  # Prometheus exposition and CLI flag; the black-box test drives the real
+  # service process against the read-only EmbeddingGemma 2 Core ML package and
+  # skips with 77 when GHOSTANE_GEMMA_COREML_DIR is absent.
+  add_executable(metrics_tests tests/metrics_tests.cpp)
+  target_link_libraries(metrics_tests PRIVATE ghostane_core)
+  target_compile_options(metrics_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME metrics COMMAND metrics_tests)
+
+  add_executable(metrics_blackbox_tests tests/metrics_blackbox_tests.cpp)
+  target_link_libraries(metrics_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(metrics_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME metrics_blackbox
+    COMMAND metrics_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images")
+  set_tests_properties(metrics_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
   add_executable(gemma_tokenizer_json_tests tests/gemma_tokenizer_json_tests.cpp)
   target_link_libraries(gemma_tokenizer_json_tests PRIVATE ghostane_core)
@@ -222,6 +262,24 @@ if(BUILD_TESTING)
             "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
   set_tests_properties(embedding_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # T10: API key authentication unit tests and real-service black-box tests.
+  # The black-box test uses the same read-only Gemma Core ML package and
+  # official reference vectors; GHOSTANE_TEST_CACHE_DIR may point at a warm
+  # cache and GHOSTANE_TEST_HOME at a writable isolated HOME.
+  add_executable(http_auth_tests tests/http_auth_tests.cpp)
+  target_link_libraries(http_auth_tests PRIVATE ghostane_core)
+  target_compile_options(http_auth_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME http_auth COMMAND http_auth_tests)
+
+  add_executable(http_auth_blackbox_tests tests/http_auth_blackbox_tests.cpp)
+  target_link_libraries(http_auth_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(http_auth_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME http_auth_blackbox
+    COMMAND http_auth_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
+  set_tests_properties(http_auth_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
   # T14: read-only official EmbeddingGemma 2 safetensors checkpoint for native
   # raw-weight conversion tests; override with -DGHOSTANE_GEMMA_SAFETENSORS_DIR
@@ -286,4 +344,19 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
             "${WEMM_REFERENCE_DIR}")
   set_tests_properties(ane_quant_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+  add_executable(instance_alias_tests tests/instance_alias_tests.cpp)
+  target_link_libraries(instance_alias_tests PRIVATE ghostane_core)
+  target_compile_options(instance_alias_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME instance_alias COMMAND instance_alias_tests)
+
+  # T04: real dual-process instance binding/alias black-box acceptance.
+  add_executable(instance_alias_blackbox_tests tests/instance_alias_blackbox_tests.cpp)
+  target_link_libraries(instance_alias_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(instance_alias_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME instance_alias_blackbox
+    COMMAND instance_alias_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>")
+  set_tests_properties(instance_alias_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 endif()

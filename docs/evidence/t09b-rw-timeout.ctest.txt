@@ -1,0 +1,21 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t09b-rw-timeout/build
+    Start  1: blackbox
+1/8 Test  #1: blackbox .........................   Passed    1.51 sec
+    Start  3: wemm_unit
+2/8 Test  #3: wemm_unit ........................   Passed    0.32 sec
+    Start  9: embedding_http
+3/8 Test  #9: embedding_http ...................   Passed    0.32 sec
+    Start 10: http_timeout
+4/8 Test #10: http_timeout .....................   Passed    4.49 sec
+    Start 11: http_timeout_blackbox
+5/8 Test #11: http_timeout_blackbox ............   Passed   67.54 sec
+    Start 12: model_metadata
+6/8 Test #12: model_metadata ...................   Passed    0.31 sec
+    Start 16: gemma_cache
+7/8 Test #16: gemma_cache ......................   Passed    0.34 sec
+    Start 21: ane_quant
+8/8 Test #21: ane_quant ........................   Passed    0.38 sec
+
+100% tests passed out of 8
+
+Total Test time (real) =  75.21 sec
