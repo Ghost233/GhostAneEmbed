@@ -201,6 +201,7 @@ Json config_to_json(const CoreMlCacheConfig &config) {
   object.set("bucket_tokens", Json(static_cast<long long>(config.bucket_tokens)));
   object.set("compute_units", Json(config.compute_units));
   object.set("profile", Json(config.profile));
+  object.set("requested_quant", Json(config.requested_quant));
   object.set("os_version", Json(config.os_version));
   return object;
 }
@@ -460,6 +461,8 @@ bool coreml_manifest_from_json(const Json &document, CoreMlCacheManifest *out, s
       !read_u64_field(*config, "bucket_tokens", "manifest.config", &bucket_tokens, error) ||
       !read_string_field(*config, "compute_units", "manifest.config", &manifest.config.compute_units, error) ||
       !read_string_field(*config, "profile", "manifest.config", &manifest.config.profile, error) ||
+      !read_string_field(*config, "requested_quant", "manifest.config", &manifest.config.requested_quant,
+                         error) ||
       !read_string_field(*config, "os_version", "manifest.config", &manifest.config.os_version, error)) {
     return false;
   }
@@ -615,6 +618,9 @@ CoreMlCacheValidation validate_coreml_cache_entry(const CoreMlCachePaths &paths,
   }
   if (manifest.config.profile != config.profile) {
     return config_mismatch("profile", manifest.config.profile, config.profile);
+  }
+  if (manifest.config.requested_quant != config.requested_quant) {
+    return config_mismatch("requested_quant", manifest.config.requested_quant, config.requested_quant);
   }
   if (manifest.config.os_version != config.os_version) {
     return config_mismatch("os_version", manifest.config.os_version, config.os_version);

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "wemm_model.h"
+#include "ane_quant.h"
 
 namespace ghostane {
 
@@ -40,6 +41,10 @@ struct WemmPrepareStats {
   std::string cache_key;
   std::string cache_dir;
   std::string source_weights_sha256;
+  std::string requested_quant = "original";
+  std::string source_dtype = "bf16-safetensors";
+  std::string effective_profile = "ane-fp16+cpu-fp32";
+  std::string weight_conversion = "bf16-source-to-required-ane-fp16-no-lower-bit-requant";
   double cache_lookup_ms = 0.0;
   double weights_hash_ms = 0.0;
   double cache_read_ms = 0.0;
@@ -67,7 +72,8 @@ struct WemmRequestStats {
 // for ANE; the source directory is never modified.
 class WemmAneModel {
  public:
-  explicit WemmAneModel(const std::string &model_dir, const std::string &cache_dir = {});
+  explicit WemmAneModel(const std::string &model_dir, const std::string &cache_dir = {},
+                         AneQuantMode quant = AneQuantMode::kOriginal);
   ~WemmAneModel();
   WemmAneModel(const WemmAneModel &) = delete;
   WemmAneModel &operator=(const WemmAneModel &) = delete;

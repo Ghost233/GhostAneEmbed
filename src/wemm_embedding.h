@@ -16,6 +16,10 @@ struct WemmEmbeddingOptions {
   // removes BF16 source reads, widening/fusion and full-weight rehashing on a
   // validated warm hit.
   std::string cache_dir;
+  // T28: serving request mode (--ane-quant, default original). Both implemented
+  // modes execute ANE FP16 weights; requested_quant still separates cache keys,
+  // index entries, manifests and IndexSignatures.
+  AneQuantMode quant = AneQuantMode::kOriginal;
 };
 
 struct WemmEmbeddingInfo {
@@ -35,6 +39,10 @@ struct WemmEmbeddingInfo {
   double ane_load_ms = 0.0;
   double total_prepare_ms = 0.0;
   double peak_rss_mb = 0.0;
+  std::string requested_quant = "original";
+  std::string source_dtype = "bf16-safetensors";
+  std::string effective_profile = "ane-fp16+cpu-fp32";
+  std::string weight_conversion = "bf16-source-to-required-ane-fp16-no-lower-bit-requant";
   WemmPrepareStats prepare;
 };
 

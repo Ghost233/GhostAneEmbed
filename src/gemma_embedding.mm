@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "tokenizer.h"
+#include "ane_quant.h"
 #include "coreml_cache.h"
 #include "gemma_safetensors_converter.h"
 #include "json_dom.h"
@@ -383,6 +384,10 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   };
   if (!validate_gemma_model_directory(options.model_dir, error)) return nullptr;
   if (options.cache_dir.empty()) return fail("cache directory is empty");
+  if (!ane_quant_is_implemented(options.quant)) {
+    return fail("requested --ane-quant mode is not implemented by this build");
+  }
+  const AneQuantPolicy quant_policy = ane_quant_policy(AneQuantBackend::kGemmaCoreMl, options.quant);
 
   @autoreleasepool {
     using Clock = std::chrono::steady_clock;
@@ -404,7 +409,8 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     cache_config.function_name = kFunctionName;
     cache_config.bucket_tokens = kBucketTokens;
     cache_config.compute_units = "cpuAndNeuralEngine";
-    cache_config.profile = "fp16";
+    cache_config.profile = quant_policy.effective_profile;
+    cache_config.requested_quant = quant_policy.requested_quant;
     NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
     cache_config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
     CoreMlSourceFingerprint source_fingerprint;
@@ -469,8 +475,13 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.default_dimensions = kEmbeddingDim;
     impl.metadata.mrl_dimensions = {128, 256, 512, 768};
     impl.metadata.normalization = "l2";
-    impl.metadata.profile = cache_config.profile;
+    impl.metadata.profile = quant_policy.effective_profile;
     impl.metadata.compute_units = cache_config.compute_units;
+    impl.metadata.requested_quant = quant_policy.requested_quant;
+    impl.metadata.source_dtype = raw_mode ? "bf16-safetensors" : quant_policy.source_dtype;
+    impl.metadata.effective_profile = quant_policy.effective_profile;
+    impl.metadata.weight_conversion =
+        raw_mode ? "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant" : quant_policy.weight_conversion;
     impl.metadata.function_name = kFunctionName;
     impl.metadata.bucket_tokens = kBucketTokens;
 

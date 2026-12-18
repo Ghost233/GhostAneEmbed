@@ -6,6 +6,7 @@
 #include <string>
 
 #include "embedding_http.h"
+#include "ane_quant.h"
 
 namespace ghostane {
 
@@ -14,6 +15,10 @@ class GemmaTokenizer;
 struct GemmaEmbeddingOptions {
   std::string model_dir;
   std::string cache_dir;
+  // T28: serving request mode (--ane-quant, default original). Both implemented
+  // modes use the source fp16 ML Program; requested_quant still separates cache
+  // entries, manifests and IndexSignatures.
+  AneQuantMode quant = AneQuantMode::kOriginal;
 };
 
 struct GemmaEmbeddingInfo {

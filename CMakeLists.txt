@@ -27,6 +27,7 @@ find_library(ICU_CORE_LIBRARY icucore REQUIRED)
 
 add_library(ghostane_core STATIC
   src/ane_private.mm
+  src/ane_quant.cpp
   src/cli.cpp
   src/coreml_cache.cpp
   src/embedding_http.cpp
@@ -223,4 +224,20 @@ if(BUILD_TESTING)
             "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
   set_tests_properties(gemma_cache_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  add_executable(ane_quant_tests tests/ane_quant_tests.cpp)
+  target_link_libraries(ane_quant_tests PRIVATE ghostane_core)
+  target_compile_options(ane_quant_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME ane_quant COMMAND ane_quant_tests)
+
+  add_executable(ane_quant_blackbox_tests tests/ane_quant_blackbox_tests.cpp)
+  target_link_libraries(ane_quant_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(ane_quant_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME ane_quant_blackbox
+    COMMAND ane_quant_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
+            "${WEMM_REFERENCE_DIR}")
+  set_tests_properties(ane_quant_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 endif()

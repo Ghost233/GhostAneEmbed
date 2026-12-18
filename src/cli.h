@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "ane_quant.h"
+
 namespace ghostane {
 
 constexpr const char *kProgramName = "ghost-ane-embed";
@@ -26,6 +28,8 @@ struct CliOptions {
   std::string chunk_state_check;  // --chunk-state-check <cases.json> (long-sequence mode)
   std::vector<int> chunk_sizes;   // --chunk-sizes <n[,n...]> (long-sequence schedules)
   std::string chunk_reference_dir;  // --chunk-reference-dir <dir> (optional official vectors)
+  AneQuantMode ane_quant = AneQuantMode::kOriginal;  // --ane-quant <mode> (serving)
+  bool ane_quant_explicit = false;   // true when --ane-quant was supplied
   bool show_help = false;
   bool show_version = false;
 };
@@ -33,6 +37,9 @@ struct CliOptions {
 struct CliParseResult {
   CliOptions options;
   std::string error;
+  // Process exit code for a usage/option error: 2 = malformed CLI usage,
+  // 1 = known but unimplemented --ane-quant mode.
+  int error_exit_code = 2;
   bool ok() const { return error.empty(); }
 };
 

@@ -1,0 +1,56 @@
+#pragma once
+
+// T28: --ane-quant mode enumeration, strict parsing and backend policy metadata.
+// This module deliberately has no Core ML / ANE / model dependency so the CLI
+// contract and metadata strings are unit-testable without model weights.
+
+#include <string>
+
+namespace ghostane {
+
+// Requested execution quantization mode of --ane-quant. Only original (the
+// default) and explicit fp16 are implemented in this build; auto, w8a16, w8a8
+// and w4a16 are recognized reserved values that must fail explicitly.
+enum class AneQuantMode { kOriginal, kFp16 };
+
+// Which formal serving backend resolves the requested mode into an effective
+// execution profile.
+enum class AneQuantBackend { kGemmaCoreMl, kWemmAnE };
+
+enum class AneQuantParseStatus { kOk, kUnsupported, kUnknown };
+
+struct AneQuantParseResult {
+  AneQuantParseStatus status = AneQuantParseStatus::kUnknown;
+  AneQuantMode mode = AneQuantMode::kOriginal;
+  std::string error;
+  bool ok() const { return status == AneQuantParseStatus::kOk; }
+};
+
+// accepted: 'original' or 'fp16' (case-sensitive).
+// unsupported: known reserved modes 'auto', 'w8a16', 'w8a8', 'w4a16'.
+// unknown: any other value.
+AneQuantParseResult parse_ane_quant_mode(const std::string &value);
+
+const char *ane_quant_mode_name(AneQuantMode mode);
+bool ane_quant_is_implemented(AneQuantMode mode);
+// Human-readable list of implemented modes: "original, fp16".
+const char *ane_quant_implemented_values();
+
+struct AneQuantPolicy {
+  std::string requested_quant;       // original | fp16 (user request)
+  std::string source_dtype;          // actual read-only weight source dtype
+  std::string effective_profile;     // actual execution profile that results
+  std::string weight_conversion;     // concrete source -> execution conversion route
+};
+
+// Resolves policy for an already validated, implemented mode; see
+// parse_ane_quant_mode for value validation and exit classification.
+AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode);
+
+// Canonical source dtype / effective profile strings reported by each backend.
+inline constexpr const char *kGemmaSourceDtype = "fp16-mlprogram+bf16-embedding-table";
+inline constexpr const char *kWemmSourceDtype = "bf16-safetensors";
+inline constexpr const char *kGemmaEffectiveProfile = "fp16";
+inline constexpr const char *kWemmEffectiveProfile = "ane-fp16+cpu-fp32";
+
+}  // namespace ghostane
