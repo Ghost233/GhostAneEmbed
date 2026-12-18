@@ -1,0 +1,87 @@
+reference: google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e; 9 cases; overflow tokens=77; cosine_min=0.999000
+ok   real ghost-ane-embed process becomes ready on /health
+ok   while loading, a POST /v1/embeddings messages request is explicitly rejected with 503 loading
+service ready: port=62079 ready_after_ms=7034.92 loading_messages=503
+ok   /props reports actual EmbeddingGemma 2 fp16 / cpuAndNeuralEngine / embed_64 and the explicit -c 64 context
+
+[A. single message groups vs official reference and raw input]
+ok   messages-single-official-text-en-short (input/expected/actual recorded in evidence)
+ok   messages-single-official-text-en-sentence (input/expected/actual recorded in evidence)
+ok   messages-single-official-text-zh-basic (input/expected/actual recorded in evidence)
+ok   messages-single-official-text-code (input/expected/actual recorded in evidence)
+ok   messages-single-official-text-multilingual (input/expected/actual recorded in evidence)
+ok   messages-single-official-text-raw-literal (input/expected/actual recorded in evidence)
+ok   messages-single-official-text-punctuation-whitespace (input/expected/actual recorded in evidence)
+ok   messages-single-official-text-near-bucket (input/expected/actual recorded in evidence)
+ok   messages-single-official-text-at-bucket-64 (input/expected/actual recorded in evidence)
+ok   single-group message baselines G0..G4 and the raw G4 baseline all succeed
+
+[B. ordered text segments form one embedding sample, not one per segment]
+ok   messages-single-two-messages-ordered (input/expected/actual recorded in evidence)
+ok   messages-single-content-parts-ordered (input/expected/actual recorded in evidence)
+ok   messages-single-message-plus-parts-ordered (input/expected/actual recorded in evidence)
+ok   raw baseline for alpha beta succeeds
+ok   messages-single-separator-raw-equivalence (input/expected/actual recorded in evidence)
+ok   messages-single-trailing-space-separator (input/expected/actual recorded in evidence)
+ok   messages-single-three-messages-roles (input/expected/actual recorded in evidence)
+ok   messages-single-supported-roles (input/expected/actual recorded in evidence)
+
+[C. nested message-group batches: order, index, usage and isolation]
+ok   messages-nested-official-mix (input/expected/actual recorded in evidence)
+ok   messages-nested-duplicates (input/expected/actual recorded in evidence)
+ok   messages-nested-reversed (input/expected/actual recorded in evidence)
+ok   messages-nested-six-groups-with-roles (input/expected/actual recorded in evidence)
+ok   messages-nested-one-group-equals-single (input/expected/actual recorded in evidence)
+ok   messages-isolation-companions-right (input/expected/actual recorded in evidence)
+ok   messages-isolation-companion-replaced (input/expected/actual recorded in evidence)
+ok   messages-isolation-target-moved (input/expected/actual recorded in evidence)
+ok   messages-isolation-adjacent-duplicates (input/expected/actual recorded in evidence)
+
+[D. nested batch MRL, task routing and input regression]
+ok   messages-nested-mrl-128 (input/expected/actual recorded in evidence)
+ok   messages-single-query-equals-raw-query (input/expected/actual recorded in evidence)
+ok   messages-nested-document-matches-raw-document (input/expected/actual recorded in evidence)
+ok   input-contract-regression-after-messages (input/expected/actual recorded in evidence)
+
+[E. malformed messages, unsupported media parts, whole-request rejection and recovery]
+ok   messages-reject-both-input-and-messages (input/expected/actual recorded in evidence)
+ok   messages-reject-neither-input-nor-messages (input/expected/actual recorded in evidence)
+ok   messages-reject-messages-null (input/expected/actual recorded in evidence)
+ok   messages-reject-messages-empty-array (input/expected/actual recorded in evidence)
+ok   messages-reject-messages-not-array (input/expected/actual recorded in evidence)
+ok   messages-reject-single-group-mixed-with-nested (input/expected/actual recorded in evidence)
+ok   messages-reject-nested-group-empty (input/expected/actual recorded in evidence)
+ok   messages-reject-triple-nested (input/expected/actual recorded in evidence)
+ok   messages-reject-missing-role (input/expected/actual recorded in evidence)
+ok   messages-reject-unknown-role (input/expected/actual recorded in evidence)
+ok   messages-reject-missing-content (input/expected/actual recorded in evidence)
+ok   messages-reject-content-empty-array (input/expected/actual recorded in evidence)
+ok   messages-reject-text-part-missing-type (input/expected/actual recorded in evidence)
+ok   messages-reject-text-part-missing-text (input/expected/actual recorded in evidence)
+ok   messages-reject-text-part-unknown-field (input/expected/actual recorded in evidence)
+ok   messages-reject-empty-text-content (input/expected/actual recorded in evidence)
+ok   messages-reject-media-image-part (input/expected/actual recorded in evidence)
+ok   messages-reject-media-audio-part (input/expected/actual recorded in evidence)
+ok   messages-reject-media-video-part (input/expected/actual recorded in evidence)
+ok   messages-reject-media-image-url-remote (input/expected/actual recorded in evidence)
+ok   messages-reject-unknown-top-level-field (input/expected/actual recorded in evidence)
+ok   messages-reject-unsupported-dimensions (input/expected/actual recorded in evidence)
+ok   messages-reject-base64-encoding (input/expected/actual recorded in evidence)
+ok   messages-reject-prompt-name-conflict (input/expected/actual recorded in evidence)
+ok   messages-reject-nested-invalid-trailing-group (input/expected/actual recorded in evidence)
+ok   messages-reject-overlong-single-group (input/expected/actual recorded in evidence)
+ok   messages-reject-overlong-nested-batch (input/expected/actual recorded in evidence)
+ok   messages-reject-malformed-json (input/expected/actual recorded in evidence)
+
+[F. descriptive latency, throughput, metrics reconciliation and memory]
+ok   metrics baseline written to docs/evidence/t33-ordered-messages-batch.metrics-before.prom
+ok   performance scenario 1: 100 single message requests return 100 vectors and 400 tokens
+ok   performance scenario 2: 50 four-group nested batches return 200 vectors and 1400 tokens
+ok   performance scenario 3: 50 rounds of four independent single-group requests return 200 vectors and 1400 tokens
+ok   metrics after-snapshot written to docs/evidence/t33-ordered-messages-batch.metrics-after.prom
+ok   metrics deltas reconcile exactly: 350 HTTP 200 embedding requests and 3200 prompt/total tokens
+ok   service shuts down cleanly with exit code 0 on SIGTERM
+ok   raw service log written to docs/evidence/t33-ordered-messages-batch.service.log
+ok   evidence JSON written to docs/evidence/t33-ordered-messages-batch.json
+
+T33 messages_blackbox_tests: 71 checks, 0 failure(s)

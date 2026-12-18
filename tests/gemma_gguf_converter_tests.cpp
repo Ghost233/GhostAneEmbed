@@ -1,5 +1,6 @@
-// Unit tests for T15/T16a GGUF tensor parsing (high-precision + Q8_0 block
-// decode), namespace mapping and cache source-dtype isolation (no model files).
+// Unit tests for T15/T16a/T16b GGUF tensor parsing (high-precision, Q8_0 and
+// K-quant Q2_K/Q3_K/Q4_K/Q5_K/Q6_K block decode), namespace mapping and cache
+// source-dtype isolation (no model files).
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -12,12 +13,14 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "coreml_cache.h"
 #include "gemma_gguf_converter.h"
 #include "gguf.h"
+#include "t16b_k_quant_golden.h"
 
 namespace fs = std::filesystem;
 int g_checks = 0;
@@ -174,12 +177,14 @@ void test_mmap_parser(const fs::path &temp) {
   bad.push_back({"tensor payload exceeds file",
                  make_gguf(1, "", true, {{"too_big.weight", {512}, 0, 0}}, 1024),
                  {"too_big.weight", "exceeds file size"}});
-  bad.push_back({"quantized type Q4_K rejected",
-                 make_gguf(1, "", true, {{"q4.weight", {256}, 12, 0}}, 4096),
-                 {"q4.weight", "unsupported ggml type Q4_K", "F32, F16, BF16 and Q8_0"}});
   bad.push_back({"unknown quantized type Q8_1 rejected",
                  make_gguf(1, "", true, {{"q8_1.weight", {256}, 9, 0}}, 4096),
-                 {"q8_1.weight", "unsupported ggml type Q8_1", "code 9", "F32, F16, BF16 and Q8_0"}});
+                 {"q8_1.weight", "unsupported ggml type Q8_1", "code 9",
+                  "F32, F16, BF16, Q8_0 and K-quant Q2_K, Q3_K, Q4_K, Q5_K, Q6_K"}});
+  bad.push_back({"unsupported quantized type Q8_K rejected",
+                 make_gguf(1, "", true, {{"q8_k.weight", {256}, 15, 0}}, 4096),
+                 {"q8_k.weight", "unsupported ggml type Q8_K", "code 15",
+                  "F32, F16, BF16, Q8_0 and K-quant Q2_K, Q3_K, Q4_K, Q5_K, Q6_K"}});
   bad.push_back({"Q8_0 block alignment (ne[0] not multiple of 32) rejected",
                  make_gguf(1, "", true, {{"q8_align.weight", {48}, 8, 0}}, 4096),
                  {"q8_align.weight", "Q8_0 block alignment", "ne[0]=48", "multiple of 32"}});
@@ -262,8 +267,15 @@ void test_cache_isolation(const fs::path &temp) {
   ghostane::CoreMlCacheConfig q8 = f16;
   q8.source_dtype = "q8_0-gguf";
   const std::string k4 = ghostane::compute_coreml_cache_key(first, q8);
-  check(k1 != k2 && k1 != k3 && k2 != k3 && k4 != k1 && k4 != k2 && k4 != k3,
-        "cache keys isolate source_dtype (f16-gguf/bf16-gguf/q8_0-gguf) and requested_quant");
+  std::vector<std::string> keys = {k1, k2, k3, k4};
+  for (const char *dtype : {"q2_k-gguf", "q3_k-gguf", "q4_k-gguf", "q5_k-gguf", "q6_k-gguf"}) {
+    ghostane::CoreMlCacheConfig config = f16;
+    config.source_dtype = dtype;
+    keys.push_back(ghostane::compute_coreml_cache_key(first, config));
+  }
+  std::set<std::string> unique(keys.begin(), keys.end());
+  check(unique.size() == keys.size(),
+        "cache keys isolate every source_dtype (f16/bf16/q8_0/q2_k/q3_k/q4_k/q5_k/q6_k-gguf) and requested_quant");
 }
 
 std::vector<std::uint8_t> make_q8_block(std::uint16_t scale_bits, const std::array<int, 32> &quants) {
@@ -429,6 +441,259 @@ void test_q8_0_gguf_parser(const fs::path &temp) {
   }
 }
 
+std::vector<std::uint8_t> hex_bytes(const char *hex) {
+  auto nibble = [](char c) -> int {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+  };
+  std::vector<std::uint8_t> out;
+  for (std::size_t i = 0; hex[i] != '\0' && hex[i + 1] != '\0'; i += 2) {
+    out.push_back(static_cast<std::uint8_t>((nibble(hex[i]) << 4) | nibble(hex[i + 1])));
+  }
+  return out;
+}
+
+struct KGoldenCase {
+  std::uint32_t type;
+  const char *name;
+  std::size_t block_bytes;
+  const char *block0_hex;
+  const float *expected0;
+  const char *block1_hex;
+  const float *expected1;
+  std::size_t d_offset;
+  int dmin_offset;  // -1 when the layout has no dmin super-scale
+};
+
+const KGoldenCase kGoldenCases[] = {
+    {10, "Q2_K", ghostane::gguf::kQ2KBlockBytes, t16b_golden::kQ2_KBlock0Hex, t16b_golden::kQ2_KExpected0,
+     t16b_golden::kQ2_KBlock1Hex, t16b_golden::kQ2_KExpected1, 80, 82},
+    {11, "Q3_K", ghostane::gguf::kQ3KBlockBytes, t16b_golden::kQ3_KBlock0Hex, t16b_golden::kQ3_KExpected0,
+     t16b_golden::kQ3_KBlock1Hex, t16b_golden::kQ3_KExpected1, 108, -1},
+    {12, "Q4_K", ghostane::gguf::kQ4KBlockBytes, t16b_golden::kQ4_KBlock0Hex, t16b_golden::kQ4_KExpected0,
+     t16b_golden::kQ4_KBlock1Hex, t16b_golden::kQ4_KExpected1, 0, 2},
+    {13, "Q5_K", ghostane::gguf::kQ5KBlockBytes, t16b_golden::kQ5_KBlock0Hex, t16b_golden::kQ5_KExpected0,
+     t16b_golden::kQ5_KBlock1Hex, t16b_golden::kQ5_KExpected1, 0, 2},
+    {14, "Q6_K", ghostane::gguf::kQ6KBlockBytes, t16b_golden::kQ6_KBlock0Hex, t16b_golden::kQ6_KExpected0,
+     t16b_golden::kQ6_KBlock1Hex, t16b_golden::kQ6_KExpected1, 208, -1},
+};
+
+void test_k_quant_block_codec() {
+  std::printf("\n[K-quant super-block decode: Q2_K/Q3_K/Q4_K/Q5_K/Q6_K, 256 elements per block]\n");
+  for (const KGoldenCase &c : kGoldenCases) {
+    const std::string name = c.name;
+    const std::vector<std::uint8_t> block0 = hex_bytes(c.block0_hex);
+    const std::vector<std::uint8_t> block1 = hex_bytes(c.block1_hex);
+    check(block0.size() == c.block_bytes && block1.size() == c.block_bytes,
+          name + " golden super-block byte sizes match the GGML layout (" + std::to_string(c.block_bytes) + " bytes)");
+    std::array<float, 256> decoded{};
+    std::string error;
+    const bool decoded_ok = ghostane::gguf::k_quant_decode_block(c.type, block0.data(), decoded.data(), &error);
+    std::size_t first_bad = 256;
+    for (std::size_t i = 0; decoded_ok && i < 256; ++i) {
+      if (decoded[i] != c.expected0[i]) {
+        first_bad = i;
+        break;
+      }
+    }
+    if (!decoded_ok || first_bad != 256) {
+      std::printf("  %s first decode problem: ok=%d error=%s first_bad=%zu\n", c.name, decoded_ok, error.c_str(), first_bad);
+    }
+    check(decoded_ok && first_bad == 256,
+          name + " single super-block decodes all 256 values exactly against independent golden vector");
+
+    std::vector<std::uint8_t> payload = block0;
+    payload.insert(payload.end(), block1.begin(), block1.end());
+    std::vector<float> values;
+    error.clear();
+    const bool dequant_ok = ghostane::gguf::k_quant_dequantize(c.type, payload.data(), payload.size(), 512, &values, &error);
+    bool all_exact = dequant_ok && values.size() == 512;
+    for (std::size_t i = 0; all_exact && i < 512; ++i) {
+      const float expected = i < 256 ? c.expected0[i] : c.expected1[i - 256];
+      if (values[i] != expected) all_exact = false;
+    }
+    check(all_exact, name + " two-super-block payload dequantizes in row-major order with distinct block scales: " + error);
+    error.clear();
+    check(ghostane::gguf::k_quant_validate(c.type, payload.data(), payload.size(), 512, &error),
+          name + " finite two-block payload validates: " + error);
+
+    std::vector<std::uint8_t> zero(c.block_bytes, 0);
+    std::array<float, 256> zero_out{};
+    error.clear();
+    const bool zero_ok = ghostane::gguf::k_quant_decode_block(c.type, zero.data(), zero_out.data(), &error);
+    bool zero_finite = zero_ok;
+    for (float v : zero_out) zero_finite = zero_finite && v == 0.0f;
+    check(zero_finite, name + " all-zero finite block decodes to 256 finite zeros: " + error);
+
+    zero[c.d_offset] = 0x01;  // FP16 subnormal 0x0001 is finite and must be accepted
+    zero[c.d_offset + 1] = 0x00;
+    if (c.dmin_offset >= 0) {
+      zero[static_cast<std::size_t>(c.dmin_offset)] = 0x01;
+      zero[static_cast<std::size_t>(c.dmin_offset) + 1] = 0x00;
+    }
+    error.clear();
+    const bool subnormal_ok = ghostane::gguf::k_quant_decode_block(c.type, zero.data(), zero_out.data(), &error);
+    bool subnormal_finite = subnormal_ok;
+    for (float v : zero_out) subnormal_finite = subnormal_finite && std::isfinite(v);
+    check(subnormal_finite, name + " subnormal finite FP16 super-scales are accepted: " + error);
+
+    const std::uint16_t bad_bits[] = {0x7c00u, 0xfc00u, 0x7e00u, 0xfe00u};
+    for (const std::uint16_t bits : bad_bits) {
+      std::vector<std::uint8_t> bad = block0;
+      bad[c.d_offset] = static_cast<std::uint8_t>(bits & 0xffu);
+      bad[c.d_offset + 1] = static_cast<std::uint8_t>(bits >> 8);
+      std::array<float, 256> raw{};
+      error.clear();
+      const bool decode_rejected = !ghostane::gguf::k_quant_decode_block(c.type, bad.data(), raw.data(), &error) &&
+                                   has(error, "non-finite " + name + " scale d") && has(error, "raw fp16");
+      error.clear();
+      const bool validate_rejected =
+          !ghostane::gguf::k_quant_validate(c.type, bad.data(), bad.size(), 256, &error) &&
+          has(error, "non-finite " + name + " scale d") && has(error, "block 0");
+      char label[160];
+      std::snprintf(label, sizeof(label), "%s non-finite d scale 0x%04x rejected by block decode/validate", c.name,
+                    static_cast<unsigned>(bits));
+      check(decode_rejected && validate_rejected, label);
+    }
+    if (c.dmin_offset >= 0) {
+      for (const std::uint16_t bits : bad_bits) {
+        std::vector<std::uint8_t> bad = block0;
+        bad[static_cast<std::size_t>(c.dmin_offset)] = static_cast<std::uint8_t>(bits & 0xffu);
+        bad[static_cast<std::size_t>(c.dmin_offset) + 1] = static_cast<std::uint8_t>(bits >> 8);
+        std::array<float, 256> raw{};
+        error.clear();
+        const bool decode_rejected = !ghostane::gguf::k_quant_decode_block(c.type, bad.data(), raw.data(), &error) &&
+                                     has(error, "non-finite " + name + " scale dmin") && has(error, "raw fp16");
+        error.clear();
+        const bool validate_rejected =
+            !ghostane::gguf::k_quant_validate(c.type, bad.data(), bad.size(), 256, &error) &&
+            has(error, "non-finite " + name + " scale dmin") && has(error, "block 0");
+        char label[160];
+        std::snprintf(label, sizeof(label), "%s non-finite dmin scale 0x%04x rejected by block decode/validate", c.name,
+                      static_cast<unsigned>(bits));
+        check(decode_rejected && validate_rejected, label);
+      }
+      std::vector<std::uint8_t> second_bad = payload;
+      second_bad[c.block_bytes + static_cast<std::size_t>(c.dmin_offset)] = 0x00;
+      second_bad[c.block_bytes + static_cast<std::size_t>(c.dmin_offset) + 1] = 0x7c;
+      error.clear();
+      check(!ghostane::gguf::k_quant_validate(c.type, second_bad.data(), second_bad.size(), 512, &error) &&
+                has(error, "non-finite " + name + " scale dmin") && has(error, "block 1"),
+            name + " non-finite dmin in a later super-block names block 1: " + error);
+    }
+    values.clear();
+    error.clear();
+    check(!ghostane::gguf::k_quant_dequantize(c.type, payload.data(), payload.size(), 255, &values, &error) &&
+              has(error, "multiple of 256") && has(error, name),
+          name + " element count not divisible by 256 is rejected: " + error);
+    error.clear();
+    check(!ghostane::gguf::k_quant_dequantize(c.type, block0.data(), c.block_bytes - 1, 256, &values, &error) &&
+              has(error, "truncated") && has(error, name),
+          name + " payload truncated inside the final super-block is rejected: " + error);
+  }
+  std::vector<std::uint8_t> scratch_block(34, 0);
+  std::array<float, 256> scratch_output{};
+  std::string error;
+  check(!ghostane::gguf::k_quant_decode_block(8, scratch_block.data(), scratch_output.data(), &error) &&
+            has(error, "unsupported") && has(error, "Q8_0"),
+        "K-quant decoder rejects a non-K ggml type (Q8_0) explicitly: " + error);
+}
+
+void test_k_quant_gguf_parser(const fs::path &temp) {
+  std::printf("\n[K-quant read-only mmap tensor parsing, boundaries and rejection]\n");
+  for (const KGoldenCase &c : kGoldenCases) {
+    const std::string name = c.name;
+    const std::string tensor_name = "k_" + name + ".weight";
+    const std::vector<std::uint8_t> block0 = hex_bytes(c.block0_hex);
+    const std::vector<std::uint8_t> block1 = hex_bytes(c.block1_hex);
+    const std::size_t payload_size = 4096;
+    std::string bytes = make_gguf(1, "", true, {{tensor_name, {512}, c.type, 0}}, payload_size);
+    const std::size_t data_start = bytes.size() - payload_size;
+    std::memcpy(bytes.data() + data_start, block0.data(), block0.size());
+    std::memcpy(bytes.data() + data_start + c.block_bytes, block1.data(), block1.size());
+    const fs::path valid = temp / ("k-valid-" + name + ".gguf");
+    write_file(valid, bytes);
+    ghostane::gguf::MappedModel model;
+    std::string error;
+    const bool parsed = ghostane::gguf::read_model(valid.string(), &model, &error);
+    check(parsed, name + " synthetic GGUF parses read-only: " + error);
+    const ghostane::gguf::TensorInfo *info = parsed ? model.find_tensor(tensor_name) : nullptr;
+    check(info != nullptr && info->type_name == name && info->byte_size == 2 * c.block_bytes &&
+              info->dimensions == std::vector<std::uint64_t>({512}) && info->absolute_offset == data_start,
+          name + " tensor records type, GGUF ne dims, two super-blocks and validated absolute offset");
+    if (info != nullptr) {
+      const std::uint8_t *mapped = model.tensor_bytes(*info);
+      std::vector<float> values;
+      error.clear();
+      const bool ok = mapped != nullptr &&
+                      ghostane::gguf::k_quant_dequantize(c.type, mapped, info->byte_size, 512, &values, &error);
+      bool exact = ok && values.size() == 512;
+      for (std::size_t i = 0; exact && i < 512; ++i) {
+        const float expected = i < 256 ? c.expected0[i] : c.expected1[i - 256];
+        if (values[i] != expected) exact = false;
+      }
+      check(exact, name + " mmap-backed payload dequantizes exactly from the read-only mapping: " + error);
+    }
+
+    {
+      const fs::path path = temp / ("k-align-" + name + ".gguf");
+      write_file(path, make_gguf(1, "", true, {{tensor_name, {128}, c.type, 0}}, payload_size));
+      ghostane::gguf::MappedModel rejected;
+      error.clear();
+      const bool refused = !ghostane::gguf::read_model(path.string(), &rejected, &error);
+      check(refused && has(error, tensor_name) && has(error, name) && has(error, "super-block alignment") &&
+                has(error, "ne[0]=128") && has(error, "multiple of 256"),
+            name + " super-block alignment violation (ne[0] not multiple of 256) is rejected: " + error);
+    }
+    {
+      std::string bad = bytes;
+      bad[data_start + c.d_offset] = 0x00;
+      bad[data_start + c.d_offset + 1] = 0x7c;  // +inf d in block 0
+      const fs::path path = temp / ("k-nonfinite-" + name + ".gguf");
+      write_file(path, bad);
+      ghostane::gguf::MappedModel rejected;
+      error.clear();
+      const bool refused = !ghostane::gguf::read_model(path.string(), &rejected, &error);
+      check(refused && has(error, tensor_name) && has(error, name) && has(error, "non-finite") &&
+                has(error, "scale d") && has(error, "block 0"),
+            name + " non-finite mapped d scale is rejected naming tensor, type and block: " + error);
+    }
+    if (c.dmin_offset >= 0) {
+      std::string bad = bytes;
+      bad[data_start + c.block_bytes + static_cast<std::size_t>(c.dmin_offset)] = 0x01;
+      bad[data_start + c.block_bytes + static_cast<std::size_t>(c.dmin_offset) + 1] = 0x7e;  // NaN dmin in block 1
+      const fs::path path = temp / ("k-nonfinite-dmin-" + name + ".gguf");
+      write_file(path, bad);
+      ghostane::gguf::MappedModel rejected;
+      error.clear();
+      const bool refused = !ghostane::gguf::read_model(path.string(), &rejected, &error);
+      check(refused && has(error, tensor_name) && has(error, name) && has(error, "non-finite") &&
+                has(error, "scale dmin") && has(error, "block 1"),
+            name + " non-finite mapped dmin scale in block 1 is rejected naming tensor, type and block: " + error);
+    }
+    {
+      const fs::path path = temp / ("k-truncated-" + name + ".gguf");
+      write_file(path, make_gguf(1, "", true, {{tensor_name, {256}, c.type, 0}}, c.block_bytes - 1));
+      ghostane::gguf::MappedModel rejected;
+      error.clear();
+      const bool refused = !ghostane::gguf::read_model(path.string(), &rejected, &error);
+      check(refused && has(error, tensor_name) && has(error, "exceeds file size"),
+            name + " tensor whose final super-block is truncated is rejected with bounds diagnostic: " + error);
+    }
+    {
+      const fs::path path = temp / ("k-oob-" + name + ".gguf");
+      write_file(path, make_gguf(1, "", true, {{tensor_name, {256}, c.type, 1000000}}, payload_size));
+      ghostane::gguf::MappedModel rejected;
+      error.clear();
+      const bool refused = !ghostane::gguf::read_model(path.string(), &rejected, &error);
+      check(refused && has(error, tensor_name) && has(error, "out of bounds"),
+            name + " tensor data offset beyond the file is rejected as out of bounds: " + error);
+    }
+  }
+}
+
 int main() {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   const char *tmp = std::getenv("TMPDIR");
@@ -446,6 +711,8 @@ int main() {
   test_cache_isolation(temp);
   test_q8_0_block_codec();
   test_q8_0_gguf_parser(temp);
+  test_k_quant_block_codec();
+  test_k_quant_gguf_parser(temp);
   std::error_code ec;
   fs::remove_all(temp, ec);
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);

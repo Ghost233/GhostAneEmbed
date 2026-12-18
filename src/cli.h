@@ -64,6 +64,8 @@ struct CliOptions {
   std::string chunk_reference_dir;  // --chunk-reference-dir <dir> (optional official vectors)
   AneQuantMode ane_quant = AneQuantMode::kOriginal;  // --ane-quant <mode> (serving)
   bool ane_quant_explicit = false;   // true when --ane-quant was supplied
+  std::string ane_quant_records;     // --ane-quant-records <path> (serving; consulted by auto)
+  bool ane_quant_records_explicit = false;  // true when --ane-quant-records was supplied
   std::size_t ctx_size = 0;       // -c/--ctx-size <tokens>; 0 = model default
   bool ctx_size_explicit = false; // true when -c/--ctx-size was supplied
   bool allow_truncate = false;    // --allow-truncate (serving mode)

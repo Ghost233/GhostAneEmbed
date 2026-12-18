@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16b-rejects-25920/q3_k_m/truncated-final-super-block.gguf': GGUF tensor 'blk.23.proj.weight' data range [148756768, 148869408) exceeds file size 148869407

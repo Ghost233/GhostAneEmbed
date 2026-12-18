@@ -1,0 +1,7 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t16b-gguf-k-quant/build
+    Start 37: gemma_k_quant_blackbox
+1/1 Test #37: gemma_k_quant_blackbox ...........   Passed  245.52 sec
+
+100% tests passed out of 1
+
+Total Test time (real) = 245.53 sec

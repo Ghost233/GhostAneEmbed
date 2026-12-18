@@ -29,6 +29,7 @@
 #include "metrics.h"
 #include "model_metadata.h"
 #include "pooling.h"
+#include "quant_selection.h"
 #include "readiness.h"
 #include "self_check.h"
 #include "signals.h"
@@ -575,6 +576,23 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  // T32: explicit auto consults a replayable measurement-records file when
+  // --ane-quant-records was supplied. Explicit original/fp16 ignore records
+  // (explicit selection precedence). A supplied file must be readable and well
+  // formed; absence of a source is valid and falls back to original.
+  ghostane::QuantRecordSet quant_records;
+  if (parsed.options.ane_quant == ghostane::AneQuantMode::kAuto &&
+      parsed.options.ane_quant_records_explicit) {
+    std::string records_error;
+    if (!ghostane::load_quant_records_file(parsed.options.ane_quant_records, &quant_records, &records_error)) {
+      std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, records_error.c_str());
+      return 1;
+    }
+    std::fprintf(stderr, "%s: ane quant records loaded: source=%s records=%zu format=%s\n",
+                 ghostane::kProgramName, quant_records.source.c_str(), quant_records.records.size(),
+                 ghostane::kQuantRecordsFormat);
+  }
+
   ghostane::install_shutdown_handlers();
   ghostane::ReadinessGate readiness;
   if (model_directory_mode) {
@@ -676,13 +694,20 @@ int main(int argc, char **argv) {
     const int modality_idle_timeout_seconds = parsed.options.modality_idle_timeout_seconds;
     loader = std::thread([&readiness, &engine_mutex, &gemma_engine, &wemm_engine, &load_failed,
                           &load_error, &metrics, model_dir, cache_dir, mmproj = parsed.options.mmproj,
-                          wemm_model_directory_mode, quant_mode, preload_all, ctx_size, allow_truncate,
-                          modality_idle_timeout_seconds]() {
+                          wemm_model_directory_mode, quant_mode, preload_all, ctx_size, allow_truncate, modality_idle_timeout_seconds, quant_records]() {
+      auto log_quant_selection = [](const ghostane::ModelMetadata &md) {
+        if (md.quant_selection.decision.empty()) return;
+        const std::string summary = ghostane::format_quant_selection_log(md.quant_selection);
+        std::fprintf(stderr,
+                     "%s: ane quant selection: requested_quant=auto effective_profile=%s %s\n",
+                     ghostane::kProgramName, md.effective_profile.c_str(), summary.c_str());
+      };
       if (wemm_model_directory_mode) {
         ghostane::WemmEmbeddingOptions options;
         options.model_dir = model_dir;
         options.cache_dir = cache_dir;
         options.quant = quant_mode;
+        options.quant_records = quant_records;
         std::string error;
         std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
             ghostane::WemmEmbeddingEngine::load(options, &error);
@@ -731,6 +756,7 @@ int main(int argc, char **argv) {
                      "profile=%s weight_conversion=%s\n",
                      ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
                      md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
+        log_quant_selection(md);
         if (modality_idle_timeout_seconds > 0) {
           std::fprintf(stderr,
                        "%s: modality idle unload: timeout_seconds=%d applied=no "
@@ -744,6 +770,7 @@ int main(int argc, char **argv) {
       options.cache_dir = cache_dir;
       options.mmproj = mmproj;
       options.quant = quant_mode;
+      options.quant_records = quant_records;
       options.metrics = &metrics;
       options.preload_all = preload_all;
       options.ctx_size = ctx_size;
@@ -928,6 +955,7 @@ int main(int argc, char **argv) {
                    "profile=%s weight_conversion=%s\n",
                    ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
                    md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
+      log_quant_selection(md);
     });
     std::fprintf(stderr,
                  "%s listening on http://%s:%u (loading %s; /health returns 503; read/write timeout=%ds; "

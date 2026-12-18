@@ -5,13 +5,15 @@
 // contract and metadata strings are unit-testable without model weights.
 
 #include <string>
+#include <vector>
 
 namespace ghostane {
 
-// Requested execution quantization mode of --ane-quant. Only original (the
-// default) and explicit fp16 are implemented in this build; auto, w8a16, w8a8
-// and w4a16 are recognized reserved values that must fail explicitly.
-enum class AneQuantMode { kOriginal, kFp16 };
+// Requested execution quantization mode of --ane-quant. original (the default),
+// explicit fp16 and explicit auto (T32: verified-record selection with fidelity
+// fallback) are implemented; w8a16, w8a8 and w4a16 remain reserved values that
+// fail explicitly.
+enum class AneQuantMode { kOriginal, kFp16, kAuto };
 
 // Which formal serving backend resolves the requested mode into an effective
 // execution profile.
@@ -26,15 +28,21 @@ struct AneQuantParseResult {
   bool ok() const { return status == AneQuantParseStatus::kOk; }
 };
 
-// accepted: 'original' or 'fp16' (case-sensitive).
-// unsupported: known reserved modes 'auto', 'w8a16', 'w8a8', 'w4a16'.
+// accepted: 'original', 'fp16' or 'auto' (case-sensitive).
+// unsupported: known reserved modes 'w8a16', 'w8a8', 'w4a16'.
 // unknown: any other value.
 AneQuantParseResult parse_ane_quant_mode(const std::string &value);
 
 const char *ane_quant_mode_name(AneQuantMode mode);
 bool ane_quant_is_implemented(AneQuantMode mode);
-// Human-readable list of implemented modes: "original, fp16".
+// Human-readable list of implemented modes: "original, fp16, auto".
 const char *ane_quant_implemented_values();
+const char *ane_quant_backend_name(AneQuantBackend backend);
+
+// Actual execution profiles this build can run for a backend. T32 selects auto
+// candidates only from this set; later quantization tasks extend it as they
+// land real execution profiles.
+const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend backend);
 
 struct AneQuantPolicy {
   std::string requested_quant;       // original | fp16 (user request)

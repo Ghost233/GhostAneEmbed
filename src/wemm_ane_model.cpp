@@ -258,6 +258,10 @@ struct WemmAneModel::Impl {
   double weights_hash_ms = 0.0;
   double cache_read_ms = 0.0;
   double cache_write_ms = 0.0;
+  bool identity_prehashed = false;
+  std::string prehashed_config_sha;
+  std::string prehashed_weights_sha;
+  double prehashed_weights_hash_ms = 0.0;
 
   SafetensorsFile weights;
   std::string embed_name = "model.language_model.embed_tokens.weight";
@@ -319,7 +323,9 @@ struct WemmAneModel::Impl {
     }
     const double lookup_start = now_ms();
     cache_root = cache_dir_option + "/wemm-ane-fp16";
-    config_sha = sha256_file(model_dir + "/config.json");
+    config_sha = (identity_prehashed && !prehashed_config_sha.empty())
+                     ? prehashed_config_sha
+                     : sha256_file(model_dir + "/config.json");
     model_real = canonical_path(model_dir);
     if (!stat_regular(model_dir + "/model.safetensors", &weights_bytes, &weights_mtime_ns)) {
       cache_status = "disabled_unreadable_source";
@@ -391,8 +397,13 @@ struct WemmAneModel::Impl {
       return;
     }
     const double hash_start = now_ms();
-    weights_sha = sha256_file(model_dir + "/model.safetensors");
-    weights_hash_ms = now_ms() - hash_start;
+    if (identity_prehashed && !prehashed_weights_sha.empty()) {
+      weights_sha = prehashed_weights_sha;
+      weights_hash_ms = 0.0;
+    } else {
+      weights_sha = sha256_file(model_dir + "/model.safetensors");
+      weights_hash_ms = now_ms() - hash_start;
+    }
     cache_key = sha256_bytes(std::string(kCacheFormatVersion) + "\nconfig=" + config_sha +
                              "\nweights=" + weights_sha + "\nbucket=" +
                              std::to_string(kWemmShortBucketTokens) + "\nprofile=" + kAnEProfile +
@@ -616,7 +627,8 @@ struct WemmAneModel::Impl {
 };
 
 WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cache_dir,
-                           AneQuantMode quant)
+                           AneQuantMode quant, const AneQuantPolicy *resolved_policy,
+                           const WemmSourceIdentity *source_identity)
     : impl_(std::make_unique<Impl>()) {
   Impl &s = *impl_;
   const double total_start = now_ms();
@@ -625,8 +637,15 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   if (!ane_quant_is_implemented(quant)) {
     throw std::runtime_error("requested --ane-quant mode is not implemented by this build");
   }
-  s.quant_policy = ane_quant_policy(AneQuantBackend::kWemmAnE, quant);
+  s.quant_policy = resolved_policy != nullptr ? *resolved_policy
+                                              : ane_quant_policy(AneQuantBackend::kWemmAnE, quant);
   s.requested_quant = s.quant_policy.requested_quant;
+  if (source_identity != nullptr && source_identity->prehashed) {
+    s.identity_prehashed = true;
+    s.prehashed_config_sha = source_identity->config_sha256;
+    s.prehashed_weights_sha = source_identity->weights_sha256;
+    s.prehashed_weights_hash_ms = source_identity->weights_hash_ms;
+  }
   s.config = load_wemm_config(model_dir);
   s.configure_dimensions();
   s.prepare.layers = s.config.num_hidden_layers;
@@ -635,6 +654,7 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   const std::vector<KernelSpec> specs = expected_kernel_specs(s.config);
 
   s.lookup_cache(specs);
+  if (s.identity_prehashed) s.weights_hash_ms = s.prehashed_weights_hash_ms;
 
   s.weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
   const SafetensorInfo &embed_info = s.weights.info(s.embed_name);
@@ -675,6 +695,7 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   s.prepare.cache_read_ms = s.cache_read_ms;
   s.prepare.cache_write_ms = s.cache_write_ms;
   s.prepare.total_prepare_ms = now_ms() - total_start;
+  if (s.identity_prehashed) s.prepare.total_prepare_ms += s.prehashed_weights_hash_ms;
 }
 
 WemmAneModel::~WemmAneModel() = default;
@@ -707,6 +728,11 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
   const double request_start = now_ms();
   const int H = s.H;
   const int I = s.I;
+  // T25c isolation: this short-text call owns every hidden/query/gate/MLP
+  // buffer locally and starts the 18 GDN causal-conv/recurrence states and 6
+  // gated full-attention layers from fresh zero state. No per-layer state is
+  // stored on WemmAneModel, so batched items sharing the persistent kernels
+  // cannot contaminate one another or later requests.
 
   double eval_before = 0.0, pack_before = 0.0, unpack_before = 0.0;
   for (const auto &kernel : s.kernels) {

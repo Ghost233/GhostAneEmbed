@@ -1,0 +1,1143 @@
+=== ane_quant_auto_tests ===
+
+[replayable record parsing]
+ok   valid v1 record document parses: 
+ok   record retains request provenance and actual-profile/accuracy/performance fields
+ok   parse alone does not claim a CLI records source was provided
+ok   empty records array is a valid zero-candidate document
+ok   record with no accuracy/performance blocks parses as missing data (not fabricated)
+ok   partial accuracy block is rejected with an accuracy diagnostic: quant records: records[0].accuracy is missing field 'reference'
+ok   malformed record document is rejected: not json
+ok   malformed record document is rejected: []
+ok   malformed record document is rejected: {"format":"wrong","records":[]}
+ok   malformed record document is rejected: {"format":"GhostAneEmbed|quant-selection-records-v1","records":{}}
+ok   record without an actual effective_profile is rejected (never guessed from request name): quant records: records[0] is missing field 'effective_profile'
+ok   record without input_version is rejected: quant records: records[0] is missing field 'input_version'
+ok   file loader marks records as provided, records source path and parses entries: 
+ok   missing records file is an explicit error, not silently treated as valid data: cannot read quant records file '/tmp/ghostane-t32-tmp/ghostane-t32-unit-14165.json.missing': No such file or directory
+
+[zero qualified candidates -> fidelity fallback]
+ok   no records source falls back to original with reason no-records-source and reports input_version
+ok   provided empty records source falls back with reason no-records
+ok   records from another backend never qualify this backend (reason no-matching-records)
+ok   records from another model never qualify this model
+ok   records for another input version never qualify this weight source
+ok   accuracy-qualified low-precision profile not implemented in this build falls back to original
+ok   all matching profiles rejected (accuracy + not implemented) falls back with no-qualified-profiles
+
+[one qualified candidate and actual-profile deduplication]
+ok   one accuracy-qualified implemented candidate is selected as fastest-qualified-profile
+ok   candidate report carries measured performance and request provenance
+ok   original and fp16 records for the same actual fp16 profile count as ONE actual candidate
+ok   deduplicated candidate retains both request names only as provenance
+ok   same-actual-profile duplicates use conservative worst measured latency/throughput (no optimistic double count)
+ok   any accuracy-failing record for an actual profile rejects that whole actual profile
+
+[multiple qualified candidates and accuracy rejection]
+ok   multiple qualified profiles rank by highest measured throughput; all four actual profiles remain distinct
+ok   with two implemented qualified candidates the faster measured actual profile wins
+ok   accuracy-failing candidates are removed even when listed fastest; only the qualified profile is selected
+ok   rejection details name the applicable common thresholds 0.999 (FP16) and 0.995 (W8A8)
+ok   exact threshold values pass (0.999 FP16 and 0.995 W8A16 inclusive) and ranking is independent of threshold margin
+ok   equal throughput tie-breaks by lower measured p50 latency
+ok   full performance tie-break is deterministic by effective_profile lexicographic order
+
+[accuracy gates, references and missing data]
+ok   a false per-bucket/dimension gate rejects the candidate
+ok   a false finite gate rejects the candidate
+ok   a false L2-normalization gate rejects the candidate
+ok   record without accuracy measurements is rejected (no accuracy claim without data)
+ok   record without measured performance is rejected (reason missing-performance)
+ok   non-positive measured latency is invalid performance, never proof of speed
+ok   non-positive measured throughput is invalid performance
+ok   unknown accuracy reference kind is rejected
+ok   W4A16 requires the same-source CPU FP32 dequantized reference, not an official FP32 claim
+ok   W4A16 with same-source dequantized reference >= 0.995 passes
+ok   W4A16 below 0.995 dequantized cosine is rejected
+ok   W8A16 requires an official PyTorch reference, not the dequantized reference
+ok   already-quantized source FP16 against same-source dequantized reference >= 0.995 passes
+ok   dequantized-reference FP16 below 0.995 is rejected
+ok   unknown actual profile class cannot be accuracy-qualified
+ok   official BF16 reference is accepted for Gemma high-precision FP16
+
+[policy resolution and explicit-mode priority]
+ok   explicit original ignores records and stays requested_quant=original (explicit selection priority)
+ok   explicit fp16 ignores records even when a different recorded profile looks faster
+ok   auto without records falls back to original fidelity policy reported as requested_quant=auto, effective_profile=fp16
+ok   auto with a verified record selects the recorded actual fp16 profile while requested_quant stays auto
+ok   auto falls back to fidelity when the recorded qualified low-precision profile is not implemented
+ok   WeMM auto resolves its own backend baseline profile from a WeMM record reported as ane-fp16+cpu-fp32
+ok   WeMM auto never borrows performance/accuracy records from Gemma backend
+ok   selection log summary reports decision, reason, input_version and no selected profile
+
+[CLI --ane-quant auto and --ane-quant-records]
+ok   --ane-quant auto with --ane-quant-records <path> parses and records the source path
+ok   records option alongside explicit original is accepted (records ignored; explicit selection precedence)
+ok   --ane-quant-records without value exits 2
+ok   --ane-quant-records with empty value exits 2
+ok   duplicate --ane-quant-records is a usage error
+ok   --ane-quant-records is serving-only
+ok   --ane-quant auto alone is valid and uses no records source
+ok   --ane-quant w8a16 remains reserved/unsupported with exit 1 naming implemented modes
+ok   --ane-quant w8a8 remains reserved/unsupported with exit 1 naming implemented modes
+ok   --ane-quant w4a16 remains reserved/unsupported with exit 1 naming implemented modes
+ok   --help documents --ane-quant-records
+ok   --help documents auto
+ok   --help documents fastest
+ok   --help documents no-records-source
+ok   --help documents quant_selection
+ok   --help documents requested_quant=auto
+ok   --help documents original', 'fp16' and 'auto
+
+[auto signature, metadata and cache isolation]
+ok   auto fallback signature preimage is isolated by |requested_quant=auto from original and fp16
+ok   auto IndexSignature differs from original and fp16 at dimension 128
+ok   auto IndexSignature differs from original and fp16 at dimension 256
+ok   auto IndexSignature differs from original and fp16 at dimension 512
+ok   auto IndexSignature differs from original and fp16 at dimension 768
+ok   auto /props is strict JSON: 
+ok   /props distinguishes requested_quant=auto from actual effective_profile/profile=fp16
+ok   /props quant_selection reports fallback decision, reason, input_version and null selected_profile/records_source
+ok   /v1/models data[0] carries the same auto requested_quant/effective_profile/quant_selection
+ok   quant_selection selected report exposes qualified candidates, request provenance, metrics and rejected profiles
+ok   explicit original/fp16 metadata has no auto quant_selection object
+ok   /v1/embeddings also reports requested_quant=auto, actual profile, quant_selection and auto IndexSignature
+ok   Core ML cache key separates auto from original and fp16 even when effective profile is identical
+ok   auto Core ML cache entry directory is distinct from original/fp16
+
+[replayable record files: zero/one/multiple qualified candidates]
+ok   replayable fixture zero-qualified-accuracy-fail.json loads: 
+ok   replay zero-qualified-accuracy-fail: both fp16 (<0.999) and w8a8 (<0.995) rejected; fidelity fallback
+ok   replayable fixture zero-qualified-unimplemented.json loads: 
+ok   replay zero-qualified-unimplemented: qualified w8a16 is not implemented by current build -> fidelity fallback
+ok   same replay file selects w8a16 once a build implements that actual profile
+ok   replayable fixture zero-unrelated-backend-version.json loads: 
+ok   replay zero-unrelated-backend-version: WeMM backend and other input_version records never match Gemma
+ok   replayable fixture one-qualified-selected-duplicate.json loads: 
+ok   replay one-qualified-selected-duplicate: original+fp16 records are ONE actual fp16 candidate and selected
+ok   replay one-qualified-selected-duplicate: provenance names kept and conservative worst metrics used
+ok   replayable fixture multiple-qualified-mixed-accuracy.json loads: 
+ok   replay multiple-qualified current build: accuracy-failing w8a8 removed, unimplemented w8a16/w4a16 excluded, fp16 chosen
+ok   replay multiple-qualified future build: fastest qualified w4a16 (540>320>240.1) wins after w8a8 accuracy rejection
+ok   replayable fixture precision-gates-fail.json loads: 
+ok   replay precision-gates-fail: non-finite/non-normalized accuracy gates and zero performance reject both candidates
+
+104 checks, 0 failures
+EXIT=0
+=== ane_quant_tests ===
+
+[ane quant parsing]
+ok   original parses to kOriginal
+ok   fp16 parses to kFp16
+ok   auto parses to kAuto (T32 automatic selection, no longer reserved)
+ok   mode names are canonical lowercase strings
+ok   original, fp16 and auto are implemented in this build
+ok   implemented values list includes auto
+ok   'w8a16' is classified as a known but unimplemented mode
+ok   'w8a16' error explains that only original, fp16 and auto are implemented
+ok   'w8a8' is classified as a known but unimplemented mode
+ok   'w8a8' error explains that only original, fp16 and auto are implemented
+ok   'w4a16' is classified as a known but unimplemented mode
+ok   'w4a16' error explains that only original, fp16 and auto are implemented
+ok   unknown value '' is rejected as a usage error
+ok   unknown value 'ORIGINAL' is rejected as a usage error
+ok   unknown value 'Fp16' is rejected as a usage error
+ok   unknown value 'fp32' is rejected as a usage error
+ok   unknown value 'int8' is rejected as a usage error
+ok   unknown value 'original ' is rejected as a usage error
+ok   unknown value 'q4' is rejected as a usage error
+ok   unknown value '2' is rejected as a usage error
+
+[strategy metadata]
+ok   Gemma original requested_quant reports the requested mode
+ok   Gemma source_dtype names the fp16 ML Program + bf16 external embedding table
+ok   Gemma original effective_profile is fp16 (source ML Program execution)
+ok   Gemma original reports source passthrough, not an unqualified original precision
+ok   WeMM original requested_quant reports the requested mode
+ok   WeMM original source_dtype reports the read-only bf16 safetensors source
+ok   WeMM original effective_profile reports the actual ANE FP16 + CPU FP32 execution profile
+ok   WeMM original does not pretend original stayed unconverted; required BF16->ANE FP16 is named
+ok   Gemma fp16 requested_quant reports the requested mode
+ok   Gemma source_dtype names the fp16 ML Program + bf16 external embedding table
+ok   Gemma fp16 effective_profile is fp16 (source ML Program execution)
+ok   Gemma fp16 reports source passthrough, not an unqualified original precision
+ok   WeMM fp16 requested_quant reports the requested mode
+ok   WeMM fp16 source_dtype reports the read-only bf16 safetensors source
+ok   WeMM fp16 effective_profile reports the actual ANE FP16 + CPU FP32 execution profile
+ok   WeMM fp16 does not pretend original stayed unconverted; required BF16->ANE FP16 is named
+ok   requested_quant distinguishes original from fp16 while effective_profile states actual execution
+ok   auto baseline policy keeps requested_quant=auto with the original fidelity effective profile
+
+[CLI --ane-quant]
+ok   default CLI mode is original without an explicit flag
+ok   --ane-quant original is accepted
+ok   --ane-quant fp16 is accepted and recorded
+ok   --ane-quant auto is accepted and recorded
+ok   --ane-quant without a value is a usage error (exit 2)
+ok   --ane-quant w8a16 exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant w8a8 exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant w4a16 exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant bogus is an unknown value with exit code 2
+ok   --ane-quant FP16 is an unknown value with exit code 2
+ok   --ane-quant auto2 is an unknown value with exit code 2
+ok   --ane-quant is rejected with --self-check as serving-only
+ok   --ane-quant cannot be repeated
+ok   --help documents --ane-quant
+ok   --help documents original
+ok   --help documents fp16
+ok   --help documents auto
+ok   --help documents w8a16
+ok   --help documents w8a8
+ok   --help documents w4a16
+ok   --help documents requested_quant
+ok   --help documents source_dtype
+ok   --help documents effective_profile
+ok   --help documents --ane-quant-records
+ok   --help documents only 'original', 'fp16' and 'auto'
+ok   --help documents unknown value exit code 2
+
+[IndexSignature and metadata fields]
+ok   default metadata is original request mode with fp16 effective profile
+ok   original mode keeps the exact backward-compatible v1 signature preimage (no extra suffix)
+ok   explicit fp16 signature preimage appends requested_quant=fp16
+ok   original and fp16 IndexSignatures differ at dimension 128
+ok   original and fp16 IndexSignatures differ at dimension 256
+ok   original and fp16 IndexSignatures differ at dimension 512
+ok   original and fp16 IndexSignatures differ at dimension 768
+ok   WeMM original/fp16 signatures also differ by requested_quant
+ok   original /props document is strict JSON: 
+ok   /props reports requested_quant=original
+ok   /props reports source_dtype
+ok   /props reports effective_profile and profile
+ok   /props reports the weight conversion route
+ok   fp16 /props document is strict JSON: 
+ok   /props reports requested_quant=fp16
+ok   /props reports source_dtype=bf16-safetensors
+ok   /props reports actual WeMM ANE profile in both effective_profile and profile
+ok   /props fp16 index_signature matches the fp16 preimage hash
+ok   /props WeMM original and fp16 signatures differ
+ok   WeMM /props index_signatures covers all five bf16_prefix MRL dimensions
+ok   /v1/models data[0] carries requested_quant, source_dtype and profile
+
+[/v1/embeddings quant reporting]
+ok   original embedding response is 200 strict JSON: 
+ok   embedding response reports requested_quant, source_dtype, effective_profile and profile
+ok   fp16 embedding response is 200 strict JSON: 
+ok   fp16 embedding response reports requested_quant=fp16 and actual profile=fp16
+ok   embedding response index_signature differs between original and fp16
+
+[Core ML cache requested_quant separation]
+ok   default Core ML cache config requested_quant is original
+ok   original and fp16 select different content-addressed Core ML cache keys
+ok   original and fp16 Core ML cache entry directories are distinct
+ok   fp16 manifest builds successfully: 
+ok   manifest config records requested_quant=fp16 alongside actual profile=fp16
+ok   manifest roundtrip preserves requested_quant and fp16 cache key
+ok   original manifest builds successfully: 
+ok   manifest JSON contains requested_quant to tamper/verify
+ok   tampered manifest requested_quant parses as fp16 and no longer matches original config key/validation
+ok   tampered requested_quant changes the derived key, so validation rejects reuse
+
+100 checks, 0 failures
+EXIT=0
+=== model_metadata_tests ===
+
+[weight source fingerprint]
+ok   weight source aggregate matches independent SHA-256 fixture
+ok   weight source aggregate is independent of component ordering
+ok   changing one weight source component changes the aggregate deterministically
+
+[index signature]
+ok   default model id is embeddinggemma-2
+ok   default context length is the 64-token short bucket
+ok   default normalization is l2
+ok   default output dimensions are 768
+ok   MRL dimensions are [128, 256, 512, 768] in ascending order
+ok   default execution profile is fp16
+ok   default compute units are cpuAndNeuralEngine
+ok   signature preimage covers model, dimension, normalization, source fingerprint and profile
+ok   768-dim index signature matches independent SHA-256 fixture
+ok   128-dim index signature matches independent SHA-256 fixture
+ok   256-dim index signature matches independent SHA-256 fixture
+ok   512-dim index signature matches independent SHA-256 fixture
+ok   index signature is deterministic for repeated calls
+ok   signature for dimension 128 is a 64-char SHA-256 hex
+ok   signature for dimension 256 is a 64-char SHA-256 hex
+ok   signature for dimension 512 is a 64-char SHA-256 hex
+ok   signature for dimension 768 is a 64-char SHA-256 hex
+ok   model change changes the index signature
+ok   dimension change changes the index signature
+ok   normalization change changes the index signature
+ok   source fingerprint change changes the index signature
+ok   execution profile change changes the index signature
+ok   compute-unit change changes the index signature
+
+[dimension validation]
+ok   dimensions=128 is accepted
+ok   is_supported_dimensions accepts 128
+ok   dimensions=256 is accepted
+ok   is_supported_dimensions accepts 256
+ok   dimensions=512 is accepted
+ok   is_supported_dimensions accepts 512
+ok   dimensions=768 is accepted
+ok   is_supported_dimensions accepts 768
+ok   dimensions=0 is rejected with an error naming dimensions
+ok   dimensions=-1 is rejected with an error naming dimensions
+ok   dimensions=-128 is rejected with an error naming dimensions
+ok   dimensions=64 is rejected with an error naming dimensions
+ok   dimensions=127 is rejected with an error naming dimensions
+ok   dimensions=257 is rejected with an error naming dimensions
+ok   dimensions=384 is rejected with an error naming dimensions
+ok   dimensions=513 is rejected with an error naming dimensions
+ok   dimensions=1024 is rejected with an error naming dimensions
+ok   dimensions=4096 is rejected with an error naming dimensions
+
+[MRL truncation and re-normalization]
+ok   truncating to 2 dimensions returns a 2-dimensional vector
+ok   leading [3, 4] truncates to [3, 4] and re-normalizes to [0.6, 0.8]
+ok   native 4 dimensions return a 4-dimensional vector
+ok   native-dimension output is L2-normalized to unit length
+ok   normalized norm is 1
+ok   zero dimensions fails normalization with a dimensions diagnostic
+ok   dimensions beyond the native vector fail normalization
+ok   zero-norm leading slice is rejected instead of emitting NaNs
+ok   non-finite leading slice is rejected
+
+[model metadata documents]
+ok   metadata document is strict JSON: 
+ok   metadata object is a model
+ok   metadata id is embeddinggemma-2
+ok   metadata model is embeddinggemma-2
+ok   metadata owned_by is ghostane
+ok   context_length is 64 tokens
+ok   output_dimensions is 768
+ok   normalization is l2
+ok   profile is fp16
+ok   compute_units is cpuAndNeuralEngine
+ok   function is embed_64
+ok   bucket_tokens is 64
+ok   modalities reports [text]
+ok   mrl_dimensions reports [128, 256, 512, 768]
+ok   weight_source_sha256 is the aggregate source fingerprint
+ok   weight_source_files lists all five read-only source files
+ok   weight_source_files records the exact SHA-256 of each source file
+ok   index_signature is the deterministic 768-dimension signature
+ok   index_signature_preimage exposes the exact signed preimage
+ok   index_signature_algorithm is sha256
+ok   index_signatures carries one signature per supported dimension
+ok   index_signatures[128] matches fixture
+ok   index_signatures[256] matches fixture
+ok   index_signatures[512] matches fixture
+ok   index_signatures[768] matches fixture
+ok   /v1/models document is strict JSON: 
+ok   /v1/models object is list
+ok   /v1/models has one model entry
+ok   /v1/models data[0].id is embeddinggemma-2
+ok   /v1/models data[0].context_length is 64
+ok   /v1/models data[0].index_signature matches /props
+ok   /v1/models data[0] carries per-dimension signatures
+
+[metadata HTTP handler]
+ok   unrelated paths are left to other handlers
+ok   POST /props is rejected with 405 and names GET
+ok   GET /props while loading returns 503 status=loading ready=false
+ok   GET /props with no model loaded returns 503 status=not_loaded
+ok   GET /props without an embedding backend never reports ready metadata
+ok   GET /props ready returns 200 (query string ignored)
+ok   GET /props ready body is strict JSON: 
+ok   /props ready returns full model capabilities and default index signature
+ok   POST /v1/models is rejected with 405 and names GET
+ok   GET /v1/models while loading returns 503 status=loading ready=false
+ok   GET /v1/models with no model loaded returns 503 status=not_loaded
+ok   GET /v1/models without an embedding backend never reports ready metadata
+ok   GET /v1/models ready returns 200 (query string ignored)
+ok   GET /v1/models ready body is strict JSON: 
+ok   /v1/models ready wraps the same capability document as a model list
+
+[WeMM MRL dimensions and per-dimension IndexSignatures]
+ok   WeMM 1024 preimage uses the canonical model id, bf16_prefix, weight source, profile and compute units
+ok   WeMM dimension 64 signature matches independent SHA-256 fixture
+ok   WeMM dimension 64 is supported
+ok   WeMM dimension 64 passes validate_dimensions
+ok   WeMM dimension 128 signature matches independent SHA-256 fixture
+ok   WeMM dimension 128 is supported
+ok   WeMM dimension 128 passes validate_dimensions
+ok   WeMM dimension 256 signature matches independent SHA-256 fixture
+ok   WeMM dimension 256 is supported
+ok   WeMM dimension 256 passes validate_dimensions
+ok   WeMM dimension 512 signature matches independent SHA-256 fixture
+ok   WeMM dimension 512 is supported
+ok   WeMM dimension 512 passes validate_dimensions
+ok   WeMM dimension 1024 signature matches independent SHA-256 fixture
+ok   WeMM dimension 1024 is supported
+ok   WeMM dimension 1024 passes validate_dimensions
+ok   WeMM invalid dimension 0 is rejected naming the supported set
+ok   WeMM invalid dimension -64 is rejected naming the supported set
+ok   WeMM invalid dimension 1 is rejected naming the supported set
+ok   WeMM invalid dimension 32 is rejected naming the supported set
+ok   WeMM invalid dimension 63 is rejected naming the supported set
+ok   WeMM invalid dimension 65 is rejected naming the supported set
+ok   WeMM invalid dimension 127 is rejected naming the supported set
+ok   WeMM invalid dimension 129 is rejected naming the supported set
+ok   WeMM invalid dimension 513 is rejected naming the supported set
+ok   WeMM invalid dimension 768 is rejected naming the supported set
+ok   WeMM invalid dimension 2048 is rejected naming the supported set
+ok   WeMM invalid dimension 4096 is rejected naming the supported set
+ok   WeMM explicit fp16 appends |requested_quant=fp16 to every dimension preimage
+ok   WeMM fp16 per-dimension signatures match independent fixtures and differ from original
+ok   WeMM /props document is strict JSON: 
+ok   WeMM /props reports output_dimensions=1024, normalization=bf16_prefix and actual ANE/CPU profile
+ok   WeMM /props mrl_dimensions is [64, 128, 256, 512, 1024]
+ok   WeMM /props default 1024 index_signature and preimage match independent fixtures
+ok   WeMM /props index_signatures carries independent fixtures for all five dimensions
+ok   WeMM /v1/models data[0] exposes the same dimensions, normalization and signatures
+
+[T07: length buckets, context limit and truncation metadata]
+ok   T07 metadata JSON parses: 
+ok   context_length reports the effective -c limit (128)
+ok   max_context_length reports the model maximum (8192)
+ok   allow_truncate reports the serving mode flag
+ok   truncation_policy reports explicit truncation when --allow-truncate is active
+ok   length_buckets lists every discovered bucket
+ok   length_buckets[0] records function/tokens/slots/schedule for embed_64
+ok   length_buckets[last] records winl8192_b512
+ok   default truncation_policy is reject-overlong when --allow-truncate is off
+ok   /v1/models data[0] carries length_buckets, max_context_length and allow_truncate
+ok   metadata without declared buckets does not emit Gemma bucket fields
+
+147 checks, 0 failures
+EXIT=0
+=== embedding_http_tests ===
+
+[routing and readiness]
+ok   non-embedding paths are left to other handlers
+ok   GET /v1/embeddings is 405
+ok   loading backend returns 503 loading
+ok   unloaded backend returns 503 not loaded
+ok   missing backend never reports embedding success
+ok   unready requests never call the backend
+
+[success response shape]
+ok   valid raw input returns 200
+ok   backend receives the raw text unchanged
+ok   response is strict JSON: 
+ok   response model defaults to the model id
+ok   response object is 'list'
+ok   response has usage object
+ok   usage.prompt_tokens is the evaluated token count
+ok   usage.total_tokens equals prompt_tokens
+ok   single input returns exactly one data entry
+ok   data[0] exists
+ok   data[0].index is 0
+ok   data[0].object is 'embedding'
+ok   float response does not add a nonstandard encoding_format field
+ok   embedding has 768 finite numbers
+ok   omitted dimensions defaults to 768 in the response
+ok   response reports the l2 normalization protocol
+ok   response carries the 768-dimension index signature
+ok   embedding[0] is the re-normalized leading dimension
+ok   embedding[1] round-trips float32 after host normalization
+
+[request options]
+ok   explicit model, encoding_format=float and input_type=raw are accepted
+ok   matching request model reports the instance-bound model id
+ok   non-matching request model is explicitly rejected, never echoed or hot-switched
+ok   model must be a string when present
+ok   empty model is rejected
+ok   input_type=query is routed to the backend with the unchanged text
+ok   input_type=document is routed to the backend with the unchanged text
+ok   invalid input_type literal "Query" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "search_query" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "clustering" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "raw " is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal null is rejected with 400 listing raw, query and document
+ok   invalid input_type literal true is rejected with 400 listing raw, query and document
+ok   invalid input_type literal 1 is rejected with 400 listing raw, query and document
+ok   invalid input_type literal ["query"] is rejected with 400 listing raw, query and document
+ok   invalid input_type values never reach the backend
+ok   prompt_name is routed to the backend while omitted input_type remains raw
+ok   prompt_name with explicit input_type=raw is accepted
+ok   prompt_name combined with non-raw input_type is rejected with 400
+ok   non-string prompt_name literal null is rejected with 400
+ok   non-string prompt_name literal true is rejected with 400
+ok   non-string prompt_name literal 1 is rejected with 400
+ok   non-string prompt_name literal ["STS"] is rejected with 400
+ok   non-string prompt_name literal {"name":"STS"} is rejected with 400
+ok   empty prompt_name is rejected with 400
+
+[request rejections]
+ok   empty body -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: unexpected end of JSON input at offset 0"})
+ok   malformed JSON -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: expected JSON string at offset 1"})
+ok   non-object body -> 400 error mentioning 'JSON object' (got 400 {"error":"request body must be a JSON object"})
+ok   missing input -> 400 error mentioning 'input' (got 400 {"error":"'input' is required and must be a string"})
+ok   numeric input rejected -> 400 error mentioning 'string' (got 400 {"error":"'input' must be a string or a flat image/image+text object"})
+ok   base64 encoding rejected -> 400 error mentioning 'only 'float'' (got 400 {"error":"encoding_format 'base64' is not supported; only 'float' is supported"})
+ok   unknown encoding rejected -> 400 error mentioning 'encoding_format' (got 400 {"error":"encoding_format 'hex' is not supported; only 'float' is supported"})
+ok   non-string encoding_format rejected -> 400 error mentioning 'string' (got 400 {"error":"'encoding_format' must be a string"})
+ok   unsupported MRL dimensions rejected -> 400 error mentioning 'dimensions' (got 400 {"error":"'dimensions' value 384 is not supported; supported dimensions are [128, 256, 512, 768]"})
+ok   unknown field rejected -> 400 error mentioning 'unknown field' (got 400 {"error":"unknown field 'bogus'"})
+ok   rejected requests never reach the backend
+
+[text task routing, omitted input_type and flat objects]
+ok   omitted input_type routes to the backend as raw
+ok   explicit input_type=raw is indistinguishable from omission
+ok   backend without task routing still serves raw
+ok   non-raw input_type on a legacy backend is rejected with 400 naming raw
+ok   document input_type on a legacy backend is rejected with 400 naming raw
+ok   prompt_name on a legacy backend is rejected with 400 naming raw
+ok   legacy backend serves raw again after task rejections
+ok   flat text-only object input_type=query is routed as query
+ok   flat text-only object input_type=document is routed as document
+ok   agreeing top-level and flat-object input_type are accepted
+ok   conflicting top-level and flat-object input_type are rejected with 400
+ok   unsupported input_type inside a flat object is rejected with 400
+ok   top-level prompt_name applies to a flat text-only object
+ok   image object with non-raw input_type is rejected with a text-only diagnostic
+ok   top-level non-raw input_type with an image object is rejected with a text-only diagnostic
+ok   prompt_name with an image object is rejected with a text-only diagnostic
+ok   ordered image parts with non-raw input_type are rejected with a text-only diagnostic
+ok   rejected multimodal task-prefix requests never reach the backend
+ok   valid query request recovers after multimodal task-prefix rejections
+
+[MRL dimensions and signatures]
+ok   dimensions=128: explicit dimensions returns 200
+ok   dimensions=128: embedding has exactly 128 numbers
+ok   dimensions=128: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=128: returned vector has unit L2 norm
+ok   dimensions=128: response dimensions echoes 128
+ok   dimensions=128: response normalization is l2
+ok   dimensions=128: response carries the dimension-specific index signature
+ok   dimensions=128: model id is unchanged
+ok   dimensions=128: usage reports real token count
+ok   dimensions=256: explicit dimensions returns 200
+ok   dimensions=256: embedding has exactly 256 numbers
+ok   dimensions=256: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=256: returned vector has unit L2 norm
+ok   dimensions=256: response dimensions echoes 256
+ok   dimensions=256: response normalization is l2
+ok   dimensions=256: response carries the dimension-specific index signature
+ok   dimensions=256: model id is unchanged
+ok   dimensions=256: usage reports real token count
+ok   dimensions=512: explicit dimensions returns 200
+ok   dimensions=512: embedding has exactly 512 numbers
+ok   dimensions=512: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=512: returned vector has unit L2 norm
+ok   dimensions=512: response dimensions echoes 512
+ok   dimensions=512: response normalization is l2
+ok   dimensions=512: response carries the dimension-specific index signature
+ok   dimensions=512: model id is unchanged
+ok   dimensions=512: usage reports real token count
+ok   dimensions=768: explicit dimensions returns 200
+ok   dimensions=768: embedding has exactly 768 numbers
+ok   dimensions=768: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=768: returned vector has unit L2 norm
+ok   dimensions=768: response dimensions echoes 768
+ok   dimensions=768: response normalization is l2
+ok   dimensions=768: response carries the dimension-specific index signature
+ok   dimensions=768: model id is unchanged
+ok   dimensions=768: usage reports real token count
+ok   omitted dimensions defaults to 768 and matches explicit dimensions=768 exactly
+ok   response signature follows the backend source fingerprint
+
+[invalid dimensions]
+ok   valid dimensions=128 baseline succeeds
+ok   baseline request reached the backend once
+ok   dimensions=zero is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -1 is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=below range 64 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 64 and 128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 256 and 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=unsupported 384 is rejected with HTTP 400 naming dimensions
+ok   dimensions=above 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=beyond native 1024 is rejected with HTTP 400 naming dimensions
+ok   dimensions=float literal 128.0 is rejected with HTTP 400 naming dimensions
+ok   dimensions=fractional 256.5 is rejected with HTTP 400 naming dimensions
+ok   dimensions=string 256 is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean true is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean false is rejected with HTTP 400 naming dimensions
+ok   dimensions=null is rejected with HTTP 400 naming dimensions
+ok   dimensions=array [256] is rejected with HTTP 400 naming dimensions
+ok   dimensions=object is rejected with HTTP 400 naming dimensions
+ok   dimensions=very large integer is rejected with HTTP 400 naming dimensions
+ok   dimensions=int64 overflow is rejected with HTTP 400 naming dimensions
+ok   all invalid dimensions are rejected before calling the backend
+ok   valid request recovers exactly after dimension rejections
+
+[backend failures]
+ok   backend token-limit rejection becomes HTTP 400 with the diagnostic
+ok   backend inference failure becomes HTTP 500
+ok   non-finite model output is rejected instead of emitting invalid JSON
+ok   non-768 embedding is rejected
+ok   zero-norm native output cannot be L2-normalized and returns 500
+ok   non-finite native output is rejected before MRL truncation
+
+[WeMM MRL bf16_prefix backend contract]
+ok   1024-dimension WeMM backend returns 200
+ok   omitted dimensions passes the native default 1024 to the bf16_prefix backend
+ok   WeMM response model defaults to wemm-embedding-omni-0.9b
+ok   WeMM response embeds 1024 finite values
+ok   bf16_prefix native output is returned as-is (no extra HTTP-side renormalization)
+ok   WeMM 1024 response reports dimensions, bf16_prefix and the 1024 index signature
+ok   WeMM dimensions=64: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=64: 200 with exactly 64 finite values
+ok   WeMM dimensions=64: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=64: backend pooled values pass through without HTTP renormalization
+ok   WeMM dimensions=128: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=128: 200 with exactly 128 finite values
+ok   WeMM dimensions=128: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=128: backend pooled values pass through without HTTP renormalization
+ok   WeMM dimensions=256: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=256: 200 with exactly 256 finite values
+ok   WeMM dimensions=256: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=256: backend pooled values pass through without HTTP renormalization
+ok   WeMM dimensions=512: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=512: 200 with exactly 512 finite values
+ok   WeMM dimensions=512: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=512: backend pooled values pass through without HTTP renormalization
+ok   WeMM dimensions=1024: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=1024: 200 with exactly 1024 finite values
+ok   WeMM dimensions=1024: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=1024: backend pooled values pass through without HTTP renormalization
+ok   WeMM invalid dimensions=0 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=-1 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=32 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=63 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=65 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=2048 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=4096 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=1024.0 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions="64" is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=true is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=null is rejected with HTTP 400 naming dimensions
+ok   all invalid WeMM dimensions are rejected before calling the backend
+ok   bf16_prefix backend returning 1024 values for dimensions=64 is rejected with 500 expected 64
+ok   768-dimension l2 response is checked against the metadata default width
+ok   WeMM backend overlong rejection maps to HTTP 400 with real token count and bucket
+
+[T07: observed function/bucket/truncation fields in embedding response]
+ok   truncated Gemma backend response returns 200
+ok   truncation response is strict JSON: 
+ok   usage.prompt_tokens/total_tokens report the actual evaluated (truncated) token count 128
+ok   response records the actually executed function and bucket
+ok   response explicitly marks truncated=true
+ok   response records original_tokens=129 alongside evaluated usage=128
+ok   backends that do not report a selected bucket omit the Gemma bucket fields
+
+[native pooling constraints at HTTP]
+ok   Gemma baseline request without pooling succeeds exactly once
+ok   Gemma explicit pooling=mean matches omitted pooling: HTTP 200 body byte-identical to baseline
+ok   matching pooling keeps exactly one vector for the one input (data[0].index=0)
+ok   Gemma pooling=last is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=cls is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=none is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=rank is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=bogus is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=MEAN is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=empty string is rejected with HTTP 400 naming native mean pooling
+ok   non-string pooling value null is rejected with HTTP 400
+ok   non-string pooling value 1 is rejected with HTTP 400
+ok   non-string pooling value true is rejected with HTTP 400
+ok   non-string pooling value false is rejected with HTTP 400
+ok   non-string pooling value [] is rejected with HTTP 400
+ok   non-string pooling value {} is rejected with HTTP 400
+ok   all rejected pooling overrides are refused before reaching the backend
+ok   valid request recovers exactly after pooling rejections
+ok   WeMM baseline request without pooling succeeds
+ok   WeMM explicit pooling=last matches omitted pooling: HTTP 200 body byte-identical to baseline
+ok   WeMM matching pooling still returns exactly one 1024-d vector for one input
+ok   WeMM pooling=mean is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=cls is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=none is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=rank is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=bogus is rejected with HTTP 400 naming native last over <embedding>
+ok   rejected WeMM pooling overrides never reach the backend
+ok   WeMM valid request recovers exactly after pooling rejections
+
+[text batch: order, index and summed usage]
+ok   string array input returns HTTP 200
+ok   backend evaluates every batch element once in input order
+ok   batch response is strict JSON: 
+ok   batch response has one data entry per input string
+ok   batch usage sums the evaluated tokens of every element (6 + 5 = 11)
+ok   data[0].index is 0
+ok   data[0].object is embedding
+ok   data[1].index is 1
+ok   data[1].object is embedding
+ok   batch data[0] equals the single-request embedding for alpha
+ok   batch data[1] equals the single-request embedding for beta
+ok   different batch elements produce distinct vectors
+
+[text batch: whole-request rejection and recovery]
+ok   valid two-element batch establishes baseline
+ok   batch request 'empty' diagnostic: {"error":"'input' must not be an empty array"}
+ok   batch request 'index 1' diagnostic: {"error":"'input' string batch element at index 1 must be a string"}
+ok   batch request 'index 1' diagnostic: {"error":"'input' string batch element at index 1 must be a string"}
+ok   batch request 'index 1' diagnostic: {"error":"'input' string batch element at index 1 must be a string"}
+ok   batch request 'input' diagnostic: {"error":"'input' array entries must be flat objects with 'text' and/or 'image' fields in this build"}
+ok   empty and malformed batches are rejected before any backend evaluation
+ok   batch request 'index 1' diagnostic: {"error":"batch element at index 1: input is too long: 77 tokens exceeds the 64-token short bucket supported by this build"}
+ok   overlong batch element keeps the real token count and bucket limit in the error
+ok   overlong batch element returns an error only, never partial data
+ok   evaluation stops at the first rejected batch element
+ok   batch backend internal failure keeps HTTP 500 and identifies the failing index
+ok   valid batch recovers byte-identically after rejected and failed batches
+ok   backend receives both samples again after recovery
+
+[text batch: duplicates, mixed lengths, isolation and options]
+ok   single-request 128-dimension baselines exist for three different lengths
+ok   mixed-length batch with request options returns 200 strict JSON
+ok   duplicate inputs produce four data entries
+ok   batch data indices are 0, 1, 2, 3 in input order
+ok   every batch vector matches its same-length single-request 128-dimension vector
+ok   duplicate batch inputs at indices 0 and 2 return identical vectors
+ok   distinct inputs in the same batch keep distinct vectors
+ok   usage sums all four evaluations (6 + 5 + 6 + 11 = 28)
+ok   batch response echoes model, dimensions, normalization and signature
+ok   every batch vector has 128 finite values with unit L2 norm
+ok   companion-replacement and reordered batches succeed
+ok   alpha remains identical when its companion is replaced or when it moves to a later index
+ok   alpha remains identical as the last item of another batch
+ok   invalid dimensions, input_type and encoding_format reject batches before evaluation
+ok   rejected batch options never reach the backend
+ok   a one-element string array produces the same response as the equivalent single string
+ok   a non-finite vector in a batch rejects the whole response at its index
+ok   backends without batch capability reject string arrays and empty arrays without evaluation
+
+268 checks, 0 failures
+EXIT=0
+=== cli_long_text_tests ===
+
+[defaults]
+ok   empty CLI parses
+ok   -c defaults to 0 (model default)
+ok   --allow-truncate defaults off (overlong rejected)
+
+[accepted -c/--ctx-size forms]
+ok   parses: -c 0
+ok   parses: -c 64
+ok   parses: -c 8192
+ok   parses: --ctx-size 128
+ok   parses: --ctx-size=256
+ok   parses: -c=512
+ok   parses: -c768
+ok   parses: -c 8192 -m model
+ok   -c 8192 records 8192
+ok   --ctx-size 128 records 128
+ok   --ctx-size=4096 records 4096
+ok   -c=256 records 256
+ok   -c1024 records 1024
+ok   -c 0 is remembered as explicit
+
+[rejected -c forms]
+ok   rejects: -c -> option '-c' requires a value
+ok   rejects: --ctx-size -> option '--ctx-size' requires a value
+ok   rejects: --ctx-size= -> option '-c' / '--ctx-size' requires a value
+ok   rejects: -c= -> option '-c' / '--ctx-size' requires a value
+ok   rejects: -c -1 -> invalid value for '-c' / '--ctx-size': '-1' (expected integer 0-8192; 0 selects the model default)
+ok   rejects: -c 1.5 -> invalid value for '-c' / '--ctx-size': '1.5' (expected integer 0-8192; 0 selects the model default)
+ok   rejects: -c 64x -> invalid value for '-c' / '--ctx-size': '64x' (expected integer 0-8192; 0 selects the model default)
+ok   rejects: -c abc -> invalid value for '-c' / '--ctx-size': 'abc' (expected integer 0-8192; 0 selects the model default)
+ok   rejects: -c 8193 -> invalid value for '-c' / '--ctx-size': '8193' (expected integer 0-8192; 0 selects the model default)
+ok   rejects: -c 999999 -> invalid value for '-c' / '--ctx-size': '999999' (expected integer 0-8192; 0 selects the model default)
+ok   rejects: --ctx-size 18446744073709551616 -> invalid value for '-c' / '--ctx-size': '18446744073709551616' (expected integer 0-8192; 0 selects the model default)
+ok   rejects: -c 64 -c 128 -> option '-c' / '--ctx-size' cannot be given more than once
+ok   rejects: -c 64 --ctx-size 128 -> option '-c' / '--ctx-size' cannot be given more than once
+ok   rejects: --ctx-size 128 --ctx-size=256 -> option '-c' / '--ctx-size' cannot be given more than once
+ok   rejects: -cfoo -> invalid value for '-c' / '--ctx-size': 'foo' (expected integer 0-8192; 0 selects the model default)
+ok   rejects: --ctx-size  -> option '--ctx-size' requires a value
+
+[--allow-truncate and serving-mode gating]
+ok   --allow-truncate combines with -c in serving mode
+ok   --allow-truncate alone is accepted
+ok   --allow-truncate=true is not a valid flag form
+ok   serving-only option rejected outside serving mode: --allow-truncate
+ok   serving-only option rejected outside serving mode: -c
+ok   serving-only option rejected outside serving mode: --allow-truncate
+ok   serving-only option rejected outside serving mode: -c
+ok   --help lists -c, --ctx-size and --allow-truncate
+ok   --help explains 0=model default and the 8192 upper bound
+ok   --help explains truncation policy
+
+43 checks, 0 failures
+EXIT=0
+=== pooling_tests ===
+
+[pooling strategy parsing]
+ok   'none' parses to its canonical PoolingMode
+ok   mode name round-trips for 'none'
+ok   'mean' parses to its canonical PoolingMode
+ok   mode name round-trips for 'mean'
+ok   'cls' parses to its canonical PoolingMode
+ok   mode name round-trips for 'cls'
+ok   'last' parses to its canonical PoolingMode
+ok   mode name round-trips for 'last'
+ok   'rank' parses to its canonical PoolingMode
+ok   mode name round-trips for 'rank'
+ok   unknown pooling value '' is rejected with explicit diagnostics
+ok   unknown pooling value 'MEAN' is rejected with explicit diagnostics
+ok   unknown pooling value 'Mean' is rejected with explicit diagnostics
+ok   unknown pooling value 'average' is rejected with explicit diagnostics
+ok   unknown pooling value 'avg' is rejected with explicit diagnostics
+ok   unknown pooling value 'auto' is rejected with explicit diagnostics
+ok   unknown pooling value 'native' is rejected with explicit diagnostics
+ok   unknown pooling value 'mean ' is rejected with explicit diagnostics
+ok   unknown pooling value ' last' is rejected with explicit diagnostics
+ok   unknown pooling value 'last
+' is rejected with explicit diagnostics
+ok   unknown pooling value 'none2' is rejected with explicit diagnostics
+ok   unknown pooling value 'pool' is rejected with explicit diagnostics
+ok   unknown pooling value 'sum' is rejected with explicit diagnostics
+ok   documented valid strategy list matches llama-server vocabulary
+
+[native pooling constraints]
+ok   EmbeddingGemma 2 native constraint is mean pooling (all real tokens), then projection + L2, no marker
+ok   WeMM native constraint is last pooling over the final <embedding> marker (248077) + bf16_prefix
+ok   omitted --pooling resolves to the native strategy (placeholder requested value ignored)
+ok   explicit --pooling mean matches Gemma native mean and resolves to it
+ok   Gemma rejects --pooling none as changing native mean pooling semantics
+ok   Gemma rejects --pooling cls as changing native mean pooling semantics
+ok   Gemma rejects --pooling last as changing native mean pooling semantics
+ok   Gemma rejects --pooling rank as changing native mean pooling semantics
+ok   WeMM rejects --pooling none as changing native last pooling semantics
+ok   WeMM rejects --pooling mean as changing native last pooling semantics
+ok   WeMM rejects --pooling cls as changing native last pooling semantics
+ok   WeMM rejects --pooling rank as changing native last pooling semantics
+ok   WeMM accepts explicit --pooling last matching its native strategy
+ok   WeMM omitted --pooling resolves to native last
+
+[WeMM config.json pooling validation]
+ok   official pooling_type=LAST with embedding_inference.pooling_normalization=bf16_prefix is accepted
+ok   WeMM config pooling_type 'MEAN' is rejected explicitly
+ok   WeMM config pooling_type 'last' is rejected explicitly
+ok   WeMM config pooling_type 'CLS' is rejected explicitly
+ok   WeMM config pooling_type 'NONE' is rejected explicitly
+ok   WeMM config pooling_type 'RANK' is rejected explicitly
+ok   WeMM config pooling_type '' is rejected explicitly
+ok   WeMM config pooling_type 'LAST ' is rejected explicitly
+ok   WeMM config pooling_normalization 'bf16_full_then_fp32_mrl' is rejected explicitly
+ok   WeMM config pooling_normalization 'l2' is rejected explicitly
+ok   WeMM config pooling_normalization '' is rejected explicitly
+ok   WeMM config pooling_normalization 'BF16_PREFIX' is rejected explicitly
+ok   incompatible pooling_type is reported first even when normalization also mismatches
+
+[CLI --pooling]
+ok   default CLI has no explicit --pooling override
+ok   --pooling none is parsed as an explicit known strategy
+ok   --pooling mean is parsed as an explicit known strategy
+ok   --pooling cls is parsed as an explicit known strategy
+ok   --pooling last is parsed as an explicit known strategy
+ok   --pooling rank is parsed as an explicit known strategy
+ok   --pooling=<value> equals form is accepted
+ok   --pooling without a value is a usage error (exit 2)
+ok   --pooling= with empty value is a usage error (exit 2)
+ok   duplicate --pooling is rejected (exit 2)
+ok   --pooling bogus is an unknown strategy with exit code 2
+ok   --pooling MEAN is an unknown strategy with exit code 2
+ok   --pooling Last is an unknown strategy with exit code 2
+ok   --pooling average is an unknown strategy with exit code 2
+ok   --pooling auto is an unknown strategy with exit code 2
+ok   --pooling native is an unknown strategy with exit code 2
+ok   --pooling mean  is an unknown strategy with exit code 2
+ok   --pooling is rejected with --self-check as serving-only (exit 2)
+ok   --pooling is rejected with --chunk-state-check as serving-only (exit 2)
+ok   --pooling without -m parses; runtime rejects it explicitly when no embedding model is loaded
+ok   --help documents pooling contract: --pooling
+ok   --help documents pooling contract: none
+ok   --help documents pooling contract: mean
+ok   --help documents pooling contract: cls
+ok   --help documents pooling contract: last
+ok   --help documents pooling contract: rank
+ok   --help documents pooling contract: native
+ok   --help documents pooling contract: EmbeddingGemma 2
+ok   --help documents pooling contract: WeMM
+ok   --help documents pooling contract: <embedding>
+ok   --help documents pooling contract: 248077
+ok   --help documents pooling contract: bf16_prefix
+ok   --help documents pooling contract: exit code 1
+ok   --help documents pooling contract: exit code 2
+ok   --help documents pooling contract: request time
+ok   --help documents pooling contract: Pooling can never be overridden
+
+[/props and /v1/models pooling fields]
+ok   Gemma ModelMetadata defaults report native mean + l2 pooling with no marker
+ok   Gemma /props with pooling fields is strict JSON: 
+ok   Gemma /props reports pooling=mean and pooling_normalization=l2
+ok   Gemma /props omits marker fields (its native pooling uses no dedicated marker token)
+ok   WeMM /props with pooling fields is strict JSON: 
+ok   WeMM /props reports pooling=last, pooling_normalization=bf16_prefix, pooling_marker=<embedding>
+ok   WeMM /props reports integer pooling_marker_token_id=248077
+ok   existing WeMM normalization field remains bf16_prefix
+ok   /v1/models data[0] shares the same real pooling capability fields as /props
+ok   IndexSignature preimage is unchanged: native pooling is fixed by model identity
+
+97 checks, 0 failures
+EXIT=0
+=== selfcheck_cli_tests ===
+
+[cli options]
+ok   --cache-dir is accepted with --self-check (Gemma Core ML cache root)
+ok   --self-check keeps the requested cache directory
+ok   --self-check keeps reference-dir/self-check-output/cache-dir together
+ok   --ane-segment remains accepted with --self-check
+ok   --cache-dir stays rejected for --chunk-state-check
+ok   --ane-quant stays rejected for --self-check (serving-only)
+ok   --self-check still requires -m
+ok   --cache-dir without a value stays a usage error (exit 2)
+
+[help]
+ok   --help mentions --self-check
+ok   --help mentions --ane-segment
+ok   --help mentions --reference-dir
+ok   --help mentions --self-check-output
+ok   --help mentions --cache-dir
+ok   --help mentions cpu-fp32-reference
+ok   --help mentions ane_used=false
+ok   --help mentions formal_ane_success=false
+ok   --help mentions reference path only
+ok   --help mentions without listening
+ok   --help mentions EmbeddingGemma 2
+ok   --help mentions Core ML
+ok   --help mentions coreml
+ok   --help mentions fp16
+ok   --help mentions embed_64
+ok   --help mentions cpuAndNeuralEngine
+ok   --help mentions 0.999
+ok   --help mentions ane_used=true
+ok   --help mentions exit code 2
+ok   --help mentions exit code 1
+
+28 checks, 0 failures
+EXIT=0
+=== metrics_tests ===
+
+[cli --metrics]
+ok   --metrics defaults to disabled
+ok   --metrics enables metrics collection
+ok   --metrics composes with serving options
+ok   --metrics is idempotent when repeated
+ok   --metrics is rejected outside serving mode (--self-check) with exit code 2
+ok   --metrics is rejected outside serving mode (--chunk-state-check) with exit code 2
+ok   --help documents --metrics, default-off behavior and Prometheus content type
+
+[endpoint normalization]
+ok   /v1/embeddings keeps its own endpoint label
+ok   /health is a known endpoint
+ok   /props is a known endpoint
+ok   /v1/models is a known endpoint
+ok   /tokenize is a known endpoint
+ok   /detokenize is a known endpoint
+ok   unknown paths collapse to endpoint=other to bound label cardinality
+ok   scraping /metrics itself is not recorded as an application request
+
+[/metrics endpoint gating]
+ok   GET /metrics is owned by the metrics handler
+ok   disabled metrics return HTTP 404
+ok   disabled metrics error uses application/json
+ok   disabled /metrics error explicitly names --metrics
+ok   disabled /metrics leaks no metric samples
+ok   enabled GET /metrics returns HTTP 200
+ok   enabled /metrics uses exact Prometheus 0.0.4 content type
+ok   enabled /metrics body ends with newline
+ok   POST /metrics returns 405 method not allowed
+ok   non-/metrics paths are not handled by the metrics endpoint
+
+[empty registry exposition]
+ok   request counter family is declared
+ok   request duration histogram family is declared
+ok   prompt token counter family is declared
+ok   total token counter family is declared
+ok   in-flight gauge family is declared
+ok   queue depth gauge family is declared
+ok   process RSS gauge family is declared
+ok   process physical footprint gauge family is declared
+ok   modality tower loaded gauge family is declared
+ok   modality tower info gauge family is declared
+ok   modality tower memory gauge family is declared
+ok   modality tower RSS observation gauge family is declared
+ok   empty registry reports zero prompt tokens
+ok   empty registry reports zero total tokens
+ok   empty registry reports zero in-flight requests
+ok   empty registry reports zero queue depth
+ok   embedding duration histogram is pre-registered at zero count
+ok   embedding duration histogram is pre-registered at zero sum
+ok   embedding duration histogram +Inf bucket starts at zero
+ok   embedding histogram bucket le=0.01 starts at zero
+ok   embedding histogram bucket le=0.025 starts at zero
+ok   embedding histogram bucket le=0.05 starts at zero
+ok   embedding histogram bucket le=0.1 starts at zero
+ok   embedding histogram bucket le=0.25 starts at zero
+ok   embedding histogram bucket le=0.5 starts at zero
+ok   embedding histogram bucket le=1 starts at zero
+ok   embedding histogram bucket le=2.5 starts at zero
+ok   embedding histogram bucket le=5 starts at zero
+ok   embedding histogram bucket le=10 starts at zero
+ok   embedding histogram bucket le=30 starts at zero
+ok   embedding histogram bucket le=60 starts at zero
+ok   empty registry still samples a positive live process RSS
+ok   empty registry reports a positive live physical footprint
+ok   exposition contains no NaN values
+ok   no request series exists before any request
+
+[request counters, tokens and histogram]
+ok   health GET 200 increments the health request counter
+ok   non-embedding requests never touch embedding token counters
+ok   health request increments the health duration histogram count
+ok   successful embedding increments endpoint/method/status counter
+ok   successful embedding accumulates actual prompt/total tokens from usage
+ok   embedding duration histogram count records the request
+ok   embedding duration histogram sum records the duration
+ok   0.004s observation is counted in the 0.01 cumulative bucket
+ok   +Inf bucket matches the observation count
+ok   repeated successful embeddings accumulate in the same status series
+ok   client rejection is classified as status=400
+ok   not-ready rejection is classified as status=503
+ok   unknown endpoint is counted under endpoint=other
+ok   only successful embeddings add tokens; rejected requests leave counters unchanged
+ok   duration histogram counts every classified embedding response
+ok   duration histogram sum adds all durations
+ok   cumulative bucket le=0.01 counts 0.004, 0.006 and 0.001 observations
+ok   cumulative bucket le=0.025 additionally counts the 0.02 observation
+ok   +Inf bucket equals total histogram count
+ok   larger cumulative buckets retain all observations
+ok   histogram family is rendered with type histogram
+ok   malformed, missing, negative, fractional or non-200 usage never changes token counters
+ok   all 200 embeddings still count even when usage cannot be observed
+ok   negative/NaN durations still record the request classification
+ok   negative or non-finite durations are clamped to zero, never NaN
+ok   rendered exposition contains no NaN after bad durations
+
+[modality tower observations]
+ok   empty tower name is rejected
+ok   unknown tower state is rejected
+ok   loaded tower with backend-supplied memory accounting is accepted
+ok   unloaded available tower is accepted
+ok   unavailable tower is accepted
+ok   loaded tower exports loaded=1
+ok   unloaded tower exports loaded=0
+ok   unavailable tower exports loaded=0
+ok   tower info exposes loaded state and availability
+ok   unloaded tower info exposes state and availability
+ok   unavailable tower info exposes state and availability
+ok   backend-supplied tower memory observation is exported
+ok   tower memory is omitted rather than invented when the backend has no measurement
+ok   tower state update samples the real process RSS
+ok   each observed tower carries its process RSS observation sample
+ok   unloading transition accepted
+ok   unloading tower exports loaded=0
+ok   unloading state is observable for release verification
+ok   previously reported memory is cleared when a later observation has no measurement
+ok   unloaded transition accepted
+ok   reload transition accepted
+ok   reloaded tower returns to loaded=1
+ok   tower RSS family carries HELP text for T39a/T39b correlation
+ok   label escaping test tower accepted
+ok   Prometheus label values escape backslash, quote and newline
+
+[in-flight, queue depth and RAII]
+ok   queued requests are reflected by queue depth gauge
+ok   queue depth returns to zero and cannot underflow
+ok   active RequestTimer exposes in-flight=1
+ok   finished RequestTimer returns in-flight to zero
+ok   calling finish twice does not double-count the request
+ok   calling finish twice does not double-count tokens
+ok   unfinished RequestTimer releases in-flight on scope exit
+ok   unfinished RequestTimer records an internal error classification on scope exit
+ok   four concurrent in-flight requests are observed as gauge=4
+ok   four concurrent queued observations are observed as gauge=4
+ok   in-flight and queue gauges return to zero after concurrent requests drain
+ok   concurrent completions accumulate exactly (1 earlier + 4 concurrent)
+ok   concurrent completions accumulate prompt tokens exactly
+ok   concurrent completions accumulate histogram count exactly
+
+[multithreaded accumulation]
+ok   multithreaded 200 counter matches exact success count
+ok   multithreaded 400 counter matches exact rejection count
+ok   multithreaded token counters match exact encoded token sum
+ok   multithreaded histogram count and +Inf bucket match exact total
+ok   multithreaded in-flight gauge ends at zero
+
+[process memory]
+ok   mach task memory reports positive resident size
+ok   resident size is a plausible byte quantity (below 1 TiB)
+ok   task_vm_info reports positive physical footprint
+ok   repeated memory reads remain valid
+ok   rendered process RSS gauge carries the live mach reading
+ok   rendered RSS is in bytes and under 10 GiB for the test process
+
+136 checks, 0 failures
+EXIT=0
+=== instance_alias_tests ===
+
+[CLI -a/--alias]
+ok   -a <name> is accepted in serving mode: 
+ok   --alias <name> is accepted in serving mode: 
+ok   --alias with --help is accepted and shows help
+ok   -a without a value is usage error exit 2
+ok   empty --alias value is usage error exit 2
+ok   whitespace-only alias is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   valid alias value is accepted: gemma-a
+ok   valid alias value is accepted: 中文别名
+ok   valid alias value is accepted: my alias
+ok   duplicate -a/--alias is rejected with exit 2
+ok   duplicate identical alias is rejected with exit 2
+ok   --alias is rejected outside serving mode
+ok   help documents -a, --alias <name>
+ok   help explains the preserved underlying model information
+
+[POST /v1/embeddings model binding without alias]
+ok   explicit matching instance model is accepted
+ok   response model is the instance model id
+ok   matching model reaches the backend once
+ok   explicit mismatched model is rejected with HTTP 400
+ok   mismatch error names the served model and states the instance only serves it
+ok   mismatched model never reaches the embedding backend
+ok   omitted model still embeds and reports the instance model id
+
+[metadata default instance]
+ok   /props exposes the canonical id, empty alias and underlying_model when no alias was given
+
+[metadata alias binding]
+ok   exposed_model_id returns the configured alias
+ok   exposed_model_id falls back to the canonical model id without an alias
+ok   alias does not change the IndexSignature preimage or value
+ok   /props with alias is strict JSON: 
+ok   /props id and model are bound to the alias
+ok   /props preserves the alias and underlying_model fields
+ok   /props signature stays keyed by the underlying canonical model
+ok   alias binding preserves capability fields
+ok   /v1/models with alias is strict JSON: 
+ok   /v1/models wraps the aliased capability document with preserved underlying model
+
+[metadata alias passed by serving process]
+ok   handler alias binds /props to the alias while preserving the underlying model
+ok   handler alias never mutates the loaded backend metadata
+
+[POST /v1/embeddings alias binding]
+ok   matching alias request embeds and reports the alias as model
+ok   response index_signature stays keyed by underlying model and dimensions
+ok   omitted model embeds and reports the alias as model
+ok   cross-instance alias is rejected with HTTP 400 naming the served alias
+ok   underlying canonical id on an aliased instance is rejected with HTTP 400 naming the served alias
+ok   other alias is rejected with HTTP 400 naming the served alias
+ok   all mismatched model requests are rejected before the backend
+ok   null and empty request model are still rejected as malformed
+ok   malformed model values never reach the backend
+ok   handler alias binds the accepted and reported model id
+ok   underlying model name is rejected when the instance is bound to an alias
+ok   handler alias does not mutate backend metadata
+ok   WeMM-shaped aliased instance accepts its alias and reports it
+ok   WeMM-shaped aliased instance rejects another instance's alias
+
+57 checks, 0 failures
+EXIT=0
