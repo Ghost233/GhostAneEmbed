@@ -10,7 +10,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ```
 
-当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T04 实例绑定与 `-a/--alias` 别名、T05a EmbeddingGemma 2 官方任务前缀路由（raw / query / document 与官方 `prompt_name`）、T05b 原生池化约束（`--pooling` 仅接受模型原生策略、拒绝语义覆盖、`/props` 暴露真实池化信息）、T06 维度与索引签名、T07 EmbeddingGemma 2 长文本长度桶选择（至 8192 tokens、`-c/--ctx-size`、`--allow-truncate` 与默认超长拒绝）、T08 EmbeddingGemma 2 字符串数组批量文本（逐项独立评估、保序隔离与 usage 求和）、T09a `-np/--parallel` 并发请求隔离与工作线程池、T09b `-to/--timeout` 连接读写超时与恢复、T10 `--api-key` / `--api-key-file` 服务鉴权、T11 `--metrics` 可选 Prometheus 运行指标、T13a 自动编译与内容寻址缓存、T13b 独立离线预打包（`--pack-only` 不监听端口完成准备/完整性校验并以结构化 JSON 报告，完整包可被后续服务直接热缓存复用）、T14 Gemma 原始 safetensors 零 Python 原生转换、T15 EmbeddingGemma 2 高精度 GGUF（F16/BF16）只读导入与原生 Core ML 转换、T16a EmbeddingGemma 2 GGUF Q8_0（FP16 scale + int8 qs 块量化）只读 mmap 反量化与原生 Core ML 转换、T17 EmbeddingGemma 2 MLX affine（2/3/4/5/6/8 位、group 32/64/128、逐模块覆盖）只读导入与零 Python 原生反量化/转换、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务、T25b WeMM MRL 维度与逐维 IndexSignature 输出、T28 `--ane-quant original`（默认）与显式 `fp16` 档位隔离，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）、T37 Gemma 视频视觉编码（AVFoundation 原生离线解码本地 MP4/MOV、官方 fps=1/max_frames=32/uniform/140 soft tokens 规则、懒加载 `vision_140` 与按序列长度选择文本桶至 8192）。
+当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T04 实例绑定与 `-a/--alias` 别名、T05a EmbeddingGemma 2 官方任务前缀路由（raw / query / document 与官方 `prompt_name`）、T05b 原生池化约束（`--pooling` 仅接受模型原生策略、拒绝语义覆盖、`/props` 暴露真实池化信息）、T06 维度与索引签名、T07 EmbeddingGemma 2 长文本长度桶选择（至 8192 tokens、`-c/--ctx-size`、`--allow-truncate` 与默认超长拒绝）、T08 EmbeddingGemma 2 字符串数组批量文本（逐项独立评估、保序隔离与 usage 求和）、T09a `-np/--parallel` 并发请求隔离与工作线程池、T09b `-to/--timeout` 连接读写超时与恢复、T10 `--api-key` / `--api-key-file` 服务鉴权、T11 `--metrics` 可选 Prometheus 运行指标、T13a 自动编译与内容寻址缓存、T13b 独立离线预打包（`--pack-only` 不监听端口完成准备/完整性校验并以结构化 JSON 报告，完整包可被后续服务直接热缓存复用）、T14 Gemma 原始 safetensors 零 Python 原生转换、T15 EmbeddingGemma 2 高精度 GGUF（F16/BF16）只读导入与原生 Core ML 转换、T16a EmbeddingGemma 2 GGUF Q8_0（FP16 scale + int8 qs 块量化）只读 mmap 反量化与原生 Core ML 转换、T17 EmbeddingGemma 2 MLX affine（2/3/4/5/6/8 位、group 32/64/128、逐模块覆盖）只读导入与零 Python 原生反量化/转换、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务、T25b WeMM MRL 维度与逐维 IndexSignature 输出、T28 `--ane-quant original`（默认）与显式 `fp16` 档位隔离，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）、T37 Gemma 视频视觉编码（AVFoundation 原生离线解码本地 MP4/MOV、官方 fps=1/max_frames=32/uniform/140 soft tokens 规则、懒加载 `vision_140` 与按序列长度选择文本桶至 8192）。T39a 增加 `--preload-all`：默认仍按需懒加载媒体塔，显式开启时在 `/health` 就绪前预加载全部可用 EmbeddingGemma 2 视觉/音频塔与共享多模态 `embed_512` 文本桶；`/props`、`/v1/models` 的 `modality_towers` 与 `/metrics` 的 `ghostane_modality_tower_*` 字段由真实塔生命周期回调驱动，缺失塔明确标记 `unavailable`。
 
 - `-m/--model <embeddinggemma-2-F16.gguf|embeddinggemma-2-BF16.gguf|embeddinggemma-2-Q8_0.gguf>`：完整的 F16/BF16 高精度或 Q8_0 量化 GGUF（含张量）自动读取只读 GGUF 元数据/张量命名空间并原生转换为 Core ML `embed_64` 文本包（Q8_0 块经只读 mmap 原生反量化），提供 `/tokenize`、`/detokenize` 与真实 `/v1/embeddings`（加载期 `/health` 503 loading，就绪 200 ok）；仅含元数据、`tensor_count=0` 的 GGUF 保持 T02 分词器模式（`/tokenize`、`/detokenize` 可用，`/health` 保持 `503 {"status":"not_loaded"}`，`/v1/embeddings` 返回 503）。
 - `-m/--model <model-dir>`：加载兼容的 EmbeddingGemma 2 Core ML 包与外置词表，提供真实 `POST /v1/embeddings`（单条或字符串数组批量文本；多函数包按上下文/实际 token 数选择 `embed_64` … `winl8192_b512` 长度桶，默认上限 8192 tokens）。目录需包含：
@@ -133,6 +133,7 @@ CLI 兼容 `--embedding`、`--embeddings` 与省略该开关，三者行为一�
 | `underlying_model` | 始终保留的底层真实模型规范 ID（Gemma `embeddinggemma-2`，WeMM `wemm-embedding-omni-0.9b`），不随别名改变 |
 | `context_length` | 有效服务上下文（`-c/--ctx-size`）：`0` 默认取模型默认 = 包内最大可用桶；社区完整包默认 `8192`，仅 `embed_64` 的转换包为 `64` |
 | `modalities` | 无媒体资源时 `["text"]`；有视觉资源时含 `"image"`/`"video"`；有音频塔时含 `"audio"` |
+| `modality_towers` | T39a 真实塔生命周期状态：按 `text`、`vision`、`audio` 给出 `{"available":bool,"loaded":bool,"state":"unavailable|unloaded|loaded"}`；缺失塔明确 `available=false,loaded=false,state=unavailable`，不虚报已加载；未实测的塔级内存不写入虚构数字。仅观测字段，不参与 IndexSignature。 |
 | `output_dimensions` | 原生默认输出维度：Gemma `768`；WeMM `1024` |
 | `mrl_dimensions` | 模型实际支持的 MRL 维度集合：Gemma `[128, 256, 512, 768]`；WeMM `[64, 128, 256, 512, 1024]`（来自只读 `config.json` 的 `matryoshka_dimensions`，并始终含原生维度） |
 | `normalization` | 输出归一化协议：Gemma `l2`；WeMM `bf16_prefix`（先截断后 bf16 L2 归一化） |
@@ -496,7 +497,7 @@ curl -i http://127.0.0.1:8080/metrics
 | `ghostane_modality_tower_memory_bytes{tower="..."}` | gauge | 可选的后端/塔级内存统计字段；无实测时不输出样本，绝不伪造 0。 |
 | `ghostane_modality_tower_process_rss_bytes{tower="..."}` | gauge | 该塔最近一次状态上报时刻采样的真实进程 RSS（`mach_task_basic_info`）；是整进程粗粒度关联观测，不冒充塔独立内存。 |
 
-- **T39a/T39b 边界**：本工单只定义并导出字段与 `MetricsRegistry::set_modality_tower(tower, state, available, optional memory_bytes)` 接入点；当前主线在模型加载就绪后如实上报 `text` 塔 `loaded` 并采样进程 RSS，视觉/音频等塔的运行时懒加载或空闲释放状态由 T39a/T39b 在真实生命周期回调中接入（当前构建不根据请求路径推断塔状态，也不提前声称已释放）。T11 不反向依赖 T39a/T39b。
+- **T39a/T39b 边界**：T11 定义并导出字段与 `MetricsRegistry::set_modality_tower(tower, state, available, optional memory_bytes)` 接入点；T39a 已把 EmbeddingGemma 2 的 `text`、`vision`、`audio` 真实生命周期接入该接口：启动就绪前上报文本塔 `loaded`，默认媒体塔 `unloaded/available=yes`，缺失塔 `unavailable/available=no`，显式 `--preload-all` 依次上报可用塔 `loading`→`loaded`（失败回到 `unloaded` 并失败启动），T39a 不实现空闲释放，`unloading` 状态仍预留给 T39b；WeMM 由现有 T40 引擎加载期准备可用的 `vision` 塔，因此如实上报 `vision loaded` 或 `unavailable`，音频 `unavailable`，不根据请求路径推断塔状态。T11 不反向依赖 T39a/T39b。
 - **真实服务证据**：`tests/metrics_blackbox_tests.cpp` 驱动真实 `ghost-ane-embed` 进程：默认关闭时 `/metrics` 404 且推理正常；开启后先抓基线（嵌入计数/直方图/令牌/在飞/队列为 0，文本塔 loaded=1），再发送真实纯文本 `/v1/embeddings`（`hello world` 实际 4 tokens、第二句 12 tokens）、两个 400 拒绝（未知字段、远程图片 URL 拒绝且不下载）与可选的本地 PNG 图文联合请求（264 tokens，含视觉塔懒加载与 `embed_512`），核对计数增量、实际 token 增量、耗时 count/sum/桶、在飞/队列回到 0，并将 RSS/物理足迹与外部 OS 观测对照（沙箱禁止 setuid `/bin/ps` 时自动回退到对子进程 pid 的 `libproc proc_pid_rusage`，仍独立于服务自身读取；允许时直接使用 `ps -o rss=`）。逐项输入/预期/实际见 [docs/evidence/t11-optional-metrics.md](docs/evidence/t11-optional-metrics.md)（机器可读 [t11-optional-metrics.json](docs/evidence/t11-optional-metrics.json)，原始抓取 `*.prom`、服务日志 `*.service-*.log` 与测试输出同目录）。
 - **复现**（模型目录与缓存目录均由环境变量/参数注入，CMake 与源码不含本机绝对路径默认值）：
 
@@ -510,6 +511,35 @@ GHOSTANE_TEST_CACHE_DIR=/path/to/warm-cache GHOSTANE_TEST_HOME=/tmp/ghostane-t11
   ./build/metrics_blackbox_tests ./build/ghost-ane-embed /path/to/embeddinggemma-2-ane-dir \
   tools/gemma_vision_reference/images
 ```
+
+## T39a 模态塔预加载（`--preload-all`）与默认懒加载
+
+- **默认保持懒加载**：未传 `--preload-all` 时启动只加载文本主干（EmbeddingGemma 2 `embed_64`）；视觉 `vision_280`、音频 `audio_512` 与共享多模态文本桶 `embed_512` 保持未加载，首次对应媒体请求才按内容寻址 CoreML 缓存编译/加载。`/props` 与 `/v1/models` 在就绪基线报告 `modality_towers.vision/audio={available:true,loaded:false,state:"unloaded"}`；`/metrics` 对应 `ghostane_modality_tower_loaded{tower="vision"}=0`、`info{state="unloaded",available="yes"}=1`。首次图片请求后视觉塔（及 `embed_512`）才转为 `loaded`，首次音频请求后音频塔转为 `loaded`。
+- **显式 `--preload-all`（仅服务模式）**：启动加载线程在 `/health` 从 `503 loading` 转为 `200 ok` 之前，依次预加载所有**可用**媒体塔（EmbeddingGemma 2 视觉塔→音频塔），并在存在任一可用媒体塔时预加载共享多模态文本桶 `embed_512`；任一可用塔或文本桶准备失败则启动失败（`/health` 不就绪），不会在失败后仍宣告准备完成。预加载期间 `/metrics` 可观测 `loading`→`loaded`；就绪后 `/props`、`/v1/models` 与 `/metrics` 在首次媒体请求之前即报告真实 `loaded` 状态；首个图片/音频请求日志不再出现塔或文本桶的懒加载/冷编译。`--self-check` 与 `--chunk-state-check` 组合时退出码 2 并在 stderr 说明仅服务模式可用；`--help` 同步说明默认懒加载、预加载时机及缺失塔语义。
+- **缺失/无媒体塔语义（不虚报）**：纯文本或缺少配套资源的模型目录在 `--preload-all` 下仍可正常就绪；`/props`、`/v1/models` 显式报告 `vision/audio={available:false,loaded:false,state:"unavailable"}`，`/metrics` 报告 `loaded=0`、`info{state="unavailable",available="no"}=1`，日志给出 `preloaded_towers=[]` 与 `unavailable_towers=[vision,audio]`；对应图片/音频请求仍返回明确 HTTP 501，拒绝不会把缺失塔翻成 `loaded`，文本请求继续可用。WeMM 现有 T40 引擎加载期即准备可用视觉塔，`--preload-all` 不改变其行为；其 `/props`/metrics 如实报告 `vision` 已加载或缺失、`audio` 不可用。
+- **共享观测字段**：`modality_towers` 与 `ghostane_modality_tower_loaded/info/process_rss_bytes` 均来自塔真实加载路径的状态回调（`MetricsRegistry::set_modality_tower`），样本中的 `process_rss_bytes` 是整进程 RSS 粗粒度观测；当前后端不提供塔独立内存统计，因此不输出 `ghostane_modality_tower_memory_bytes`，不写虚构 0，`/props` 也不含该字段。塔运行态只作观测，不进入 IndexSignature。
+- **对照证据与复现**：真实引擎进程黑盒同时覆盖 (1) 热缓存下默认懒加载与 `--preload-all`；(2) 媒体冷缓存（仅文本缓存预热）下 `--preload-all` 将视觉/音频塔与文本桶编译移到启动就绪前、首请求无塔/桶 `compile_calls=1`；(3) 文本-only + `--preload-all` 的不可用语义与 501 恢复；(4) 两模式首请求、内存（独立 `libproc proc_pid_rusage` 对照 `/metrics`）、官方参考向量及跨模式向量等价的逐项输入/预期/实际。详见 [docs/evidence/t39a-preload-modality-towers.md](docs/evidence/t39a-preload-modality-towers.md)（机器可读 [t39a-preload-modality-towers.json](docs/evidence/t39a-preload-modality-towers.json)、原始日志/抓取/结果同目录）：
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DGHOSTANE_GEMMA_COREML_DIR=/path/to/embeddinggemma-2-ane-dir \
+  -DGHOSTANE_GEMMA_AUDIO_MODEL_DIR=/path/to/audio-package-model-dir
+cmake --build build --target ghost-ane-embed modality_preload_tests preload_blackbox_tests -j
+./build/modality_preload_tests
+GHOSTANE_TEST_CACHE_DIR=/path/to/warm-text-vision-cache \
+  GHOSTANE_TEST_AUDIO_CACHE_DIR=/path/to/warm-audio-cache \
+  GHOSTANE_TEST_HOME=/tmp/ghostane-t39a-home \
+  GHOSTANE_TEST_EVIDENCE_DIR="$PWD/docs/evidence" \
+  GHOSTANE_TEST_EVIDENCE_JSON="$PWD/docs/evidence/t39a-preload-modality-towers.json" \
+  ./build/preload_blackbox_tests ./build/ghost-ane-embed /path/to/embeddinggemma-2-ane-dir \
+    /path/to/audio-package-model-dir \
+    tools/gemma_vision_reference/references/google-embeddinggemma-2 \
+    tools/gemma_vision_reference/images \
+    tools/gemma_audio_reference/references/google-embeddinggemma-2 \
+    tools/gemma_audio_reference/audio
+```
+
+测试把只读权重/参考目录与提供的预热缓存克隆/硬链接到独立 `$TMPDIR` 工作目录，不写入只读源；模型缓存键覆盖的临时拼合模型目录由测试从预热已编译文本产物播种，仅用于隔离验收（源目录不变）。
 
 ## T36 Gemma 首份真实音频塔与编码（EmbeddingGemma2Audio.mlpackage）
 
@@ -552,6 +582,7 @@ ctest --test-dir build --output-on-failure
 - `http_timeout` / `http_timeout_blackbox`：T09b `-to/--timeout` 慢读/滴流/慢写截止时间关闭与恢复的单测与真实进程黑盒验收。
 - `http_auth` / `http_auth_blackbox`：T10 `--api-key` / `--api-key-file` 常量时间 Bearer 鉴权、`/health` 公开与防泄露的单测与真实进程黑盒验收。
 - `metrics` / `metrics_blackbox`：T11 `--metrics` Prometheus 0.0.4 运行指标、真实 token/耗时/Mach RSS 与模态塔字段的单测与真实进程黑盒验收。
+- `modality_preload` / `preload_blackbox`：T39a `--preload-all` 默认懒加载/显式预加载单测与真实进程对照黑盒（文本-only 不可用断言、冷热缓存首请求、`/metrics`/`/props` 塔状态、内存/首请求/参考与跨模式向量）；缺少视觉或音频模型目录时 SKIP 77，`GHOSTANE_TEST_CACHE_DIR`/`GHOSTANE_TEST_AUDIO_CACHE_DIR` 提供隔离预热缓存。
 - `model_metadata`：权重源指纹与 IndexSignature 独立 SHA-256 夹具、维度校验、MRL 截断重归一化、`/props`/`/v1/models` 能力文档与就绪门控的纯单元测试（不依赖模型）。
 - `pooling`：T05b 纯单元测试（不依赖模型）：`--pooling` 词表解析与模型原生策略解析（Gemma `mean`、WeMM `last` 末尾 `<embedding>` 248077）、WeMM config pooling 字段校验、CLI 缺值/重复/未知/非服务模式/无模型约束、`/props`/`/v1/models` 的 `pooling`/`pooling_normalization`/WeMM marker 字段与签名不变。
 - `pooling_blackbox`：T05b 真实服务进程黑盒验收，驱动 EmbeddingGemma 2 与 WeMM 两条正式路径：省略 vs 原生 `--pooling` 与 HTTP `pooling` 匹配值响应逐字节一致且每条输入一个向量、官方参考余弦、非原生 CLI 值退出码 1、未知/缺值/重复/非服务模式退出码 2、WeMM `config.json` `pooling_type`/`pooling_normalization` 不兼容变异退出码 1、HTTP 非原生/非字符串 `pooling` 400 拒绝与恢复、WeMM 末尾 `<embedding>` 248077 日志校验与只读源不变；模型目录通过 `-DGHOSTANE_GEMMA_COREML_DIR`/`-DWEMM_MODEL_DIR` 或环境变量提供，二者都缺失时 SKIP（返回码 77）；`GHOSTANE_TEST_CACHE_DIR` 指向隔离预热缓存，`GHOSTANE_T05B_EVIDENCE_DIR` 可选刷新 JSON/日志证据。

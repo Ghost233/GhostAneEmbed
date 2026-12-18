@@ -12,6 +12,8 @@
 
 namespace ghostane {
 
+class MetricsRegistry;
+
 class GemmaTokenizer;
 
 struct GemmaEmbeddingOptions {
@@ -31,6 +33,11 @@ struct GemmaEmbeddingOptions {
   // text bucket present in the package) and explicit truncation policy.
   std::size_t ctx_size = 0;
   bool allow_truncate = false;
+  // T39a: serving lifecycle observation and explicit preload policy.
+  // metrics is optional (nullptr for standalone use); preload_all defaults false
+  // so modality towers remain lazy unless the operator explicitly opts in.
+  MetricsRegistry *metrics = nullptr;
+  bool preload_all = false;
 };
 
 struct GemmaEmbeddingInfo {
@@ -152,6 +159,11 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
                              std::string *error) const override;
   EmbedResultKind embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
                                    std::string *error) const override;
+
+  // T39a: compile/load every available media modality tower (vision, audio)
+  // and, when any media tower is available, the shared embed_512 multimodal
+  // text bucket. Called by load() before readiness when preload_all is set.
+  bool preload_all_towers(std::string *error);
 
   const GemmaTokenizer *tokenizer() const;
   const GemmaEmbeddingInfo &info() const;

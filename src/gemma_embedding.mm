@@ -30,6 +30,7 @@
 #include "tokenizer.h"
 #include "ane_quant.h"
 #include "coreml_cache.h"
+#include "metrics.h"
 #include "gemma_safetensors_converter.h"
 #include "gemma_task_prompt.h"
 #include "gemma_gguf_converter.h"
@@ -53,6 +54,8 @@ namespace {
 
 constexpr std::size_t kBucketTokens = 64;
 constexpr std::size_t kHiddenSize = 512;
+constexpr std::size_t kImageBucketTokens = 512;
+constexpr std::size_t kImageBucketSlots = 16;
 constexpr std::size_t kEmbeddingDim = 768;
 constexpr std::size_t kSlots = 8;
 constexpr std::size_t kVocabularySize = 262144;
@@ -508,6 +511,12 @@ struct GemmaEmbeddingEngine::Impl {
   ModelMetadata metadata;
   std::string raw_model_dir;
   std::string cache_dir;
+  MetricsRegistry *metrics = nullptr;
+
+  // T39a helpers: synchronize /props tower status and ensure the shared
+  // 512-token multimodal text bucket is loaded (or fail explicitly).
+  void sync_modality_towers();
+  bool ensure_embed512_loaded(bool preload, std::string *error);
 
   ~Impl() {
     if (table_mapping != MAP_FAILED && table_mapping != nullptr) {
@@ -530,7 +539,7 @@ struct GemmaEmbeddingEngine::Impl {
 // artifact and caches the retained handle by exact function name. The first
 // use logs load/plan timings and the function's compute plan for device evidence.
 template <typename ImplT>
-GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucket &bucket, std::string *error) {
+GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucket &bucket, std::string *error, bool preload = false) {
   std::lock_guard<std::mutex> bucket_lock(impl.bucket_mutex);
   auto existing = impl.bucket_handles.find(bucket.function);
   if (existing != impl.bucket_handles.end() && existing->second != nullptr) {
@@ -603,13 +612,31 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
   holder.model = model;
   impl.bucket_handles[bucket.function] = (__bridge_retained void *)holder;
   std::fprintf(stderr,
-               "%s: gemma text bucket lazy-loaded: state=loaded function=%s profile=fp16 "
+               "%s: gemma text bucket %s: state=loaded function=%s profile=fp16 "
                "compute_units=cpuAndNeuralEngine bucket_tokens=%zu slots=%zu artifact=%s load_ms=%.3f\n",
-               "ghost-ane-embed", bucket.function.c_str(), bucket.tokens, bucket.slots,
+               "ghost-ane-embed", preload ? "preloaded" : "lazy-loaded", bucket.function.c_str(), bucket.tokens, bucket.slots,
                bucket_compiled.c_str(), load_ms);
   return holder;
 }
 
+void GemmaEmbeddingEngine::Impl::sync_modality_towers() {
+  const bool text_loaded = !bucket_handles.empty();
+  const bool vision_loaded = vision_available && vision && (vision->loaded() || vision->video_loaded());
+  const bool audio_loaded = audio_available && audio && audio->loaded();
+  info.vision_state = vision_loaded ? "loaded" : (vision_available ? "unloaded" : "unavailable");
+  info.audio_state = audio_loaded ? "loaded" : (audio_available ? "unloaded" : "unavailable");
+  metadata.modality_towers = {
+      {"text", true, text_loaded, text_loaded ? "loaded" : "unloaded"},
+      {"vision", vision_available, vision_loaded, info.vision_state},
+      {"audio", audio_available, audio_loaded, info.audio_state},
+  };
+}
+
+bool GemmaEmbeddingEngine::Impl::ensure_embed512_loaded(bool preload, std::string *error) {
+  const GemmaTextBucket image_bucket{"embed_512", kImageBucketTokens, kImageBucketSlots,
+                                     GemmaBucketKind::kPackedSquare};
+  return load_gemma_bucket_handle(*this, image_bucket, error, preload) != nullptr;
+}
 GemmaEmbeddingEngine::GemmaEmbeddingEngine() : impl_(std::make_unique<Impl>()) {}
 GemmaEmbeddingEngine::~GemmaEmbeddingEngine() = default;
 
@@ -681,6 +708,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   audio_options.cache_dir = options.cache_dir;
   audio_options.mmproj = options.mmproj;
   audio_options.raw_safetensors = raw_mode;
+  audio_options.metrics = options.metrics;
   GemmaAudioResources audio_resources;
   std::string audio_resolve_error;
   if (gguf_mode || mlx_mode) {
@@ -697,6 +725,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   vision_options.mmproj = audio_resources.source == "explicit" ? std::string() : options.mmproj;
   vision_options.cache_dir = options.cache_dir;
   vision_options.requested_quant = quant_policy.requested_quant;
+  vision_options.metrics = options.metrics;
   GemmaVisionResources vision_resources;
   std::string vision_resolve_error;
   if (gguf_mode || mlx_mode) {
@@ -722,6 +751,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     Impl &impl = *engine->impl_;
     impl.raw_model_dir = options.model_dir;
     impl.cache_dir = options.cache_dir;
+    impl.metrics = options.metrics;
     if (vision_resources.available) {
       std::string vision_create_error;
       impl.vision = GemmaVisionTower::create(vision_options, vision_resources, &vision_create_error);
@@ -1179,8 +1209,50 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
       impl.info.pack_verified = true;
       impl.info.pack_validation_reason = verify_reason;
     }
+    impl.sync_modality_towers();
+    if (impl.metrics != nullptr) {
+      impl.metrics->set_modality_tower("text", "loaded", true);
+      impl.metrics->set_modality_tower("vision", impl.vision_available ? "unloaded" : "unavailable",
+                                       impl.vision_available);
+      impl.metrics->set_modality_tower("audio", impl.audio_available ? "unloaded" : "unavailable",
+                                       impl.audio_available);
+    }
+    if (options.preload_all) {
+      std::string preload_error;
+      if (!engine->preload_all_towers(&preload_error)) return fail(preload_error);
+    }
     return engine;
   }
+}
+
+bool GemmaEmbeddingEngine::preload_all_towers(std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (impl_->vision_available && impl_->vision != nullptr) {
+    std::string vision_error;
+    if (!impl_->vision->preload(&vision_error)) {
+      impl_->sync_modality_towers();
+      return fail("cannot preload vision tower: " + vision_error);
+    }
+  }
+  if (impl_->audio_available && impl_->audio != nullptr) {
+    std::string audio_error;
+    if (!impl_->audio->preload(&audio_error)) {
+      impl_->sync_modality_towers();
+      return fail("cannot preload audio tower: " + audio_error);
+    }
+  }
+  if (impl_->vision_available || impl_->audio_available) {
+    std::string bucket_error;
+    if (!impl_->ensure_embed512_loaded(true, &bucket_error)) {
+      impl_->sync_modality_towers();
+      return fail("cannot preload multimodal text bucket: " + bucket_error);
+    }
+  }
+  impl_->sync_modality_towers();
+  return true;
 }
 
 const std::string &GemmaEmbeddingEngine::model_name() const { return impl_->metadata.model; }
@@ -1517,7 +1589,9 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
       return EmbedResultKind::kRejected;
     }
     std::string audio_error;
-    if (!impl_->audio->encode_audio(features, &image_tokens, &soft_tokens, &audio_error)) {
+    const bool audio_ok = impl_->audio->encode_audio(features, &image_tokens, &soft_tokens, &audio_error);
+    impl_->sync_modality_towers();
+    if (!audio_ok) {
       if (error) *error = "audio tower failed: " + audio_error;
       return EmbedResultKind::kInternalError;
     }
@@ -1540,7 +1614,9 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
       return EmbedResultKind::kRejected;
     }
     std::string vision_error;
-    if (!impl_->vision->encode_image(decoded, &image_tokens, &soft_tokens, &vision_error)) {
+    const bool vision_ok = impl_->vision->encode_image(decoded, &image_tokens, &soft_tokens, &vision_error);
+    impl_->sync_modality_towers();
+    if (!vision_ok) {
       if (error) *error = "vision tower failed: " + vision_error;
       return EmbedResultKind::kInternalError;
     }
