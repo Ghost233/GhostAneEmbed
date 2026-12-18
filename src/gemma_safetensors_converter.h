@@ -76,4 +76,13 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
                                    const CoreMlSourceFingerprint *source_fingerprint,
                                    GemmaPackageReport *report, std::string *error);
 
+// T36 raw-mode multimodal helper: generates a separate text package for an
+// arbitrary static bucket (for example 512 tokens / 16 slots for audio+text).
+// The official safetensors source stays read-only and conversion remains native.
+bool generate_gemma_text_bucket_package(const std::string &model_dir, const std::string &output_dir,
+                                        int bucket_tokens, int slots, const std::string &function_name,
+                                        const std::string &package_dir_name,
+                                        const CoreMlSourceFingerprint *source_fingerprint,
+                                        GemmaPackageReport *report, std::string *error);
+
 }  // namespace ghostane

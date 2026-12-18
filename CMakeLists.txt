@@ -18,6 +18,7 @@ endif()
 
 find_package(ZLIB REQUIRED)
 find_package(Threads REQUIRED)
+find_library(AUDIOTOOLBOX_FRAMEWORK AudioToolbox REQUIRED)
 find_library(ACCELERATE_FRAMEWORK Accelerate REQUIRED)
 find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
 find_library(COREGRAPHICS_FRAMEWORK CoreGraphics REQUIRED)
@@ -30,9 +31,12 @@ find_library(ICU_CORE_LIBRARY icucore REQUIRED)
 add_library(ghostane_core STATIC
   src/ane_private.mm
   src/ane_quant.cpp
+  src/audio_decode.mm
   src/cli.cpp
   src/coreml_cache.cpp
   src/embedding_http.cpp
+  src/gemma_audio.mm
+  src/gemma_audio_converter.cpp
   src/gemma_embedding.mm
   src/gemma_safetensors_converter.cpp
   src/gemma_vision.mm
@@ -62,6 +66,8 @@ add_library(ghostane_core STATIC
   src/wemm_weights.cpp)
 set_source_files_properties(src/gemma_embedding.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties(src/gemma_vision.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties(src/gemma_audio.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties(src/audio_decode.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties(src/image_decode.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(ghostane_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_source_files_properties(src/ane_private.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
@@ -70,6 +76,7 @@ target_compile_definitions(ghostane_core PRIVATE ACCELERATE_NEW_LAPACK)
 target_compile_options(ghostane_core PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(ghostane_core PUBLIC
   ${ACCELERATE_FRAMEWORK}
+  ${AUDIOTOOLBOX_FRAMEWORK}
   ${COREFOUNDATION_FRAMEWORK}
   ${COREGRAPHICS_FRAMEWORK}
   ${COREML_FRAMEWORK}
@@ -197,6 +204,21 @@ if(BUILD_TESTING)
   target_compile_options(gemma_vision_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME gemma_vision
     COMMAND gemma_vision_tests "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images")
+
+  add_executable(gemma_audio_tests tests/gemma_audio_tests.cpp)
+  target_link_libraries(gemma_audio_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_audio
+    COMMAND gemma_audio_tests "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio")
+
+  add_executable(gemma_audio_blackbox_tests tests/gemma_audio_blackbox_tests.cpp)
+  target_link_libraries(gemma_audio_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_audio_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_audio_blackbox
+    COMMAND gemma_audio_blackbox_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/references/google-embeddinggemma-2")
+  set_tests_properties(gemma_audio_blackbox PROPERTIES TIMEOUT 120)
 
   add_executable(gemma_cache_tests tests/gemma_cache_tests.cpp)
   target_link_libraries(gemma_cache_tests PRIVATE ghostane_core)
