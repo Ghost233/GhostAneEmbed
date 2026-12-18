@@ -1,0 +1,53 @@
+
+[CLI validation: -to/--timeout]
+ok   CLI help exits 0 with expected diagnostics
+ok   CLI timeout-zero exits 2 with expected diagnostics
+ok   CLI timeout-negative exits 2 with expected diagnostics
+ok   CLI timeout-text exits 2 with expected diagnostics
+ok   CLI timeout-fractional exits 2 with expected diagnostics
+ok   CLI timeout-above-range exits 2 with expected diagnostics
+ok   CLI timeout-missing-value exits 2 with expected diagnostics
+ok   CLI timeout-duplicate exits 2 with expected diagnostics
+
+[real service: start with -to 1 and wait for /health 200]
+ok   real service becomes ready (/health 200) with -to 1
+     ready after 80467 ms (saw loading 503: 1)
+ok   /props reports actual profile=fp16, compute_units=cpuAndNeuralEngine, requested_quant=original
+     props: model=embeddinggemma-2 profile=fp16 compute_units=cpuAndNeuralEngine requested_quant=original
+
+[baseline normal /v1/embeddings]
+ok   baseline POST /v1/embeddings returns 200 with a finite 768-d L2-normalized vector
+     baseline: status=200 dim=768 finite=1 l2=1.000000005 elapsed_ms=12 bytes=10966 tokens=9
+
+[slow read: half header]
+ok   slow-header client connected
+ok   server closes a client that stops mid-header at the configured ~1s timeout
+     slow header: closed=1 elapsed_ms=1000 received_data=0 log="http_server: connection timeout phase=request_headers timeout_s=1 elapsed_ms=1000; closing connection"
+ok   recover-after-slow-read-header: next normal /v1/embeddings returns 200 with valid vector (cosine=1.000000, elapsed_ms=4)
+     recover-after-slow-read-header: status=200 dim=768 finite=1 l2=1.000000005 cosine=1.000000000 elapsed_ms=4
+
+[slow read: half body]
+ok   slow-body client connected
+ok   server closes a client that stops mid-body at the configured ~1s timeout
+     slow body: closed=1 elapsed_ms=1000 received_data=0 log="http_server: connection timeout phase=request_body timeout_s=1 elapsed_ms=1000; closing connection"
+ok   recover-after-slow-read-body: next normal /v1/embeddings returns 200 with valid vector (cosine=1.000000, elapsed_ms=4)
+     recover-after-slow-read-body: status=200 dim=768 finite=1 l2=1.000000005 cosine=1.000000000 elapsed_ms=4
+
+[slow read: bytes trickle in without an idle gap]
+ok   slow-trickle client connected
+ok   trickling header is bounded by the absolute read deadline, not a per-recv idle timeout
+     slow trickle: closed=1 elapsed_ms=1016 bytes_sent=47
+ok   recover-after-slow-read-trickle: next normal /v1/embeddings returns 200 with valid vector (cosine=1.000000, elapsed_ms=4)
+     recover-after-slow-read-trickle: status=200 dim=768 finite=1 l2=1.000000005 cosine=1.000000000 elapsed_ms=4
+
+[slow write: large /tokenize response is never read]
+ok   slow-writer client connected with SO_RCVBUF=1024 and does not read
+ok   server aborts the blocked large response write at the configured ~1s timeout
+     slow write: log_wait_ms=1046 total_to_log_ms=1046 write_elapsed_ms=1000 timeout_s=1 bytes_sent=678428 bytes_total=800120 client_received=678428 client_closed=1 content_length=800026
+     slow write log=http_server: connection timeout phase=response_write timeout_s=1 elapsed_ms=1000 bytes_sent=678428 bytes_total=800120; closing connection
+ok   recover-after-slow-write: next normal /v1/embeddings returns 200 with valid vector (cosine=1.000000, elapsed_ms=4)
+     recover-after-slow-write: status=200 dim=768 finite=1 l2=1.000000005 cosine=1.000000000 elapsed_ms=4
+ok   service shuts down cleanly on SIGTERM after all timeouts
+ok   evidence JSON written to docs/evidence/t09b-rw-timeout.json
+
+http_timeout_blackbox_tests: 25 checks, 0 failure(s)

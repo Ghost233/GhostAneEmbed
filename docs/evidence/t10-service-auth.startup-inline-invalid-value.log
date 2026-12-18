@@ -1,0 +1,2 @@
+ghost-ane-embed: invalid value for '--api-key': keys must be non-empty single tokens without whitespace or control characters
+Try 'ghost-ane-embed --help' for more information.

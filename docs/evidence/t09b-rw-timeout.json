@@ -1,0 +1,536 @@
+{
+  "format": "ghostane-t09b-rw-timeout-evidence/1",
+  "issue": "GhostAneEmbed#11 [T09b] read/write timeout and recovery",
+  "generated_at_utc": "2026-12-18T20:08:03Z",
+  "binary": "./build/ghost-ane-embed",
+  "model_dir": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+  "cache_dir": "/Volumes/外挂/cache/ghostane-wave5-main-cache",
+  "cli_checks": [
+    {
+      "id": "help",
+      "kind": "cli",
+      "input": {
+        "arguments": [
+          "--help"
+        ]
+      },
+      "expected": {
+        "exit_code": 0,
+        "output_contains": [
+          "-to, --timeout",
+          "default: 600",
+          "1-86400",
+          "exit code 2"
+        ]
+      },
+      "actual": {
+        "exit_code": 0,
+        "output_bytes": 13468
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "timeout-zero",
+      "kind": "cli",
+      "input": {
+        "arguments": [
+          "-to",
+          "0"
+        ]
+      },
+      "expected": {
+        "exit_code": 2,
+        "output_contains": [
+          "invalid value for '--timeout'",
+          "1-86400"
+        ]
+      },
+      "actual": {
+        "exit_code": 2,
+        "output_bytes": 147,
+        "output_head": "ghost-ane-embed: invalid value for '--timeout': '0' (expected positive integer seconds 1-86400)\nTry 'ghost-ane-embed --help' for more information.\n"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "timeout-negative",
+      "kind": "cli",
+      "input": {
+        "arguments": [
+          "--timeout",
+          "-1"
+        ]
+      },
+      "expected": {
+        "exit_code": 2,
+        "output_contains": [
+          "invalid value for '--timeout'",
+          "1-86400"
+        ]
+      },
+      "actual": {
+        "exit_code": 2,
+        "output_bytes": 148,
+        "output_head": "ghost-ane-embed: invalid value for '--timeout': '-1' (expected positive integer seconds 1-86400)\nTry 'ghost-ane-embed --help' for more information.\n"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "timeout-text",
+      "kind": "cli",
+      "input": {
+        "arguments": [
+          "--timeout",
+          "abc"
+        ]
+      },
+      "expected": {
+        "exit_code": 2,
+        "output_contains": [
+          "invalid value for '--timeout'",
+          "1-86400"
+        ]
+      },
+      "actual": {
+        "exit_code": 2,
+        "output_bytes": 149,
+        "output_head": "ghost-ane-embed: invalid value for '--timeout': 'abc' (expected positive integer seconds 1-86400)\nTry 'ghost-ane-embed --help' for more information.\n"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "timeout-fractional",
+      "kind": "cli",
+      "input": {
+        "arguments": [
+          "-to",
+          "1.5"
+        ]
+      },
+      "expected": {
+        "exit_code": 2,
+        "output_contains": [
+          "invalid value for '--timeout'",
+          "1-86400"
+        ]
+      },
+      "actual": {
+        "exit_code": 2,
+        "output_bytes": 149,
+        "output_head": "ghost-ane-embed: invalid value for '--timeout': '1.5' (expected positive integer seconds 1-86400)\nTry 'ghost-ane-embed --help' for more information.\n"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "timeout-above-range",
+      "kind": "cli",
+      "input": {
+        "arguments": [
+          "--timeout",
+          "86401"
+        ]
+      },
+      "expected": {
+        "exit_code": 2,
+        "output_contains": [
+          "invalid value for '--timeout'",
+          "1-86400"
+        ]
+      },
+      "actual": {
+        "exit_code": 2,
+        "output_bytes": 151,
+        "output_head": "ghost-ane-embed: invalid value for '--timeout': '86401' (expected positive integer seconds 1-86400)\nTry 'ghost-ane-embed --help' for more information.\n"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "timeout-missing-value",
+      "kind": "cli",
+      "input": {
+        "arguments": [
+          "--timeout"
+        ]
+      },
+      "expected": {
+        "exit_code": 2,
+        "output_contains": [
+          "requires a value"
+        ]
+      },
+      "actual": {
+        "exit_code": 2,
+        "output_bytes": 104,
+        "output_head": "ghost-ane-embed: option '--timeout' requires a value\nTry 'ghost-ane-embed --help' for more information.\n"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "timeout-duplicate",
+      "kind": "cli",
+      "input": {
+        "arguments": [
+          "-to",
+          "1",
+          "--timeout",
+          "2"
+        ]
+      },
+      "expected": {
+        "exit_code": 2,
+        "output_contains": [
+          "cannot be given more than once"
+        ]
+      },
+      "actual": {
+        "exit_code": 2,
+        "output_bytes": 118,
+        "output_head": "ghost-ane-embed: option '--timeout' cannot be given more than once\nTry 'ghost-ane-embed --help' for more information.\n"
+      },
+      "verdict": "PASS"
+    }
+  ],
+  "service_arguments": [
+    "-m",
+    "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "50362",
+    "-to",
+    "1",
+    "--cache-dir",
+    "/Volumes/外挂/cache/ghostane-wave5-main-cache"
+  ],
+  "timeout_seconds": 1,
+  "service_ready_ms": 80467,
+  "saw_loading_503": true,
+  "props": {
+    "object": "model",
+    "id": "embeddinggemma-2",
+    "model": "embeddinggemma-2",
+    "owned_by": "ghostane",
+    "context_length": 64,
+    "modalities": [
+      "text",
+      "image"
+    ],
+    "output_dimensions": 768,
+    "mrl_dimensions": [128, 256, 512, 768],
+    "normalization": "l2",
+    "profile": "fp16",
+    "compute_units": "cpuAndNeuralEngine",
+    "requested_quant": "original",
+    "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+    "effective_profile": "fp16",
+    "weight_conversion": "source-fp16-passthrough-no-requantization",
+    "function": "embed_64",
+    "bucket_tokens": 64,
+    "weight_source_sha256": "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8",
+    "weight_source_files": {
+      "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430",
+      "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d",
+      "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+      "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+      "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+    },
+    "index_signature_algorithm": "sha256",
+    "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+    "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+    "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine",
+    "index_signatures": {
+      "128": "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283",
+      "256": "0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc",
+      "512": "d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859",
+      "768": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403"
+    }
+  },
+  "startup_log_lines": [
+    "ghost-ane-embed listening on http://127.0.0.1:50362 (loading EmbeddingGemma 2 Core ML model; /health returns 503; read/write timeout=1s)",
+    "ghost-ane-embed: coreml cache decision=hit action=load key=e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e source_fingerprint=010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec profile=fp16 compute_units=cpuAndNeuralEngine bucket_tokens=64 manifest=/Volumes/外挂/cache/ghostane-wave5-main-cache/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/manifest.json artifact=/Volumes/外挂/cache/ghostane-wave5-main-cache/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/EmbeddingGemma2Text.mlmodelc validate_ms=217.376 compile_ms=0.000 load_ms=37059.322 total_ms=80364.400 compile_calls=0 reason=\"manifest and artifact checksums verified (4 compiled files, 0 generated assets)\"",
+    "ghost-ane-embed: embedding engine ready: model=embeddinggemma-2 compute_units=cpuAndNeuralEngine profile=fp16 bucket=64 tokens (/health 200 ok)",
+    "ghost-ane-embed: ane quant: requested_quant=original source_dtype=fp16-mlprogram+bf16-embedding-table effective_profile=fp16 profile=fp16 weight_conversion=source-fp16-passthrough-no-requantization"
+  ],
+  "timeout_log_lines": [
+    "http_server: connection timeout phase=request_headers timeout_s=1 elapsed_ms=1000; closing connection",
+    "http_server: connection timeout phase=request_body timeout_s=1 elapsed_ms=1000; closing connection",
+    "http_server: connection timeout phase=request_headers timeout_s=1 elapsed_ms=1000; closing connection",
+    "http_server: connection timeout phase=response_write timeout_s=1 elapsed_ms=1000 bytes_sent=678428 bytes_total=800120; closing connection"
+  ],
+  "service_log": "ghost-ane-embed: Core ML cache root: /Volumes/外挂/cache/ghostane-wave5-main-cache (source=cli:--cache-dir)\nghost-ane-embed listening on http://127.0.0.1:50362 (loading EmbeddingGemma 2 Core ML model; /health returns 503; read/write timeout=1s)\nghost-ane-embed: embedding model loaded: model=embeddinggemma-2 function=embed_64 bucket=64 tokens package=/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/EmbeddingGemma2Text.mlpackage tokenizer=tokenizer.json (vocab=262144, merges=514906, added=24)\nghost-ane-embed: compiled Core ML model cache: /Volumes/外挂/cache/ghostane-wave5-main-cache/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/EmbeddingGemma2Text.mlmodelc\nghost-ane-embed: coreml cache decision=hit action=load key=e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e source_fingerprint=010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec profile=fp16 compute_units=cpuAndNeuralEngine bucket_tokens=64 manifest=/Volumes/外挂/cache/ghostane-wave5-main-cache/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/manifest.json artifact=/Volumes/外挂/cache/ghostane-wave5-main-cache/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/EmbeddingGemma2Text.mlmodelc validate_ms=217.376 compile_ms=0.000 load_ms=37059.322 total_ms=80364.400 compile_calls=0 reason=\"manifest and artifact checksums verified (4 compiled files, 0 generated assets)\"\nghost-ane-embed: compute plan: function=embed_64 ops=7551; neural_engine ops=4321 weight=1.000000; unassigned ops=3230 weight=0.000000\nghost-ane-embed: gemma vision tower: state=lazy-unloaded available=yes function=vision_280 profile=fp16 compute_units=cpuAndNeuralEngine source=auto package=/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/EmbeddingGemma2Vision.mlpackage position_embeddings=/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/position_embeddings.f16 modalities=[text,image] (startup loaded the text tower only; vision compiles/loads lazily on the first image request)\nghost-ane-embed: embedding engine ready: model=embeddinggemma-2 compute_units=cpuAndNeuralEngine profile=fp16 bucket=64 tokens (/health 200 ok)\nghost-ane-embed: ane quant: requested_quant=original source_dtype=fp16-mlprogram+bf16-embedding-table effective_profile=fp16 profile=fp16 weight_conversion=source-fp16-passthrough-no-requantization\nhttp_server: connection timeout phase=request_headers timeout_s=1 elapsed_ms=1000; closing connection\nhttp_server: connection timeout phase=request_body timeout_s=1 elapsed_ms=1000; closing connection\nhttp_server: connection timeout phase=request_headers timeout_s=1 elapsed_ms=1000; closing connection\nhttp_server: connection timeout phase=response_write timeout_s=1 elapsed_ms=1000 bytes_sent=678428 bytes_total=800120; closing connection\n",
+  "cases": [
+    {
+      "id": "baseline-normal-embedding",
+      "kind": "positive",
+      "input": {
+        "method": "POST",
+        "path": "/v1/embeddings",
+        "body": "{\"input\":\"t09b timeout recovery probe\",\"encoding_format\":\"float\"}"
+      },
+      "expected": {
+        "http_status": 200,
+        "dimension": 768,
+        "all_finite": true,
+        "l2_norm_abs_error_max": 0.0001,
+        "model": "embeddinggemma-2"
+      },
+      "actual": {
+        "http_status": 200,
+        "connected": true,
+        "dimension": 768,
+        "all_finite": true,
+        "l2_norm": 1.00000000465,
+        "model": "embeddinggemma-2",
+        "prompt_tokens": 9,
+        "body_bytes": 10966,
+        "elapsed_ms": 12,
+        "input_text": "t09b timeout recovery probe"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "slow-read-header",
+      "kind": "timeout",
+      "input": {
+        "kind": "headers",
+        "bytes_sent": 99,
+        "detail": "complete request line and three headers without the terminating CRLF CRLF; then send nothing"
+      },
+      "expected": {
+        "server_closes_connection": true,
+        "elapsed_ms_min": 700,
+        "elapsed_ms_max": 2500,
+        "handler_response_bytes": 0,
+        "server_log_phase": "request_headers"
+      },
+      "actual": {
+        "peer_closed": true,
+        "elapsed_ms": 1000,
+        "bytes_received": 0,
+        "received_data": false,
+        "server_log_line": "http_server: connection timeout phase=request_headers timeout_s=1 elapsed_ms=1000; closing connection"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "recover-after-slow-read-header",
+      "kind": "recovery",
+      "input": {
+        "method": "POST",
+        "path": "/v1/embeddings",
+        "body": "{\"input\":\"t09b timeout recovery probe\",\"encoding_format\":\"float\"}",
+        "after_case": "slow-read-header"
+      },
+      "expected": {
+        "http_status": 200,
+        "dimension": 768,
+        "all_finite": true,
+        "l2_norm_abs_error_max": 0.0001,
+        "model": "embeddinggemma-2",
+        "cosine_vs_baseline_min": 0.9999,
+        "response_elapsed_ms_max": 2000
+      },
+      "actual": {
+        "http_status": 200,
+        "connected": true,
+        "dimension": 768,
+        "all_finite": true,
+        "l2_norm": 1.00000000465,
+        "model": "embeddinggemma-2",
+        "prompt_tokens": 9,
+        "body_bytes": 10966,
+        "elapsed_ms": 4,
+        "input_text": "t09b timeout recovery probe",
+        "cosine_vs_baseline": 1
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "slow-read-body",
+      "kind": "timeout",
+      "input": {
+        "kind": "body",
+        "bytes_sent": 116,
+        "detail": "complete headers declaring Content-Length 128 and a 10-byte partial JSON body; then send nothing"
+      },
+      "expected": {
+        "server_closes_connection": true,
+        "elapsed_ms_min": 700,
+        "elapsed_ms_max": 2500,
+        "handler_response_bytes": 0,
+        "server_log_phase": "request_body"
+      },
+      "actual": {
+        "peer_closed": true,
+        "elapsed_ms": 1000,
+        "bytes_received": 0,
+        "received_data": false,
+        "server_log_line": "http_server: connection timeout phase=request_body timeout_s=1 elapsed_ms=1000; closing connection"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "recover-after-slow-read-body",
+      "kind": "recovery",
+      "input": {
+        "method": "POST",
+        "path": "/v1/embeddings",
+        "body": "{\"input\":\"t09b timeout recovery probe\",\"encoding_format\":\"float\"}",
+        "after_case": "slow-read-body"
+      },
+      "expected": {
+        "http_status": 200,
+        "dimension": 768,
+        "all_finite": true,
+        "l2_norm_abs_error_max": 0.0001,
+        "model": "embeddinggemma-2",
+        "cosine_vs_baseline_min": 0.9999,
+        "response_elapsed_ms_max": 2000
+      },
+      "actual": {
+        "http_status": 200,
+        "connected": true,
+        "dimension": 768,
+        "all_finite": true,
+        "l2_norm": 1.00000000465,
+        "model": "embeddinggemma-2",
+        "prompt_tokens": 9,
+        "body_bytes": 10966,
+        "elapsed_ms": 4,
+        "input_text": "t09b timeout recovery probe",
+        "cosine_vs_baseline": 1
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "slow-read-trickle",
+      "kind": "timeout",
+      "input": {
+        "kind": "headers-trickle",
+        "prefix_bytes": 38,
+        "trickle": "one additional byte found in the unfinished header every 100ms, never completing CRLF CRLF"
+      },
+      "expected": {
+        "server_closes_connection": true,
+        "elapsed_ms_min": 700,
+        "elapsed_ms_max": 2500,
+        "total_bytes_sent_max": 53
+      },
+      "actual": {
+        "peer_closed": true,
+        "elapsed_ms": 1016,
+        "bytes_sent": 47,
+        "server_log_line": "http_server: connection timeout phase=request_headers timeout_s=1 elapsed_ms=1000; closing connection"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "recover-after-slow-read-trickle",
+      "kind": "recovery",
+      "input": {
+        "method": "POST",
+        "path": "/v1/embeddings",
+        "body": "{\"input\":\"t09b timeout recovery probe\",\"encoding_format\":\"float\"}",
+        "after_case": "slow-read-trickle"
+      },
+      "expected": {
+        "http_status": 200,
+        "dimension": 768,
+        "all_finite": true,
+        "l2_norm_abs_error_max": 0.0001,
+        "model": "embeddinggemma-2",
+        "cosine_vs_baseline_min": 0.9999,
+        "response_elapsed_ms_max": 2000
+      },
+      "actual": {
+        "http_status": 200,
+        "connected": true,
+        "dimension": 768,
+        "all_finite": true,
+        "l2_norm": 1.00000000465,
+        "model": "embeddinggemma-2",
+        "prompt_tokens": 9,
+        "body_bytes": 10966,
+        "elapsed_ms": 4,
+        "input_text": "t09b timeout recovery probe",
+        "cosine_vs_baseline": 1
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "slow-write-large-response",
+      "kind": "timeout",
+      "input": {
+        "kind": "response-write",
+        "method": "POST",
+        "path": "/tokenize",
+        "request_body_bytes": 400014,
+        "detail": "400000-character content produces a multi-hundred-KiB JSON token array; client sets SO_RCVBUF=1024 and never reads"
+      },
+      "expected": {
+        "server_aborts_write": true,
+        "write_timeout_s": 1,
+        "write_elapsed_ms_min": 700,
+        "write_elapsed_ms_max": 2500,
+        "server_log_phase": "response_write",
+        "bytes_sent_less_than_bytes_total": true,
+        "client_receives_only_truncated_prefix": true
+      },
+      "actual": {
+        "request_sent": true,
+        "log_wait_ms": 1046,
+        "total_from_request_to_timeout_log_ms": 1046,
+        "write_elapsed_ms": 1000,
+        "timeout_s": 1,
+        "bytes_sent": 678428,
+        "bytes_total": 800120,
+        "client_received_bytes_before_close": 678428,
+        "client_observed_close": true,
+        "client_received_content_length_header": 800026,
+        "server_log_line": "http_server: connection timeout phase=response_write timeout_s=1 elapsed_ms=1000 bytes_sent=678428 bytes_total=800120; closing connection"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "recover-after-slow-write",
+      "kind": "recovery",
+      "input": {
+        "method": "POST",
+        "path": "/v1/embeddings",
+        "body": "{\"input\":\"t09b timeout recovery probe\",\"encoding_format\":\"float\"}",
+        "after_case": "slow-write-large-response"
+      },
+      "expected": {
+        "http_status": 200,
+        "dimension": 768,
+        "all_finite": true,
+        "l2_norm_abs_error_max": 0.0001,
+        "model": "embeddinggemma-2",
+        "cosine_vs_baseline_min": 0.9999,
+        "response_elapsed_ms_max": 2000
+      },
+      "actual": {
+        "http_status": 200,
+        "connected": true,
+        "dimension": 768,
+        "all_finite": true,
+        "l2_norm": 1.00000000465,
+        "model": "embeddinggemma-2",
+        "prompt_tokens": 9,
+        "body_bytes": 10966,
+        "elapsed_ms": 4,
+        "input_text": "t09b timeout recovery probe",
+        "cosine_vs_baseline": 1
+      },
+      "verdict": "PASS"
+    }
+  ],
+  "service_shutdown_exit_code": 0,
+  "checks_total": 24,
+  "checks_failed": 0,
+  "verdict": "PASS",
+  "checks_total": 25,
+  "checks_failed": 0,
+  "verdict": "PASS"
+}
+
