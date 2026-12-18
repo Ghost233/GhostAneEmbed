@@ -16,6 +16,7 @@
 #include "cli.h"
 #include "ane_quant.h"
 #include "json_dom.h"
+#include "quant_selection.h"
 #include "wemm_tokenizer.h"
 #include "wemm_vision.h"
 #include "wemm_weights.h"
@@ -153,10 +154,34 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   if (!ane_quant_is_implemented(options.quant)) {
     return fail("requested --ane-quant mode is not implemented by this build");
   }
-  const AneQuantPolicy quant_policy = ane_quant_policy(AneQuantBackend::kWemmAnE, options.quant);
+  // T32: explicit auto needs the read-only input version (the same aggregate
+  // /props reports as weight_source_sha256) before resolving the cache key and
+  // requested_quant. Hash once and hand the prehashed identity to the model so
+  // the multi-GB safetensors source is not re-read for preparation.
+  WemmSourceIdentity source_identity;
+  std::string quant_input_version;
+  if (options.quant == AneQuantMode::kAuto) {
+    source_identity.prehashed = true;
+    source_identity.config_sha256 = sha256_file(options.model_dir + "/config.json");
+    source_identity.tokenizer_sha256 = sha256_file(options.model_dir + "/tokenizer.json");
+    const double hash_start = now_ms();
+    source_identity.weights_sha256 = sha256_file(options.model_dir + "/model.safetensors");
+    source_identity.weights_hash_ms = now_ms() - hash_start;
+    quant_input_version = compute_weight_source_sha256({
+        {"config.json", source_identity.config_sha256},
+        {"model.safetensors", source_identity.weights_sha256},
+        {"tokenizer.json", source_identity.tokenizer_sha256},
+    });
+  }
+  const AneQuantResolution quant_resolution = resolve_ane_quant_policy(
+      AneQuantBackend::kWemmAnE, options.quant, s.info.model_name, quant_input_version,
+      options.quant_records);
+  const AneQuantPolicy &quant_policy = quant_resolution.policy;
   std::unique_ptr<WemmAneModel> model;
   try {
-    model = std::make_unique<WemmAneModel>(options.model_dir, options.cache_dir, options.quant);
+    model = std::make_unique<WemmAneModel>(options.model_dir, options.cache_dir, options.quant,
+                                           &quant_resolution.policy,
+                                           source_identity.prehashed ? &source_identity : nullptr);
   } catch (const std::exception &e) {
     return fail(std::string("WeMM 24-layer ANE trunk preparation failed: ") + e.what());
   }
@@ -242,12 +267,19 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.source_dtype = prepare.source_dtype;
   s.metadata.effective_profile = quant_policy.effective_profile;
   s.metadata.weight_conversion = quant_policy.weight_conversion;
+  s.metadata.quant_selection = quant_resolution.selection;
   s.metadata.function_name = "wemm_ane_24l_64";
   s.metadata.bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
-  const std::string config_sha = sha256_file(options.model_dir + "/config.json");
-  const std::string tokenizer_sha = sha256_file(options.model_dir + "/tokenizer.json");
+  const std::string config_sha = source_identity.prehashed
+                                     ? source_identity.config_sha256
+                                     : sha256_file(options.model_dir + "/config.json");
+  const std::string tokenizer_sha = source_identity.prehashed
+                                        ? source_identity.tokenizer_sha256
+                                        : sha256_file(options.model_dir + "/tokenizer.json");
   const std::string weights_sha =
-      prepare.source_weights_sha256.empty() ? prepare.cache_key : prepare.source_weights_sha256;
+      source_identity.prehashed
+          ? source_identity.weights_sha256
+          : (prepare.source_weights_sha256.empty() ? prepare.cache_key : prepare.source_weights_sha256);
   s.metadata.weight_source_files = {
       {"config.json", config_sha},
       {"model.safetensors", weights_sha},

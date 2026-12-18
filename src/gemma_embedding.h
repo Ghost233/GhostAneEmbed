@@ -8,6 +8,7 @@
 #include "embedding_http.h"
 #include "ane_quant.h"
 #include "gemma_text_buckets.h"
+#include "quant_selection.h"
 
 namespace ghostane {
 
@@ -21,6 +22,9 @@ struct GemmaEmbeddingOptions {
   // modes use the source fp16 ML Program; requested_quant still separates cache
   // entries, manifests and IndexSignatures.
   AneQuantMode quant = AneQuantMode::kOriginal;
+  // T32 replayable measurement records consulted only by explicit auto; explicit
+  // original/fp16 ignore them.
+  QuantRecordSet quant_records;
   // T07: serving context size (-c/--ctx-size; 0 = model default = largest
   // text bucket present in the package) and explicit truncation policy.
   std::size_t ctx_size = 0;

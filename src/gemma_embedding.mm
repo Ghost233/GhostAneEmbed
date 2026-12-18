@@ -29,6 +29,7 @@
 
 #include "tokenizer.h"
 #include "ane_quant.h"
+#include "quant_selection.h"
 #include "coreml_cache.h"
 #include "gemma_safetensors_converter.h"
 #include "gemma_task_prompt.h"
@@ -588,9 +589,34 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   if (!ane_quant_is_implemented(options.quant)) {
     return fail("requested --ane-quant mode is not implemented by this build");
   }
-  const AneQuantPolicy quant_policy = ane_quant_policy(AneQuantBackend::kGemmaCoreMl, options.quant);
   const bool raw_mode = looks_like_gemma_safetensors_directory(options.model_dir);
   const bool gguf_mode = looks_like_gemma_gguf_file(options.model_dir);
+  const std::string root = options.model_dir;
+  const bool generated_mode = raw_mode || gguf_mode;
+  std::string gguf_source_dtype;
+  std::string cache_error;
+  if (gguf_mode && !gemma_gguf_source_dtype(root, &gguf_source_dtype, &cache_error)) {
+    return fail(cache_error);
+  }
+  // T13a/T14/T32: fingerprint the read-only input before quant selection. The
+  // Gemma input_version is the source fingerprint (also persisted in the Core
+  // ML cache manifest source.sha256 and printed in the cache decision log).
+  CoreMlSourceFingerprint source_fingerprint;
+  if (gguf_mode) {
+    if (!compute_gemma_gguf_source_fingerprint(root, &source_fingerprint, &cache_error)) {
+      return fail("cannot fingerprint read-only EmbeddingGemma 2 GGUF source: " + cache_error);
+    }
+  } else if (raw_mode) {
+    if (!compute_gemma_raw_source_fingerprint(root, &source_fingerprint, &cache_error)) {
+      return fail("cannot fingerprint read-only EmbeddingGemma 2 safetensors source: " + cache_error);
+    }
+  } else if (!compute_coreml_source_fingerprint(root, &source_fingerprint, &cache_error)) {
+    return fail("cannot fingerprint read-only Core ML source: " + cache_error);
+  }
+  const AneQuantResolution quant_resolution = resolve_ane_quant_policy(
+      AneQuantBackend::kGemmaCoreMl, options.quant, kModelName, source_fingerprint.sha256,
+      options.quant_records);
+  const AneQuantPolicy &quant_policy = quant_resolution.policy;
 
   GemmaAudioOptions audio_options;
   audio_options.model_dir = options.model_dir;
@@ -663,18 +689,6 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.vision_package_path = vision_resources.package_path;
     impl.info.vision_position_embeddings_path = vision_resources.position_embeddings_path;
     impl.info.vision_function = kGemmaVisionFunctionName;
-    const std::string root = options.model_dir;
-    const bool generated_mode = raw_mode || gguf_mode;
-    std::string gguf_source_dtype;
-    std::string cache_error;
-    if (gguf_mode && !gemma_gguf_source_dtype(root, &gguf_source_dtype, &cache_error)) {
-      return fail(cache_error);
-    }
-
-    // T13a/T14: read-only sources are fingerprinted into a content-addressed
-    // user cache entry. A raw safetensors directory is converted natively into
-    // a generated package + external table inside that entry before compiling;
-    // a compatible package directory keeps its original T13a path.
     CoreMlCacheConfig cache_config;
     cache_config.model_name = kModelName;
     cache_config.function_name = kFunctionName;
@@ -685,18 +699,6 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     cache_config.source_dtype = gguf_mode ? gguf_source_dtype : "";
     NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
     cache_config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
-    CoreMlSourceFingerprint source_fingerprint;
-    if (gguf_mode) {
-      if (!compute_gemma_gguf_source_fingerprint(root, &source_fingerprint, &cache_error)) {
-        return fail("cannot fingerprint read-only EmbeddingGemma 2 GGUF source: " + cache_error);
-      }
-    } else if (raw_mode) {
-      if (!compute_gemma_raw_source_fingerprint(root, &source_fingerprint, &cache_error)) {
-        return fail("cannot fingerprint read-only EmbeddingGemma 2 safetensors source: " + cache_error);
-      }
-    } else if (!compute_coreml_source_fingerprint(root, &source_fingerprint, &cache_error)) {
-      return fail("cannot fingerprint read-only Core ML source: " + cache_error);
-    }
     const std::string cache_key = compute_coreml_cache_key(source_fingerprint, cache_config);
     const CoreMlCachePaths cache_paths = coreml_cache_paths(options.cache_dir, cache_key);
     const std::string package_path = generated_mode ? cache_paths.entry_dir + "/" + kPackageDirName
@@ -768,6 +770,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.source_dtype = gguf_mode ? gguf_source_dtype
                                            : (raw_mode ? "bf16-safetensors" : quant_policy.source_dtype);
     impl.metadata.effective_profile = quant_policy.effective_profile;
+    impl.metadata.quant_selection = quant_resolution.selection;
     impl.metadata.weight_conversion =
         gguf_mode ? (gguf_source_dtype == "f16-gguf" ? "f16-gguf-to-coreml-fp16+bf16-embedding-table"
                                                        : "bf16-gguf-to-coreml-fp16+bf16-embedding-table")
