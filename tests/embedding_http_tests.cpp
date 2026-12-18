@@ -785,7 +785,7 @@ void test_text_batch_duplicates_isolation_and_options() {
 
   backend.seen_texts.clear();
   const auto batch = post("{\"input\":[\"alpha\",\"beta\",\"alpha\",\"gamma long\"],"
-                          "\"dimensions\":128,\"model\":\"my-batch-index\",\"encoding_format\":\"float\","
+                          "\"dimensions\":128,\"model\":\"embeddinggemma-2\",\"encoding_format\":\"float\","
                           "\"input_type\":\"raw\"}", &backend);
   std::string error;
   const auto root = ghostane::json::parse(batch.body, &error);
@@ -814,7 +814,7 @@ void test_text_batch_duplicates_isolation_and_options() {
   const auto *usage = root->find("usage");
   check(usage && integer_is(usage->find("prompt_tokens"), 28) && integer_is(usage->find("total_tokens"), 28),
         "usage sums all four evaluations (6 + 5 + 6 + 11 = 28)");
-  check(string_is(root->find("model"), "my-batch-index") && string_is(root->find("normalization"), "l2") &&
+  check(string_is(root->find("model"), "embeddinggemma-2") && string_is(root->find("normalization"), "l2") &&
             integer_is(root->find("dimensions"), 128) && string_is(root->find("index_signature"), expected_signature(128)),
         "batch response echoes model, dimensions, normalization and signature");
   bool all_unit = true;
@@ -854,7 +854,7 @@ void test_text_batch_duplicates_isolation_and_options() {
 
   backend.seen_texts.clear();
   const auto invalid_dims = post(R"({"input":["alpha","beta"],"dimensions":384})", &backend);
-  const auto invalid_type = post(R"({"input":["alpha"],"input_type":"query"})", &backend);
+  const auto invalid_type = post(R"({"input":["alpha"],"input_type":"unknown"})", &backend);
   const auto invalid_format = post(R"({"input":["alpha"],"encoding_format":"base64"})", &backend);
   check(invalid_dims.status == 400 && contains(invalid_dims.body, "dimensions") &&
             invalid_type.status == 400 && contains(invalid_type.body, "raw") &&

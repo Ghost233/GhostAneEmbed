@@ -1119,8 +1119,8 @@ int main(int argc, char **argv) {
        {"index 2", "too long", std::to_string(reference.overflow_token_count), "64"}},
       {"reject-batch-unsupported-dimensions", "{\"input\":[" + ghostane::json::quote(short_input) +
                                                  "],\"dimensions\":384}", {"dimensions"}},
-      {"reject-batch-nonraw-input-type", "{\"input\":[" + ghostane::json::quote(short_input) +
-                                            "],\"input_type\":\"query\"}", {"raw"}},
+      {"reject-batch-unknown-input-type", "{\"input\":[" + ghostane::json::quote(short_input) +
+                                            "],\"input_type\":\"unknown\"}", {"raw"}},
       {"reject-batch-base64-encoding", "{\"input\":[" + ghostane::json::quote(short_input) +
                                            "],\"encoding_format\":\"base64\"}", {"only 'float'"}},
   };
