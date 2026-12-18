@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <queue>
 #include <utility>
 
+#include "json_dom.h"
 #include "utf8.h"
 
 namespace ghostane {
@@ -210,6 +213,177 @@ std::shared_ptr<const GemmaTokenizer> GemmaTokenizer::from_metadata(const gguf::
     tokenizer->byte_ids_[static_cast<std::size_t>(b)] = it->second;
   }
   return tokenizer;
+}
+
+
+std::shared_ptr<const GemmaTokenizer> GemmaTokenizer::load_from_tokenizer_json(const std::string &path,
+                                                                              std::string *error) {
+  auto fail = [&](const std::string &message) -> std::shared_ptr<const GemmaTokenizer> {
+    if (error) *error = "'" + path + "': " + message;
+    return nullptr;
+  };
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return fail("cannot open tokenizer.json");
+  const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  try {
+    const Json root = Json::parse(text);
+    if (!root.is_object()) return fail("invalid tokenizer.json: root must be an object");
+    const Json &model = root.at("model");
+    if (!model.is_object()) return fail("invalid tokenizer.json: 'model' must be an object");
+    const std::string model_type = model.at("type").as_string();
+    if (model_type != "BPE") {
+      return fail("unsupported tokenizer model '" + model_type + "' (expected 'BPE')");
+    }
+    if (!model.contains("byte_fallback") || !model.at("byte_fallback").is_bool() ||
+        !model.at("byte_fallback").as_bool()) {
+      return fail("unsupported tokenizer configuration: 'byte_fallback' must be true");
+    }
+    const Json &vocab = model.at("vocab");
+    if (!vocab.is_object() || vocab.as_object().empty()) {
+      return fail("missing tokenizer.json 'model.vocab'");
+    }
+    auto tokenizer = std::shared_ptr<GemmaTokenizer>(new GemmaTokenizer());
+    std::size_t max_id = 0;
+    for (const auto &entry : vocab.as_object()) {
+      const long long id = entry.second.as_int64();
+      if (id < 0 || id > 0x100000) return fail("token '" + entry.first + "' has an invalid id");
+      max_id = std::max(max_id, static_cast<std::size_t>(id));
+    }
+    const std::size_t vocab_size = max_id + 1;
+    tokenizer->pieces_.resize(vocab_size);
+    std::vector<std::uint8_t> seen(vocab_size, 0);
+    tokenizer->vocab_.reserve(vocab.as_object().size() * 2);
+    for (const auto &entry : vocab.as_object()) {
+      const std::size_t id = static_cast<std::size_t>(entry.second.as_int64());
+      if (seen[id]) return fail("duplicate token id " + std::to_string(id) + " in tokenizer.json");
+      seen[id] = 1;
+      if (!utf8::is_valid(entry.first)) return fail("token " + std::to_string(id) + " is not valid UTF-8");
+      tokenizer->pieces_[id] = entry.first;
+      if (!tokenizer->vocab_.emplace(entry.first, static_cast<std::uint32_t>(id)).second) {
+        return fail("duplicate vocabulary token '" + entry.first + "'");
+      }
+    }
+    for (std::size_t id = 0; id < vocab_size; ++id) {
+      if (!seen[id]) return fail("vocabulary ids are not contiguous: missing id " + std::to_string(id));
+    }
+    if (vocab_size > 0xFFFFFFFFull) return fail("vocabulary is too large");
+
+    tokenizer->special_.assign(vocab_size, 0);
+    if (!root.contains("added_tokens") || !root.at("added_tokens").is_array()) {
+      return fail("missing tokenizer.json 'added_tokens' array");
+    }
+    for (const Json &entry : root.at("added_tokens").as_array()) {
+      if (!entry.is_object()) return fail("invalid added_tokens entry in tokenizer.json");
+      const long long id = entry.at("id").as_int64();
+      if (id < 0 || static_cast<std::size_t>(id) >= vocab_size) {
+        return fail("added token id out of range in tokenizer.json");
+      }
+      const std::string content = entry.at("content").as_string();
+      if (!utf8::is_valid(content)) return fail("added token content is not valid UTF-8");
+      if (tokenizer->pieces_[static_cast<std::size_t>(id)] != content) {
+        return fail("added token '" + content + "' does not match vocabulary piece at id " +
+                    std::to_string(id));
+      }
+      if (entry.contains("special") && entry.at("special").is_bool() && entry.at("special").as_bool()) {
+        tokenizer->special_[static_cast<std::size_t>(id)] = 1;
+      }
+      tokenizer->added_tokens_.push_back({content, id});
+    }
+    std::stable_sort(tokenizer->added_tokens_.begin(), tokenizer->added_tokens_.end(),
+                     [](const AddedToken &a, const AddedToken &b) { return a.content.size() > b.content.size(); });
+
+    const Json &normalizer = root.at("normalizer");
+    if (!normalizer.is_object() || normalizer.at("type").as_string() != "Replace" ||
+        normalizer.at("pattern").at("String").as_string() != " " ||
+        normalizer.at("content").as_string() != "\xE2\x96\x81") {
+      return fail("unsupported tokenizer normalizer: expected Replace(' ' -> '▁')");
+    }
+    const Json &pre_tokenizer = root.at("pre_tokenizer");
+    if (!pre_tokenizer.is_object() || pre_tokenizer.at("type").as_string() != "Split" ||
+        pre_tokenizer.at("pattern").at("String").as_string() != " " ||
+        pre_tokenizer.at("behavior").as_string() != "MergedWithPrevious" ||
+        (pre_tokenizer.contains("invert") && pre_tokenizer.at("invert").as_bool())) {
+      return fail("unsupported tokenizer pre_tokenizer: expected Split(' ', MergedWithPrevious)");
+    }
+    const Json &post = root.at("post_processor");
+    if (!post.is_object() || post.at("type").as_string() != "TemplateProcessing") {
+      return fail("unsupported tokenizer post_processor: expected TemplateProcessing");
+    }
+    const auto &single = post.at("single").as_array();
+    auto special_marker = [](const Json &part) -> std::string {
+      if (!part.is_object() || !part.contains("SpecialToken")) return {};
+      const Json &special = part.at("SpecialToken");
+      if (!special.is_object() || !special.contains("id") || !special.at("id").is_string()) return {};
+      return special.at("id").as_string();
+    };
+    if (single.size() < 3 || special_marker(single.front()) != "<bos>" ||
+        special_marker(single.back()) != "<eos>") {
+      return fail("unsupported tokenizer post_processor: expected <bos> + sequence + <eos>");
+    }
+    const Json &decoder = root.at("decoder");
+    const auto &decoders = decoder.at("decoders").as_array();
+    if (!decoder.is_object() || decoder.at("type").as_string() != "Sequence" || decoders.size() != 3 ||
+        decoders[0].at("type").as_string() != "Replace" ||
+        decoders[0].at("pattern").at("String").as_string() != "\xE2\x96\x81" ||
+        decoders[0].at("content").as_string() != " " || decoders[1].at("type").as_string() != "ByteFallback" ||
+        decoders[2].at("type").as_string() != "Fuse") {
+      return fail("unsupported tokenizer decoder: expected Replace + ByteFallback + Fuse");
+    }
+
+    const Json &merges = model.at("merges");
+    if (!merges.is_array()) return fail("missing tokenizer.json 'model.merges'");
+    tokenizer->merge_count_ = merges.as_array().size();
+    tokenizer->merges_.reserve(merges.as_array().size() * 2);
+    for (std::size_t rank = 0; rank < merges.as_array().size(); ++rank) {
+      const Json &item = merges.as_array()[rank];
+      if (!item.is_array() || item.as_array().size() != 2 || !item.as_array()[0].is_string() ||
+          !item.as_array()[1].is_string()) {
+        return fail("malformed merge at rank " + std::to_string(rank) + " in tokenizer.json");
+      }
+      const std::string left = item.as_array()[0].as_string();
+      const std::string right = item.as_array()[1].as_string();
+      const auto left_it = tokenizer->vocab_.find(left);
+      const auto right_it = tokenizer->vocab_.find(right);
+      if (left_it == tokenizer->vocab_.end() || right_it == tokenizer->vocab_.end()) {
+        return fail("merge at rank " + std::to_string(rank) + " references an unknown token: '" + left + " " +
+                    right + "'");
+      }
+      const auto merged_it = tokenizer->vocab_.find(left + right);
+      if (merged_it == tokenizer->vocab_.end()) {
+        return fail("merge at rank " + std::to_string(rank) + " has no vocabulary entry for '" + left + right +
+                    "'");
+      }
+      tokenizer->merges_[pair_key(left_it->second, right_it->second)] =
+          Merge{static_cast<std::uint32_t>(rank), merged_it->second};
+    }
+
+    tokenizer->byte_ids_.assign(256, -1);
+    for (int b = 0; b < 256; ++b) {
+      char code[8];
+      std::snprintf(code, sizeof(code), "<0x%02X>", static_cast<unsigned>(b));
+      const auto it = tokenizer->vocab_.find(code);
+      if (it == tokenizer->vocab_.end()) {
+        return fail(std::string("missing byte-fallback token '") + code + "'");
+      }
+      tokenizer->byte_ids_[static_cast<std::size_t>(b)] = it->second;
+    }
+    auto required_token = [&](const char *piece, int64_t *out) -> bool {
+      const auto it = tokenizer->vocab_.find(piece);
+      if (it == tokenizer->vocab_.end()) return false;
+      *out = static_cast<int64_t>(it->second);
+      return true;
+    };
+    int64_t unknown_id = -1;
+    if (!required_token("<bos>", &tokenizer->bos_id_) || !required_token("<eos>", &tokenizer->eos_id_) ||
+        !required_token("<unk>", &unknown_id)) {
+      return fail("tokenizer.json vocabulary is missing required <bos>/<eos>/<unk> tokens");
+    }
+    return tokenizer;
+  } catch (const JsonError &e) {
+    return fail(std::string("invalid tokenizer.json: ") + e.what());
+  } catch (const std::exception &e) {
+    return fail(std::string("invalid tokenizer.json: ") + e.what());
+  }
 }
 
 const std::string &GemmaTokenizer::piece(int64_t id) const {

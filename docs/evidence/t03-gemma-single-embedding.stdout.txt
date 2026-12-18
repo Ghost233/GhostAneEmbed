@@ -1,0 +1,4 @@
+wrote /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t03-gemma-single-embed/docs/evidence/t03-gemma-single-embedding.json
+wrote /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t03-gemma-single-embed/docs/evidence/t03-gemma-single-embedding.md
+{"cases_total": 9, "cases_passed": 9, "min_cosine": 0.9999840935396775, "max_norm_abs_error": 0.00038296834775963795, "all_finite": true, "all_usage_match": true, "all_tokenize_match": true, "rejections_total": 8, "rejections_passed": 8, "flag_modes_passed": true, "recovery_passed": true, "ane_runtime_observed": true, "all_passed": true}
+collect_rc=0
