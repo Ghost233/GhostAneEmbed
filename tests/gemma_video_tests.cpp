@@ -380,8 +380,12 @@ void test_http_video_contract() {
   response = post(R"({"input":[{"image":"/tmp/a.png"},{"video":"/tmp/a.mp4"}]})", &backend);
   check(response.status == 400 && contains(response.body, "image") && contains(response.body, "video"),
         "image and video across ordered parts rejected");
-  response = post(R"({"input":{"audio":"/tmp/a.wav"}})", &backend);
-  check(response.status == 400 && contains(response.body, "audio"), "audio input is still explicitly rejected");
+  response = post(R"({"input":{"audio":"/tmp/a.wav","video":"/tmp/a.mp4"}})", &backend);
+  check(response.status == 400 && contains(response.body, "audio") && contains(response.body, "video"),
+        "audio+video mix rejected in this build");
+  response = post(R"({"input":[{"audio":"/tmp/a.wav"},{"video":"/tmp/a.mp4"}]})", &backend);
+  check(response.status == 400 && contains(response.body, "audio") && contains(response.body, "video"),
+        "audio and video across ordered parts rejected");
   response = post(R"({"input":{"video":"/tmp/clip.mp4","use_audio_in_video":true}})", &backend);
   check(response.status == 400 && contains(response.body, "use_audio_in_video") && contains(response.body, "audio"),
         "use_audio_in_video=true rejected as audio+video is out of T37 scope");
