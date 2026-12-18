@@ -1,0 +1,79 @@
+[T14 raw safetensors conversion blackbox] source=/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2
+ok   source snapshot captured before conversion
+
+[cold conversion + Core ML compile + ANE load]
+ok   cold model becomes ready (/health 200 ok)
+ok   /health reports 503 loading while converting/compiling
+ok   cold start records cache miss, compile action and one Core ML compile call
+ok   cold start records real compile and load timing
+ok   cold start records native conversion with zero FP16 overflow/non-finite weights
+ok   cold conversion timing recorded
+ok   conversion log records source model SHA-256
+ok   compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   ready log records actual profile/compute units/bucket
+ok   content-addressed cache entry with manifest exists under <cache>/coreml
+ok   cache manifest parses: 
+ok   manifest inventories 6 generated assets
+ok   manifest records model/function/bucket/compute_units/profile
+ok   cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   cache entry contains tokenizer.json and conversion_report.json
+ok   cache entry contains compiled .mlmodelc
+ok   conversion report records source fingerprint, config, weights stats and output hashes
+ok   cache entry validates against the live raw source fingerprint and generated asset checksums
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual fp16 profile
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports MRL dimensions [128, 256, 512, 768]
+ok   /props reports the served weight-source SHA-256
+ok   /v1/models lists embeddinggemma-2
+ok   cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.999000 (min 0.999984)
+ok   cold: all native embedding values finite
+ok   cold: MRL dimensions 128 cosine >= 0.999 against official FP32 reference (min 0.999990)
+ok   cold: MRL dimensions 256 cosine >= 0.999 against official FP32 reference (min 0.999987)
+ok   cold: MRL dimensions 512 cosine >= 0.999 against official FP32 reference (min 0.999986)
+ok   cold: MRL dimensions 768 cosine >= 0.999 against official FP32 reference (min 0.999984)
+ok   cold: all MRL replies echo the requested dimensions and vector length
+ok   cold: all MRL embedding values finite
+ok   cold: all MRL embeddings L2-normalized after renormalization
+ok   input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   warm cache entry becomes ready (/health 200 ok)
+ok   /health reports 503 loading during warm load
+ok   warm start hits validated cache and does not call compileModelAtURL
+ok   warm start reuses generated package/table without re-converting
+ok   warm hit leaves the validated cache manifest untouched
+ok   warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.999000 (min 0.999984)
+ok   warm: all native embedding values finite
+ok   warm: MRL dimensions 128 cosine >= 0.999 against official FP32 reference (min 0.999990)
+ok   warm: MRL dimensions 256 cosine >= 0.999 against official FP32 reference (min 0.999987)
+ok   warm: MRL dimensions 512 cosine >= 0.999 against official FP32 reference (min 0.999986)
+ok   warm: MRL dimensions 768 cosine >= 0.999 against official FP32 reference (min 0.999984)
+ok   warm: all MRL replies echo the requested dimensions and vector length
+ok   warm: all MRL embedding values finite
+ok   warm: all MRL embeddings L2-normalized after renormalization
+ok   warm output matches cold output (max abs diff 0.000000)
+ok   warm service shuts down cleanly on SIGTERM
+  timing: cold ready 40625.6 ms, warm ready 2482.3 ms
+
+[read-only source preservation]
+ok   raw source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+[rejection diagnostics: missing/corrupt safetensors, architecture mismatch]
+ok   missing model.safetensors rejected with diagnostic
+ok   missing tokenizer.json rejected with diagnostic
+ok   corrupt safetensors header rejected with diagnostic
+ok   architecture mismatch (12 layers) rejected with diagnostic
+ok   non-EmbeddingGemma model_type rejected with diagnostic
+
+65 checks, 0 failures

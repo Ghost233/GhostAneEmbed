@@ -1,5 +1,7 @@
 #include "cli.h"
 
+#include "utf8.h"
+
 #include <charconv>
 #include <system_error>
 
@@ -48,6 +50,35 @@ bool parse_chunk_sizes(const std::string &value, std::vector<int> *sizes) {
   return !sizes->empty();
 }
 
+// T04 alias contract: a non-empty instance name with no control characters,
+// line/paragraph separators or malformed UTF-8. Spaces are allowed inside a
+// name (matched literally), but an all-space value counts as empty. Reuses
+// the existing strict UTF-8 decoder from utf8.h.
+bool validate_alias(const std::string &value, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (value.empty()) return fail("invalid value for '--alias': alias must not be empty");
+  if (!utf8::is_valid(value)) {
+    return fail("invalid value for '--alias': alias is not valid UTF-8");
+  }
+  bool has_name_character = false;
+  std::size_t pos = 0;
+  while (pos < value.size()) {
+    const char32_t codepoint = utf8::next_code_point(value, pos);
+    if (codepoint <= 0x1F || codepoint == 0x7F || (codepoint >= 0x80 && codepoint <= 0x9F) ||
+        codepoint == 0x2028 || codepoint == 0x2029) {
+      return fail("invalid value for '--alias': alias must not contain control characters or line breaks");
+    }
+    if (codepoint != ' ') has_name_character = true;
+  }
+  if (!has_name_character) {
+    return fail("invalid value for '--alias': alias must not be empty or whitespace-only");
+  }
+  return true;
+}
+
 // True when text repeats any already-parsed key; such text must never be echoed.
 bool contains_configured_key(const std::string &text, const std::vector<std::string> &keys) {
   for (const std::string &key : keys) {
@@ -72,6 +103,22 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.ane_segment = true;
     } else if (argument == "--embedding" || argument == "--embeddings") {
       result.options.embeddings_flag = true;
+    } else if (argument == "-a" || argument == "--alias") {
+      if (index + 1 >= args.size() || args[index + 1].empty()) {
+        result.error = "option '" + argument + "' requires a value (alias must be non-empty)";
+        return result;
+      }
+      if (!result.options.alias.empty()) {
+        result.error = "option '" + argument + "' cannot be given more than once";
+        return result;
+      }
+      const std::string &value = args[++index];
+      std::string alias_error;
+      if (!validate_alias(value, &alias_error)) {
+        result.error = alias_error;
+        return result;
+      }
+      result.options.alias = value;
     } else if (argument == "--metrics") {
       result.options.metrics = true;
     } else if (argument == "--chunk-state-check") {
@@ -268,6 +315,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--mmproj' is only valid in serving mode";
       return result;
     }
+    if (!result.options.alias.empty()) {
+      result.error = "option '--alias' is only valid in serving mode";
+      return result;
+    }
     if (result.options.metrics) {
       result.error = "option '--metrics' is only valid in serving mode";
       return result;
@@ -299,6 +350,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (!result.options.mmproj.empty()) {
       result.error = "option '--mmproj' is only valid in serving mode";
+      return result;
+    }
+    if (!result.options.alias.empty()) {
+      result.error = "option '--alias' is only valid in serving mode";
       return result;
     }
     if (result.options.metrics) {
@@ -354,6 +409,21 @@ std::string help_text() {
          "                             present in the -m model directory are auto-discovered.\n"
          "                             The vision tower stays unloaded at startup and is compiled,\n"
          "                             cached and loaded lazily on the first image request.\n"
+         "  -a, --alias <name>         Instance-scoped model alias for serving mode (optional).\n"
+         "                             The alias is this process's exposed external model id: it\n"
+         "                             becomes id/model in GET /props and GET /v1/models, the\n"
+         "                             model in POST /v1/embeddings responses, and the only\n"
+         "                             model name accepted by POST /v1/embeddings. The canonical\n"
+         "                             underlying model id stays visible as underlying_model in\n"
+         "                             /props and /v1/models (alias is then set to <name>, or to\n"
+         "                             \"\" when no alias was given); IndexSignatures always use\n"
+         "                             the underlying model id and never change with an alias.\n"
+         "                             A request naming any other model is rejected with HTTP 400:\n"
+         "                             each process binds one model at startup and never hot-switches\n"
+         "                             or loads another model. Empty/whitespace-only values, control\n"
+         "                             characters or line breaks, malformed UTF-8 and duplicate\n"
+         "                             -a/--alias are usage errors (exit code 2); alias is rejected\n"
+         "                             outside serving mode (--self-check / --chunk-state-check).\n"
          "      --cache-dir <dir>       Cache root for compiled Core ML models and WeMM prepared FP16\n"
          "                             weights (<dir>/wemm-ane-fp16). Precedence: --cache-dir >\n"
          "                             GHOST_ANE_EMBED_CACHE_DIR > $HOME/Library/Caches/GhostAneEmbed\n"
@@ -468,7 +538,8 @@ std::string help_text() {
          "  use distinct keys, index files and manifests and never reuse each other's blobs.\n"
          "  Only the 64-token short-text bucket is served (single raw string). Longer inputs\n"
          "  return HTTP 400 with the real token count and are never silently truncated; batch\n"
-         "  arrays, messages, non-raw input_type, dimensions/MRL and other encodings are 400.\n"
+         "  arrays, messages, non-raw input_type, prompt_name, dimensions/MRL and other\n"
+         "  encodings are 400 (WeMM task semantics are not implemented in this build).\n"
          "  POST /v1/embeddings returns 503 while loading and 200 with a 1024-d vector once\n"
          "  ready; GET /health is 503 {\"status\":\"loading\"} then 200 {\"status\":\"ok\"}.\n"
          "  /tokenize and /detokenize are not implemented for WeMM serving in this build\n"
@@ -497,6 +568,14 @@ std::string help_text() {
          "  Remote http(s) image URLs are rejected with HTTP 400 and never downloaded. Image\n"
          "  requests use a 512-token bucket and require a vision pack; without one they return\n"
          "  HTTP 501 with an explicit diagnostic. /props reports modalities and the text contract.\n"
+         "  Task prefixes (T05a): input_type defaults to raw (exact text, no task template);\n"
+         "  query prepends the official SearchQuery template 'task: search result | query: '\n"
+         "  and document prepends 'title: none | text: '. Inputs already beginning with an\n"
+         "  official query-family or titled-document template are preserved unchanged so no\n"
+         "  prefix is duplicated. Optional prompt_name selects any official EmbeddingGemma 2\n"
+         "  config prompt key (e.g. SearchQuery, Document, Clustering, Classification, STS)\n"
+         "  and cannot be combined with non-raw input_type. Task prefixes apply to text-only\n"
+         "  inputs; image inputs with a task prefix return HTTP 400.\n"
          "\n"
          "Endpoints (serving mode):\n"
          "  GET  /props, /v1/models and POST /v1/embeddings report requested_quant\n"
@@ -510,17 +589,30 @@ std::string help_text() {
          "  collide (the default original signature remains the v1 preimage unchanged).\n"
          "  GET  /health        Readiness probe: 200 {\"status\":\"ok\"} once the model is\n"
          "                      loaded, 503 while it is not loaded or still loading\n"
-         "  POST /v1/embeddings {\"input\": \"raw text\", \"model\": \"embeddinggemma-2\",\n"
-         "                       \"encoding_format\": \"float\"} -> 768-d L2-normalized embedding\n"
-         "                      for one raw input string (mean pooling + projection + L2 norm\n"
-         "                      natively in the Core ML graph). Default model is embeddinggemma-2;\n"
-         "                      a supplied model string is echoed like llama-server. Only\n"
+         "  POST /v1/embeddings {\"input\": \"text\", \"model\": \"embeddinggemma-2\",\n"
+         "                       \"encoding_format\": \"float\", \"input_type\":\n"
+         "                       \"raw|query|document\"} -> 768-d L2-normalized embedding\n"
+         "                      for one input string (mean pooling + projection + L2 norm\n"
+         "                      natively in the Core ML graph). input_type defaults to raw;\n"
+         "                      query/document apply the official task templates as above and\n"
+         "                      never duplicate an existing official template. Optional\n"
+         "                      prompt_name selects an official EmbeddingGemma 2 prompt key.\n"
+         "                      The served model id is the instance alias from -a/--alias when\n"
+         "                      given, otherwise the canonical model id (embeddinggemma-2 for\n"
+         "                      Gemma; wemm-embedding-omni-0.9b for WeMM). Omitting \"model\"\n"
+         "                      embeds normally and reports that served id; supplying \"model\"\n"
+         "                      is accepted only when it equals that id. Any other model name\n"
+         "                      (including the underlying canonical id on an aliased instance,\n"
+         "                      or another instance's alias) returns HTTP 400 stating that this\n"
+         "                      instance only serves its bound model; it never hot-switches\n"
+         "                      models or reaches the embedding backend. Only\n"
          "                      encoding_format=float is supported (base64 is rejected with 400).\n"
          "                      Response: model, object=list, usage.prompt_tokens/total_tokens\n"
-         "                      (real evaluated token count including <bos>/<eos>), data[0] with\n"
-         "                      object=embedding, index=0 and embedding[768]. Batch arrays,\n"
-         "                      dimensions/MRL, messages and non-raw input_type are rejected in\n"
-         "                      this build; /v1/embeddings returns 503 while loading or unloaded.\n"
+         "                      (real evaluated token count including <bos>/<eos> and any\n"
+         "                      applied template), data[0] with object=embedding, index=0 and\n"
+         "                      embedding[768]. Batch string arrays, messages and media inputs\n"
+         "                      with task prefixes are rejected with 400 in this build;\n"
+         "                      /v1/embeddings returns 503 while loading or unloaded.\n"
          "  POST /tokenize      {\"content\": \"text\", \"add_special\": true, \"parse_special\": true,\n"
          "                       \"with_pieces\": false} -> {\"tokens\": [ids]}\n"
          "                      Defaults match the official EmbeddingGemma 2 tokenizer:\n"

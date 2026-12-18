@@ -28,6 +28,9 @@ struct CliOptions {
   bool metrics = false;           // --metrics (enable Prometheus GET /metrics; default disabled)
   std::string cache_dir;          // --cache-dir <dir> (compiled Core ML cache root)
   std::string mmproj;             // -mm/--mmproj <path> (explicit Gemma vision Core ML package)
+  // T04 -a/--alias <name>: instance-scoped external model id (serving only).
+  // Empty means the instance exposes its canonical underlying model id.
+  std::string alias;
   std::vector<std::string> api_keys;  // --api-key <key> (repeatable; never logged)
   std::string api_key_file;       // --api-key-file <path> (line-separated keys, loaded by main)
   bool self_check = false;        // --self-check

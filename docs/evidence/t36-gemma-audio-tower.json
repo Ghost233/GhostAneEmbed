@@ -1,0 +1,302 @@
+{
+  "format": "gemma-audio-service-evidence/1",
+  "base_url": "http://127.0.0.1:62739",
+  "reference_sha256": "8725b6a03fce3d24bb31c555f19a77a4df94e9a1ac5c829b83880d7b2d2ff89e",
+  "all_passed": true,
+  "cases": [
+    {
+      "id": "audio-tone440-only",
+      "input": {
+        "audio": "tone440_0.8s.wav",
+        "text": null
+      },
+      "expected": {
+        "http": 200,
+        "dimensions": 768,
+        "normalized": true,
+        "cosine_min": 0.999,
+        "prompt_tokens": 24,
+        "audio_soft_tokens": 20
+      },
+      "actual": {
+        "http": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000039103811,
+        "cosine": 0.9999528018454367,
+        "max_abs": 0.001227572529990579,
+        "prompt_tokens": 24,
+        "latency_ms": 3005.606
+      },
+      "passed": true
+    },
+    {
+      "id": "audio-chirp-only",
+      "input": {
+        "audio": "chirp_0.5s.wav",
+        "text": null
+      },
+      "expected": {
+        "http": 200,
+        "dimensions": 768,
+        "normalized": true,
+        "cosine_min": 0.999,
+        "prompt_tokens": 17,
+        "audio_soft_tokens": 13
+      },
+      "actual": {
+        "http": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000027329008,
+        "cosine": 0.9999696713740432,
+        "max_abs": 0.0009430441772638326,
+        "prompt_tokens": 17,
+        "latency_ms": 88.806
+      },
+      "passed": true
+    },
+    {
+      "id": "audio-tone1k-text",
+      "input": {
+        "audio": "tone1k_1.6s.wav",
+        "text": "a steady pure tone of one kilohertz"
+      },
+      "expected": {
+        "http": 200,
+        "dimensions": 768,
+        "normalized": true,
+        "cosine_min": 0.999,
+        "prompt_tokens": 54,
+        "audio_soft_tokens": 40
+      },
+      "actual": {
+        "http": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.000000002441082,
+        "cosine": 0.9999054866320904,
+        "max_abs": 0.0016142577300682082,
+        "prompt_tokens": 54,
+        "latency_ms": 86.487
+      },
+      "passed": true
+    },
+    {
+      "id": "audio-speech-only",
+      "input": {
+        "audio": "speech.wav",
+        "text": null
+      },
+      "expected": {
+        "http": 200,
+        "dimensions": 768,
+        "normalized": true,
+        "cosine_min": 0.999,
+        "prompt_tokens": 71,
+        "audio_soft_tokens": 67
+      },
+      "actual": {
+        "http": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999966036249,
+        "cosine": 0.9999848118483435,
+        "max_abs": 0.0009662960776901375,
+        "prompt_tokens": 71,
+        "latency_ms": 88.458
+      },
+      "passed": true
+    },
+    {
+      "id": "audio-speech-text",
+      "input": {
+        "audio": "speech.wav",
+        "text": "a spoken sentence about a quick brown fox"
+      },
+      "expected": {
+        "http": 200,
+        "dimensions": 768,
+        "normalized": true,
+        "cosine_min": 0.999,
+        "prompt_tokens": 80,
+        "audio_soft_tokens": 67
+      },
+      "actual": {
+        "http": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.9999999962078382,
+        "cosine": 0.999987543594196,
+        "max_abs": 0.0012466902800178509,
+        "prompt_tokens": 80,
+        "latency_ms": 86.796
+      },
+      "passed": true
+    },
+    {
+      "id": "audio-speech-explicit-placeholder",
+      "input": {
+        "audio": "speech.wav",
+        "text": "The spoken sentence: <|audio|> is a clear voice sample."
+      },
+      "expected": {
+        "http": 200,
+        "dimensions": 768,
+        "normalized": true,
+        "cosine_min": 0.999,
+        "prompt_tokens": 82,
+        "audio_soft_tokens": 67
+      },
+      "actual": {
+        "http": 200,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.0000000039824275,
+        "cosine": 0.9999877440741283,
+        "max_abs": 0.0010389533353500346,
+        "prompt_tokens": 82,
+        "latency_ms": 86.654
+      },
+      "passed": true
+    }
+  ],
+  "path_data_uri": {
+    "path_http": 200,
+    "data_http": 200,
+    "byte_identical": true,
+    "passed": true
+  },
+  "rejections": [
+    {
+      "id": "remote-http",
+      "input": {
+        "audio": "http://example.com/a.wav"
+      },
+      "expected": {
+        "http": 400,
+        "must_contain": [
+          "remote",
+          "400",
+          "never downloads"
+        ]
+      },
+      "actual": {
+        "http": 400,
+        "body": "{\"error\":\"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI\"}"
+      },
+      "passed": true
+    },
+    {
+      "id": "remote-https",
+      "input": {
+        "audio": "https://example.com/a.wav"
+      },
+      "expected": {
+        "http": 400,
+        "must_contain": [
+          "remote",
+          "400",
+          "never downloads"
+        ]
+      },
+      "actual": {
+        "http": 400,
+        "body": "{\"error\":\"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI\"}"
+      },
+      "passed": true
+    },
+    {
+      "id": "missing-local-file",
+      "input": {
+        "audio": "/definitely/missing/audio.wav"
+      },
+      "expected": {
+        "http": 400,
+        "must_contain": [
+          "not found"
+        ]
+      },
+      "actual": {
+        "http": 400,
+        "body": "{\"error\":\"audio input rejected: audio file not found or is not a regular file: '/definitely/missing/audio.wav'\"}"
+      },
+      "passed": true
+    },
+    {
+      "id": "corrupt-data-uri",
+      "input": {
+        "audio": "data:audio/wav;base64,bm90IGFuIGF1ZGlv"
+      },
+      "expected": {
+        "http": 400,
+        "must_contain": []
+      },
+      "actual": {
+        "http": 400,
+        "body": "{\"error\":\"audio input rejected: cannot open audio data URI: AudioFileOpenWithCallbacks failed (AudioToolbox OSStatus 1954115647)\"}"
+      },
+      "passed": true
+    },
+    {
+      "id": "audio-and-image",
+      "input": {
+        "audio": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t36-gemma-audio-tower/tools/gemma_audio_reference/audio/tone440_0.8s.wav",
+        "image": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t36-gemma-audio-tower/tools/gemma_audio_reference/audio/tone440_0.8s.wav"
+      },
+      "expected": {
+        "http": 400,
+        "must_contain": [
+          "not supported"
+        ]
+      },
+      "actual": {
+        "http": 400,
+        "body": "{\"error\":\"simultaneous audio and image inputs are not supported in this build; send audio-only, audio+text, image-only or image+text requests\"}"
+      },
+      "passed": true
+    },
+    {
+      "id": "multiple-audio",
+      "input": {
+        "audio": [
+          "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t36-gemma-audio-tower/tools/gemma_audio_reference/audio/tone440_0.8s.wav",
+          "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t36-gemma-audio-tower/tools/gemma_audio_reference/audio/tone440_0.8s.wav"
+        ]
+      },
+      "expected": {
+        "http": 400,
+        "must_contain": [
+          "multiple audio"
+        ]
+      },
+      "actual": {
+        "http": 400,
+        "body": "{\"error\":\"multiple audio inputs are not supported in this build; 'audio' must be a single local path or data:audio/...;base64,... URI string\"}"
+      },
+      "passed": true
+    },
+    {
+      "id": "video-unsupported",
+      "input": {
+        "video": "/tmp/a.mp4"
+      },
+      "expected": {
+        "http": 400,
+        "must_contain": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http": 400,
+        "body": "{\"error\":\"'video' input is not supported in this build; audio, image and text are supported\"}"
+      },
+      "passed": true
+    }
+  ],
+  "recovery": {
+    "http": 200,
+    "byte_identical_to_initial": true,
+    "passed": true
+  }
+}
