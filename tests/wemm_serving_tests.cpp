@@ -727,14 +727,18 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
   check(worst_norm_error <= 0.005, "all native bf16_prefix vectors are L2-normalized within 0.005 (worst " +
                                        std::to_string(worst_norm_error) + ")");
 
-  // Request options: explicit model echo, encoding_format=float, input_type=raw.
+  // Request options: explicit matching model, encoding_format=float, input_type=raw (T04).
   {
     const std::string body = "{\"input\":" + ghostane::json::quote(reference.cases[0].text) +
-                             ",\"model\":\"my-wemm-index\",\"encoding_format\":\"float\",\"input_type\":\"raw\"}";
+                             ",\"model\":\"wemm-embedding-omni-0.9b\",\"encoding_format\":\"float\",\"input_type\":\"raw\"}";
     const EmbedReply reply = request_embedding(service.port, body);
-    check(reply.status == 200 && reply.valid_shape, "explicit model + encoding_format=float + input_type=raw returns 200");
-    check(reply.model == "my-wemm-index", "explicit request model is echoed like llama-server");
+    check(reply.status == 200 && reply.valid_shape, "explicit matching model + encoding_format=float + input_type=raw returns 200");
+    check(reply.model == "wemm-embedding-omni-0.9b", "explicit matching request model reports the instance model id");
     check(reply.embedding == baseline_embedding, "request options produce an identical vector to the default response");
+    const EmbedReply wrong = request_embedding(service.port, "{\"input\":\"hi\",\"model\":\"gemma-a\"}");
+    check(wrong.status == 400 && wrong.raw.find("only serves") != std::string::npos &&
+              wrong.raw.find("wemm-embedding-omni-0.9b") != std::string::npos,
+          "mismatched model name is rejected with 400 instead of echoed or hot-switched");
   }
 
   // Rejections: every one must be explicit HTTP 400 JSON error, never silent.

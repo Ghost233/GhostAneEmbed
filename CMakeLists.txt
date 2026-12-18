@@ -264,4 +264,19 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
             "${WEMM_REFERENCE_DIR}")
   set_tests_properties(ane_quant_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+  add_executable(instance_alias_tests tests/instance_alias_tests.cpp)
+  target_link_libraries(instance_alias_tests PRIVATE ghostane_core)
+  target_compile_options(instance_alias_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME instance_alias COMMAND instance_alias_tests)
+
+  # T04: real dual-process instance binding/alias black-box acceptance.
+  add_executable(instance_alias_blackbox_tests tests/instance_alias_blackbox_tests.cpp)
+  target_link_libraries(instance_alias_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(instance_alias_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME instance_alias_blackbox
+    COMMAND instance_alias_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>")
+  set_tests_properties(instance_alias_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 endif()

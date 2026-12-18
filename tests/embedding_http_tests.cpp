@@ -224,14 +224,18 @@ void test_request_options() {
   std::printf("\n[request options]\n");
   FakeBackend backend;
   const auto explicit_ok = post(
-      R"({"input":"hi","model":"my-index-model","encoding_format":"float","input_type":"raw"})", &backend);
+      R"({"input":"hi","model":"embeddinggemma-2","encoding_format":"float","input_type":"raw"})", &backend);
   check(explicit_ok.status == 200, "explicit model, encoding_format=float and input_type=raw are accepted");
   {
     std::string error;
     const auto root = ghostane::json::parse(explicit_ok.body, &error);
-    check(root.has_value() && root->find("model") && root->find("model")->string == "my-index-model",
-          "request model is echoed like llama-server");
+    check(root.has_value() && root->find("model") && root->find("model")->string == "embeddinggemma-2",
+          "matching request model reports the instance-bound model id");
   }
+  const auto mismatched = post(R"({"input":"hi","model":"my-index-model"})", &backend);
+  check(mismatched.status == 400 && contains(mismatched.body, "only serves") &&
+            contains(mismatched.body, "embeddinggemma-2"),
+        "non-matching request model is explicitly rejected, never echoed or hot-switched");
   const auto nullable = post(R"({"input":"hi","model":null})", &backend);
   check(nullable.status == 400, "model must be a string when present");
   const auto empty_model = post(R"({"input":"hi","model":""})", &backend);
