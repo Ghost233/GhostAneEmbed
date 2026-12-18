@@ -1,0 +1,124 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "wemm_weights.h"
+
+namespace ghostane {
+
+// Validated subset of the checkpoint config.json used by the WeMM text tower.
+struct WemmConfig {
+  int hidden_size = 0;
+  int num_hidden_layers = 0;
+  int num_attention_heads = 0;
+  int num_key_value_heads = 0;
+  int head_dim = 0;
+  int linear_num_key_heads = 0;
+  int linear_num_value_heads = 0;
+  int linear_key_head_dim = 0;
+  int linear_value_head_dim = 0;
+  int linear_conv_kernel_dim = 0;
+  int intermediate_size = 0;
+  float rms_norm_eps = 1e-6f;
+  float rope_theta = 1e7f;
+  int rotary_dim = 0;
+  int vocab_size = 0;
+  int embedding_token_id = -1;
+  int output_dimension = 0;
+  std::vector<int> mrl_dimensions;
+  std::string pooling_normalization;
+  std::vector<std::string> layer_types;
+  int max_tokens = 0;
+  bool attention_bias = false;
+  bool attn_output_gate = false;
+  bool tie_word_embeddings = false;
+  std::string hidden_act;
+  std::string architectures;
+  int linear_layers() const;
+  int full_attention_layers() const;
+};
+
+// Parses config.json from model_dir and validates it describes the supported
+// WeMM-Embedding-Omni-0.9B text tower. Throws std::runtime_error on mismatch.
+WemmConfig load_wemm_config(const std::string &model_dir);
+
+struct WemmLayerTrace {
+  std::string type;  // "linear_attention" or "full_attention"
+  std::vector<float> input;   // [L, hidden]
+  std::vector<float> mixer;   // [L, hidden] (output of linear_attn/self_attn before residual)
+  std::vector<float> output;  // [L, hidden] (decoder layer output)
+};
+
+struct WemmForwardTrace {
+  int seq_len = 0;
+  std::vector<int> input_ids;
+  std::vector<float> token_embeddings;  // [L, hidden]
+  std::vector<WemmLayerTrace> layers;
+  std::vector<float> final_norm;        // [L, hidden]
+  std::vector<float> last_token_hidden; // [hidden]
+  std::vector<std::pair<int, std::vector<float>>> pooled;  // (dimension, vector)
+  std::vector<float> native_embedding;
+};
+
+// CPU FP32 reference implementation of the WeMM text tower. Weights are read
+// from a read-only memory-mapped safetensors file and widened to FP32; the GDN
+// recurrence state and attention math stay in FP32 throughout.
+class WemmModel {
+ public:
+  explicit WemmModel(const std::string &model_dir);
+
+  const WemmConfig &config() const { return config_; }
+  const std::string &model_dir() const { return model_dir_; }
+  const std::string &weights_path() const { return weights_path_; }
+  const SafetensorsFile &weights() const { return weights_; }
+
+  // Runs the full 24-layer forward for a single unpadded sequence.
+  void forward(const std::vector<int> &input_ids, WemmForwardTrace &trace) const;
+
+ private:
+  struct LayerWeights {
+    std::string type;
+    std::vector<float> input_layernorm;
+    std::vector<float> post_attention_layernorm;
+    std::vector<float> mlp_gate;
+    std::vector<float> mlp_up;
+    std::vector<float> mlp_down;
+    // linear_attention (GDN)
+    std::vector<float> in_proj_qkv;
+    std::vector<float> in_proj_z;
+    std::vector<float> in_proj_b;
+    std::vector<float> in_proj_a;
+    std::vector<float> conv1d;
+    std::vector<float> a_log;
+    std::vector<float> dt_bias;
+    std::vector<float> gdn_norm;
+    std::vector<float> out_proj;
+    // full_attention
+    std::vector<float> q_proj;
+    std::vector<float> k_proj;
+    std::vector<float> v_proj;
+    std::vector<float> o_proj;
+    std::vector<float> q_norm;
+    std::vector<float> k_norm;
+  };
+
+  void run_gdn_layer(const LayerWeights &w, const std::vector<float> &normed, int seq_len,
+                     std::vector<float> &mixer) const;
+  void run_attention_layer(const LayerWeights &w, const std::vector<float> &normed, int seq_len,
+                           const std::vector<float> &cos_table, const std::vector<float> &sin_table,
+                           std::vector<float> &mixer) const;
+  void run_mlp(const LayerWeights &w, const std::vector<float> &post_normed, int seq_len,
+               std::vector<float> &mlp_out) const;
+
+  std::string model_dir_;
+  std::string weights_path_;
+  WemmConfig config_;
+  SafetensorsFile weights_;
+  std::string embed_name_;
+  std::vector<LayerWeights> layers_;
+  std::vector<float> final_norm_weight_;
+};
+
+}  // namespace ghostane

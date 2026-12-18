@@ -1,0 +1,24 @@
+ghost-ane-embed self-check: WeMM-Embedding-Omni-0.9B CPU FP32 reference
+model: tencent/WeMM-Embedding-Omni-0.9B @ 027287f57de3d701f73361bfd35a141c997ebd81
+source: /Volumes/外挂/cache/wemm-embedding-omni-0.9B-official (read-only)
+device: cpu   profile: cpu-fp32-reference   ane_used: false   formal_ane_success: false
+scope: CPU FP32 reference only; passing does not establish formal ANE acceleration.
+case text-en-basic: tokens=7 PASS (min layer cosine=1, min vector cosine=0.999995892)
+  dim 64: cosine=0.999997346 max_abs_diff=0.0009765625 l2_norm=0.999742197 PASS
+  dim 128: cosine=0.999995892 max_abs_diff=0.001953125 l2_norm=1.00006254 PASS
+  dim 256: cosine=0.999996772 max_abs_diff=0.0009765625 l2_norm=0.999926541 PASS
+  dim 512: cosine=0.999999495 max_abs_diff=0.00048828125 l2_norm=0.999730692 PASS
+  dim 1024: cosine=0.999996961 max_abs_diff=0.0009765625 l2_norm=1.00007171 PASS
+case text-zh-basic: tokens=11 PASS (min layer cosine=1, min vector cosine=0.999995346)
+  dim 64: cosine=0.999997461 max_abs_diff=0.0009765625 l2_norm=0.9994662 PASS
+  dim 128: cosine=0.999999374 max_abs_diff=0.00048828125 l2_norm=1.00010574 PASS
+  dim 256: cosine=0.999995346 max_abs_diff=0.001953125 l2_norm=1.00003952 PASS
+  dim 512: cosine=0.999996366 max_abs_diff=0.0009765625 l2_norm=1.00000993 PASS
+  dim 1024: cosine=0.999998747 max_abs_diff=0.00048828125 l2_norm=1.00005871 PASS
+case text-mixed-short: tokens=24 PASS (min layer cosine=1, min vector cosine=0.999996577)
+  dim 64: cosine=0.999997734 max_abs_diff=0.001953125 l2_norm=0.99993758 PASS
+  dim 128: cosine=0.999998638 max_abs_diff=0.0009765625 l2_norm=1.00014811 PASS
+  dim 256: cosine=0.999996577 max_abs_diff=0.0009765625 l2_norm=1.0003341 PASS
+  dim 512: cosine=0.999999813 max_abs_diff=0.000244140625 l2_norm=0.99994136 PASS
+  dim 1024: cosine=0.999999432 max_abs_diff=0.000244140625 l2_norm=1.00015002 PASS
+self-check PASSED: 300/300 checks passed, 0 failed across 3/3 cases (CPU FP32 reference only; formal_ane_success=false)

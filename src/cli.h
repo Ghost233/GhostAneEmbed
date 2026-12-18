@@ -13,6 +13,10 @@ constexpr std::uint16_t kDefaultPort = 8080;
 struct CliOptions {
   std::string host = kDefaultHost;
   std::uint16_t port = kDefaultPort;
+  std::string model;              // -m/--model <dir>
+  bool self_check = false;        // --self-check
+  std::string reference_dir;      // --reference-dir <dir> (optional)
+  std::string self_check_output;  // --self-check-output <path> (optional)
   bool show_help = false;
   bool show_version = false;
 };
