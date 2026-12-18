@@ -47,6 +47,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
           return result;
         }
       } else if (argument == "-m" || argument == "--model") {
+        if (!result.options.model.empty()) {
+          result.error = "option '" + argument + "' cannot be given more than once";
+          return result;
+        }
         result.options.model = value;
       } else if (argument == "--reference-dir") {
         result.options.reference_dir = value;
@@ -76,10 +80,6 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--self-check-output' is only valid with '--self-check'";
       return result;
     }
-    if (!result.options.model.empty()) {
-      result.error = "serving a loaded model is not available in this build; use '--self-check' to validate a model offline";
-      return result;
-    }
   }
   return result;
 }
@@ -91,7 +91,9 @@ std::string help_text() {
          "Usage: " + kProgramName + " [options]\n"
          "\n"
          "Options:\n"
-         "  -m, --model <dir>          Model directory (read-only weight source)\n"
+         "  -m, --model <path>         Model path (read-only): EmbeddingGemma 2 GGUF file in serving\n"
+         "                             mode (tokenizer endpoints only; /health stays 503 not_loaded),\n"
+         "                             or official model directory when combined with --self-check.\n"
          "      --self-check           Run offline golden-vector self-check and exit\n"
          "      --reference-dir <dir>  Golden reference directory (default: repo tools/wemm_reference/references)\n"
          "      --self-check-output <path>  Write the JSON self-check report to <path> (default: stdout)\n"
@@ -113,8 +115,24 @@ std::string help_text() {
          "  is not a formal ANE acceleration result.\n"
          "\n"
          "Endpoints (serving mode):\n"
-         "  GET /health         Readiness probe: 200 {\"status\":\"ok\"} once the model is\n"
-         "                      loaded, 503 while it is not loaded or still loading\n";
+         "  GET  /health        Readiness probe: 200 {\"status\":\"ok\"} once the model is\n"
+         "                      loaded, 503 while it is not loaded or still loading\n"
+         "  POST /tokenize      {\"content\": \"text\", \"add_special\": true, \"parse_special\": true,\n"
+         "                       \"with_pieces\": false} -> {\"tokens\": [ids]}\n"
+         "                      Defaults match the official EmbeddingGemma 2 tokenizer:\n"
+         "                      add_special=true adds <bos>/<eos>, parse_special=true\n"
+         "                      recognizes added tokens. with_pieces=true returns\n"
+         "                      {\"id\", \"piece\"} objects with raw vocabulary pieces.\n"
+         "                      Returns 503 when the service was started without -m.\n"
+         "  POST /detokenize    {\"tokens\": [ids], \"skip_special_tokens\": true} -> {\"content\": \"text\"}\n"
+         "                      skip_special_tokens defaults to true (official default),\n"
+         "                      so a default round trip restores the original text.\n"
+         "                      Returns 503 when the service was started without -m.\n"
+         "\n"
+         "Notes:\n"
+         "  /tokenize add_special defaults to true, unlike llama-server (false), to match\n"
+         "  the official EmbeddingGemma 2 tokenizer defaults. Pass add_special=false to\n"
+         "  omit the automatic <bos>/<eos>.\n";
 }
 
 std::string version_text() { return std::string(kProgramName) + " " + GHOSTANE_VERSION; }

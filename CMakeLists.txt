@@ -23,12 +23,16 @@ find_library(ICU_CORE_LIBRARY icucore REQUIRED)
 
 add_library(ghostane_core STATIC
   src/cli.cpp
+  src/gguf.cpp
   src/health.cpp
   src/http_server.cpp
+  src/json.cpp
   src/json_dom.cpp
   src/readiness.cpp
   src/self_check.cpp
   src/signals.cpp
+  src/tokenizer.cpp
+  src/tokenizer_http.cpp
   src/wemm_attention.cpp
   src/wemm_gdn.cpp
   src/wemm_model.cpp
@@ -57,10 +61,24 @@ if(BUILD_TESTING)
   target_compile_options(health_fixture PRIVATE -Wall -Wextra -Wpedantic)
 
   add_executable(blackbox_tests tests/blackbox_tests.cpp)
+  target_link_libraries(blackbox_tests PRIVATE ghostane_core)
   target_compile_options(blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME blackbox
     COMMAND blackbox_tests $<TARGET_FILE:ghost-ane-embed> $<TARGET_FILE:health_fixture>)
   set_tests_properties(blackbox PROPERTIES TIMEOUT 180)
+
+  add_executable(tokenizer_blackbox_tests tests/tokenizer_blackbox_tests.cpp)
+  target_link_libraries(tokenizer_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(tokenizer_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  # The GGUF source is read-only reference input. Override the path with
+  # -DGHOSTANE_GEMMA_GGUF=<file> or the GHOSTANE_GEMMA_GGUF environment
+  # variable; when it is absent the test registers as skipped with a message.
+  set(GHOSTANE_GEMMA_GGUF "" CACHE FILEPATH "EmbeddingGemma 2 GGUF with embedded tokenizer metadata")
+  add_test(NAME gemma_tokenizer_blackbox
+    COMMAND tokenizer_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/cases.json
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF}>,${GHOSTANE_GEMMA_GGUF},$ENV{GHOSTANE_GEMMA_GGUF}>")
+  set_tests_properties(gemma_tokenizer_blackbox PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
 
   add_executable(wemm_tests tests/wemm_tests.cpp)
   target_link_libraries(wemm_tests PRIVATE ghostane_core)
@@ -68,9 +86,8 @@ if(BUILD_TESTING)
   add_test(NAME wemm_unit COMMAND wemm_tests)
 
   # Read-only official WeMM-Embedding-Omni-0.9B checkpoint used by integration
-  # tests when present; tokenizer/numeric unit tests skip explicitly otherwise.
-  set(WEMM_MODEL_DIR "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official"
-      CACHE PATH "Official read-only WeMM-Embedding-Omni-0.9B checkpoint directory for tests")
+  # tests when present; override with -DWEMM_MODEL_DIR=<dir> or WEMM_MODEL_DIR.
+  set(WEMM_MODEL_DIR "" CACHE PATH "Official read-only WeMM-Embedding-Omni-0.9B checkpoint directory for tests")
   set(WEMM_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B")
 
   add_executable(wemm_tokenizer_tests tests/wemm_tokenizer_tests.cpp)
@@ -78,7 +95,7 @@ if(BUILD_TESTING)
   target_compile_options(wemm_tokenizer_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_tokenizer
     COMMAND wemm_tokenizer_tests
-      "${WEMM_MODEL_DIR}/tokenizer.json"
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>/tokenizer.json"
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wemm_tokenizer_cases.json")
 
   add_executable(wemm_selfcheck_tests tests/wemm_selfcheck_tests.cpp)
@@ -87,7 +104,7 @@ if(BUILD_TESTING)
   add_test(NAME wemm_selfcheck
     COMMAND wemm_selfcheck_tests
       $<TARGET_FILE:ghost-ane-embed>
-      "${WEMM_MODEL_DIR}"
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
       "${WEMM_REFERENCE_DIR}")
   set_tests_properties(wemm_selfcheck PROPERTIES TIMEOUT 300)
 endif()
