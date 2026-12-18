@@ -166,7 +166,7 @@ int main(int argc, char **argv) {
   ghostane::MetricsRegistry metrics(parsed.options.metrics);
 
   auto dispatch = [&readiness, &gguf_tokenizer, &engine_mutex, &gemma_engine, &wemm_engine,
-                   wemm_model_directory_mode](const ghostane::HttpRequest &request) -> ghostane::HttpResponse {
+                   wemm_model_directory_mode, alias = parsed.options.alias](const ghostane::HttpRequest &request) -> ghostane::HttpResponse {
         if (request.path() == "/health") {
           if (request.method != "GET" && request.method != "HEAD") {
             return {405, "application/json", R"({"error":"method not allowed"})"};
@@ -196,10 +196,10 @@ int main(int argc, char **argv) {
         const ghostane::EmbeddingBackend *backend =
             current_wemm ? static_cast<const ghostane::EmbeddingBackend *>(current_wemm.get())
                          : static_cast<const ghostane::EmbeddingBackend *>(current_gemma.get());
-        if (auto response = ghostane::handle_model_metadata_request(request, backend, readiness.state())) {
+        if (auto response = ghostane::handle_model_metadata_request(request, backend, readiness.state(), alias)) {
           return *response;
         }
-        if (auto response = ghostane::handle_embedding_request(request, backend, readiness.state())) {
+        if (auto response = ghostane::handle_embedding_request(request, backend, readiness.state(), alias)) {
           return *response;
         }
         return {404, "application/json", R"({"error":"not found"})"};
@@ -228,6 +228,12 @@ int main(int argc, char **argv) {
   } catch (const std::exception &error) {
     std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.what());
     return 1;
+  }
+  if (!parsed.options.alias.empty()) {
+    std::fprintf(stderr,
+                 "%s: instance alias: %s (served model id; underlying canonical model id is reported as "
+                 "underlying_model and is never replaced or hot-switched)\n",
+                 ghostane::kProgramName, parsed.options.alias.c_str());
   }
 
   std::thread loader;

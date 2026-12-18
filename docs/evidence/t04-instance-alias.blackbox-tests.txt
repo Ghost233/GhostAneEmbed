@@ -1,0 +1,71 @@
+ok   [cli-help-documents-alias] exit 0; help lists -a, --alias <name>, underlying_model preservation, rejection without hot-switch and exit 2 validation
+ok   [cli-alias-missing-value] exit 2; missing alias value is a usage error and names requires a value / alias
+ok   [cli-alias-empty] exit 2; empty alias value is a usage error and mentions alias
+ok   [cli-alias-whitespace-only] exit 2; whitespace-only alias is an empty alias usage error
+ok   [cli-alias-newline] exit 2; alias containing a newline is a usage error mentioning control characters or line breaks
+ok   [cli-alias-carriage-return] exit 2; alias containing CR is a usage error mentioning control characters or line breaks
+ok   [cli-alias-tab] exit 2; alias containing a tab is a usage error mentioning control characters or line breaks
+ok   [cli-alias-duplicate] exit 2; duplicate -a/--alias is a usage error mentioning cannot be given more than once
+ok   [cli-alias-outside-serving] exit 2; alias with --self-check is rejected as serving-mode-only before any self-check work
+ok   [both-instances-ready] both processes become healthy (HTTP 200 ok) on distinct ports with distinct PIDs and aliases
+ok   [gemma-initial-props] HTTP 200; id/model/alias=gemma-a; underlying_model=embeddinggemma-2; output_dimensions=768; index_signature present
+ok   [gemma-initial-models] HTTP 200; id/model/alias=gemma-a; underlying_model=embeddinggemma-2; output_dimensions=768; index_signature present
+ok   [wemm-props] HTTP 200; id/model/alias=wemm-b; underlying_model=wemm-embedding-omni-0.9b; output_dimensions=1024; index_signature present
+ok   [wemm-models] HTTP 200; id/model/alias=wemm-b; underlying_model=wemm-embedding-omni-0.9b; output_dimensions=1024; index_signature present
+ok   [props-models-signature-consistent-gemma] both endpoints report the same underlying-model index signature
+ok   [props-models-signature-consistent-wemm] both endpoints report the same underlying-model index signature
+ok   [gemma-encode-alias] HTTP 200; model='gemma-a'; dimensions=768; data[0].embedding has 768 finite values; L2 norm within 0.000100 of 1
+ok   [gemma-encode-omitted-model] HTTP 200; model='gemma-a'; dimensions=768; data[0].embedding has 768 finite values; L2 norm within 0.000100 of 1
+ok   [gemma-omitted-matches-alias] HTTP 200 embedding matches the instance baseline vector (max element diff <= 1e-6)
+ok   [wemm-encode-alias] HTTP 200; model='wemm-b'; dimensions=1024; data[0].embedding has 1024 finite values; L2 norm within 0.005000 of 1
+ok   [wemm-encode-omitted-model] HTTP 200; model='wemm-b'; dimensions=1024; data[0].embedding has 1024 finite values; L2 norm within 0.005000 of 1
+ok   [wemm-omitted-matches-alias] HTTP 200 embedding matches the instance baseline vector (max element diff <= 1e-6)
+ok   [gemma-reject-cross-alias-wemm-b] HTTP 400 JSON error naming requested model 'wemm-b' and the only served model 'gemma-a', stating the instance only serves it and never hot-switches; no data/embedding
+ok   [gemma-reject-underlying-canonical-id] HTTP 400 JSON error naming requested model 'embeddinggemma-2' and the only served model 'gemma-a', stating the instance only serves it and never hot-switches; no data/embedding
+ok   [gemma-reject-unknown-model] HTTP 400 JSON error naming requested model 'unknown-model' and the only served model 'gemma-a', stating the instance only serves it and never hot-switches; no data/embedding
+ok   [wemm-reject-cross-alias-gemma-a] HTTP 400 JSON error naming requested model 'gemma-a' and the only served model 'wemm-b', stating the instance only serves it and never hot-switches; no data/embedding
+ok   [wemm-reject-underlying-canonical-id] HTTP 400 JSON error naming requested model 'wemm-embedding-omni-0.9b' and the only served model 'wemm-b', stating the instance only serves it and never hot-switches; no data/embedding
+ok   [gemma-no-hot-switch-after-rejections] process alive with unchanged PID; log has exactly one 'embedding engine ready' line before and after; no foreign model name or load in log
+ok   [wemm-no-hot-switch-after-rejections] process alive with unchanged PID; log has exactly one 'embedding engine ready' line before and after; no foreign model name or load in log
+ok   [gemma-log-silent-on-rejections] rejected model requests add no new log bytes (no model load/compile attempt)
+ok   [wemm-log-silent-on-rejections] rejected model requests add no new log bytes (no model load/compile attempt)
+ok   [gemma-encode-after-rejections] HTTP 200; model='gemma-a'; dimensions=768; data[0].embedding has 768 finite values; L2 norm within 0.000100 of 1
+ok   [gemma-stable-after-rejections] HTTP 200 embedding matches the instance baseline vector (max element diff <= 1e-6)
+ok   [wemm-encode-after-rejections] HTTP 200; model='wemm-b'; dimensions=1024; data[0].embedding has 1024 finite values; L2 norm within 0.005000 of 1
+ok   [wemm-stable-after-rejections] HTTP 200 embedding matches the instance baseline vector (max element diff <= 1e-6)
+ok   [gemma-props-unchanged-after-rejections] HTTP 200 body byte-identical to initial /props (still alias gemma-a, underlying embeddinggemma-2)
+ok   [gemma-models-unchanged-after-rejections] HTTP 200 body byte-identical to initial /v1/models
+ok   [wemm-props-unchanged-after-rejections] HTTP 200 body byte-identical to initial /props (still alias wemm-b, underlying WeMM)
+ok   [wemm-models-unchanged-after-rejections] HTTP 200 body byte-identical to initial /v1/models
+ok   [stop-gemma-clean] process exits 0 gracefully and its port stops accepting connections
+ok   [wemm-health-after-gemma-stop] HTTP 200 {"status":"ok"} from the still-running WeMM process
+ok   [wemm-props-after-gemma-stop] HTTP 200; id/model/alias=wemm-b; underlying_model=wemm-embedding-omni-0.9b; output_dimensions=1024; index_signature present
+ok   [wemm-encode-after-gemma-stop] HTTP 200; model='wemm-b'; dimensions=1024; data[0].embedding has 1024 finite values; L2 norm within 0.005000 of 1
+ok   [wemm-vector-stable-after-gemma-stop] HTTP 200 embedding matches the instance baseline vector (max element diff <= 1e-6)
+ok   [wemm-encode-omitted-after-gemma-stop] HTTP 200; model='wemm-b'; dimensions=1024; data[0].embedding has 1024 finite values; L2 norm within 0.005000 of 1
+ok   [wemm-reject-gemma-a-after-gemma-stop] HTTP 400 JSON error naming requested model 'gemma-a' and the only served model 'wemm-b', stating the instance only serves it and never hot-switches; no data/embedding
+ok   [wemm-no-hot-switch-after-gemma-stop] process alive with unchanged PID; log has exactly one 'embedding engine ready' line before and after; no foreign model name or load in log
+ok   [gemma-restart-ready] restarted independent process becomes healthy on a new distinct port with a new PID
+ok   [gemma-restarted-props] HTTP 200; id/model/alias=gemma-a; underlying_model=embeddinggemma-2; output_dimensions=768; index_signature present
+ok   [gemma-restarted-models] HTTP 200; id/model/alias=gemma-a; underlying_model=embeddinggemma-2; output_dimensions=768; index_signature present
+ok   [gemma-restarted-metadata-matches-initial] alias binding and metadata bodies are identical across restarts and ports
+ok   [gemma-restarted-encode-alias] HTTP 200; model='gemma-a'; dimensions=768; data[0].embedding has 768 finite values; L2 norm within 0.000100 of 1
+ok   [gemma-restarted-vector-stable] HTTP 200 embedding matches the instance baseline vector (max element diff <= 1e-6)
+ok   [gemma-restarted-encode-omitted] HTTP 200; model='gemma-a'; dimensions=768; data[0].embedding has 768 finite values; L2 norm within 0.000100 of 1
+ok   [wemm-encode-while-gemma-restarted] HTTP 200; model='wemm-b'; dimensions=1024; data[0].embedding has 1024 finite values; L2 norm within 0.005000 of 1
+ok   [wemm-stable-while-gemma-restarted] HTTP 200 embedding matches the instance baseline vector (max element diff <= 1e-6)
+ok   [gemma-restarted-reject-wemm-b] HTTP 400 JSON error naming requested model 'wemm-b' and the only served model 'gemma-a', stating the instance only serves it and never hot-switches; no data/embedding
+ok   [gemma-restarted-reject-underlying-id] HTTP 400 JSON error naming requested model 'embeddinggemma-2' and the only served model 'gemma-a', stating the instance only serves it and never hot-switches; no data/embedding
+ok   [gemma-restarted-no-hot-switch] process alive with unchanged PID; log has exactly one 'embedding engine ready' line before and after; no foreign model name or load in log
+ok   [stop-wemm-clean] process exits 0 gracefully and its port stops accepting connections
+ok   [gemma-health-after-wemm-stop] HTTP 200 {"status":"ok"} from the still-running Gemma process
+ok   [gemma-props-after-wemm-stop] HTTP 200; id/model/alias=gemma-a; underlying_model=embeddinggemma-2; output_dimensions=768; index_signature present
+ok   [gemma-encode-after-wemm-stop] HTTP 200; model='gemma-a'; dimensions=768; data[0].embedding has 768 finite values; L2 norm within 0.000100 of 1
+ok   [gemma-vector-stable-after-wemm-stop] HTTP 200 embedding matches the instance baseline vector (max element diff <= 1e-6)
+ok   [gemma-encode-omitted-after-wemm-stop] HTTP 200; model='gemma-a'; dimensions=768; data[0].embedding has 768 finite values; L2 norm within 0.000100 of 1
+ok   [gemma-reject-wemm-b-after-wemm-stop] HTTP 400 JSON error naming requested model 'wemm-b' and the only served model 'gemma-a', stating the instance only serves it and never hot-switches; no data/embedding
+ok   [gemma-restarted-no-hot-switch-after-wemm-stop] process alive with unchanged PID; log has exactly one 'embedding engine ready' line before and after; no foreign model name or load in log
+ok   [gemma-props-unchanged-after-wemm-stop] HTTP 200 body byte-identical to initial /props
+ok   [stop-gemma-restarted-clean] process exits 0 gracefully and its port stops accepting connections
+
+69 checks, 0 failures
