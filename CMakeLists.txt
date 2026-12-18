@@ -254,6 +254,23 @@ if(BUILD_TESTING)
   target_compile_options(metrics_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME metrics COMMAND metrics_tests)
 
+  # T09a: -np/--parallel concurrency isolation unit tests (loopback server).
+  add_executable(concurrency_tests tests/concurrency_tests.cpp)
+  target_link_libraries(concurrency_tests PRIVATE ghostane_core)
+  target_compile_options(concurrency_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME concurrency COMMAND concurrency_tests)
+
+  # T09a: real-service concurrent request isolation and metrics evidence.
+  add_executable(concurrency_blackbox_tests tests/concurrency_blackbox_tests.cpp)
+  target_link_libraries(concurrency_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(concurrency_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME concurrency_blackbox
+    COMMAND concurrency_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>,${GHOSTANE_TIMEOUT_TEST_CACHE_DIR},$ENV{GHOSTANE_TIMEOUT_TEST_CACHE_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images")
+  set_tests_properties(concurrency_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
   add_executable(metrics_blackbox_tests tests/metrics_blackbox_tests.cpp)
   target_link_libraries(metrics_blackbox_tests PRIVATE ghostane_core)
   target_compile_options(metrics_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)

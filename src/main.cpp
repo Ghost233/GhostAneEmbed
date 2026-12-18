@@ -299,7 +299,11 @@ int main(int argc, char **argv) {
         timer.finish(response);
         return response;
       },
-      parsed.options.timeout_seconds);
+      parsed.options.timeout_seconds, parsed.options.parallelism,
+      ghostane::HttpServerHooks{
+          [&metrics] { metrics.enqueue_request(); },
+          [&metrics] { metrics.dequeue_request(); },
+          [](const ghostane::HttpRequest &request) { return request.path() != "/v1/embeddings"; }});
 
   try {
     server.listen();
@@ -477,20 +481,23 @@ int main(int argc, char **argv) {
                    ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
                    md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
     });
-    std::fprintf(stderr, "%s listening on http://%s:%u (loading %s; /health returns 503; read/write timeout=%ds)\n",
+    std::fprintf(stderr,
+                 "%s listening on http://%s:%u (loading %s; /health returns 503; read/write timeout=%ds; "
+                 "parallelism=%d)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
                  wemm_model_directory_mode
                      ? "WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux)"
                       : (gguf_model_file_mode
                              ? "EmbeddingGemma 2 high-precision GGUF native conversion (F16/BF16 -> Core ML embed_64)"
                              : "EmbeddingGemma 2 Core ML model"),
-                  server.timeout_seconds());
+                  server.timeout_seconds(), server.parallelism());
   } else {
     std::fprintf(stderr,
                  "%s listening on http://%s:%u (%s; inference model not loaded; /health returns 503; "
-                 "read/write timeout=%ds)\n",
+                 "read/write timeout=%ds; parallelism=%d)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
-                 gguf_tokenizer ? "tokenizer loaded" : "tokenizer not loaded", server.timeout_seconds());
+                 gguf_tokenizer ? "tokenizer loaded" : "tokenizer not loaded", server.timeout_seconds(),
+                 server.parallelism());
   }
 
   int exit_code = 0;

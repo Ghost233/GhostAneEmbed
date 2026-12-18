@@ -121,6 +121,21 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.alias = value;
     } else if (argument == "--metrics") {
       result.options.metrics = true;
+    } else if (argument == "-np" || argument == "--parallel") {
+      if (index + 1 >= args.size() || args[index + 1].empty()) {
+        result.error = "option '" + argument + "' requires a value";
+        return result;
+      }
+      if (result.options.parallel_explicit) {
+        result.error = "option '--parallel' cannot be given more than once";
+        return result;
+      }
+      const std::string &value = args[++index];
+      if (!parse_bounded_int(value, kMinParallelism, kMaxParallelism, &result.options.parallelism)) {
+        result.error = "invalid value for '--parallel': '" + value + "' (expected integer 1-64)";
+        return result;
+      }
+      result.options.parallel_explicit = true;
     } else if (argument == "--chunk-state-check") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '--chunk-state-check' requires a value";
@@ -354,6 +369,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--metrics' is only valid in serving mode";
       return result;
     }
+    if (result.options.parallel_explicit) {
+      result.error = "option '-np' / '--parallel' is only valid in serving mode";
+      return result;
+    }
   } else if (chunk_state_mode) {
     if (result.options.model.empty()) {
       result.error = "option '--chunk-state-check' requires '-m' / '--model <model-dir>'";
@@ -389,6 +408,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (result.options.metrics) {
       result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.parallel_explicit) {
+      result.error = "option '-np' / '--parallel' is only valid in serving mode";
       return result;
     }
   } else {
@@ -544,6 +567,24 @@ std::string help_text() {
          "                             request is served; timeout never truncates a normal response.\n"
          "                             Zero, negative, non-integer, out-of-range, missing or\n"
          "                             duplicate values are usage errors and exit code 2.\n"
+         "  -np, --parallel <n>        Maximum number of concurrent POST /v1/embeddings requests\n"
+         "                             executed by dispatch worker threads (integer 1-64, default: 1).\n"
+         "                             Connections are read/written concurrently on bounded I/O\n"
+         "                             threads; fully parsed embedding requests wait in-process for\n"
+         "                             one of n dispatch workers, which runs the handler and writes\n"
+         "                             the response. With 1 embedding inference is serial; with n>1\n"
+         "                             up to n embedding handler lanes execute concurrently (WeMM\n"
+         "                             serializes its stateful shared ANE kernels internally).\n"
+         "                             /health, /props,\n"
+         "                             /v1/models, /tokenize, /detokenize and /metrics run directly\n"
+         "                             on connection threads so slow readers and saturated embedding\n"
+         "                             lanes never block them. In-flight counts requests currently\n"
+         "                             executing in any handler; queue-depth counts only parsed\n"
+         "                             requests waiting for one of the n dispatch workers. Slow\n"
+         "                             response writes remain bounded by -to/--timeout. Zero,\n"
+         "                             negative, non-integer, out-of-range, missing or duplicate\n"
+         "                             values are usage errors and exit code 2. Serving mode only\n"
+         "                             (rejected with --self-check / --chunk-state-check).\n"
          "  -h, --help                 Show this help and exit\n"
          "      --version              Show version and exit\n"
          "\n"

@@ -1,0 +1,110 @@
+
+[CLI -np/--parallel validation]
+PASS cli-help
+PASS cli-np-zero
+PASS cli-parallel-above-range
+PASS cli-parallel-text
+PASS cli-parallel-fractional
+PASS cli-np-missing-value
+PASS cli-parallel-duplicate
+
+[serial baseline service: default parallelism 1]
+PASS serial baseline control endpoints all answer HTTP 200
+PASS serial-text-hello-world
+     baseline text-hello-world   status=200 dim=768 l2=0.999999995 tokens=4 elapsed_ms=9
+PASS serial-text-fox
+     baseline text-fox           status=200 dim=768 l2=1.000000000 tokens=12 elapsed_ms=5
+PASS serial-text-unicode
+     baseline text-unicode       status=200 dim=768 l2=0.999999999 tokens=8 elapsed_ms=5
+PASS serial-mrl-128
+     baseline mrl-128            status=200 dim=128 l2=0.999999992 tokens=4 elapsed_ms=4
+PASS serial-mrl-256
+     baseline mrl-256            status=200 dim=256 l2=1.000000003 tokens=7 elapsed_ms=4
+PASS serial-mrl-512
+     baseline mrl-512            status=200 dim=512 l2=1.000000005 tokens=6 elapsed_ms=4
+PASS serial-image-gradient-a
+     baseline image-gradient-a   status=200 dim=768 l2=1.000000001 tokens=264 elapsed_ms=7189
+PASS serial-image-gradient-b
+     baseline image-gradient-b   status=200 dim=768 l2=1.000000000 tokens=265 elapsed_ms=435
+PASS serial-reject-unknown-field
+PASS serial-reject-model-mismatch
+PASS serial-reject-remote-image
+PASS serial baseline service shuts down cleanly on SIGTERM (exit 0)
+
+[parallel service: -np 2 --metrics -to 1]
+PASS parallel service startup log reports parallelism=2
+PASS ready baseline /metrics reports in_flight=0 and queue_depth=0
+     mixed phase: 34 concurrent requests; 1573 /metrics scrapes; max in_flight=2 max queue_depth=20; non-idle gauge samples=1573
+PASS text-hello-world-concurrent-1
+PASS text-hello-world-concurrent-2
+PASS text-hello-world-concurrent-3
+PASS text-fox-concurrent-1
+PASS text-fox-concurrent-2
+PASS text-fox-concurrent-3
+PASS text-unicode-concurrent-1
+PASS text-unicode-concurrent-2
+PASS text-unicode-concurrent-3
+PASS mrl-128-concurrent-1
+PASS mrl-128-concurrent-2
+PASS mrl-128-concurrent-3
+PASS mrl-256-concurrent-1
+PASS mrl-256-concurrent-2
+PASS mrl-256-concurrent-3
+PASS mrl-512-concurrent-1
+PASS mrl-512-concurrent-2
+PASS mrl-512-concurrent-3
+PASS control-health-1
+PASS control-health-2
+PASS control-props-1
+PASS control-props-2
+PASS control-models-1
+PASS control-models-2
+PASS control-tokenize-1
+PASS control-tokenize-2
+PASS control-detokenize-1
+PASS control-detokenize-2
+PASS reject-unknown-field-concurrent-1
+PASS reject-unknown-field-concurrent-2
+PASS reject-model-mismatch-concurrent-1
+PASS reject-model-mismatch-concurrent-2
+PASS reject-remote-image-concurrent-1
+PASS reject-remote-image-concurrent-2
+PASS mixed workload yielded live non-idle in-flight/queue-depth scrape observations
+
+[peak phase: two image embeddings saturate both lanes, one text request waits]
+     peak phase: scrapes=376 max_in_flight=2 max_queue_depth=1 saw(in_flight=2,queue=1)=1
+     gauge sample: in_flight=2 queue_depth=1
+     gauge sample: in_flight=2 queue_depth=1
+     gauge sample: in_flight=2 queue_depth=1
+     gauge sample: in_flight=2 queue_depth=1
+     gauge sample: in_flight=2 queue_depth=1
+     gauge sample: in_flight=2 queue_depth=1
+PASS peak-image-a
+PASS peak-image-b
+PASS peak-queued-text
+PASS metrics scraped while saturated report real in_flight=2 and queue_depth=1
+PASS peak image phase never exceeds in_flight=2 or queue_depth=1
+
+[timeout phase: slow readers with -to 1 while health, props and recovery embeddings run]
+PASS two slow-reader connections accepted
+PASS health succeeds immediately while two slow readers are attached (elapsed_ms=0)
+PASS props matches serial baseline immediately while slow readers are attached (elapsed_ms=0)
+PASS timeout-slow-readers-closed
+PASS timeout-recovery-embedding
+PASS slow readers did not block direct control requests
+PASS final /metrics is valid and excludes /metrics scrapes from request series
+
+[final metrics ledger reconciliation]
+PASS final-metrics-embedding-ledger
+     ledger: emb200=22 emb400=6 hist_count=28 inf=28 sum_delta=15.386959700 prompt=660 total=660 in_flight=0 queue_depth=0 emb200_delta=22 emb400_delta=6 prompt_delta=660 total_delta=660
+PASS final metrics gauges drain to in_flight=0 and queue_depth=0
+PASS control endpoint counters include concurrent and timeout-phase probes
+PASS embedding duration histogram count/+Inf/sum cover all concurrent and rejected requests
+PASS parallel service log records one slow-header and one slow-body timeout closure (found 1/1)
+PASS parallel service shuts down cleanly on SIGTERM (exit 0)
+PASS concurrent first image requests lazily loaded the vision tower and 512-token bucket exactly once
+
+wrote evidence JSON: /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t09a-concurrency-isolation/docs/evidence/t09a-concurrency-isolation.json
+
+concurrency_blackbox_tests: 76 checks, 0 failure(s)
+RC=0

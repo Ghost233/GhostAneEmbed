@@ -325,6 +325,10 @@ struct GemmaEmbeddingEngine::Impl {
   void *model_handle = nullptr;
   void *embed512_handle = nullptr;
   bool embed512_loaded = false;
+  // Guards one-time lazy creation/read of the shared embed_512 model under
+  // concurrent first image requests (-np > 1). The model itself stays shared;
+  // prediction uses per-request MLMultiArrays so other requests are unaffected.
+  std::mutex embed512_mutex;
   std::unique_ptr<GemmaVisionTower> vision;
   bool vision_available = false;
   std::string vision_detail;
@@ -1166,85 +1170,85 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
   }
 
   @autoreleasepool {
-    if (!impl_->embed512_loaded || impl_->embed512_handle == nullptr) {
-      MLModelConfiguration *bucket_configuration = [[MLModelConfiguration alloc] init];
-      bucket_configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
-      bucket_configuration.functionName = @"embed_512";
-      bucket_configuration.modelDisplayName = @"GhostAneEmbed Gemma embed_512";
-      std::string load_error;
-      std::string bucket_compiled = impl_->info.compiled_model_path;
-      if (impl_->info.raw_safetensors_mode) {
-        // Raw-mode primary text entry contains only embed_64. Multimodal
-        // requests use a separately generated/compiled 512-token raw package
-        // so raw official safetensors remain fully self-contained (no assumed
-        // prebuilt package) while pure text keeps its short bucket.
-        const std::string source_hash = sha256_file(impl_->raw_model_dir + "/model.safetensors");
-        const std::string base = impl_->cache_dir + "/raw_text512/" + source_hash;
-        const std::string package512 = base + "/EmbeddingGemma2Text512.mlpackage";
-        const std::string artifact512 = base + "/EmbeddingGemma2Text512.mlmodelc";
-        std::error_code ec;
-        std::filesystem::create_directories(base, ec);
-        if (ec) {
-          if (error) *error = "cannot prepare raw text512 cache directory: " + ec.message();
+    GAEGemmaCoreMlHolder *bucket_holder = nil;
+    {
+      std::lock_guard<std::mutex> lock(impl_->embed512_mutex);
+      if (!impl_->embed512_loaded || impl_->embed512_handle == nullptr) {
+        MLModelConfiguration *bucket_configuration = [[MLModelConfiguration alloc] init];
+        bucket_configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
+        bucket_configuration.functionName = @"embed_512";
+        bucket_configuration.modelDisplayName = @"GhostAneEmbed Gemma embed_512";
+        std::string load_error;
+        std::string bucket_compiled = impl_->info.compiled_model_path;
+        if (impl_->info.raw_safetensors_mode) {
+          const std::string source_hash = sha256_file(impl_->raw_model_dir + "/model.safetensors");
+          const std::string base = impl_->cache_dir + "/raw_text512/" + source_hash;
+          const std::string package512 = base + "/EmbeddingGemma2Text512.mlpackage";
+          const std::string artifact512 = base + "/EmbeddingGemma2Text512.mlmodelc";
+          std::error_code ec;
+          std::filesystem::create_directories(base, ec);
+          if (ec) {
+            if (error) *error = "cannot prepare raw text512 cache directory: " + ec.message();
+            return EmbedResultKind::kInternalError;
+          }
+          if (!std::filesystem::is_directory(package512, ec)) {
+            GemmaPackageReport report;
+            std::string gen_error;
+            if (!generate_gemma_text_bucket_package(impl_->raw_model_dir, base, 512, kImageBucketSlots, "embed_512",
+                                                    "EmbeddingGemma2Text512.mlpackage", nullptr, &report, &gen_error)) {
+              if (error) *error = "cannot generate raw 512-token text package for multimodal: " + gen_error;
+              return EmbedResultKind::kInternalError;
+            }
+          }
+          if (!std::filesystem::is_directory(artifact512, ec)) {
+            const std::string staging = base + "/staging-text512-" + std::to_string(::getpid());
+            std::string ce;
+            if (!compile_package_into([NSString stringWithUTF8String:package512.c_str()], staging, &ce)) {
+              if (error) *error = "cannot compile raw 512-token text package for multimodal: " + ce;
+              return EmbedResultKind::kInternalError;
+            }
+            std::filesystem::remove_all(artifact512, ec);
+            std::filesystem::rename(staging, artifact512, ec);
+            if (ec) {
+              if (error) *error = "cannot publish compiled raw text512 artifact: " + ec.message();
+              return EmbedResultKind::kInternalError;
+            }
+          }
+          bucket_compiled = artifact512;
+        }
+        NSString *compiled_ns = [NSString stringWithUTF8String:bucket_compiled.c_str()];
+        MLModel *bucket_model =
+            load_model_from_compiled(compiled_ns, bucket_configuration, &load_error);
+        if (bucket_model == nil) {
+          if (error) *error = "cannot load Core ML function embed_512 for multimodal input: " + load_error;
           return EmbedResultKind::kInternalError;
         }
-        if (!std::filesystem::is_directory(package512, ec)) {
-          GemmaPackageReport report;
-          std::string gen_error;
-          if (!generate_gemma_text_bucket_package(impl_->raw_model_dir, base, 512, kImageBucketSlots, "embed_512",
-                                                  "EmbeddingGemma2Text512.mlpackage", nullptr, &report, &gen_error)) {
-            if (error) *error = "cannot generate raw 512-token text package for audio: " + gen_error;
-            return EmbedResultKind::kInternalError;
-          }
+        MLModelDescription *description = bucket_model.modelDescription;
+        std::string description_error;
+        if (!check_multi_array_feature(description.inputDescriptionsByName[@"inputs_embeds"], "inputs_embeds",
+                                       {1, 512, 512}, MLMultiArrayDataTypeFloat16, &description_error) ||
+            !check_multi_array_feature(description.inputDescriptionsByName[@"global_bias"], "global_bias",
+                                       {1, 1, 512, 512}, MLMultiArrayDataTypeFloat16, &description_error) ||
+            !check_multi_array_feature(description.inputDescriptionsByName[@"local_bias"], "local_bias",
+                                       {1, 1, 512, 512}, MLMultiArrayDataTypeFloat16, &description_error) ||
+            !check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool", {16, 512},
+                                       MLMultiArrayDataTypeFloat16, &description_error) ||
+            !check_multi_array_feature(description.outputDescriptionsByName[@"embedding"], "embedding",
+                                       {16, 768}, MLMultiArrayDataTypeFloat32, &description_error)) {
+          if (error) *error = description_error;
+          return EmbedResultKind::kInternalError;
         }
-        if (!std::filesystem::is_directory(artifact512, ec)) {
-          const std::string staging = base + "/staging-text512-" + std::to_string(::getpid());
-          std::string ce;
-          if (!compile_package_into([NSString stringWithUTF8String:package512.c_str()], staging, &ce)) {
-            if (error) *error = "cannot compile raw 512-token text package for audio: " + ce;
-            return EmbedResultKind::kInternalError;
-          }
-          std::filesystem::remove_all(artifact512, ec);
-          std::filesystem::rename(staging, artifact512, ec);
-          if (ec) {
-            if (error) *error = "cannot publish compiled raw text512 artifact: " + ec.message();
-            return EmbedResultKind::kInternalError;
-          }
-        }
-        bucket_compiled = artifact512;
+        GAEGemmaCoreMlHolder *loaded_holder = [[GAEGemmaCoreMlHolder alloc] init];
+        loaded_holder.model = bucket_model;
+        impl_->embed512_handle = (__bridge_retained void *)loaded_holder;
+        impl_->embed512_loaded = true;
+        std::fprintf(stderr,
+                     "%s: gemma text bucket lazy-loaded: state=loaded function=embed_512 profile=fp16 "
+                     "compute_units=cpuAndNeuralEngine bucket_tokens=512 slots=16 artifact=%s\n",
+                     "ghost-ane-embed", bucket_compiled.c_str());
       }
-      NSString *bucket_compiled_ns = [NSString stringWithUTF8String:bucket_compiled.c_str()];
-      MLModel *bucket_model =
-          load_model_from_compiled(bucket_compiled_ns, bucket_configuration, &load_error);
-      if (bucket_model == nil) {
-        if (error) *error = "cannot load Core ML function embed_512 for multimodal input: " + load_error;
-        return EmbedResultKind::kInternalError;
-      }
-      MLModelDescription *description = bucket_model.modelDescription;
-      std::string description_error;
-      if (!check_multi_array_feature(description.inputDescriptionsByName[@"inputs_embeds"], "inputs_embeds",
-                                     {1, 512, 512}, MLMultiArrayDataTypeFloat16, &description_error) ||
-          !check_multi_array_feature(description.inputDescriptionsByName[@"global_bias"], "global_bias",
-                                     {1, 1, 512, 512}, MLMultiArrayDataTypeFloat16, &description_error) ||
-          !check_multi_array_feature(description.inputDescriptionsByName[@"local_bias"], "local_bias",
-                                     {1, 1, 512, 512}, MLMultiArrayDataTypeFloat16, &description_error) ||
-          !check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool", {16, 512},
-                                     MLMultiArrayDataTypeFloat16, &description_error) ||
-          !check_multi_array_feature(description.outputDescriptionsByName[@"embedding"], "embedding",
-                                     {16, 768}, MLMultiArrayDataTypeFloat32, &description_error)) {
-        if (error) *error = description_error;
-        return EmbedResultKind::kInternalError;
-      }
-      GAEGemmaCoreMlHolder *bucket_holder = [[GAEGemmaCoreMlHolder alloc] init];
-      bucket_holder.model = bucket_model;
-      impl_->embed512_handle = (__bridge_retained void *)bucket_holder;
-      impl_->embed512_loaded = true;
-      std::fprintf(stderr,
-                   "%s: gemma text bucket lazy-loaded: state=loaded function=embed_512 profile=fp16 "
-                   "compute_units=cpuAndNeuralEngine bucket_tokens=512 slots=16 artifact=%s\n",
-                   "ghost-ane-embed", impl_->info.compiled_model_path.c_str());
+      bucket_holder = (__bridge GAEGemmaCoreMlHolder *)impl_->embed512_handle;
     }
-    GAEGemmaCoreMlHolder *bucket_holder = (__bridge GAEGemmaCoreMlHolder *)impl_->embed512_handle;
     MLModel *bucket_model = bucket_holder.model;
     if (bucket_model == nil) {
       if (error) *error = "Core ML function embed_512 is no longer available";

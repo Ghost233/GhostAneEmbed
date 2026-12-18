@@ -16,12 +16,18 @@ constexpr std::uint16_t kDefaultPort = 8080;
 constexpr int kDefaultTimeoutSeconds = 600;
 constexpr int kMinTimeoutSeconds = 1;
 constexpr int kMaxTimeoutSeconds = 86400;
+// HTTP dispatch worker lanes (-np/--parallel).
+constexpr int kDefaultParallelism = 1;
+constexpr int kMinParallelism = 1;
+constexpr int kMaxParallelism = 64;
 
 struct CliOptions {
   std::string host = kDefaultHost;
   std::uint16_t port = kDefaultPort;
   int timeout_seconds = kDefaultTimeoutSeconds;  // -to/--timeout <seconds> (1-86400)
   bool timeout_explicit = false;                // true when -to/--timeout was supplied
+  int parallelism = kDefaultParallelism;         // -np/--parallel <n> (1-64)
+  bool parallel_explicit = false;                // true when -np/--parallel was supplied
   // Path passed via -m/--model: GGUF tokenizer file, Core ML model directory in serving mode,
   // or official model directory with --self-check.
   std::string model;
