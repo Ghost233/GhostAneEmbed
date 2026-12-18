@@ -20,10 +20,12 @@
 #include <mutex>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
 #include "coreml_cache.h"
+#include "metrics.h"
 #include "wemm_weights.h"
 
 @interface GAEGemmaVisionCoreMlHolder : NSObject
@@ -241,6 +243,29 @@ bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configurati
   }
   info->compute_plan_summary = summary;
   return true;
+}
+
+// T39a/T39b: bounded retry for Apple CoreML's transient MLComputePlan internal
+// failure (documented in T39a evidence) so a media reload under host
+// contention succeeds; persistent failures keep the real diagnostic.
+bool inspect_compute_plan_with_retry(NSURL *compiled_url, MLModelConfiguration *configuration, const char *function_name,
+                                     GemmaVisionInfo *info, std::string *error) {
+  for (int attempt = 1; attempt <= 3; ++attempt) {
+    std::string attempt_error;
+    if (inspect_compute_plan(compiled_url, configuration, function_name, info, &attempt_error)) return true;
+    const bool transient =
+        attempt_error.find("Failed to construct compute plan, internal failure") != std::string::npos;
+    std::fprintf(stderr,
+                 "%s: gemma vision tower compute plan inspection failed: attempt=%d/3 function=%s transient=%s "
+                 "error=%s\n",
+                 "ghost-ane-embed", attempt, function_name, transient ? "yes" : "no", attempt_error.c_str());
+    if (!transient || attempt == 3) {
+      if (error) *error = attempt_error;
+      return false;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  }
+  return false;
 }
 
 float half_bits_to_float(std::uint16_t bits) {
@@ -669,6 +694,9 @@ struct GemmaVisionTower::Impl {
   GemmaVisionInfo info;
   GemmaVisionInfo video_info;
 
+  // Requires mutex held by caller. Loads the Core ML tower on first call.
+  bool ensure_loaded_locked(bool preload, std::string *error);
+
   ~Impl() {
     if (model_handle != nullptr) {
       GAEGemmaVisionCoreMlHolder *holder = (__bridge_transfer GAEGemmaVisionCoreMlHolder *)model_handle;
@@ -685,6 +713,180 @@ struct GemmaVisionTower::Impl {
 
 GemmaVisionTower::GemmaVisionTower() : impl_(std::make_unique<Impl>()) {}
 GemmaVisionTower::~GemmaVisionTower() = default;
+
+bool GemmaVisionTower::Impl::ensure_loaded_locked(bool preload, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    load_error = message;
+    if (options.metrics != nullptr) options.metrics->set_modality_tower("vision", "unloaded", true);
+    return false;
+  };
+  if (loaded) return true;
+    using Clock = std::chrono::steady_clock;
+    auto elapsed_ms = [](Clock::time_point start) {
+      return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    };
+    const auto total_start = Clock::now();
+    std::fprintf(stderr, "%s: gemma vision tower %s: state=unloaded -> loading function=%s package=%s\n",
+                 "ghost-ane-embed", preload ? "preload requested" : "lazy load requested", kGemmaVisionFunctionName,
+                 resources.package_path.c_str());
+    if (options.metrics != nullptr) options.metrics->set_modality_tower("vision", "loading", true);
+    std::string table_error;
+    if (!read_position_table(resources.position_embeddings_path, &position_table, &table_error)) {
+      load_error = table_error;
+      return fail(table_error);
+    }
+    CoreMlCacheConfig config;
+    config.model_name = "embeddinggemma-2-vision";
+    config.function_name = kGemmaVisionFunctionName;
+    constexpr int kSoftTokens = kGemmaVisionMaxSoftTokens;
+    constexpr int kMaxPatches = kSoftTokens * kPoolingKernel * kPoolingKernel;
+    config.bucket_tokens = kSoftTokens;
+    config.compute_units = "cpuAndNeuralEngine";
+    config.profile = "fp16";
+    config.requested_quant = options.requested_quant.empty() ? "original" : options.requested_quant;
+    NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
+    config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
+    CoreMlSourceFingerprint source;
+    std::string fingerprint_error;
+    if (!compute_vision_source_fingerprint(resources.package_path, resources.position_embeddings_path,
+                                          &source, &fingerprint_error)) {
+      load_error = fingerprint_error;
+      return fail(fingerprint_error);
+    }
+    const std::string cache_key = compute_coreml_cache_key(source, config);
+    const CoreMlCachePaths cache_paths = coreml_cache_paths(options.cache_dir, cache_key);
+    info.cache_key = cache_key;
+    info.cache_source_fingerprint = source.sha256;
+    info.cache_manifest_path = cache_paths.manifest_path;
+    const std::string artifact_path = cache_paths.artifact_dir;
+    MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
+    configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
+    configuration.functionName = @"vision_280";
+    configuration.modelDisplayName = @"GhostAneEmbed Gemma vision_280";
+    NSString *compiled_ns = [NSString stringWithUTF8String:artifact_path.c_str()];
+
+    const auto validate_start = Clock::now();
+    std::string reason;
+    const CoreMlCacheValidation validation =
+        validate_coreml_cache_entry(cache_paths, source, config, &reason);
+    info.cache_validate_ms = elapsed_ms(validate_start);
+    std::string decision = validation == CoreMlCacheValidation::kHit
+                               ? "hit"
+                               : (validation == CoreMlCacheValidation::kMiss ? "miss" : "invalid");
+    std::string action = validation == CoreMlCacheValidation::kHit ? "load" : "compile";
+    double compile_ms = 0.0;
+    double load_ms = 0.0;
+    int compile_calls = 0;
+    MLModel *model = nil;
+    std::string cached_error;
+    if (validation == CoreMlCacheValidation::kHit) {
+      const auto load_start = Clock::now();
+      model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+      load_ms = elapsed_ms(load_start);
+      if (model == nil) {
+        decision = "invalid";
+        action = "compile";
+        reason = "cached vision Core ML model load failed despite valid manifest: " + cached_error;
+      }
+    }
+    if (model == nil) {
+      std::string staging_path;
+      std::string cache_error;
+      if (!prepare_coreml_staging_path(cache_paths, &staging_path, &cache_error)) {
+        load_error = cache_error.empty() ? "cannot prepare vision Core ML cache staging directory" : cache_error;
+        return fail(load_error);
+      }
+      const auto compile_start = Clock::now();
+      ++compile_calls;
+      std::string compile_error;
+      const bool compiled = compile_package_into(
+          [NSString stringWithUTF8String:resources.package_path.c_str()], staging_path, &compile_error);
+      compile_ms = elapsed_ms(compile_start);
+      if (!compiled) {
+        discard_coreml_staging(staging_path);
+        load_error = compile_error + " (cache entry '" + cache_paths.entry_dir + "')";
+        return fail(load_error);
+      }
+      CoreMlCacheManifest manifest;
+      if (!build_coreml_cache_manifest(source, config, staging_path, &manifest, &cache_error)) {
+        discard_coreml_staging(staging_path);
+        load_error = "cannot record compiled vision Core ML cache manifest: " + cache_error;
+        return fail(load_error);
+      }
+      if (!publish_coreml_cache_entry(cache_paths, staging_path, manifest, &cache_error)) {
+        discard_coreml_staging(staging_path);
+        load_error = cache_error.empty() ? "cannot publish compiled vision Core ML cache entry" : cache_error;
+        return fail(load_error);
+      }
+      const auto load_start = Clock::now();
+      model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+      load_ms = elapsed_ms(load_start);
+      if (model == nil) {
+        load_error = "failed to load vision_280 from '" + artifact_path + "' after compiling: " + cached_error;
+        return fail(load_error);
+      }
+    }
+    GAEGemmaVisionCoreMlHolder *holder = [[GAEGemmaVisionCoreMlHolder alloc] init];
+    holder.model = model;
+    model_handle = (__bridge_retained void *)holder;
+    auto discard_loaded_model = [this]() {
+      if (model_handle == nullptr) return;
+      @autoreleasepool {
+        GAEGemmaVisionCoreMlHolder *loaded_holder =
+            (__bridge_transfer GAEGemmaVisionCoreMlHolder *)model_handle;
+        model_handle = nullptr;
+        loaded_holder.model = nil;
+      }
+    };
+
+    MLModelDescription *description = model.modelDescription;
+    std::string description_error;
+    if (!check_multi_array_feature(description.inputDescriptionsByName[@"patches"], "patches",
+                                   {1, kMaxPatches, kHidden}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.inputDescriptionsByName[@"positions"], "positions",
+                                   {1, kMaxPatches, 2}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool",
+                                   {kSoftTokens, kMaxPatches}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.inputDescriptionsByName[@"valid"], "valid",
+                                   {1, kMaxPatches}, MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.inputDescriptionsByName[@"position_embeddings"],
+                                   "position_embeddings", {1, kMaxPatches, kHidden},
+                                   MLMultiArrayDataTypeFloat16, &description_error) ||
+        !check_multi_array_feature(description.outputDescriptionsByName[@"image_tokens"], "image_tokens",
+                                   {1, kSoftTokens, kTextHidden}, MLMultiArrayDataTypeFloat16, &description_error)) {
+      load_error = description_error;
+      discard_loaded_model();
+      return fail(description_error);
+    }
+    std::string plan_error;
+    if (!inspect_compute_plan_with_retry([NSURL fileURLWithPath:compiled_ns], configuration,
+                                         kGemmaVisionFunctionName, &info, &plan_error)) {
+      load_error = plan_error;
+      discard_loaded_model();
+      return fail(plan_error);
+    }
+    info.cache_decision = decision;
+    info.cache_action = action;
+    info.cache_reason = reason;
+    info.cache_compile_ms = compile_ms;
+    info.cache_load_ms = load_ms;
+    info.cache_total_ms = elapsed_ms(total_start);
+    info.cache_compile_calls = compile_calls;
+    info.loaded = true;
+    loaded = true;
+    if (options.metrics != nullptr) options.metrics->set_modality_tower("vision", "loaded", true);
+    std::fprintf(stderr,
+                 "%s: gemma vision tower ready: state=%s function=vision_280 profile=fp16 "
+                 "compute_units=cpuAndNeuralEngine cache_decision=%s cache_action=%s key=%s manifest=%s artifact=%s "
+                 "validate_ms=%.3f compile_ms=%.3f load_ms=%.3f total_ms=%.3f compile_calls=%d reason=\"%s\"\n",
+                 "ghost-ane-embed", preload ? "preloaded" : "lazy-loaded", decision.c_str(), action.c_str(), cache_key.c_str(),
+                 cache_paths.manifest_path.c_str(),
+                 artifact_path.c_str(), info.cache_validate_ms, compile_ms, load_ms, info.cache_total_ms,
+                 compile_calls, reason.c_str());
+    std::fprintf(stderr, "%s: %s\n", "ghost-ane-embed", info.compute_plan_summary.c_str());
+  return true;
+}
 
 std::unique_ptr<GemmaVisionTower> GemmaVisionTower::create(const GemmaVisionOptions &options,
                                                            const GemmaVisionResources &resources,
@@ -713,6 +915,38 @@ std::unique_ptr<GemmaVisionTower> GemmaVisionTower::create(const GemmaVisionOpti
 bool GemmaVisionTower::loaded() const {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   return impl_->loaded;
+}
+
+bool GemmaVisionTower::preload(std::string *error) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  return impl_->ensure_loaded_locked(true, error);
+}
+
+bool GemmaVisionTower::unload(std::string *error) {
+  (void)error;
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  @autoreleasepool {
+    if (impl_->model_handle != nullptr) {
+      GAEGemmaVisionCoreMlHolder *holder =
+          (__bridge_transfer GAEGemmaVisionCoreMlHolder *)impl_->model_handle;
+      impl_->model_handle = nullptr;
+      holder.model = nil;
+      impl_->loaded = false;
+      impl_->info.loaded = false;
+    }
+    if (impl_->video_model_handle != nullptr) {
+      GAEGemmaVisionCoreMlHolder *holder =
+          (__bridge_transfer GAEGemmaVisionCoreMlHolder *)impl_->video_model_handle;
+      impl_->video_model_handle = nullptr;
+      holder.model = nil;
+      impl_->video_loaded = false;
+      impl_->video_info.loaded = false;
+    }
+  }
+  impl_->position_table.clear();
+  impl_->position_table.shrink_to_fit();
+  impl_->position_loaded = false;
+  return true;
 }
 
 bool GemmaVisionTower::video_loaded() const {
@@ -751,7 +985,9 @@ bool GemmaVisionTower::encode_with_budget(const DecodedImage &image, int max_sof
   GemmaVisionInfo &info = max_soft_tokens == kGemmaVisionMaxSoftTokens ? impl_->info : impl_->video_info;
   void *&model_handle = max_soft_tokens == kGemmaVisionMaxSoftTokens ? impl_->model_handle : impl_->video_model_handle;
   bool &budget_loaded = max_soft_tokens == kGemmaVisionMaxSoftTokens ? impl_->loaded : impl_->video_loaded;
-  if (!budget_loaded) {
+  if (max_soft_tokens == kGemmaVisionMaxSoftTokens) {
+    if (!impl_->ensure_loaded_locked(false, error)) return false;
+  } else if (!budget_loaded) {
     using Clock = std::chrono::steady_clock;
     auto elapsed_ms = [](Clock::time_point start) {
       return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
@@ -860,6 +1096,15 @@ bool GemmaVisionTower::encode_with_budget(const DecodedImage &image, int max_sof
     GAEGemmaVisionCoreMlHolder *holder = [[GAEGemmaVisionCoreMlHolder alloc] init];
     holder.model = model;
     model_handle = (__bridge_retained void *)holder;
+    auto discard_budget_model = [&]() {
+      if (model_handle == nullptr) return;
+      @autoreleasepool {
+        GAEGemmaVisionCoreMlHolder *loaded_holder =
+            (__bridge_transfer GAEGemmaVisionCoreMlHolder *)model_handle;
+        model_handle = nullptr;
+        loaded_holder.model = nil;
+      }
+    };
 
     MLModelDescription *description = model.modelDescription;
     std::string description_error;
@@ -877,11 +1122,14 @@ bool GemmaVisionTower::encode_with_budget(const DecodedImage &image, int max_sof
         !check_multi_array_feature(description.outputDescriptionsByName[@"image_tokens"], "image_tokens",
                                    {1, max_soft_tokens, kTextHidden}, MLMultiArrayDataTypeFloat16, &description_error)) {
       impl_->load_error = description_error;
+      discard_budget_model();
       return fail(description_error);
     }
     std::string plan_error;
-    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, function_name, &info, &plan_error)) {
+    if (!inspect_compute_plan_with_retry([NSURL fileURLWithPath:compiled_ns], configuration, function_name, &info,
+                                         &plan_error)) {
       impl_->load_error = plan_error;
+      discard_budget_model();
       return fail(plan_error);
     }
     info.cache_decision = decision;
@@ -893,6 +1141,7 @@ bool GemmaVisionTower::encode_with_budget(const DecodedImage &image, int max_sof
     info.cache_compile_calls = compile_calls;
     info.loaded = true;
     budget_loaded = true;
+    if (impl_->options.metrics != nullptr) impl_->options.metrics->set_modality_tower("vision", "loaded", true);
     std::fprintf(stderr,
                  "%s: gemma vision tower ready: state=lazy-loaded function=%s profile=fp16 "
                  "compute_units=cpuAndNeuralEngine cache_decision=%s cache_action=%s key=%s manifest=%s artifact=%s "
@@ -902,7 +1151,6 @@ bool GemmaVisionTower::encode_with_budget(const DecodedImage &image, int max_sof
                  info.cache_total_ms, compile_calls, reason.c_str());
     std::fprintf(stderr, "%s: %s\n", "ghost-ane-embed", info.compute_plan_summary.c_str());
   }
-
   using Clock = std::chrono::steady_clock;
   const auto preprocess_start = Clock::now();
   GemmaVisionPreparedInputs prepared;

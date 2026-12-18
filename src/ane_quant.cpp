@@ -7,14 +7,14 @@ namespace {
 
 std::string unsupported_message(const std::string &value) {
   return "option '--ane-quant' value '" + value +
-         "' is not implemented in this build; implemented modes are 'original', 'fp16' and 'w8a16' "
-         "(w8a16 is Core ML EmbeddingGemma 2 only; auto, w8a8 and w4a16 are reserved but unsupported)";
+         "' is not implemented in this build; implemented modes are 'original', 'fp16', 'auto' and 'w8a16' "
+         "(w8a16 is Core ML EmbeddingGemma 2 only; w8a8 and w4a16 are reserved but unsupported)";
 }
 
 std::string unknown_message(const std::string &value) {
   return "invalid value for '--ane-quant': '" + value +
-         "' (expected 'original', 'fp16' or 'w8a16'; implemented modes are 'original', 'fp16' and 'w8a16'; "
-         "auto, w8a8 and w4a16 are not implemented in this build)";
+         "' (expected 'original', 'fp16', 'auto' or 'w8a16'; implemented modes are 'original', 'fp16', 'auto' and 'w8a16'; "
+         "w8a8 and w4a16 are not implemented in this build)";
 }
 
 }  // namespace
@@ -31,12 +31,17 @@ AneQuantParseResult parse_ane_quant_mode(const std::string &value) {
     result.mode = AneQuantMode::kFp16;
     return result;
   }
+  if (value == "auto") {
+    result.status = AneQuantParseStatus::kOk;
+    result.mode = AneQuantMode::kAuto;
+    return result;
+  }
   if (value == "w8a16") {
     result.status = AneQuantParseStatus::kOk;
     result.mode = AneQuantMode::kW8A16;
     return result;
   }
-  if (value == "auto" || value == "w8a8" || value == "w4a16") {
+  if (value == "w8a8" || value == "w4a16") {
     result.status = AneQuantParseStatus::kUnsupported;
     result.error = unsupported_message(value);
     return result;
@@ -52,6 +57,8 @@ const char *ane_quant_mode_name(AneQuantMode mode) {
       return "original";
     case AneQuantMode::kFp16:
       return "fp16";
+    case AneQuantMode::kAuto:
+      return "auto";
     case AneQuantMode::kW8A16:
       return "w8a16";
   }
@@ -59,10 +66,11 @@ const char *ane_quant_mode_name(AneQuantMode mode) {
 }
 
 bool ane_quant_is_implemented(AneQuantMode mode) {
-  return mode == AneQuantMode::kOriginal || mode == AneQuantMode::kFp16 || mode == AneQuantMode::kW8A16;
+  return mode == AneQuantMode::kOriginal || mode == AneQuantMode::kFp16 ||
+         mode == AneQuantMode::kAuto || mode == AneQuantMode::kW8A16;
 }
 
-const char *ane_quant_implemented_values() { return "original, fp16, w8a16"; }
+const char *ane_quant_implemented_values() { return "original, fp16, auto, w8a16"; }
 
 bool ane_quant_supported_for_backend(AneQuantBackend backend, AneQuantMode mode) {
   if (!ane_quant_is_implemented(mode)) return false;
@@ -71,7 +79,17 @@ bool ane_quant_supported_for_backend(AneQuantBackend backend, AneQuantMode mode)
 }
 
 const char *ane_quant_backend_implemented_values(AneQuantBackend backend) {
-  return backend == AneQuantBackend::kGemmaCoreMl ? "original, fp16, w8a16" : "original, fp16";
+  return backend == AneQuantBackend::kGemmaCoreMl ? "original, fp16, auto, w8a16" : "original, fp16, auto";
+}
+
+const char *ane_quant_backend_name(AneQuantBackend backend) {
+  return backend == AneQuantBackend::kGemmaCoreMl ? "gemma-coreml" : "wemm-private-ane";
+}
+
+const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend backend) {
+  static const std::vector<std::string> gemma = {kGemmaEffectiveProfile};
+  static const std::vector<std::string> wemm = {kWemmEffectiveProfile};
+  return backend == AneQuantBackend::kGemmaCoreMl ? gemma : wemm;
 }
 
 AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {

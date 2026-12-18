@@ -980,24 +980,24 @@ void test_cli(const std::string &exe, const std::string &home, const std::string
   const Capture help = run_capture(exe, {"--help"}, 15000);
   check(exited_ok(help.status) && !help.timed_out, "--help exits 0");
   for (const char *needle : {"--ane-quant", "original", "fp16", "auto", "w8a16", "w8a8", "w4a16",
-                             "'original', 'fp16' and 'w8a16'", "requested_quant", "source_dtype", "effective_profile",
-                             "exit code 2"}) {
+                             "'original', 'fp16', 'auto' and 'w8a16'", "--ane-quant-records", "requested_quant",
+                             "source_dtype", "effective_profile", "quant_selection", "exit code 2"}) {
     check(has(help.output, needle), std::string("--help documents ") + needle);
   }
-  for (const char *value : {"auto", "w8a8", "w4a16"}) {
+  for (const char *value : {"w8a8", "w4a16"}) {
     const Capture r = run_capture(exe, {"--ane-quant", value}, 15000, home, tmpdir);
     check(!r.timed_out && r.status != 0 && WIFEXITED(r.status) && WEXITSTATUS(r.status) == 1,
           std::string("--ane-quant ") + value + " exits non-zero (1) without starting a service");
     check(has(r.output, "--ane-quant") && has(r.output, value) &&
-              has(r.output, "'original', 'fp16' and 'w8a16'") &&
-              has(r.output, "not implemented in this build"),
-          std::string("--ane-quant ") + value + " error names the value and the implemented original/fp16/w8a16 modes");
+              has(r.output, "'original', 'fp16', 'auto' and 'w8a16'") &&
+              has(r.output, "not implemented in this build") && has(r.output, "reserved but unsupported"),
+          std::string("--ane-quant ") + value + " error names the value and implemented modes");
   }
   for (const char *value : {"bogus", "FP16", "auto2"}) {
     const Capture r = run_capture(exe, {"--ane-quant", value}, 15000, home, tmpdir);
     check(!r.timed_out && WIFEXITED(r.status) && WEXITSTATUS(r.status) == 2 && has(r.output, "--ane-quant") &&
               has(r.output, "invalid value for '--ane-quant'") &&
-              has(r.output, "'original', 'fp16' or 'w8a16'"),
+              has(r.output, "'original', 'fp16', 'auto' or 'w8a16'"),
           std::string("--ane-quant ") + value + " is an unknown value and exits with code 2");
   }
   {
@@ -1020,6 +1020,23 @@ void test_cli(const std::string &exe, const std::string &home, const std::string
     const Capture r = run_capture(exe, {"--ane-quant", "original", "--version"}, 15000, home, tmpdir);
     check(exited_ok(r.status) && has(r.output, "ghost-ane-embed"),
           "--ane-quant original with --version exits 0");
+  }
+  {
+    const Capture r = run_capture(exe, {"--ane-quant", "auto", "--version"}, 15000, home, tmpdir);
+    check(exited_ok(r.status) && has(r.output, "ghost-ane-embed"),
+          "--ane-quant auto is accepted by the real executable (--version exits 0)");
+  }
+  {
+    const Capture r = run_capture(exe, {"--ane-quant", "auto", "--ane-quant-records", "/tmp/nonexistent-t32.json",
+                                        "--version"}, 15000, home, tmpdir);
+    check(exited_ok(r.status) && has(r.output, "ghost-ane-embed"),
+          "--ane-quant auto --ane-quant-records is accepted by CLI parsing (--version exits 0 without reading records)");
+  }
+  {
+    const Capture r = run_capture(exe, {"--ane-quant-records", "/tmp/x", "--self-check", "-m", "/nonexistent"}, 15000, home,
+                                  tmpdir);
+    check(WIFEXITED(r.status) && WEXITSTATUS(r.status) == 2 && has(r.output, "only valid in serving mode"),
+          "--ane-quant-records outside serving mode is rejected (exit 2)");
   }
 }
 

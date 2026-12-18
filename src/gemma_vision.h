@@ -11,6 +11,8 @@
 
 namespace ghostane {
 
+class MetricsRegistry;
+
 // EmbeddingGemma 2 vision front end constants (official Gemma4ImageProcessor,
 // default max_soft_tokens=280 for images; EmbeddingGemma2VideoProcessor uses
 // max_soft_tokens=140 per video frame).
@@ -33,6 +35,8 @@ struct GemmaVisionOptions {
   std::string mmproj;      // explicit -mm/--mmproj package or containing directory
   std::string cache_dir;
   std::string requested_quant = "original";
+  // T39a lifecycle metrics observer (nullptr in standalone unit use).
+  MetricsRegistry *metrics = nullptr;
 };
 
 struct GemmaVisionResources {
@@ -132,6 +136,16 @@ class GemmaVisionTower {
   bool video_loaded() const;
   const GemmaVisionInfo &info() const;
   const GemmaVisionInfo &video_info() const;
+
+  // T39a: compile/load/inspect the vision tower now (before readiness when
+  // --preload-all is explicit). Idempotent once loaded; failures leave the
+  // tower unloaded and report the ready-state error without inventing state.
+  bool preload(std::string *error);
+  // T39b: release both loaded vision Core ML handles (vision_280 images and
+  // vision_140 video frames) and the cached position table while idle. Safe
+  // when already unloaded; the next encode reloads from the validated compiled
+  // cache without recompiling.
+  bool unload(std::string *error);
 
   // Encodes one decoded image into soft tokens: out_tokens has soft_tokens*512
   // float values, out_soft_tokens is the number of real image tokens. The

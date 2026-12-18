@@ -1,0 +1,174 @@
+
+[GGUF gemma-embedding2 namespace mapping]
+ok   all 23 canonical Gemma tensor patterns map to the observed llama.cpp GGUF names
+ok   vision/audio/out-of-range/leading-zero names are not mapped
+
+[GGUF read-only mmap tensor region parsing and validation]
+ok   valid synthetic GGUF parses read-only: 
+ok   header, tensor count and default alignment 32 recorded
+ok   F16 tensor keeps GGUF ne dims, byte size and validated relative/absolute offsets
+ok   BF16/F32 high-precision tensor payload pointers resolve inside the read-only mapping
+ok   read_metadata remains available
+ok   MappedModel move keeps the mapping alive
+ok   bad magic rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/bad-1.gguf' is not a GGUF file (bad magic)
+ok   truncated header rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/bad-2.gguf': unexpected end of file while reading GGUF metadata
+ok   misaligned tensor offset rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/bad-3.gguf': GGUF tensor 'bad_offset.weight' data offset 4 is not aligned to 32 bytes
+ok   out-of-bounds tensor offset rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/bad-4.gguf': GGUF tensor 'oob.weight' data offset 1000000 is out of bounds for file size 4192
+ok   tensor payload exceeds file rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/bad-5.gguf': GGUF tensor 'too_big.weight' data range [96, 2144) exceeds file size 1120
+ok   unknown quantized type Q8_1 rejected rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/bad-6.gguf': GGUF tensor 'q8_1.weight' has unsupported ggml type Q8_1 (code 9); GGUF import supports F32, F16, BF16, Q8_0 and K-quant Q2_K, Q3_K, Q4_K, Q5_K, Q6_K
+ok   unsupported quantized type Q8_K rejected rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/bad-7.gguf': GGUF tensor 'q8_k.weight' has unsupported ggml type Q8_K (code 15); GGUF import supports F32, F16, BF16, Q8_0 and K-quant Q2_K, Q3_K, Q4_K, Q5_K, Q6_K
+ok   Q8_0 block alignment (ne[0] not multiple of 32) rejected rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/bad-8.gguf': GGUF tensor 'q8_align.weight' has Q8_0 block alignment violation: ne[0]=48 is not a multiple of 32
+ok   Q8_0 byte size overflow rejected rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/bad-9.gguf': GGUF tensor 'q8_huge.weight' Q8_0 byte size overflows
+ok   duplicate tensor name rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/bad-10.gguf': duplicate GGUF tensor name 'dup.weight'
+ok   zero dimension rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/bad-11.gguf': GGUF tensor 'zero.weight' has an invalid/overflowing dimension
+ok   general.alignment=16 is honored for tensor data offset/alignment: 
+ok   read-only parsing leaves the synthetic GGUF size unchanged
+ok   GGUF file detection checks regular file magic and rejects directories/missing paths
+
+[GGUF source fingerprint and cache source_dtype isolation]
+ok   single-file GGUF fingerprint covers basename/size/SHA-256 and changes with content
+ok   missing GGUF fingerprint rejected with diagnostic
+ok   cache keys isolate every source_dtype (f16/bf16/q8_0/q2_k/q3_k/q4_k/q5_k/q6_k-gguf) and requested_quant
+
+[Q8_0 block decode: FP16 scale d + 32 x int8 qs]
+ok   synthetic padded Q8_0 block decodes: 
+ok   decoded values equal d * qs exactly for 0, +127, -128 and mixed signs
+ok   two-block Q8_0 payload dequantizes in GGUF row-major order with per-block scales
+ok   finite scales validate: 
+ok   zero scale block is finite and dequantizes to zeros
+ok   non-finite FP16 scale 0x7c00 is rejected by decode/dequantize/validate
+ok   non-finite FP16 scale 0xfc00 is rejected by decode/dequantize/validate
+ok   non-finite FP16 scale 0x7e00 is rejected by decode/dequantize/validate
+ok   non-finite FP16 scale 0xfe00 is rejected by decode/dequantize/validate
+ok   non-finite scale in a later block names block 1: non-finite Q8_0 scale at block 1 (raw fp16 0x7e01)
+ok   Q8_0 element count not divisible by 32 is rejected: Q8_0 element count 33 is not a multiple of 32
+ok   truncated Q8_0 payload is rejected: Q8_0 payload is truncated: expected 68 bytes for 64 elements, got 67
+
+[Q8_0 read-only mmap tensor parsing, boundaries and rejection]
+ok   Q8_0 synthetic GGUF parses read-only: 
+ok   Q8_0 tensor records type, GGUF ne dims, 2 blocks x 34 bytes and validated absolute offset
+ok   mmap-backed Q8_0 payload dequantizes exactly from the read-only mapping: 
+ok   non-finite Q8_0 scale in mapped payload is rejected naming tensor and block: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/q8-nonfinite.gguf': GGUF tensor 'q8.weight' non-finite Q8_0 scale at block 1 (raw fp16 0x7c00)
+ok   Q8_0 tensor whose final block is truncated is rejected with bounds diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/q8-truncated.gguf': GGUF tensor 'q8_trunc.weight' data range [96, 164) exceeds file size 160
+ok   Q8_0 tensor data offset beyond the file is rejected as out of bounds: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/q8-oob.gguf': GGUF tensor 'q8_oob.weight' data offset 1000000 is out of bounds for file size 4192
+ok   read-only Q8_0 parsing leaves the synthetic file unchanged
+
+[K-quant super-block decode: Q2_K/Q3_K/Q4_K/Q5_K/Q6_K, 256 elements per block]
+ok   Q2_K golden super-block byte sizes match the GGML layout (84 bytes)
+ok   Q2_K single super-block decodes all 256 values exactly against independent golden vector
+ok   Q2_K two-super-block payload dequantizes in row-major order with distinct block scales: 
+ok   Q2_K finite two-block payload validates: 
+ok   Q2_K all-zero finite block decodes to 256 finite zeros: 
+ok   Q2_K subnormal finite FP16 super-scales are accepted: 
+ok   Q2_K non-finite d scale 0x7c00 rejected by block decode/validate
+ok   Q2_K non-finite d scale 0xfc00 rejected by block decode/validate
+ok   Q2_K non-finite d scale 0x7e00 rejected by block decode/validate
+ok   Q2_K non-finite d scale 0xfe00 rejected by block decode/validate
+ok   Q2_K non-finite dmin scale 0x7c00 rejected by block decode/validate
+ok   Q2_K non-finite dmin scale 0xfc00 rejected by block decode/validate
+ok   Q2_K non-finite dmin scale 0x7e00 rejected by block decode/validate
+ok   Q2_K non-finite dmin scale 0xfe00 rejected by block decode/validate
+ok   Q2_K non-finite dmin in a later super-block names block 1: non-finite Q2_K scale dmin at block 1 (raw fp16 0x7c00)
+ok   Q2_K element count not divisible by 256 is rejected: Q2_K element count 255 is not a multiple of 256
+ok   Q2_K payload truncated inside the final super-block is rejected: Q2_K payload is truncated: expected 84 bytes for 256 elements, got 83
+ok   Q3_K golden super-block byte sizes match the GGML layout (110 bytes)
+ok   Q3_K single super-block decodes all 256 values exactly against independent golden vector
+ok   Q3_K two-super-block payload dequantizes in row-major order with distinct block scales: 
+ok   Q3_K finite two-block payload validates: 
+ok   Q3_K all-zero finite block decodes to 256 finite zeros: 
+ok   Q3_K subnormal finite FP16 super-scales are accepted: 
+ok   Q3_K non-finite d scale 0x7c00 rejected by block decode/validate
+ok   Q3_K non-finite d scale 0xfc00 rejected by block decode/validate
+ok   Q3_K non-finite d scale 0x7e00 rejected by block decode/validate
+ok   Q3_K non-finite d scale 0xfe00 rejected by block decode/validate
+ok   Q3_K element count not divisible by 256 is rejected: Q3_K element count 255 is not a multiple of 256
+ok   Q3_K payload truncated inside the final super-block is rejected: Q3_K payload is truncated: expected 110 bytes for 256 elements, got 109
+ok   Q4_K golden super-block byte sizes match the GGML layout (144 bytes)
+ok   Q4_K single super-block decodes all 256 values exactly against independent golden vector
+ok   Q4_K two-super-block payload dequantizes in row-major order with distinct block scales: 
+ok   Q4_K finite two-block payload validates: 
+ok   Q4_K all-zero finite block decodes to 256 finite zeros: 
+ok   Q4_K subnormal finite FP16 super-scales are accepted: 
+ok   Q4_K non-finite d scale 0x7c00 rejected by block decode/validate
+ok   Q4_K non-finite d scale 0xfc00 rejected by block decode/validate
+ok   Q4_K non-finite d scale 0x7e00 rejected by block decode/validate
+ok   Q4_K non-finite d scale 0xfe00 rejected by block decode/validate
+ok   Q4_K non-finite dmin scale 0x7c00 rejected by block decode/validate
+ok   Q4_K non-finite dmin scale 0xfc00 rejected by block decode/validate
+ok   Q4_K non-finite dmin scale 0x7e00 rejected by block decode/validate
+ok   Q4_K non-finite dmin scale 0xfe00 rejected by block decode/validate
+ok   Q4_K non-finite dmin in a later super-block names block 1: non-finite Q4_K scale dmin at block 1 (raw fp16 0x7c00)
+ok   Q4_K element count not divisible by 256 is rejected: Q4_K element count 255 is not a multiple of 256
+ok   Q4_K payload truncated inside the final super-block is rejected: Q4_K payload is truncated: expected 144 bytes for 256 elements, got 143
+ok   Q5_K golden super-block byte sizes match the GGML layout (176 bytes)
+ok   Q5_K single super-block decodes all 256 values exactly against independent golden vector
+ok   Q5_K two-super-block payload dequantizes in row-major order with distinct block scales: 
+ok   Q5_K finite two-block payload validates: 
+ok   Q5_K all-zero finite block decodes to 256 finite zeros: 
+ok   Q5_K subnormal finite FP16 super-scales are accepted: 
+ok   Q5_K non-finite d scale 0x7c00 rejected by block decode/validate
+ok   Q5_K non-finite d scale 0xfc00 rejected by block decode/validate
+ok   Q5_K non-finite d scale 0x7e00 rejected by block decode/validate
+ok   Q5_K non-finite d scale 0xfe00 rejected by block decode/validate
+ok   Q5_K non-finite dmin scale 0x7c00 rejected by block decode/validate
+ok   Q5_K non-finite dmin scale 0xfc00 rejected by block decode/validate
+ok   Q5_K non-finite dmin scale 0x7e00 rejected by block decode/validate
+ok   Q5_K non-finite dmin scale 0xfe00 rejected by block decode/validate
+ok   Q5_K non-finite dmin in a later super-block names block 1: non-finite Q5_K scale dmin at block 1 (raw fp16 0x7c00)
+ok   Q5_K element count not divisible by 256 is rejected: Q5_K element count 255 is not a multiple of 256
+ok   Q5_K payload truncated inside the final super-block is rejected: Q5_K payload is truncated: expected 176 bytes for 256 elements, got 175
+ok   Q6_K golden super-block byte sizes match the GGML layout (210 bytes)
+ok   Q6_K single super-block decodes all 256 values exactly against independent golden vector
+ok   Q6_K two-super-block payload dequantizes in row-major order with distinct block scales: 
+ok   Q6_K finite two-block payload validates: 
+ok   Q6_K all-zero finite block decodes to 256 finite zeros: 
+ok   Q6_K subnormal finite FP16 super-scales are accepted: 
+ok   Q6_K non-finite d scale 0x7c00 rejected by block decode/validate
+ok   Q6_K non-finite d scale 0xfc00 rejected by block decode/validate
+ok   Q6_K non-finite d scale 0x7e00 rejected by block decode/validate
+ok   Q6_K non-finite d scale 0xfe00 rejected by block decode/validate
+ok   Q6_K element count not divisible by 256 is rejected: Q6_K element count 255 is not a multiple of 256
+ok   Q6_K payload truncated inside the final super-block is rejected: Q6_K payload is truncated: expected 210 bytes for 256 elements, got 209
+ok   K-quant decoder rejects a non-K ggml type (Q8_0) explicitly: unsupported K-quant ggml type Q8_0 (code 8)
+
+[K-quant read-only mmap tensor parsing, boundaries and rejection]
+ok   Q2_K synthetic GGUF parses read-only: 
+ok   Q2_K tensor records type, GGUF ne dims, two super-blocks and validated absolute offset
+ok   Q2_K mmap-backed payload dequantizes exactly from the read-only mapping: 
+ok   Q2_K super-block alignment violation (ne[0] not multiple of 256) is rejected: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-align-Q2_K.gguf': GGUF tensor 'k_Q2_K.weight' has Q2_K super-block alignment violation: ne[0]=128 is not a multiple of 256
+ok   Q2_K non-finite mapped d scale is rejected naming tensor, type and block: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-nonfinite-Q2_K.gguf': GGUF tensor 'k_Q2_K.weight' non-finite Q2_K scale d at block 0 (raw fp16 0x7c00)
+ok   Q2_K non-finite mapped dmin scale in block 1 is rejected naming tensor, type and block: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-nonfinite-dmin-Q2_K.gguf': GGUF tensor 'k_Q2_K.weight' non-finite Q2_K scale dmin at block 1 (raw fp16 0x7e01)
+ok   Q2_K tensor whose final super-block is truncated is rejected with bounds diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-truncated-Q2_K.gguf': GGUF tensor 'k_Q2_K.weight' data range [96, 180) exceeds file size 179
+ok   Q2_K tensor data offset beyond the file is rejected as out of bounds: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-oob-Q2_K.gguf': GGUF tensor 'k_Q2_K.weight' data offset 1000000 is out of bounds for file size 4192
+ok   Q3_K synthetic GGUF parses read-only: 
+ok   Q3_K tensor records type, GGUF ne dims, two super-blocks and validated absolute offset
+ok   Q3_K mmap-backed payload dequantizes exactly from the read-only mapping: 
+ok   Q3_K super-block alignment violation (ne[0] not multiple of 256) is rejected: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-align-Q3_K.gguf': GGUF tensor 'k_Q3_K.weight' has Q3_K super-block alignment violation: ne[0]=128 is not a multiple of 256
+ok   Q3_K non-finite mapped d scale is rejected naming tensor, type and block: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-nonfinite-Q3_K.gguf': GGUF tensor 'k_Q3_K.weight' non-finite Q3_K scale d at block 0 (raw fp16 0x7c00)
+ok   Q3_K tensor whose final super-block is truncated is rejected with bounds diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-truncated-Q3_K.gguf': GGUF tensor 'k_Q3_K.weight' data range [96, 206) exceeds file size 205
+ok   Q3_K tensor data offset beyond the file is rejected as out of bounds: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-oob-Q3_K.gguf': GGUF tensor 'k_Q3_K.weight' data offset 1000000 is out of bounds for file size 4192
+ok   Q4_K synthetic GGUF parses read-only: 
+ok   Q4_K tensor records type, GGUF ne dims, two super-blocks and validated absolute offset
+ok   Q4_K mmap-backed payload dequantizes exactly from the read-only mapping: 
+ok   Q4_K super-block alignment violation (ne[0] not multiple of 256) is rejected: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-align-Q4_K.gguf': GGUF tensor 'k_Q4_K.weight' has Q4_K super-block alignment violation: ne[0]=128 is not a multiple of 256
+ok   Q4_K non-finite mapped d scale is rejected naming tensor, type and block: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-nonfinite-Q4_K.gguf': GGUF tensor 'k_Q4_K.weight' non-finite Q4_K scale d at block 0 (raw fp16 0x7c00)
+ok   Q4_K non-finite mapped dmin scale in block 1 is rejected naming tensor, type and block: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-nonfinite-dmin-Q4_K.gguf': GGUF tensor 'k_Q4_K.weight' non-finite Q4_K scale dmin at block 1 (raw fp16 0x7e01)
+ok   Q4_K tensor whose final super-block is truncated is rejected with bounds diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-truncated-Q4_K.gguf': GGUF tensor 'k_Q4_K.weight' data range [96, 240) exceeds file size 239
+ok   Q4_K tensor data offset beyond the file is rejected as out of bounds: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-oob-Q4_K.gguf': GGUF tensor 'k_Q4_K.weight' data offset 1000000 is out of bounds for file size 4192
+ok   Q5_K synthetic GGUF parses read-only: 
+ok   Q5_K tensor records type, GGUF ne dims, two super-blocks and validated absolute offset
+ok   Q5_K mmap-backed payload dequantizes exactly from the read-only mapping: 
+ok   Q5_K super-block alignment violation (ne[0] not multiple of 256) is rejected: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-align-Q5_K.gguf': GGUF tensor 'k_Q5_K.weight' has Q5_K super-block alignment violation: ne[0]=128 is not a multiple of 256
+ok   Q5_K non-finite mapped d scale is rejected naming tensor, type and block: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-nonfinite-Q5_K.gguf': GGUF tensor 'k_Q5_K.weight' non-finite Q5_K scale d at block 0 (raw fp16 0x7c00)
+ok   Q5_K non-finite mapped dmin scale in block 1 is rejected naming tensor, type and block: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-nonfinite-dmin-Q5_K.gguf': GGUF tensor 'k_Q5_K.weight' non-finite Q5_K scale dmin at block 1 (raw fp16 0x7e01)
+ok   Q5_K tensor whose final super-block is truncated is rejected with bounds diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-truncated-Q5_K.gguf': GGUF tensor 'k_Q5_K.weight' data range [96, 272) exceeds file size 271
+ok   Q5_K tensor data offset beyond the file is rejected as out of bounds: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-oob-Q5_K.gguf': GGUF tensor 'k_Q5_K.weight' data offset 1000000 is out of bounds for file size 4192
+ok   Q6_K synthetic GGUF parses read-only: 
+ok   Q6_K tensor records type, GGUF ne dims, two super-blocks and validated absolute offset
+ok   Q6_K mmap-backed payload dequantizes exactly from the read-only mapping: 
+ok   Q6_K super-block alignment violation (ne[0] not multiple of 256) is rejected: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-align-Q6_K.gguf': GGUF tensor 'k_Q6_K.weight' has Q6_K super-block alignment violation: ne[0]=128 is not a multiple of 256
+ok   Q6_K non-finite mapped d scale is rejected naming tensor, type and block: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-nonfinite-Q6_K.gguf': GGUF tensor 'k_Q6_K.weight' non-finite Q6_K scale d at block 0 (raw fp16 0x7c00)
+ok   Q6_K tensor whose final super-block is truncated is rejected with bounds diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-truncated-Q6_K.gguf': GGUF tensor 'k_Q6_K.weight' data range [96, 306) exceeds file size 305
+ok   Q6_K tensor data offset beyond the file is rejected as out of bounds: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-vTDgFO/k-oob-Q6_K.gguf': GGUF tensor 'k_Q6_K.weight' data offset 1000000 is out of bounds for file size 4192
+
+158 checks, 0 failures

@@ -1,0 +1,374 @@
+
+[routing and readiness]
+ok   non-embedding paths are left to other handlers
+ok   GET /v1/embeddings is 405
+ok   loading backend returns 503 loading
+ok   unloaded backend returns 503 not loaded
+ok   missing backend never reports embedding success
+ok   unready requests never call the backend
+
+[success response shape]
+ok   valid raw input returns 200
+ok   backend receives the raw text unchanged
+ok   response is strict JSON: 
+ok   response model defaults to the model id
+ok   response object is 'list'
+ok   response has usage object
+ok   usage.prompt_tokens is the evaluated token count
+ok   usage.total_tokens equals prompt_tokens
+ok   single input returns exactly one data entry
+ok   data[0] exists
+ok   data[0].index is 0
+ok   data[0].object is 'embedding'
+ok   float response does not add a nonstandard encoding_format field
+ok   embedding has 768 finite numbers
+ok   omitted dimensions defaults to 768 in the response
+ok   response reports the l2 normalization protocol
+ok   response carries the 768-dimension index signature
+ok   embedding[0] is the re-normalized leading dimension
+ok   embedding[1] round-trips float32 after host normalization
+
+[request options]
+ok   explicit model, encoding_format=float and input_type=raw are accepted
+ok   matching request model reports the instance-bound model id
+ok   non-matching request model is explicitly rejected, never echoed or hot-switched
+ok   model must be a string when present
+ok   empty model is rejected
+ok   input_type=query is routed to the backend with the unchanged text
+ok   input_type=document is routed to the backend with the unchanged text
+ok   invalid input_type literal "Query" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "search_query" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "clustering" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "raw " is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal null is rejected with 400 listing raw, query and document
+ok   invalid input_type literal true is rejected with 400 listing raw, query and document
+ok   invalid input_type literal 1 is rejected with 400 listing raw, query and document
+ok   invalid input_type literal ["query"] is rejected with 400 listing raw, query and document
+ok   invalid input_type values never reach the backend
+ok   prompt_name is routed to the backend while omitted input_type remains raw
+ok   prompt_name with explicit input_type=raw is accepted
+ok   prompt_name combined with non-raw input_type is rejected with 400
+ok   non-string prompt_name literal null is rejected with 400
+ok   non-string prompt_name literal true is rejected with 400
+ok   non-string prompt_name literal 1 is rejected with 400
+ok   non-string prompt_name literal ["STS"] is rejected with 400
+ok   non-string prompt_name literal {"name":"STS"} is rejected with 400
+ok   empty prompt_name is rejected with 400
+
+[request rejections]
+ok   empty body -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: unexpected end of JSON input at offset 0"})
+ok   malformed JSON -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: expected JSON string at offset 1"})
+ok   non-object body -> 400 error mentioning 'JSON object' (got 400 {"error":"request body must be a JSON object"})
+ok   missing input -> 400 error mentioning 'input' (got 400 {"error":"'input' is required and must be a string"})
+ok   numeric input rejected -> 400 error mentioning 'string' (got 400 {"error":"'input' must be a string or a flat image/image+text object"})
+ok   base64 encoding rejected -> 400 error mentioning 'only 'float'' (got 400 {"error":"encoding_format 'base64' is not supported; only 'float' is supported"})
+ok   unknown encoding rejected -> 400 error mentioning 'encoding_format' (got 400 {"error":"encoding_format 'hex' is not supported; only 'float' is supported"})
+ok   non-string encoding_format rejected -> 400 error mentioning 'string' (got 400 {"error":"'encoding_format' must be a string"})
+ok   unsupported MRL dimensions rejected -> 400 error mentioning 'dimensions' (got 400 {"error":"'dimensions' value 384 is not supported; supported dimensions are [128, 256, 512, 768]"})
+ok   unknown field rejected -> 400 error mentioning 'unknown field' (got 400 {"error":"unknown field 'bogus'"})
+ok   rejected requests never reach the backend
+
+[text task routing, omitted input_type and flat objects]
+ok   omitted input_type routes to the backend as raw
+ok   explicit input_type=raw is indistinguishable from omission
+ok   backend without task routing still serves raw
+ok   non-raw input_type on a legacy backend is rejected with 400 naming raw
+ok   document input_type on a legacy backend is rejected with 400 naming raw
+ok   prompt_name on a legacy backend is rejected with 400 naming raw
+ok   legacy backend serves raw again after task rejections
+ok   flat text-only object input_type=query is routed as query
+ok   flat text-only object input_type=document is routed as document
+ok   agreeing top-level and flat-object input_type are accepted
+ok   conflicting top-level and flat-object input_type are rejected with 400
+ok   unsupported input_type inside a flat object is rejected with 400
+ok   top-level prompt_name applies to a flat text-only object
+ok   image object with non-raw input_type is rejected with a text-only diagnostic
+ok   top-level non-raw input_type with an image object is rejected with a text-only diagnostic
+ok   prompt_name with an image object is rejected with a text-only diagnostic
+ok   ordered image parts with non-raw input_type are rejected with a text-only diagnostic
+ok   rejected multimodal task-prefix requests never reach the backend
+ok   valid query request recovers after multimodal task-prefix rejections
+
+[MRL dimensions and signatures]
+ok   dimensions=128: explicit dimensions returns 200
+ok   dimensions=128: embedding has exactly 128 numbers
+ok   dimensions=128: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=128: returned vector has unit L2 norm
+ok   dimensions=128: response dimensions echoes 128
+ok   dimensions=128: response normalization is l2
+ok   dimensions=128: response carries the dimension-specific index signature
+ok   dimensions=128: model id is unchanged
+ok   dimensions=128: usage reports real token count
+ok   dimensions=256: explicit dimensions returns 200
+ok   dimensions=256: embedding has exactly 256 numbers
+ok   dimensions=256: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=256: returned vector has unit L2 norm
+ok   dimensions=256: response dimensions echoes 256
+ok   dimensions=256: response normalization is l2
+ok   dimensions=256: response carries the dimension-specific index signature
+ok   dimensions=256: model id is unchanged
+ok   dimensions=256: usage reports real token count
+ok   dimensions=512: explicit dimensions returns 200
+ok   dimensions=512: embedding has exactly 512 numbers
+ok   dimensions=512: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=512: returned vector has unit L2 norm
+ok   dimensions=512: response dimensions echoes 512
+ok   dimensions=512: response normalization is l2
+ok   dimensions=512: response carries the dimension-specific index signature
+ok   dimensions=512: model id is unchanged
+ok   dimensions=512: usage reports real token count
+ok   dimensions=768: explicit dimensions returns 200
+ok   dimensions=768: embedding has exactly 768 numbers
+ok   dimensions=768: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=768: returned vector has unit L2 norm
+ok   dimensions=768: response dimensions echoes 768
+ok   dimensions=768: response normalization is l2
+ok   dimensions=768: response carries the dimension-specific index signature
+ok   dimensions=768: model id is unchanged
+ok   dimensions=768: usage reports real token count
+ok   omitted dimensions defaults to 768 and matches explicit dimensions=768 exactly
+ok   response signature follows the backend source fingerprint
+
+[invalid dimensions]
+ok   valid dimensions=128 baseline succeeds
+ok   baseline request reached the backend once
+ok   dimensions=zero is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -1 is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=below range 64 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 64 and 128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 256 and 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=unsupported 384 is rejected with HTTP 400 naming dimensions
+ok   dimensions=above 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=beyond native 1024 is rejected with HTTP 400 naming dimensions
+ok   dimensions=float literal 128.0 is rejected with HTTP 400 naming dimensions
+ok   dimensions=fractional 256.5 is rejected with HTTP 400 naming dimensions
+ok   dimensions=string 256 is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean true is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean false is rejected with HTTP 400 naming dimensions
+ok   dimensions=null is rejected with HTTP 400 naming dimensions
+ok   dimensions=array [256] is rejected with HTTP 400 naming dimensions
+ok   dimensions=object is rejected with HTTP 400 naming dimensions
+ok   dimensions=very large integer is rejected with HTTP 400 naming dimensions
+ok   dimensions=int64 overflow is rejected with HTTP 400 naming dimensions
+ok   all invalid dimensions are rejected before calling the backend
+ok   valid request recovers exactly after dimension rejections
+
+[backend failures]
+ok   backend token-limit rejection becomes HTTP 400 with the diagnostic
+ok   backend inference failure becomes HTTP 500
+ok   non-finite model output is rejected instead of emitting invalid JSON
+ok   non-768 embedding is rejected
+ok   zero-norm native output cannot be L2-normalized and returns 500
+ok   non-finite native output is rejected before MRL truncation
+
+[WeMM MRL bf16_prefix backend contract]
+ok   1024-dimension WeMM backend returns 200
+ok   omitted dimensions passes the native default 1024 to the bf16_prefix backend
+ok   WeMM response model defaults to wemm-embedding-omni-0.9b
+ok   WeMM response embeds 1024 finite values
+ok   bf16_prefix native output is returned as-is (no extra HTTP-side renormalization)
+ok   WeMM 1024 response reports dimensions, bf16_prefix and the 1024 index signature
+ok   WeMM dimensions=64: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=64: 200 with exactly 64 finite values
+ok   WeMM dimensions=64: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=64: backend pooled values pass through without HTTP renormalization
+ok   WeMM dimensions=128: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=128: 200 with exactly 128 finite values
+ok   WeMM dimensions=128: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=128: backend pooled values pass through without HTTP renormalization
+ok   WeMM dimensions=256: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=256: 200 with exactly 256 finite values
+ok   WeMM dimensions=256: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=256: backend pooled values pass through without HTTP renormalization
+ok   WeMM dimensions=512: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=512: 200 with exactly 512 finite values
+ok   WeMM dimensions=512: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=512: backend pooled values pass through without HTTP renormalization
+ok   WeMM dimensions=1024: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=1024: 200 with exactly 1024 finite values
+ok   WeMM dimensions=1024: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=1024: backend pooled values pass through without HTTP renormalization
+ok   WeMM invalid dimensions=0 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=-1 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=32 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=63 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=65 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=2048 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=4096 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=1024.0 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions="64" is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=true is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=null is rejected with HTTP 400 naming dimensions
+ok   all invalid WeMM dimensions are rejected before calling the backend
+ok   bf16_prefix backend returning 1024 values for dimensions=64 is rejected with 500 expected 64
+ok   768-dimension l2 response is checked against the metadata default width
+ok   WeMM backend overlong rejection maps to HTTP 400 with real token count and bucket
+
+[T07: observed function/bucket/truncation fields in embedding response]
+ok   truncated Gemma backend response returns 200
+ok   truncation response is strict JSON: 
+ok   usage.prompt_tokens/total_tokens report the actual evaluated (truncated) token count 128
+ok   response records the actually executed function and bucket
+ok   response explicitly marks truncated=true
+ok   response records original_tokens=129 alongside evaluated usage=128
+ok   backends that do not report a selected bucket omit the Gemma bucket fields
+
+[native pooling constraints at HTTP]
+ok   Gemma baseline request without pooling succeeds exactly once
+ok   Gemma explicit pooling=mean matches omitted pooling: HTTP 200 body byte-identical to baseline
+ok   matching pooling keeps exactly one vector for the one input (data[0].index=0)
+ok   Gemma pooling=last is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=cls is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=none is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=rank is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=bogus is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=MEAN is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=empty string is rejected with HTTP 400 naming native mean pooling
+ok   non-string pooling value null is rejected with HTTP 400
+ok   non-string pooling value 1 is rejected with HTTP 400
+ok   non-string pooling value true is rejected with HTTP 400
+ok   non-string pooling value false is rejected with HTTP 400
+ok   non-string pooling value [] is rejected with HTTP 400
+ok   non-string pooling value {} is rejected with HTTP 400
+ok   all rejected pooling overrides are refused before reaching the backend
+ok   valid request recovers exactly after pooling rejections
+ok   WeMM baseline request without pooling succeeds
+ok   WeMM explicit pooling=last matches omitted pooling: HTTP 200 body byte-identical to baseline
+ok   WeMM matching pooling still returns exactly one 1024-d vector for one input
+ok   WeMM pooling=mean is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=cls is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=none is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=rank is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=bogus is rejected with HTTP 400 naming native last over <embedding>
+ok   rejected WeMM pooling overrides never reach the backend
+ok   WeMM valid request recovers exactly after pooling rejections
+
+[text batch: order, index and summed usage]
+ok   string array input returns HTTP 200
+ok   backend evaluates every batch element once in input order
+ok   batch response is strict JSON: 
+ok   batch response has one data entry per input string
+ok   batch usage sums the evaluated tokens of every element (6 + 5 = 11)
+ok   data[0].index is 0
+ok   data[0].object is embedding
+ok   data[1].index is 1
+ok   data[1].object is embedding
+ok   batch data[0] equals the single-request embedding for alpha
+ok   batch data[1] equals the single-request embedding for beta
+ok   different batch elements produce distinct vectors
+
+[text batch: whole-request rejection and recovery]
+ok   valid two-element batch establishes baseline
+ok   batch request 'empty' diagnostic: {"error":"'input' must not be an empty array"}
+ok   batch request 'index 1' diagnostic: {"error":"'input' string batch element at index 1 must be a string"}
+ok   batch request 'index 1' diagnostic: {"error":"'input' string batch element at index 1 must be a string"}
+ok   batch request 'index 1' diagnostic: {"error":"'input' string batch element at index 1 must be a string"}
+ok   batch request 'input' diagnostic: {"error":"'input' array entries must be flat objects with 'text' and/or 'image' fields in this build"}
+ok   empty and malformed batches are rejected before any backend evaluation
+ok   batch request 'index 1' diagnostic: {"error":"batch element at index 1: input is too long: 77 tokens exceeds the 64-token short bucket supported by this build"}
+ok   overlong batch element keeps the real token count and bucket limit in the error
+ok   overlong batch element returns an error only, never partial data
+ok   evaluation stops at the first rejected batch element
+ok   batch backend internal failure keeps HTTP 500 and identifies the failing index
+ok   valid batch recovers byte-identically after rejected and failed batches
+ok   backend receives both samples again after recovery
+
+[text batch: duplicates, mixed lengths, isolation and options]
+ok   single-request 128-dimension baselines exist for three different lengths
+ok   mixed-length batch with request options returns 200 strict JSON
+ok   duplicate inputs produce four data entries
+ok   batch data indices are 0, 1, 2, 3 in input order
+ok   every batch vector matches its same-length single-request 128-dimension vector
+ok   duplicate batch inputs at indices 0 and 2 return identical vectors
+ok   distinct inputs in the same batch keep distinct vectors
+ok   usage sums all four evaluations (6 + 5 + 6 + 11 = 28)
+ok   batch response echoes model, dimensions, normalization and signature
+ok   every batch vector has 128 finite values with unit L2 norm
+ok   companion-replacement and reordered batches succeed
+ok   alpha remains identical when its companion is replaced or when it moves to a later index
+ok   alpha remains identical as the last item of another batch
+ok   invalid dimensions, input_type and encoding_format reject batches before evaluation
+ok   rejected batch options never reach the backend
+ok   a one-element string array produces the same response as the equivalent single string
+ok   a non-finite vector in a batch rejects the whole response at its index
+ok   backends without batch capability reject string arrays and empty arrays without evaluation
+
+[WeMM bf16_prefix batch: MRL dimensions, duplicates, neighbours and whole-batch rejection]
+ok   WeMM bf16_prefix batch dimensions=64: single-request baselines have the pooled width
+ok   WeMM bf16_prefix batch dimensions=64: HTTP 200 strict JSON
+ok   WeMM bf16_prefix batch dimensions=64: one data entry per input string
+ok   WeMM bf16_prefix batch dimensions=64: data[i].index equals input position i
+ok   WeMM bf16_prefix batch dimensions=64: every entry is an embedding vector of exactly d finite-width values
+ok   WeMM bf16_prefix batch dimensions=64: every batch vector equals its same-dimension single-request vector
+ok   WeMM bf16_prefix batch dimensions=64: every value is finite
+ok   WeMM bf16_prefix batch dimensions=64: duplicate inputs at indices 0 and 2 return identical vectors
+ok   WeMM bf16_prefix batch dimensions=64: usage sums every element's real evaluated token count
+ok   WeMM bf16_prefix batch dimensions=64: response echoes model, dimensions, bf16_prefix and dimension signature
+ok   WeMM bf16_prefix batch dimensions=128: single-request baselines have the pooled width
+ok   WeMM bf16_prefix batch dimensions=128: HTTP 200 strict JSON
+ok   WeMM bf16_prefix batch dimensions=128: one data entry per input string
+ok   WeMM bf16_prefix batch dimensions=128: data[i].index equals input position i
+ok   WeMM bf16_prefix batch dimensions=128: every entry is an embedding vector of exactly d finite-width values
+ok   WeMM bf16_prefix batch dimensions=128: every batch vector equals its same-dimension single-request vector
+ok   WeMM bf16_prefix batch dimensions=128: every value is finite
+ok   WeMM bf16_prefix batch dimensions=128: duplicate inputs at indices 0 and 2 return identical vectors
+ok   WeMM bf16_prefix batch dimensions=128: usage sums every element's real evaluated token count
+ok   WeMM bf16_prefix batch dimensions=128: response echoes model, dimensions, bf16_prefix and dimension signature
+ok   WeMM bf16_prefix batch dimensions=256: single-request baselines have the pooled width
+ok   WeMM bf16_prefix batch dimensions=256: HTTP 200 strict JSON
+ok   WeMM bf16_prefix batch dimensions=256: one data entry per input string
+ok   WeMM bf16_prefix batch dimensions=256: data[i].index equals input position i
+ok   WeMM bf16_prefix batch dimensions=256: every entry is an embedding vector of exactly d finite-width values
+ok   WeMM bf16_prefix batch dimensions=256: every batch vector equals its same-dimension single-request vector
+ok   WeMM bf16_prefix batch dimensions=256: every value is finite
+ok   WeMM bf16_prefix batch dimensions=256: duplicate inputs at indices 0 and 2 return identical vectors
+ok   WeMM bf16_prefix batch dimensions=256: usage sums every element's real evaluated token count
+ok   WeMM bf16_prefix batch dimensions=256: response echoes model, dimensions, bf16_prefix and dimension signature
+ok   WeMM bf16_prefix batch dimensions=512: single-request baselines have the pooled width
+ok   WeMM bf16_prefix batch dimensions=512: HTTP 200 strict JSON
+ok   WeMM bf16_prefix batch dimensions=512: one data entry per input string
+ok   WeMM bf16_prefix batch dimensions=512: data[i].index equals input position i
+ok   WeMM bf16_prefix batch dimensions=512: every entry is an embedding vector of exactly d finite-width values
+ok   WeMM bf16_prefix batch dimensions=512: every batch vector equals its same-dimension single-request vector
+ok   WeMM bf16_prefix batch dimensions=512: every value is finite
+ok   WeMM bf16_prefix batch dimensions=512: duplicate inputs at indices 0 and 2 return identical vectors
+ok   WeMM bf16_prefix batch dimensions=512: usage sums every element's real evaluated token count
+ok   WeMM bf16_prefix batch dimensions=512: response echoes model, dimensions, bf16_prefix and dimension signature
+ok   WeMM bf16_prefix batch dimensions=1024: single-request baselines have the pooled width
+ok   WeMM bf16_prefix batch dimensions=1024: HTTP 200 strict JSON
+ok   WeMM bf16_prefix batch dimensions=1024: one data entry per input string
+ok   WeMM bf16_prefix batch dimensions=1024: data[i].index equals input position i
+ok   WeMM bf16_prefix batch dimensions=1024: every entry is an embedding vector of exactly d finite-width values
+ok   WeMM bf16_prefix batch dimensions=1024: every batch vector equals its same-dimension single-request vector
+ok   WeMM bf16_prefix batch dimensions=1024: every value is finite
+ok   WeMM bf16_prefix batch dimensions=1024: duplicate inputs at indices 0 and 2 return identical vectors
+ok   WeMM bf16_prefix batch dimensions=1024: usage sums every element's real evaluated token count
+ok   WeMM bf16_prefix batch dimensions=1024: response echoes model, dimensions, bf16_prefix and dimension signature
+ok   WeMM batch with omitted dimensions equals explicit dimensions=1024 byte-for-byte
+ok   alpha is identical when duplicates, removed/replaced neighbours and reorders change its batch position
+ok   valid three-element bf16_prefix batch establishes a baseline
+ok   overlong item at index 0 rejects the whole batch with HTTP 400 naming that index
+ok   overlong item at index 0 returns no partial data
+ok   evaluation stops at rejected batch index 0
+ok   overlong item at index 1 rejects the whole batch with HTTP 400 naming that index
+ok   overlong item at index 1 returns no partial data
+ok   evaluation stops at rejected batch index 1
+ok   overlong item at index 2 rejects the whole batch with HTTP 400 naming that index
+ok   overlong item at index 2 returns no partial data
+ok   evaluation stops at rejected batch index 2
+ok   every overlong batch position (0, 1, 2) is rejected as a whole with its index
+ok   a valid bf16_prefix batch recovers byte-identically after every rejected batch
+ok   malformed batch rejected with HTTP 400 mentioning 'string batch element at index 1' and no data
+ok   malformed batch rejected with HTTP 400 mentioning 'string batch element at index 2' and no data
+ok   malformed batch rejected with HTTP 400 mentioning 'string batch element at index 1' and no data
+ok   empty array with dimensions is rejected before evaluation
+ok   non-string batch elements never reach the backend
+ok   invalid batch dimensions are rejected before evaluation with no data
+ok   invalid batch encoding_format is rejected before evaluation
+ok   non-raw input_type batch is rejected at index 0 without evaluating later elements or returning data
+ok   prompt_name batch is rejected at index 0 without evaluating later elements or returning data
+ok   valid batch recovers byte-identically after malformed and option rejections
+
+342 checks, 0 failures
