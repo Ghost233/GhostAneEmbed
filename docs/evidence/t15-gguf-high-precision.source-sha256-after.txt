@@ -1,0 +1,2 @@
+0d4350867eddbb94af485501a3d07e9374c47779d88f8a39cd1abd6a8e2d0901  557950240  /Volumes/外挂/lmstudio/models/unsloth/embeddinggemma-2-GGUF/embeddinggemma-2-F16.gguf
+f315cbbb30dd487e44d501c8902abe88808755e43753a96beed1964f0a48aa4f  557950240  /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf

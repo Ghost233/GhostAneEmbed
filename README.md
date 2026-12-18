@@ -10,9 +10,9 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ```
 
-当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T06 维度与索引签名、T13a 自动编译与内容寻址缓存、T14 Gemma 原始 safetensors 零 Python 原生转换、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务、T28 `--ane-quant original`（默认）与显式 `fp16` 档位隔离，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）。
+当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T06 维度与索引签名、T13a 自动编译与内容寻址缓存、T14 Gemma 原始 safetensors 零 Python 原生转换、T15 EmbeddingGemma 2 高精度 GGUF（F16/BF16）只读导入与原生 Core ML 转换、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务、T28 `--ane-quant original`（默认）与显式 `fp16` 档位隔离，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）。
 
-- `-m/--model <embeddinggemma-2-F16.gguf>`：只读加载 GGUF 元数据中的 `tokenizer.ggml.*` 词表与分词器（要求 `tokenizer.ggml.model=gemma4`），提供 `/tokenize`、`/detokenize`；未加载推理模型，`/health` 保持 `503 {"status":"not_loaded"}`，`/v1/embeddings` 返回 503。
+- `-m/--model <embeddinggemma-2-F16.gguf|embeddinggemma-2-BF16.gguf>`：完整的 F16/BF16 高精度 GGUF（含张量）自动读取只读 GGUF 元数据/张量命名空间并原生转换为 Core ML `embed_64` 文本包，提供 `/tokenize`、`/detokenize` 与真实 `/v1/embeddings`（加载期 `/health` 503 loading，就绪 200 ok）；仅含元数据、`tensor_count=0` 的 GGUF 保持 T02 分词器模式（`/tokenize`、`/detokenize` 可用，`/health` 保持 `503 {"status":"not_loaded"}`，`/v1/embeddings` 返回 503）。
 - `-m/--model <model-dir>`：加载兼容的 EmbeddingGemma 2 Core ML 包与外置词表，提供真实 `POST /v1/embeddings`（单条 raw 文本，短桶 64 tokens）。目录需包含：
   - `EmbeddingGemma2Text.mlpackage`：fp16 ML Program、多函数包（至少含 `embed_64`，输入签名 `inputs_embeds[1,64,512]`、`global_bias/local_bias[1,1,64,64]`、`pool[8,64]` 均为 float16，输出 `embedding[8,768]` float32）；
   - `embeddings.bf16`：262144 × 512 小端 BF16 外置嵌入表（268435456 字节）；
@@ -222,6 +222,24 @@ curl -s http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json' 
 - **证据与重放**：逐项输入/预期/实际、设备跟踪与命令见 [docs/evidence/t23-wemm-0.9b-text-service.md](docs/evidence/t23-wemm-0.9b-text-service.md)，机器可读结果见 [t23-wemm-0.9b-text-service.json](docs/evidence/t23-wemm-0.9b-text-service.json)；外部采集/独立复核工具见 [tools/wemm_serving_reference/README.md](tools/wemm_serving_reference/README.md)。
 - **范围边界**：长上下文分块服务 T24、任务前缀 T25a、WeMM MRL 签名 T25b、批量 T25c、GGUF/MLX 打包 T26/T27 不在本单；媒体输入、生成与动态 MoE 不在本服务内。
 
+## T15 GGUF 高精度导入（F16 / BF16，零 Python 原生转换）
+
+
+
+- **入口与兼容**：`ghost-ane-embed -m <embeddinggemma-2-F16.gguf|embeddinggemma-2-BF16.gguf> --cache-dir <cache>`，不新增必需参数。`gguf::read_metadata` 看到 `tensor_count>0` 时进入完整文本主干加载（后台转换/编译/加载，`/health` 先 503 loading 后就绪 200）；`tensor_count=0` 的元数据 GGUF 仍走 T02 分词器模式。单进程仍只服务一个模型，GGUF 高精度模式声明 `modalities=["text"]`、不加载视觉塔，`--mmproj` 明确拒绝。
+
+- **只读 mmap 张量解析**：`src/gguf.{h,cpp}` 新增 `gguf::MappedModel`（`O_RDONLY` + `PROT_READ/MAP_PRIVATE`），解析 GGUF v2/v3 元数据与张量信息区（name、GGUF `ne` 维序、ggml_type F32/F16/BF16、相对/绝对 data offset、对齐与边界），校验重复名、零/溢维、越界、非 2 的幂 `general.alignment`，并拒绝 Q4_K 等非高精度类型且诊断点名张量和类型；原文件不写入。
+
+- **命名空间与形状映射**：`src/gemma_gguf_converter.{h,cpp}` 将 llama.cpp `gemma-embedding2` 命名空间映射到 EmbeddingGemma 2 规范布局（`token_embd.weight` → `language_model.embed_tokens.weight`、`output.weight` → `embedding_projection.weight`、`output_norm.weight` → `norm.weight`、`per_layer_model_proj.weight`/`per_layer_proj_norm.weight` → PLE 全局投影/归一化、`blk.N.attn_norm/post_attention_norm/ffn_norm/post_ffw_norm/post_norm/layer_output_scale` → 对应 5 个 layernorm 与 `layer_scalar`、`attn_q/k/v/output`/`attn_q_norm/k_norm` → self_attn、`ffn_gate/up/down` → MLP、`inp_gate/proj` → PLE block）。GGUF 维序为规范 HF 形状的反序，行主序字节不变（实测层范数/GQA/MLP/PLE 映射逐值匹配官方 safetensors）。所有张量形状、类型（源 F16 允许 F16/F32 图权重、源 BF16 允许 BF16/F32，嵌入表必须与源 dtype 一致）与缺失张量校验失败时给出含 GGUF 张量名、规范槽、实际/预期形状或类型的诊断并非零退出。
+
+- **源类型与转换**：`token_embd.weight` 类型决定实际源档位字符串 `f16-gguf` 或 `bf16-gguf`；图权重经 IEEE RNE 写为 FP16 ML Program 权重；`embeddings.bf16` 由 F16（FP16→BF16 RNE）、BF16（保留）或 F32（RNE）编码为 262144×512 小端 BF16。复用 T14 的共享构图/重量写出逻辑（`src/gemma_safetensors_converter.{h,cpp}` 的 `generate_gemma_package_from_source` + `src/mlprogram_writer.{h,cpp}`），生成 `EmbeddingGemma2Text.mlpackage`（`embed_64`、4,784 MIL ops、401 weight blobs）、`embeddings.bf16` 与 `conversion_report.json`；分词器继续直接从只读 GGUF 元数据加载，不在缓存合成 `tokenizer.json`。原生引擎运行时零 Python/coremltools/protobuf 依赖。
+
+- **缓存与档位**：复用 `src/coreml_cache.{h,cpp}` 内容寻址缓存（`--cache-dir > GHOST_ANE_EMBED_CACHE_DIR > $HOME/Library/Caches/GhostAneEmbed > passwd > /tmp/GhostAneEmbed`）。`compute_gemma_gguf_source_fingerprint` 以 basename/字节数/SHA-256 绑定单个只读 GGUF；`CoreMlCacheConfig.source_dtype`（`f16-gguf`/`bf16-gguf`）与 `requested_quant`（T28 `original`/`fp16`）进入 cache key 与 manifest 校验，F16 与 BF16 缓存条目共存且互不串用。冷启动 `decision=miss action=compile` 记录原生转换/编译/加载分项；热启动 `decision=hit action=load`、`compile_calls=0`、`conversion_decision=cache-hit calls=0`，manifest 字节不变并校验 4 个编译文件 + 5 个生成资产。
+
+- **实测精度与性能**：F16（`general.file_type=1`，218 个 F16 + 194 个 F32 图权重张量）与 BF16（`general.file_type=32`，218 个 BF16 + 194 个 F32）两种源均与官方 FP32 PyTorch 参考逐项对照：9 条原生 768 维 + 9×4 MRL（128/256/512/768）全部有限值、L2 归一化（最大 |L2-1| ≤ 2.1e-8）、逐项余弦 ≥ 0.999（最小 0.999984093537，与 T14 参考结果一致）；`/tokenize` 43/43、`/detokenize` 101/101 官方用例逐项一致。外部采集器记录冷/热就绪耗时、转换/编译/加载耗时、60 次真实嵌入负载（全 200）与运行期 `H1xANELoadBalancerDirectPathClient` IOKit `pid <server_pid>, ghost-ane-embed` 归属；compute plan `embed_64 ops=4784; neural_engine ops=4322 weight=1.000000`。逐项输入/预期/实际见 [docs/evidence/t15-gguf-high-precision.md](docs/evidence/t15-gguf-high-precision.md)（机器可读 [t15-gguf-high-precision.json](docs/evidence/t15-gguf-high-precision.json)）；采集脚本见 [tools/t15_reference/collect_evidence.py](tools/t15_reference/collect_evidence.py)。
+
+
+
 ## T28 原始权重与显式 FP16（`--ane-quant original` / `fp16`）
 
 - **CLI 约定**：新增 `--ane-quant <mode>`，默认 `original`，支持显式 `fp16`；两者在服务启动、`GET /props`、`GET /v1/models` 与 `POST /v1/embeddings` 中均可区分查询。尚未实现的档位 `auto`、`w8a16`、`w8a8`、`w4a16` 明确报错退出（退出码 1，说明当前构建仅实现 `original` 与 `fp16`）；未知值、缺少值、重复选项与非服务模式（`--self-check` / `--chunk-state-check`）用法以退出码 2 报错；`--help` 与本节同步说明。
@@ -234,18 +252,22 @@ curl -s http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json' 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DGHOSTANE_GEMMA_GGUF=/path/to/embeddinggemma-2-F16.gguf \
+  -DGHOSTANE_GEMMA_GGUF_F16=/path/to/embeddinggemma-2-F16.gguf \
+  -DGHOSTANE_GEMMA_GGUF_BF16=/path/to/embeddinggemma-2-BF16.gguf \
   -DGHOSTANE_GEMMA_COREML_DIR=/path/to/embeddinggemma-2-ane-dir
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
 - `blackbox`：T01 CLI/就绪探针测试。
-- `gemma_tokenizer_blackbox`：驱动真实服务进程，逐项比对官方 43 条 `/tokenize`、101 条 `/detokenize` 用例；未提供或找不到 GGUF 时显式报告 SKIP（返回码 77）。
+- `gemma_tokenizer_blackbox`：驱动真实服务进程，逐项比对官方 43 条 `/tokenize`、101 条 `/detokenize` 用例；完整 F16/BF16 GGUF 进入 T15 完整模型模式（`/health` 503 loading→200 ok，日志含分词器加载/native conversion/ready），另用合成的元数据-only GGUF（`tensor_count=0`）验证 T02 旧契约（`/health` 503 not_loaded、`/tokenize`、`/detokenize` 可用、`/v1/embeddings` 503）；未提供或找不到 GGUF 时显式报告 SKIP（返回码 77）。
 - `embedding_http`：`/v1/embeddings` 请求校验、响应字段、usage、拒绝与错误分类的纯单元测试（不依赖模型）。
 - `model_metadata`：权重源指纹与 IndexSignature 独立 SHA-256 夹具、维度校验、MRL 截断重归一化、`/props`/`/v1/models` 能力文档与就绪门控的纯单元测试（不依赖模型）。
 - `gemma_tokenizer_json`：原生 Gemma `tokenizer.json` 加载/BPE/诊断单元测试（合成夹具，不依赖模型）。
 - `embedding_blackbox`：以真实服务进程驱动兼容 Core ML 包，逐项比对官方 T03/T06 参考向量（含 128/256/512/768 维官方 MRL 参考）、`/props`/`/v1/models` 能力与每维签名、非法维度拒绝与恢复、`/tokenize`、usage、`encoding_format=float`、`model` 回显、`--embedding`/`--embeddings`/省略开关、加载期元数据 503、就绪 200、超长/字段拒绝与恢复；未提供模型目录时 SKIP（返回码 77）。可用环境变量 `GHOSTANE_GEMMA_COREML_DIR` 指定模型目录，`GHOSTANE_TEST_CACHE_DIR` 复用编译缓存，`GHOSTANE_TEST_HOME` 指定子进程可写的 Core ML 缓存 HOME（本机沙箱建议设为 `/tmp/...` 可写路径，避免 Core ML 在沙箱内加载外部卷 HOME 失败）。
 - `gemma_cache`：T13a 缓存纯单元测试（合成文件，不依赖模型目录或 Core ML）。
+- `gemma_gguf_converter`：T15 GGUF 张量信息区只读 mmap 解析/对齐/越界/类型拒绝、gemma-embedding2→HF 命名空间映射、单文件源指纹与 `source_dtype`/`requested_quant` cache key 隔离的纯单元测试（合成 GGUF，不依赖模型）。
+- `gemma_gguf_blackbox`：T15 真实进程黑盒验收，F16 与 BF16 两种源分别验证冷转换+Core ML 编译+ANE 加载、`/health` 503 loading→200 ok、官方嵌入 9 原生 + 36 MRL 向量（冷/热）、官方 43 `/tokenize` + 101 `/detokenize`、热缓存命中无重新转换/编译且 manifest 不变、缓存键/清单 `source_dtype` 隔离、形状/类型/缺失/偏移/架构拒绝诊断与只读源 inode/mtime/size/SHA-256 前后不变；GGUF 路径通过 `-DGHOSTANE_GEMMA_GGUF_F16` / `-DGHOSTANE_GEMMA_GGUF_BF16`（或环境变量）提供，两个都缺失时 SKIP（返回码 77）。
 - `gemma_cache_blackbox`：T13a 真实服务进程黑盒验收；模型目录通过 `-DGHOSTANE_GEMMA_COREML_DIR=<dir>` 或 `GHOSTANE_GEMMA_COREML_DIR` 提供，未提供时 SKIP（返回码 77）。测试在隔离临时 HOME/缓存目录中运行并自行校验原始只读源前后 SHA-256 不变。
 - `gemma_vision`：T34 纯单元测试（不依赖模型）：ImageIO/CoreGraphics 解码 PNG/JPEG/WebP、本地路径与 data URI 解码逐字节一致、HTTP 400 远程 URL/scheme/data URI 校验、严格 base64、目标缩放尺寸与预处理（patch/positions/valid/pool）、扁平对象/有序数组请求规范化、`-mm/--mmproj` CLI 解析、视觉资源解析（显式/自动/不完整回退纯文本）。
 - `gemma_vision_blackbox`：T34 真实服务黑盒验收；`GHOSTANE_GEMMA_COREML_DIR` 提供模型目录且含视觉资源时运行（缺少视觉资源时 SKIP 77）。覆盖 `/props`、`/v1/models` 模态声明、启动懒加载状态与首图懒加载/缓存日志、7 条官方参考用例的本地路径/data URI/MRL 对照、远程 URL 与非法媒体拒绝/恢复、文本在视觉加载前后一致、热缓存命中、以及无视觉资源目录的纯文本可用性与 501 诊断。
