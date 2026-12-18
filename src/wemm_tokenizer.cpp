@@ -360,16 +360,25 @@ WemmTokenizer WemmTokenizer::load(const std::string &tokenizer_json_path) {
   return tokenizer;
 }
 
-bool WemmTokenizer::encode_prompt(const std::string &text, std::vector<int> *ids, std::string *error) const {
+bool WemmTokenizer::encode_rendered_prompt(const std::string &rendered, std::vector<int> *ids,
+                                           std::string *error) const {
   if (!impl_) {
     if (error) *error = "tokenizer not loaded";
     return false;
   }
   ids->clear();
-  const std::string rendered = "\n<|im_start|>user\n" + python_strip(text) + "<|im_end|>\n";
   impl_->encode_raw(rendered, ids);
   if (embedding_token_id_ >= 0) ids->push_back(embedding_token_id_);
   return true;
+}
+
+bool WemmTokenizer::encode_prompt(const std::string &text, std::vector<int> *ids, std::string *error) const {
+  if (!impl_) {
+    if (error) *error = "tokenizer not loaded";
+    return false;
+  }
+  const std::string rendered = "\n<|im_start|>user\n" + python_strip(text) + "<|im_end|>\n";
+  return encode_rendered_prompt(rendered, ids, error);
 }
 
 int WemmTokenizer::vocab_size() const {

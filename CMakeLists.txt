@@ -59,6 +59,7 @@ add_library(ghostane_core STATIC
   src/wemm_npz.cpp
   src/wemm_tensor.cpp
   src/wemm_tokenizer.cpp
+  src/wemm_vision.cpp
   src/wemm_weights.cpp)
 set_source_files_properties(src/gemma_embedding.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties(src/gemma_vision.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
@@ -119,10 +120,30 @@ if(BUILD_TESTING)
   target_compile_options(wemm_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_unit COMMAND wemm_tests)
 
+  add_executable(wemm_vision_tests tests/wemm_vision_tests.cpp)
+  target_link_libraries(wemm_vision_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_vision_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_vision COMMAND wemm_vision_tests)
+
   # Read-only official WeMM-Embedding-Omni-0.9B checkpoint used by integration
   # tests when present; override with -DWEMM_MODEL_DIR=<dir> or WEMM_MODEL_DIR.
   set(WEMM_MODEL_DIR "" CACHE PATH "Official read-only WeMM-Embedding-Omni-0.9B checkpoint directory for tests")
   set(WEMM_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B")
+
+  # T40: real WeMM vision/joint-encoding acceptance. Skips (77) when the
+  # read-only official checkpoint is absent; optional cache dir comes from
+  # -DWEMM_VISION_TEST_CACHE_DIR or GHOSTANE_WEMM_VISION_TEST_CACHE_DIR.
+  set(WEMM_VISION_TEST_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for WeMM vision blackbox tests")
+  add_executable(wemm_vision_blackbox_tests tests/wemm_vision_blackbox_tests.cpp)
+  target_link_libraries(wemm_vision_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_vision_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_vision_blackbox
+    COMMAND wemm_vision_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_vision_reference/references/WeMM-Embedding-Omni-0.9B-vision"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_vision_reference/images"
+            "$<IF:$<BOOL:${WEMM_VISION_TEST_CACHE_DIR}>,${WEMM_VISION_TEST_CACHE_DIR},$ENV{GHOSTANE_WEMM_VISION_TEST_CACHE_DIR}>")
+  set_tests_properties(wemm_vision_blackbox PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
 
   add_executable(wemm_tokenizer_tests tests/wemm_tokenizer_tests.cpp)
   target_link_libraries(wemm_tokenizer_tests PRIVATE ghostane_core)
