@@ -1,5 +1,6 @@
 #include <cstdio>
 #include <exception>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -8,6 +9,8 @@
 #include "http_server.h"
 #include "readiness.h"
 #include "signals.h"
+#include "tokenizer.h"
+#include "tokenizer_http.h"
 
 int main(int argc, char **argv) {
   const std::vector<std::string> args(argv + 1, argv + argc);
@@ -26,19 +29,39 @@ int main(int argc, char **argv) {
     return 0;
   }
 
-  ghostane::install_shutdown_handlers();
+  // T02 loads only the tokenizer from GGUF metadata. No inference model is
+  // loaded yet, so the readiness gate stays at not_loaded and /health keeps
+  // answering 503: tokenizer availability never synthesizes inference
+  // readiness for the real service.
+  std::shared_ptr<const ghostane::GemmaTokenizer> tokenizer;
+  if (!parsed.options.model.empty()) {
+    std::string error;
+    tokenizer = ghostane::GemmaTokenizer::load_from_gguf(parsed.options.model, &error);
+    if (!tokenizer) {
+      std::fprintf(stderr, "%s: failed to load tokenizer from '%s': %s\n", ghostane::kProgramName,
+                   parsed.options.model.c_str(), error.c_str());
+      return 1;
+    }
+    std::fprintf(stderr, "%s: tokenizer loaded from '%s' (gemma4, vocab=%zu, merges=%zu, added=%zu)\n",
+                 ghostane::kProgramName, parsed.options.model.c_str(), tokenizer->vocabulary_size(),
+                 tokenizer->merge_count(), tokenizer->added_token_count());
+  }
 
-  // T01 brings up the service shell only. No model loader exists yet, so the
-  // gate stays at not_loaded and /health must keep answering 503: readiness is
-  // never synthesized for the real service.
+  ghostane::install_shutdown_handlers();
   ghostane::ReadinessGate readiness;
 
   ghostane::HttpServer server(
       parsed.options.host, parsed.options.port,
-      [&readiness](const ghostane::HttpRequest &request) -> ghostane::HttpResponse {
+      [&readiness, &tokenizer](const ghostane::HttpRequest &request) -> ghostane::HttpResponse {
         if (request.path() == "/health") {
+          if (request.method != "GET" && request.method != "HEAD") {
+            return {405, "application/json", R"({"error":"method not allowed"})"};
+          }
           const ghostane::HealthPayload payload = ghostane::make_health_payload(readiness.state());
           return {payload.http_status, "application/json", payload.body};
+        }
+        if (auto response = ghostane::handle_tokenizer_request(request, tokenizer.get())) {
+          return *response;
         }
         return {404, "application/json", R"({"error":"not found"})"};
       });
@@ -51,9 +74,9 @@ int main(int argc, char **argv) {
   }
 
   std::fprintf(stderr,
-               "%s listening on http://%s:%u (model not loaded; /health returns 503)\n",
-               ghostane::kProgramName, server.host().c_str(),
-               static_cast<unsigned>(server.port()));
+               "%s listening on http://%s:%u (%s; inference model not loaded; /health returns 503)\n",
+               ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
+               tokenizer ? "tokenizer loaded" : "tokenizer not loaded");
 
   try {
     server.serve([] { return ghostane::shutdown_requested(); });

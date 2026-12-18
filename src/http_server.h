@@ -9,6 +9,7 @@ namespace ghostane {
 struct HttpRequest {
   std::string method;
   std::string target;
+  std::string body;
 
   // Request target without the query string.
   std::string path() const {
@@ -25,11 +26,14 @@ struct HttpResponse {
 
 using HttpHandler = std::function<HttpResponse(const HttpRequest &)>;
 
-// Minimal single-threaded HTTP/1.1 server for loopback health/control probes.
-// Connections are handled one at a time with socket timeouts, so a stuck
-// client cannot hold the process forever.
+// Minimal single-threaded HTTP/1.1 server for loopback probes and JSON
+// endpoints. Connections are handled one at a time with socket timeouts, so a
+// stuck client cannot hold the process forever. Request bodies are bounded by
+// kMaxBodyBytes.
 class HttpServer {
  public:
+  static constexpr std::size_t kMaxBodyBytes = 16u << 20;
+
   HttpServer(std::string host, std::uint16_t port, HttpHandler handler);
   ~HttpServer();
 

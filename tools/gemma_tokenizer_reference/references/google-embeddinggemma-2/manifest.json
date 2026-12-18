@@ -1,0 +1,29 @@
+{
+  "schema": "ghostane.gemma_tokenizer_reference_manifest.v1",
+  "model": {
+    "id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "files": {
+      "tokenizer.json": {
+        "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4",
+        "bytes": 32170510
+      },
+      "tokenizer_config.json": {
+        "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874",
+        "bytes": 1599
+      }
+    }
+  },
+  "generator": {
+    "script": "generate_reference.py",
+    "python": "3.12.14",
+    "tokenizers": "1.0.0",
+    "platform": "macOS-27.2.1-arm64-arm-64bit"
+  },
+  "cases": {
+    "file": "cases.json",
+    "sha256": "cb6912e6bdf807006e6ba47d178ee0116b1b26ccde2e0645a62e9dfda7392891",
+    "tokenize_count": 43,
+    "detokenize_count": 101
+  }
+}
