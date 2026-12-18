@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
   if (!parsed.ok()) {
     std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, parsed.error.c_str());
     std::fprintf(stderr, "Try '%s --help' for more information.\n", ghostane::kProgramName);
-    return 2;
+    return parsed.error_exit_code;
   }
   if (parsed.options.show_help) {
     std::fputs(ghostane::help_text().c_str(), stdout);
@@ -187,12 +187,14 @@ int main(int argc, char **argv) {
 
   std::thread loader;
   if (model_directory_mode) {
+    const ghostane::AneQuantMode quant_mode = parsed.options.ane_quant;
     loader = std::thread([&readiness, &engine_mutex, &gemma_engine, &wemm_engine, &load_failed,
-                          &load_error, model_dir, cache_dir, wemm_model_directory_mode]() {
+                          &load_error, model_dir, cache_dir, wemm_model_directory_mode, quant_mode]() {
       if (wemm_model_directory_mode) {
         ghostane::WemmEmbeddingOptions options;
         options.model_dir = model_dir;
         options.cache_dir = cache_dir;
+        options.quant = quant_mode;
         std::string error;
         std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
             ghostane::WemmEmbeddingEngine::load(options, &error);
@@ -218,11 +220,18 @@ int main(int argc, char **argv) {
                      "bucket=%d tokens output_dim=%d ane_trunk_layers=%d ane_kernels=%d (/health 200 ok)\n",
                      ghostane::kProgramName, info.model_name.c_str(), info.bucket_tokens,
                      info.output_dimension, info.layers, info.kernel_count);
+        const ghostane::ModelMetadata &md = loaded->metadata();
+        std::fprintf(stderr,
+                     "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
+                     "profile=%s weight_conversion=%s\n",
+                     ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
+                     md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
         return;
       }
       ghostane::GemmaEmbeddingOptions options;
       options.model_dir = model_dir;
       options.cache_dir = cache_dir;
+      options.quant = quant_mode;
       std::string error;
       std::shared_ptr<const ghostane::GemmaEmbeddingEngine> loaded =
           ghostane::GemmaEmbeddingEngine::load(options, &error);
@@ -266,6 +275,12 @@ int main(int argc, char **argv) {
                    "%s: embedding engine ready: model=%s compute_units=cpuAndNeuralEngine profile=fp16 "
                    "bucket=64 tokens (/health 200 ok)\n",
                    ghostane::kProgramName, info.model_name.c_str());
+      const ghostane::ModelMetadata &md = loaded->metadata();
+      std::fprintf(stderr,
+                   "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
+                   "profile=%s weight_conversion=%s\n",
+                   ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
+                   md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
     });
     std::fprintf(stderr, "%s listening on http://%s:%u (loading %s; /health returns 503)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),

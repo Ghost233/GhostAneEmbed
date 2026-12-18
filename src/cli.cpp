@@ -68,6 +68,25 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
         return result;
       }
       result.options.chunk_state_check = args[++index];
+    } else if (argument == "--ane-quant") {
+      if (index + 1 >= args.size() || args[index + 1].empty()) {
+        result.error = "option '--ane-quant' requires a value";
+        return result;
+      }
+      if (result.options.ane_quant_explicit) {
+        result.error = "option '--ane-quant' cannot be given more than once";
+        return result;
+      }
+      const std::string &value = args[++index];
+      const AneQuantParseResult quant = parse_ane_quant_mode(value);
+      if (!quant.ok()) {
+        result.error = quant.error;
+        result.error_exit_code =
+            quant.status == AneQuantParseStatus::kUnsupported ? 1 : 2;
+        return result;
+      }
+      result.options.ane_quant = quant.mode;
+      result.options.ane_quant_explicit = true;
     } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model" ||
                argument == "--reference-dir" || argument == "--self-check-output" || argument == "--cache-dir" ||
                argument == "--chunk-size" || argument == "--chunk-sizes" ||
@@ -124,6 +143,11 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     return result;
   }
   const bool chunk_state_mode = !result.options.chunk_state_check.empty();
+  if (result.options.ane_quant_explicit &&
+      (result.options.self_check || chunk_state_mode)) {
+    result.error = "option '--ane-quant' is only valid in serving mode";
+    return result;
+  }
   if (result.options.self_check && chunk_state_mode) {
     result.error = "options '--self-check' and '--chunk-state-check' are mutually exclusive";
     return result;
@@ -212,6 +236,18 @@ std::string help_text() {
          "                             weights (<dir>/wemm-ane-fp16). Precedence: --cache-dir >\n"
          "                             GHOST_ANE_EMBED_CACHE_DIR > $HOME/Library/Caches/GhostAneEmbed\n"
          "                             (default independent user cache; source model stays read-only)\n"
+         "      --ane-quant <mode>      Serving quantization request mode (default: original).\n"
+         "                             Implemented modes: original (preserve source values; required\n"
+         "                             dequantization/layout/compile conversions only, no proactive\n"
+         "                             second quantization) and explicit fp16. This build implements\n"
+         "                             only 'original' and 'fp16': known reserved modes auto, w8a16,\n"
+         "                             w8a8 and w4a16 are rejected with a non-zero diagnostic naming\n"
+         "                             those two implemented values; any unknown value, missing value\n"
+         "                             or duplicate option exits with exit code 2.\n"
+         "                             Serving mode only (rejected with --self-check /\n"
+         "                             --chunk-state-check). The mode is part of Core ML cache\n"
+         "                             keys/manifests (requested_quant) and WeMM cache keys/index\n"
+         "                             entries, so original and fp16 never share cached entries.\n"
          "      --self-check           Run offline golden-vector self-check and exit\n"
          "      --ane-segment          With --self-check, run the T22 WeMM layer-0 GDN ANE compute\n"
          "                             segment: private AppleNeuralEngine.framework dynamic load,\n"
@@ -263,8 +299,10 @@ std::string help_text() {
          "  FP16 MIL/IOSurface kernels; GDN FP32 recurrence state, full-attention softmax,\n"
          "  RoPE/RMSNorm/gating, residual adds, embedding lookup and pooling stay CPU FP32.\n"
          "  Preparation caches the two fused FP16 weight blobs per layer under\n"
-         "  <cache-dir>/wemm-ane-fp16 keyed by config/weights SHA-256, fp16 profile and\n"
-         "  bucket; warm startup verifies source stat and all 96 blob sizes before reuse.\n"
+         "  <cache-dir>/wemm-ane-fp16 keyed by config/weights SHA-256, requested_quant\n"
+         "  (original or fp16), actual fp16 profile and bucket; warm startup verifies source\n"
+         "  stat and all 96 blob sizes before reuse. original (default) and explicit fp16\n"
+         "  use distinct keys, index files and manifests and never reuse each other's blobs.\n"
          "  Only the 64-token short-text bucket is served (single raw string). Longer inputs\n"
          "  return HTTP 400 with the real token count and are never silently truncated; batch\n"
          "  arrays, messages, non-raw input_type, dimensions/MRL and other encodings are 400.\n"
@@ -283,12 +321,22 @@ std::string help_text() {
          "  Startup compiles/caches the package under the selected cache root; /health answers 503\n"
          "  loading during that time and 200 {\"status\":\"ok\"} once the ANE plan is loaded.\n"
          "  Cache entries are content-addressed by the read-only source file SHA-256 fingerprint,\n"
-         "  model/function, bucket, compute units, actual fp16 profile and OS version, and carry a\n"
+         "  model/function, bucket, compute units, requested_quant (original/fp16), actual fp16\n"
+         "  profile and OS version, and carry a\n"
          "  validated manifest.json. A verified entry loads on the next start without calling\n"
          "  compileModelAtURL again. Source or config changes select/rebuild a new entry; corrupt\n"
          "  cache state is safely rebuilt; an unwritable cache path fails with a clear diagnostic.\n"
          "\n"
          "Endpoints (serving mode):\n"
+         "  GET  /props, /v1/models and POST /v1/embeddings report requested_quant\n"
+         "  (original/fp16), source_dtype (actual read-only source dtype: fp16 ML Program +\n"
+         "  bf16 embedding table for Gemma; bf16 safetensors for WeMM), effective_profile /\n"
+         "  profile (actual execution profile: fp16 for Gemma; ane-fp16+cpu-fp32 for WeMM)\n"
+         "  and weight_conversion. original never claims an unconverted source: WeMM's\n"
+         "  bf16 source is encoded to the FP16 weights its private ANE kernels require in\n"
+         "  both modes, with no lower-bit re-quantization. IndexSignature preimages append\n"
+         "  |requested_quant=fp16 for explicit fp16, so original and fp16 signatures never\n"
+         "  collide (the default original signature remains the v1 preimage unchanged).\n"
          "  GET  /health        Readiness probe: 200 {\"status\":\"ok\"} once the model is\n"
          "                      loaded, 503 while it is not loaded or still loading\n"
          "  POST /v1/embeddings {\"input\": \"raw text\", \"model\": \"embeddinggemma-2\",\n"

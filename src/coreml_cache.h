@@ -45,6 +45,10 @@ struct CoreMlCacheConfig {
   std::size_t bucket_tokens = 64;
   std::string compute_units = "cpuAndNeuralEngine";
   std::string profile = "fp16";
+  // T28 requested --ane-quant mode (original | fp16). Bound into the cache key
+  // and manifest so the two request modes never share compiled entries even
+  // when both resolve to the same actual fp16 Core ML execution profile.
+  std::string requested_quant = "original";
   std::string os_version;
 };
 
@@ -78,7 +82,7 @@ bool compute_coreml_source_fingerprint(const std::string &model_dir,
                                        std::string *error);
 
 // SHA-256 over format version, source fingerprint, model, function, bucket,
-// compute units, actual profile and OS version.
+// compute units, actual profile, requested_quant and OS version.
 std::string compute_coreml_cache_key(const CoreMlSourceFingerprint &source,
                                      const CoreMlCacheConfig &config);
 

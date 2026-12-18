@@ -1,0 +1,191 @@
+
+[CLI --ane-quant on the real executable]
+ok   --help exits 0
+ok   --help documents --ane-quant
+ok   --help documents original
+ok   --help documents fp16
+ok   --help documents auto
+ok   --help documents w8a16
+ok   --help documents w8a8
+ok   --help documents w4a16
+ok   --help documents only 'original' and 'fp16'
+ok   --help documents requested_quant
+ok   --help documents source_dtype
+ok   --help documents effective_profile
+ok   --help documents exit code 2
+ok   --ane-quant auto exits non-zero (1) without starting a service
+ok   --ane-quant auto error names the value and that only original/fp16 are implemented
+ok   --ane-quant w8a16 exits non-zero (1) without starting a service
+ok   --ane-quant w8a16 error names the value and that only original/fp16 are implemented
+ok   --ane-quant w8a8 exits non-zero (1) without starting a service
+ok   --ane-quant w8a8 error names the value and that only original/fp16 are implemented
+ok   --ane-quant w4a16 exits non-zero (1) without starting a service
+ok   --ane-quant w4a16 error names the value and that only original/fp16 are implemented
+ok   --ane-quant bogus is an unknown value and exits with code 2
+ok   --ane-quant FP16 is an unknown value and exits with code 2
+ok   --ane-quant auto2 is an unknown value and exits with code 2
+ok   --ane-quant without a value exits with code 2 and names the missing value
+ok   --ane-quant with --self-check is rejected as serving-only (exit 2)
+ok   duplicate --ane-quant is rejected (exit 2)
+ok   --ane-quant original with --version exits 0
+
+[gemma-coreml: --ane-quant original vs explicit fp16]
+ok   gemma-coreml: loaded official reference cases
+ok   service observed 503 loading before ready
+ok   gemma-coreml: default service (omitted --ane-quant, original) becomes ready in 46882.538708 ms
+ok   gemma-coreml default-original: /props reports requested_quant=original, source_dtype=fp16-mlprogram+bf16-embedding-table, effective_profile/profile=fp16, weight_conversion
+ok   gemma-coreml default-original: /v1/models data[0] reports the same requested_quant/source_dtype/effective_profile/profile
+ok   gemma-coreml default-original: every /v1/embeddings response reports requested_quant/source_dtype/effective_profile/profile and index_signature
+ok   gemma-coreml default-original: received one embedding response per official case
+  gemma-coreml default-original mode=original case=text-en-short status=200 dims=768 finite=true norm=0.999999995 norm_err=5.220e-09 cosine_official=0.999995605115 max_abs_official=0.000343755
+  gemma-coreml default-original mode=original case=text-en-sentence status=200 dims=768 finite=true norm=1.000000000 norm_err=9.039e-11 cosine_official=0.999984093537 max_abs_official=0.000655552
+  gemma-coreml default-original mode=original case=text-zh-basic status=200 dims=768 finite=true norm=0.999999997 norm_err=3.029e-09 cosine_official=0.999997235884 max_abs_official=0.000286234
+  gemma-coreml default-original mode=original case=text-code status=200 dims=768 finite=true norm=1.000000001 norm_err=1.220e-09 cosine_official=0.999991984831 max_abs_official=0.000538364
+  gemma-coreml default-original mode=original case=text-multilingual status=200 dims=768 finite=true norm=1.000000005 norm_err=4.727e-09 cosine_official=0.999993889630 max_abs_official=0.000449382
+  gemma-coreml default-original mode=original case=text-raw-literal status=200 dims=768 finite=true norm=0.999999998 norm_err=1.606e-09 cosine_official=0.999997156520 max_abs_official=0.000266001
+  gemma-coreml default-original mode=original case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000000 norm_err=3.248e-10 cosine_official=0.999994433434 max_abs_official=0.000356175
+  gemma-coreml default-original mode=original case=text-near-bucket status=200 dims=768 finite=true norm=1.000000003 norm_err=3.434e-09 cosine_official=0.999995499240 max_abs_official=0.000393126
+  gemma-coreml default-original mode=original case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000000 norm_err=4.395e-10 cosine_official=0.999995401067 max_abs_official=0.000364791
+ok   gemma-coreml default-original: all vectors finite
+ok   gemma-coreml default-original: all vectors have the expected dimension and response dimensions
+ok   gemma-coreml default-original: all vectors are L2-normalized within tolerance (worst norm error 0.000000)
+ok   gemma-coreml default-original: all vectors clear official reference cosine threshold 0.999000 (min 0.999984)
+ok   gemma-coreml original: /props preimage keeps the v1 preimage without a requested_quant suffix
+ok   gemma-coreml original: /v1/models index_signatures[128] matches /props
+ok   gemma-coreml original: /v1/models index_signatures[256] matches /props
+ok   gemma-coreml original: /v1/models index_signatures[512] matches /props
+ok   gemma-coreml original: /v1/models index_signatures[768] matches /props
+ok   gemma-coreml original: /v1/embeddings default-dimension index_signature matches /props
+ok   gemma-coreml original: SIGTERM shut down cleanly (exit 0)
+ok   service observed 503 loading before ready
+ok   gemma-coreml: explicit --ane-quant fp16 service becomes ready in 48387.396375 ms
+ok   gemma-coreml explicit-fp16: /props reports requested_quant=fp16, source_dtype=fp16-mlprogram+bf16-embedding-table, effective_profile/profile=fp16, weight_conversion
+ok   gemma-coreml explicit-fp16: /v1/models data[0] reports the same requested_quant/source_dtype/effective_profile/profile
+ok   gemma-coreml explicit-fp16: every /v1/embeddings response reports requested_quant/source_dtype/effective_profile/profile and index_signature
+ok   gemma-coreml explicit-fp16: received one embedding response per official case
+  gemma-coreml explicit-fp16 mode=fp16 case=text-en-short status=200 dims=768 finite=true norm=0.999999995 norm_err=5.220e-09 cosine_official=0.999995605115 max_abs_official=0.000343755
+  gemma-coreml explicit-fp16 mode=fp16 case=text-en-sentence status=200 dims=768 finite=true norm=1.000000000 norm_err=9.039e-11 cosine_official=0.999984093537 max_abs_official=0.000655552
+  gemma-coreml explicit-fp16 mode=fp16 case=text-zh-basic status=200 dims=768 finite=true norm=0.999999997 norm_err=3.029e-09 cosine_official=0.999997235884 max_abs_official=0.000286234
+  gemma-coreml explicit-fp16 mode=fp16 case=text-code status=200 dims=768 finite=true norm=1.000000001 norm_err=1.220e-09 cosine_official=0.999991984831 max_abs_official=0.000538364
+  gemma-coreml explicit-fp16 mode=fp16 case=text-multilingual status=200 dims=768 finite=true norm=1.000000005 norm_err=4.727e-09 cosine_official=0.999993889630 max_abs_official=0.000449382
+  gemma-coreml explicit-fp16 mode=fp16 case=text-raw-literal status=200 dims=768 finite=true norm=0.999999998 norm_err=1.606e-09 cosine_official=0.999997156520 max_abs_official=0.000266001
+  gemma-coreml explicit-fp16 mode=fp16 case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000000 norm_err=3.248e-10 cosine_official=0.999994433434 max_abs_official=0.000356175
+  gemma-coreml explicit-fp16 mode=fp16 case=text-near-bucket status=200 dims=768 finite=true norm=1.000000003 norm_err=3.434e-09 cosine_official=0.999995499240 max_abs_official=0.000393126
+  gemma-coreml explicit-fp16 mode=fp16 case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000000 norm_err=4.395e-10 cosine_official=0.999995401067 max_abs_official=0.000364791
+ok   gemma-coreml explicit-fp16: all vectors finite
+ok   gemma-coreml explicit-fp16: all vectors have the expected dimension and response dimensions
+ok   gemma-coreml explicit-fp16: all vectors are L2-normalized within tolerance (worst norm error 0.000000)
+ok   gemma-coreml explicit-fp16: all vectors clear official reference cosine threshold 0.999000 (min 0.999984)
+ok   gemma-coreml fp16: /props preimage is the original preimage plus |requested_quant=fp16
+ok   gemma-coreml fp16: /props, /v1/models and /v1/embeddings carry the fp16 signature, distinct from original
+ok   gemma-coreml fp16: every per-dimension IndexSignature differs from original (WeMM exposes no MRL dimensions)
+ok   gemma-coreml fp16: SIGTERM shut down cleanly (exit 0)
+  gemma-coreml original-vs-fp16 case=text-en-short max_abs_diff=0.000000000 cosine=1.000000000000
+  gemma-coreml original-vs-fp16 case=text-en-sentence max_abs_diff=0.000000000 cosine=1.000000000000
+  gemma-coreml original-vs-fp16 case=text-zh-basic max_abs_diff=0.000000000 cosine=1.000000000000
+  gemma-coreml original-vs-fp16 case=text-code max_abs_diff=0.000000000 cosine=1.000000000000
+  gemma-coreml original-vs-fp16 case=text-multilingual max_abs_diff=0.000000000 cosine=1.000000000000
+  gemma-coreml original-vs-fp16 case=text-raw-literal max_abs_diff=0.000000000 cosine=1.000000000000
+  gemma-coreml original-vs-fp16 case=text-punctuation-whitespace max_abs_diff=0.000000000 cosine=1.000000000000
+  gemma-coreml original-vs-fp16 case=text-near-bucket max_abs_diff=0.000000000 cosine=1.000000000000
+  gemma-coreml original-vs-fp16 case=text-at-bucket-64 max_abs_diff=0.000000000 cosine=1.000000000000
+ok   gemma-coreml: original vs fp16 measured outputs are finite and agree (worst max_abs_diff 0.000000, worst cosine 1.000000)
+ok   gemma-coreml: startup logs expose cache decision/key fields for both modes
+ok   gemma-coreml original: fresh cache cold start is miss/compile with compile_calls=1
+ok   gemma-coreml fp16: fresh cache cold start is miss/compile with compile_calls=1
+ok   gemma-coreml: both modes record actual Core ML profile fp16 on cpuAndNeuralEngine
+ok   gemma-coreml: original key (e6bd1a8dfd31...) and fp16 key (08da471ae7ca...) are distinct content-addressed keys
+ok   gemma-coreml: cache manifests record requested_quant=original and requested_quant=fp16 independently
+ok   gemma-coreml: both cache entries and manifests coexist under distinct paths
+ok   gemma-coreml: both manifests record actual config.profile=fp16
+ok   gemma-coreml: explicit --ane-quant original warm start becomes ready
+ok   gemma-coreml explicit-original warm start reuses only the original cache entry (hit, key matches)
+ok   gemma-coreml explicit-original-warm: /props reports requested_quant=original, source_dtype=fp16-mlprogram+bf16-embedding-table, effective_profile/profile=fp16, weight_conversion
+ok   gemma-coreml explicit-original-warm: /v1/models data[0] reports the same requested_quant/source_dtype/effective_profile/profile
+ok   gemma-coreml explicit-original-warm: every /v1/embeddings response reports requested_quant/source_dtype/effective_profile/profile and index_signature
+ok   gemma-coreml explicit-original warm /props signature equals omitted default original
+ok   gemma-coreml explicit-original warm vectors match default original (max_abs_diff=0.000000)
+ok   gemma-coreml: explicit --ane-quant fp16 warm start becomes ready
+ok   gemma-coreml fp16 warm start reuses only the fp16 cache entry (hit, key matches)
+ok   gemma-coreml fp16-warm: /props reports requested_quant=fp16, source_dtype=fp16-mlprogram+bf16-embedding-table, effective_profile/profile=fp16, weight_conversion
+ok   gemma-coreml fp16-warm: /v1/models data[0] reports the same requested_quant/source_dtype/effective_profile/profile
+ok   gemma-coreml fp16-warm: every /v1/embeddings response reports requested_quant/source_dtype/effective_profile/profile and index_signature
+ok   gemma-coreml fp16 warm signature equals cold fp16 and differs from original
+ok   gemma-coreml fp16 warm vectors match cold fp16 (max_abs_diff=0.000000)
+ok   gemma-coreml: original manifest contains requested_quant=original to cross-label
+ok   gemma-coreml: original recovers from a cross-mode manifest label
+ok   gemma-coreml: cross-mode fingerprint/manifest is rejected (never reused) and rebuilt
+ok   gemma-coreml: rebuilt original manifest restores requested_quant=original
+ok   gemma-coreml: recovered original still reports requested_quant=original and serves vectors
+ok   gemma-coreml: read-only source files (size, mtime, inventory) are unchanged after all runs
+
+[wemm-0.9b: --ane-quant original vs explicit fp16]
+ok   wemm-0.9b: loaded official reference cases
+ok   service observed 503 loading before ready
+ok   wemm-0.9b: default service (omitted --ane-quant, original) becomes ready in 16626.785750 ms
+ok   wemm-0.9b default-original: /props reports requested_quant=original, source_dtype=bf16-safetensors, effective_profile/profile=ane-fp16+cpu-fp32, weight_conversion
+ok   wemm-0.9b default-original: /v1/models data[0] reports the same requested_quant/source_dtype/effective_profile/profile
+ok   wemm-0.9b default-original: every /v1/embeddings response reports requested_quant/source_dtype/effective_profile/profile and index_signature
+ok   wemm-0.9b default-original: received one embedding response per official case
+  wemm-0.9b default-original mode=original case=text-en-basic status=200 dims=1024 finite=true norm=0.999968836 norm_err=3.116e-05 cosine_official=0.999880200351 max_abs_official=0.001953125
+  wemm-0.9b default-original mode=original case=text-zh-basic status=200 dims=1024 finite=true norm=1.000102553 norm_err=1.026e-04 cosine_official=0.999906088653 max_abs_official=0.001586914
+  wemm-0.9b default-original mode=original case=text-mixed-short status=200 dims=1024 finite=true norm=1.000040831 norm_err=4.083e-05 cosine_official=0.999889235511 max_abs_official=0.001708984
+ok   wemm-0.9b default-original: all vectors finite
+ok   wemm-0.9b default-original: all vectors have the expected dimension and response dimensions
+ok   wemm-0.9b default-original: all vectors are L2-normalized within tolerance (worst norm error 0.000103)
+ok   wemm-0.9b default-original: all vectors clear official reference cosine threshold 0.999000 (min 0.999880)
+ok   wemm-0.9b original: /props preimage keeps the v1 preimage without a requested_quant suffix
+ok   wemm-0.9b original: /v1/embeddings default-dimension index_signature matches /props
+ok   wemm-0.9b original: SIGTERM shut down cleanly (exit 0)
+ok   service observed 503 loading before ready
+ok   wemm-0.9b: explicit --ane-quant fp16 service becomes ready in 7678.612167 ms
+ok   wemm-0.9b explicit-fp16: /props reports requested_quant=fp16, source_dtype=bf16-safetensors, effective_profile/profile=ane-fp16+cpu-fp32, weight_conversion
+ok   wemm-0.9b explicit-fp16: /v1/models data[0] reports the same requested_quant/source_dtype/effective_profile/profile
+ok   wemm-0.9b explicit-fp16: every /v1/embeddings response reports requested_quant/source_dtype/effective_profile/profile and index_signature
+ok   wemm-0.9b explicit-fp16: received one embedding response per official case
+  wemm-0.9b explicit-fp16 mode=fp16 case=text-en-basic status=200 dims=1024 finite=true norm=0.999968836 norm_err=3.116e-05 cosine_official=0.999880200351 max_abs_official=0.001953125
+  wemm-0.9b explicit-fp16 mode=fp16 case=text-zh-basic status=200 dims=1024 finite=true norm=1.000102553 norm_err=1.026e-04 cosine_official=0.999906088653 max_abs_official=0.001586914
+  wemm-0.9b explicit-fp16 mode=fp16 case=text-mixed-short status=200 dims=1024 finite=true norm=1.000040831 norm_err=4.083e-05 cosine_official=0.999889235511 max_abs_official=0.001708984
+ok   wemm-0.9b explicit-fp16: all vectors finite
+ok   wemm-0.9b explicit-fp16: all vectors have the expected dimension and response dimensions
+ok   wemm-0.9b explicit-fp16: all vectors are L2-normalized within tolerance (worst norm error 0.000103)
+ok   wemm-0.9b explicit-fp16: all vectors clear official reference cosine threshold 0.999000 (min 0.999880)
+ok   wemm-0.9b fp16: /props preimage is the original preimage plus |requested_quant=fp16
+ok   wemm-0.9b fp16: /props, /v1/models and /v1/embeddings carry the fp16 signature, distinct from original
+ok   wemm-0.9b fp16: every per-dimension IndexSignature differs from original (WeMM exposes no MRL dimensions)
+ok   wemm-0.9b fp16: SIGTERM shut down cleanly (exit 0)
+  wemm-0.9b original-vs-fp16 case=text-en-basic max_abs_diff=0.000000000 cosine=1.000000000000
+  wemm-0.9b original-vs-fp16 case=text-zh-basic max_abs_diff=0.000000000 cosine=1.000000000000
+  wemm-0.9b original-vs-fp16 case=text-mixed-short max_abs_diff=0.000000000 cosine=1.000000000000
+ok   wemm-0.9b: original vs fp16 measured outputs are finite and agree (worst max_abs_diff 0.000000, worst cosine 1.000000)
+ok   wemm-0.9b: startup logs expose cache decision/key fields for both modes
+ok   wemm-0.9b original: fresh cache cold start reports cache_hit=false cache_status=miss*
+ok   wemm-0.9b fp16: fresh cache cold start reports cache_hit=false cache_status=miss*
+ok   wemm-0.9b: both modes record actual execution profile ane-fp16+cpu-fp32 in the preparation log
+ok   wemm-0.9b: original key (99ab552ea6a0...) and fp16 key (51ddf56dacee...) are distinct content-addressed keys
+ok   wemm-0.9b: cache manifests record requested_quant=original and requested_quant=fp16 independently
+ok   wemm-0.9b: both cache entries and manifests coexist under distinct paths
+ok   wemm-0.9b: manifests record actual source_dtype=bf16-safetensors
+ok   wemm-0.9b: explicit --ane-quant original warm start becomes ready
+ok   wemm-0.9b explicit-original warm start reuses only the original cache entry (hit, key matches)
+ok   wemm-0.9b explicit-original-warm: /props reports requested_quant=original, source_dtype=bf16-safetensors, effective_profile/profile=ane-fp16+cpu-fp32, weight_conversion
+ok   wemm-0.9b explicit-original-warm: /v1/models data[0] reports the same requested_quant/source_dtype/effective_profile/profile
+ok   wemm-0.9b explicit-original-warm: every /v1/embeddings response reports requested_quant/source_dtype/effective_profile/profile and index_signature
+ok   wemm-0.9b explicit-original warm /props signature equals omitted default original
+ok   wemm-0.9b explicit-original warm vectors match default original (max_abs_diff=0.000000)
+ok   wemm-0.9b: explicit --ane-quant fp16 warm start becomes ready
+ok   wemm-0.9b fp16 warm start reuses only the fp16 cache entry (hit, key matches)
+ok   wemm-0.9b fp16-warm: /props reports requested_quant=fp16, source_dtype=bf16-safetensors, effective_profile/profile=ane-fp16+cpu-fp32, weight_conversion
+ok   wemm-0.9b fp16-warm: /v1/models data[0] reports the same requested_quant/source_dtype/effective_profile/profile
+ok   wemm-0.9b fp16-warm: every /v1/embeddings response reports requested_quant/source_dtype/effective_profile/profile and index_signature
+ok   wemm-0.9b fp16 warm signature equals cold fp16 and differs from original
+ok   wemm-0.9b fp16 warm vectors match cold fp16 (max_abs_diff=0.000000)
+ok   wemm-0.9b: original manifest contains requested_quant=original to cross-label
+ok   wemm-0.9b: original recovers from a cross-mode manifest label
+ok   wemm-0.9b: cross-mode fingerprint/manifest is rejected (never reused) and rebuilt
+ok   wemm-0.9b: rebuilt original manifest restores requested_quant=original
+ok   wemm-0.9b: recovered original still reports requested_quant=original and serves vectors
+ok   wemm-0.9b: read-only source files (size, mtime, inventory) are unchanged after all runs
+
+146 checks, 0 failures
+BLACKBOX_EXIT=0

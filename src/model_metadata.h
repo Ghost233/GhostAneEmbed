@@ -8,6 +8,7 @@
 
 #include "http_server.h"
 #include "readiness.h"
+#include "ane_quant.h"
 
 namespace ghostane {
 
@@ -30,6 +31,13 @@ struct ModelMetadata {
   std::string compute_units = "cpuAndNeuralEngine";
   std::string function_name = "embed_64";
   std::size_t bucket_tokens = 64;
+  // T28 requested execution mode (original | fp16), actual read-only source
+  // dtype, effective execution profile (distinct from the request mode) and
+  // concrete source->execution weight conversion route.
+  std::string requested_quant = "original";
+  std::string source_dtype = kGemmaSourceDtype;
+  std::string effective_profile = kGemmaEffectiveProfile;
+  std::string weight_conversion = "source-fp16-passthrough-no-requantization";
 };
 
 inline constexpr const char *kWeightSourceAggregateScheme = "GhostAneEmbed|weight-source-v1";

@@ -1,0 +1,1089 @@
+// Black-box acceptance tests for T28: original vs explicit fp16 --ane-quant on
+// both formal serving paths (EmbeddingGemma 2 Core ML and WeMM 0.9B private ANE).
+// Drives the real ghost-ane-embed process through its public CLI and HTTP API,
+// checks official-reference vectors, metadata/profile reporting, cache-key and
+// manifest separation, cross-mode invalidation, read-only source discipline.
+
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "json.h"
+#include "wemm_npz.h"
+#include "wemm_weights.h"
+
+extern char **environ;
+
+namespace fs = std::filesystem;
+
+namespace {
+
+int g_checks = 0;
+int g_failures = 0;
+
+void check(bool condition, const std::string &what) {
+  ++g_checks;
+  if (condition) {
+    std::printf("ok   %s\n", what.c_str());
+  } else {
+    ++g_failures;
+    std::printf("FAIL %s\n", what.c_str());
+  }
+}
+
+bool has(const std::string &text, const std::string &needle) {
+  return text.find(needle) != std::string::npos;
+}
+
+std::string read_file(const std::string &path) {
+  std::ifstream in(path, std::ios::binary);
+  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+void write_file(const std::string &path, const std::string &content) {
+  std::ofstream out(path, std::ios::binary | std::ios::trunc);
+  out << content;
+}
+
+std::string make_temp_dir(const std::string &prefix) {
+  const char *tmpdir = std::getenv("TMPDIR");
+  std::string pattern = std::string(tmpdir ? tmpdir : "/tmp") + "/" + prefix + "-XXXXXX";
+  std::vector<char> buffer(pattern.begin(), pattern.end());
+  buffer.push_back('\0');
+  char *dir = ::mkdtemp(buffer.data());
+  if (dir == nullptr) {
+    std::perror("mkdtemp");
+    std::exit(2);
+  }
+  return std::string(dir);
+}
+
+void make_dirs(const std::string &path) {
+  std::string current;
+  for (const char c : path) {
+    current.push_back(c);
+    if (c == '/' && current.size() > 1) ::mkdir(current.c_str(), 0700);
+  }
+  ::mkdir(current.c_str(), 0700);
+}
+
+void remove_tree(const std::string &path) {
+  std::error_code ec;
+  fs::remove_all(path, ec);
+}
+
+std::vector<std::string> build_env(const std::string &home, const std::string &tmpdir) {
+  std::vector<std::string> env;
+  for (char **item = environ; item != nullptr && *item != nullptr; ++item) {
+    const std::string entry = *item;
+    if (entry.rfind("HOME=", 0) == 0 || entry.rfind("CFFIXED_USER_HOME=", 0) == 0 ||
+        entry.rfind("TMPDIR=", 0) == 0 || entry.rfind("GHOST_ANE_EMBED_CACHE_DIR=", 0) == 0 ||
+        entry.rfind("GHOSTANE_ANE_LIBRARY_PATH=", 0) == 0) {
+      continue;
+    }
+    env.push_back(entry);
+  }
+  env.push_back("HOME=" + home);
+  env.push_back("CFFIXED_USER_HOME=" + home);
+  env.push_back("TMPDIR=" + tmpdir);
+  return env;
+}
+
+struct Child {
+  pid_t pid = -1;
+  std::string output_path;
+};
+
+Child spawn_child(const std::string &exe, const std::vector<std::string> &args,
+                  const std::vector<std::string> &env) {
+  Child child;
+  const std::string pattern = std::string(std::getenv("TMPDIR") ? std::getenv("TMPDIR") : "/tmp") +
+                              "/ghostane-t28-out-XXXXXX";
+  std::vector<char> buffer(pattern.begin(), pattern.end());
+  buffer.push_back('\0');
+  const int out_fd = ::mkstemp(buffer.data());
+  if (out_fd < 0) {
+    std::perror("mkstemp");
+    std::exit(2);
+  }
+  child.output_path = buffer.data();
+  std::vector<std::string> storage;
+  storage.push_back(exe);
+  storage.insert(storage.end(), args.begin(), args.end());
+  std::vector<char *> argv;
+  for (std::string &value : storage) argv.push_back(value.data());
+  argv.push_back(nullptr);
+  std::vector<std::string> env_storage = env;
+  std::vector<char *> envp;
+  for (std::string &value : env_storage) envp.push_back(value.data());
+  envp.push_back(nullptr);
+  posix_spawn_file_actions_t actions;
+  posix_spawn_file_actions_init(&actions);
+  posix_spawn_file_actions_adddup2(&actions, out_fd, STDOUT_FILENO);
+  posix_spawn_file_actions_adddup2(&actions, out_fd, STDERR_FILENO);
+  posix_spawn_file_actions_addclose(&actions, out_fd);
+  const int rc = posix_spawn(&child.pid, exe.c_str(), &actions, nullptr, argv.data(), envp.data());
+  posix_spawn_file_actions_destroy(&actions);
+  ::close(out_fd);
+  if (rc != 0) {
+    std::fprintf(stderr, "cannot spawn %s: %s\n", exe.c_str(), std::strerror(rc));
+    std::exit(2);
+  }
+  return child;
+}
+
+int wait_for_exit(pid_t pid, int timeout_ms) {
+  constexpr int kStepMs = 20;
+  int waited = 0;
+  int status = 0;
+  for (;;) {
+    const pid_t result = ::waitpid(pid, &status, WNOHANG);
+    if (result == pid) return status;
+    if (result < 0 && errno != EINTR) return -1;
+    if (waited >= timeout_ms) {
+      ::kill(pid, SIGKILL);
+      ::waitpid(pid, &status, 0);
+      return status;
+    }
+    ::usleep(kStepMs * 1000);
+    waited += kStepMs;
+  }
+}
+
+int stop_child(Child &child) {
+  if (child.pid <= 0) return -1;
+  ::kill(child.pid, SIGTERM);
+  const int status = wait_for_exit(child.pid, 15000);
+  child.pid = -1;
+  return status;
+}
+
+bool exited_ok(int status) { return WIFEXITED(status) && WEXITSTATUS(status) == 0; }
+
+struct Capture {
+  int status = -1;
+  bool timed_out = false;
+  std::string output;
+};
+
+Capture run_capture(const std::string &exe, const std::vector<std::string> &args, int timeout_ms = 30000,
+                    const std::string &home = "", const std::string &tmpdir = "") {
+  std::vector<std::string> env;
+  if (home.empty()) {
+    for (char **item = environ; item != nullptr && *item != nullptr; ++item) env.push_back(*item);
+  } else {
+    env = build_env(home, tmpdir);
+  }
+  Child child = spawn_child(exe, args, env);
+  const int status = wait_for_exit(child.pid, timeout_ms);
+  child.pid = -1;
+  Capture capture;
+  capture.status = status;
+  capture.timed_out = (status == -1) || (status == 9) || (timeout_ms <= 0);
+  capture.output = read_file(child.output_path);
+  ::unlink(child.output_path.c_str());
+  return capture;
+}
+
+std::uint16_t reserve_free_port() {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  addr.sin_port = 0;
+  if (::bind(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0) {
+    std::perror("bind");
+    std::exit(2);
+  }
+  socklen_t length = sizeof(addr);
+  ::getsockname(fd, reinterpret_cast<sockaddr *>(&addr), &length);
+  const std::uint16_t port = ntohs(addr.sin_port);
+  ::close(fd);
+  return port;
+}
+
+bool try_connect(std::uint16_t port, int timeout_ms) {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) return false;
+  ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+  bool connected = false;
+  if (::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) == 0) {
+    connected = true;
+  } else if (errno == EINPROGRESS) {
+    pollfd descriptor{fd, POLLOUT, 0};
+    if (::poll(&descriptor, 1, timeout_ms) > 0) {
+      int error = 0;
+      socklen_t length = sizeof(error);
+      ::getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length);
+      connected = error == 0;
+    }
+  }
+  ::close(fd);
+  return connected;
+}
+
+struct HttpResult {
+  bool connected = false;
+  int status = 0;
+  std::string body;
+};
+
+HttpResult http_request(std::uint16_t port, const std::string &method, const std::string &path,
+                        const std::string &body) {
+  HttpResult result;
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) return result;
+  timeval timeout{120, 0};
+  ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+  ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+  if (::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) == 0) {
+    result.connected = true;
+    std::string request = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n";
+    if (method == "POST") {
+      request += "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n";
+    }
+    request += "\r\n";
+    request += body;
+    std::size_t sent = 0;
+    while (sent < request.size()) {
+      const ssize_t n = ::send(fd, request.data() + sent, request.size() - sent, 0);
+      if (n <= 0) break;
+      sent += static_cast<std::size_t>(n);
+    }
+    std::string raw;
+    char buffer[8192];
+    for (;;) {
+      const ssize_t n = ::recv(fd, buffer, sizeof(buffer), 0);
+      if (n <= 0) break;
+      raw.append(buffer, static_cast<std::size_t>(n));
+    }
+    const std::size_t header_end = raw.find("\r\n\r\n");
+    if (header_end != std::string::npos) {
+      const std::string header = raw.substr(0, header_end);
+      const std::size_t space = header.find(' ');
+      if (header.rfind("HTTP/1.", 0) == 0 && space != std::string::npos) {
+        result.status = std::atoi(header.c_str() + space + 1);
+      }
+      result.body = raw.substr(header_end + 4);
+    }
+  }
+  ::close(fd);
+  return result;
+}
+
+double l2_norm(const std::vector<double> &v) {
+  double sum = 0.0;
+  for (double x : v) sum += x * x;
+  return std::sqrt(sum);
+}
+
+double cosine(const std::vector<double> &a, const std::vector<double> &b) {
+  if (a.size() != b.size() || a.empty()) return -2.0;
+  double dot = 0.0, na = 0.0, nb = 0.0;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  if (na <= 0.0 || nb <= 0.0) return -2.0;
+  return dot / std::sqrt(na * nb);
+}
+
+double max_abs_diff(const std::vector<double> &a, const std::vector<double> &b) {
+  if (a.size() != b.size()) return 1e9;
+  double worst = 0.0;
+  for (std::size_t i = 0; i < a.size(); ++i) worst = std::max(worst, std::fabs(a[i] - b[i]));
+  return worst;
+}
+
+bool all_finite(const std::vector<double> &v) {
+  for (double x : v) if (!std::isfinite(x)) return false;
+  return true;
+}
+
+bool string_is(const ghostane::json::Value *value, const std::string &expected) {
+  return value != nullptr && value->type == ghostane::json::Value::Type::String && value->string == expected;
+}
+
+std::string string_field(const ghostane::json::Value *root, const char *key) {
+  if (root == nullptr) return "";
+  const ghostane::json::Value *v = root->find(key);
+  return string_is(v, "") ? "" : (v && v->type == ghostane::json::Value::Type::String ? v->string : "");
+}
+
+std::vector<double> number_array(const ghostane::json::Value *value) {
+  std::vector<double> out;
+  if (value == nullptr || value->type != ghostane::json::Value::Type::Array) return out;
+  for (const auto &item : value->array) {
+    if (item.type != ghostane::json::Value::Type::Number) return {};
+    out.push_back(item.number);
+  }
+  return out;
+}
+
+std::string log_field(const std::string &line, const std::string &key) {
+  const std::string needle = " " + key + "=";
+  const std::size_t start = line.find(needle);
+  if (start == std::string::npos) return "";
+  std::size_t pos = start + needle.size();
+  std::size_t end = pos;
+  while (end < line.size() && line[end] != ' ') ++end;
+  return line.substr(pos, end - pos);
+}
+
+std::string log_line_with(const std::string &log, const std::string &needle) {
+  const std::size_t start = log.find(needle);
+  if (start == std::string::npos) return "";
+  const std::size_t line_start = log.rfind('\n', start);
+  const std::size_t line_end = log.find('\n', start);
+  return log.substr(line_start == std::string::npos ? 0 : line_start + 1,
+                    (line_end == std::string::npos ? log.size() : line_end) -
+                        (line_start == std::string::npos ? 0 : line_start + 1));
+}
+
+struct RefCase {
+  std::string id;
+  std::string input;
+  std::vector<double> embedding;
+};
+
+struct ModelSpec {
+  std::string label;
+  std::string model_dir;
+  std::string reference_dir;
+  bool wemm = false;
+  std::string expected_source_dtype;
+  std::string expected_effective_profile;
+  std::size_t expected_dimensions = 768;
+  double norm_tolerance = 0.01;
+  double cosine_threshold = 0.999;
+};
+
+bool load_reference(const ModelSpec &spec, std::vector<RefCase> *cases, std::string *error) {
+  try {
+    if (!spec.wemm) {
+      const auto root = ghostane::json::parse(read_file(spec.reference_dir + "/cases.json"), error);
+      if (!root.has_value()) return false;
+      const auto *list = root->find("cases");
+      if (list == nullptr || list->type != ghostane::json::Value::Type::Array) return false;
+      for (const auto &item : list->array) {
+        RefCase c;
+        c.id = string_field(&item, "id");
+        c.input = string_field(&item, "input");
+        c.embedding = number_array(item.find("embedding"));
+        if (c.id.empty() || c.input.empty() || c.embedding.size() != 768) return false;
+        cases->push_back(std::move(c));
+      }
+      return !cases->empty();
+    }
+    const auto manifest = ghostane::json::parse(read_file(spec.reference_dir + "/manifest.json"), error);
+    if (!manifest.has_value()) return false;
+    const auto *list = manifest->find("cases");
+    if (list == nullptr || list->type != ghostane::json::Value::Type::Array) return false;
+    const auto vectors = ghostane::read_npz(spec.reference_dir + "/vectors.npz");
+    for (const auto &item : list->array) {
+      RefCase c;
+      c.id = string_field(&item, "id");
+      c.input = string_field(&item, "text");
+      const auto it = vectors.find(c.id + "__1024");
+      if (c.id.empty() || c.input.empty() || it == vectors.end() || it->second.values.size() != 1024) return false;
+      for (const float v : it->second.values) c.embedding.push_back(static_cast<double>(v));
+      cases->push_back(std::move(c));
+    }
+    return !cases->empty();
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = e.what();
+    return false;
+  }
+}
+
+struct EmbedResult {
+  int status = 0;
+  bool json_ok = false;
+  std::vector<double> values;
+  std::string requested_quant;
+  std::string source_dtype;
+  std::string effective_profile;
+  std::string profile;
+  std::string weight_conversion;
+  std::string index_signature;
+  std::string normalization;
+  int64_t dimensions = -1;
+};
+
+EmbedResult request_embedding(std::uint16_t port, const std::string &text) {
+  EmbedResult reply;
+  const std::string body = "{\"input\":" + ghostane::json::quote(text) + "}";
+  const HttpResult http = http_request(port, "POST", "/v1/embeddings", body);
+  reply.status = http.status;
+  if (http.status != 200) return reply;
+  std::string error;
+  const auto root = ghostane::json::parse(http.body, &error);
+  if (!root.has_value()) return reply;
+  reply.json_ok = true;
+  reply.requested_quant = string_field(&*root, "requested_quant");
+  reply.source_dtype = string_field(&*root, "source_dtype");
+  reply.effective_profile = string_field(&*root, "effective_profile");
+  reply.profile = string_field(&*root, "profile");
+  reply.weight_conversion = string_field(&*root, "weight_conversion");
+  reply.index_signature = string_field(&*root, "index_signature");
+  reply.normalization = string_field(&*root, "normalization");
+  if (const auto *dims = root->find("dimensions"); dims && dims->type == ghostane::json::Value::Type::Number &&
+                                                dims->number_is_integer) {
+    reply.dimensions = dims->integer;
+  }
+  const auto *data = root->find("data");
+  if (data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 1) {
+    reply.values = number_array(data->array[0].find("embedding"));
+  }
+  return reply;
+}
+
+struct Observation {
+  bool ready = false;
+  double ready_ms = 0.0;
+  int exit_code = -1;
+  std::string log;
+  std::string port_error;
+  int props_status = 0;
+  int models_status = 0;
+  std::string props_requested_quant, props_source_dtype, props_effective_profile, props_profile;
+  std::string props_weight_conversion, props_index_signature, props_index_preimage;
+  std::map<std::string, std::string> props_signatures;
+  std::string models_requested_quant, models_source_dtype, models_effective_profile, models_profile;
+  std::string models_weight_conversion, models_index_signature;
+  std::map<std::string, std::string> models_signatures;
+  std::vector<EmbedResult> embeds;
+};
+
+Observation observe_service(const std::string &exe, const ModelSpec &spec, const std::vector<RefCase> &cases,
+                            const std::vector<std::string> &extra_args, const std::string &cache_dir,
+                            const std::string &home, const std::string &tmpdir, int timeout_ms,
+                            bool expect_saw_loading = false) {
+  Observation obs;
+  const std::uint16_t port = reserve_free_port();
+  std::vector<std::string> args = {"-m", spec.model_dir, "--host", "127.0.0.1", "--port", std::to_string(port),
+                                   "--cache-dir", cache_dir};
+  args.insert(args.end(), extra_args.begin(), extra_args.end());
+  auto start = std::chrono::steady_clock::now();
+  Child child = spawn_child(exe, args, build_env(home, tmpdir));
+  const int wait_connect_ms = 30000;
+  int waited = 0;
+  while (!try_connect(port, 100)) {
+    int status = 0;
+    if (::waitpid(child.pid, &status, WNOHANG) == child.pid) {
+      obs.exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -2;
+      child.pid = -1;
+      obs.log = read_file(child.output_path);
+      ::unlink(child.output_path.c_str());
+      return obs;
+    }
+    if (waited >= wait_connect_ms) break;
+    ::usleep(10000);
+    waited += 10;
+  }
+  bool saw_loading = false;
+  while (waited < timeout_ms) {
+    const HttpResult health = http_request(port, "GET", "/health", "");
+    if (health.status == 503 && has(health.body, "loading")) saw_loading = true;
+    if (health.status == 200 && has(health.body, "ok")) {
+      obs.ready = true;
+      obs.ready_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+      break;
+    }
+    int status = 0;
+    if (::waitpid(child.pid, &status, WNOHANG) == child.pid) {
+      obs.exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -2;
+      child.pid = -1;
+      break;
+    }
+    ::usleep(20000);
+    waited += 20;
+  }
+  if (expect_saw_loading) check(saw_loading, "service observed 503 loading before ready");
+  if (obs.ready) {
+    const HttpResult props = http_request(port, "GET", "/props", "");
+    const HttpResult models = http_request(port, "GET", "/v1/models", "");
+    obs.props_status = props.status;
+    obs.models_status = models.status;
+    std::string error;
+    const auto props_root = ghostane::json::parse(props.body, &error);
+    if (props_root.has_value()) {
+      obs.props_requested_quant = string_field(&*props_root, "requested_quant");
+      obs.props_source_dtype = string_field(&*props_root, "source_dtype");
+      obs.props_effective_profile = string_field(&*props_root, "effective_profile");
+      obs.props_profile = string_field(&*props_root, "profile");
+      obs.props_weight_conversion = string_field(&*props_root, "weight_conversion");
+      obs.props_index_signature = string_field(&*props_root, "index_signature");
+      obs.props_index_preimage = string_field(&*props_root, "index_signature_preimage");
+      if (const auto *sigs = props_root->find("index_signatures");
+          sigs && sigs->type == ghostane::json::Value::Type::Object) {
+        for (const auto &entry : sigs->object) {
+          if (entry.second.type == ghostane::json::Value::Type::String) {
+            obs.props_signatures[entry.first] = entry.second.string;
+          }
+        }
+      }
+    }
+    const auto models_root = ghostane::json::parse(models.body, &error);
+    if (models_root.has_value()) {
+      if (const auto *data = models_root->find("data"); data && data->type == ghostane::json::Value::Type::Array &&
+                                                          data->array.size() == 1) {
+        const auto &entry = data->array[0];
+        obs.models_requested_quant = string_field(&entry, "requested_quant");
+        obs.models_source_dtype = string_field(&entry, "source_dtype");
+        obs.models_effective_profile = string_field(&entry, "effective_profile");
+        obs.models_profile = string_field(&entry, "profile");
+        obs.models_weight_conversion = string_field(&entry, "weight_conversion");
+        obs.models_index_signature = string_field(&entry, "index_signature");
+        if (const auto *sigs = entry.find("index_signatures");
+            sigs && sigs->type == ghostane::json::Value::Type::Object) {
+          for (const auto &sig : sigs->object) {
+            if (sig.second.type == ghostane::json::Value::Type::String) {
+              obs.models_signatures[sig.first] = sig.second.string;
+            }
+          }
+        }
+      }
+    }
+    for (const RefCase &c : cases) obs.embeds.push_back(request_embedding(port, c.input));
+  }
+  if (child.pid > 0) {
+    const int status = stop_child(child);
+    obs.exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : (WIFSIGNALED(status) ? 128 + WTERMSIG(status) : -2);
+  }
+  obs.log = read_file(child.output_path);
+  ::unlink(child.output_path.c_str());
+  return obs;
+}
+
+std::string hex64_like(const std::string &value) {
+  if (value.size() != 64) return "";
+  for (const char c : value) {
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return "";
+  }
+  return value;
+}
+
+void check_quant_fields(const Observation &obs, const std::string &mode, const ModelSpec &spec,
+                        const std::string &label) {
+  check(obs.props_status == 200 && obs.props_requested_quant == mode &&
+            obs.props_source_dtype == spec.expected_source_dtype &&
+            obs.props_effective_profile == spec.expected_effective_profile &&
+            obs.props_profile == spec.expected_effective_profile && !obs.props_weight_conversion.empty(),
+        label + ": /props reports requested_quant=" + mode + ", source_dtype=" + spec.expected_source_dtype +
+            ", effective_profile/profile=" + spec.expected_effective_profile + ", weight_conversion");
+  check(obs.models_status == 200 && obs.models_requested_quant == mode &&
+            obs.models_source_dtype == spec.expected_source_dtype &&
+            obs.models_effective_profile == spec.expected_effective_profile &&
+            obs.models_profile == spec.expected_effective_profile && !obs.models_weight_conversion.empty(),
+        label + ": /v1/models data[0] reports the same requested_quant/source_dtype/effective_profile/profile");
+  bool all_embeds_ok = !obs.embeds.empty();
+  for (const EmbedResult &e : obs.embeds) {
+    if (e.status != 200 || !e.json_ok || e.requested_quant != mode ||
+        e.source_dtype != spec.expected_source_dtype || e.effective_profile != spec.expected_effective_profile ||
+        e.profile != spec.expected_effective_profile || e.weight_conversion.empty() ||
+        e.index_signature.empty()) {
+      all_embeds_ok = false;
+    }
+  }
+  check(all_embeds_ok, label + ": every /v1/embeddings response reports requested_quant/source_dtype/"
+                          "effective_profile/profile and index_signature");
+}
+
+void check_vectors(const ModelSpec &spec, const Observation &obs, const std::vector<RefCase> &cases,
+                   const std::string &mode, const std::string &label, std::vector<std::vector<double>> *out,
+                   double *min_cosine) {
+  const std::size_t count = std::min(obs.embeds.size(), cases.size());
+  check(count == cases.size() && !cases.empty(), label + ": received one embedding response per official case");
+  bool all_finite_ok = true, all_dims_ok = true, all_norm_ok = true, all_cos_ok = true;
+  double worst_norm_error = 0.0;
+  double minimum_cos = 1.0;
+  std::vector<std::vector<double>> vectors;
+  for (std::size_t i = 0; i < count; ++i) {
+    const EmbedResult &e = obs.embeds[i];
+    const std::vector<double> &ref = cases[i].embedding;
+    const bool finite = all_finite(e.values);
+    const bool dims_ok = e.values.size() == spec.expected_dimensions && e.dimensions ==
+                                                                           static_cast<int64_t>(spec.expected_dimensions);
+    const double norm = l2_norm(e.values);
+    const double norm_err = std::fabs(norm - 1.0);
+    const double cos = cosine(e.values, ref);
+    all_finite_ok = all_finite_ok && finite;
+    all_dims_ok = all_dims_ok && dims_ok;
+    all_norm_ok = all_norm_ok && norm_err <= spec.norm_tolerance;
+    all_cos_ok = all_cos_ok && cos >= spec.cosine_threshold;
+    worst_norm_error = std::max(worst_norm_error, norm_err);
+    minimum_cos = std::min(minimum_cos, cos);
+    std::printf("  %s mode=%s case=%s status=%d dims=%zu finite=%s norm=%0.9f norm_err=%0.3e "
+                "cosine_official=%0.12f max_abs_official=%0.9f\n",
+                label.c_str(), mode.c_str(), cases[i].id.c_str(), e.status, e.values.size(), finite ? "true" : "false",
+                norm, norm_err, cos, max_abs_diff(e.values, ref));
+    vectors.push_back(e.values);
+  }
+  check(all_finite_ok, label + ": all vectors finite");
+  check(all_dims_ok, label + ": all vectors have the expected dimension and response dimensions");
+  check(all_norm_ok, label + ": all vectors are L2-normalized within tolerance (worst norm error " +
+                          std::to_string(worst_norm_error) + ")");
+  check(all_cos_ok, label + ": all vectors clear official reference cosine threshold " +
+                          std::to_string(spec.cosine_threshold) + " (min " + std::to_string(minimum_cos) + ")");
+  if (out != nullptr) *out = std::move(vectors);
+  if (min_cosine != nullptr) *min_cosine = minimum_cos;
+}
+
+void check_readonly_snapshot_equal(const std::string &model_dir, const std::string &label,
+                                   const std::map<std::string, std::pair<std::uintmax_t, long long>> &before) {
+  std::map<std::string, std::pair<std::uintmax_t, long long>> after;
+  std::error_code ec;
+  for (fs::recursive_directory_iterator it(model_dir, fs::directory_options::none, ec), end;
+       !ec && it != end; it.increment(ec)) {
+    if (!fs::is_regular_file(it->path(), ec)) continue;
+    struct stat st {};
+    if (::stat(it->path().c_str(), &st) != 0) continue;
+    after[fs::relative(it->path(), model_dir).generic_string()] = {
+        static_cast<std::uintmax_t>(st.st_size),
+        static_cast<long long>(st.st_mtimespec.tv_sec) * 1000000000LL + st.st_mtimespec.tv_nsec};
+  }
+  check(after == before, label + ": read-only source files (size, mtime, inventory) are unchanged after all runs");
+}
+
+std::map<std::string, std::pair<std::uintmax_t, long long>> snapshot_tree(const std::string &root) {
+  std::map<std::string, std::pair<std::uintmax_t, long long>> entries;
+  std::error_code ec;
+  for (fs::recursive_directory_iterator it(root, fs::directory_options::none, ec), end;
+       !ec && it != end; it.increment(ec)) {
+    if (!fs::is_regular_file(it->path(), ec)) continue;
+    struct stat st {};
+    if (::stat(it->path().c_str(), &st) != 0) continue;
+    entries[fs::relative(it->path(), root).generic_string()] = {
+        static_cast<std::uintmax_t>(st.st_size),
+        static_cast<long long>(st.st_mtimespec.tv_sec) * 1000000000LL + st.st_mtimespec.tv_nsec};
+  }
+  return entries;
+}
+
+void run_model_suite(const std::string &exe, const ModelSpec &spec, const std::string &temp_root) {
+  std::printf("\n[%s: --ane-quant original vs explicit fp16]\n", spec.label.c_str());
+  std::vector<RefCase> cases;
+  std::string ref_error;
+  const bool ref_ok = load_reference(spec, &cases, &ref_error);
+  check(ref_ok, spec.label + ": loaded official reference cases" + (ref_ok ? "" : " (" + ref_error + ")"));
+  if (!ref_ok) return;
+
+  const auto source_before = snapshot_tree(spec.model_dir);
+  const std::string home = temp_root + "/" + spec.label + "-home";
+  const std::string tmpdir = temp_root + "/" + spec.label + "-tmp";
+  const std::string cache_dir = temp_root + "/" + spec.label + "-cache";
+  make_dirs(home + "/Library/Caches");
+  make_dirs(tmpdir);
+  make_dirs(cache_dir);
+
+  double min_cos_original = 0.0, min_cos_fp16 = 0.0;
+  Observation original_default, original_explicit, fp16_cold, fp16_warm;
+  original_default = observe_service(exe, spec, cases, {}, cache_dir, home, tmpdir, 300000, true);
+  check(original_default.ready, spec.label + ": default service (omitted --ane-quant, original) becomes ready in " +
+                                    std::to_string(original_default.ready_ms) + " ms");
+  if (!original_default.ready) {
+    std::printf("----- default service log -----\n%s\n", original_default.log.substr(0, 6000).c_str());
+    check_readonly_snapshot_equal(spec.model_dir, spec.label, source_before);
+    return;
+  }
+  check_quant_fields(original_default, "original", spec, spec.label + " default-original");
+  std::vector<std::vector<double>> original_vectors;
+  check_vectors(spec, original_default, cases, "original", spec.label + " default-original", &original_vectors,
+                &min_cos_original);
+  check(!has(original_default.props_index_preimage, "requested_quant"),
+        spec.label + " original: /props preimage keeps the v1 preimage without a requested_quant suffix");
+  for (const auto &entry : original_default.props_signatures) {
+    if (original_default.models_signatures.count(entry.first)) {
+      check(original_default.models_signatures[entry.first] == entry.second,
+            spec.label + " original: /v1/models index_signatures[" + entry.first + "] matches /props");
+    }
+  }
+  check(!original_default.props_index_signature.empty() &&
+            original_default.embeds[0].index_signature == original_default.props_index_signature,
+        spec.label + " original: /v1/embeddings default-dimension index_signature matches /props");
+  check(original_default.exit_code == 0, spec.label + " original: SIGTERM shut down cleanly (exit 0)");
+
+  fp16_cold = observe_service(exe, spec, cases, {"--ane-quant", "fp16"}, cache_dir, home, tmpdir, 300000, true);
+  check(fp16_cold.ready, spec.label + ": explicit --ane-quant fp16 service becomes ready in " +
+                             std::to_string(fp16_cold.ready_ms) + " ms");
+  if (!fp16_cold.ready) {
+    std::printf("----- fp16 service log -----\n%s\n", fp16_cold.log.substr(0, 6000).c_str());
+    check_readonly_snapshot_equal(spec.model_dir, spec.label, source_before);
+    return;
+  }
+  check_quant_fields(fp16_cold, "fp16", spec, spec.label + " explicit-fp16");
+  std::vector<std::vector<double>> fp16_vectors;
+  check_vectors(spec, fp16_cold, cases, "fp16", spec.label + " explicit-fp16", &fp16_vectors, &min_cos_fp16);
+  check(fp16_cold.props_index_preimage == original_default.props_index_preimage + "|requested_quant=fp16",
+        spec.label + " fp16: /props preimage is the original preimage plus |requested_quant=fp16");
+  check(fp16_cold.props_index_signature != original_default.props_index_signature &&
+            fp16_cold.models_index_signature != original_default.models_index_signature &&
+            fp16_cold.embeds[0].index_signature != original_default.embeds[0].index_signature &&
+            fp16_cold.props_index_signature == fp16_cold.models_index_signature &&
+            fp16_cold.props_index_signature == fp16_cold.embeds[0].index_signature,
+        spec.label + " fp16: /props, /v1/models and /v1/embeddings carry the fp16 signature, distinct from original");
+  bool all_dims_distinct = original_default.props_signatures.size() == fp16_cold.props_signatures.size();
+  for (const auto &entry : original_default.props_signatures) {
+    const auto it = fp16_cold.props_signatures.find(entry.first);
+    if (it == fp16_cold.props_signatures.end() || it->second == entry.second) all_dims_distinct = false;
+  }
+  check(all_dims_distinct && (spec.wemm ? original_default.props_signatures.empty()
+                                        : !original_default.props_signatures.empty()),
+        spec.label + " fp16: every per-dimension IndexSignature differs from original (WeMM exposes no MRL dimensions)");
+  check(fp16_cold.exit_code == 0, spec.label + " fp16: SIGTERM shut down cleanly (exit 0)");
+
+  // Compare measured original vs explicit fp16 outputs on all official inputs.
+  bool size_ok = original_vectors.size() == fp16_vectors.size();
+  bool compare_finite = true;
+  double worst_diff = 0.0, worst_cos = 1.0;
+  if (size_ok) {
+    for (std::size_t i = 0; i < original_vectors.size(); ++i) {
+      const double diff = max_abs_diff(original_vectors[i], fp16_vectors[i]);
+      const double cos = cosine(original_vectors[i], fp16_vectors[i]);
+      worst_diff = std::max(worst_diff, diff);
+      worst_cos = std::min(worst_cos, cos);
+      compare_finite = compare_finite && all_finite(fp16_vectors[i]);
+      std::printf("  %s original-vs-fp16 case=%s max_abs_diff=%0.9f cosine=%0.12f\n", spec.label.c_str(),
+                  cases[i].id.c_str(), diff, cos);
+    }
+  }
+  check(size_ok && compare_finite && worst_cos >= 0.99999 && worst_diff <= 1e-4,
+        spec.label + ": original vs fp16 measured outputs are finite and agree (worst max_abs_diff " +
+            std::to_string(worst_diff) + ", worst cosine " + std::to_string(worst_cos) + ")");
+
+  // Cache separation: distinct keys/manifests on cold start, warm hits for each mode independently.
+  const std::string cache_needle = spec.wemm ? "wemm ANE trunk prepared:" : "coreml cache decision=";
+  const std::string original_cold_line = log_line_with(original_default.log, cache_needle);
+  const std::string fp16_cold_line = log_line_with(fp16_cold.log, cache_needle);
+  check(!original_cold_line.empty() && !fp16_cold_line.empty(),
+        spec.label + ": startup logs expose cache decision/key fields for both modes");
+  std::string original_key, fp16_key;
+  if (spec.wemm) {
+    original_key = hex64_like(log_field(original_cold_line, "cache_key"));
+    fp16_key = hex64_like(log_field(fp16_cold_line, "cache_key"));
+    check(log_field(original_cold_line, "cache_hit") == "false" &&
+              has(log_field(original_cold_line, "cache_status"), "miss"),
+          spec.label + " original: fresh cache cold start reports cache_hit=false cache_status=miss*");
+    check(log_field(fp16_cold_line, "cache_hit") == "false" &&
+              has(log_field(fp16_cold_line, "cache_status"), "miss"),
+          spec.label + " fp16: fresh cache cold start reports cache_hit=false cache_status=miss*");
+    check(log_field(original_cold_line, "profile") == "ane-fp16+cpu-fp32" &&
+              log_field(fp16_cold_line, "profile") == "ane-fp16+cpu-fp32",
+          spec.label + ": both modes record actual execution profile ane-fp16+cpu-fp32 in the preparation log");
+  } else {
+    original_key = hex64_like(log_field(original_cold_line, "key"));
+    fp16_key = hex64_like(log_field(fp16_cold_line, "key"));
+    check(log_field(original_cold_line, "decision") == "miss" && log_field(original_cold_line, "action") == "compile" &&
+              log_field(original_cold_line, "compile_calls") == "1",
+          spec.label + " original: fresh cache cold start is miss/compile with compile_calls=1");
+    check(log_field(fp16_cold_line, "decision") == "miss" && log_field(fp16_cold_line, "action") == "compile" &&
+              log_field(fp16_cold_line, "compile_calls") == "1",
+          spec.label + " fp16: fresh cache cold start is miss/compile with compile_calls=1");
+    check(log_field(original_cold_line, "profile") == "fp16" && log_field(fp16_cold_line, "profile") == "fp16" &&
+              log_field(original_cold_line, "compute_units") == "cpuAndNeuralEngine" &&
+              log_field(fp16_cold_line, "compute_units") == "cpuAndNeuralEngine",
+          spec.label + ": both modes record actual Core ML profile fp16 on cpuAndNeuralEngine");
+  }
+  check(!original_key.empty() && !fp16_key.empty() && original_key != fp16_key,
+        spec.label + ": original key (" + original_key.substr(0, 12) + "...) and fp16 key (" +
+            fp16_key.substr(0, 12) + "...) are distinct content-addressed keys");
+
+  // Read and validate the two manifests.
+  std::string original_manifest_path, fp16_manifest_path;
+  if (spec.wemm) {
+    original_manifest_path = cache_dir + "/wemm-ane-fp16/" + original_key + "/manifest.json";
+    fp16_manifest_path = cache_dir + "/wemm-ane-fp16/" + fp16_key + "/manifest.json";
+  } else {
+    original_manifest_path = log_field(original_cold_line, "manifest");
+    fp16_manifest_path = log_field(fp16_cold_line, "manifest");
+  }
+  {
+    std::string manifest_error;
+    const auto orig_manifest = ghostane::json::parse(read_file(original_manifest_path), &manifest_error);
+    const auto fp_manifest = ghostane::json::parse(read_file(fp16_manifest_path), &manifest_error);
+    bool manifests_quant_ok = false;
+    if (orig_manifest.has_value() && fp_manifest.has_value()) {
+      if (spec.wemm) {
+        manifests_quant_ok = string_is(orig_manifest->find("requested_quant"), "original") &&
+                             string_is(fp_manifest->find("requested_quant"), "fp16") &&
+                             string_is(orig_manifest->find("profile"), "ane-fp16") &&
+                             string_is(fp_manifest->find("profile"), "ane-fp16");
+      } else {
+        const auto *orig_config = orig_manifest->find("config");
+        const auto *fp_config = fp_manifest->find("config");
+        manifests_quant_ok = orig_config && fp_config &&
+                             string_is(orig_config->find("requested_quant"), "original") &&
+                             string_is(fp_config->find("requested_quant"), "fp16");
+      }
+    }
+    check(manifests_quant_ok,
+          spec.label + ": cache manifests record requested_quant=original and requested_quant=fp16 independently");
+    check(original_manifest_path != fp16_manifest_path && fs::is_regular_file(original_manifest_path) &&
+              fs::is_regular_file(fp16_manifest_path),
+          spec.label + ": both cache entries and manifests coexist under distinct paths");
+    if (spec.wemm) {
+      check(orig_manifest.has_value() && fp_manifest.has_value() &&
+                orig_manifest->find("source_dtype") && fp_manifest->find("source_dtype") &&
+                string_is(orig_manifest->find("source_dtype"), "bf16-safetensors") &&
+                string_is(fp_manifest->find("source_dtype"), "bf16-safetensors"),
+            spec.label + ": manifests record actual source_dtype=bf16-safetensors");
+    } else {
+      check(orig_manifest.has_value() && fp_manifest.has_value() &&
+                orig_manifest->find("config")->find("profile") &&
+                orig_manifest->find("config")->find("profile")->string == "fp16" &&
+                fp_manifest->find("config")->find("profile")->string == "fp16",
+            spec.label + ": both manifests record actual config.profile=fp16");
+    }
+  }
+
+  // Warm explicit original: must hit original entry and match default-original behavior exactly.
+  original_explicit = observe_service(exe, spec, cases, {"--ane-quant", "original"}, cache_dir, home, tmpdir, 300000);
+  check(original_explicit.ready, spec.label + ": explicit --ane-quant original warm start becomes ready");
+  if (original_explicit.ready) {
+    const std::string line = log_line_with(original_explicit.log, cache_needle);
+    const std::string key = spec.wemm ? hex64_like(log_field(line, "cache_key"))
+                                      : hex64_like(log_field(line, "key"));
+    const bool hit = spec.wemm ? (log_field(line, "cache_hit") == "true" &&
+                                  log_field(line, "cache_status") == "hit")
+                               : (log_field(line, "decision") == "hit" &&
+                                  log_field(line, "action") == "load" &&
+                                  log_field(line, "compile_calls") == "0");
+    check(key == original_key && hit,
+          spec.label + " explicit-original warm start reuses only the original cache entry (hit, key matches)");
+    check_quant_fields(original_explicit, "original", spec, spec.label + " explicit-original-warm");
+    check(original_explicit.props_index_signature == original_default.props_index_signature,
+          spec.label + " explicit-original warm /props signature equals omitted default original");
+    bool same = original_explicit.embeds.size() == original_default.embeds.size();
+    double worst = 0.0;
+    if (same) {
+      for (std::size_t i = 0; i < original_explicit.embeds.size(); ++i) {
+        worst = std::max(worst, max_abs_diff(original_explicit.embeds[i].values,
+                                             original_default.embeds[i].values));
+      }
+    }
+    check(same && worst <= 1e-6, spec.label + " explicit-original warm vectors match default original (max_abs_diff=" +
+                                     std::to_string(worst) + ")");
+  }
+
+  // Warm fp16: must hit fp16 entry and match cold fp16 behavior.
+  fp16_warm = observe_service(exe, spec, cases, {"--ane-quant", "fp16"}, cache_dir, home, tmpdir, 300000);
+  check(fp16_warm.ready, spec.label + ": explicit --ane-quant fp16 warm start becomes ready");
+  if (fp16_warm.ready) {
+    const std::string line = log_line_with(fp16_warm.log, cache_needle);
+    const std::string key = spec.wemm ? hex64_like(log_field(line, "cache_key"))
+                                      : hex64_like(log_field(line, "key"));
+    const bool hit = spec.wemm ? (log_field(line, "cache_hit") == "true" &&
+                                  log_field(line, "cache_status") == "hit")
+                               : (log_field(line, "decision") == "hit" &&
+                                  log_field(line, "action") == "load" &&
+                                  log_field(line, "compile_calls") == "0");
+    check(key == fp16_key && key != original_key && hit,
+          spec.label + " fp16 warm start reuses only the fp16 cache entry (hit, key matches)");
+    check_quant_fields(fp16_warm, "fp16", spec, spec.label + " fp16-warm");
+    check(fp16_warm.props_index_signature == fp16_cold.props_index_signature &&
+              fp16_warm.props_index_signature != original_explicit.props_index_signature,
+          spec.label + " fp16 warm signature equals cold fp16 and differs from original");
+    bool same = fp16_warm.embeds.size() == fp16_cold.embeds.size();
+    double worst = 0.0;
+    if (same) {
+      for (std::size_t i = 0; i < fp16_warm.embeds.size(); ++i) {
+        worst = std::max(worst, max_abs_diff(fp16_warm.embeds[i].values, fp16_cold.embeds[i].values));
+      }
+    }
+    check(same && worst <= 1e-6, spec.label + " fp16 warm vectors match cold fp16 (max_abs_diff=" +
+                                     std::to_string(worst) + ")");
+  }
+
+  // Cross-mode manifest tamper: an original entry relabeled as fp16 must never be
+  // trusted/reused as original; it must be rejected and rebuilt.
+  {
+    const std::string needle = "\"requested_quant\": \"original\"";
+    std::string original_manifest = read_file(original_manifest_path);
+    const std::size_t pos = original_manifest.find(needle);
+    check(pos != std::string::npos, spec.label + ": original manifest contains requested_quant=original to cross-label");
+    if (pos != std::string::npos) {
+      std::string tampered = original_manifest;
+      tampered.replace(pos, needle.size(), "\"requested_quant\": \"fp16\"");
+      write_file(original_manifest_path, tampered);
+      Observation recovered = observe_service(exe, spec, cases, {"--ane-quant", "original"}, cache_dir, home, tmpdir,
+                                              300000);
+      check(recovered.ready, spec.label + ": original recovers from a cross-mode manifest label");
+      const std::string line = log_line_with(recovered.log, cache_needle);
+      bool rejected = false;
+      if (spec.wemm) {
+        rejected = log_field(line, "cache_hit") == "false" &&
+                   hex64_like(log_field(line, "cache_key")) == original_key &&
+                   has(recovered.log, "requested_quant=original");
+      } else {
+        rejected = log_field(line, "decision") == "invalid" &&
+                   log_field(line, "action") == "compile" &&
+                   log_field(line, "compile_calls") == "1" &&
+                   hex64_like(log_field(line, "key")) == original_key &&
+                   has(log_line_with(recovered.log, "coreml cache decision="), "requested_quant");
+      }
+      check(rejected, spec.label + ": cross-mode fingerprint/manifest is rejected (never reused) and rebuilt");
+      std::string restored = read_file(original_manifest_path);
+      check(restored.find(needle) != std::string::npos && restored != tampered,
+            spec.label + ": rebuilt original manifest restores requested_quant=original");
+      check(recovered.ready && recovered.props_requested_quant == "original" &&
+                recovered.embeds.size() == cases.size() &&
+                recovered.embeds[0].values.size() == original_default.embeds[0].values.size(),
+            spec.label + ": recovered original still reports requested_quant=original and serves vectors");
+    }
+  }
+
+  check_readonly_snapshot_equal(spec.model_dir, spec.label, source_before);
+}
+
+void test_cli(const std::string &exe, const std::string &home, const std::string &tmpdir) {
+  std::printf("\n[CLI --ane-quant on the real executable]\n");
+  const Capture help = run_capture(exe, {"--help"}, 15000);
+  check(exited_ok(help.status) && !help.timed_out, "--help exits 0");
+  for (const char *needle : {"--ane-quant", "original", "fp16", "auto", "w8a16", "w8a8", "w4a16",
+                             "only 'original' and 'fp16'", "requested_quant", "source_dtype", "effective_profile",
+                             "exit code 2"}) {
+    check(has(help.output, needle), std::string("--help documents ") + needle);
+  }
+  for (const char *value : {"auto", "w8a16", "w8a8", "w4a16"}) {
+    const Capture r = run_capture(exe, {"--ane-quant", value}, 15000, home, tmpdir);
+    check(!r.timed_out && r.status != 0 && WIFEXITED(r.status) && WEXITSTATUS(r.status) == 1,
+          std::string("--ane-quant ") + value + " exits non-zero (1) without starting a service");
+    check(has(r.output, "--ane-quant") && has(r.output, value) &&
+              has(r.output, "only 'original' and 'fp16' are implemented") &&
+              has(r.output, "not implemented in this build"),
+          std::string("--ane-quant ") + value + " error names the value and that only original/fp16 are implemented");
+  }
+  for (const char *value : {"bogus", "FP16", "auto2"}) {
+    const Capture r = run_capture(exe, {"--ane-quant", value}, 15000, home, tmpdir);
+    check(!r.timed_out && WIFEXITED(r.status) && WEXITSTATUS(r.status) == 2 && has(r.output, "--ane-quant") &&
+              has(r.output, "invalid value for '--ane-quant'") &&
+              has(r.output, "only 'original' and 'fp16' are implemented"),
+          std::string("--ane-quant ") + value + " is an unknown value and exits with code 2");
+  }
+  {
+    const Capture r = run_capture(exe, {"--ane-quant"}, 15000, home, tmpdir);
+    check(WIFEXITED(r.status) && WEXITSTATUS(r.status) == 2 && has(r.output, "requires a value"),
+          "--ane-quant without a value exits with code 2 and names the missing value");
+  }
+  {
+    const Capture r = run_capture(exe, {"--ane-quant", "fp16", "--self-check", "-m", "/nonexistent"}, 15000, home,
+                                  tmpdir);
+    check(WIFEXITED(r.status) && WEXITSTATUS(r.status) == 2 && has(r.output, "only valid in serving mode"),
+          "--ane-quant with --self-check is rejected as serving-only (exit 2)");
+  }
+  {
+    const Capture r = run_capture(exe, {"--ane-quant", "original", "--ane-quant", "fp16"}, 15000, home, tmpdir);
+    check(WIFEXITED(r.status) && WEXITSTATUS(r.status) == 2 && has(r.output, "cannot be given more than once"),
+          "duplicate --ane-quant is rejected (exit 2)");
+  }
+  {
+    const Capture r = run_capture(exe, {"--ane-quant", "original", "--version"}, 15000, home, tmpdir);
+    check(exited_ok(r.status) && has(r.output, "ghost-ane-embed"),
+          "--ane-quant original with --version exits 0");
+  }
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  if (argc != 6) {
+    std::fprintf(stderr,
+                 "usage: ane_quant_blackbox_tests <ghost-ane-embed> <gemma-model-dir> <wemm-model-dir> "
+                 "<gemma-reference-dir> <wemm-reference-dir>\n");
+    return 2;
+  }
+  const std::string exe = argv[1];
+  const std::string gemma_dir = argv[2];
+  const std::string wemm_dir = argv[3];
+  const std::string gemma_ref = argv[4];
+  const std::string wemm_ref = argv[5];
+  if (::access(exe.c_str(), X_OK) != 0) {
+    std::fprintf(stderr, "not executable: %s\n", exe.c_str());
+    return 2;
+  }
+  const bool gemma_available =
+      !gemma_dir.empty() && ::access((gemma_dir + "/EmbeddingGemma2Text.mlpackage/Manifest.json").c_str(), R_OK) == 0 &&
+      ::access((gemma_dir + "/embeddings.bf16").c_str(), R_OK) == 0;
+  const bool wemm_available = !wemm_dir.empty() && ::access((wemm_dir + "/model.safetensors").c_str(), R_OK) == 0 &&
+                              ::access((wemm_dir + "/config.json").c_str(), R_OK) == 0;
+
+  const std::string temp_root = make_temp_dir("ghostane-t28-blackbox");
+  const std::string cli_home = temp_root + "/cli-home";
+  const std::string cli_tmp = temp_root + "/cli-tmp";
+  make_dirs(cli_home);
+  make_dirs(cli_tmp);
+  test_cli(exe, cli_home, cli_tmp);
+  if (!gemma_available) {
+    std::printf("SKIP  EmbeddingGemma 2 Core ML package directory not provided or missing: '%s'\n", gemma_dir.c_str());
+  }
+  if (!wemm_available) {
+    std::printf("SKIP  WeMM-Embedding-Omni-0.9B model directory not provided or missing: '%s'\n", wemm_dir.c_str());
+  }
+  if (!gemma_available && !wemm_available) {
+    remove_tree(temp_root);
+    return 77;
+  }
+  if (gemma_available) {
+    ModelSpec spec;
+    spec.label = "gemma-coreml";
+    spec.model_dir = gemma_dir;
+    spec.reference_dir = gemma_ref;
+    spec.wemm = false;
+    spec.expected_source_dtype = "fp16-mlprogram+bf16-embedding-table";
+    spec.expected_effective_profile = "fp16";
+    spec.expected_dimensions = 768;
+    spec.norm_tolerance = 0.01;
+    spec.cosine_threshold = 0.999;
+    run_model_suite(exe, spec, temp_root);
+  }
+  if (wemm_available) {
+    ModelSpec spec;
+    spec.label = "wemm-0.9b";
+    spec.model_dir = wemm_dir;
+    spec.reference_dir = wemm_ref;
+    spec.wemm = true;
+    spec.expected_source_dtype = "bf16-safetensors";
+    spec.expected_effective_profile = "ane-fp16+cpu-fp32";
+    spec.expected_dimensions = 1024;
+    spec.norm_tolerance = 0.005;
+    spec.cosine_threshold = 0.999;
+    run_model_suite(exe, spec, temp_root);
+  }
+  remove_tree(temp_root);
+  std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
+  return g_failures == 0 ? 0 : 1;
+}
