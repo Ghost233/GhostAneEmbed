@@ -144,7 +144,7 @@ CLI 兼容 `--embedding`、`--embeddings` 与省略该开关，三者行为一�
 | `underlying_model` | 始终保留的底层真实模型规范 ID（Gemma `embeddinggemma-2`，WeMM `wemm-embedding-omni-0.9b`），不随别名改变 |
 | `context_length` | 有效服务上下文（`-c/--ctx-size`）：`0` 默认取模型默认 = 包内最大可用桶；社区完整包默认 `8192`，仅 `embed_64` 的转换包为 `64` |
 | `modalities` | 无媒体资源时 `["text"]`；有视觉资源时含 `"image"`/`"video"`；有音频塔时含 `"audio"` |
-| `modality_towers` | T39a 真实塔生命周期状态：按 `text`、`vision`、`audio` 给出 `{"available":bool,"loaded":bool,"state":"unavailable|unloaded|loaded"}`；缺失塔明确 `available=false,loaded=false,state=unavailable`，不虚报已加载；未实测的塔级内存不写入虚构数字。仅观测字段，不参与 IndexSignature。 |
+| `modality_towers` | T39a/T39b 真实塔生命周期状态：按 `text`、`vision`、`audio` 给出 `{"available":bool,"loaded":bool,"state":"unavailable|unloaded|loaded"}`；缺失塔明确 `available=false,loaded=false,state=unavailable`，不虚报已加载；空闲释放后可用媒体塔报告 `loaded=false,state="unloaded"`，文本主干保持 `loaded=true`；未实测的塔级内存不写入虚构数字。仅观测字段，不参与 IndexSignature。 |
 | `output_dimensions` | 原生默认输出维度：Gemma `768`；WeMM `1024` |
 | `mrl_dimensions` | 模型实际支持的 MRL 维度集合：Gemma `[128, 256, 512, 768]`；WeMM `[64, 128, 256, 512, 1024]`（来自只读 `config.json` 的 `matryoshka_dimensions`，并始终含原生维度） |
 | `normalization` | 输出归一化协议：Gemma `l2`；WeMM `bf16_prefix`（先截断后 bf16 L2 归一化） |
@@ -591,7 +591,7 @@ curl -i http://127.0.0.1:8080/metrics
 | `ghostane_modality_tower_memory_bytes{tower="..."}` | gauge | 可选的后端/塔级内存统计字段；无实测时不输出样本，绝不伪造 0。 |
 | `ghostane_modality_tower_process_rss_bytes{tower="..."}` | gauge | 该塔最近一次状态上报时刻采样的真实进程 RSS（`mach_task_basic_info`）；是整进程粗粒度关联观测，不冒充塔独立内存。 |
 
-- **T39a/T39b 边界**：T11 定义并导出字段与 `MetricsRegistry::set_modality_tower(tower, state, available, optional memory_bytes)` 接入点；T39a 已把 EmbeddingGemma 2 的 `text`、`vision`、`audio` 真实生命周期接入该接口：启动就绪前上报文本塔 `loaded`，默认媒体塔 `unloaded/available=yes`，缺失塔 `unavailable/available=no`，显式 `--preload-all` 依次上报可用塔 `loading`→`loaded`（失败回到 `unloaded` 并失败启动），T39a 不实现空闲释放，`unloading` 状态仍预留给 T39b；WeMM 由现有 T40 引擎加载期准备可用的 `vision` 塔，因此如实上报 `vision loaded` 或 `unavailable`，音频 `unavailable`，不根据请求路径推断塔状态。T11 不反向依赖 T39a/T39b。
+- **T39a/T39b 边界**：T11 定义并导出字段与 `MetricsRegistry::set_modality_tower(tower, state, available, optional memory_bytes)` 接入点；T39a 把 EmbeddingGemma 2 的 `text`、`vision`、`audio` 真实加载生命周期接入该接口：启动就绪前上报文本塔 `loaded`，默认媒体塔 `unloaded/available=yes`，缺失塔 `unavailable/available=no`，显式 `--preload-all` 依次上报可用塔 `loading`→`loaded`（失败回到 `unloaded` 并失败启动）；T39b 在显式 `--idle-unload-seconds` 空闲释放时依次上报媒体塔 `unloading`→`unloaded`，按需重载时再次上报 `loading`→`loaded`，文本塔在释放期间保持 `loaded`。WeMM 由现有 T40 引擎加载期准备可用的 `vision` 塔，因此如实上报 `vision loaded` 或 `unavailable`，音频 `unavailable`，不根据请求路径推断塔状态；空闲释放不改变 WeMM 的常驻行为。T11 不反向依赖 T39a/T39b。
 - **真实服务证据**：`tests/metrics_blackbox_tests.cpp` 驱动真实 `ghost-ane-embed` 进程：默认关闭时 `/metrics` 404 且推理正常；开启后先抓基线（嵌入计数/直方图/令牌/在飞/队列为 0，文本塔 loaded=1），再发送真实纯文本 `/v1/embeddings`（`hello world` 实际 4 tokens、第二句 12 tokens）、两个 400 拒绝（未知字段、远程图片 URL 拒绝且不下载）与可选的本地 PNG 图文联合请求（264 tokens，含视觉塔懒加载与 `embed_512`），核对计数增量、实际 token 增量、耗时 count/sum/桶、在飞/队列回到 0，并将 RSS/物理足迹与外部 OS 观测对照（沙箱禁止 setuid `/bin/ps` 时自动回退到对子进程 pid 的 `libproc proc_pid_rusage`，仍独立于服务自身读取；允许时直接使用 `ps -o rss=`）。逐项输入/预期/实际见 [docs/evidence/t11-optional-metrics.md](docs/evidence/t11-optional-metrics.md)（机器可读 [t11-optional-metrics.json](docs/evidence/t11-optional-metrics.json)，原始抓取 `*.prom`、服务日志 `*.service-*.log` 与测试输出同目录）。
 - **复现**（模型目录与缓存目录均由环境变量/参数注入，CMake 与源码不含本机绝对路径默认值）：
 
@@ -634,6 +634,37 @@ GHOSTANE_TEST_CACHE_DIR=/path/to/warm-text-vision-cache \
 ```
 
 测试把只读权重/参考目录与提供的预热缓存克隆/硬链接到独立 `$TMPDIR` 工作目录，不写入只读源；模型缓存键覆盖的临时拼合模型目录由测试从预热已编译文本产物播种，仅用于隔离验收（源目录不变）。
+
+## T39b 空闲媒体塔释放与按需重载（`--idle-unload-seconds`）
+
+- **显式开启，默认关闭**：`--idle-unload-seconds <seconds>` 仅服务模式可用（`--self-check`、`--chunk-state-check`、`--pack-only` 均以退出码 2 拒绝并说明 serving mode）；`--modality-idle-timeout` 为兼容别名，两者不可同时/重复传入。正整数秒（1–86400）开启，`0`、`off`、`disabled`、`none` 或省略（默认，值 0）禁用自动释放；负数、小数、非数字、空值、缺失或越界值均退出码 2。开启时服务日志报告 `modality idle unload: timeout_seconds=<n> enabled=yes default=disabled towers=[vision,audio] shared_text_bucket=embed_512 text_trunk=always-online`；WeMM 常驻塔不被释放，日志明确 `applied=no`。
+- **空闲计时与取消**：空闲时钟在媒体塔/共享 `embed_512` 成功加载、每次媒体请求开始与完成（媒体操作 lease 获取与释放）时刷新；纯文本请求不重置媒体空闲窗口，因此文本持续可用不阻止媒体塔在完整空闲窗口后释放。视觉与音频按各自空闲窗口到点释放；共享多模态文本桶 `embed_512` 仅在不再有仍加载的媒体塔且自身空闲窗口到达时释放。任一在途媒体请求持有互斥 lease 时释放定时器等待，新请求在释放前到达会刷新计时并取消本次释放；在释放回调执行期间到达的媒体请求等待互斥锁，随后观察到已释放状态并按需重载。
+- **释放范围与状态**：到点后在持有媒体互斥锁且无在途媒体请求时，依次将 `vision`（含 `vision_280` 与 `vision_140` Core ML 句柄及位置表）、`audio`（`audio_512` 句柄）、共享 `embed_512` 句柄标记 `unloading`、释放句柄并同步为 `unloaded`；`/props` 与 `/v1/models` 的 `modality_towers` 更新为 `available=true,loaded=false,state="unloaded"`，`/metrics` 更新 `loaded=0` 与 `info{state="unloaded",available="yes"}=1`，仍不虚构塔级 `memory_bytes`。`embed_64` 文本主干与其他已加载文本长度桶不释放，文本塔保持 `loaded=1`，文本请求在释放前、释放进行中与释放后均连续返回 200 且向量一致。
+- **按需重载**：释放后的下一次图片/音频/视频请求先获取媒体 lease，再经原懒加载路径从已验证的内容寻址编译缓存加载（日志 `gemma vision/audio tower lazy load requested: state=unloaded -> loading` → `ready: state=lazy-loaded ... cache_decision=hit cache_action=load ... compile_calls=0`，共享桶 `gemma text bucket lazy-loaded ... compile_calls=0`），不重新编译；`/props`/`/metrics` 随真实加载回调恢复 `loaded`。重载后的图片/音频向量与释放前逐值一致（余弦 `1.000000`）。
+- **并发互斥与快照**：媒体请求与空闲释放共用 `ModalityIdleController` 的媒体操作锁（`src/modality_idle.{h,cpp}` 纯 C++ 状态机）；桶句柄表增删均受 `bucket_mutex` 保护，`/props`/`/v1/models` 与请求路径通过 `EmbeddingBackend::metadata_copy()` 读取受锁的元数据快照，避免与释放/加载状态更新竞态或悬空引用。
+- **证据与复现**：纯单测 `modality_idle_tests` 覆盖 CLI 校验、`/props` 与 `/metrics` 状态切换、空闲计时/取消/重载/共享桶依赖，以及真实线程下的在途请求阻止释放、释放期间新请求等待后重载、无重叠/悬空引用。真实进程黑盒 `idle_unload_blackbox_tests` 使用热缓存克隆与只读模型源，在 `--preload-all --idle-unload-seconds 2 --metrics -np 4` 下观察内存（独立 `libproc proc_pid_rusage` 对照 `/metrics`）与激活状态变化、释放前后图片/音频向量一致、重载 `compile_calls=0`、文本请求在释放窗口内连续可用及并发图片/音频请求与定时器竞态恢复。逐项输入/预期/实际见 [docs/evidence/t39b-idle-unload.md](docs/evidence/t39b-idle-unload.md)（机器可读 [t39b-idle-unload.json](docs/evidence/t39b-idle-unload.json) 与原始日志/抓取/向量同目录）：
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DGHOSTANE_GEMMA_COREML_DIR=/path/to/embeddinggemma-2-ane-dir \
+  -DGHOSTANE_GEMMA_AUDIO_MODEL_DIR=/path/to/audio-package-model-dir
+cmake --build build --target ghost-ane-embed modality_idle_tests idle_unload_blackbox_tests -j
+./build/modality_idle_tests
+export HOME=/tmp/ghostane-t39b-home CFFIXED_USER_HOME=/tmp/ghostane-t39b-home TMPDIR=/tmp/ghostane-t39b-tmp
+export GHOSTANE_TEST_CACHE_DIR=/path/to/warm-text-vision-cache
+export GHOSTANE_TEST_AUDIO_CACHE_DIR=/path/to/warm-audio-cache
+export GHOSTANE_TEST_HOME=/tmp/ghostane-t39b-home
+export GHOSTANE_TEST_EVIDENCE_DIR="$PWD/docs/evidence"
+export GHOSTANE_TEST_EVIDENCE_JSON="$PWD/docs/evidence/t39b-idle-unload.json"
+./build/idle_unload_blackbox_tests ./build/ghost-ane-embed \
+  /path/to/embeddinggemma-2-ane-dir /path/to/audio-package-model-dir \
+  tools/gemma_vision_reference/references/google-embeddinggemma-2 \
+  tools/gemma_vision_reference/images \
+  tools/gemma_audio_reference/references/google-embeddinggemma-2 \
+  tools/gemma_audio_reference/audio
+```
+
+黑盒测试把只读模型复制/硬链接到隔离临时目录，从只读预热缓存克隆到独立 `$TMPDIR`（不写共享缓存），结束时按精确子 PID `SIGTERM` 回收服务进程并清理临时目录。
 
 ## T36 Gemma 首份真实音频塔与编码（EmbeddingGemma2Audio.mlpackage）
 

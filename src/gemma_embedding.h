@@ -42,6 +42,9 @@ struct GemmaEmbeddingOptions {
   // so modality towers remain lazy unless the operator explicitly opts in.
   MetricsRegistry *metrics = nullptr;
   bool preload_all = false;
+  // T39b: idle-unload window for EmbeddingGemma 2 media towers (vision/audio
+  // and the shared multimodal text bucket). 0 disables automatic release.
+  int modality_idle_timeout_seconds = 0;
 };
 
 struct GemmaEmbeddingInfo {
@@ -156,6 +159,7 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
 
   const std::string &model_name() const override;
   const ModelMetadata &metadata() const override;
+  ModelMetadata metadata_copy() const override;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
   bool supports_text_batches() const override { return true; }

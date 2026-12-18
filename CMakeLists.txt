@@ -56,6 +56,7 @@ add_library(ghostane_core STATIC
   src/json_dom.cpp
   src/metrics.cpp
   src/mlprogram_writer.cpp
+  src/modality_idle.cpp
   src/model_metadata.cpp
   src/pooling.cpp
   src/quant_selection.cpp
@@ -687,4 +688,23 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/references/google-embeddinggemma-2"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio")
   set_tests_properties(preload_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # T39b: idle unload and on-demand reload of media modality towers.
+  add_executable(modality_idle_tests tests/modality_idle_tests.cpp)
+  target_link_libraries(modality_idle_tests PRIVATE ghostane_core)
+  target_compile_options(modality_idle_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME modality_idle COMMAND modality_idle_tests)
+
+  add_executable(idle_unload_blackbox_tests tests/idle_unload_blackbox_tests.cpp)
+  target_link_libraries(idle_unload_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(idle_unload_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME idle_unload_blackbox
+    COMMAND idle_unload_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_AUDIO_MODEL_DIR}>,${GHOSTANE_GEMMA_AUDIO_MODEL_DIR},$ENV{GHOSTANE_GEMMA_AUDIO_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio")
+  set_tests_properties(idle_unload_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 endif()
