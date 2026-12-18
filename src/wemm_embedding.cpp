@@ -168,6 +168,13 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.default_dimensions = static_cast<std::size_t>(cfg.output_dimension);
   s.metadata.mrl_dimensions = {};
   s.metadata.normalization = "bf16_prefix";
+  // T05b: real native pooling is last over the final valid token, which the
+  // request path requires to be the trailing <embedding> marker; normalization
+  // follows the checkpoint's embedding_inference.pooling_normalization.
+  s.metadata.pooling = "last";
+  s.metadata.pooling_normalization = cfg.pooling_normalization;
+  s.metadata.pooling_marker = "<embedding>";
+  s.metadata.pooling_marker_token_id = cfg.embedding_token_id;
   s.metadata.profile = quant_policy.effective_profile;
   s.metadata.compute_units = "privateANE+CPU";
   s.metadata.requested_quant = quant_policy.requested_quant;
@@ -292,6 +299,11 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, Emb
   out->values = std::move(values);
   out->token_count = static_cast<std::size_t>(token_count);
   const double total_ms = now_ms() - request_start;
+  std::fprintf(stderr,
+               "%s: wemm native pooling: strategy=last marker=%s marker_token_id=%d final_token_id=%d "
+               "final_token_matches=true normalization=%s\n",
+               kProgramName, s.metadata.pooling_marker.c_str(), s.info.embedding_token_id,
+               static_cast<int>(token_ids.back()), s.metadata.pooling_normalization.c_str());
   const double accounted = stats.ane_eval_ms + stats.ane_pack_ms + stats.ane_unpack_ms +
                            stats.cpu_aux_ms + stats.embedding_lookup_ms +
                            stats.final_norm_pool_ms;

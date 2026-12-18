@@ -77,6 +77,8 @@ int main(int argc, char **argv) {
     }
     const bool equal = actual == expected;
     check(equal, "prompt ids match official for " + std::string(ghostane::Json(text).dump_escaped_string()));
+    check(!actual.empty() && actual.back() == tokenizer.embedding_token_id() && tokenizer.embedding_token_id() == 248077,
+          "native prompt ends with the trailing <embedding> marker id 248077 (last-token pooling target)");
     if (!equal) {
       std::printf("     expected: %s\n     actual:   %s\n", join_ids(expected).c_str(),
                   join_ids(actual).c_str());

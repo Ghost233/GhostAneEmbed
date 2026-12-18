@@ -513,6 +513,10 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.default_dimensions = kEmbeddingDim;
     impl.metadata.mrl_dimensions = {128, 256, 512, 768};
     impl.metadata.normalization = "l2";
+    // T05b: native mean pooling over all real sequence tokens (slot 0 weight
+    // 1/n), projection + L2 normalization inside the Core ML graph; no marker.
+    impl.metadata.pooling = "mean";
+    impl.metadata.pooling_normalization = "l2";
     impl.metadata.profile = quant_policy.effective_profile;
     impl.metadata.compute_units = cache_config.compute_units;
     impl.metadata.requested_quant = quant_policy.requested_quant;

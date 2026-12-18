@@ -1,0 +1,1 @@
+ghost-ane-embed: option '--pooling' is only valid with a loaded embedding model directory (EmbeddingGemma 2 Core ML or WeMM-Embedding-Omni-0.9B)

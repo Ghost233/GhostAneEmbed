@@ -118,6 +118,14 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
   }
   body += "]";
   body += ",\"normalization\":" + json::quote(metadata.normalization);
+  body += ",\"pooling\":" + json::quote(metadata.pooling.empty() ? "mean" : metadata.pooling);
+  body += ",\"pooling_normalization\":" +
+          json::quote(metadata.pooling_normalization.empty() ? metadata.normalization
+                                                              : metadata.pooling_normalization);
+  if (!metadata.pooling_marker.empty()) {
+    body += ",\"pooling_marker\":" + json::quote(metadata.pooling_marker);
+    body += ",\"pooling_marker_token_id\":" + std::to_string(metadata.pooling_marker_token_id);
+  }
   body += ",\"profile\":" + json::quote(metadata.profile);
   body += ",\"compute_units\":" + json::quote(metadata.compute_units);
   body += ",\"requested_quant\":" + json::quote(metadata.requested_quant.empty() ? "original" : metadata.requested_quant);

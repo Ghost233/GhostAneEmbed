@@ -1,0 +1,1 @@
+ghost-ane-embed: invalid WeMM model configuration: WeMM config: unsupported pooling_normalization 'bf16_full_then_fp32_mrl' (expected bf16_prefix: native WeMM last-token pooling normalization)
