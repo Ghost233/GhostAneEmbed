@@ -1,0 +1,301 @@
+{
+  "format": "gemma-video-reference-manifest/1",
+  "generator": "tools/gemma_video_reference/generate_reference.py",
+  "model": {
+    "id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "license": "Apache-2.0"
+  },
+  "input_hashes": {
+    "model.safetensors": {
+      "size": 1488915288,
+      "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+    },
+    "tokenizer.json": {
+      "size": 32170510,
+      "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+    },
+    "config.json": {
+      "size": 4455,
+      "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+    },
+    "tokenizer_config.json": {
+      "size": 1599,
+      "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+    },
+    "modules.json": {
+      "size": 413,
+      "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+    },
+    "1_Pooling/config.json": {
+      "size": 90,
+      "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+    },
+    "2_Normalize/config.json": {
+      "size": 97,
+      "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+    },
+    "preprocessor_config.json": {
+      "size": 511,
+      "sha256": "ea2ae257e901064abdd98dceb19f2b0da06af600bed15e0f99f5c85c37ee9d78"
+    },
+    "processor_config.json": {
+      "size": 1788,
+      "sha256": "168f6a08522f3ce5dea596d94d003af2fd691742d4f41fe1f9d8cce76bfbf69c"
+    }
+  },
+  "reference": {
+    "profile": "official-pytorch-fp32-cpu",
+    "precision": "FP32 compute over the official BF16 checkpoint weights",
+    "torch": "2.14.1",
+    "transformers": "5.22.2",
+    "av": "19.1.0",
+    "device": "cpu",
+    "video_decoding": "PyAV container.decode -> frame.to_ndarray(format='rgb24'), matching transformers read_video_pyav; metadata total_num_frames=stream.frames, fps=float(stream.average_rate), duration=total_num_frames/fps",
+    "video_processor": {
+      "fps": 1,
+      "max_frames": 32,
+      "max_soft_tokens": 140,
+      "overflow_strategy": "uniform",
+      "add_timestamps": false,
+      "patch_size": 16,
+      "pooling_kernel_size": 3
+    },
+    "frame_sampling": "if fps and duration: step=source_fps/target_fps; num=max(1,int(duration*target_fps)); indices[i]=min(total-1,int(i*step)); if len>max_frames: linspace(0,len-1,max_frames,dtype=int)",
+    "frame_preprocessing": "Gemma4/EmbeddingGemma2 video processor: RGB, aspect-preserving bicubic resize to multiples of 48 px within 9*140 patches, /255, 16x16 patches padded to 1260",
+    "sequence": "BOS + text tokens with <|video|> expanded as per-frame [<|image> + n*<|video|> + <image|>] + remaining text + EOS; n = valid_patches/9 per frame (<=140), independent of text",
+    "pooling": "mean over all real evaluated rows (text, special and video soft tokens) of last_hidden_state",
+    "mrl_rule": "keep the leading d dimensions of the projected pooled vector, then L2-normalize again",
+    "normalization": "L2",
+    "dimensions": [
+      128,
+      256,
+      512,
+      768
+    ],
+    "cosine_min": 0.999
+  },
+  "dimensions": [
+    128,
+    256,
+    512,
+    768
+  ],
+  "cases": [
+    {
+      "id": "video-short-only",
+      "video_file": "video_motion_short_160x96.mov",
+      "video_sha256": "ef3a87ebe2438f32677406c0c7aeaea25649b1a76641653f1188cf3d8db285c9",
+      "frame_indices": [
+        0,
+        30
+      ],
+      "sampled_frames": 2,
+      "soft_tokens_per_frame": 135,
+      "patch_grid": {
+        "cols": 45,
+        "rows": 27
+      },
+      "token_count": 276
+    },
+    {
+      "id": "video-bucket1024-8f",
+      "video_file": "video_motion_8f_64x64.mp4",
+      "video_sha256": "f2a97251231e3df322fd15ce6f552190621cd3a8b562db81618bd6b790d4d9d5",
+      "frame_indices": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35
+      ],
+      "sampled_frames": 8,
+      "soft_tokens_per_frame": 121,
+      "patch_grid": {
+        "cols": 33,
+        "rows": 33
+      },
+      "token_count": 986
+    },
+    {
+      "id": "video-bucket1280-10f",
+      "video_file": "video_motion_10f_64x64.mp4",
+      "video_sha256": "e7ce5b9045605d7a6ba7cae8e956d9ddd1ff019a0db2cbf6f9b85046e58a5a83",
+      "frame_indices": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35,
+        40,
+        45
+      ],
+      "sampled_frames": 10,
+      "soft_tokens_per_frame": 121,
+      "patch_grid": {
+        "cols": 33,
+        "rows": 33
+      },
+      "token_count": 1232
+    },
+    {
+      "id": "video-window1536-11f",
+      "video_file": "video_motion_11f_64x64.mp4",
+      "video_sha256": "e959dae3ad6c84d3bf6e3b321486631edbf877e30dc0385fffdc14c1e0ae48ad",
+      "frame_indices": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35,
+        40,
+        45,
+        50
+      ],
+      "sampled_frames": 11,
+      "soft_tokens_per_frame": 121,
+      "patch_grid": {
+        "cols": 33,
+        "rows": 33
+      },
+      "token_count": 1355
+    },
+    {
+      "id": "video-window2048-15f",
+      "video_file": "video_motion_15f_64x64.mp4",
+      "video_sha256": "c700721937348938a38cd4e6ff61224a9e9cdb18988837a5aa04d86033d4deb6",
+      "frame_indices": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35,
+        40,
+        45,
+        50,
+        55,
+        60,
+        65,
+        70
+      ],
+      "sampled_frames": 15,
+      "soft_tokens_per_frame": 121,
+      "patch_grid": {
+        "cols": 33,
+        "rows": 33
+      },
+      "token_count": 1847
+    },
+    {
+      "id": "video-short-text-appended",
+      "video_file": "video_motion_short_160x96.mov",
+      "video_sha256": "ef3a87ebe2438f32677406c0c7aeaea25649b1a76641653f1188cf3d8db285c9",
+      "frame_indices": [
+        0,
+        30
+      ],
+      "sampled_frames": 2,
+      "soft_tokens_per_frame": 135,
+      "patch_grid": {
+        "cols": 45,
+        "rows": 27
+      },
+      "token_count": 282
+    },
+    {
+      "id": "video-medium-text-explicit",
+      "video_file": "video_motion_medium_320x180.mp4",
+      "video_sha256": "86e2d76b9f9daf1cc45a03ed9c5cc770ba9a8ece596e4170a0b3cb22ad923e45",
+      "frame_indices": [
+        0,
+        30,
+        60,
+        90
+      ],
+      "sampled_frames": 4,
+      "soft_tokens_per_frame": 120,
+      "patch_grid": {
+        "cols": 45,
+        "rows": 24
+      },
+      "token_count": 521
+    },
+    {
+      "id": "video-long-uniform-overflow",
+      "video_file": "video_motion_long_64x64.mp4",
+      "video_sha256": "cb5c504ad1a513258aaacfb99ee3b7a5584f6c7aabd0f742796d16e75e65610e",
+      "frame_indices": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35,
+        40,
+        45,
+        50,
+        55,
+        60,
+        65,
+        70,
+        75,
+        80,
+        85,
+        90,
+        95,
+        100,
+        105,
+        110,
+        115,
+        120,
+        125,
+        130,
+        135,
+        140,
+        145,
+        150,
+        160
+      ],
+      "sampled_frames": 32,
+      "soft_tokens_per_frame": 121,
+      "patch_grid": {
+        "cols": 33,
+        "rows": 33
+      },
+      "token_count": 3938
+    }
+  ],
+  "cases_json": {
+    "sha256": "650097392a45a432411b3c54c9d86a4f506aa3784b1f6929eb4bbdf6c0a03ac1",
+    "size": 604783
+  },
+  "timings_ms": {
+    "video-short-only": 1201.39,
+    "video-bucket1024-8f": 5148.82,
+    "video-bucket1280-10f": 6117.26,
+    "video-window1536-11f": 8507.13,
+    "video-window2048-15f": 9312.98,
+    "video-short-text-appended": 1573.18,
+    "video-medium-text-explicit": 2645.39,
+    "video-long-uniform-overflow": 25309.61
+  },
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.14"
+  }
+}

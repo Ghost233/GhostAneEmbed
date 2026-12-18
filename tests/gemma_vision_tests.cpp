@@ -399,7 +399,9 @@ void test_http_multimodal_contract() {
   response = post(R"({"input":{"audio":"/tmp/a.wav"}})", &backend);
   check(response.status == 400 && contains(response.body, "audio"), "audio input is explicitly rejected");
   response = post(R"({"input":{"video":"/tmp/a.mp4"}})", &backend);
-  check(response.status == 400 && contains(response.body, "video"), "video input is explicitly rejected");
+  check(response.status == 200 && backend.last_request.video == "/tmp/a.mp4" && backend.last_request.image.empty() &&
+            backend.last_request.text == "<|video|>",
+        "flat video input is accepted with the official <|video|> prompt (T37)");
   response = post(R"({"input":{"text":"hi","bogus":1}})", &backend);
   check(response.status == 400 && contains(response.body, "unknown field"), "unknown flat input field rejected");
   backend.text_kind = ghostane::EmbedResultKind::kRejected;

@@ -11,6 +11,7 @@
 #include "image_decode.h"
 #include "json.h"
 #include "model_metadata.h"
+#include "video_decode.h"
 
 namespace ghostane {
 namespace {
@@ -38,6 +39,9 @@ struct FlatPart {
   std::string text;
   bool has_image = false;
   std::string image;
+  bool has_video = false;
+  std::string video;
+  bool has_use_audio_in_video = false;
 };
 
 bool parse_flat_part(const json::Value &value, FlatPart *part, std::string *error) {
@@ -46,7 +50,7 @@ bool parse_flat_part(const json::Value &value, FlatPart *part, std::string *erro
     return false;
   };
   if (value.type != json::Value::Type::Object) {
-    return fail("'input' array entries must be flat objects with 'text' and/or 'image' fields in this build");
+    return fail("'input' array entries must be flat objects with 'text', 'image' and/or 'video' fields in this build");
   }
   for (const auto &member : value.object) {
     const std::string &key = member.first;
@@ -66,18 +70,38 @@ bool parse_flat_part(const json::Value &value, FlatPart *part, std::string *erro
       if (part->has_image) return fail("duplicate 'image' field in input object");
       part->has_image = true;
       part->image = member.second.string;
+    } else if (key == "video") {
+      if (member.second.type != json::Value::Type::String) {
+        if (member.second.type == json::Value::Type::Array) {
+          return fail("multiple videos are not supported in this build; 'video' must be a single local video file path "
+                      "or data:video/...;base64,... URI string");
+        }
+        return fail("'video' must be a string containing a local video file path or data:video/...;base64,... URI");
+      }
+      if (part->has_video) return fail("duplicate 'video' field in input object");
+      part->has_video = true;
+      part->video = member.second.string;
     } else if (key == "input_type") {
       if (member.second.type != json::Value::Type::String || member.second.string != "raw") {
         return fail("'input_type' inside input objects only supports 'raw' in this build");
       }
-    } else if (key == "audio" || key == "video" || key == "use_audio_in_video") {
-      return fail("'" + key + "' input is not supported in this build; only text and one image are supported");
+    } else if (key == "use_audio_in_video") {
+      if (member.second.type != json::Value::Type::Boolean) {
+        return fail("'use_audio_in_video' must be a boolean");
+      }
+      if (member.second.boolean) {
+        return fail("'use_audio_in_video': true is not supported in this build; audio+video joint encoding is not "
+                    "implemented yet (video requests encode sampled video frames only)");
+      }
+      part->has_use_audio_in_video = true;
+    } else if (key == "audio") {
+      return fail("'audio' input is not supported in this build; only text, one image or one video are supported");
     } else {
       return fail("unknown field '" + key + "' in input object");
     }
   }
-  if (!part->has_text && !part->has_image) {
-    return fail("input object must contain 'text' and/or 'image'");
+  if (!part->has_text && !part->has_image && !part->has_video) {
+    return fail("input object must contain 'text', 'image' and/or 'video'");
   }
   return true;
 }
@@ -88,14 +112,13 @@ void append_piece(std::string *prompt, const std::string &piece) {
   *prompt += piece;
 }
 
-// Builds the canonical official prompt text for one flat single-image sample.
-// Text containing the literal <|image|> placeholder keeps that position;
-// otherwise a single image part is represented by an appended/spaced
-// <|image|> placeholder in part order.
-std::string canonical_multimodal_prompt(const std::vector<FlatPart> &parts) {
+// Builds the canonical official prompt text for one flat single-media sample.
+// Text containing the literal placeholder keeps that position; otherwise the
+// single image/video placeholder is appended/spaced in part order.
+std::string canonical_multimodal_prompt(const std::vector<FlatPart> &parts, const std::string &placeholder) {
   bool has_explicit_placeholder = false;
   for (const FlatPart &part : parts) {
-    if (part.has_text && part.text.find("<|image|>") != std::string::npos) has_explicit_placeholder = true;
+    if (part.has_text && part.text.find(placeholder) != std::string::npos) has_explicit_placeholder = true;
   }
   std::string prompt;
   if (has_explicit_placeholder) {
@@ -106,7 +129,9 @@ std::string canonical_multimodal_prompt(const std::vector<FlatPart> &parts) {
   }
   for (const FlatPart &part : parts) {
     if (part.has_text) append_piece(&prompt, part.text);
-    if (part.has_image) append_piece(&prompt, "<|image|>");
+    if ((placeholder == "<|image|>" && part.has_image) || (placeholder == "<|video|>" && part.has_video)) {
+      append_piece(&prompt, placeholder);
+    }
   }
   return prompt;
 }
@@ -153,7 +178,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   if (input == nullptr) return json_error(400, "'input' is required and must be a string");
   if (input->type != json::Value::Type::String && input->type != json::Value::Type::Object &&
       input->type != json::Value::Type::Array) {
-    return json_error(400, "'input' must be a string or a flat image/image+text object");
+    return json_error(400, "'input' must be a string or a flat image/video object with optional text");
   }
 
   if (const json::Value *input_type = parsed->find("input_type")) {
@@ -206,6 +231,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   // Parse text-only string input vs flat multimodal input. Batch arrays of
   // strings remain explicitly rejected in this build.
   bool multimodal = false;
+  bool multimodal_is_video = false;
   MultimodalRequest multimodal_request;
   std::string raw_text;
   if (input->type == json::Value::Type::String) {
@@ -214,47 +240,80 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     FlatPart part;
     std::string flat_error;
     if (!parse_flat_part(*input, &part, &flat_error)) return json_error(400, flat_error);
-    if (!part.has_image) {
+    if (part.has_image && part.has_video) {
+      return json_error(400, "cannot mix 'image' and 'video' in one flat input in this build; send one media item per "
+                             "embedding sample");
+    }
+    if (part.has_use_audio_in_video && !part.has_video) {
+      return json_error(400, "'use_audio_in_video' requires a 'video' field");
+    }
+    if (!part.has_image && !part.has_video) {
       raw_text = part.text;
     } else {
       std::vector<FlatPart> parts = {part};
-      multimodal_request.image = part.image;
-      multimodal_request.text = canonical_multimodal_prompt(parts);
+      if (part.has_video) {
+        multimodal_request.video = part.video;
+        multimodal_request.text = canonical_multimodal_prompt(parts, "<|video|>");
+        multimodal_is_video = true;
+      } else {
+        multimodal_request.image = part.image;
+        multimodal_request.text = canonical_multimodal_prompt(parts, "<|image|>");
+      }
       multimodal = true;
     }
   } else {
     // Array input: batch string arrays and empty arrays keep the T03 wording;
-    // arrays of flat objects express ordered text/image parts of one sample.
+    // arrays of flat objects express ordered text/image/video parts of one sample.
     if (input->array.empty() || input->array.front().type == json::Value::Type::String) {
       return json_error(400, "'input' must be a single string; batch input arrays are rejected in this build");
     }
     std::vector<FlatPart> parts;
     int images = 0;
+    int videos = 0;
     for (const json::Value &entry : input->array) {
       FlatPart part;
       std::string flat_error;
       if (!parse_flat_part(entry, &part, &flat_error)) return json_error(400, flat_error);
       if (part.has_image) ++images;
+      if (part.has_video) ++videos;
       parts.push_back(part);
     }
-    if (images == 0) {
-      return json_error(400, "'input' array of flat objects must contain exactly one image in this build "
+    if (images > 0 && videos > 0) {
+      return json_error(400, "cannot mix 'image' and 'video' in one flat input in this build; send one media item per "
+                             "embedding sample");
+    }
+    if (images == 0 && videos == 0) {
+      return json_error(400, "'input' array of flat objects must contain exactly one image or video in this build "
                              "(text-only multi-sample batches are not supported)");
     }
     if (images > 1) {
       return json_error(400, "'input' contains multiple images; only one image per flat request is supported in this "
                              "build (interleaved multi-image inputs are not implemented)");
     }
+    if (videos > 1) {
+      return json_error(400, "'input' contains multiple videos; only one video per flat request is supported in this "
+                             "build (interleaved multi-video inputs are not implemented)");
+    }
+    if (videos == 0) {
+      bool flag_without_video = false;
+      for (const FlatPart &part : parts) flag_without_video = flag_without_video || part.has_use_audio_in_video;
+      if (flag_without_video) return json_error(400, "'use_audio_in_video' requires a 'video' field");
+    }
     for (const FlatPart &part : parts) {
       if (part.has_image) multimodal_request.image = part.image;
+      if (part.has_video) multimodal_request.video = part.video;
     }
-    multimodal_request.text = canonical_multimodal_prompt(parts);
+    multimodal_is_video = videos > 0;
+    multimodal_request.text = canonical_multimodal_prompt(parts, multimodal_is_video ? "<|video|>" : "<|image|>");
     multimodal = true;
   }
 
   if (multimodal) {
     std::string source_error;
-    if (!validate_image_source_reference(multimodal_request.image, &source_error)) {
+    const bool source_ok = multimodal_is_video
+                               ? validate_video_source_reference(multimodal_request.video, &source_error)
+                               : validate_image_source_reference(multimodal_request.image, &source_error);
+    if (!source_ok) {
       return json_error(400, source_error);
     }
   }

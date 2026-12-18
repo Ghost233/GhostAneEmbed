@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "embedding_http.h"
 #include "ane_quant.h"
@@ -58,6 +59,21 @@ struct GemmaEmbeddingInfo {
   std::string vision_package_path;
   std::string vision_position_embeddings_path;
   std::string vision_function = "vision_280";
+  // T37 video front end: vision_140 per sampled frame, sampled at fps=1 with
+  // max_frames=32 and uniform overflow; text sequences use available buckets up
+  // to 8192 tokens. The vision tower stays lazy.
+  std::string video_function = "vision_140";
+  std::string video_state = "unavailable";  // unavailable | unloaded | loaded
+  std::string video_last_vision_function;
+  std::string video_last_text_function;
+  std::size_t video_last_text_bucket_tokens = 0;
+  int video_last_frames = 0;
+  int video_last_soft_tokens_per_frame = 0;
+  int video_loaded_frames = 0;
+  double video_last_decode_ms = 0.0;
+  double video_last_preprocess_ms = 0.0;
+  double video_last_vision_ms = 0.0;
+  double video_last_text_ms = 0.0;
   // T14 native safetensors -> Core ML conversion diagnostics.
   bool raw_safetensors_mode = false;
   bool gguf_mode = false;
@@ -108,6 +124,9 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
 
  private:
   GemmaEmbeddingEngine();
+  EmbedResultKind embed_video(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
+  EmbedResultKind run_token_rows(const std::vector<float> &rows, std::size_t row_count, std::vector<float> *values,
+                                 std::string *function_out, std::size_t *bucket_tokens_out, std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

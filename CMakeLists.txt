@@ -18,6 +18,9 @@ endif()
 
 find_package(ZLIB REQUIRED)
 find_package(Threads REQUIRED)
+find_library(AVFoundation_FRAMEWORK AVFoundation REQUIRED)
+find_library(COREMEDIA_FRAMEWORK CoreMedia REQUIRED)
+find_library(COREVIDEO_FRAMEWORK CoreVideo REQUIRED)
 find_library(ACCELERATE_FRAMEWORK Accelerate REQUIRED)
 find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
 find_library(COREGRAPHICS_FRAMEWORK CoreGraphics REQUIRED)
@@ -52,6 +55,7 @@ add_library(ghostane_core STATIC
   src/signals.cpp
   src/tokenizer.cpp
   src/tokenizer_http.cpp
+  src/video_decode.mm
   src/wemm_attention.cpp
   src/wemm_ane_model.cpp
   src/wemm_ane_segment.cpp
@@ -66,6 +70,7 @@ add_library(ghostane_core STATIC
 set_source_files_properties(src/gemma_embedding.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties(src/gemma_vision.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties(src/image_decode.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties(src/video_decode.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(ghostane_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_source_files_properties(src/ane_private.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_compile_definitions(ghostane_core PUBLIC GHOSTANE_VERSION="${PROJECT_VERSION}")
@@ -73,6 +78,9 @@ target_compile_definitions(ghostane_core PRIVATE ACCELERATE_NEW_LAPACK)
 target_compile_options(ghostane_core PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(ghostane_core PUBLIC
   ${ACCELERATE_FRAMEWORK}
+  ${AVFoundation_FRAMEWORK}
+  ${COREMEDIA_FRAMEWORK}
+  ${COREVIDEO_FRAMEWORK}
   ${COREFOUNDATION_FRAMEWORK}
   ${COREGRAPHICS_FRAMEWORK}
   ${COREML_FRAMEWORK}
@@ -244,6 +252,11 @@ if(BUILD_TESTING)
   add_test(NAME gemma_vision
     COMMAND gemma_vision_tests "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images")
 
+  add_executable(gemma_video_tests tests/gemma_video_tests.cpp)
+  target_link_libraries(gemma_video_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_video_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_video COMMAND gemma_video_tests)
+
   add_executable(gemma_cache_tests tests/gemma_cache_tests.cpp)
   target_link_libraries(gemma_cache_tests PRIVATE ghostane_core)
   target_compile_options(gemma_cache_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -328,6 +341,16 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/references/google-embeddinggemma-2"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images")
   set_tests_properties(gemma_vision_blackbox PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
+  add_executable(gemma_video_blackbox_tests tests/gemma_video_blackbox_tests.cpp)
+  target_link_libraries(gemma_video_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_video_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_video_blackbox
+    COMMAND gemma_video_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_video_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_video_reference/videos")
+  set_tests_properties(gemma_video_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
 
   add_executable(ane_quant_tests tests/ane_quant_tests.cpp)
   target_link_libraries(ane_quant_tests PRIVATE ghostane_core)
