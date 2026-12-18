@@ -25,6 +25,7 @@
 #include "json_dom.h"
 #include "metrics.h"
 #include "model_metadata.h"
+#include "pooling.h"
 #include "readiness.h"
 #include "self_check.h"
 #include "signals.h"
@@ -32,6 +33,7 @@
 #include "tokenizer_http.h"
 #include "wemm_chunk_check.h"
 #include "wemm_embedding.h"
+#include "wemm_model.h"
 
 int main(int argc, char **argv) {
   const std::vector<std::string> args(argv + 1, argv + argc);
@@ -96,6 +98,8 @@ int main(int argc, char **argv) {
   bool model_directory_mode = false;
   bool gguf_model_file_mode = false;
   bool wemm_model_directory_mode = false;
+  bool pooling_model_available = false;
+  ghostane::PoolingConstraint pooling_constraint;
   std::string model_dir;
   std::string cache_dir;
   ghostane::CacheDirResolution cache_resolution;
@@ -135,12 +139,54 @@ int main(int argc, char **argv) {
           std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
           return 1;
         }
-      } else if (!ghostane::validate_gemma_model_directory(model_dir, &error)) {
-        std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
+        // The native WeMM marker id comes from the validated read-only config.
+        try {
+          const ghostane::WemmConfig wemm_config = ghostane::load_wemm_config(model_dir);
+          pooling_constraint = ghostane::wemm_pooling_constraint(wemm_config.embedding_token_id);
+        } catch (const std::exception &config_error) {
+          std::fprintf(stderr, "%s: invalid WeMM model configuration: %s\n", ghostane::kProgramName,
+                       config_error.what());
+          return 1;
+        }
+      } else {
+        if (!ghostane::validate_gemma_model_directory(model_dir, &error)) {
+          std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
+          return 1;
+        }
+        pooling_constraint = ghostane::gemma_pooling_constraint();
+      }
+      pooling_model_available = true;
+      // T05b: validate --pooling against the model's real native strategy
+      // before any cache preparation, model preparation or port binding.
+      const ghostane::PoolingDecision pooling_decision = ghostane::resolve_pooling_constraint(
+          pooling_constraint, parsed.options.pooling_explicit, parsed.options.pooling);
+      if (!pooling_decision.ok) {
+        std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, pooling_decision.error.c_str());
         return 1;
       }
+      std::fprintf(stderr,
+                   "%s: pooling constraint: model=%s native=%s normalization=%s requested=%s action=%s",
+                   ghostane::kProgramName, pooling_constraint.model.c_str(),
+                   ghostane::pooling_mode_name(pooling_decision.effective),
+                   pooling_constraint.normalization.c_str(),
+                   parsed.options.pooling_explicit
+                       ? ghostane::pooling_mode_name(parsed.options.pooling)
+                       : "omitted",
+                   parsed.options.pooling_explicit ? "accepted-explicit-native" : "accepted-native");
+      if (!pooling_constraint.marker.empty()) {
+        std::fprintf(stderr, " marker=%s marker_token_id=%d", pooling_constraint.marker.c_str(),
+                     pooling_constraint.marker_token_id);
+      }
+      std::fprintf(stderr, "\n");
       resolve_cache_directory();
     } else {
+      if (parsed.options.pooling_explicit) {
+        std::fprintf(stderr,
+                     "%s: option '--pooling' is only valid with a loaded embedding model directory "
+                     "(EmbeddingGemma 2 Core ML or WeMM-Embedding-Omni-0.9B)\n",
+                     ghostane::kProgramName);
+        return 1;
+      }
       std::string error;
       const std::optional<ghostane::gguf::Metadata> metadata =
           ghostane::gguf::read_metadata(parsed.options.model, &error);
@@ -171,6 +217,13 @@ int main(int argc, char **argv) {
         resolve_cache_directory();
       }
     }
+  }
+  if (parsed.options.pooling_explicit && !pooling_model_available) {
+    std::fprintf(stderr,
+                 "%s: option '--pooling' is only valid with a loaded embedding model directory "
+                 "(EmbeddingGemma 2 Core ML or WeMM-Embedding-Omni-0.9B)\n",
+                 ghostane::kProgramName);
+    return 1;
   }
 
   ghostane::install_shutdown_handlers();

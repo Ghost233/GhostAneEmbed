@@ -146,6 +146,33 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       }
       result.options.ane_quant = quant.mode;
       result.options.ane_quant_explicit = true;
+    } else if (argument == "--pooling" || argument.rfind("--pooling=", 0) == 0) {
+      std::string value;
+      if (argument == "--pooling") {
+        if (index + 1 >= args.size() || args[index + 1].empty()) {
+          result.error = "option '--pooling' requires a value";
+          return result;
+        }
+        value = args[++index];
+      } else {
+        value = argument.substr(std::string("--pooling=").size());
+        if (value.empty()) {
+          result.error = "option '--pooling' requires a non-empty value";
+          return result;
+        }
+      }
+      if (result.options.pooling_explicit) {
+        result.error = "option '--pooling' cannot be given more than once";
+        return result;
+      }
+      const PoolingParseResult pooling = parse_pooling_mode(value);
+      if (!pooling.ok()) {
+        result.error = pooling.error;
+        result.error_exit_code = 2;
+        return result;
+      }
+      result.options.pooling = pooling.mode;
+      result.options.pooling_explicit = true;
     } else if (argument == "--api-key" || argument.rfind("--api-key=", 0) == 0) {
       std::string value;
       if (argument == "--api-key") {
@@ -288,6 +315,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
   if (result.options.ane_quant_explicit &&
       (result.options.self_check || chunk_state_mode)) {
     result.error = "option '--ane-quant' is only valid in serving mode";
+    return result;
+  }
+  if (result.options.pooling_explicit && (result.options.self_check || chunk_state_mode)) {
+    result.error = "option '--pooling' is only valid in serving mode";
     return result;
   }
   if (result.options.self_check && chunk_state_mode) {
@@ -440,6 +471,25 @@ std::string help_text() {
          "                             --chunk-state-check). The mode is part of Core ML cache\n"
          "                             keys/manifests (requested_quant) and WeMM cache keys/index\n"
          "                             entries, so original and fp16 never share cached entries.\n"
+          "      --pooling <mode>         Serving mode only (rejected with --self-check /\n"
+          "                             --chunk-state-check, exit code 2). Native pooling constraint:\n"
+          "                             preserves each model's real pooling semantics and accepts\n"
+          "                             only omitted or the model's native llama-server strategy\n"
+          "                             name (known vocabulary: none, mean, cls, last, rank).\n"
+          "                             EmbeddingGemma 2 (Core ML): native 'mean' pooling\n"
+          "                             over all real sequence tokens (<bos>, raw input tokens,\n"
+          "                             <eos>), then projection + L2. WeMM-Embedding-Omni-0.9B:\n"
+          "                             native 'last' pooling over the final valid token, which\n"
+          "                             must be the trailing <embedding> marker (id 248077),\n"
+          "                             followed by bf16_prefix normalization. Other known\n"
+          "                             strategies (none, cls, rank, or the other model family's\n"
+          "                             strategy) change pooling semantics and are rejected\n"
+          "                             before model preparation or listening with exit code 1.\n"
+          "                             Unknown, missing, empty or duplicate values exit with\n"
+          "                             exit code 2. Pooling can never be overridden at\n"
+          "                             request time: POST /v1/embeddings accepts omitted or the\n"
+          "                             same native 'pooling' value and rejects any other value\n"
+          "                             with HTTP 400.\n"
          "      --metrics              Enable Prometheus runtime metrics at GET /metrics (default: disabled).\n"
          "                             Disabled: GET /metrics returns HTTP 404 explicitly noting that\n"
          "                             --metrics is required, and inference endpoints behave identically.\n"

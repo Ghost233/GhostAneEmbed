@@ -10,7 +10,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ```
 
-当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T04 实例绑定与 `-a/--alias` 别名、T05a EmbeddingGemma 2 官方任务前缀路由（raw / query / document 与官方 `prompt_name`）、T06 维度与索引签名、T08 EmbeddingGemma 2 字符串数组批量文本（逐项独立评估、保序隔离与 usage 求和）、T09b `-to/--timeout` 连接读写超时与恢复、T10 `--api-key` / `--api-key-file` 服务鉴权、T11 `--metrics` 可选 Prometheus 运行指标、T13a 自动编译与内容寻址缓存、T14 Gemma 原始 safetensors 零 Python 原生转换、T15 EmbeddingGemma 2 高精度 GGUF（F16/BF16）只读导入与原生 Core ML 转换、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务、T28 `--ane-quant original`（默认）与显式 `fp16` 档位隔离，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）。
+当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T04 实例绑定与 `-a/--alias` 别名、T05a EmbeddingGemma 2 官方任务前缀路由（raw / query / document 与官方 `prompt_name`）、T05b 原生池化约束（`--pooling` 仅接受模型原生策略、拒绝语义覆盖、`/props` 暴露真实池化信息）、T06 维度与索引签名、T08 EmbeddingGemma 2 字符串数组批量文本（逐项独立评估、保序隔离与 usage 求和）、T09b `-to/--timeout` 连接读写超时与恢复、T10 `--api-key` / `--api-key-file` 服务鉴权、T11 `--metrics` 可选 Prometheus 运行指标、T13a 自动编译与内容寻址缓存、T14 Gemma 原始 safetensors 零 Python 原生转换、T15 EmbeddingGemma 2 高精度 GGUF（F16/BF16）只读导入与原生 Core ML 转换、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务、T28 `--ane-quant original`（默认）与显式 `fp16` 档位隔离，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）。
 
 - `-m/--model <embeddinggemma-2-F16.gguf|embeddinggemma-2-BF16.gguf>`：完整的 F16/BF16 高精度 GGUF（含张量）自动读取只读 GGUF 元数据/张量命名空间并原生转换为 Core ML `embed_64` 文本包，提供 `/tokenize`、`/detokenize` 与真实 `/v1/embeddings`（加载期 `/health` 503 loading，就绪 200 ok）；仅含元数据、`tensor_count=0` 的 GGUF 保持 T02 分词器模式（`/tokenize`、`/detokenize` 可用，`/health` 保持 `503 {"status":"not_loaded"}`，`/v1/embeddings` 返回 503）。
 - `-m/--model <model-dir>`：加载兼容的 EmbeddingGemma 2 Core ML 包与外置词表，提供真实 `POST /v1/embeddings`（单条或字符串数组批量文本，短桶 64 tokens）。目录需包含：
@@ -67,6 +67,7 @@ curl -s http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json' 
 - `input_type`（T05a）：可选，`raw`（默认，省略等同 `raw`）| `query` | `document`。`raw` 不添加也不删除任务模板或标记；`query` 前置 EmbeddingGemma 2 官方 `query` 模板 `task: search result | query: `；`document` 前置官方 `document` 模板 `title: none | text: `。若输入已以任意官方 query 模板（`task: <task> | query: `）或带真实标题的官方文档格式（`title: <title> | text: ...`，含 `title: none | text: ...`）开头，则原样保留，绝不重复添加。模板 token 与 `<bos>/<eos>` 一并计入 64-token 短桶；超长显式 400 并报告含前缀的真实 token 数。任务模板只适用于纯文本；图片/图文请求携带 non-raw `input_type` 或 `prompt_name` 显式 400（`text-only` 诊断，不解码媒体）。`query`/`document`/`prompt_name` 传入不支持任务语义的后端（当前 WeMM，T25a 尚未接入）返回 400 并说明仅支持 `raw`。
 - `prompt_name`（T05a 扩展，可选）：非空字符串，直接选择官方 `config_sentence_transformers.json` 的 prompt key（`SearchQuery`、`Document`、`Clustering`、`Classification`、`STS`、`SentenceSimilarity`、`QuestionAnswering`、`FactChecking`、`CodeRetrieval` 等全部 20 项；支持官方大小写及 `clustering`/`classification`/`sts`/`search_query`/`search_document` 等大小写/下划线写法）；省略或 `input_type=raw` 时可与 `prompt_name` 并用，non-raw `input_type` 与 `prompt_name` 同时提供返回 400 冲突。未知、空或非字符串 `prompt_name` 返回 400 并点名该值。
 - `dimensions`：可选整数，支持 EmbeddingGemma 2 的 MRL 维度 `128`、`256`、`512`、`768`；省略时默认 `768`。按官方规则保留原生向量的前 `d` 维并重新 L2 归一化（FP64 计算范数后输出 float32）。`0`、负数、`64`、`127`、`257`、`384`、`513`、`1024`、浮点（如 `128.0`、`256.5`）、字符串、布尔、`null`、数组/对象均明确返回 400，错误提及 `dimensions`；拒绝后后续合法请求仍正常 200。
+- `pooling`：可选（T05b）；仅接受省略或与模型原生池化策略相同的字符串（EmbeddingGemma 2 为 `mean`，WeMM 为 `last`）。匹配值与省略的结果和响应体逐字节一致；其他任何字符串（含大小写不符、`none`/`cls`/`rank`、另一模型家族策略、空串、未知值）返回 400 并点名 `pooling`、模型与 native 策略（WeMM 另含 `<embedding>` 与 248077），非字符串值返回 400 `'pooling' must be a string when present`；拒绝均发生在后端调用前，后续合法请求不受影响。
 - 未知字段、非法 JSON/字段类型返回 400；单条或批内任一元素超过 64 tokens 返回 400，错误中给出实际 token 数与短桶上限。批量拒绝的定位与整体语义见 T08 小节。
 - 加载中/未加载返回 503；加载完成后成功返回 200：
 
@@ -113,6 +114,8 @@ CLI 兼容 `--embedding`、`--embeddings` 与省略该开关，三者行为一�
 | `output_dimensions` | 默认输出 `768` 维 |
 | `mrl_dimensions` | `[128, 256, 512, 768]` |
 | `normalization` | `l2` |
+| `pooling` / `pooling_normalization` | 真实原生池化策略与归一化（T05b）：Gemma `mean` / `l2`；WeMM `last` / `bf16_prefix` |
+| `pooling_marker` / `pooling_marker_token_id` | 仅 WeMM：`<embedding>` / `248077`（last-token 池化前校验的末尾专用标记） |
 | `profile` / `compute_units` | 实际档位 `fp16` / `cpuAndNeuralEngine`（`embed_64` ML Program） |
 | `requested_quant` | 用户请求的 `--ane-quant` 模式：`original`（默认）或 `fp16`（T28） |
 | `source_dtype` | 只读源实际数据类型：Gemma 为 `fp16-mlprogram+bf16-embedding-table`；WeMM 为 `bf16-safetensors` |
@@ -323,6 +326,20 @@ curl -s http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json' 
 - **缓存与签名隔离**：Core ML `CoreMlCacheConfig.requested_quant` 进入 cache key 与 manifest 校验；WeMM 的 `requested_quant` 进入缓存键、每模式独立 index 文件名与 manifest 校验。original 与 fp16 的缓存键、清单路径、blob 目录互不相同，热启动各命中自己的条目；把 original 清单的 `requested_quant` 改为 fp16 后，original 启动会判定清单不匹配并重建恢复，绝不串用。`IndexSignature` 对显式 fp16 追加 `|requested_quant=fp16`，original 保持原 v1 签名，二者 `/props`、`/v1/models`、`/v1/embeddings` 签名均不同。
 - **数值与证据**：外部验收采集器逐项记录原始权重值域、BF16→FP16 最大绝对误差/均方根误差/溢出计数（Gemma 外部 `embeddings.bf16` 原始与 ×√512 输入路径；WeMM 文本主干 BF16 safetensors 及全 checkpoint 对照），Gemma 9 条与 WeMM 3 条官方参考向量余弦（均 ≥ 0.999）、original vs fp16 实测输出对照、缓存键/清单独立性、跨档位篡改恢复、非法档位退出码与只读源前后 SHA-256 不变。逐项输入/预期/实际见 [docs/evidence/t28-original-fp16.md](docs/evidence/t28-original-fp16.md)（机器可读 [t28-original-fp16.json](docs/evidence/t28-original-fp16.json)）；采集与重放方法见 [tools/t28_reference/README.md](tools/t28_reference/README.md)。
 
+## T05b 原生池化约束（`--pooling` 与原生池化元数据）
+
+启动时校验 pooling 并保持每条输入恰一个向量。模型池化语义固定为模型自身原生策略，省略与匹配值等价，任何会改变语义的覆盖或配置均在加载/准备/监听前或调用后端前明确拒绝。
+
+- **原生策略**：
+  - **EmbeddingGemma 2（Core ML）**：`mean`。对全部真实序列 token（`[<bos>] + raw tokens + [<eos>]`）做均值池化：`pool` 输入 slot 0 按 `1/n` 赋权、其余 slot 为 0，随后图内投影 + L2 归一化；没有专用末尾标记。官方 `1_Pooling/config.json` 声明 `pooling_mode=mean`，兼容包 `manifest.json` 的 `bucket_contract.pool` 亦规定每序列 `1/n_k`。
+  - **WeMM-Embedding-Omni-0.9B（私有 ANE）**：`last`。仅取最后有效 token（必须为末尾 `<embedding>` 标记，id `248077`）的最终归一化隐藏状态，再按 `embedding_inference.pooling_normalization=bf16_prefix` 做 bf16 精度 L2 归一化；`config.json` 的 `pooling_type` 必须为 `LAST`。
+- **CLI `--pooling <mode>` / `--pooling=<mode>`**：接受 llama-server 兼容词表 `none, mean, cls, last, rank`（大小写敏感）。省略等价于原生策略；显式值等于模型原生策略时结果与省略完全一致（启动日志 `requested=<mode> action=accepted-explicit-native`）。已知但非原生策略（另一家族策略、`none`/`cls`/`rank` 等）会改变池化语义，在模型准备、缓存写入与端口绑定前以**退出码 1** 拒绝，诊断点名请求值、模型、真实原生策略、语义变化；WeMM 另点名末尾 `<embedding>` token 与 248077。未知值、大小写不符、空值、缺值、重复、与 `--self-check`/`--chunk-state-check` 组合均以**退出码 2** 报错；显式 `--pooling` 未配嵌入模型目录（无 `-m` 或仅 GGUF tokenizer）以退出码 1 报错。`--help` 同步列明词表、各模型原生约束、标记与退出码。
+- **启动配置校验**：WeMM `config.json` 必须声明 `pooling_type == "LAST"` 且 `embedding_inference.pooling_normalization == "bf16_prefix"`；缺失/其它类型（如 `MEAN`、小写 `last`）或其它 normalization 在监听前以退出码 1 报 `invalid WeMM model configuration: ...`。tokenizer 的 `<embedding>` id 必须与 config `embedding_token_id` 一致；每个成功 WeMM 请求在 last-token 池化前校验 tokenized ids 末尾等于该 id，并在日志记录 `wemm native pooling: strategy=last marker=<embedding> marker_token_id=248077 final_token_id=248077 final_token_matches=true normalization=bf16_prefix`。
+- **`/props` 与 `/v1/models` 真实池化信息**：能力文档新增 `pooling` 与 `pooling_normalization`：Gemma 为 `mean` / `l2`（无 marker 字段）；WeMM 为 `last` / `bf16_prefix`，并含 `pooling_marker="<embedding>"` 与整数 `pooling_marker_token_id=248077`。原有 `normalization` 字段与 IndexSignature 原文/口径保持不变（原生池化由模型身份固定，不因显式 restate 改变签名）。
+- **HTTP 请求级 `pooling`**：`POST /v1/embeddings` 可省略或传与后端原生策略相同的 `pooling` 字符串；两条路径行为与 HTTP 200 响应体逐字节一致，每条输入仍恰返回一个向量（`data` 长度 1、`data[0].index=0`）。其它字符串（含 `none`/`cls`/`rank`、另一家族策略、bogus、空串、大小写不符）返回 HTTP 400 明确 `{"error":...}` 错误，点名 `pooling`、拒绝值、模型、native 策略与语义变化（WeMM 另含 `<embedding>`/248077）；非字符串返回 400 `'pooling' must be a string when present`。全部拒绝发生在调用后端前，随后合法请求恢复为与基线逐字节一致的 200。
+- **证据（真实进程 CLI/HTTP）**：逐项输入/预期/实际结果见 [docs/evidence/t05b-pooling-constraints.md](docs/evidence/t05b-pooling-constraints.md) 与 [t05b-pooling-constraints.json](docs/evidence/t05b-pooling-constraints.json)。`pooling_blackbox` 112 checks / 0 failures：真实 Gemma 与 WeMM 服务省略 vs `--pooling` 原生值及 HTTP 匹配值全部响应体逐字节一致；Gemma 9 官方用例最差余弦 0.999984094（≥0.999）、WeMM 3 官方用例最差余弦 0.999880200（≥0.999）；WeMM 末尾标记日志 7/7 与 3/3 对应成功请求；CLI 拒绝（Gemma 4 类、WeMM 4 类）与 WeMM config 4 类变异均退出码 1 且不监听；未知/缺值/重复/非服务模式退出码 2；只读源前后清单/大小/mtime 不变。定向 CTest 10/10 通过（`pooling`、`pooling_blackbox`、`embedding_http`、`model_metadata`、`http_auth`、`ane_quant`、`blackbox`、`gemma_cache`、`wemm_unit`、`wemm_tokenizer`）。
+- **复现**：`GHOSTANE_TEST_CACHE_DIR=<isolated-warm-cache> GHOSTANE_TEST_HOME=<writable-home> GHOSTANE_T05B_EVIDENCE_DIR="$PWD/docs/evidence" ./build/pooling_blackbox_tests ./build/ghost-ane-embed <gemma-dir> <wemm-dir> tools/gemma_embedding_reference/references/google-embeddinggemma-2 tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B`；完整命令、环境变量、输入指纹与设备档位见证据文档。
+
 ## T09b 读写超时与恢复证据
 
 - 原生实现：`src/http_server.{h,cpp}` 以非阻塞 socket + `poll()` 绝对截止时间约束已接受连接的请求读取（头/体共享 accept 起算截止时间）与响应写出（响应开始起写算截止时间）；超时直接关闭并记录 `http_server: connection timeout phase=...`，下一条请求恢复。`src/cli.{h,cpp}` / `src/main.cpp` 接入 `-to/--timeout <seconds>`（默认 600，正整数 1–86400，非法/缺值/重复退出码 2）。
@@ -409,6 +426,8 @@ ctest --test-dir build --output-on-failure
 - `http_auth` / `http_auth_blackbox`：T10 `--api-key` / `--api-key-file` 常量时间 Bearer 鉴权、`/health` 公开与防泄露的单测与真实进程黑盒验收。
 - `metrics` / `metrics_blackbox`：T11 `--metrics` Prometheus 0.0.4 运行指标、真实 token/耗时/Mach RSS 与模态塔字段的单测与真实进程黑盒验收。
 - `model_metadata`：权重源指纹与 IndexSignature 独立 SHA-256 夹具、维度校验、MRL 截断重归一化、`/props`/`/v1/models` 能力文档与就绪门控的纯单元测试（不依赖模型）。
+- `pooling`：T05b 纯单元测试（不依赖模型）：`--pooling` 词表解析与模型原生策略解析（Gemma `mean`、WeMM `last` 末尾 `<embedding>` 248077）、WeMM config pooling 字段校验、CLI 缺值/重复/未知/非服务模式/无模型约束、`/props`/`/v1/models` 的 `pooling`/`pooling_normalization`/WeMM marker 字段与签名不变。
+- `pooling_blackbox`：T05b 真实服务进程黑盒验收，驱动 EmbeddingGemma 2 与 WeMM 两条正式路径：省略 vs 原生 `--pooling` 与 HTTP `pooling` 匹配值响应逐字节一致且每条输入一个向量、官方参考余弦、非原生 CLI 值退出码 1、未知/缺值/重复/非服务模式退出码 2、WeMM `config.json` `pooling_type`/`pooling_normalization` 不兼容变异退出码 1、HTTP 非原生/非字符串 `pooling` 400 拒绝与恢复、WeMM 末尾 `<embedding>` 248077 日志校验与只读源不变；模型目录通过 `-DGHOSTANE_GEMMA_COREML_DIR`/`-DWEMM_MODEL_DIR` 或环境变量提供，二者都缺失时 SKIP（返回码 77）；`GHOSTANE_TEST_CACHE_DIR` 指向隔离预热缓存，`GHOSTANE_T05B_EVIDENCE_DIR` 可选刷新 JSON/日志证据。
 - `gemma_tokenizer_json`：原生 Gemma `tokenizer.json` 加载/BPE/诊断单元测试（合成夹具，不依赖模型）。
 - `embedding_blackbox`：以真实服务进程驱动兼容 Core ML 包，逐项比对官方 T03/T06 参考向量（含 128/256/512/768 维官方 MRL 参考）、`/props`/`/v1/models` 能力与每维签名、非法维度拒绝与恢复、`/tokenize`、usage、`encoding_format=float`、实例模型校验、`--embedding`/`--embeddings`/省略开关、加载期元数据 503、就绪 200、超长/字段拒绝与恢复；未提供模型目录时 SKIP（返回码 77）。
 - `batch_text_blackbox`：T08 真实 `ghost-ane-embed` 进程批量文本黑盒验收（9 条官方样本保序/重复/混合长度/隔离/MRL/整批 400 拒绝与恢复/p50-p99 吞吐与 Prometheus 对账）。

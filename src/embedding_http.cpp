@@ -228,13 +228,33 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   for (const auto &member : parsed->object) {
     const std::string &key = member.first;
     if (key == "input" || key == "model" || key == "encoding_format" || key == "input_type" ||
-        key == "prompt_name" || key == "dimensions") {
+        key == "prompt_name" || key == "dimensions" || key == "pooling") {
       continue;
     }
     if (key == "messages") {
       return json_error(400, "'messages' is not supported in this build (use a single raw text input)");
     }
     return json_error(400, "unknown field '" + key + "'");
+  }
+
+  // T05b: per-request pooling may only restate the model's fixed native
+  // strategy; any other value would change embedding semantics and is refused
+  // with an explicit 400 before reaching the backend.
+  if (const json::Value *pooling = parsed->find("pooling")) {
+    if (pooling->type != json::Value::Type::String) {
+      return json_error(400, "'pooling' must be a string when present");
+    }
+    if (pooling->string != metadata.pooling) {
+      std::string message = "pooling value '" + pooling->string +
+                            "' is rejected: it changes model pooling semantics; model '" + metadata.model +
+                            "' only supports its native '" + metadata.pooling + "' pooling";
+      if (!metadata.pooling_marker.empty()) {
+        message += " over the final " + metadata.pooling_marker + " token (token id " +
+                   std::to_string(metadata.pooling_marker_token_id) + ")";
+      }
+      message += "; omit 'pooling' or send the same native value";
+      return json_error(400, message);
+    }
   }
 
   const json::Value *input = parsed->find("input");

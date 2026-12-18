@@ -1,0 +1,1 @@
+ghost-ane-embed: invalid WeMM model configuration: WeMM config: missing pooling_type (expected LAST: native WeMM pooling selects the final <embedding> token)

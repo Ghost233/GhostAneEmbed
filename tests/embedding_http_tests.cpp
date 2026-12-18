@@ -644,6 +644,94 @@ void test_weMM_backend_dimension() {
         "WeMM backend overlong rejection maps to HTTP 400 with real token count and bucket");
 }
 
+void test_native_pooling_overrides() {
+  std::printf("\n[native pooling constraints at HTTP]\n");
+  FakeBackend backend;
+  const auto baseline = post(R"({"input":"hello world","encoding_format":"float"})", &backend);
+  check(baseline.status == 200 && backend.calls == 1,
+        "Gemma baseline request without pooling succeeds exactly once");
+  {
+    const auto response = post(R"({"input":"hello world","encoding_format":"float","pooling":"mean"})", &backend);
+    check(response.status == 200 && response.body == baseline.body && backend.calls == 2,
+          "Gemma explicit pooling=mean matches omitted pooling: HTTP 200 body byte-identical to baseline");
+    std::string error;
+    const auto root = ghostane::json::parse(response.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    check(root.has_value() && root->find("pooling") == nullptr && data &&
+              data->type == ghostane::json::Value::Type::Array && data->array.size() == 1 &&
+              data->array[0].find("index") && data->array[0].find("index")->integer == 0,
+          "matching pooling keeps exactly one vector for the one input (data[0].index=0)");
+  }
+  const int calls_before_rejections = backend.calls;
+  struct PoolingCase {
+    const char *json;
+    const char *label;
+  };
+  const std::vector<PoolingCase> bad_strings = {
+      {R"("last")", "last"}, {R"("cls")", "cls"}, {R"("none")", "none"}, {R"("rank")", "rank"},
+      {R"("bogus")", "bogus"}, {R"("MEAN")", "MEAN"}, {R"("")", "empty string"}};
+  for (const auto &c : bad_strings) {
+    const std::string body = std::string(R"({"input":"hello world","pooling":)") + c.json + "}";
+    const auto response = post(body, &backend);
+    const bool names_value = std::string(c.label) == "empty string" || contains(response.body, c.label);
+    check(response.status == 400 && contains(response.body, "pooling") &&
+              contains(response.body, "native") && contains(response.body, "'mean'") &&
+              contains(response.body, "rejected") && names_value && contains(response.body, R"("error")"),
+          std::string("Gemma pooling=") + c.label + " is rejected with HTTP 400 naming native mean pooling");
+  }
+  for (const char *json_value : {"null", "1", "true", "false", "[]", "{}"}) {
+    const std::string body = std::string(R"({"input":"hello world","pooling":)") + json_value + "}";
+    const auto response = post(body, &backend);
+    check(response.status == 400 && contains(response.body, "'pooling' must be a string"),
+          std::string("non-string pooling value ") + json_value + " is rejected with HTTP 400");
+  }
+  check(backend.calls == calls_before_rejections,
+        "all rejected pooling overrides are refused before reaching the backend");
+  const auto recovered = post(R"({"input":"hello world","encoding_format":"float"})", &backend);
+  check(recovered.status == 200 && recovered.body == baseline.body && backend.calls == calls_before_rejections + 1,
+        "valid request recovers exactly after pooling rejections");
+
+  FakeBackend wemm;
+  wemm.name = "wemm-embedding-omni-0.9b";
+  wemm.metadata_.model = "wemm-embedding-omni-0.9b";
+  wemm.metadata_.default_dimensions = 1024;
+  wemm.metadata_.mrl_dimensions = {};
+  wemm.metadata_.normalization = "bf16_prefix";
+  wemm.metadata_.pooling = "last";
+  wemm.metadata_.pooling_normalization = "bf16_prefix";
+  wemm.metadata_.pooling_marker = "<embedding>";
+  wemm.metadata_.pooling_marker_token_id = 248077;
+  wemm.values.assign(1024, 0.03125f);
+  wemm.token_count = 7;
+  const auto wemm_baseline = post(R"({"input":"hello world"})", &wemm);
+  check(wemm_baseline.status == 200 && wemm.calls == 1, "WeMM baseline request without pooling succeeds");
+  {
+    const auto response = post(R"({"input":"hello world","pooling":"last"})", &wemm);
+    check(response.status == 200 && response.body == wemm_baseline.body && wemm.calls == 2,
+          "WeMM explicit pooling=last matches omitted pooling: HTTP 200 body byte-identical to baseline");
+    std::string error;
+    const auto root = ghostane::json::parse(response.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    check(root.has_value() && data && data->type == ghostane::json::Value::Type::Array &&
+              data->array.size() == 1 && data->array[0].find("embedding") &&
+              data->array[0].find("embedding")->array.size() == 1024,
+          "WeMM matching pooling still returns exactly one 1024-d vector for one input");
+  }
+  for (const char *value : {"mean", "cls", "none", "rank", "bogus"}) {
+    const std::string body = std::string(R"({"input":"hello world","pooling":")") + value + R"("})";
+    const auto response = post(body, &wemm);
+    check(response.status == 400 && contains(response.body, "pooling") &&
+              contains(response.body, value) && contains(response.body, "native") &&
+              contains(response.body, "'last'") && contains(response.body, "<embedding>") &&
+              contains(response.body, "248077"),
+          std::string("WeMM pooling=") + value + " is rejected with HTTP 400 naming native last over <embedding>");
+  }
+  check(wemm.calls == 2, "rejected WeMM pooling overrides never reach the backend");
+  const auto wemm_recovered = post(R"({"input":"hello world"})", &wemm);
+  check(wemm_recovered.status == 200 && wemm_recovered.body == wemm_baseline.body && wemm.calls == 3,
+        "WeMM valid request recovers exactly after pooling rejections");
+}
+
 void test_text_batch_order_and_usage() {
   std::printf("\n[text batch: order, index and summed usage]\n");
   FakeBackend backend;
@@ -899,6 +987,7 @@ int main() {
   test_invalid_dimensions();
   test_backend_failures();
   test_weMM_backend_dimension();
+  test_native_pooling_overrides();
   test_text_batch_order_and_usage();
   test_text_batch_validation_and_recovery();
   test_text_batch_duplicates_isolation_and_options();
