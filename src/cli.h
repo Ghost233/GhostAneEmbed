@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "ane_quant.h"
+#include "pooling.h"
 
 namespace ghostane {
 
@@ -19,18 +20,28 @@ constexpr int kMaxTimeoutSeconds = 86400;
 // EmbeddingGemma 2 serving context size (-c/--ctx-size). 0 selects the model
 // default (largest length bucket actually present in the package).
 constexpr int kMaxContextTokens = 8192;
+// HTTP dispatch worker lanes (-np/--parallel).
+constexpr int kDefaultParallelism = 1;
+constexpr int kMinParallelism = 1;
+constexpr int kMaxParallelism = 64;
 
 struct CliOptions {
   std::string host = kDefaultHost;
   std::uint16_t port = kDefaultPort;
   int timeout_seconds = kDefaultTimeoutSeconds;  // -to/--timeout <seconds> (1-86400)
   bool timeout_explicit = false;                // true when -to/--timeout was supplied
+  int parallelism = kDefaultParallelism;         // -np/--parallel <n> (1-64)
+  bool parallel_explicit = false;                // true when -np/--parallel was supplied
   // Path passed via -m/--model: GGUF tokenizer file, Core ML model directory in serving mode,
   // or official model directory with --self-check.
   std::string model;
   bool embeddings_flag = false;   // --embedding / --embeddings (llama-server compatibility)
+  bool metrics = false;           // --metrics (enable Prometheus GET /metrics; default disabled)
   std::string cache_dir;          // --cache-dir <dir> (compiled Core ML cache root)
   std::string mmproj;             // -mm/--mmproj <path> (explicit Gemma vision Core ML package)
+  // T04 -a/--alias <name>: instance-scoped external model id (serving only).
+  // Empty means the instance exposes its canonical underlying model id.
+  std::string alias;
   std::vector<std::string> api_keys;  // --api-key <key> (repeatable; never logged)
   std::string api_key_file;       // --api-key-file <path> (line-separated keys, loaded by main)
   bool self_check = false;        // --self-check
@@ -46,6 +57,11 @@ struct CliOptions {
   std::size_t ctx_size = 0;       // -c/--ctx-size <tokens>; 0 = model default
   bool ctx_size_explicit = false; // true when -c/--ctx-size was supplied
   bool allow_truncate = false;    // --allow-truncate (serving mode)
+  // T05b: --pooling <mode> (serving). Explicit values are checked against the
+  // loaded model's real native pooling strategy before preparation/listening;
+  // omitting the option always selects the native strategy.
+  PoolingMode pooling = PoolingMode::kMean;
+  bool pooling_explicit = false;     // true when --pooling was supplied
   bool show_help = false;
   bool show_version = false;
 };

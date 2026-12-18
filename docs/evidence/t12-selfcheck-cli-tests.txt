@@ -1,0 +1,34 @@
+
+[cli options]
+ok   --cache-dir is accepted with --self-check (Gemma Core ML cache root)
+ok   --self-check keeps the requested cache directory
+ok   --self-check keeps reference-dir/self-check-output/cache-dir together
+ok   --ane-segment remains accepted with --self-check
+ok   --cache-dir stays rejected for --chunk-state-check
+ok   --ane-quant stays rejected for --self-check (serving-only)
+ok   --self-check still requires -m
+ok   --cache-dir without a value stays a usage error (exit 2)
+
+[help]
+ok   --help mentions --self-check
+ok   --help mentions --ane-segment
+ok   --help mentions --reference-dir
+ok   --help mentions --self-check-output
+ok   --help mentions --cache-dir
+ok   --help mentions cpu-fp32-reference
+ok   --help mentions ane_used=false
+ok   --help mentions formal_ane_success=false
+ok   --help mentions reference path only
+ok   --help mentions without listening
+ok   --help mentions EmbeddingGemma 2
+ok   --help mentions Core ML
+ok   --help mentions coreml
+ok   --help mentions fp16
+ok   --help mentions embed_64
+ok   --help mentions cpuAndNeuralEngine
+ok   --help mentions 0.999
+ok   --help mentions ane_used=true
+ok   --help mentions exit code 2
+ok   --help mentions exit code 1
+
+28 checks, 0 failures

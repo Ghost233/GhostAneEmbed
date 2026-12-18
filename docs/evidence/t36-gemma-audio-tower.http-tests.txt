@@ -1,0 +1,16 @@
+audio-tone440-only: HTTP 200 dim=768 norm=1.000000004 cos=0.999952802 tokens=24/24 PASS
+audio-chirp-only: HTTP 200 dim=768 norm=1.000000003 cos=0.999969671 tokens=17/17 PASS
+audio-tone1k-text: HTTP 200 dim=768 norm=1.000000002 cos=0.999905487 tokens=54/54 PASS
+audio-speech-only: HTTP 200 dim=768 norm=0.999999997 cos=0.999984812 tokens=71/71 PASS
+audio-speech-text: HTTP 200 dim=768 norm=0.999999996 cos=0.999987544 tokens=80/80 PASS
+audio-speech-explicit-placeholder: HTTP 200 dim=768 norm=1.000000004 cos=0.999987744 tokens=82/82 PASS
+path-vs-data-uri: path=200 data=200 byte_identical=True PASS
+remote-http: HTTP 400 PASS {"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;
+remote-https: HTTP 400 PASS {"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;
+missing-local-file: HTTP 400 PASS {"error":"audio input rejected: audio file not found or is not a regular file: '/definitely/missing/audio.wav'"}
+corrupt-data-uri: HTTP 400 PASS {"error":"audio input rejected: cannot open audio data URI: AudioFileOpenWithCallbacks failed (AudioToolbox OSStatus 1954115647)"}
+audio-and-image: HTTP 400 PASS {"error":"simultaneous audio and image inputs are not supported in this build; send audio-only, audio+text, image-only or image+text requests"}
+multiple-audio: HTTP 400 PASS {"error":"multiple audio inputs are not supported in this build; 'audio' must be a single local path or data:audio/...;base64,... URI string"}
+video-unsupported: HTTP 400 PASS {"error":"'video' input is not supported in this build; audio, image and text are supported"}
+recovery-after-rejections: HTTP 200 byte_identical=True PASS
+all_passed=True wrote docs/evidence/t36-gemma-audio-tower.json

@@ -143,6 +143,37 @@ GHOSTANE_GEMMA_COREML_DIR=/path/to/junmo-k-embeddinggemma-2-ane \
 
 T13a 范围仅限自动编译、内容寻址缓存、目录优先级、manifest 校验与安全重建；`--pack-only`（T13b）、原始权重转换（T14）仍不在本单与 T03 范围。
 
+## T05a Gemma 任务前缀官方参考与可复现证据
+
+- **官方模板来源**：`config_sentence_transformers.json`（1565 bytes，sha256 `031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5`）的 20 个 `prompts` key 逐项校验等于固定表；`query` => `task: search result | query: `，`document`/`Document` => `title: none | text: `，`Clustering` => `task: clustering | query: `，`Classification` => `task: classification | query: `，`STS` => `task: sentence similarity | query: ` 等全部按官方 config 对齐。
+- **`generate_task_prompt_reference.py`**：校验官方 `google/embeddinggemma-2` @ `f9972ac22e696a105c482202646979e33e4b5a1e` 的输入文件哈希（新增 `config_sentence_transformers.json`），对外部验收 venv 的官方 PyTorch FP32 CPU 计算 17 条用例：raw（省略/显式）、query、document、中文、raw 字面模板与 `<bos>/<eos>` 标记、已带官方模板不重复、带标题文档 `title: Northern Lights | text: ...`、`prompt_name` Classification/Clustering/STS 及 search_query/search_document 别名。每条显式写出预期生效文本/模板语义（不调用引擎代码），并生成 `token_ids`、`token_count`、官方 768 维向量；`overflow` 固定 raw 恰好 64 tokens、同文本加 query/document 模板为 71/70 tokens 的预算边界。输出 `references/google-embeddinggemma-2/task_prompt_cases.json` 与 `task_prompt_manifest.json`（记录 cases SHA-256、输入哈希、官方版本与参考环境）。
+- **`collect_task_prompt_evidence.py`**：仅用 Python 标准库（引擎运行时零 Python 依赖）驱动真实 `ghost-ane-embed` 进程，记录只读模型目录 5 个源文件前后 SHA-256、`/health` 加载→就绪、`/props` 实际档位/设备字段、启动日志计算计划、17 条正例逐项 HTTP 200/有限值/L2/usage/官方余弦/最大绝对差、省略=raw 字节一致、同文本 raw/query/document 互异、已带前缀/别名与规范请求向量逐值相等、flat text-only 对象 query、64-token 前缀预算超限 400 与恢复、12 类非法/冲突/媒体带前缀拒绝与恢复、运行期 12 次查询期间 `ioreg` `H1xANELoadBalancerDirectPathClient` 匹配真实 PID 及 `H11ANEIn` 硬件节点。输出 `docs/evidence/t05a-gemma-task-prefix.*`（Markdown 逐项输入/预期/实际、JSON、服务日志、ioreg 快照、stdout/stderr）。
+- **重放命令**（外部验收 venv 与沙箱 HOME/TMPDIR/缓存按实际路径替换；缓存先克隆到独立目录，不写共享缓存）：
+  ```bash
+  # 1) 官方参考重生成（外部 PyTorch venv；模型目录只读）
+  python3 -B tools/gemma_embedding_reference/generate_task_prompt_reference.py \
+    --model-dir /path/to/google-embeddinggemma-2 \
+    --out-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2
+  # 2) 真实服务证据采集（运行时仅需原生二进制；HOME/TMPDIR 在 /tmp 可写目录）
+  HOME=/tmp/ghostane-t05a-home CFFIXED_USER_HOME=/tmp/ghostane-t05a-home TMPDIR=/tmp/ghostane-t05a-tmp \
+  python3 -B tools/gemma_embedding_reference/collect_task_prompt_evidence.py \
+    --binary build/ghost-ane-embed --model-dir /path/to/junmo-k-embeddinggemma-2-ane \
+    --cache-dir /tmp/ghostane-t05a-cache \
+    --reference-dir tools/gemma_embedding_reference/references/google-embeddinggemma-2 \
+    --out-dir docs/evidence --prefix t05a-gemma-task-prefix
+  # 预期 exit 0，summary.all_passed=true（本次实际 49/49 checks，17/17 正例，min_cosine=0.999984862）
+  ```
+- **原生复核（无 Python 运行时依赖）**：
+  ```bash
+  ./build/gemma_task_prompt_tests
+  ./build/embedding_http_tests
+  HOME=/tmp/ghostane-t05a-home CFFIXED_USER_HOME=/tmp/ghostane-t05a-home TMPDIR=/tmp/ghostane-t05a-tmp \
+  GHOSTANE_TEST_CACHE_DIR=/tmp/ghostane-t05a-cache GHOSTANE_TEST_HOME=/tmp/ghostane-t05a-home \
+  ./build/embedding_blackbox_tests ./build/ghost-ane-embed /path/to/junmo-k-embeddinggemma-2-ane \
+    tools/gemma_embedding_reference/references/google-embeddinggemma-2
+  ```
+- **范围边界**：仅 EmbeddingGemma 2 文本、64-token 短桶、768 维；媒体带任务前缀显式拒绝，未做视觉/音频模板；WeMM 任务语义归 T25a（当前保持 non-raw 400 拒绝，未改其模型模板）。
+
 ## T07 长文本长度桶与截断参考/证据
 
 - 官方长参考 `references/google-embeddinggemma-2/long_cases.json`（`long_manifest.json` 记录 SHA-256 与耗时）由外部验收环境运行 `generate_long_reference.py` 生成：同一 `google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e` FP32 CPU 参考，覆盖 13 个文本函数桶的 26 个上下边界用例（`embed_64` 下界为可行的 2 tokens，即仅 `<bos>/<eos>`；其后每个桶下界=上一桶上限+1、上界=本桶容量），并额外计算超长 `" cat"*8300`（8302 tokens）按服务显式截断策略截到 8192 后的官方参考向量（等于 `winl8192_b512` upper-8192 边界序列 `[bos]+8190×5866+[eos]`，生成时断言两向量逐值一致）。

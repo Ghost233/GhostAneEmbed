@@ -1,0 +1,1 @@
+ghost-ane-embed: self-check failed: option '--cache-dir' is only supported for the Gemma Core ML self-check; the WeMM CPU reference self-check does not use a compiled cache

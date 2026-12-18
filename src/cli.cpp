@@ -1,5 +1,7 @@
 #include "cli.h"
 
+#include "utf8.h"
+
 #include <charconv>
 #include <system_error>
 
@@ -48,6 +50,35 @@ bool parse_chunk_sizes(const std::string &value, std::vector<int> *sizes) {
   return !sizes->empty();
 }
 
+// T04 alias contract: a non-empty instance name with no control characters,
+// line/paragraph separators or malformed UTF-8. Spaces are allowed inside a
+// name (matched literally), but an all-space value counts as empty. Reuses
+// the existing strict UTF-8 decoder from utf8.h.
+bool validate_alias(const std::string &value, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (value.empty()) return fail("invalid value for '--alias': alias must not be empty");
+  if (!utf8::is_valid(value)) {
+    return fail("invalid value for '--alias': alias is not valid UTF-8");
+  }
+  bool has_name_character = false;
+  std::size_t pos = 0;
+  while (pos < value.size()) {
+    const char32_t codepoint = utf8::next_code_point(value, pos);
+    if (codepoint <= 0x1F || codepoint == 0x7F || (codepoint >= 0x80 && codepoint <= 0x9F) ||
+        codepoint == 0x2028 || codepoint == 0x2029) {
+      return fail("invalid value for '--alias': alias must not contain control characters or line breaks");
+    }
+    if (codepoint != ' ') has_name_character = true;
+  }
+  if (!has_name_character) {
+    return fail("invalid value for '--alias': alias must not be empty or whitespace-only");
+  }
+  return true;
+}
+
 // True when text repeats any already-parsed key; such text must never be echoed.
 bool contains_configured_key(const std::string &text, const std::vector<std::string> &keys) {
   for (const std::string &key : keys) {
@@ -72,6 +103,39 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.ane_segment = true;
     } else if (argument == "--embedding" || argument == "--embeddings") {
       result.options.embeddings_flag = true;
+    } else if (argument == "-a" || argument == "--alias") {
+      if (index + 1 >= args.size() || args[index + 1].empty()) {
+        result.error = "option '" + argument + "' requires a value (alias must be non-empty)";
+        return result;
+      }
+      if (!result.options.alias.empty()) {
+        result.error = "option '" + argument + "' cannot be given more than once";
+        return result;
+      }
+      const std::string &value = args[++index];
+      std::string alias_error;
+      if (!validate_alias(value, &alias_error)) {
+        result.error = alias_error;
+        return result;
+      }
+      result.options.alias = value;
+    } else if (argument == "--metrics") {
+      result.options.metrics = true;
+    } else if (argument == "-np" || argument == "--parallel") {
+      if (index + 1 >= args.size() || args[index + 1].empty()) {
+        result.error = "option '" + argument + "' requires a value";
+        return result;
+      }
+      if (result.options.parallel_explicit) {
+        result.error = "option '--parallel' cannot be given more than once";
+        return result;
+      }
+      const std::string &value = args[++index];
+      if (!parse_bounded_int(value, kMinParallelism, kMaxParallelism, &result.options.parallelism)) {
+        result.error = "invalid value for '--parallel': '" + value + "' (expected integer 1-64)";
+        return result;
+      }
+      result.options.parallel_explicit = true;
     } else if (argument == "--chunk-state-check") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '--chunk-state-check' requires a value";
@@ -132,6 +196,33 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       }
       result.options.ctx_size = static_cast<std::size_t>(parsed_ctx);
       result.options.ctx_size_explicit = true;
+    } else if (argument == "--pooling" || argument.rfind("--pooling=", 0) == 0) {
+      std::string value;
+      if (argument == "--pooling") {
+        if (index + 1 >= args.size() || args[index + 1].empty()) {
+          result.error = "option '--pooling' requires a value";
+          return result;
+        }
+        value = args[++index];
+      } else {
+        value = argument.substr(std::string("--pooling=").size());
+        if (value.empty()) {
+          result.error = "option '--pooling' requires a non-empty value";
+          return result;
+        }
+      }
+      if (result.options.pooling_explicit) {
+        result.error = "option '--pooling' cannot be given more than once";
+        return result;
+      }
+      const PoolingParseResult pooling = parse_pooling_mode(value);
+      if (!pooling.ok()) {
+        result.error = pooling.error;
+        result.error_exit_code = 2;
+        return result;
+      }
+      result.options.pooling = pooling.mode;
+      result.options.pooling_explicit = true;
     } else if (argument == "--api-key" || argument.rfind("--api-key=", 0) == 0) {
       std::string value;
       if (argument == "--api-key") {
@@ -281,6 +372,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     result.error = "option '--ane-quant' is only valid in serving mode";
     return result;
   }
+  if (result.options.pooling_explicit && (result.options.self_check || chunk_state_mode)) {
+    result.error = "option '--pooling' is only valid in serving mode";
+    return result;
+  }
   if (result.options.self_check && chunk_state_mode) {
     result.error = "options '--self-check' and '--chunk-state-check' are mutually exclusive";
     return result;
@@ -294,16 +389,27 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "options '--chunk-sizes' / '--chunk-reference-dir' are only valid with '--chunk-state-check'";
       return result;
     }
-    if (!result.options.cache_dir.empty()) {
-      result.error = "option '--cache-dir' is only valid in serving mode";
-      return result;
-    }
+    // T12: --cache-dir is allowed with --self-check so the Gemma Core ML
+    // self-check can select its compiled-model cache root (the WeMM CPU path
+    // rejects it at runtime because it does not use a compiled cache).
     if (result.options.embeddings_flag) {
       result.error = "option '--embedding' / '--embeddings' is only valid in serving mode";
       return result;
     }
     if (!result.options.mmproj.empty()) {
       result.error = "option '--mmproj' is only valid in serving mode";
+      return result;
+    }
+    if (!result.options.alias.empty()) {
+      result.error = "option '--alias' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.metrics) {
+      result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.parallel_explicit) {
+      result.error = "option '-np' / '--parallel' is only valid in serving mode";
       return result;
     }
   } else if (chunk_state_mode) {
@@ -333,6 +439,18 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (!result.options.mmproj.empty()) {
       result.error = "option '--mmproj' is only valid in serving mode";
+      return result;
+    }
+    if (!result.options.alias.empty()) {
+      result.error = "option '--alias' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.metrics) {
+      result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.parallel_explicit) {
+      result.error = "option '-np' / '--parallel' is only valid in serving mode";
       return result;
     }
   } else {
@@ -385,10 +503,29 @@ std::string help_text() {
          "                             present in the -m model directory are auto-discovered.\n"
          "                             The vision tower stays unloaded at startup and is compiled,\n"
          "                             cached and loaded lazily on the first image request.\n"
+         "  -a, --alias <name>         Instance-scoped model alias for serving mode (optional).\n"
+         "                             The alias is this process's exposed external model id: it\n"
+         "                             becomes id/model in GET /props and GET /v1/models, the\n"
+         "                             model in POST /v1/embeddings responses, and the only\n"
+         "                             model name accepted by POST /v1/embeddings. The canonical\n"
+         "                             underlying model id stays visible as underlying_model in\n"
+         "                             /props and /v1/models (alias is then set to <name>, or to\n"
+         "                             \"\" when no alias was given); IndexSignatures always use\n"
+         "                             the underlying model id and never change with an alias.\n"
+         "                             A request naming any other model is rejected with HTTP 400:\n"
+         "                             each process binds one model at startup and never hot-switches\n"
+         "                             or loads another model. Empty/whitespace-only values, control\n"
+         "                             characters or line breaks, malformed UTF-8 and duplicate\n"
+         "                             -a/--alias are usage errors (exit code 2); alias is rejected\n"
+         "                             outside serving mode (--self-check / --chunk-state-check).\n"
          "      --cache-dir <dir>       Cache root for compiled Core ML models and WeMM prepared FP16\n"
          "                             weights (<dir>/wemm-ane-fp16). Precedence: --cache-dir >\n"
          "                             GHOST_ANE_EMBED_CACHE_DIR > $HOME/Library/Caches/GhostAneEmbed\n"
          "                             (default independent user cache; source model stays read-only)\n"
+         "                             Accepted in serving mode and with Gemma Core ML --self-check\n"
+         "                             (the offline self-check compiles/loads the same Core ML cache);\n"
+         "                             rejected with exit code 2 for --chunk-state-check and WeMM\n"
+         "                             CPU --self-check, which do not use a compiled cache.\n"
          "      --ane-quant <mode>      Serving quantization request mode (default: original).\n"
          "                             Implemented modes: original (preserve source values; required\n"
          "                             dequantization/layout/compile conversions only, no proactive\n"
@@ -401,6 +538,39 @@ std::string help_text() {
          "                             --chunk-state-check). The mode is part of Core ML cache\n"
          "                             keys/manifests (requested_quant) and WeMM cache keys/index\n"
          "                             entries, so original and fp16 never share cached entries.\n"
+          "      --pooling <mode>         Serving mode only (rejected with --self-check /\n"
+          "                             --chunk-state-check, exit code 2). Native pooling constraint:\n"
+          "                             preserves each model's real pooling semantics and accepts\n"
+          "                             only omitted or the model's native llama-server strategy\n"
+          "                             name (known vocabulary: none, mean, cls, last, rank).\n"
+          "                             EmbeddingGemma 2 (Core ML): native 'mean' pooling\n"
+          "                             over all real sequence tokens (<bos>, raw input tokens,\n"
+          "                             <eos>), then projection + L2. WeMM-Embedding-Omni-0.9B:\n"
+          "                             native 'last' pooling over the final valid token, which\n"
+          "                             must be the trailing <embedding> marker (id 248077),\n"
+          "                             followed by bf16_prefix normalization. Other known\n"
+          "                             strategies (none, cls, rank, or the other model family's\n"
+          "                             strategy) change pooling semantics and are rejected\n"
+          "                             before model preparation or listening with exit code 1.\n"
+          "                             Unknown, missing, empty or duplicate values exit with\n"
+          "                             exit code 2. Pooling can never be overridden at\n"
+          "                             request time: POST /v1/embeddings accepts omitted or the\n"
+          "                             same native 'pooling' value and rejects any other value\n"
+          "                             with HTTP 400.\n"
+         "      --metrics              Enable Prometheus runtime metrics at GET /metrics (default: disabled).\n"
+         "                             Disabled: GET /metrics returns HTTP 404 explicitly noting that\n"
+         "                             --metrics is required, and inference endpoints behave identically.\n"
+         "                             Enabled: GET /metrics returns Prometheus text exposition format 0.0.4\n"
+         "                             (Content-Type: text/plain; version=0.0.4; charset=utf-8) with request\n"
+         "                             counts by normalized endpoint/method/status, actual encoded embedding\n"
+         "                             prompt/total token counters from successful responses, request\n"
+         "                             processing duration histogram (count/sum/cumulative buckets), current\n"
+         "                             in-flight and in-process queue depth gauges, live process RSS from\n"
+         "                             mach_task_basic_info and physical footprint from task_vm_info, and\n"
+         "                             modality-tower loaded/info/memory/RSS observation fields reserved for\n"
+         "                             T39a/T39b load and release verification. /metrics scrapes are\n"
+         "                             excluded from request counters. Serving mode only (rejected with\n"
+         "                             --self-check / --chunk-state-check).\n"
          "      --api-key <key>         Serving mode only. Require HTTP API key authentication:\n"
          "                             every request except the public GET/HEAD /health probe\n"
          "                             must send 'Authorization: Bearer <key>'. May be repeated\n"
@@ -419,14 +589,17 @@ std::string help_text() {
          "                             request without exactly one valid Authorization: Bearer\n"
          "                             credential receives HTTP 401 with 'WWW-Authenticate: Bearer'\n"
          "                             and JSON body {\"error\":\"missing or invalid API key\"}.\n"
-         "      --self-check           Run offline golden-vector self-check and exit\n"
+         "      --self-check           Run offline golden-vector self-check and exit (does not listen):\n"
+         "                             WeMM-Embedding-Omni-0.9B CPU FP32 reference, or EmbeddingGemma 2\n"
+         "                             Core ML fp16 ML Program (embed_64) on the cpuAndNeuralEngine path\n"
          "      --ane-segment          With --self-check, run the T22 WeMM layer-0 GDN ANE compute\n"
          "                             segment: private AppleNeuralEngine.framework dynamic load,\n"
          "                             MIL 1x1 projections over IOSurface, T20 CPU FP32 GDN\n"
          "                             recurrence reused, output projection on ANE\n"
-         "      --reference-dir <dir>  Golden reference directory (default: repo tools/wemm_reference/references)\n"
+         "      --reference-dir <dir>  Golden reference directory (default: repo tools/wemm_reference/references\n"
+         "                             for WeMM, tools/gemma_embedding_reference/references for Gemma; auto-detected)\n"
          "      --self-check-output <path>  Write the JSON self-check report to <path> (default: stdout)\n"
-         "      --chunk-size <tokens>  Run --self-check cases through chunked stateful execution (1-32768)\n"
+         "      --chunk-size <tokens>  Run WeMM --self-check cases through chunked stateful execution (1-32768)\n"
          "      --chunk-state-check <cases.json>  Run long-sequence chunk-state continuity check on explicit cases\n"
          "      --chunk-sizes <n[,n...]>  Chunk sizes to exercise with --chunk-state-check (1-32768)\n"
          "      --chunk-reference-dir <dir>  Optional saved official long-sequence vectors for --chunk-state-check\n"
@@ -458,20 +631,54 @@ std::string help_text() {
          "                             count and the response marks truncated=true with original_tokens.\n"
          "                             Inputs already within context are unchanged (truncated=false).\n"
          "                             Without this flag overlong inputs stay HTTP 400.\n"
+         "  -np, --parallel <n>        Maximum number of concurrent POST /v1/embeddings requests\n"
+         "                             executed by dispatch worker threads (integer 1-64, default: 1).\n"
+         "                             Connections are read/written concurrently on bounded I/O\n"
+         "                             threads; fully parsed embedding requests wait in-process for\n"
+         "                             one of n dispatch workers, which runs the handler and writes\n"
+         "                             the response. With 1 embedding inference is serial; with n>1\n"
+         "                             up to n embedding handler lanes execute concurrently (WeMM\n"
+         "                             serializes its stateful shared ANE kernels internally).\n"
+         "                             /health, /props,\n"
+         "                             /v1/models, /tokenize, /detokenize and /metrics run directly\n"
+         "                             on connection threads so slow readers and saturated embedding\n"
+         "                             lanes never block them. In-flight counts requests currently\n"
+         "                             executing in any handler; queue-depth counts only parsed\n"
+         "                             requests waiting for one of the n dispatch workers. Slow\n"
+         "                             response writes remain bounded by -to/--timeout. Zero,\n"
+         "                             negative, non-integer, out-of-range, missing or duplicate\n"
+         "                             values are usage errors and exit code 2. Serving mode only\n"
+         "                             (rejected with --self-check / --chunk-state-check).\n"
          "  -h, --help                 Show this help and exit\n"
          "      --version              Show version and exit\n"
          "\n"
-         "Self-check semantics (shared with offline T12 self-checks):\n"
-         "  Runs <model-dir> through the CPU FP32 reference path (GDN FP32 recurrence,\n"
-         "  full attention, last <embedding> token, bf16_prefix MRL pooling) and\n"
-         "  validates tokenization, layered checkpoints and final vectors against the\n"
-         "  golden reference set. It exits without listening on any port.\n"
-         "  Exit codes: 0 = reference check passed; 1 = validation failed;\n"
+         "Self-check semantics (shared with offline T12 self-checks; no listening socket):\n"
+         "  Runs <model-dir> through the model-appropriate offline path and validates\n"
+         "  finite values, L2 normalization, tokenization and per-bucket golden vectors,\n"
+         "  then exits without listening on any port. The report is structured JSON with\n"
+         "  model/case/bucket/profile/deviation fields, checks/failures and\n"
+         "  results:[{case,dimension,embedding}]. Exit codes: 0 = self-check passed;\n"
+         "  1 = validation failed (finite/L2/tokenization/cosine mismatch);\n"
          "  2 = usage, missing input or malformed config/reference.\n"
-         "  The report keeps results:[{case,dimension,embedding}] for\n"
-         "  wemm_reference compare and states device=cpu, profile=cpu-fp32-reference,\n"
-         "  ane_used=false, formal_ane_success=false. CPU reference path only: passing\n"
-         "  is not a formal ANE acceleration result.\n"
+         "  WeMM CPU reference path: WeMM-Embedding-Omni-0.9B runs GDN FP32 recurrence,\n"
+         "  full attention, last <embedding> token and bf16_prefix MRL pooling; states\n"
+         "  device=cpu, profile=cpu-fp32-reference, ane_used=false,\n"
+         "  formal_ane_success=false. CPU reference path only: passing is not a formal\n"
+         "  ANE acceleration result.\n"
+         "\n"
+         "Gemma Core ML self-check (EmbeddingGemma 2 package, --self-check):\n"
+         "  Runs the real Core ML fp16 ML Program function embed_64 (64-token bucket)\n"
+         "  with MLComputeUnitsCPUAndNeuralEngine through the same native engine as the\n"
+         "  service, then checks raw finite/unit-norm outputs, tokenization and every\n"
+         "  official golden vector at native 768 and MRL 128/256/512/768 buckets.\n"
+         "  Thresholds: cosine >= 0.999 against official PyTorch BF16/FP32 references\n"
+         "  (high-precision source FP16), normalized |L2-1| <= 1e-5, raw |L2-1| <= 0.005.\n"
+         "  Report states device=coreml-cpuAndNeuralEngine, profile=fp16,\n"
+         "  requested_quant=original, ane_used=true, formal_ane_success=false,\n"
+         "  offline_self_check=true, reference_only=false, plus the Core ML compute plan\n"
+         "  and cache details. coreml offline self-check only: no runtime hardware\n"
+         "  trace is collected and passing does not establish formal service or runtime\n"
+         "  ANE occupancy. --ane-segment and --chunk-size are WeMM-only.\n"
          "\n"
          "ANE segment self-check (--self-check --ane-segment, T22):\n"
          "  Runs WeMM layer 0 in_proj_qkv on the private AppleNeuralEngine.framework backend\n"
@@ -502,7 +709,8 @@ std::string help_text() {
          "  use distinct keys, index files and manifests and never reuse each other's blobs.\n"
          "  Only the 64-token short-text bucket is served (single raw string). Longer inputs\n"
          "  return HTTP 400 with the real token count and are never silently truncated; batch\n"
-         "  arrays, messages, non-raw input_type, dimensions/MRL and other encodings are 400.\n"
+         "  arrays, messages, non-raw input_type, prompt_name, dimensions/MRL and other\n"
+         "  encodings are 400 (WeMM task semantics are not implemented in this build).\n"
          "  POST /v1/embeddings returns 503 while loading and 200 with a 1024-d vector once\n"
          "  ready; GET /health is 503 {\"status\":\"loading\"} then 200 {\"status\":\"ok\"}.\n"
          "  /tokenize and /detokenize are not implemented for WeMM serving in this build\n"
@@ -538,6 +746,14 @@ std::string help_text() {
          "  Remote http(s) image URLs are rejected with HTTP 400 and never downloaded. Image\n"
          "  requests use a 512-token bucket and require a vision pack; without one they return\n"
          "  HTTP 501 with an explicit diagnostic. /props reports modalities and the text contract.\n"
+         "  Task prefixes (T05a): input_type defaults to raw (exact text, no task template);\n"
+         "  query prepends the official SearchQuery template 'task: search result | query: '\n"
+         "  and document prepends 'title: none | text: '. Inputs already beginning with an\n"
+         "  official query-family or titled-document template are preserved unchanged so no\n"
+         "  prefix is duplicated. Optional prompt_name selects any official EmbeddingGemma 2\n"
+         "  config prompt key (e.g. SearchQuery, Document, Clustering, Classification, STS)\n"
+         "  and cannot be combined with non-raw input_type. Task prefixes apply to text-only\n"
+         "  inputs; image inputs with a task prefix return HTTP 400.\n"
          "\n"
          "Endpoints (serving mode):\n"
          "  GET  /props, /v1/models and POST /v1/embeddings report requested_quant\n"
@@ -551,17 +767,30 @@ std::string help_text() {
          "  collide (the default original signature remains the v1 preimage unchanged).\n"
          "  GET  /health        Readiness probe: 200 {\"status\":\"ok\"} once the model is\n"
          "                      loaded, 503 while it is not loaded or still loading\n"
-         "  POST /v1/embeddings {\"input\": \"raw text\", \"model\": \"embeddinggemma-2\",\n"
-         "                       \"encoding_format\": \"float\"} -> 768-d L2-normalized embedding\n"
-         "                      for one raw input string (mean pooling + projection + L2 norm\n"
-         "                      natively in the Core ML graph). Default model is embeddinggemma-2;\n"
-         "                      a supplied model string is echoed like llama-server. Only\n"
+         "  POST /v1/embeddings {\"input\": \"text\", \"model\": \"embeddinggemma-2\",\n"
+         "                       \"encoding_format\": \"float\", \"input_type\":\n"
+         "                       \"raw|query|document\"} -> 768-d L2-normalized embedding\n"
+         "                      for one input string (mean pooling + projection + L2 norm\n"
+         "                      natively in the Core ML graph). input_type defaults to raw;\n"
+         "                      query/document apply the official task templates as above and\n"
+         "                      never duplicate an existing official template. Optional\n"
+         "                      prompt_name selects an official EmbeddingGemma 2 prompt key.\n"
+         "                      The served model id is the instance alias from -a/--alias when\n"
+         "                      given, otherwise the canonical model id (embeddinggemma-2 for\n"
+         "                      Gemma; wemm-embedding-omni-0.9b for WeMM). Omitting \"model\"\n"
+         "                      embeds normally and reports that served id; supplying \"model\"\n"
+         "                      is accepted only when it equals that id. Any other model name\n"
+         "                      (including the underlying canonical id on an aliased instance,\n"
+         "                      or another instance's alias) returns HTTP 400 stating that this\n"
+         "                      instance only serves its bound model; it never hot-switches\n"
+         "                      models or reaches the embedding backend. Only\n"
          "                      encoding_format=float is supported (base64 is rejected with 400).\n"
          "                      Response: model, object=list, usage.prompt_tokens/total_tokens\n"
-         "                      (real evaluated token count including <bos>/<eos>), data[0] with\n"
-         "                      object=embedding, index=0 and embedding[768]. Batch arrays,\n"
-         "                      dimensions/MRL, messages and non-raw input_type are rejected in\n"
-         "                      this build; /v1/embeddings returns 503 while loading or unloaded.\n"
+         "                      (real evaluated token count including <bos>/<eos> and any\n"
+         "                      applied template), data[0] with object=embedding, index=0 and\n"
+         "                      embedding[768]. Batch string arrays, messages and media inputs\n"
+         "                      with task prefixes are rejected with 400 in this build;\n"
+         "                      /v1/embeddings returns 503 while loading or unloaded.\n"
          "  POST /tokenize      {\"content\": \"text\", \"add_special\": true, \"parse_special\": true,\n"
          "                       \"with_pieces\": false} -> {\"tokens\": [ids]}\n"
          "                      Defaults match the official EmbeddingGemma 2 tokenizer:\n"

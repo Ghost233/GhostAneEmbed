@@ -1,0 +1,30 @@
+
+[GGUF gemma-embedding2 namespace mapping]
+ok   all 23 canonical Gemma tensor patterns map to the observed llama.cpp GGUF names
+ok   vision/audio/out-of-range/leading-zero names are not mapped
+
+[GGUF read-only mmap tensor region parsing and validation]
+ok   valid synthetic GGUF parses read-only: 
+ok   header, tensor count and default alignment 32 recorded
+ok   F16 tensor keeps GGUF ne dims, byte size and validated relative/absolute offsets
+ok   BF16/F32 high-precision tensor payload pointers resolve inside the read-only mapping
+ok   read_metadata remains available
+ok   MappedModel move keeps the mapping alive
+ok   bad magic rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-cZngBI/bad-1.gguf' is not a GGUF file (bad magic)
+ok   truncated header rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-cZngBI/bad-2.gguf': unexpected end of file while reading GGUF metadata
+ok   misaligned tensor offset rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-cZngBI/bad-3.gguf': GGUF tensor 'bad_offset.weight' data offset 4 is not aligned to 32 bytes
+ok   out-of-bounds tensor offset rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-cZngBI/bad-4.gguf': GGUF tensor 'oob.weight' data offset 1000000 is out of bounds for file size 4192
+ok   tensor payload exceeds file rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-cZngBI/bad-5.gguf': GGUF tensor 'too_big.weight' data range [96, 2144) exceeds file size 1120
+ok   quantized type rejected rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-cZngBI/bad-6.gguf': GGUF tensor 'q4.weight' has unsupported ggml type Q4_K (code 12); high-precision GGUF import supports F32, F16 and BF16
+ok   duplicate tensor name rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-cZngBI/bad-7.gguf': duplicate GGUF tensor name 'dup.weight'
+ok   zero dimension rejected with diagnostic: '/var/folders/gz/qn4bw9mn1rd25_61tzh2r7b80000gn/T//ghostane-gguf-unit-cZngBI/bad-8.gguf': GGUF tensor 'zero.weight' has an invalid/overflowing dimension
+ok   general.alignment=16 is honored for tensor data offset/alignment: 
+ok   read-only parsing leaves the synthetic GGUF size unchanged
+ok   GGUF file detection checks regular file magic and rejects directories/missing paths
+
+[GGUF source fingerprint and cache source_dtype isolation]
+ok   single-file GGUF fingerprint covers basename/size/SHA-256 and changes with content
+ok   missing GGUF fingerprint rejected with diagnostic
+ok   cache keys isolate source_dtype (f16-gguf/bf16-gguf) and requested_quant
+
+22 checks, 0 failures

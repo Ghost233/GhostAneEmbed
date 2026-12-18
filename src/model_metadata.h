@@ -27,6 +27,11 @@ struct ModelLengthBucket {
 
 struct ModelMetadata {
   std::string model = "embeddinggemma-2";
+  // T04: optional instance-scoped alias from -a/--alias. Empty means the
+  // instance is addressed by its canonical model id. `model` always stays
+  // the canonical underlying model id, so IndexSignatures never depend on
+  // a local alias; the exposed id is exposed_model_id(metadata).
+  std::string alias;
   std::size_t context_length = 64;  // effective serving context (-c, 0 = model default)
   std::size_t max_context_length = 64;  // largest length bucket available in the model
   std::vector<ModelLengthBucket> length_buckets;  // available text length buckets, ascending
@@ -35,6 +40,13 @@ struct ModelMetadata {
   std::size_t default_dimensions = 768;
   std::vector<std::size_t> mrl_dimensions = {128, 256, 512, 768};
   std::string normalization = "l2";
+  // T05b native pooling capability: the real strategy name (same vocabulary
+  // as --pooling), its post-pooling normalization, and for last-token
+  // pooling over a dedicated marker token the marker text and token id.
+  std::string pooling = "mean";
+  std::string pooling_normalization = "l2";
+  std::string pooling_marker;
+  int pooling_marker_token_id = -1;
   std::string weight_source_sha256;
   std::vector<std::pair<std::string, std::string>> weight_source_files;
   std::string profile = "fp16";
@@ -58,6 +70,11 @@ inline constexpr const char *kIndexSignatureScheme = "GhostAneEmbed|index-signat
 std::string compute_weight_source_sha256(
     const std::vector<std::pair<std::string, std::string>> &components);
 
+// T04: the model id this instance exposes to clients: the alias when one was
+// configured, otherwise the canonical underlying model id. IndexSignature
+// preimages keep using metadata.model directly and are unaffected by alias.
+std::string exposed_model_id(const ModelMetadata &metadata);
+
 // Canonical text preimage and its SHA-256 signature for one output dimension.
 std::string index_signature_preimage(const ModelMetadata &metadata, std::size_t dimensions);
 std::string compute_index_signature(const ModelMetadata &metadata, std::size_t dimensions);
@@ -77,6 +94,7 @@ std::string render_model_metadata_json(const ModelMetadata &metadata);
 std::string render_model_list_json(const ModelMetadata &metadata);
 std::optional<HttpResponse> handle_model_metadata_request(const HttpRequest &request,
                                                           const EmbeddingBackend *backend,
-                                                          ReadinessState readiness);
+                                                          ReadinessState readiness,
+                                                          const std::string &instance_alias = {});
 
 }  // namespace ghostane

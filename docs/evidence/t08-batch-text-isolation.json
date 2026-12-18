@@ -1,0 +1,1436 @@
+{
+  "format": "ghostane-t08-batch-text-isolation-evidence/1",
+  "issue": "GhostAneEmbed#9 [T08] batch text and isolation",
+  "collected_at_utc": "2026-12-18T20:47:10Z",
+  "environment": {
+    "machine": "arm64",
+    "os_release": "27.2.0",
+    "os_version": "Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:58 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T6050",
+    "hostname": "192.168.5.124",
+    "binary_path": "/tmp/ghostane-t08-build/ghost-ane-embed",
+    "binary_size_bytes": 1916400,
+    "model_dir": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+    "cache_dir": "/tmp/ghostane-t08-cache",
+    "reference_dir": "tools/gemma_embedding_reference/references/google-embeddinggemma-2",
+    "home_dir": "/tmp/ghostane-t08-home",
+    "tmp_dir": "/tmp/ghostane-t08-home/tmp",
+    "runtime_dependency": "native C++20/Objective-C++ engine process; zero Python dependency",
+    "python_usage": "none in test or engine; official PyTorch reference vectors are pre-collected in cases.json"
+  },
+  "reference": {
+    "model_id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "reference_profile": "official-pytorch-fp32-cpu",
+    "cosine_min": 0.999,
+    "cases": 9,
+    "token_sum": 213,
+    "overflow_token_count": 77,
+    "overflow_input_sha256_note": "overflow input is embedded verbatim in rejection inputs; unprefixed and not truncated",
+    "reference_cases": [
+      {
+        "id": "text-en-short",
+        "input": "hello world",
+        "token_count": 4,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-en-sentence",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "token_count": 12,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-zh-basic",
+        "input": "北京今天的天气怎么样？",
+        "token_count": 8,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-code",
+        "input": "def add(a, b):\n    return a + b\n",
+        "token_count": 16,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-multilingual",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "token_count": 22,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-raw-literal",
+        "input": "task: search result | query: What is the capital of France?",
+        "token_count": 16,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-punctuation-whitespace",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "token_count": 18,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-near-bucket",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "token_count": 53,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-at-bucket-64",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "token_count": 64,
+        "official_embedding_dimensions": 768
+      }
+    ]
+  },
+  "cases": [],
+  "single_baselines_768": [
+    {
+      "id": "text-en-short",
+      "input": "hello world",
+      "expected_token_count": 4,
+      "actual_prompt_tokens": 4,
+      "actual_total_tokens": 4,
+      "expected_cosine_min": 0.999,
+      "actual_cosine_official": 0.999995605115,
+      "l2_norm": 0.99999999478,
+      "finite": true,
+      "shape_and_fields_ok": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "text-en-sentence",
+      "input": "The quick brown fox jumps over the lazy dog.",
+      "expected_token_count": 12,
+      "actual_prompt_tokens": 12,
+      "actual_total_tokens": 12,
+      "expected_cosine_min": 0.999,
+      "actual_cosine_official": 0.999984093537,
+      "l2_norm": 0.99999999991,
+      "finite": true,
+      "shape_and_fields_ok": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "text-zh-basic",
+      "input": "北京今天的天气怎么样？",
+      "expected_token_count": 8,
+      "actual_prompt_tokens": 8,
+      "actual_total_tokens": 8,
+      "expected_cosine_min": 0.999,
+      "actual_cosine_official": 0.999997235884,
+      "l2_norm": 0.999999996971,
+      "finite": true,
+      "shape_and_fields_ok": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "text-code",
+      "input": "def add(a, b):\n    return a + b\n",
+      "expected_token_count": 16,
+      "actual_prompt_tokens": 16,
+      "actual_total_tokens": 16,
+      "expected_cosine_min": 0.999,
+      "actual_cosine_official": 0.999991984831,
+      "l2_norm": 1.00000000122,
+      "finite": true,
+      "shape_and_fields_ok": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "text-multilingual",
+      "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+      "expected_token_count": 22,
+      "actual_prompt_tokens": 22,
+      "actual_total_tokens": 22,
+      "expected_cosine_min": 0.999,
+      "actual_cosine_official": 0.99999388963,
+      "l2_norm": 1.00000000473,
+      "finite": true,
+      "shape_and_fields_ok": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "text-raw-literal",
+      "input": "task: search result | query: What is the capital of France?",
+      "expected_token_count": 16,
+      "actual_prompt_tokens": 16,
+      "actual_total_tokens": 16,
+      "expected_cosine_min": 0.999,
+      "actual_cosine_official": 0.99999715652,
+      "l2_norm": 0.999999998394,
+      "finite": true,
+      "shape_and_fields_ok": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "text-punctuation-whitespace",
+      "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+      "expected_token_count": 18,
+      "actual_prompt_tokens": 18,
+      "actual_total_tokens": 18,
+      "expected_cosine_min": 0.999,
+      "actual_cosine_official": 0.999994433434,
+      "l2_norm": 1.00000000032,
+      "finite": true,
+      "shape_and_fields_ok": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "text-near-bucket",
+      "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+      "expected_token_count": 53,
+      "actual_prompt_tokens": 53,
+      "actual_total_tokens": 53,
+      "expected_cosine_min": 0.999,
+      "actual_cosine_official": 0.99999549924,
+      "l2_norm": 1.00000000343,
+      "finite": true,
+      "shape_and_fields_ok": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "text-at-bucket-64",
+      "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+      "expected_token_count": 64,
+      "actual_prompt_tokens": 64,
+      "actual_total_tokens": 64,
+      "expected_cosine_min": 0.999,
+      "actual_cosine_official": 0.999995401067,
+      "l2_norm": 1.00000000044,
+      "finite": true,
+      "shape_and_fields_ok": true,
+      "verdict": "PASS"
+    }
+  ],
+  "performance": {
+    "protocol": "single process, warm cache, warm runtime, sequential HTTP/1.1 client, no pipelining; latency includes TCP connect + send + full response receive; percentiles are descriptive single-host observations, not an absolute performance bound",
+    "single_short_iterations": 200,
+    "batch_official9_iterations": 100,
+    "single_series_rounds": 20,
+    "warmup_single_requests": 10,
+    "warmup_batch_requests": 5,
+    "scenarios": [
+      {
+        "http_status_200_count": 200,
+        "last_response_valid_768_unit_vector": true,
+        "total_vectors": 200,
+        "total_tokens": 800,
+        "wall_ms": 832.983041,
+        "latency": {
+          "samples": 200,
+          "min_ms": 3.740209,
+          "p50_ms": 4.0997085,
+          "p95_ms": 4.4950625,
+          "p99_ms": 4.78085675,
+          "max_ms": 9.111333,
+          "mean_ms": 4.16469768,
+          "percentile_method": "linear interpolation over sorted samples: position=p*(n-1)"
+        },
+        "effective_vectors_per_s": 240.100926617,
+        "effective_tokens_per_s": 960.403706466
+      },
+      {
+        "http_status_200_count": 100,
+        "last_response_valid_27_order_usage": true,
+        "total_vectors": 900,
+        "total_tokens": 21300,
+        "wall_ms": 3492.402834,
+        "latency": {
+          "samples": 100,
+          "min_ms": 33.431584,
+          "p50_ms": 34.782,
+          "p95_ms": 36.22248575,
+          "p99_ms": 40.33056134,
+          "max_ms": 41.244167,
+          "mean_ms": 34.92381459,
+          "percentile_method": "linear interpolation over sorted samples: position=p*(n-1)"
+        },
+        "effective_vectors_per_s": 257.702230464,
+        "effective_tokens_per_s": 6098.95278764
+      },
+      {
+        "http_status_200_count": 180,
+        "total_vectors": 180,
+        "total_tokens": 4260,
+        "wall_ms": 768.716083,
+        "request_latency": {
+          "samples": 180,
+          "min_ms": 3.821625,
+          "p50_ms": 4.1769585,
+          "p95_ms": 4.70890065,
+          "p99_ms": 5.5506,
+          "max_ms": 9.395208,
+          "mean_ms": 4.27013681667,
+          "percentile_method": "linear interpolation over sorted samples: position=p*(n-1)"
+        },
+        "round9_latency": {
+          "samples": 20,
+          "min_ms": 36.544875,
+          "p50_ms": 38.312771,
+          "p95_ms": 41.54390835,
+          "p99_ms": 42.37471527,
+          "max_ms": 42.582417,
+          "mean_ms": 38.43565205,
+          "percentile_method": "linear interpolation over sorted samples: position=p*(n-1)"
+        },
+        "effective_vectors_per_s": 234.15667238,
+        "effective_tokens_per_s": 5541.70791299
+      }
+    ],
+    "batch_vs_single_series_effective_vectors_ratio": 1.10055471768
+  },
+  "memory_observation": {
+    "source": "libproc proc_pid_rusage(RUSAGE_INFO_V0), sampled every 10 ms",
+    "sample_count": 383,
+    "peak_rss_bytes": 959528960,
+    "peak_rss_mib": 915.078125,
+    "peak_physical_footprint_bytes": 254117376,
+    "peak_physical_footprint_mib": 242.345214844,
+    "note": "external kernel rusage sampled from the child pid while the timed workload ran; not a hard peak guarantee"
+  },
+  "service": {
+    "port": 58871,
+    "startup_health_loading_observed": true,
+    "startup_batch_http_status": 503,
+    "startup_batch_body": "{\"error\":\"model is loading\"}",
+    "ready_after_ms": 7539.80225,
+    "cli_args": "-m <model-dir> --host 127.0.0.1 --port <port> --cache-dir <cache-dir> --metrics",
+    "props": {
+      "http_status": 200,
+      "model": "embeddinggemma-2",
+      "context_length": 64,
+      "function": "embed_64",
+      "bucket_tokens": 64,
+      "profile": "fp16",
+      "requested_quant": "original",
+      "effective_profile": "fp16",
+      "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+      "compute_units": "cpuAndNeuralEngine",
+      "normalization": "l2",
+      "weight_conversion": "source-fp16-passthrough-no-requantization",
+      "weight_source_sha256": "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8",
+      "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403"
+    },
+    "startup_log_lines": [
+      "ghost-ane-embed listening on http://127.0.0.1:58871 (loading EmbeddingGemma 2 Core ML model; /health returns 503; read/write timeout=600s)",
+      "ghost-ane-embed: coreml cache decision=hit action=load key=e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e source_fingerprint=010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec profile=fp16 compute_units=cpuAndNeuralEngine bucket_tokens=64 manifest=/tmp/ghostane-t08-cache/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/manifest.json artifact=/tmp/ghostane-t08-cache/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/EmbeddingGemma2Text.mlmodelc validate_ms=256.227 compile_ms=0.000 load_ms=2098.994 total_ms=7504.829 compile_calls=0 reason=\"manifest and artifact checksums verified (4 compiled files, 0 generated assets)\"",
+      "ghost-ane-embed: compute plan: function=embed_64 ops=7551; neural_engine ops=4321 weight=1.000000; unassigned ops=3230 weight=0.000000",
+      "ghost-ane-embed: gemma vision tower: state=lazy-unloaded available=yes function=vision_280 profile=fp16 compute_units=cpuAndNeuralEngine source=auto package=/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/EmbeddingGemma2Vision.mlpackage position_embeddings=/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/position_embeddings.f16 modalities=[text,image] (startup loaded the text tower only; vision compiles/loads lazily on the first image request)",
+      "ghost-ane-embed: embedding engine ready: model=embeddinggemma-2 compute_units=cpuAndNeuralEngine profile=fp16 bucket=64 tokens (/health 200 ok)",
+      "ghost-ane-embed: ane quant: requested_quant=original source_dtype=fp16-mlprogram+bf16-embedding-table effective_profile=fp16 profile=fp16 weight_conversion=source-fp16-passthrough-no-requantization"
+    ],
+    "service_log_lines": 9,
+    "shutdown_exit_code": 0
+  },
+  "cases": [
+    {
+      "id": "batch-official-9-order-index-usage",
+      "input": {
+        "description": "all nine official inputs in official order (4..64 tokens per item)",
+        "case_ids": [
+          "text-en-short",
+          "text-en-sentence",
+          "text-zh-basic",
+          "text-code",
+          "text-multilingual",
+          "text-raw-literal",
+          "text-punctuation-whitespace",
+          "text-near-bucket",
+          "text-at-bucket-64"
+        ],
+        "texts": [
+          "hello world",
+          "The quick brown fox jumps over the lazy dog.",
+          "北京今天的天气怎么样？",
+          "def add(a, b):\n    return a + b\n",
+          "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "task: search result | query: What is the capital of France?",
+          "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+          "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+          "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds"
+        ],
+        "dimensions": 768,
+        "extra_options": ""
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 9,
+        "indices": "0..N-1 in input order",
+        "prompt_tokens": 213,
+        "total_tokens": 213,
+        "dimensions": 768,
+        "normalization": "l2",
+        "each_vector_exact_match_to_single": true,
+        "each_cosine_vs_official_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 9,
+        "prompt_tokens": 213,
+        "total_tokens": 213,
+        "max_abs_diff_vs_single": 0,
+        "min_cosine_vs_official": 0.999984093537,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "case_id": "text-en-short",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 1,
+            "case_id": "text-en-sentence",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999991,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999984093537,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 2,
+            "case_id": "text-zh-basic",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.999999996971,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999997235884,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 3,
+            "case_id": "text-code",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000122,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999991984831,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 4,
+            "case_id": "text-multilingual",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000473,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.99999388963,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 5,
+            "case_id": "text-raw-literal",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.999999998394,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.99999715652,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 6,
+            "case_id": "text-punctuation-whitespace",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000032,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999994433434,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 7,
+            "case_id": "text-near-bucket",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000343,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.99999549924,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 8,
+            "case_id": "text-at-bucket-64",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000044,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999995401067,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "batch-single-element-array",
+      "input": {
+        "description": "one-element string array matches the single-string request",
+        "case_ids": [
+          "text-en-short"
+        ],
+        "texts": [
+          "hello world"
+        ],
+        "dimensions": 768,
+        "extra_options": ""
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "indices": "0..N-1 in input order",
+        "prompt_tokens": 4,
+        "total_tokens": 4,
+        "dimensions": 768,
+        "normalization": "l2",
+        "each_vector_exact_match_to_single": true,
+        "each_cosine_vs_official_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 1,
+        "prompt_tokens": 4,
+        "total_tokens": 4,
+        "max_abs_diff_vs_single": 0,
+        "min_cosine_vs_official": 0.999995605115,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "case_id": "text-en-short",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "batch-duplicates-mixed-lengths",
+      "input": {
+        "description": "duplicates at indices 0/2/4 plus 4-, 8- and 22-token companions",
+        "case_ids": [
+          "text-en-short",
+          "text-zh-basic",
+          "text-en-short",
+          "text-multilingual",
+          "text-en-short"
+        ],
+        "texts": [
+          "hello world",
+          "北京今天的天气怎么样？",
+          "hello world",
+          "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "hello world"
+        ],
+        "dimensions": 768,
+        "extra_options": ""
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 5,
+        "indices": "0..N-1 in input order",
+        "prompt_tokens": 42,
+        "total_tokens": 42,
+        "dimensions": 768,
+        "normalization": "l2",
+        "each_vector_exact_match_to_single": true,
+        "each_cosine_vs_official_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 5,
+        "prompt_tokens": 42,
+        "total_tokens": 42,
+        "max_abs_diff_vs_single": 0,
+        "min_cosine_vs_official": 0.99999388963,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "case_id": "text-en-short",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 1,
+            "case_id": "text-zh-basic",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.999999996971,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999997235884,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 2,
+            "case_id": "text-en-short",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 3,
+            "case_id": "text-multilingual",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000473,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.99999388963,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 4,
+            "case_id": "text-en-short",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "batch-reverse-official-9",
+      "input": {
+        "description": "same nine samples in reverse order; index i maps to reversed input i",
+        "case_ids": [
+          "text-at-bucket-64",
+          "text-near-bucket",
+          "text-punctuation-whitespace",
+          "text-raw-literal",
+          "text-multilingual",
+          "text-code",
+          "text-zh-basic",
+          "text-en-sentence",
+          "text-en-short"
+        ],
+        "texts": [
+          "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+          "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+          "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+          "task: search result | query: What is the capital of France?",
+          "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "def add(a, b):\n    return a + b\n",
+          "北京今天的天气怎么样？",
+          "The quick brown fox jumps over the lazy dog.",
+          "hello world"
+        ],
+        "dimensions": 768,
+        "extra_options": ""
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 9,
+        "indices": "0..N-1 in input order",
+        "prompt_tokens": 213,
+        "total_tokens": 213,
+        "dimensions": 768,
+        "normalization": "l2",
+        "each_vector_exact_match_to_single": true,
+        "each_cosine_vs_official_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 9,
+        "prompt_tokens": 213,
+        "total_tokens": 213,
+        "max_abs_diff_vs_single": 0,
+        "min_cosine_vs_official": 0.999984093537,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "case_id": "text-at-bucket-64",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000044,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999995401067,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 1,
+            "case_id": "text-near-bucket",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000343,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.99999549924,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 2,
+            "case_id": "text-punctuation-whitespace",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000032,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999994433434,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 3,
+            "case_id": "text-raw-literal",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.999999998394,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.99999715652,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 4,
+            "case_id": "text-multilingual",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000473,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.99999388963,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 5,
+            "case_id": "text-code",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000122,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999991984831,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 6,
+            "case_id": "text-zh-basic",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.999999996971,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999997235884,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 7,
+            "case_id": "text-en-sentence",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999991,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999984093537,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 8,
+            "case_id": "text-en-short",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "batch-mrl-128-duplicate-bucket-boundary",
+      "input": {
+        "description": "64-token boundary, 4-token short and duplicate 64-token sample with dimensions=128",
+        "case_ids": [
+          "text-at-bucket-64",
+          "text-en-short",
+          "text-at-bucket-64"
+        ],
+        "texts": [
+          "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+          "hello world",
+          "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds"
+        ],
+        "dimensions": 128,
+        "extra_options": ""
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 3,
+        "indices": "0..N-1 in input order",
+        "prompt_tokens": 132,
+        "total_tokens": 132,
+        "dimensions": 128,
+        "normalization": "l2",
+        "each_vector_exact_match_to_single": true
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 3,
+        "prompt_tokens": 132,
+        "total_tokens": 132,
+        "max_abs_diff_vs_single": 0,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "case_id": "text-at-bucket-64",
+            "dimensions": 128,
+            "finite": true,
+            "l2_norm": 1.00000001053,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 1,
+            "case_id": "text-en-short",
+            "dimensions": 128,
+            "finite": true,
+            "l2_norm": 0.99999999156,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 2,
+            "case_id": "text-at-bucket-64",
+            "dimensions": 128,
+            "finite": true,
+            "l2_norm": 1.00000001053,
+            "max_abs_diff_vs_single": 0,
+            "cosine_vs_single": 1,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "isolation-companion-replacement-and-reordering",
+      "input": {
+        "target_case_id": "text-en-sentence",
+        "variants": [
+          {
+            "variant": "isolation-baseline-companions",
+            "case_ids": [
+              "text-en-short",
+              "text-en-sentence",
+              "text-zh-basic"
+            ],
+            "texts": [
+              "hello world",
+              "The quick brown fox jumps over the lazy dog.",
+              "北京今天的天气怎么样？"
+            ],
+            "target_indices": [1],
+            "expected_prompt_tokens": 24,
+            "actual_prompt_tokens": 24,
+            "actual_total_tokens": 24,
+            "target_equals_single_exactly": true
+          },
+          {
+            "variant": "isolation-replace-companion-with-64-token",
+            "case_ids": [
+              "text-en-short",
+              "text-en-sentence",
+              "text-at-bucket-64"
+            ],
+            "texts": [
+              "hello world",
+              "The quick brown fox jumps over the lazy dog.",
+              "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds"
+            ],
+            "target_indices": [1],
+            "expected_prompt_tokens": 80,
+            "actual_prompt_tokens": 80,
+            "actual_total_tokens": 80,
+            "target_equals_single_exactly": true
+          },
+          {
+            "variant": "isolation-target-moves-to-last",
+            "case_ids": [
+              "text-at-bucket-64",
+              "text-code",
+              "text-en-sentence"
+            ],
+            "texts": [
+              "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+              "def add(a, b):\n    return a + b\n",
+              "The quick brown fox jumps over the lazy dog."
+            ],
+            "target_indices": [2],
+            "expected_prompt_tokens": 92,
+            "actual_prompt_tokens": 92,
+            "actual_total_tokens": 92,
+            "target_equals_single_exactly": true
+          },
+          {
+            "variant": "isolation-adjacent-duplicate-target",
+            "case_ids": [
+              "text-en-sentence",
+              "text-en-sentence"
+            ],
+            "texts": [
+              "The quick brown fox jumps over the lazy dog.",
+              "The quick brown fox jumps over the lazy dog."
+            ],
+            "target_indices": [0, 1],
+            "expected_prompt_tokens": 24,
+            "actual_prompt_tokens": 24,
+            "actual_total_tokens": 24,
+            "target_equals_single_exactly": true
+          }
+        ]
+      },
+      "expected": {
+        "each_variant_http_status": 200,
+        "target_vector_equals_single_exactly": true,
+        "usage_equals_sum_of_member_tokens": true
+      },
+      "actual": {
+        "all_variants_ok": true,
+        "max_abs_diff_target_vs_single": 0
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "reject-empty-array",
+      "input": {
+        "request_body": "{\"input\":[]}",
+        "member_token_counts_if_valid": "overflow input has 77 evaluated tokens; batch includes valid 4- and 8-token items"
+      },
+      "expected": {
+        "http_status": 400,
+        "error_field_contains_all": "see expected_needles",
+        "expected_needles": [
+          "empty",
+          "input"
+        ],
+        "partial_data_field_absent": true,
+        "next_valid_batch_http_status": 200,
+        "next_valid_batch_exact_single_match": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'input' must not be an empty array",
+        "has_data_field": false,
+        "recovery_http_status": 200,
+        "recovery_prompt_tokens": 12,
+        "recovery_total_tokens": 12,
+        "recovery_exact_single_match": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "reject-nonstring-number-at-index-1",
+      "input": {
+        "request_body": "{\"input\":[\"hello world\",42]}",
+        "member_token_counts_if_valid": "overflow input has 77 evaluated tokens; batch includes valid 4- and 8-token items"
+      },
+      "expected": {
+        "http_status": 400,
+        "error_field_contains_all": "see expected_needles",
+        "expected_needles": [
+          "index 1",
+          "string"
+        ],
+        "partial_data_field_absent": true,
+        "next_valid_batch_http_status": 200,
+        "next_valid_batch_exact_single_match": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'input' string batch element at index 1 must be a string",
+        "has_data_field": false,
+        "recovery_http_status": 200,
+        "recovery_prompt_tokens": 12,
+        "recovery_total_tokens": 12,
+        "recovery_exact_single_match": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "reject-nonstring-null-at-index-1",
+      "input": {
+        "request_body": "{\"input\":[\"hello world\",null]}",
+        "member_token_counts_if_valid": "overflow input has 77 evaluated tokens; batch includes valid 4- and 8-token items"
+      },
+      "expected": {
+        "http_status": 400,
+        "error_field_contains_all": "see expected_needles",
+        "expected_needles": [
+          "index 1",
+          "string"
+        ],
+        "partial_data_field_absent": true,
+        "next_valid_batch_http_status": 200,
+        "next_valid_batch_exact_single_match": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'input' string batch element at index 1 must be a string",
+        "has_data_field": false,
+        "recovery_http_status": 200,
+        "recovery_prompt_tokens": 12,
+        "recovery_total_tokens": 12,
+        "recovery_exact_single_match": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "reject-nonstring-object-at-index-1",
+      "input": {
+        "request_body": "{\"input\":[\"hello world\",{\"text\":\"beta\"}]}",
+        "member_token_counts_if_valid": "overflow input has 77 evaluated tokens; batch includes valid 4- and 8-token items"
+      },
+      "expected": {
+        "http_status": 400,
+        "error_field_contains_all": "see expected_needles",
+        "expected_needles": [
+          "index 1",
+          "string"
+        ],
+        "partial_data_field_absent": true,
+        "next_valid_batch_http_status": 200,
+        "next_valid_batch_exact_single_match": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'input' string batch element at index 1 must be a string",
+        "has_data_field": false,
+        "recovery_http_status": 200,
+        "recovery_prompt_tokens": 12,
+        "recovery_total_tokens": 12,
+        "recovery_exact_single_match": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "reject-nonstring-single-element",
+      "input": {
+        "request_body": "{\"input\":[42]}",
+        "member_token_counts_if_valid": "overflow input has 77 evaluated tokens; batch includes valid 4- and 8-token items"
+      },
+      "expected": {
+        "http_status": 400,
+        "error_field_contains_all": "see expected_needles",
+        "expected_needles": [
+          "input"
+        ],
+        "partial_data_field_absent": true,
+        "next_valid_batch_http_status": 200,
+        "next_valid_batch_exact_single_match": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'input' array entries must be flat objects with 'text' and/or 'image' fields in this build",
+        "has_data_field": false,
+        "recovery_http_status": 200,
+        "recovery_prompt_tokens": 12,
+        "recovery_total_tokens": 12,
+        "recovery_exact_single_match": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "reject-overlong-at-middle-index-1",
+      "input": {
+        "request_body": "{\"input\":[\"hello world\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"北京今天的天气怎么样？\"]}",
+        "member_token_counts_if_valid": "overflow input has 77 evaluated tokens; batch includes valid 4- and 8-token items"
+      },
+      "expected": {
+        "http_status": 400,
+        "error_field_contains_all": "see expected_needles",
+        "expected_needles": [
+          "index 1",
+          "too long",
+          "77",
+          "64"
+        ],
+        "partial_data_field_absent": true,
+        "next_valid_batch_http_status": 200,
+        "next_valid_batch_exact_single_match": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "batch element at index 1: input is too long: 77 tokens exceeds the 64-token short bucket supported by this build",
+        "has_data_field": false,
+        "recovery_http_status": 200,
+        "recovery_prompt_tokens": 12,
+        "recovery_total_tokens": 12,
+        "recovery_exact_single_match": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "reject-overlong-at-last-index-2",
+      "input": {
+        "request_body": "{\"input\":[\"hello world\",\"北京今天的天气怎么样？\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]}",
+        "member_token_counts_if_valid": "overflow input has 77 evaluated tokens; batch includes valid 4- and 8-token items"
+      },
+      "expected": {
+        "http_status": 400,
+        "error_field_contains_all": "see expected_needles",
+        "expected_needles": [
+          "index 2",
+          "too long",
+          "77",
+          "64"
+        ],
+        "partial_data_field_absent": true,
+        "next_valid_batch_http_status": 200,
+        "next_valid_batch_exact_single_match": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "batch element at index 2: input is too long: 77 tokens exceeds the 64-token short bucket supported by this build",
+        "has_data_field": false,
+        "recovery_http_status": 200,
+        "recovery_prompt_tokens": 12,
+        "recovery_total_tokens": 12,
+        "recovery_exact_single_match": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "reject-batch-unsupported-dimensions",
+      "input": {
+        "request_body": "{\"input\":[\"hello world\"],\"dimensions\":384}",
+        "member_token_counts_if_valid": "overflow input has 77 evaluated tokens; batch includes valid 4- and 8-token items"
+      },
+      "expected": {
+        "http_status": 400,
+        "error_field_contains_all": "see expected_needles",
+        "expected_needles": [
+          "dimensions"
+        ],
+        "partial_data_field_absent": true,
+        "next_valid_batch_http_status": 200,
+        "next_valid_batch_exact_single_match": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'dimensions' value 384 is not supported; supported dimensions are [128, 256, 512, 768]",
+        "has_data_field": false,
+        "recovery_http_status": 200,
+        "recovery_prompt_tokens": 12,
+        "recovery_total_tokens": 12,
+        "recovery_exact_single_match": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "reject-batch-nonraw-input-type",
+      "input": {
+        "request_body": "{\"input\":[\"hello world\"],\"input_type\":\"query\"}",
+        "member_token_counts_if_valid": "overflow input has 77 evaluated tokens; batch includes valid 4- and 8-token items"
+      },
+      "expected": {
+        "http_status": 400,
+        "error_field_contains_all": "see expected_needles",
+        "expected_needles": [
+          "raw"
+        ],
+        "partial_data_field_absent": true,
+        "next_valid_batch_http_status": 200,
+        "next_valid_batch_exact_single_match": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'input_type' 'query' is not supported in this build; only 'raw' is supported (task prefixes are not implemented)",
+        "has_data_field": false,
+        "recovery_http_status": 200,
+        "recovery_prompt_tokens": 12,
+        "recovery_total_tokens": 12,
+        "recovery_exact_single_match": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "reject-batch-base64-encoding",
+      "input": {
+        "request_body": "{\"input\":[\"hello world\"],\"encoding_format\":\"base64\"}",
+        "member_token_counts_if_valid": "overflow input has 77 evaluated tokens; batch includes valid 4- and 8-token items"
+      },
+      "expected": {
+        "http_status": 400,
+        "error_field_contains_all": "see expected_needles",
+        "expected_needles": [
+          "only 'float'"
+        ],
+        "partial_data_field_absent": true,
+        "next_valid_batch_http_status": 200,
+        "next_valid_batch_exact_single_match": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "encoding_format 'base64' is not supported; only 'float' is supported",
+        "has_data_field": false,
+        "recovery_http_status": 200,
+        "recovery_prompt_tokens": 12,
+        "recovery_total_tokens": 12,
+        "recovery_exact_single_match": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "perf-single-short-768",
+      "input": {
+        "workload": "single-short-768",
+        "http": "sequential client; one fresh HTTP/1.1 POST per request; no pipelining",
+        "input": "hello world",
+        "input_tokens": 4,
+        "requests": 200,
+        "vectors_per_request": 1,
+        "warmup_requests": 10
+      },
+      "expected": {
+        "http_status_200_count": 200,
+        "total_vectors": 200,
+        "total_tokens": 800,
+        "latency_samples": 200
+      },
+      "actual": {
+        "http_status_200_count": 200,
+        "last_response_valid_768_unit_vector": true,
+        "total_vectors": 200,
+        "total_tokens": 800,
+        "wall_ms": 832.983041,
+        "latency": {
+          "samples": 200,
+          "min_ms": 3.740209,
+          "p50_ms": 4.0997085,
+          "p95_ms": 4.4950625,
+          "p99_ms": 4.78085675,
+          "max_ms": 9.111333,
+          "mean_ms": 4.16469768,
+          "percentile_method": "linear interpolation over sorted samples: position=p*(n-1)"
+        },
+        "effective_vectors_per_s": 240.100926617,
+        "effective_tokens_per_s": 960.403706466
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "perf-batch-official-9-768",
+      "input": {
+        "workload": "batch-official-9-768",
+        "http": "sequential client; one fresh HTTP/1.1 POST per batch; no pipelining",
+        "input": "all 9 official reference inputs in order",
+        "member_token_counts": [4, 12, 8, 16, 22, 16, 18, 53, 64],
+        "batch_input_tokens": 213,
+        "requests": 100,
+        "vectors_per_request": 9,
+        "warmup_requests": 5
+      },
+      "expected": {
+        "http_status_200_count": 100,
+        "total_vectors": 900,
+        "total_tokens": 21300,
+        "latency_samples": 100,
+        "each_response_data_entries": 9,
+        "each_response_prompt_tokens": 213
+      },
+      "actual": {
+        "http_status_200_count": 100,
+        "last_response_valid_27_order_usage": true,
+        "total_vectors": 900,
+        "total_tokens": 21300,
+        "wall_ms": 3492.402834,
+        "latency": {
+          "samples": 100,
+          "min_ms": 33.431584,
+          "p50_ms": 34.782,
+          "p95_ms": 36.22248575,
+          "p99_ms": 40.33056134,
+          "max_ms": 41.244167,
+          "mean_ms": 34.92381459,
+          "percentile_method": "linear interpolation over sorted samples: position=p*(n-1)"
+        },
+        "effective_vectors_per_s": 257.702230464,
+        "effective_tokens_per_s": 6098.95278764
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "perf-single-request-series-equivalent-9",
+      "input": {
+        "workload": "sequential-single-requests-official-9-768",
+        "http": "sequential client; 9 fresh HTTP/1.1 POSTs per round; no pipelining",
+        "inputs": "all 9 official reference inputs, one string per request",
+        "rounds": 20,
+        "requests_per_round": 9,
+        "total_requests": 180
+      },
+      "expected": {
+        "http_status_200_count": 180,
+        "total_vectors": 180,
+        "total_tokens": 4260,
+        "request_latency_samples": 180,
+        "round_latency_samples": 20
+      },
+      "actual": {
+        "http_status_200_count": 180,
+        "total_vectors": 180,
+        "total_tokens": 4260,
+        "wall_ms": 768.716083,
+        "request_latency": {
+          "samples": 180,
+          "min_ms": 3.821625,
+          "p50_ms": 4.1769585,
+          "p95_ms": 4.70890065,
+          "p99_ms": 5.5506,
+          "max_ms": 9.395208,
+          "mean_ms": 4.27013681667,
+          "percentile_method": "linear interpolation over sorted samples: position=p*(n-1)"
+        },
+        "round9_latency": {
+          "samples": 20,
+          "min_ms": 36.544875,
+          "p50_ms": 38.312771,
+          "p95_ms": 41.54390835,
+          "p99_ms": 42.37471527,
+          "max_ms": 42.582417,
+          "mean_ms": 38.43565205,
+          "percentile_method": "linear interpolation over sorted samples: position=p*(n-1)"
+        },
+        "effective_vectors_per_s": 234.15667238,
+        "effective_tokens_per_s": 5541.70791299
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "metrics-deltas-match-timed-workload",
+      "input": {
+        "snapshot": "Prometheus /metrics before timed performance workload (after warmup)",
+        "before_path": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t08-batch-text-isolation/docs/evidence/t08-batch-text-isolation.metrics-before.prom",
+        "after_path": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t08-batch-text-isolation/docs/evidence/t08-batch-text-isolation.metrics-after.prom"
+      },
+      "expected": {
+        "embedding_200_request_delta": 480,
+        "prompt_token_delta": 26360,
+        "total_token_delta": 26360
+      },
+      "actual": {
+        "before_embedding_200_requests": 45,
+        "after_embedding_200_requests": 525,
+        "embedding_200_request_delta": 480,
+        "before_prompt_tokens": 2330,
+        "after_prompt_tokens": 28690,
+        "prompt_token_delta": 26360,
+        "before_total_tokens": 2330,
+        "after_total_tokens": 28690,
+        "total_token_delta": 26360
+      },
+      "verdict": "PASS"
+    }
+  ],
+  "checks_total": 52,
+  "checks_failed": 0,
+  "verdict": "PASS",
+  "checks_total": 53,
+  "checks_failed": 0,
+  "verdict": "PASS"
+}
+

@@ -1,0 +1,640 @@
+ok   task prompt reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e with cosine_min >= 0.999
+ok   MRL reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e
+ok   MRL reference threshold is at least 0.999
+ok   reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e
+ok   reference threshold is at least 0.999 for FP16 package output
+
+[CLI: embedding flags and help]
+ok   --help exits 0
+ok   --help mentions -m
+ok   --help mentions --model
+ok   --help mentions /v1/embeddings
+ok   --help mentions --embedding
+ok   --help mentions --embeddings
+ok   --help mentions encoding_format
+ok   --help mentions embeddinggemma-2
+ok   --help mentions --cache-dir
+ok   --help mentions embed_64
+ok   --help mentions 64
+ok   --help mentions input_type
+ok   --help mentions prompt_name
+ok   --help mentions query
+ok   --help mentions document
+ok   --help mentions SearchQuery
+ok   --help mentions title: none
+ok   --embedding=yes is rejected as an unknown option
+
+[live service: omitted flag]
+ok   omitted-flag: service becomes ready (200 ok)
+ok   omitted-flag: /health returned 503 loading while the model was loading
+ok   omitted-flag: /props and /v1/models returned 503 status=loading ready=false while loading
+ok   omitted-flag: ready /health is 200 ok
+ok   tokenizer.json token ids match reference for text-en-short
+ok   tokenizer.json token ids match reference for text-en-sentence
+ok   tokenizer.json token ids match reference for text-zh-basic
+ok   tokenizer.json token ids match reference for text-code
+ok   tokenizer.json token ids match reference for text-multilingual
+ok   tokenizer.json token ids match reference for text-raw-literal
+ok   tokenizer.json token ids match reference for text-punctuation-whitespace
+ok   tokenizer.json token ids match reference for text-near-bucket
+ok   tokenizer.json token ids match reference for text-at-bucket-64
+ok   case text-en-short: HTTP 200
+ok   case text-en-short: data[0].embedding has 768 numbers
+ok   case text-en-short: model/object/index/embedding fields match
+ok   case text-en-short: usage reports real tokens 4
+ok   case text-en-short: embedding values are finite
+ok   case text-en-short: embedding is L2-normalized (norm=1.000000)
+ok   case text-en-short: cosine vs official reference >= 0.999000 (got 0.999996)
+ok   case text-en-sentence: HTTP 200
+ok   case text-en-sentence: data[0].embedding has 768 numbers
+ok   case text-en-sentence: model/object/index/embedding fields match
+ok   case text-en-sentence: usage reports real tokens 12
+ok   case text-en-sentence: embedding values are finite
+ok   case text-en-sentence: embedding is L2-normalized (norm=1.000000)
+ok   case text-en-sentence: cosine vs official reference >= 0.999000 (got 0.999984)
+ok   case text-zh-basic: HTTP 200
+ok   case text-zh-basic: data[0].embedding has 768 numbers
+ok   case text-zh-basic: model/object/index/embedding fields match
+ok   case text-zh-basic: usage reports real tokens 8
+ok   case text-zh-basic: embedding values are finite
+ok   case text-zh-basic: embedding is L2-normalized (norm=1.000000)
+ok   case text-zh-basic: cosine vs official reference >= 0.999000 (got 0.999997)
+ok   case text-code: HTTP 200
+ok   case text-code: data[0].embedding has 768 numbers
+ok   case text-code: model/object/index/embedding fields match
+ok   case text-code: usage reports real tokens 16
+ok   case text-code: embedding values are finite
+ok   case text-code: embedding is L2-normalized (norm=1.000000)
+ok   case text-code: cosine vs official reference >= 0.999000 (got 0.999992)
+ok   case text-multilingual: HTTP 200
+ok   case text-multilingual: data[0].embedding has 768 numbers
+ok   case text-multilingual: model/object/index/embedding fields match
+ok   case text-multilingual: usage reports real tokens 22
+ok   case text-multilingual: embedding values are finite
+ok   case text-multilingual: embedding is L2-normalized (norm=1.000000)
+ok   case text-multilingual: cosine vs official reference >= 0.999000 (got 0.999994)
+ok   case text-raw-literal: HTTP 200
+ok   case text-raw-literal: data[0].embedding has 768 numbers
+ok   case text-raw-literal: model/object/index/embedding fields match
+ok   case text-raw-literal: usage reports real tokens 16
+ok   case text-raw-literal: embedding values are finite
+ok   case text-raw-literal: embedding is L2-normalized (norm=1.000000)
+ok   case text-raw-literal: cosine vs official reference >= 0.999000 (got 0.999997)
+ok   case text-punctuation-whitespace: HTTP 200
+ok   case text-punctuation-whitespace: data[0].embedding has 768 numbers
+ok   case text-punctuation-whitespace: model/object/index/embedding fields match
+ok   case text-punctuation-whitespace: usage reports real tokens 18
+ok   case text-punctuation-whitespace: embedding values are finite
+ok   case text-punctuation-whitespace: embedding is L2-normalized (norm=1.000000)
+ok   case text-punctuation-whitespace: cosine vs official reference >= 0.999000 (got 0.999994)
+ok   case text-near-bucket: HTTP 200
+ok   case text-near-bucket: data[0].embedding has 768 numbers
+ok   case text-near-bucket: model/object/index/embedding fields match
+ok   case text-near-bucket: usage reports real tokens 53
+ok   case text-near-bucket: embedding values are finite
+ok   case text-near-bucket: embedding is L2-normalized (norm=1.000000)
+ok   case text-near-bucket: cosine vs official reference >= 0.999000 (got 0.999995)
+ok   case text-at-bucket-64: HTTP 200
+ok   case text-at-bucket-64: data[0].embedding has 768 numbers
+ok   case text-at-bucket-64: model/object/index/embedding fields match
+ok   case text-at-bucket-64: usage reports real tokens 64
+ok   case text-at-bucket-64: embedding values are finite
+ok   case text-at-bucket-64: embedding is L2-normalized (norm=1.000000)
+ok   case text-at-bucket-64: cosine vs official reference >= 0.999000 (got 0.999995)
+ok   all reference cases produced finite vectors
+ok   all reference cases are L2-normalized
+ok   all reference cases reported real usage
+ok   explicit model + encoding_format=float returns 200
+ok   explicit request model is echoed
+ok   float encoding is deterministic and matches the default response
+ok   encoding_format=base64 is rejected with 400
+ok   batch input array is rejected in T03
+ok   missing input is rejected with 400
+ok   unsupported dimensions=384 is rejected with 400
+ok   unknown fields are rejected with 400
+ok   unsupported input_type values are rejected with 400 listing the supported semantics
+  too-long response: 400 {"error":"input is too long: 77 tokens exceeds the 64-token short bucket supported by this build"}
+ok   reference defines an overflow input above the 64-token bucket
+ok   input longer than the 64-token short bucket is rejected with 400 and the real token count
+ok   valid request still succeeds after rejections
+
+[T06: /props, /v1/models and IndexSignature]
+ok   GET /props ready returns 200
+ok   GET /props is deterministic across repeated requests
+ok   GET /v1/models ready returns 200
+ok   GET /v1/models is deterministic across repeated requests
+ok   POST /props is rejected with 405
+ok   /props body is strict JSON: 
+ok   /v1/models body is strict JSON: 
+ok   /props reports model id embeddinggemma-2
+ok   /props context_length is 64 tokens
+ok   /props output_dimensions is 768
+ok   /props normalization is l2
+ok   /props profile is fp16
+ok   /props compute_units is cpuAndNeuralEngine
+ok   /props reports the loaded embed_64 64-token function
+ok   /props weight_source_sha256 matches the independent SHA-256 of the five read-only source files
+ok   /props records the package Manifest.json SHA-256
+ok   /props records the Core ML model.mlmodel SHA-256
+ok   /props records the Core ML weight.bin SHA-256
+ok   /props records the external embeddings.bf16 SHA-256
+ok   /props records tokenizer.json SHA-256
+ok   /props modalities is [text,image] when vision resources are present in the model directory
+ok   /props mrl_dimensions is [128, 256, 512, 768]
+ok   /props default index_signature matches the independent 768-dim signature
+ok   /props exposes the exact signed preimage of the default signature
+ok   /props declares the sha256 signature scheme
+ok   /props index_signatures matches independent fixtures for all four dimensions
+ok   /v1/models is a list with one model
+ok   /v1/models data[0] is model embeddinggemma-2
+ok   /v1/models data[0] reports context 64 and output dimensions 768
+ok   /v1/models data[0] reports normalization, weight source fingerprint and execution profile
+ok   /v1/models data[0] carries the default index signature
+ok   /v1/models data[0] carries per-dimension index signatures matching fixtures
+
+[T06: MRL 128/256/512/768 vs official PyTorch FP32 reference]
+ok   MRL text-en-short dim=128: HTTP 200
+ok   MRL text-en-short dim=128: embedding has 128 numeric values
+ok   MRL text-en-short dim=128: values are finite
+ok   MRL text-en-short dim=128: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-en-short dim=128: cosine vs official MRL reference >= 0.999000 (got 0.999997)
+ok   MRL text-en-short dim=128: usage matches real token count 4
+ok   MRL text-en-short dim=128: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-en-short dim=256: HTTP 200
+ok   MRL text-en-short dim=256: embedding has 256 numeric values
+ok   MRL text-en-short dim=256: values are finite
+ok   MRL text-en-short dim=256: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-en-short dim=256: cosine vs official MRL reference >= 0.999000 (got 0.999997)
+ok   MRL text-en-short dim=256: usage matches real token count 4
+ok   MRL text-en-short dim=256: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-en-short dim=512: HTTP 200
+ok   MRL text-en-short dim=512: embedding has 512 numeric values
+ok   MRL text-en-short dim=512: values are finite
+ok   MRL text-en-short dim=512: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-en-short dim=512: cosine vs official MRL reference >= 0.999000 (got 0.999996)
+ok   MRL text-en-short dim=512: usage matches real token count 4
+ok   MRL text-en-short dim=512: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-en-short dim=768: HTTP 200
+ok   MRL text-en-short dim=768: embedding has 768 numeric values
+ok   MRL text-en-short dim=768: values are finite
+ok   MRL text-en-short dim=768: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-en-short dim=768: cosine vs official MRL reference >= 0.999000 (got 0.999996)
+ok   MRL text-en-short dim=768: usage matches real token count 4
+ok   MRL text-en-short dim=768: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-en-short dim=128: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-en-short dim=256: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-en-short dim=512: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   omitted dimensions defaults to 768 and matches explicit dimensions=768
+ok   MRL text-en-sentence dim=128: HTTP 200
+ok   MRL text-en-sentence dim=128: embedding has 128 numeric values
+ok   MRL text-en-sentence dim=128: values are finite
+ok   MRL text-en-sentence dim=128: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-en-sentence dim=128: cosine vs official MRL reference >= 0.999000 (got 0.999990)
+ok   MRL text-en-sentence dim=128: usage matches real token count 12
+ok   MRL text-en-sentence dim=128: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-en-sentence dim=256: HTTP 200
+ok   MRL text-en-sentence dim=256: embedding has 256 numeric values
+ok   MRL text-en-sentence dim=256: values are finite
+ok   MRL text-en-sentence dim=256: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-en-sentence dim=256: cosine vs official MRL reference >= 0.999000 (got 0.999987)
+ok   MRL text-en-sentence dim=256: usage matches real token count 12
+ok   MRL text-en-sentence dim=256: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-en-sentence dim=512: HTTP 200
+ok   MRL text-en-sentence dim=512: embedding has 512 numeric values
+ok   MRL text-en-sentence dim=512: values are finite
+ok   MRL text-en-sentence dim=512: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-en-sentence dim=512: cosine vs official MRL reference >= 0.999000 (got 0.999986)
+ok   MRL text-en-sentence dim=512: usage matches real token count 12
+ok   MRL text-en-sentence dim=512: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-en-sentence dim=768: HTTP 200
+ok   MRL text-en-sentence dim=768: embedding has 768 numeric values
+ok   MRL text-en-sentence dim=768: values are finite
+ok   MRL text-en-sentence dim=768: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-en-sentence dim=768: cosine vs official MRL reference >= 0.999000 (got 0.999984)
+ok   MRL text-en-sentence dim=768: usage matches real token count 12
+ok   MRL text-en-sentence dim=768: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-en-sentence dim=128: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-en-sentence dim=256: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-en-sentence dim=512: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-zh-basic dim=128: HTTP 200
+ok   MRL text-zh-basic dim=128: embedding has 128 numeric values
+ok   MRL text-zh-basic dim=128: values are finite
+ok   MRL text-zh-basic dim=128: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-zh-basic dim=128: cosine vs official MRL reference >= 0.999000 (got 0.999998)
+ok   MRL text-zh-basic dim=128: usage matches real token count 8
+ok   MRL text-zh-basic dim=128: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-zh-basic dim=256: HTTP 200
+ok   MRL text-zh-basic dim=256: embedding has 256 numeric values
+ok   MRL text-zh-basic dim=256: values are finite
+ok   MRL text-zh-basic dim=256: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-zh-basic dim=256: cosine vs official MRL reference >= 0.999000 (got 0.999998)
+ok   MRL text-zh-basic dim=256: usage matches real token count 8
+ok   MRL text-zh-basic dim=256: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-zh-basic dim=512: HTTP 200
+ok   MRL text-zh-basic dim=512: embedding has 512 numeric values
+ok   MRL text-zh-basic dim=512: values are finite
+ok   MRL text-zh-basic dim=512: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-zh-basic dim=512: cosine vs official MRL reference >= 0.999000 (got 0.999997)
+ok   MRL text-zh-basic dim=512: usage matches real token count 8
+ok   MRL text-zh-basic dim=512: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-zh-basic dim=768: HTTP 200
+ok   MRL text-zh-basic dim=768: embedding has 768 numeric values
+ok   MRL text-zh-basic dim=768: values are finite
+ok   MRL text-zh-basic dim=768: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-zh-basic dim=768: cosine vs official MRL reference >= 0.999000 (got 0.999997)
+ok   MRL text-zh-basic dim=768: usage matches real token count 8
+ok   MRL text-zh-basic dim=768: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-zh-basic dim=128: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-zh-basic dim=256: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-zh-basic dim=512: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-code dim=128: HTTP 200
+ok   MRL text-code dim=128: embedding has 128 numeric values
+ok   MRL text-code dim=128: values are finite
+ok   MRL text-code dim=128: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-code dim=128: cosine vs official MRL reference >= 0.999000 (got 0.999995)
+ok   MRL text-code dim=128: usage matches real token count 16
+ok   MRL text-code dim=128: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-code dim=256: HTTP 200
+ok   MRL text-code dim=256: embedding has 256 numeric values
+ok   MRL text-code dim=256: values are finite
+ok   MRL text-code dim=256: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-code dim=256: cosine vs official MRL reference >= 0.999000 (got 0.999993)
+ok   MRL text-code dim=256: usage matches real token count 16
+ok   MRL text-code dim=256: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-code dim=512: HTTP 200
+ok   MRL text-code dim=512: embedding has 512 numeric values
+ok   MRL text-code dim=512: values are finite
+ok   MRL text-code dim=512: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-code dim=512: cosine vs official MRL reference >= 0.999000 (got 0.999992)
+ok   MRL text-code dim=512: usage matches real token count 16
+ok   MRL text-code dim=512: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-code dim=768: HTTP 200
+ok   MRL text-code dim=768: embedding has 768 numeric values
+ok   MRL text-code dim=768: values are finite
+ok   MRL text-code dim=768: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-code dim=768: cosine vs official MRL reference >= 0.999000 (got 0.999992)
+ok   MRL text-code dim=768: usage matches real token count 16
+ok   MRL text-code dim=768: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-code dim=128: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-code dim=256: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-code dim=512: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-multilingual dim=128: HTTP 200
+ok   MRL text-multilingual dim=128: embedding has 128 numeric values
+ok   MRL text-multilingual dim=128: values are finite
+ok   MRL text-multilingual dim=128: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-multilingual dim=128: cosine vs official MRL reference >= 0.999000 (got 0.999996)
+ok   MRL text-multilingual dim=128: usage matches real token count 22
+ok   MRL text-multilingual dim=128: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-multilingual dim=256: HTTP 200
+ok   MRL text-multilingual dim=256: embedding has 256 numeric values
+ok   MRL text-multilingual dim=256: values are finite
+ok   MRL text-multilingual dim=256: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-multilingual dim=256: cosine vs official MRL reference >= 0.999000 (got 0.999995)
+ok   MRL text-multilingual dim=256: usage matches real token count 22
+ok   MRL text-multilingual dim=256: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-multilingual dim=512: HTTP 200
+ok   MRL text-multilingual dim=512: embedding has 512 numeric values
+ok   MRL text-multilingual dim=512: values are finite
+ok   MRL text-multilingual dim=512: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-multilingual dim=512: cosine vs official MRL reference >= 0.999000 (got 0.999994)
+ok   MRL text-multilingual dim=512: usage matches real token count 22
+ok   MRL text-multilingual dim=512: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-multilingual dim=768: HTTP 200
+ok   MRL text-multilingual dim=768: embedding has 768 numeric values
+ok   MRL text-multilingual dim=768: values are finite
+ok   MRL text-multilingual dim=768: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-multilingual dim=768: cosine vs official MRL reference >= 0.999000 (got 0.999994)
+ok   MRL text-multilingual dim=768: usage matches real token count 22
+ok   MRL text-multilingual dim=768: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-multilingual dim=128: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-multilingual dim=256: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-multilingual dim=512: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-raw-literal dim=128: HTTP 200
+ok   MRL text-raw-literal dim=128: embedding has 128 numeric values
+ok   MRL text-raw-literal dim=128: values are finite
+ok   MRL text-raw-literal dim=128: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-raw-literal dim=128: cosine vs official MRL reference >= 0.999000 (got 0.999998)
+ok   MRL text-raw-literal dim=128: usage matches real token count 16
+ok   MRL text-raw-literal dim=128: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-raw-literal dim=256: HTTP 200
+ok   MRL text-raw-literal dim=256: embedding has 256 numeric values
+ok   MRL text-raw-literal dim=256: values are finite
+ok   MRL text-raw-literal dim=256: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-raw-literal dim=256: cosine vs official MRL reference >= 0.999000 (got 0.999997)
+ok   MRL text-raw-literal dim=256: usage matches real token count 16
+ok   MRL text-raw-literal dim=256: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-raw-literal dim=512: HTTP 200
+ok   MRL text-raw-literal dim=512: embedding has 512 numeric values
+ok   MRL text-raw-literal dim=512: values are finite
+ok   MRL text-raw-literal dim=512: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-raw-literal dim=512: cosine vs official MRL reference >= 0.999000 (got 0.999997)
+ok   MRL text-raw-literal dim=512: usage matches real token count 16
+ok   MRL text-raw-literal dim=512: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-raw-literal dim=768: HTTP 200
+ok   MRL text-raw-literal dim=768: embedding has 768 numeric values
+ok   MRL text-raw-literal dim=768: values are finite
+ok   MRL text-raw-literal dim=768: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-raw-literal dim=768: cosine vs official MRL reference >= 0.999000 (got 0.999997)
+ok   MRL text-raw-literal dim=768: usage matches real token count 16
+ok   MRL text-raw-literal dim=768: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-raw-literal dim=128: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-raw-literal dim=256: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-raw-literal dim=512: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-punctuation-whitespace dim=128: HTTP 200
+ok   MRL text-punctuation-whitespace dim=128: embedding has 128 numeric values
+ok   MRL text-punctuation-whitespace dim=128: values are finite
+ok   MRL text-punctuation-whitespace dim=128: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-punctuation-whitespace dim=128: cosine vs official MRL reference >= 0.999000 (got 0.999997)
+ok   MRL text-punctuation-whitespace dim=128: usage matches real token count 18
+ok   MRL text-punctuation-whitespace dim=128: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-punctuation-whitespace dim=256: HTTP 200
+ok   MRL text-punctuation-whitespace dim=256: embedding has 256 numeric values
+ok   MRL text-punctuation-whitespace dim=256: values are finite
+ok   MRL text-punctuation-whitespace dim=256: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-punctuation-whitespace dim=256: cosine vs official MRL reference >= 0.999000 (got 0.999996)
+ok   MRL text-punctuation-whitespace dim=256: usage matches real token count 18
+ok   MRL text-punctuation-whitespace dim=256: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-punctuation-whitespace dim=512: HTTP 200
+ok   MRL text-punctuation-whitespace dim=512: embedding has 512 numeric values
+ok   MRL text-punctuation-whitespace dim=512: values are finite
+ok   MRL text-punctuation-whitespace dim=512: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-punctuation-whitespace dim=512: cosine vs official MRL reference >= 0.999000 (got 0.999995)
+ok   MRL text-punctuation-whitespace dim=512: usage matches real token count 18
+ok   MRL text-punctuation-whitespace dim=512: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-punctuation-whitespace dim=768: HTTP 200
+ok   MRL text-punctuation-whitespace dim=768: embedding has 768 numeric values
+ok   MRL text-punctuation-whitespace dim=768: values are finite
+ok   MRL text-punctuation-whitespace dim=768: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-punctuation-whitespace dim=768: cosine vs official MRL reference >= 0.999000 (got 0.999994)
+ok   MRL text-punctuation-whitespace dim=768: usage matches real token count 18
+ok   MRL text-punctuation-whitespace dim=768: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-punctuation-whitespace dim=128: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-punctuation-whitespace dim=256: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-punctuation-whitespace dim=512: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-near-bucket dim=128: HTTP 200
+ok   MRL text-near-bucket dim=128: embedding has 128 numeric values
+ok   MRL text-near-bucket dim=128: values are finite
+ok   MRL text-near-bucket dim=128: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-near-bucket dim=128: cosine vs official MRL reference >= 0.999000 (got 0.999997)
+ok   MRL text-near-bucket dim=128: usage matches real token count 53
+ok   MRL text-near-bucket dim=128: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-near-bucket dim=256: HTTP 200
+ok   MRL text-near-bucket dim=256: embedding has 256 numeric values
+ok   MRL text-near-bucket dim=256: values are finite
+ok   MRL text-near-bucket dim=256: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-near-bucket dim=256: cosine vs official MRL reference >= 0.999000 (got 0.999996)
+ok   MRL text-near-bucket dim=256: usage matches real token count 53
+ok   MRL text-near-bucket dim=256: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-near-bucket dim=512: HTTP 200
+ok   MRL text-near-bucket dim=512: embedding has 512 numeric values
+ok   MRL text-near-bucket dim=512: values are finite
+ok   MRL text-near-bucket dim=512: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-near-bucket dim=512: cosine vs official MRL reference >= 0.999000 (got 0.999996)
+ok   MRL text-near-bucket dim=512: usage matches real token count 53
+ok   MRL text-near-bucket dim=512: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-near-bucket dim=768: HTTP 200
+ok   MRL text-near-bucket dim=768: embedding has 768 numeric values
+ok   MRL text-near-bucket dim=768: values are finite
+ok   MRL text-near-bucket dim=768: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-near-bucket dim=768: cosine vs official MRL reference >= 0.999000 (got 0.999995)
+ok   MRL text-near-bucket dim=768: usage matches real token count 53
+ok   MRL text-near-bucket dim=768: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-near-bucket dim=128: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-near-bucket dim=256: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-near-bucket dim=512: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-at-bucket-64 dim=128: HTTP 200
+ok   MRL text-at-bucket-64 dim=128: embedding has 128 numeric values
+ok   MRL text-at-bucket-64 dim=128: values are finite
+ok   MRL text-at-bucket-64 dim=128: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-at-bucket-64 dim=128: cosine vs official MRL reference >= 0.999000 (got 0.999997)
+ok   MRL text-at-bucket-64 dim=128: usage matches real token count 64
+ok   MRL text-at-bucket-64 dim=128: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-at-bucket-64 dim=256: HTTP 200
+ok   MRL text-at-bucket-64 dim=256: embedding has 256 numeric values
+ok   MRL text-at-bucket-64 dim=256: values are finite
+ok   MRL text-at-bucket-64 dim=256: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-at-bucket-64 dim=256: cosine vs official MRL reference >= 0.999000 (got 0.999996)
+ok   MRL text-at-bucket-64 dim=256: usage matches real token count 64
+ok   MRL text-at-bucket-64 dim=256: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-at-bucket-64 dim=512: HTTP 200
+ok   MRL text-at-bucket-64 dim=512: embedding has 512 numeric values
+ok   MRL text-at-bucket-64 dim=512: values are finite
+ok   MRL text-at-bucket-64 dim=512: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-at-bucket-64 dim=512: cosine vs official MRL reference >= 0.999000 (got 0.999996)
+ok   MRL text-at-bucket-64 dim=512: usage matches real token count 64
+ok   MRL text-at-bucket-64 dim=512: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-at-bucket-64 dim=768: HTTP 200
+ok   MRL text-at-bucket-64 dim=768: embedding has 768 numeric values
+ok   MRL text-at-bucket-64 dim=768: values are finite
+ok   MRL text-at-bucket-64 dim=768: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   MRL text-at-bucket-64 dim=768: cosine vs official MRL reference >= 0.999000 (got 0.999995)
+ok   MRL text-at-bucket-64 dim=768: usage matches real token count 64
+ok   MRL text-at-bucket-64 dim=768: response carries dimensions, l2 normalization and the dimension signature
+ok   MRL text-at-bucket-64 dim=128: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-at-bucket-64 dim=256: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   MRL text-at-bucket-64 dim=512: equals leading slice of 768-dim response re-normalized (max diff 0.000000)
+ok   all T06 MRL vectors are finite
+ok   all T06 MRL vectors are L2-normalized
+ok   all T06 MRL responses report real usage
+ok   all T06 MRL responses carry the correct per-dimension IndexSignature
+  dim=128 min_cosine=0.999989870
+  dim=256 min_cosine=0.999986831
+  dim=512 min_cosine=0.999985529
+  dim=768 min_cosine=0.999984094
+
+[T06: invalid dimensions and recovery]
+ok   live dimensions=0 is rejected with HTTP 400 naming dimensions
+ok   live dimensions=-1 is rejected with HTTP 400 naming dimensions
+ok   live dimensions=-128 is rejected with HTTP 400 naming dimensions
+ok   live dimensions=64 is rejected with HTTP 400 naming dimensions
+ok   live dimensions=127 is rejected with HTTP 400 naming dimensions
+ok   live dimensions=257 is rejected with HTTP 400 naming dimensions
+ok   live dimensions=384 is rejected with HTTP 400 naming dimensions
+ok   live dimensions=513 is rejected with HTTP 400 naming dimensions
+ok   live dimensions=1024 is rejected with HTTP 400 naming dimensions
+ok   live dimensions=128.0 is rejected with HTTP 400 naming dimensions
+ok   live dimensions=256.5 is rejected with HTTP 400 naming dimensions
+ok   live dimensions="256" is rejected with HTTP 400 naming dimensions
+ok   live dimensions=true is rejected with HTTP 400 naming dimensions
+ok   live dimensions=false is rejected with HTTP 400 naming dimensions
+ok   live dimensions=null is rejected with HTTP 400 naming dimensions
+ok   live dimensions=[256] is rejected with HTTP 400 naming dimensions
+ok   live dimensions={"value":256} is rejected with HTTP 400 naming dimensions
+ok   valid dimensions=128 request succeeds after invalid-dimension rejections
+
+[T05a: official EmbeddingGemma 2 task prompts, no duplicates and raw distinction]
+ok   task-prompt raw-omitted-en: HTTP 200
+ok   task-prompt raw-omitted-en: 768 numeric embedding values
+ok   task-prompt raw-omitted-en: values are finite
+ok   task-prompt raw-omitted-en: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt raw-omitted-en: usage matches the real prompt-inclusive token count 8
+ok   task-prompt raw-omitted-en: cosine vs official PyTorch reference >= 0.999000 (got 0.999995)
+ok   task-prompt raw-omitted-en: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt raw-explicit-en: HTTP 200
+ok   task-prompt raw-explicit-en: 768 numeric embedding values
+ok   task-prompt raw-explicit-en: values are finite
+ok   task-prompt raw-explicit-en: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt raw-explicit-en: usage matches the real prompt-inclusive token count 8
+ok   task-prompt raw-explicit-en: cosine vs official PyTorch reference >= 0.999000 (got 0.999995)
+ok   task-prompt raw-explicit-en: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt raw-literal-prefixed: HTTP 200
+ok   task-prompt raw-literal-prefixed: 768 numeric embedding values
+ok   task-prompt raw-literal-prefixed: values are finite
+ok   task-prompt raw-literal-prefixed: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt raw-literal-prefixed: usage matches the real prompt-inclusive token count 15
+ok   task-prompt raw-literal-prefixed: cosine vs official PyTorch reference >= 0.999000 (got 0.999996)
+ok   task-prompt raw-literal-prefixed: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt raw-special-markers: HTTP 200
+ok   task-prompt raw-special-markers: 768 numeric embedding values
+ok   task-prompt raw-special-markers: values are finite
+ok   task-prompt raw-special-markers: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt raw-special-markers: usage matches the real prompt-inclusive token count 9
+ok   task-prompt raw-special-markers: cosine vs official PyTorch reference >= 0.999000 (got 0.999995)
+ok   task-prompt raw-special-markers: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt query-search-en: HTTP 200
+ok   task-prompt query-search-en: 768 numeric embedding values
+ok   task-prompt query-search-en: values are finite
+ok   task-prompt query-search-en: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt query-search-en: usage matches the real prompt-inclusive token count 15
+ok   task-prompt query-search-en: cosine vs official PyTorch reference >= 0.999000 (got 0.999996)
+ok   task-prompt query-search-en: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt query-already-prefixed: HTTP 200
+ok   task-prompt query-already-prefixed: 768 numeric embedding values
+ok   task-prompt query-already-prefixed: values are finite
+ok   task-prompt query-already-prefixed: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt query-already-prefixed: usage matches the real prompt-inclusive token count 15
+ok   task-prompt query-already-prefixed: cosine vs official PyTorch reference >= 0.999000 (got 0.999996)
+ok   task-prompt query-already-prefixed: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt query-zh: HTTP 200
+ok   task-prompt query-zh: 768 numeric embedding values
+ok   task-prompt query-zh: values are finite
+ok   task-prompt query-zh: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt query-zh: usage matches the real prompt-inclusive token count 15
+ok   task-prompt query-zh: cosine vs official PyTorch reference >= 0.999000 (got 0.999997)
+ok   task-prompt query-zh: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt query-existing-classification: HTTP 200
+ok   task-prompt query-existing-classification: 768 numeric embedding values
+ok   task-prompt query-existing-classification: values are finite
+ok   task-prompt query-existing-classification: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt query-existing-classification: usage matches the real prompt-inclusive token count 14
+ok   task-prompt query-existing-classification: cosine vs official PyTorch reference >= 0.999000 (got 0.999994)
+ok   task-prompt query-existing-classification: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt document-untitled-en: HTTP 200
+ok   task-prompt document-untitled-en: 768 numeric embedding values
+ok   task-prompt document-untitled-en: values are finite
+ok   task-prompt document-untitled-en: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt document-untitled-en: usage matches the real prompt-inclusive token count 20
+ok   task-prompt document-untitled-en: cosine vs official PyTorch reference >= 0.999000 (got 0.999996)
+ok   task-prompt document-untitled-en: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt document-already-untitled: HTTP 200
+ok   task-prompt document-already-untitled: 768 numeric embedding values
+ok   task-prompt document-already-untitled: values are finite
+ok   task-prompt document-already-untitled: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt document-already-untitled: usage matches the real prompt-inclusive token count 20
+ok   task-prompt document-already-untitled: cosine vs official PyTorch reference >= 0.999000 (got 0.999996)
+ok   task-prompt document-already-untitled: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt document-titled: HTTP 200
+ok   task-prompt document-titled: 768 numeric embedding values
+ok   task-prompt document-titled: values are finite
+ok   task-prompt document-titled: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt document-titled: usage matches the real prompt-inclusive token count 19
+ok   task-prompt document-titled: cosine vs official PyTorch reference >= 0.999000 (got 0.999995)
+ok   task-prompt document-titled: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt document-zh: HTTP 200
+ok   task-prompt document-zh: 768 numeric embedding values
+ok   task-prompt document-zh: values are finite
+ok   task-prompt document-zh: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt document-zh: usage matches the real prompt-inclusive token count 23
+ok   task-prompt document-zh: cosine vs official PyTorch reference >= 0.999000 (got 0.999996)
+ok   task-prompt document-zh: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt prompt-classification: HTTP 200
+ok   task-prompt prompt-classification: 768 numeric embedding values
+ok   task-prompt prompt-classification: values are finite
+ok   task-prompt prompt-classification: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt prompt-classification: usage matches the real prompt-inclusive token count 9
+ok   task-prompt prompt-classification: cosine vs official PyTorch reference >= 0.999000 (got 0.999985)
+ok   task-prompt prompt-classification: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt prompt-clustering: HTTP 200
+ok   task-prompt prompt-clustering: 768 numeric embedding values
+ok   task-prompt prompt-clustering: values are finite
+ok   task-prompt prompt-clustering: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt prompt-clustering: usage matches the real prompt-inclusive token count 9
+ok   task-prompt prompt-clustering: cosine vs official PyTorch reference >= 0.999000 (got 0.999997)
+ok   task-prompt prompt-clustering: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt prompt-sts: HTTP 200
+ok   task-prompt prompt-sts: 768 numeric embedding values
+ok   task-prompt prompt-sts: values are finite
+ok   task-prompt prompt-sts: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt prompt-sts: usage matches the real prompt-inclusive token count 10
+ok   task-prompt prompt-sts: cosine vs official PyTorch reference >= 0.999000 (got 0.999998)
+ok   task-prompt prompt-sts: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt prompt-search-query-alias: HTTP 200
+ok   task-prompt prompt-search-query-alias: 768 numeric embedding values
+ok   task-prompt prompt-search-query-alias: values are finite
+ok   task-prompt prompt-search-query-alias: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt prompt-search-query-alias: usage matches the real prompt-inclusive token count 15
+ok   task-prompt prompt-search-query-alias: cosine vs official PyTorch reference >= 0.999000 (got 0.999996)
+ok   task-prompt prompt-search-query-alias: response fields, dimensions, normalization and index signature remain unchanged
+ok   task-prompt prompt-search-document-alias: HTTP 200
+ok   task-prompt prompt-search-document-alias: 768 numeric embedding values
+ok   task-prompt prompt-search-document-alias: values are finite
+ok   task-prompt prompt-search-document-alias: L2 norm within 1e-5 of 1 (norm=1.000000)
+ok   task-prompt prompt-search-document-alias: usage matches the real prompt-inclusive token count 20
+ok   task-prompt prompt-search-document-alias: cosine vs official PyTorch reference >= 0.999000 (got 0.999996)
+ok   task-prompt prompt-search-document-alias: response fields, dimensions, normalization and index signature remain unchanged
+ok   all T05a prompt vectors are finite
+ok   all T05a prompt vectors are L2-normalized
+ok   all T05a prompt usage counts include bos/eos and the applied template
+  T05a min_cosine=0.999984862 across 17 reference cases
+ok   omitted input_type and explicit input_type=raw are byte-identical responses
+ok   omitted input_type and explicit raw both match the official raw reference vector
+ok   flat text-only object input_type=query matches the official query reference vector
+ok   raw and query vectors for the same text are distinct (cos=0.906505)
+ok   raw and document vectors for the same text are distinct (cos=0.804302)
+ok   query and document vectors for the same text are distinct (cos=0.870793)
+ok   task-prompt raw-literal-prefixed equals canonical query-search-en (no duplicated or altered template)
+ok   task-prompt query-already-prefixed equals canonical query-search-en (no duplicated or altered template)
+ok   task-prompt prompt-search-query-alias equals canonical query-search-en (no duplicated or altered template)
+ok   task-prompt document-already-untitled equals canonical document-untitled-en (no duplicated or altered template)
+ok   task-prompt prompt-search-document-alias equals canonical document-untitled-en (no duplicated or altered template)
+
+[T05a: prefix-inclusive context budget, rejections and recovery]
+ok   raw input at the 64-token edge is served with real usage 64
+ok   query template pushes the same text to 71 tokens and is rejected with 400 (no silent truncation)
+ok   document template pushes the same text to 70 tokens and is rejected with 400 (no silent truncation)
+ok   invalid task-prefix request is rejected with 400: {"input":"hi","input_type":"clustering"}
+ok   invalid task-prefix request is rejected with 400: {"input":"hi","input_type":"Query"}
+ok   invalid task-prefix request is rejected with 400: {"input":"hi","input_type":null}
+ok   invalid task-prefix request is rejected with 400: {"input":"hi","input_type":[]}
+ok   invalid task-prefix request is rejected with 400: {"input":"hi","prompt_name":"NoSuchTask"}
+ok   invalid task-prefix request is rejected with 400: {"input":"hi","prompt_name":""}
+ok   invalid task-prefix request is rejected with 400: {"input":"hi","prompt_name":123}
+ok   invalid task-prefix request is rejected with 400: {"input":"hi","input_type":"query","prompt_name":"Classification"}
+ok   invalid task-prefix request is rejected with 400: {"input":{"text":"cat","image":"/tmp/not-read.png"},"input_type":"query"}
+ok   invalid task-prefix request is rejected with 400: {"input":{"text":"cat","image":"/tmp/not-read.png"},"prompt_name":"STS"}
+ok   unknown prompt_name diagnostic names the offending value
+ok   image input with a task prefix is rejected as text-only before media decoding
+ok   valid raw request recovers exactly after task-prefix and budget rejections
+ok   startup log records the Core ML compute plan with neural_engine preference
+ok   startup log names the loaded embed_64 function
+ok   startup log names the model id
+ok   startup log records the loading lifecycle
+ok   omitted-flag service shuts down cleanly on SIGTERM
+
+[live service: --embedding]
+ok   --embedding: service becomes ready (200 ok)
+ok   --embedding: /health returned 503 loading while the model was loading
+ok   --embedding: /props and /v1/models returned 503 status=loading ready=false while loading
+ok   --embedding: ready /health is 200 ok
+ok   --embedding: embedding still succeeds
+ok   --embedding service shuts down cleanly on SIGTERM
+
+[live service: --embeddings]
+ok   --embeddings: service becomes ready (200 ok)
+ok   --embeddings: /health returned 503 loading while the model was loading
+ok   --embeddings: /props and /v1/models returned 503 status=loading ready=false while loading
+ok   --embeddings: ready /health is 200 ok
+ok   --embeddings: embedding still succeeds
+ok   --embeddings service shuts down cleanly on SIGTERM
+
+614 checks, 0 failures

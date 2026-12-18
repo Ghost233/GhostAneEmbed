@@ -1,0 +1,849 @@
+=== gemma_task_prompt_tests ===
+
+[official EmbeddingGemma 2 prompt table]
+ok   prompt table has all 20 official config entries
+ok   official prompt BitextMining -> task: search result | query: 
+ok   official prompt Classification -> task: classification | query: 
+ok   official prompt Clustering -> task: clustering | query: 
+ok   official prompt CodeRetrieval -> task: code retrieval | query: 
+ok   official prompt Document -> title: none | text: 
+ok   official prompt FactChecking -> task: fact checking | query: 
+ok   official prompt InstructionRetrieval -> task: code retrieval | query: 
+ok   official prompt MultilabelClassification -> task: classification | query: 
+ok   official prompt PairClassification -> task: sentence similarity | query: 
+ok   official prompt QuestionAnswering -> task: question answering | query: 
+ok   official prompt Reranking -> task: search result | query: 
+ok   official prompt Retrieval -> task: search result | query: 
+ok   official prompt Retrieval-document -> title: none | text: 
+ok   official prompt Retrieval-query -> task: search result | query: 
+ok   official prompt STS -> task: sentence similarity | query: 
+ok   official prompt SearchQuery -> task: search result | query: 
+ok   official prompt SentenceSimilarity -> task: sentence similarity | query: 
+ok   official prompt Summarization -> task: sentence similarity | query: 
+ok   official prompt document -> title: none | text: 
+ok   official prompt query -> task: search result | query: 
+ok   SearchQuery resolves to the official search result query template
+ok   Document resolves to the official untitled document template
+ok   search_query alias resolves to official SearchQuery
+ok   search_document alias resolves to official Document
+ok   case-insensitive clustering resolves to official Clustering
+ok   Classification resolves to the official classification template
+ok   STS resolves to the official sentence similarity template
+
+[input_type routing: raw default, query and document]
+ok   raw routing succeeds
+ok   raw leaves text untouched and selects no task template
+ok   query routing succeeds
+ok   query prepends the official SearchQuery template exactly once
+ok   document routing succeeds
+ok   document prepends the official untitled Document template exactly once
+ok   prompt_name Classification routing succeeds
+ok   Classification prompt_name applies the official classification template
+ok   Clustering prompt_name applies the official clustering template
+ok   STS prompt_name applies the official sentence similarity template
+ok   prompt_name combined with non-raw input_type is rejected with a conflict diagnostic
+ok   unknown prompt_name is rejected with the offending name
+ok   raw without prompt_name is accepted unchanged
+
+[no duplicate templates and preserved markers]
+ok   already query-prefixed input is accepted
+ok   query input already carrying the official SearchQuery template is not prefixed again
+ok   input with another official query template is accepted
+ok   existing official task template is preserved without stacking a second one
+ok   Classification prompt_name does not duplicate its existing official prefix
+ok   already formatted untitled document is accepted
+ok   document input already carrying title: none | text: is not prefixed again
+ok   manually titled official document is preserved and not duplicated
+ok   title text without the official | text: separator still receives the document template
+ok   blank title without a real title is not mistaken for an official document
+ok   applying query routing twice is idempotent
+ok   applying document routing twice is idempotent
+ok   raw keeps literal task-prefix text and special-token markers unchanged
+ok   query template addition preserves literal special-token markers in the input
+ok   empty query content still receives exactly the official template
+ok   prompt_name Document is accepted with default raw input_type
+
+57 checks, 0 failures
+EXIT:0
+
+=== embedding_http_tests ===
+
+[routing and readiness]
+ok   non-embedding paths are left to other handlers
+ok   GET /v1/embeddings is 405
+ok   loading backend returns 503 loading
+ok   unloaded backend returns 503 not loaded
+ok   missing backend never reports embedding success
+ok   unready requests never call the backend
+
+[success response shape]
+ok   valid raw input returns 200
+ok   backend receives the raw text unchanged
+ok   response is strict JSON: 
+ok   response model defaults to the model id
+ok   response object is 'list'
+ok   response has usage object
+ok   usage.prompt_tokens is the evaluated token count
+ok   usage.total_tokens equals prompt_tokens
+ok   single input returns exactly one data entry
+ok   data[0] exists
+ok   data[0].index is 0
+ok   data[0].object is 'embedding'
+ok   float response does not add a nonstandard encoding_format field
+ok   embedding has 768 finite numbers
+ok   omitted dimensions defaults to 768 in the response
+ok   response reports the l2 normalization protocol
+ok   response carries the 768-dimension index signature
+ok   embedding[0] is the re-normalized leading dimension
+ok   embedding[1] round-trips float32 after host normalization
+
+[request options]
+ok   explicit model, encoding_format=float and input_type=raw are accepted
+ok   request model is echoed like llama-server
+ok   model must be a string when present
+ok   empty model is rejected
+ok   input_type=query is routed to the backend with the unchanged text
+ok   input_type=document is routed to the backend with the unchanged text
+ok   invalid input_type literal "Query" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "search_query" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "clustering" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "raw " is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal null is rejected with 400 listing raw, query and document
+ok   invalid input_type literal true is rejected with 400 listing raw, query and document
+ok   invalid input_type literal 1 is rejected with 400 listing raw, query and document
+ok   invalid input_type literal ["query"] is rejected with 400 listing raw, query and document
+ok   invalid input_type values never reach the backend
+ok   prompt_name is routed to the backend while omitted input_type remains raw
+ok   prompt_name with explicit input_type=raw is accepted
+ok   prompt_name combined with non-raw input_type is rejected with 400
+ok   non-string prompt_name literal null is rejected with 400
+ok   non-string prompt_name literal true is rejected with 400
+ok   non-string prompt_name literal 1 is rejected with 400
+ok   non-string prompt_name literal ["STS"] is rejected with 400
+ok   non-string prompt_name literal {"name":"STS"} is rejected with 400
+ok   empty prompt_name is rejected with 400
+
+[request rejections]
+ok   empty body -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: unexpected end of JSON input at offset 0"})
+ok   malformed JSON -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: expected JSON string at offset 1"})
+ok   non-object body -> 400 error mentioning 'JSON object' (got 400 {"error":"request body must be a JSON object"})
+ok   missing input -> 400 error mentioning 'input' (got 400 {"error":"'input' is required and must be a string"})
+ok   batch string array rejected -> 400 error mentioning 'single string' (got 400 {"error":"'input' must be a single string; batch input arrays are rejected in this build"})
+ok   empty array rejected -> 400 error mentioning 'single string' (got 400 {"error":"'input' must be a single string; batch input arrays are rejected in this build"})
+ok   numeric input rejected -> 400 error mentioning 'string' (got 400 {"error":"'input' must be a string or a flat image/image+text object"})
+ok   base64 encoding rejected -> 400 error mentioning 'only 'float'' (got 400 {"error":"encoding_format 'base64' is not supported; only 'float' is supported"})
+ok   unknown encoding rejected -> 400 error mentioning 'encoding_format' (got 400 {"error":"encoding_format 'hex' is not supported; only 'float' is supported"})
+ok   non-string encoding_format rejected -> 400 error mentioning 'string' (got 400 {"error":"'encoding_format' must be a string"})
+ok   unsupported MRL dimensions rejected -> 400 error mentioning 'dimensions' (got 400 {"error":"'dimensions' value 384 is not supported; supported dimensions are [128, 256, 512, 768]"})
+ok   unknown field rejected -> 400 error mentioning 'unknown field' (got 400 {"error":"unknown field 'bogus'"})
+ok   rejected requests never reach the backend
+
+[text task routing, omitted input_type and flat objects]
+ok   omitted input_type routes to the backend as raw
+ok   explicit input_type=raw is indistinguishable from omission
+ok   backend without task routing still serves raw
+ok   non-raw input_type on a legacy backend is rejected with 400 naming raw
+ok   document input_type on a legacy backend is rejected with 400 naming raw
+ok   prompt_name on a legacy backend is rejected with 400 naming raw
+ok   legacy backend serves raw again after task rejections
+ok   flat text-only object input_type=query is routed as query
+ok   flat text-only object input_type=document is routed as document
+ok   agreeing top-level and flat-object input_type are accepted
+ok   conflicting top-level and flat-object input_type are rejected with 400
+ok   unsupported input_type inside a flat object is rejected with 400
+ok   top-level prompt_name applies to a flat text-only object
+ok   image object with non-raw input_type is rejected with a text-only diagnostic
+ok   top-level non-raw input_type with an image object is rejected with a text-only diagnostic
+ok   prompt_name with an image object is rejected with a text-only diagnostic
+ok   ordered image parts with non-raw input_type are rejected with a text-only diagnostic
+ok   rejected multimodal task-prefix requests never reach the backend
+ok   valid query request recovers after multimodal task-prefix rejections
+
+[MRL dimensions and signatures]
+ok   dimensions=128: explicit dimensions returns 200
+ok   dimensions=128: embedding has exactly 128 numbers
+ok   dimensions=128: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=128: returned vector has unit L2 norm
+ok   dimensions=128: response dimensions echoes 128
+ok   dimensions=128: response normalization is l2
+ok   dimensions=128: response carries the dimension-specific index signature
+ok   dimensions=128: model id is unchanged
+ok   dimensions=128: usage reports real token count
+ok   dimensions=256: explicit dimensions returns 200
+ok   dimensions=256: embedding has exactly 256 numbers
+ok   dimensions=256: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=256: returned vector has unit L2 norm
+ok   dimensions=256: response dimensions echoes 256
+ok   dimensions=256: response normalization is l2
+ok   dimensions=256: response carries the dimension-specific index signature
+ok   dimensions=256: model id is unchanged
+ok   dimensions=256: usage reports real token count
+ok   dimensions=512: explicit dimensions returns 200
+ok   dimensions=512: embedding has exactly 512 numbers
+ok   dimensions=512: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=512: returned vector has unit L2 norm
+ok   dimensions=512: response dimensions echoes 512
+ok   dimensions=512: response normalization is l2
+ok   dimensions=512: response carries the dimension-specific index signature
+ok   dimensions=512: model id is unchanged
+ok   dimensions=512: usage reports real token count
+ok   dimensions=768: explicit dimensions returns 200
+ok   dimensions=768: embedding has exactly 768 numbers
+ok   dimensions=768: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=768: returned vector has unit L2 norm
+ok   dimensions=768: response dimensions echoes 768
+ok   dimensions=768: response normalization is l2
+ok   dimensions=768: response carries the dimension-specific index signature
+ok   dimensions=768: model id is unchanged
+ok   dimensions=768: usage reports real token count
+ok   omitted dimensions defaults to 768 and matches explicit dimensions=768 exactly
+ok   response signature follows the backend source fingerprint
+
+[invalid dimensions]
+ok   valid dimensions=128 baseline succeeds
+ok   baseline request reached the backend once
+ok   dimensions=zero is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -1 is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=below range 64 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 64 and 128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 256 and 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=unsupported 384 is rejected with HTTP 400 naming dimensions
+ok   dimensions=above 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=beyond native 1024 is rejected with HTTP 400 naming dimensions
+ok   dimensions=float literal 128.0 is rejected with HTTP 400 naming dimensions
+ok   dimensions=fractional 256.5 is rejected with HTTP 400 naming dimensions
+ok   dimensions=string 256 is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean true is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean false is rejected with HTTP 400 naming dimensions
+ok   dimensions=null is rejected with HTTP 400 naming dimensions
+ok   dimensions=array [256] is rejected with HTTP 400 naming dimensions
+ok   dimensions=object is rejected with HTTP 400 naming dimensions
+ok   dimensions=very large integer is rejected with HTTP 400 naming dimensions
+ok   dimensions=int64 overflow is rejected with HTTP 400 naming dimensions
+ok   all invalid dimensions are rejected before calling the backend
+ok   valid request recovers exactly after dimension rejections
+
+[backend failures]
+ok   backend token-limit rejection becomes HTTP 400 with the diagnostic
+ok   backend inference failure becomes HTTP 500
+ok   non-finite model output is rejected instead of emitting invalid JSON
+ok   non-768 embedding is rejected
+ok   zero-norm native output cannot be L2-normalized and returns 500
+ok   non-finite native output is rejected before MRL truncation
+
+[WeMM 1024-dimension backend contract]
+ok   1024-dimension WeMM backend returns 200
+ok   WeMM response model defaults to wemm-embedding-omni-0.9b
+ok   WeMM response embeds 1024 finite values
+ok   768-dimension response from a 1024-dimension backend is rejected
+ok   WeMM backend overlong rejection maps to HTTP 400 with real token count and bucket
+
+154 checks, 0 failures
+EXIT:0
+
+=== model_metadata_tests ===
+
+[weight source fingerprint]
+ok   weight source aggregate matches independent SHA-256 fixture
+ok   weight source aggregate is independent of component ordering
+ok   changing one weight source component changes the aggregate deterministically
+
+[index signature]
+ok   default model id is embeddinggemma-2
+ok   default context length is the 64-token short bucket
+ok   default normalization is l2
+ok   default output dimensions are 768
+ok   MRL dimensions are [128, 256, 512, 768] in ascending order
+ok   default execution profile is fp16
+ok   default compute units are cpuAndNeuralEngine
+ok   signature preimage covers model, dimension, normalization, source fingerprint and profile
+ok   768-dim index signature matches independent SHA-256 fixture
+ok   128-dim index signature matches independent SHA-256 fixture
+ok   256-dim index signature matches independent SHA-256 fixture
+ok   512-dim index signature matches independent SHA-256 fixture
+ok   index signature is deterministic for repeated calls
+ok   signature for dimension 128 is a 64-char SHA-256 hex
+ok   signature for dimension 256 is a 64-char SHA-256 hex
+ok   signature for dimension 512 is a 64-char SHA-256 hex
+ok   signature for dimension 768 is a 64-char SHA-256 hex
+ok   model change changes the index signature
+ok   dimension change changes the index signature
+ok   normalization change changes the index signature
+ok   source fingerprint change changes the index signature
+ok   execution profile change changes the index signature
+ok   compute-unit change changes the index signature
+
+[dimension validation]
+ok   dimensions=128 is accepted
+ok   is_supported_dimensions accepts 128
+ok   dimensions=256 is accepted
+ok   is_supported_dimensions accepts 256
+ok   dimensions=512 is accepted
+ok   is_supported_dimensions accepts 512
+ok   dimensions=768 is accepted
+ok   is_supported_dimensions accepts 768
+ok   dimensions=0 is rejected with an error naming dimensions
+ok   dimensions=-1 is rejected with an error naming dimensions
+ok   dimensions=-128 is rejected with an error naming dimensions
+ok   dimensions=64 is rejected with an error naming dimensions
+ok   dimensions=127 is rejected with an error naming dimensions
+ok   dimensions=257 is rejected with an error naming dimensions
+ok   dimensions=384 is rejected with an error naming dimensions
+ok   dimensions=513 is rejected with an error naming dimensions
+ok   dimensions=1024 is rejected with an error naming dimensions
+ok   dimensions=4096 is rejected with an error naming dimensions
+
+[MRL truncation and re-normalization]
+ok   truncating to 2 dimensions returns a 2-dimensional vector
+ok   leading [3, 4] truncates to [3, 4] and re-normalizes to [0.6, 0.8]
+ok   native 4 dimensions return a 4-dimensional vector
+ok   native-dimension output is L2-normalized to unit length
+ok   normalized norm is 1
+ok   zero dimensions fails normalization with a dimensions diagnostic
+ok   dimensions beyond the native vector fail normalization
+ok   zero-norm leading slice is rejected instead of emitting NaNs
+ok   non-finite leading slice is rejected
+
+[model metadata documents]
+ok   metadata document is strict JSON: 
+ok   metadata object is a model
+ok   metadata id is embeddinggemma-2
+ok   metadata model is embeddinggemma-2
+ok   metadata owned_by is ghostane
+ok   context_length is 64 tokens
+ok   output_dimensions is 768
+ok   normalization is l2
+ok   profile is fp16
+ok   compute_units is cpuAndNeuralEngine
+ok   function is embed_64
+ok   bucket_tokens is 64
+ok   modalities reports [text]
+ok   mrl_dimensions reports [128, 256, 512, 768]
+ok   weight_source_sha256 is the aggregate source fingerprint
+ok   weight_source_files lists all five read-only source files
+ok   weight_source_files records the exact SHA-256 of each source file
+ok   index_signature is the deterministic 768-dimension signature
+ok   index_signature_preimage exposes the exact signed preimage
+ok   index_signature_algorithm is sha256
+ok   index_signatures carries one signature per supported dimension
+ok   index_signatures[128] matches fixture
+ok   index_signatures[256] matches fixture
+ok   index_signatures[512] matches fixture
+ok   index_signatures[768] matches fixture
+ok   /v1/models document is strict JSON: 
+ok   /v1/models object is list
+ok   /v1/models has one model entry
+ok   /v1/models data[0].id is embeddinggemma-2
+ok   /v1/models data[0].context_length is 64
+ok   /v1/models data[0].index_signature matches /props
+ok   /v1/models data[0] carries per-dimension signatures
+
+[metadata HTTP handler]
+ok   unrelated paths are left to other handlers
+ok   POST /props is rejected with 405 and names GET
+ok   GET /props while loading returns 503 status=loading ready=false
+ok   GET /props with no model loaded returns 503 status=not_loaded
+ok   GET /props without an embedding backend never reports ready metadata
+ok   GET /props ready returns 200 (query string ignored)
+ok   GET /props ready body is strict JSON: 
+ok   /props ready returns full model capabilities and default index signature
+ok   POST /v1/models is rejected with 405 and names GET
+ok   GET /v1/models while loading returns 503 status=loading ready=false
+ok   GET /v1/models with no model loaded returns 503 status=not_loaded
+ok   GET /v1/models without an embedding backend never reports ready metadata
+ok   GET /v1/models ready returns 200 (query string ignored)
+ok   GET /v1/models ready body is strict JSON: 
+ok   /v1/models ready wraps the same capability document as a model list
+
+100 checks, 0 failures
+EXIT:0
+
+=== http_auth_tests ===
+
+[constant-time comparison and key token validation]
+ok   empty credentials compare equal
+ok   identical keys compare equal
+ok   single differing byte is rejected
+ok   trailing byte is rejected
+ok   different lengths are rejected
+ok   prefix of a key is rejected
+ok   embedded NUL bytes are compared rather than truncated
+ok   empty against non-empty is rejected
+ok   plain token is a valid key
+ok   visible ASCII token punctuation is valid
+ok   empty key is invalid
+ok   space-only key is invalid
+ok   key containing a space is invalid
+ok   key containing a tab is invalid
+ok   key containing a newline is invalid
+ok   key containing a carriage return is invalid
+ok   key containing NUL is invalid
+ok   key containing DEL is invalid
+ok   key containing a control byte is invalid
+
+[API key file loading]
+ok   valid key file loads successfully
+ok   key file keeps every non-empty non-comment line
+ok   key file trims surrounding whitespace/CR and ignores comments and blank lines
+ok   zero-byte key file is rejected with no keys returned
+ok   empty key file error identifies the file and missing usable keys
+ok   empty key file error names the path for diagnosis
+ok   comment/blank-only key file is rejected with no keys returned
+ok   comments-only key file reports no usable keys
+ok   file line containing whitespace inside a key is rejected
+ok   invalid key file error names the offending line number
+ok   invalid key file error never echoes the rejected key material
+ok   file line containing a control byte is rejected
+ok   control-byte rejection error never echoes key material
+ok   missing key file is rejected
+ok   missing key file error names the path and failure
+ok   directory passed as key file is rejected
+ok   directory key file error explains that the path is not a regular file
+
+[auth middleware: disabled]
+ok   no configured keys leaves authentication disabled
+ok   disabled auth allows POST /v1/embeddings without credentials
+ok   disabled auth allows POST /v1/embeddings with arbitrary header
+ok   disabled auth allows GET /props without credentials
+ok   disabled auth allows GET /v1/models without credentials
+ok   disabled auth allows POST /tokenize without credentials
+ok   disabled auth allows POST /detokenize without credentials
+ok   disabled auth allows GET /health without credentials
+ok   disabled auth allows GET /does-not-exist without credentials
+
+[auth middleware: enabled]
+ok   configured key enables authentication
+ok   valid Authorization header value 'Bearer<key>' is authorized
+ok   valid Authorization header value 'bearer<key>' is authorized
+ok   valid Authorization header value 'BEARER<key>' is authorized
+ok   valid Authorization header value 'Bearer <OWS><key>' is authorized
+ok   valid Authorization header value 'Bearer<TAB><key>' is authorized
+ok   header name matching is case-insensitive while server names are lowercase
+ok   canonical mixed-case Authorization header name is accepted
+ok   POST /v1/embeddings without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings without Authorization uses the same error body (no credential oracle)
+ok   POST /v1/embeddings without Authorization response never echoes supplied or configured credentials
+ok   POST /v1/embeddings without Authorization advertises only Bearer authentication
+ok   POST /v1/embeddings with wrong Bearer key is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with wrong Bearer key uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with wrong Bearer key response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with wrong Bearer key advertises only Bearer authentication
+ok   POST /v1/embeddings with key prefix is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with key prefix uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with key prefix response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with key prefix advertises only Bearer authentication
+ok   POST /v1/embeddings with uppercase key is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with uppercase key uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with uppercase key response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with uppercase key advertises only Bearer authentication
+ok   POST /v1/embeddings with Basic scheme is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with Basic scheme uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with Basic scheme response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with Basic scheme advertises only Bearer authentication
+ok   POST /v1/embeddings with raw key without scheme is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with raw key without scheme uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with raw key without scheme response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with raw key without scheme advertises only Bearer authentication
+ok   POST /v1/embeddings with empty Bearer token is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with empty Bearer token uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with empty Bearer token response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with empty Bearer token advertises only Bearer authentication
+ok   POST /v1/embeddings with scheme only is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with scheme only uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with scheme only response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with scheme only advertises only Bearer authentication
+ok   POST /v1/embeddings with empty Authorization value is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with empty Authorization value uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with empty Authorization value response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with empty Authorization value advertises only Bearer authentication
+ok   POST /v1/embeddings with duplicate Authorization headers is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with duplicate Authorization headers uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with duplicate Authorization headers response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with duplicate Authorization headers advertises only Bearer authentication
+ok   POST /v1/embeddings with two valid Authorization headers is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with two valid Authorization headers uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with two valid Authorization headers response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with two valid Authorization headers advertises only Bearer authentication
+ok   POST /v1/embeddings with x-api-key only is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /v1/embeddings with x-api-key only uses the same error body (no credential oracle)
+ok   POST /v1/embeddings with x-api-key only response never echoes supplied or configured credentials
+ok   POST /v1/embeddings with x-api-key only advertises only Bearer authentication
+ok   GET /props without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   GET /props without Authorization uses the same error body (no credential oracle)
+ok   GET /props without Authorization response never echoes supplied or configured credentials
+ok   GET /props without Authorization advertises only Bearer authentication
+ok   GET /v1/models without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   GET /v1/models without Authorization uses the same error body (no credential oracle)
+ok   GET /v1/models without Authorization response never echoes supplied or configured credentials
+ok   GET /v1/models without Authorization advertises only Bearer authentication
+ok   POST /tokenize without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /tokenize without Authorization uses the same error body (no credential oracle)
+ok   POST /tokenize without Authorization response never echoes supplied or configured credentials
+ok   POST /tokenize without Authorization advertises only Bearer authentication
+ok   POST /detokenize without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /detokenize without Authorization uses the same error body (no credential oracle)
+ok   POST /detokenize without Authorization response never echoes supplied or configured credentials
+ok   POST /detokenize without Authorization advertises only Bearer authentication
+ok   GET /unknown path without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   GET /unknown path without Authorization uses the same error body (no credential oracle)
+ok   GET /unknown path without Authorization response never echoes supplied or configured credentials
+ok   GET /unknown path without Authorization advertises only Bearer authentication
+ok   POST /health without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   POST /health without Authorization uses the same error body (no credential oracle)
+ok   POST /health without Authorization response never echoes supplied or configured credentials
+ok   POST /health without Authorization advertises only Bearer authentication
+ok   GET /healthz without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   GET /healthz without Authorization uses the same error body (no credential oracle)
+ok   GET /healthz without Authorization response never echoes supplied or configured credentials
+ok   GET /healthz without Authorization advertises only Bearer authentication
+ok   GET /health/ without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   GET /health/ without Authorization uses the same error body (no credential oracle)
+ok   GET /health/ without Authorization response never echoes supplied or configured credentials
+ok   GET /health/ without Authorization advertises only Bearer authentication
+ok   GET /v1/embeddings without Authorization is rejected with 401 + WWW-Authenticate: Bearer + JSON error
+ok   GET /v1/embeddings without Authorization uses the same error body (no credential oracle)
+ok   GET /v1/embeddings without Authorization response never echoes supplied or configured credentials
+ok   GET /v1/embeddings without Authorization advertises only Bearer authentication
+ok   public readiness probe GET /health bypasses API key authentication
+ok   public readiness probe HEAD /health bypasses API key authentication
+ok   public readiness probe GET /health?probe=1 bypasses API key authentication
+ok   public readiness probe GET /health bypasses API key authentication
+ok   public readiness probe GET /health bypasses API key authentication
+ok   two configured keys are both retained
+ok   first configured key is accepted when multiple keys exist
+ok   second configured key is accepted when multiple keys exist
+ok   unknown key is rejected when multiple keys exist
+ok   multi-key rejection never echoes any configured key
+
+[CLI --api-key / --api-key-file]
+ok   single --api-key parses successfully
+ok   --api-key stores the supplied key
+ok   --api-key leaves the key-file option unset
+ok   --api-key=<key> equals form is accepted
+ok   repeated --api-key accumulates multiple keys
+ok   --api-key-file parses successfully
+ok   --api-key-file stores the file path without reading it during parsing
+ok   --api-key-file=<path> equals form is accepted
+ok   --api-key and --api-key-file can be combined
+ok   missing --api-key value is a usage error (exit 2) naming the option
+ok   --api-key followed by another option is rejected as a missing value
+ok   empty --api-key value is a usage error (exit 2)
+ok   empty --api-key= value is a usage error (exit 2)
+ok   --api-key value containing whitespace is rejected as an invalid key
+ok   invalid --api-key error never echoes the supplied secret
+ok   --api-key value containing a newline is rejected as an invalid key
+ok   newline-containing --api-key error never echoes any part of the key
+ok   whitespace-only --api-key is rejected without echoing the raw value
+ok   missing --api-key-file path is a usage error (exit 2)
+ok   empty --api-key-file path is a usage error (exit 2)
+ok   duplicate --api-key-file is rejected as a usage error
+ok   unknown option sharing the --api-key prefix is rejected
+ok   unknown --api-key-prefixed option error redacts its value
+ok   --api-key is rejected with --self-check
+ok   --self-check --api-key error never echoes the secret
+ok   --api-key-file is rejected with --chunk-state-check
+ok   --help lists --api-key <key>
+ok   --help lists --api-key-file <path>
+ok   --help documents the Bearer authorization header
+ok   --help documents the 401 challenge response
+ok   --help states that the /health probe stays public
+ok   unexpected positional argument after --api-key is a usage error
+ok   unexpected argument that repeats a configured key is redacted
+ok   unknown option matching a configured dash-prefixed key is rejected
+ok   unknown option that repeats a configured key is redacted
+
+182 checks, 0 failures
+EXIT:0
+
+=== ane_quant_tests ===
+
+[ane quant parsing]
+ok   original parses to kOriginal
+ok   fp16 parses to kFp16
+ok   mode names are canonical lowercase strings
+ok   original and fp16 are implemented in this build
+ok   'auto' is classified as a known but unimplemented mode
+ok   'auto' error explains that only original and fp16 are implemented
+ok   'w8a16' is classified as a known but unimplemented mode
+ok   'w8a16' error explains that only original and fp16 are implemented
+ok   'w8a8' is classified as a known but unimplemented mode
+ok   'w8a8' error explains that only original and fp16 are implemented
+ok   'w4a16' is classified as a known but unimplemented mode
+ok   'w4a16' error explains that only original and fp16 are implemented
+ok   unknown value '' is rejected as a usage error
+ok   unknown value 'ORIGINAL' is rejected as a usage error
+ok   unknown value 'Fp16' is rejected as a usage error
+ok   unknown value 'fp32' is rejected as a usage error
+ok   unknown value 'int8' is rejected as a usage error
+ok   unknown value 'original ' is rejected as a usage error
+ok   unknown value 'q4' is rejected as a usage error
+ok   unknown value '2' is rejected as a usage error
+
+[strategy metadata]
+ok   Gemma original requested_quant reports the requested mode
+ok   Gemma source_dtype names the fp16 ML Program + bf16 external embedding table
+ok   Gemma original effective_profile is fp16 (source ML Program execution)
+ok   Gemma original reports source passthrough, not an unqualified original precision
+ok   WeMM original requested_quant reports the requested mode
+ok   WeMM original source_dtype reports the read-only bf16 safetensors source
+ok   WeMM original effective_profile reports the actual ANE FP16 + CPU FP32 execution profile
+ok   WeMM original does not pretend original stayed unconverted; required BF16->ANE FP16 is named
+ok   Gemma fp16 requested_quant reports the requested mode
+ok   Gemma source_dtype names the fp16 ML Program + bf16 external embedding table
+ok   Gemma fp16 effective_profile is fp16 (source ML Program execution)
+ok   Gemma fp16 reports source passthrough, not an unqualified original precision
+ok   WeMM fp16 requested_quant reports the requested mode
+ok   WeMM fp16 source_dtype reports the read-only bf16 safetensors source
+ok   WeMM fp16 effective_profile reports the actual ANE FP16 + CPU FP32 execution profile
+ok   WeMM fp16 does not pretend original stayed unconverted; required BF16->ANE FP16 is named
+ok   requested_quant distinguishes original from fp16 while effective_profile states actual execution
+
+[CLI --ane-quant]
+ok   default CLI mode is original without an explicit flag
+ok   --ane-quant original is accepted
+ok   --ane-quant fp16 is accepted and recorded
+ok   --ane-quant without a value is a usage error (exit 2)
+ok   --ane-quant auto exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant w8a16 exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant w8a8 exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant w4a16 exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant bogus is an unknown value with exit code 2
+ok   --ane-quant FP16 is an unknown value with exit code 2
+ok   --ane-quant auto2 is an unknown value with exit code 2
+ok   --ane-quant is rejected with --self-check as serving-only
+ok   --ane-quant cannot be repeated
+ok   --help documents --ane-quant
+ok   --help documents original
+ok   --help documents fp16
+ok   --help documents auto
+ok   --help documents w8a16
+ok   --help documents w8a8
+ok   --help documents w4a16
+ok   --help documents requested_quant
+ok   --help documents source_dtype
+ok   --help documents effective_profile
+ok   --help documents only 'original' and 'fp16'
+ok   --help documents unknown value exit code 2
+
+[IndexSignature and metadata fields]
+ok   default metadata is original request mode with fp16 effective profile
+ok   original mode keeps the exact backward-compatible v1 signature preimage (no extra suffix)
+ok   explicit fp16 signature preimage appends requested_quant=fp16
+ok   original and fp16 IndexSignatures differ at dimension 128
+ok   original and fp16 IndexSignatures differ at dimension 256
+ok   original and fp16 IndexSignatures differ at dimension 512
+ok   original and fp16 IndexSignatures differ at dimension 768
+ok   WeMM original/fp16 signatures also differ by requested_quant
+ok   original /props document is strict JSON: 
+ok   /props reports requested_quant=original
+ok   /props reports source_dtype
+ok   /props reports effective_profile and profile
+ok   /props reports the weight conversion route
+ok   fp16 /props document is strict JSON: 
+ok   /props reports requested_quant=fp16
+ok   /props reports source_dtype=bf16-safetensors
+ok   /props reports actual WeMM ANE profile in both effective_profile and profile
+ok   /props fp16 index_signature matches the fp16 preimage hash
+ok   /props WeMM original and fp16 signatures differ
+ok   /v1/models data[0] carries requested_quant, source_dtype and profile
+
+[/v1/embeddings quant reporting]
+ok   original embedding response is 200 strict JSON: 
+ok   embedding response reports requested_quant, source_dtype, effective_profile and profile
+ok   fp16 embedding response is 200 strict JSON: 
+ok   fp16 embedding response reports requested_quant=fp16 and actual profile=fp16
+ok   embedding response index_signature differs between original and fp16
+
+[Core ML cache requested_quant separation]
+ok   default Core ML cache config requested_quant is original
+ok   original and fp16 select different content-addressed Core ML cache keys
+ok   original and fp16 Core ML cache entry directories are distinct
+ok   fp16 manifest builds successfully: 
+ok   manifest config records requested_quant=fp16 alongside actual profile=fp16
+ok   manifest roundtrip preserves requested_quant and fp16 cache key
+ok   original manifest builds successfully: 
+ok   manifest JSON contains requested_quant to tamper/verify
+ok   tampered manifest requested_quant parses as fp16 and no longer matches original config key/validation
+ok   tampered requested_quant changes the derived key, so validation rejects reuse
+
+97 checks, 0 failures
+EXIT:0
+
+=== gemma_cache_tests ===
+
+[cache directory precedence]
+ok   --cache-dir overrides env and default
+ok   resolution reports the cli source
+ok   GHOST_ANE_EMBED_CACHE_DIR overrides default when --cache-dir is absent
+ok   resolution reports the env source
+ok   default is the independent user cache under HOME
+ok   resolution reports the default source
+ok   HOME with trailing slash still resolves cleanly
+ok   passwd home is the fallback when HOME is unset
+ok   last-resort default is /tmp/GhostAneEmbed
+
+[source fingerprint and cache key]
+ok   fingerprint succeeds for a source directory
+ok   fingerprint covers every regular source file (package + runtime + config)
+ok   aggregate source fingerprint is a SHA-256 hex digest
+ok   every source file records its relative path, byte size and content SHA-256
+ok   fingerprint is deterministic across repeated reads
+ok   fingerprint is path independent (same content in a temporary copy matches)
+ok   cache key is a SHA-256 hex digest
+ok   cache key is deterministic
+ok   same content yields the same key
+ok   changing source file EmbeddingGemma2Text.mlpackage/Manifest.json changes the fingerprint and cache key
+ok   changing source file EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel changes the fingerprint and cache key
+ok   changing source file EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin changes the fingerprint and cache key
+ok   changing source file embeddings.bf16 changes the fingerprint and cache key
+ok   changing source file tokenizer.json changes the fingerprint and cache key
+ok   changing source file manifest.json changes the fingerprint and cache key
+ok   restoring the source restores the original fingerprint
+ok   cache key binds config field model_name
+ok   cache key binds config field function_name
+ok   cache key binds config field bucket_tokens
+ok   cache key binds config field compute_units
+ok   cache key binds config field profile
+ok   cache key binds config field os_version
+ok   fingerprint fails cleanly when a source file is missing
+ok   fingerprint fails cleanly when the source directory is missing
+
+[manifest and artifact inventory]
+ok   paths preserve cache dir
+ok   paths place entries under coreml/
+ok   entry dir is content-addressed by cache key
+ok   manifest path lives in the entry
+ok   compiled artifact path lives in the entry
+ok   scan_coreml_artifact succeeds for a compiled directory
+ok   scan lists all nested compiled files
+ok   artifact inventory is sorted by relative path
+ok   artifact byte total matches file inventory
+ok   scan fails for a missing artifact directory
+ok   source fingerprint for manifest fixture
+ok   build_coreml_cache_manifest succeeds
+ok   manifest records its format version
+ok   manifest records the content-addressed cache key
+ok   manifest records creation time
+ok   manifest records the compiled artifact inventory
+ok   manifest records profile, compute units and bucket
+ok   manifest records every source file hash
+ok   manifest JSON parses back
+ok   manifest roundtrip preserves all metadata
+ok   manifest parser rejects non-object documents
+ok   manifest parser rejects a wrong-typed field
+
+[validation, atomic publish and corruption handling]
+ok   fixture fingerprint
+ok   cold entry is a miss
+ok   prepare_coreml_staging_path creates the entry directory
+ok   staging path is isolated inside the content-addressed entry
+ok   manifest built for staged artifact
+ok   publish_coreml_cache_entry atomically installs artifact and manifest
+ok   published entry contains artifact and manifest
+ok   no staging or backup directories remain after publish
+ok   valid entry is a cache hit
+ok   missing manifest is a miss
+ok   truncated manifest JSON is invalid
+ok   manifest config mismatch is invalid: "profile": "w8a16"
+ok   manifest config mismatch is invalid: "compute_units": "cpuOnly"
+ok   manifest config mismatch is invalid: "bucket_tokens": 128
+ok   manifest config mismatch is invalid: "function_name": "embed_128"
+ok   manifest config mismatch is invalid: "model_name": "other"
+ok   manifest config mismatch is invalid: "os_version": "TestOS 2.0"
+ok   tampered cache key is invalid
+ok   restored manifest is a hit again
+ok   artifact content corruption is invalid
+ok   artifact restored is a hit
+ok   missing recorded artifact file is invalid
+ok   second staging prepared
+ok   manifest built for replacement artifact
+ok   replacement publish succeeds
+ok   replaced entry validates
+ok   replacement artifact is installed
+ok   replacement leaves no backup directories behind
+ok   cache path under a regular file fails with a clear cache diagnostic
+ok   unwritable cache directory fails with a clear cache diagnostic
+
+85 checks, 0 failures
+EXIT:0
+
+=== wemm_tests ===
+
+[bf16]
+ok   0x3f80 -> 1.0
+ok   0xbf80 -> -1.0
+ok   0x3f00 -> 0.5
+ok   0x4000 -> 2.0
+ok   0x0000 -> 0.0
+ok   tie rounds to even (1.0)
+ok   above tie rounds up
+ok   0.1f rounds to nearest bf16
+ok   NaN stays NaN
+ok   inf encodes as bf16 inf
+
+[rmsnorm and l2norm]
+ok   rmsnorm applies (1+weight)
+ok   rmsnorm can use plain weight (no +1)
+ok   l2norm uses rsqrt(sum + eps)
+ok   l2norm of zero is finite zero
+
+[activations]
+ok   sigmoid(0) = 0.5
+ok   sigmoid saturates
+ok   silu(x) = x*sigmoid(x)
+ok   softplus(0) = ln 2
+ok   softplus large is linear
+ok   softplus very negative is 0
+
+[bf16_prefix MRL pooling]
+ok   dim 2 has length 2
+ok   prefix of 2 normalized from first 2 dims only
+ok   dim 4 has length 4
+ok   dim 4 uses first 4 dims of the bf16 prefix
+ok   pooled values are bf16-representable
+ok   native pooling uses output_dimension
+ok   bf16 rounding precedes normalization
+ok   all_finite rejects infinity
+ok   all_finite accepts finite values
+ok   zero hidden pools to finite zero
+
+[GDN FP32 recurrence]
+ok   recurrence output shape
+ok   step 0 matches hand calculation
+ok   step 1 matches hand calculation
+ok   beta=0 leaves state zero
+ok   strong decay forgets prior state (only current write remains)
+
+[causal conv1d + silu]
+ok   conv output shape
+ok   t=0 conv
+ok   t=1 conv
+ok   t=2 conv
+ok   t=3 conv
+
+[causal full attention with output gate]
+ok   attention output shape
+ok   row0 attends causally to token 0 and is gated
+ok   row1 mixes values with causal softmax and gate
+ok   GQA output shape
+ok   GQA head 0 row0
+
+[stateful causal conv1d + silu]
+ok   chunked conv shape matches full sequence
+ok   chunked conv outputs match full-sequence conv+silu
+ok   conv state retains the last kernel-1 raw projected inputs per channel
+ok   zeroed conv state reproduces the first request exactly
+
+[stateful GDN recurrence]
+ok   chunked GDN outputs match the carried FP32 recurrence state
+ok   recurrence state matrix is finite and updated across chunks
+ok   zeroed recurrence state reproduces the first request exactly
+
+[stateful full attention cache]
+ok   chunked GQA attention with KV cache matches full causal attention
+ok   cleared KV cache reproduces the first request exactly
+
+54 checks, 0 failures
+EXIT:0

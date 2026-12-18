@@ -1,0 +1,170 @@
+{
+  "format": "ghostane-embed-gemma-conversion-report/1",
+  "model_name": "embeddinggemma-2",
+  "function_name": "embed_64",
+  "bucket_tokens": 64,
+  "profile": "fp16",
+  "target_compute_units": "cpuAndNeuralEngine",
+  "source_directory_is_read_only": true,
+  "source_kind": "gguf-file",
+  "source_dtype": "bf16-gguf",
+  "source_details": {
+    "format": "gguf",
+    "gguf_version": 3,
+    "general_architecture": "gemma-embedding2",
+    "alignment_bytes": 32,
+    "tensor_data_offset": 15790624,
+    "sliding_window_metadata": 1024,
+    "sliding_window_effective_for_embed64": 512,
+    "note": "llama.cpp gemma-embedding2 stores tensor dims in GGUF ne order; canonical HF shape is the reverse and row-major bytes are unchanged",
+    "source_dtype": "bf16-gguf",
+    "total_tensors": 413,
+    "tensor_type_counts": {
+      "F32": 194,
+      "F16": 0,
+      "BF16": 219
+    }
+  },
+  "config": {
+    "model_type": "embedding_gemma2",
+    "architectures": [
+      "EmbeddingGemma2Model"
+    ],
+    "text_config": {
+      "model_type": "embedding_gemma2_text",
+      "num_hidden_layers": 24,
+      "hidden_size": 512,
+      "embedding_dim": 768,
+      "num_attention_heads": 4,
+      "intermediate_size": 2048,
+      "vocab_size": 262144,
+      "sliding_window": 512,
+      "num_key_value_heads": 2,
+      "head_dim": 256,
+      "hidden_size_per_layer_input": 512,
+      "max_position_embeddings": 262144,
+      "hidden_activation": "gelu_pytorch_tanh",
+      "rms_norm_eps": 1e-06,
+      "layer_types": [
+        "sliding_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "full_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "full_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "full_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "sliding_attention",
+        "full_attention"
+      ],
+      "per_layer_config": {
+        "05": {
+          "head_dim": 512,
+          "num_key_value_heads": 1
+        },
+        "11": {
+          "head_dim": 512,
+          "num_key_value_heads": 1
+        },
+        "17": {
+          "head_dim": 512,
+          "num_key_value_heads": 1
+        },
+        "23": {
+          "head_dim": 512,
+          "num_key_value_heads": 1
+        }
+      },
+      "rope_parameters": {
+        "sliding_attention": {
+          "rope_type": "default",
+          "rope_theta": 10000
+        },
+        "full_attention": {
+          "rope_type": "default",
+          "rope_theta": 1000000
+        }
+      }
+    }
+  },
+  "source": {
+    "fingerprint_sha256": "9ee990259af3010d4e7f1254cc91c398fde4b04b2077450403ec41b5710830fe",
+    "files": [
+      {
+        "path": "embeddinggemma-2-BF16.gguf",
+        "bytes": 557950240,
+        "sha256": "f315cbbb30dd487e44d501c8902abe88808755e43753a96beed1964f0a48aa4f"
+      }
+    ]
+  },
+  "weights": {
+    "tensors": 412,
+    "elements": 136784920,
+    "bf16_tensors": 218,
+    "f16_tensors": 0,
+    "f32_tensors": 194,
+    "overflow_count": 0,
+    "nonfinite_count": 0,
+    "max_abs": 87.5,
+    "fp16_max_finite": 65504
+  },
+  "embedding_table": {
+    "file": "embeddings.bf16",
+    "source_dtype": "BF16",
+    "dtype": "bfloat16",
+    "shape": [
+      262144,
+      512
+    ],
+    "elements": 134217728,
+    "bytes": 268435456,
+    "nonfinite_count": 0,
+    "overflow_count": 0,
+    "max_abs": 0.5234375,
+    "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+  },
+  "package": {
+    "operations": 4784,
+    "weight_blobs": 401,
+    "model_mlmodel_bytes": 585647,
+    "model_mlmodel_sha256": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee",
+    "weight_bin_bytes": 273791616,
+    "weight_bin_sha256": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592"
+  },
+  "outputs": [
+    {
+      "path": "EmbeddingGemma2Text.mlpackage/Manifest.json",
+      "bytes": 617,
+      "sha256": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"
+    },
+    {
+      "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+      "bytes": 585647,
+      "sha256": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee"
+    },
+    {
+      "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+      "bytes": 273791616,
+      "sha256": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592"
+    },
+    {
+      "path": "embeddings.bf16",
+      "bytes": 268435456,
+      "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+    }
+  ]
+}
