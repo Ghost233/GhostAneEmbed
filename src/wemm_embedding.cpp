@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "cli.h"
+#include "ane_quant.h"
 #include "json_dom.h"
 #include "wemm_tokenizer.h"
 #include "wemm_weights.h"
@@ -127,9 +128,13 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.info.vocab_size = s.tokenizer.vocab_size();
   s.info.embedding_token_id = s.tokenizer.embedding_token_id();
 
+  if (!ane_quant_is_implemented(options.quant)) {
+    return fail("requested --ane-quant mode is not implemented by this build");
+  }
+  const AneQuantPolicy quant_policy = ane_quant_policy(AneQuantBackend::kWemmAnE, options.quant);
   std::unique_ptr<WemmAneModel> model;
   try {
-    model = std::make_unique<WemmAneModel>(options.model_dir, options.cache_dir);
+    model = std::make_unique<WemmAneModel>(options.model_dir, options.cache_dir, options.quant);
   } catch (const std::exception &e) {
     return fail(std::string("WeMM 24-layer ANE trunk preparation failed: ") + e.what());
   }
@@ -147,6 +152,10 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.info.bucket_tokens = kWemmShortBucketTokens;
   s.info.embedding_token_id = cfg.embedding_token_id;
   s.info.vocab_size = cfg.vocab_size;
+  s.info.requested_quant = quant_policy.requested_quant;
+  s.info.source_dtype = prepare.source_dtype;
+  s.info.effective_profile = quant_policy.effective_profile;
+  s.info.weight_conversion = quant_policy.weight_conversion;
   if (s.tokenizer.embedding_token_id() != cfg.embedding_token_id) {
     return fail("tokenizer <embedding> id " + std::to_string(s.tokenizer.embedding_token_id()) +
                 " does not match config embedding_token_id " + std::to_string(cfg.embedding_token_id));
@@ -159,8 +168,12 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.default_dimensions = static_cast<std::size_t>(cfg.output_dimension);
   s.metadata.mrl_dimensions = {};
   s.metadata.normalization = "bf16_prefix";
-  s.metadata.profile = "ane-fp16+cpu-fp32";
+  s.metadata.profile = quant_policy.effective_profile;
   s.metadata.compute_units = "privateANE+CPU";
+  s.metadata.requested_quant = quant_policy.requested_quant;
+  s.metadata.source_dtype = prepare.source_dtype;
+  s.metadata.effective_profile = quant_policy.effective_profile;
+  s.metadata.weight_conversion = quant_policy.weight_conversion;
   s.metadata.function_name = "wemm_ane_24l_64";
   s.metadata.bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
   const std::string config_sha = sha256_file(options.model_dir + "/config.json");
@@ -205,6 +218,11 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                "24_layers_all_linear_mlp gdn_state_dtype=fp32 cpu_aux=gdn_recurrence_attention_softmax_rope_rmsnorm_gate_residual_"
                "embedding_lookup_pooling formal_ane_success=true\n",
                kProgramName);
+  std::fprintf(stderr,
+               "%s: wemm ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
+               "profile=ane-fp16+cpu-fp32 weight_conversion=%s\n",
+               kProgramName, s.info.requested_quant.c_str(), s.info.source_dtype.c_str(),
+               s.info.effective_profile.c_str(), s.info.weight_conversion.c_str());
   return engine;
 }
 

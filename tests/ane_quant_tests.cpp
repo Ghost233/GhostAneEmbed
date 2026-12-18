@@ -1,0 +1,407 @@
+// Unit tests for T28: --ane-quant mode parsing, strategy metadata, cache-key
+// and IndexSignature separation, and /props//v1/models//v1/embeddings reporting.
+// No model weights or Core ML runtime are required.
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <unistd.h>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+#include "ane_quant.h"
+#include "cli.h"
+#include "coreml_cache.h"
+#include "embedding_http.h"
+#include "json.h"
+#include "model_metadata.h"
+
+namespace fs = std::filesystem;
+
+namespace {
+
+int g_checks = 0;
+int g_failures = 0;
+
+void check(bool condition, const std::string &what) {
+  ++g_checks;
+  if (condition) {
+    std::printf("ok   %s\n", what.c_str());
+  } else {
+    ++g_failures;
+    std::printf("FAIL %s\n", what.c_str());
+  }
+}
+
+bool has(const std::string &text, const std::string &needle) {
+  return text.find(needle) != std::string::npos;
+}
+
+void write_file(const fs::path &path, const std::string &content) {
+  fs::create_directories(path.parent_path());
+  std::ofstream out(path, std::ios::binary);
+  out << content;
+}
+
+ghostane::ModelMetadata fixture_metadata() {
+  ghostane::ModelMetadata m;
+  m.weight_source_files = {{"a.bin", std::string(64, 'a')}};
+  m.weight_source_sha256 = ghostane::compute_weight_source_sha256(m.weight_source_files);
+  return m;
+}
+
+bool string_is(const ghostane::json::Value *value, const std::string &expected) {
+  return value != nullptr && value->type == ghostane::json::Value::Type::String && value->string == expected;
+}
+
+void test_parse_modes() {
+  std::printf("\n[ane quant parsing]\n");
+  {
+    const auto parsed = ghostane::parse_ane_quant_mode("original");
+    check(parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kOk &&
+              parsed.mode == ghostane::AneQuantMode::kOriginal && parsed.error.empty(),
+          "original parses to kOriginal");
+  }
+  {
+    const auto parsed = ghostane::parse_ane_quant_mode("fp16");
+    check(parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kOk &&
+              parsed.mode == ghostane::AneQuantMode::kFp16 && parsed.error.empty(),
+          "fp16 parses to kFp16");
+  }
+  check(std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kOriginal)) == "original" &&
+            std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kFp16)) == "fp16",
+        "mode names are canonical lowercase strings");
+  check(ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kOriginal) &&
+            ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kFp16),
+        "original and fp16 are implemented in this build");
+  for (const char *value : {"auto", "w8a16", "w8a8", "w4a16"}) {
+    const auto parsed = ghostane::parse_ane_quant_mode(value);
+    check(!parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kUnsupported,
+          std::string("'") + value + "' is classified as a known but unimplemented mode");
+    check(has(parsed.error, "--ane-quant") && has(parsed.error, "'" + std::string(value) + "'") &&
+              has(parsed.error, "only 'original' and 'fp16' are implemented") &&
+              has(parsed.error, "not implemented in this build"),
+          std::string("'") + value + "' error explains that only original and fp16 are implemented");
+  }
+  for (const char *value : {"", "ORIGINAL", "Fp16", "fp32", "int8", "original ", "q4", "2"}) {
+    const auto parsed = ghostane::parse_ane_quant_mode(value);
+    check(!parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kUnknown &&
+              has(parsed.error, "invalid value for '--ane-quant'") &&
+              has(parsed.error, "only 'original' and 'fp16' are implemented"),
+          std::string("unknown value '") + value + "' is rejected as a usage error");
+  }
+}
+
+void test_policy_metadata() {
+  std::printf("\n[strategy metadata]\n");
+  for (const auto mode : {ghostane::AneQuantMode::kOriginal, ghostane::AneQuantMode::kFp16}) {
+    const std::string name = ghostane::ane_quant_mode_name(mode);
+    const auto gemma = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kGemmaCoreMl, mode);
+    check(gemma.requested_quant == name, "Gemma " + name + " requested_quant reports the requested mode");
+    check(has(gemma.source_dtype, "fp16") && has(gemma.source_dtype, "bf16") &&
+              has(gemma.source_dtype, "mlprogram") && has(gemma.source_dtype, "embedding-table"),
+          "Gemma source_dtype names the fp16 ML Program + bf16 external embedding table");
+    check(gemma.effective_profile == "fp16",
+          "Gemma " + name + " effective_profile is fp16 (source ML Program execution)");
+    check(has(gemma.weight_conversion, "fp16") && has(gemma.weight_conversion, "passthrough"),
+          "Gemma " + name + " reports source passthrough, not an unqualified original precision");
+    const auto wemm = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kWemmAnE, mode);
+    check(wemm.requested_quant == name, "WeMM " + name + " requested_quant reports the requested mode");
+    check(wemm.source_dtype == "bf16-safetensors",
+          "WeMM " + name + " source_dtype reports the read-only bf16 safetensors source");
+    check(wemm.effective_profile == "ane-fp16+cpu-fp32",
+          "WeMM " + name + " effective_profile reports the actual ANE FP16 + CPU FP32 execution profile");
+    check(has(wemm.weight_conversion, "bf16") && has(wemm.weight_conversion, "ane-fp16") &&
+              has(wemm.weight_conversion, "required"),
+          "WeMM " + name + " does not pretend original stayed unconverted; required BF16->ANE FP16 is named");
+  }
+  const auto original = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kWemmAnE,
+                                                   ghostane::AneQuantMode::kOriginal);
+  const auto fp16 = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kFp16);
+  check(original.requested_quant == "original" && fp16.requested_quant == "fp16" &&
+            original.effective_profile == fp16.effective_profile,
+        "requested_quant distinguishes original from fp16 while effective_profile states actual execution");
+}
+
+void test_cli_parsing() {
+  std::printf("\n[CLI --ane-quant]\n");
+  {
+    const auto parsed = ghostane::parse_cli({});
+    check(parsed.ok() && parsed.options.ane_quant == ghostane::AneQuantMode::kOriginal &&
+              !parsed.options.ane_quant_explicit,
+          "default CLI mode is original without an explicit flag");
+  }
+  {
+    const auto parsed = ghostane::parse_cli({"--ane-quant", "original"});
+    check(parsed.ok() && parsed.options.ane_quant == ghostane::AneQuantMode::kOriginal &&
+              parsed.options.ane_quant_explicit,
+          "--ane-quant original is accepted");
+  }
+  {
+    const auto parsed = ghostane::parse_cli({"--ane-quant", "fp16"});
+    check(parsed.ok() && parsed.options.ane_quant == ghostane::AneQuantMode::kFp16 &&
+              parsed.options.ane_quant_explicit,
+          "--ane-quant fp16 is accepted and recorded");
+  }
+  {
+    const auto parsed = ghostane::parse_cli({"--ane-quant"});
+    check(!parsed.ok() && parsed.error_exit_code == 2 && has(parsed.error, "--ane-quant") &&
+              has(parsed.error, "requires a value"),
+          "--ane-quant without a value is a usage error (exit 2)");
+  }
+  for (const char *value : {"auto", "w8a16", "w8a8", "w4a16"}) {
+    const auto parsed = ghostane::parse_cli({"--ane-quant", value});
+    check(!parsed.ok() && parsed.error_exit_code != 0 && parsed.error_exit_code == 1 &&
+              has(parsed.error, "--ane-quant") && has(parsed.error, "only 'original' and 'fp16' are implemented"),
+          std::string("--ane-quant ") + value + " exits non-zero (1) with an explicit unsupported-mode diagnostic");
+  }
+  for (const char *value : {"bogus", "FP16", "auto2"}) {
+    const auto parsed = ghostane::parse_cli({"--ane-quant", value});
+    check(!parsed.ok() && parsed.error_exit_code == 2 && has(parsed.error, "invalid value for '--ane-quant'"),
+          std::string("--ane-quant ") + value + " is an unknown value with exit code 2");
+  }
+  {
+    const auto parsed = ghostane::parse_cli({"--ane-quant", "fp16", "--self-check", "-m", "model"});
+    check(!parsed.ok() && parsed.error_exit_code == 2 && has(parsed.error, "only valid in serving mode"),
+          "--ane-quant is rejected with --self-check as serving-only");
+  }
+  {
+    const auto parsed = ghostane::parse_cli({"--ane-quant", "fp16", "--ane-quant", "original"});
+    check(!parsed.ok() && parsed.error_exit_code == 2 && has(parsed.error, "cannot be given more than once"),
+          "--ane-quant cannot be repeated");
+  }
+  const std::string help = ghostane::help_text();
+  for (const char *needle : {"--ane-quant", "original", "fp16", "auto", "w8a16", "w8a8", "w4a16",
+                             "requested_quant", "source_dtype", "effective_profile", "only 'original' and 'fp16'"}) {
+    check(has(help, needle), std::string("--help documents ") + needle);
+  }
+  check(has(help, "exit code 2") || has(help, "exit 2"), "--help documents unknown value exit code 2");
+}
+
+void test_signature_and_metadata_reports() {
+  std::printf("\n[IndexSignature and metadata fields]\n");
+  ghostane::ModelMetadata original = fixture_metadata();
+  check(original.requested_quant == "original" && original.profile == "fp16" &&
+            original.effective_profile == "fp16",
+        "default metadata is original request mode with fp16 effective profile");
+  const std::string original_preimage = ghostane::index_signature_preimage(original, 768);
+  const std::string expected_prefix =
+      "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|"
+      "weight_source_sha256=" + original.weight_source_sha256 + "|profile=fp16|compute_units=cpuAndNeuralEngine";
+  check(original_preimage == expected_prefix,
+        "original mode keeps the exact backward-compatible v1 signature preimage (no extra suffix)");
+  ghostane::ModelMetadata fp16 = original;
+  fp16.requested_quant = "fp16";
+  const std::string fp16_preimage = ghostane::index_signature_preimage(fp16, 768);
+  check(fp16_preimage == original_preimage + "|requested_quant=fp16",
+        "explicit fp16 signature preimage appends requested_quant=fp16");
+  for (const std::size_t dim : {std::size_t{128}, std::size_t{256}, std::size_t{512}, std::size_t{768}}) {
+    check(ghostane::compute_index_signature(original, dim) != ghostane::compute_index_signature(fp16, dim),
+          "original and fp16 IndexSignatures differ at dimension " + std::to_string(dim));
+  }
+  {
+    ghostane::ModelMetadata other = original;
+    other.source_dtype = "bf16-safetensors";
+    other.effective_profile = "ane-fp16+cpu-fp32";
+    other.profile = "ane-fp16+cpu-fp32";
+    other.weight_conversion = "bf16-source-to-required-ane-fp16";
+    const std::string wemm_original = ghostane::index_signature_preimage(other, 1024);
+    other.requested_quant = "fp16";
+    const std::string wemm_fp16 = ghostane::index_signature_preimage(other, 1024);
+    check(wemm_fp16 == wemm_original + "|requested_quant=fp16" && wemm_original != wemm_fp16,
+          "WeMM original/fp16 signatures also differ by requested_quant");
+  }
+
+  const std::string body_original = ghostane::render_model_metadata_json(original);
+  std::string error;
+  const auto root_original = ghostane::json::parse(body_original, &error);
+  check(root_original.has_value(), "original /props document is strict JSON: " + error);
+  if (root_original.has_value()) {
+    check(string_is(root_original->find("requested_quant"), "original"),
+          "/props reports requested_quant=original");
+    check(string_is(root_original->find("source_dtype"), original.source_dtype) &&
+              !original.source_dtype.empty(),
+          "/props reports source_dtype");
+    check(string_is(root_original->find("effective_profile"), "fp16") &&
+              string_is(root_original->find("profile"), "fp16"),
+          "/props reports effective_profile and profile");
+    check(root_original->find("weight_conversion") != nullptr &&
+              root_original->find("weight_conversion")->type == ghostane::json::Value::Type::String,
+          "/props reports the weight conversion route");
+  }
+  fp16.source_dtype = "bf16-safetensors";
+  fp16.effective_profile = "ane-fp16+cpu-fp32";
+  fp16.profile = "ane-fp16+cpu-fp32";
+  fp16.model = "wemm-embedding-omni-0.9b";
+  fp16.default_dimensions = 1024;
+  fp16.mrl_dimensions = {};
+  fp16.normalization = "bf16_prefix";
+  const auto root_fp16 = ghostane::json::parse(ghostane::render_model_metadata_json(fp16), &error);
+  check(root_fp16.has_value(), "fp16 /props document is strict JSON: " + error);
+  if (root_fp16.has_value()) {
+    check(string_is(root_fp16->find("requested_quant"), "fp16"), "/props reports requested_quant=fp16");
+    check(string_is(root_fp16->find("source_dtype"), "bf16-safetensors"),
+          "/props reports source_dtype=bf16-safetensors");
+    check(string_is(root_fp16->find("effective_profile"), "ane-fp16+cpu-fp32") &&
+              string_is(root_fp16->find("profile"), "ane-fp16+cpu-fp32"),
+          "/props reports actual WeMM ANE profile in both effective_profile and profile");
+    check(string_is(root_fp16->find("index_signature"), ghostane::compute_index_signature(fp16, 1024)),
+          "/props fp16 index_signature matches the fp16 preimage hash");
+  }
+  {
+    ghostane::ModelMetadata original_weMM = fp16;
+    original_weMM.requested_quant = "original";
+    original_weMM.profile = "ane-fp16+cpu-fp32";
+    const auto root_wemm_original =
+        ghostane::json::parse(ghostane::render_model_metadata_json(original_weMM), &error);
+    check(root_wemm_original.has_value() && root_wemm_original->find("index_signature") &&
+              root_wemm_original->find("index_signatures") &&
+              root_wemm_original->find("index_signature")->string !=
+                  root_fp16->find("index_signature")->string,
+          "/props WeMM original and fp16 signatures differ");
+  }
+  {
+    std::string list_error;
+    const auto list = ghostane::json::parse(ghostane::render_model_list_json(fp16), &list_error);
+    const ghostane::json::Value *data = list ? list->find("data") : nullptr;
+    check(list.has_value() && data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 1 &&
+              string_is(data->array[0].find("requested_quant"), "fp16") &&
+              string_is(data->array[0].find("source_dtype"), "bf16-safetensors") &&
+              string_is(data->array[0].find("profile"), "ane-fp16+cpu-fp32"),
+          "/v1/models data[0] carries requested_quant, source_dtype and profile");
+  }
+}
+
+class FakeQuantBackend final : public ghostane::EmbeddingBackend {
+ public:
+  FakeQuantBackend() { metadata_ = fixture_metadata(); }
+  const std::string &model_name() const override { return metadata_.model; }
+  const ghostane::ModelMetadata &metadata() const override { return metadata_; }
+  ghostane::EmbedResultKind embed_raw_text(const std::string &, ghostane::EmbeddingVector *out,
+                                           std::string *) const override {
+    out->values.assign(metadata_.default_dimensions, 0.0f);
+    out->values[0] = 1.0f;
+    out->token_count = 4;
+    return ghostane::EmbedResultKind::kOk;
+  }
+  ghostane::ModelMetadata metadata_;
+};
+
+void test_embedding_response_reports_quant() {
+  std::printf("\n[/v1/embeddings quant reporting]\n");
+  FakeQuantBackend backend;
+  auto post = [&](const std::string &body) {
+    ghostane::HttpRequest request;
+    request.method = "POST";
+    request.target = "/v1/embeddings";
+    request.body = body;
+    return ghostane::handle_embedding_request(request, &backend, ghostane::ReadinessState::kReady);
+  };
+  const auto original_response = post(R"({"input":"hello"})");
+  std::string error;
+  const auto original_root = ghostane::json::parse(original_response->body, &error);
+  check(original_response.has_value() && original_response->status == 200 && original_root.has_value(),
+        "original embedding response is 200 strict JSON: " + error);
+  if (original_root.has_value()) {
+    check(string_is(original_root->find("requested_quant"), "original") &&
+              string_is(original_root->find("source_dtype"), backend.metadata_.source_dtype) &&
+              string_is(original_root->find("effective_profile"), "fp16") &&
+              string_is(original_root->find("profile"), "fp16"),
+          "embedding response reports requested_quant, source_dtype, effective_profile and profile");
+  }
+  backend.metadata_ = fixture_metadata();
+  backend.metadata_.requested_quant = "fp16";
+  const auto fp16_response = post(R"({"input":"hello"})");
+  const auto fp16_root = ghostane::json::parse(fp16_response->body, &error);
+  check(fp16_response.has_value() && fp16_response->status == 200 && fp16_root.has_value(),
+        "fp16 embedding response is 200 strict JSON: " + error);
+  if (original_root.has_value() && fp16_root.has_value()) {
+    check(string_is(fp16_root->find("requested_quant"), "fp16") &&
+              string_is(fp16_root->find("profile"), "fp16"),
+          "fp16 embedding response reports requested_quant=fp16 and actual profile=fp16");
+    const auto *a = original_root->find("index_signature");
+    const auto *b = fp16_root->find("index_signature");
+    check(a && b && a->type == ghostane::json::Value::Type::String && b->type == ghostane::json::Value::Type::String &&
+              a->string != b->string,
+          "embedding response index_signature differs between original and fp16");
+  }
+}
+
+void test_coreml_cache_quant_separation() {
+  std::printf("\n[Core ML cache requested_quant separation]\n");
+  const fs::path temp = fs::temp_directory_path() / ("ghostane-t28-unit-" + std::to_string(static_cast<long long>(::getpid())));
+  std::error_code ec;
+  fs::remove_all(temp, ec);
+  fs::create_directories(temp);
+  ghostane::CoreMlSourceFingerprint source;
+  source.sha256 = std::string(64, 'c');
+  source.files = {{"model.bin", 4, std::string(64, 'd')}};
+  ghostane::CoreMlCacheConfig config;
+  config.os_version = "TestOS 1.0";
+  config.requested_quant = "original";
+  const std::string original_key = ghostane::compute_coreml_cache_key(source, config);
+  check(config.requested_quant == "original", "default Core ML cache config requested_quant is original");
+  ghostane::CoreMlCacheConfig fp16 = config;
+  fp16.requested_quant = "fp16";
+  const std::string fp16_key = ghostane::compute_coreml_cache_key(source, fp16);
+  check(original_key.size() == 64 && fp16_key.size() == 64 && original_key != fp16_key,
+        "original and fp16 select different content-addressed Core ML cache keys");
+  check(ghostane::coreml_cache_paths("/cache", original_key).entry_dir !=
+            ghostane::coreml_cache_paths("/cache", fp16_key).entry_dir,
+        "original and fp16 Core ML cache entry directories are distinct");
+  const fs::path artifact = temp / "artifact";
+  write_file(artifact / "model.mil", "mil");
+  write_file(artifact / "weights/weight.bin", "w");
+  ghostane::CoreMlCacheManifest manifest;
+  std::string error;
+  check(ghostane::build_coreml_cache_manifest(source, fp16, artifact.string(), &manifest, &error),
+        "fp16 manifest builds successfully: " + error);
+  const ghostane::Json manifest_json = ghostane::coreml_manifest_to_json(manifest);
+  check(manifest_json.find("config") != nullptr && manifest_json.find("config")->find("requested_quant") &&
+            manifest_json.find("config")->find("requested_quant")->as_string() == "fp16" &&
+            manifest_json.find("config")->find("profile")->as_string() == "fp16",
+        "manifest config records requested_quant=fp16 alongside actual profile=fp16");
+  ghostane::CoreMlCacheManifest roundtrip;
+  error.clear();
+  check(ghostane::coreml_manifest_from_json(manifest_json, &roundtrip, &error) &&
+            roundtrip.config.requested_quant == "fp16" && roundtrip.config.profile == "fp16" &&
+            roundtrip.cache_key == fp16_key,
+        "manifest roundtrip preserves requested_quant and fp16 cache key");
+  ghostane::CoreMlCacheManifest original_manifest;
+  check(ghostane::build_coreml_cache_manifest(source, config, artifact.string(), &original_manifest, &error),
+        "original manifest builds successfully: " + error);
+  const std::string original_text = ghostane::coreml_manifest_to_json(original_manifest).dump(2);
+  const std::string needle = "\"requested_quant\": \"original\"";
+  const std::size_t position = original_text.find(needle);
+  check(position != std::string::npos, "manifest JSON contains requested_quant to tamper/verify");
+  if (position != std::string::npos) {
+    std::string tampered = original_text;
+    tampered.replace(position, needle.size(), "\"requested_quant\": \"fp16\"");
+    ghostane::CoreMlCacheManifest parsed;
+    error.clear();
+    const bool parsed_ok = ghostane::coreml_manifest_from_json(ghostane::Json::parse(tampered), &parsed, &error);
+    check(parsed_ok && parsed.config.requested_quant == "fp16",
+          "tampered manifest requested_quant parses as fp16 and no longer matches original config key/validation");
+    check(ghostane::compute_coreml_cache_key(source, parsed.config) == fp16_key &&
+              ghostane::compute_coreml_cache_key(source, parsed.config) != original_key,
+          "tampered requested_quant changes the derived key, so validation rejects reuse");
+  }
+  fs::remove_all(temp, ec);
+}
+
+}  // namespace
+
+int main() {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  test_parse_modes();
+  test_policy_metadata();
+  test_cli_parsing();
+  test_signature_and_metadata_reports();
+  test_embedding_response_reports_quant();
+  test_coreml_cache_quant_separation();
+  std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
+  return g_failures == 0 ? 0 : 1;
+}

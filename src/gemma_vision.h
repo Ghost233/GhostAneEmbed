@@ -27,6 +27,7 @@ struct GemmaVisionOptions {
   std::string model_dir;
   std::string mmproj;      // explicit -mm/--mmproj package or containing directory
   std::string cache_dir;
+  std::string requested_quant = "original";
 };
 
 struct GemmaVisionResources {

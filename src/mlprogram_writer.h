@@ -1,0 +1,104 @@
+#pragma once
+
+// Minimal native writer for Core ML ML Program protobufs (model.mlmodel) and
+// MIL weight blobs (weight.bin). It emits the protobuf wire format directly,
+// so the runtime has no Python, coremltools or protobuf library dependency.
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ghostane {
+namespace mlprogram {
+
+// MILSpec.DataType values used by the generated Gemma graph.
+inline constexpr int kDataTypeBool = 1;
+inline constexpr int kDataTypeString = 2;
+inline constexpr int kDataTypeFloat16 = 10;
+inline constexpr int kDataTypeFloat32 = 11;
+inline constexpr int kDataTypeInt32 = 23;
+
+using Shape = std::vector<std::int64_t>;
+
+struct TensorType {
+  int data_type = 0;
+  Shape shape;
+};
+
+struct Value {
+  std::string name;
+  int data_type = 0;
+  Shape shape;
+};
+
+// One multi-array feature in the public Model.description function contract.
+struct ModelFeature {
+  std::string name;
+  std::int64_t coreml_data_type = 0;  // ArrayFeatureType.ArrayDataType (e.g. 65552 FLOAT16)
+  Shape shape;
+};
+
+struct ModelSpec {
+  std::string function_name;
+  std::string opset = "CoreML8";
+  std::vector<ModelFeature> inputs;
+  std::vector<ModelFeature> outputs;
+};
+
+// Appends FP16 weight tensors as MIL blob v2 entries. Offsets point at each
+// 64-byte blob header; data follows the header and is padded to 64 bytes.
+class WeightBlobStore {
+ public:
+  // Returns the byte offset of the new blob's metadata header.
+  std::uint64_t append(const std::vector<std::uint8_t> &raw_bytes);
+  std::size_t count() const;
+  std::uint64_t file_size() const;
+  // Full weight.bin bytes (file header + blob headers + data).
+  std::string serialize() const;
+
+ private:
+  struct Entry {
+    std::uint64_t offset = 0;
+    std::uint64_t size = 0;  // unpadded payload bytes
+    std::vector<std::uint8_t> data;
+  };
+  std::vector<Entry> entries_;
+  std::uint64_t next_offset_ = 64;
+};
+
+// Builds one MIL program function and serializes a complete Core ML Model
+// (specificationVersion 9, mlProgram field 502). All operations have unique
+// names and explicit tensor output types.
+class MilProgram {
+ public:
+  explicit MilProgram(std::string weight_file_name = "@model_path/weights/weight.bin");
+  ~MilProgram();
+  MilProgram(const MilProgram &) = delete;
+  MilProgram &operator=(const MilProgram &) = delete;
+
+  Value const_bool(bool value);
+  Value const_bools(const std::vector<bool> &values);
+  Value const_i32(const std::vector<std::int32_t> &values, const Shape &shape);
+  Value const_f32(float value);
+  Value const_string(const std::string &value);
+  Value const_f16_bits(const std::vector<std::uint16_t> &bits, const Shape &shape);
+  Value const_f16_bytes(const std::vector<std::uint8_t> &raw_little_endian, const Shape &shape);
+  Value const_blob(WeightBlobStore &store, const std::vector<std::uint8_t> &raw_little_endian,
+                   const Shape &shape, const std::string &name_hint = "W");
+
+  using Inputs = std::vector<std::pair<std::string, std::vector<Value>>>;
+  Value op(const std::string &type, const Inputs &inputs, int out_data_type, const Shape &out_shape,
+           const std::string &out_name = "");
+
+  std::size_t operation_count() const;
+  std::string serialize_model(const ModelSpec &spec) const;
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace mlprogram
+}  // namespace ghostane

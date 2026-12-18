@@ -10,7 +10,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ```
 
-当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T06 维度与索引签名、T13a 自动编译与内容寻址缓存、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）。
+当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T06 维度与索引签名、T13a 自动编译与内容寻址缓存、T14 Gemma 原始 safetensors 零 Python 原生转换、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务、T28 `--ane-quant original`（默认）与显式 `fp16` 档位隔离，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）。
 
 - `-m/--model <embeddinggemma-2-F16.gguf>`：只读加载 GGUF 元数据中的 `tokenizer.ggml.*` 词表与分词器（要求 `tokenizer.ggml.model=gemma4`），提供 `/tokenize`、`/detokenize`；未加载推理模型，`/health` 保持 `503 {"status":"not_loaded"}`，`/v1/embeddings` 返回 503。
 - `-m/--model <model-dir>`：加载兼容的 EmbeddingGemma 2 Core ML 包与外置词表，提供真实 `POST /v1/embeddings`（单条 raw 文本，短桶 64 tokens）。目录需包含：
@@ -25,7 +25,7 @@ T03 实际执行档位与设备：
 
 - 权重/计算图：`junmo-k/embeddinggemma-2-ane` 的 fp16 ML Program（`compute_precision FLOAT16`），使用 `MLComputeUnitsCPUAndNeuralEngine`；`embed_64` 在 `cpuAndNeuralEngine` 计算计划下全部加权算子首选 `neural_engine`，并在运行时由 IOKit 记录 `ghost-ane-embed` 进程的 `H1xANELoadBalancerDirectPathClient` 客户端。
 - 启动时自动准备编译缓存（T13a）：缓存根优先级严格为 `--cache-dir <dir>` > 环境变量 `GHOST_ANE_EMBED_CACHE_DIR` > 独立默认用户缓存 `$HOME/Library/Caches/GhostAneEmbed`（随后回退 passwd 主目录，最后 `/tmp/GhostAneEmbed`）；帮助文本与本节均列明该优先级，原始模型目录始终只读。
-- 首次启动（缓存缺失）调用 `MLModel.compileModelAtURL` 一次，将编译产物与 `manifest.json` 原子发布到 `<cache-root>/coreml/<cache-key>/`。缓存键是内容寻址 SHA-256：覆盖只读源目录所有常规文件（含包内 `Manifest.json`、`model.mlmodel`、`weight.bin`、`embeddings.bf16`、`tokenizer.json`）的逐文件大小与内容 SHA-256 聚合指纹、模型名、功能名 `embed_64`、桶 `64` tokens、compute units `cpuAndNeuralEngine`、实际档位 `fp16` 与 OS 版本。
+- 首次启动（缓存缺失）调用 `MLModel.compileModelAtURL` 一次，将编译产物与 `manifest.json` 原子发布到 `<cache-root>/coreml/<cache-key>/`。缓存键是内容寻址 SHA-256：覆盖只读源目录所有常规文件（含包内 `Manifest.json`、`model.mlmodel`、`weight.bin`、`embeddings.bf16`、`tokenizer.json`）的逐文件大小与内容 SHA-256 聚合指纹、模型名、功能名 `embed_64`、桶 `64` tokens、compute units `cpuAndNeuralEngine`、实际档位 `fp16`、请求模式 `requested_quant`（T28：`original`/`fp16`）与 OS 版本。
 - 再次启动先校验 `manifest.json` 的格式、cache key、源指纹与文件清单、配置/档位/OS 及 artifact 每个文件的字节数与 SHA-256；校验通过（cache hit）直接从缓存加载，不调用 `compileModelAtURL`，也不改写 manifest/artifact。源或配置变化会选中新条目或触发失效重编译；缺失/损坏的 manifest 或 artifact、以及“manifest 有效但 Core ML 加载失败”的情况会带明确诊断安全重建（临时 staging 目录编译，原子替换 artifact 并 fsync+rename 写 manifest）；不可写缓存路径以非零退出并报告缓存路径与原因。
 - 启动加载期间 `GET /health` 返回 `503 {"status":"loading"}`，`POST /v1/embeddings` 返回 `503 {"error":"model is loading"}`；加载完成后 `/health` 返回 `200 {"status":"ok"}`。
 - 分词：raw 文本不自动添加任务前缀，按 `[<bos>] + encode(text, add_special_tokens=False) + [<eos>]` 形成输入序列；外置词表行按 `bf16 -> fp32 × √512 -> fp16` 写入 `inputs_embeds`。
@@ -89,6 +89,10 @@ CLI 兼容 `--embedding`、`--embeddings` 与省略该开关，三者行为一�
 | `mrl_dimensions` | `[128, 256, 512, 768]` |
 | `normalization` | `l2` |
 | `profile` / `compute_units` | 实际档位 `fp16` / `cpuAndNeuralEngine`（`embed_64` ML Program） |
+| `requested_quant` | 用户请求的 `--ane-quant` 模式：`original`（默认）或 `fp16`（T28） |
+| `source_dtype` | 只读源实际数据类型：Gemma 为 `fp16-mlprogram+bf16-embedding-table`；WeMM 为 `bf16-safetensors` |
+| `effective_profile` | 实际执行档位：Gemma 为 `fp16`；WeMM 为 `ane-fp16+cpu-fp32`（与 `profile` 同义并列报告） |
+| `weight_conversion` | 源到执行的转换路线：Gemma `source-fp16-passthrough-no-requantization`；WeMM `bf16-source-to-required-ane-fp16-no-lower-bit-requant` |
 | `weight_source_sha256` | 只读权重源聚合指纹（SHA-256，覆盖 Core ML 包 3 文件、`embeddings.bf16`、`tokenizer.json`） |
 | `weight_source_files` | 上述 5 个只读源文件各自的 SHA-256 |
 | `index_signature` | 默认 768 维的确定性 IndexSignature（SHA-256 hex） |
@@ -98,7 +102,7 @@ CLI 兼容 `--embedding`、`--embeddings` 与省略该开关，三者行为一�
 签名口径（均以 `|` 连接，`SHA-256` 小写 hex）：
 
 - 权重源聚合：`SHA256("GhostAneEmbed|weight-source-v1|" + 按相对路径字典序的 "label=sha256" 列表)` → `weight_source_sha256`。
-- 单维度签名：`SHA256("GhostAneEmbed|index-signature-v1|model=<model>|dimensions=<d>|normalization=<normalization>|weight_source_sha256=<aggregate>|profile=<profile>|compute_units=<compute_units>")`。模型、维度、归一化、权重源指纹、实际档位任一变化都会改变签名；`/v1/embeddings` 响应携带本次请求维度的 `index_signature`。
+- 单维度签名：默认 `original` 模式为 `SHA256("GhostAneEmbed|index-signature-v1|model=<model>|dimensions=<d>|normalization=<normalization>|weight_source_sha256=<aggregate>|profile=<profile>|compute_units=<compute_units>")`（v1 原文保持不变，兼容既有索引）；显式 `fp16` 模式追加 `|requested_quant=fp16` 后再取 SHA-256。模型、维度、归一化、权重源指纹、实际档位或请求模式任一变化都会改变签名；`/v1/embeddings` 响应携带本次请求维度的 `index_signature`。
 - 就绪门控：未加载返回 HTTP 503 `{"status":"not_loaded","ready":false,...}`；加载中返回 HTTP 503 `{"status":"loading","ready":false,...}`；不会在未就绪时输出模型签名。非 GET 方法返回 405。
 
 ### POST /tokenize
@@ -212,11 +216,18 @@ curl -s http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json' 
 - **CPU FP32 辅助**：18 层 GDN 的状态递推（causal conv1d + SiLU、gated delta recurrence、gated RMSNorm/SiLU 门控）与 6 层全注意力核心（q/k RMSNorm、partial RoPE、GQA 输出门控 softmax）、层间 RMSNorm、残差、token embedding 只读 mmap 查表与最终 `bf16_prefix` 池化保持 CPU FP32；没有 CPU 冒充 ANE 的静默回退。
 - **原生语义**：原生 `tokenizer.json` 分词器渲染 WeMM 用户轮模板并以 `<embedding>`（248077）结尾；默认 1024 维，按模型原生 `bf16_prefix` 做 bf16 精度 L2 归一化。
 - **短文本契约**：本单仅实现 64 tokens 短桶（含模板与末尾 `<embedding>`）单条 raw 字符串。超过 64 tokens 返回 HTTP 400 并报告真实 token 数与上限，不静默截断；批量数组、`messages`、非 raw `input_type`、`dimensions`（MRL）、`base64` 编码、未知字段和非法 JSON 均显式 400 且不影响后续请求。`/tokenize`、`/detokenize` 在 WeMM 服务下显式返回 501（不冒充兼容）。
-- **准备与缓存**：首次准备从只读源解宽/融合并写 `<cache-dir>/wemm-ane-fp16` 下的 96 个 FP16 权重 blob（约 949 MB）与 manifest；缓存键覆盖 `config.json` SHA-256、完整 `model.safetensors` SHA-256、fp16 档位与短桶长度。热启动按源文件 size/mtime 门禁核对 manifest 与全部 blob 大小后复用，跳过源权重读取、融合与整文件哈希；私有 ANE 内核仍在进程内动态加载/编译。`--cache-dir` 不可写时自动无损回退为无缓存准备。
+- **准备与缓存**：首次准备从只读源解宽/融合并写 `<cache-dir>/wemm-ane-fp16` 下的 96 个 FP16 权重 blob（约 949 MB）与 manifest；缓存键覆盖 `config.json` SHA-256、完整 `model.safetensors` SHA-256、fp16 实际档位、短桶长度与 `requested_quant`（`original`/`fp16`），索引文件名也按 `requested_quant` 区分，两种模式共享缓存根时各自独立、绝不串用；热启动按源文件 size/mtime 门禁核对 manifest（含 `requested_quant`）与全部 blob 大小后复用，跳过源权重读取、融合与整文件哈希；私有 ANE 内核仍在进程内动态加载/编译。`--cache-dir` 不可写时自动无损回退为无缓存准备。
 - **数值**：官方三例 HTTP 向量均为有限 1024 维，L2 范数误差 ≤ 1.03e-4；对 T19 官方 PyTorch FP32 余弦最小 0.999880，对 T20 CPU FP32 余弦最小 0.999882（FP16 高精度源门限 0.999）。
 - **私有接口不可用**：`GHOSTANE_ANE_LIBRARY_PATH` 指向缺失库或缺少 `_ANE*` 类的库时，真实服务进程以退出码 1 失败，stderr 点名 `stage=dlopen` / `stage=resolve_classes`、要求类与“never falls back to CPU”，不会记录 ready 或冒充正式 ANE 成功。`otool -L` 无 `AppleNeuralEngine` 链接，Core ML 与 T20/T22 路径不变。
 - **证据与重放**：逐项输入/预期/实际、设备跟踪与命令见 [docs/evidence/t23-wemm-0.9b-text-service.md](docs/evidence/t23-wemm-0.9b-text-service.md)，机器可读结果见 [t23-wemm-0.9b-text-service.json](docs/evidence/t23-wemm-0.9b-text-service.json)；外部采集/独立复核工具见 [tools/wemm_serving_reference/README.md](tools/wemm_serving_reference/README.md)。
 - **范围边界**：长上下文分块服务 T24、任务前缀 T25a、WeMM MRL 签名 T25b、批量 T25c、GGUF/MLX 打包 T26/T27 不在本单；媒体输入、生成与动态 MoE 不在本服务内。
+
+## T28 原始权重与显式 FP16（`--ane-quant original` / `fp16`）
+
+- **CLI 约定**：新增 `--ane-quant <mode>`，默认 `original`，支持显式 `fp16`；两者在服务启动、`GET /props`、`GET /v1/models` 与 `POST /v1/embeddings` 中均可区分查询。尚未实现的档位 `auto`、`w8a16`、`w8a8`、`w4a16` 明确报错退出（退出码 1，说明当前构建仅实现 `original` 与 `fp16`）；未知值、缺少值、重复选项与非服务模式（`--self-check` / `--chunk-state-check`）用法以退出码 2 报错；`--help` 与本节同步说明。
+- **档位语义**：`original` 尽量保留源数值，只允许必需的反量化、布局转换与编译，不主动二次量化。Gemma 源本身是 fp16 ML Program + bf16 外部嵌入表，`original` 与显式 `fp16` 均直通源 fp16 图（实际档位 `fp16`，不二次量化）；WeMM 源是 bf16 safetensors，而私有 ANE kernel 权重为 FP16，因此两种模式都执行必需的 BF16→FP16 编码（`original` 不冒充未转换，不进一步做 W8A16/W8A8/W4A16）。请求模式由 `requested_quant` 明确区分，实际执行档位由 `effective_profile`/`profile` 报告，源类型由 `source_dtype` 报告，转换路线由 `weight_conversion` 报告。
+- **缓存与签名隔离**：Core ML `CoreMlCacheConfig.requested_quant` 进入 cache key 与 manifest 校验；WeMM 的 `requested_quant` 进入缓存键、每模式独立 index 文件名与 manifest 校验。original 与 fp16 的缓存键、清单路径、blob 目录互不相同，热启动各命中自己的条目；把 original 清单的 `requested_quant` 改为 fp16 后，original 启动会判定清单不匹配并重建恢复，绝不串用。`IndexSignature` 对显式 fp16 追加 `|requested_quant=fp16`，original 保持原 v1 签名，二者 `/props`、`/v1/models`、`/v1/embeddings` 签名均不同。
+- **数值与证据**：外部验收采集器逐项记录原始权重值域、BF16→FP16 最大绝对误差/均方根误差/溢出计数（Gemma 外部 `embeddings.bf16` 原始与 ×√512 输入路径；WeMM 文本主干 BF16 safetensors 及全 checkpoint 对照），Gemma 9 条与 WeMM 3 条官方参考向量余弦（均 ≥ 0.999）、original vs fp16 实测输出对照、缓存键/清单独立性、跨档位篡改恢复、非法档位退出码与只读源前后 SHA-256 不变。逐项输入/预期/实际见 [docs/evidence/t28-original-fp16.md](docs/evidence/t28-original-fp16.md)（机器可读 [t28-original-fp16.json](docs/evidence/t28-original-fp16.json)）；采集与重放方法见 [tools/t28_reference/README.md](tools/t28_reference/README.md)。
 
 ## 测试
 
@@ -238,6 +249,8 @@ ctest --test-dir build --output-on-failure
 - `gemma_cache_blackbox`：T13a 真实服务进程黑盒验收；模型目录通过 `-DGHOSTANE_GEMMA_COREML_DIR=<dir>` 或 `GHOSTANE_GEMMA_COREML_DIR` 提供，未提供时 SKIP（返回码 77）。测试在隔离临时 HOME/缓存目录中运行并自行校验原始只读源前后 SHA-256 不变。
 - `gemma_vision`：T34 纯单元测试（不依赖模型）：ImageIO/CoreGraphics 解码 PNG/JPEG/WebP、本地路径与 data URI 解码逐字节一致、HTTP 400 远程 URL/scheme/data URI 校验、严格 base64、目标缩放尺寸与预处理（patch/positions/valid/pool）、扁平对象/有序数组请求规范化、`-mm/--mmproj` CLI 解析、视觉资源解析（显式/自动/不完整回退纯文本）。
 - `gemma_vision_blackbox`：T34 真实服务黑盒验收；`GHOSTANE_GEMMA_COREML_DIR` 提供模型目录且含视觉资源时运行（缺少视觉资源时 SKIP 77）。覆盖 `/props`、`/v1/models` 模态声明、启动懒加载状态与首图懒加载/缓存日志、7 条官方参考用例的本地路径/data URI/MRL 对照、远程 URL 与非法媒体拒绝/恢复、文本在视觉加载前后一致、热缓存命中、以及无视觉资源目录的纯文本可用性与 501 诊断。
+- `ane_quant`：T28 档位枚举、解析/退出码分类、策略元数据、`requested_quant` 签名与 Core ML cache key/manifest 分离的无模型单元测试。
+- `ane_quant_blackbox`：T28 真实服务进程黑盒验收，覆盖 EmbeddingGemma 2 Core ML 与 WeMM 0.9B 两条正式路径：CLI 非法/未知/缺失/重复档位退出码、默认 original 与显式 fp16 的 `/props`/`/v1/models`/`/v1/embeddings` 字段、官方参考向量、缓存键/清单独立、热启动各自命中、跨档位篡改清单拒绝与重建恢复、original vs fp16 实测输出和只读源不变；模型目录通过 `-DGHOSTANE_GEMMA_COREML_DIR` / `-DWEMM_MODEL_DIR`（或环境变量）提供，两个都缺失时 SKIP（返回码 77）。
 - `wemm_unit`、`wemm_tokenizer`、`wemm_selfcheck`、`wemm_chunk_state`：T20/T21 WeMM CPU FP32 自检与分块状态回归（`WEMM_MODEL_DIR` 可选）。
 - `wemm_ane_segment`：T22 离线自检，真实私有 ANE 后端运行 WeMM 0.9B 第 0 层 `in_proj_qkv` 投影，复用 T20 CPU FP32 GDN 递推，再在 ANE 运行 `out_proj`，核对段输出与 CPU/官方参考（cosine ≥ 0.999）、私有接口不可用诊断与 T20 隔离；报告与设备跟踪工具见 [docs/self-check.md](docs/self-check.md) 与 `tools/ane_trace/`。
 - `wemm_serving`：T23 真实服务黑盒验收，自动识别 WeMM 目录，采样加载期 503 → 就绪 200、官方三例对 T19/T20 余弦 ≥ 0.999、原生长度/范数/usage、拒绝与恢复、冷/热缓存准备、`--embedding`/`--embeddings`/省略兼容、只读源和私有 ANE 不可用非零诊断；未提供 `WEMM_MODEL_DIR` 时显式 SKIP（返回码 77）。

@@ -1,10 +1,12 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 
 #include "embedding_http.h"
+#include "ane_quant.h"
 
 namespace ghostane {
 
@@ -14,6 +16,10 @@ struct GemmaEmbeddingOptions {
   std::string model_dir;
   std::string cache_dir;
   std::string mmproj;  // explicit -mm/--mmproj vision package; empty = auto-discover
+  // T28: serving request mode (--ane-quant, default original). Both implemented
+  // modes use the source fp16 ML Program; requested_quant still separates cache
+  // entries, manifests and IndexSignatures.
+  AneQuantMode quant = AneQuantMode::kOriginal;
 };
 
 struct GemmaEmbeddingInfo {
@@ -52,6 +58,24 @@ struct GemmaEmbeddingInfo {
   std::string vision_package_path;
   std::string vision_position_embeddings_path;
   std::string vision_function = "vision_280";
+  // T14 native safetensors -> Core ML conversion diagnostics.
+  bool raw_safetensors_mode = false;
+  std::string conversion_decision;  // generated | cache-hit | not-applicable
+  int conversion_calls = 0;
+  double conversion_ms = 0.0;
+  std::string conversion_report_path;
+  std::string source_model_sha256;
+  std::string source_config_sha256;
+  std::string source_tokenizer_sha256;
+  std::size_t weight_tensors = 0;
+  std::uint64_t weight_elements = 0;
+  std::uint64_t weight_overflow_count = 0;
+  std::uint64_t weight_nonfinite_count = 0;
+  double weight_max_abs = 0.0;
+  std::size_t graph_operations = 0;
+  std::size_t weight_blobs = 0;
+  std::uint64_t model_bytes = 0;
+  std::uint64_t raw_weight_bytes = 0;
 };
 
 // Fast, read-only validation of a compatible EmbeddingGemma 2 Core ML model

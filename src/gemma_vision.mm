@@ -691,6 +691,7 @@ bool GemmaVisionTower::encode_image(const DecodedImage &image, std::vector<float
     config.bucket_tokens = kSoftTokens;
     config.compute_units = "cpuAndNeuralEngine";
     config.profile = "fp16";
+    config.requested_quant = impl_->options.requested_quant.empty() ? "original" : impl_->options.requested_quant;
     NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
     config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
     CoreMlSourceFingerprint source;

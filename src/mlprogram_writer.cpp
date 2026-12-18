@@ -1,0 +1,397 @@
+#include "mlprogram_writer.h"
+
+#include <cstring>
+#include <map>
+#include <stdexcept>
+#include <string_view>
+
+namespace ghostane {
+namespace mlprogram {
+namespace {
+
+void append_varint(std::string &out, std::uint64_t value) {
+  while (value >= 0x80) {
+    out.push_back(static_cast<char>((value & 0x7f) | 0x80));
+    value >>= 7;
+  }
+  out.push_back(static_cast<char>(value));
+}
+
+void append_tag(std::string &out, int field_number, int wire_type) {
+  append_varint(out, (static_cast<std::uint64_t>(field_number) << 3) | static_cast<std::uint64_t>(wire_type));
+}
+
+void field_varint(std::string &out, int field_number, std::uint64_t value) {
+  append_tag(out, field_number, 0);
+  append_varint(out, value);
+}
+
+void field_message(std::string &out, int field_number, std::string_view bytes) {
+  append_tag(out, field_number, 2);
+  append_varint(out, bytes.size());
+  out.append(bytes);
+}
+
+void append_little_u32(std::string &out, std::uint32_t value) {
+  for (int i = 0; i < 4; ++i) out.push_back(static_cast<char>((value >> (8 * i)) & 0xff));
+}
+
+std::uint64_t unsigned32(std::int32_t value) {
+  return static_cast<std::uint64_t>(static_cast<std::int64_t>(value));
+}
+
+std::int64_t element_count(const Shape &shape) {
+  std::int64_t total = 1;
+  for (const std::int64_t dim : shape) total *= dim;
+  return total;
+}
+
+std::string shape_key(const Shape &shape) {
+  std::string key;
+  for (const std::int64_t dim : shape) {
+    key.append(reinterpret_cast<const char *>(&dim), sizeof(dim));
+  }
+  return key;
+}
+
+// CoreML.Specification.MILSpec.ValueType { tensorType = 1 }
+std::string serialize_value_type(int data_type, const Shape &shape) {
+  std::string tensor;
+  field_varint(tensor, 1, static_cast<std::uint64_t>(data_type));
+  if (!shape.empty()) field_varint(tensor, 2, static_cast<std::uint64_t>(shape.size()));
+  for (const std::int64_t dim : shape) {
+    std::string constant;
+    field_varint(constant, 1, static_cast<std::uint64_t>(dim));
+    std::string dimension;
+    field_message(dimension, 1, constant);
+    field_message(tensor, 3, dimension);
+  }
+  std::string value_type;
+  field_message(value_type, 1, tensor);
+  return value_type;
+}
+
+// MILSpec.Value with a tensor immediate value (STRING scalar).
+std::string serialize_string_value(const std::string &text) {
+  std::string strings;
+  field_message(strings, 1, text);
+  std::string tensor;
+  field_message(tensor, 4, strings);
+  std::string immediate;
+  field_message(immediate, 1, tensor);
+  std::string value;
+  field_message(value, 2, serialize_value_type(kDataTypeString, {}));
+  field_message(value, 3, immediate);
+  return value;
+}
+
+std::string serialize_named_value_type(const std::string &name, int data_type, const Shape &shape) {
+  std::string out;
+  field_message(out, 1, name);
+  field_message(out, 2, serialize_value_type(data_type, shape));
+  return out;
+}
+
+std::string serialize_attribute_map_entry(const std::string &key, const std::string &value_bytes) {
+  std::string entry;
+  field_message(entry, 1, key);
+  field_message(entry, 2, value_bytes);
+  return entry;
+}
+
+std::string serialize_binding_name(const std::string &name) {
+  std::string binding;
+  field_message(binding, 1, name);
+  return binding;
+}
+
+std::string serialize_argument_names(const std::vector<Value> &values) {
+  std::string argument;
+  for (const Value &value : values) field_message(argument, 1, serialize_binding_name(value.name));
+  return argument;
+}
+
+// ArrayFeatureType.ArrayDataType values used by Model.description.
+constexpr std::int64_t kArrayFloat16 = 65552;
+
+std::string serialize_multi_array_type(const ModelFeature &feature) {
+  std::string array;
+  if (!feature.shape.empty()) {
+    std::string packed;
+    for (const std::int64_t dim : feature.shape) append_varint(packed, static_cast<std::uint64_t>(dim));
+    field_message(array, 1, packed);
+  }
+  field_varint(array, 2, static_cast<std::uint64_t>(feature.coreml_data_type));
+  std::string feature_type;
+  field_message(feature_type, 5, array);
+  return feature_type;
+}
+
+std::string serialize_feature_description(const ModelFeature &feature) {
+  std::string out;
+  field_message(out, 1, feature.name);
+  field_message(out, 3, serialize_multi_array_type(feature));
+  return out;
+}
+
+}  // namespace
+
+std::uint64_t WeightBlobStore::append(const std::vector<std::uint8_t> &raw_bytes) {
+  Entry entry;
+  entry.offset = next_offset_;
+  entry.size = raw_bytes.size();
+  entry.data = raw_bytes;
+  const std::uint64_t padded = (entry.size + 63u) & ~static_cast<std::uint64_t>(63u);
+  entries_.push_back(std::move(entry));
+  next_offset_ += 64 + padded;
+  return entries_.back().offset;
+}
+
+std::size_t WeightBlobStore::count() const { return entries_.size(); }
+std::uint64_t WeightBlobStore::file_size() const { return next_offset_; }
+
+std::string WeightBlobStore::serialize() const {
+  std::string out(64, '\0');
+  if (out.size() < 64) throw std::runtime_error("weight header allocation failed");
+  std::uint32_t count = static_cast<std::uint32_t>(entries_.size());
+  std::uint32_t version = 2;
+  std::memcpy(out.data(), &count, 4);
+  std::memcpy(out.data() + 4, &version, 4);
+  for (const Entry &entry : entries_) {
+    if (out.size() != entry.offset) throw std::runtime_error("weight blob offset invariant violated");
+    std::string header(64, '\0');
+    const std::uint32_t magic = 0xdeadbeefu;
+    const std::uint32_t blob_version = 1;
+    std::memcpy(header.data(), &magic, 4);
+    std::memcpy(header.data() + 4, &blob_version, 4);
+    std::memcpy(header.data() + 8, &entry.size, 8);
+    const std::uint64_t data_offset = entry.offset + 64;
+    std::memcpy(header.data() + 16, &data_offset, 8);
+    out += header;
+    out.append(reinterpret_cast<const char *>(entry.data.data()), entry.data.size());
+    const std::size_t padded = static_cast<std::size_t>((entry.size + 63u) & ~static_cast<std::uint64_t>(63u));
+    out.append(padded - entry.data.size(), '\0');
+  }
+  if (out.size() != next_offset_) throw std::runtime_error("weight blob file size invariant violated");
+  return out;
+}
+
+struct MilProgram::Impl {
+  struct OpNode {
+    std::string serialized;
+  };
+  std::string weight_file_name;
+  std::vector<OpNode> operations;
+  std::map<std::string, Value> immediate_cache;
+  std::map<std::string, Value> blob_cache;
+  std::uint64_t counter = 0;
+
+  std::string next_name() { return "op_" + std::to_string(++counter); }
+
+  Value make_const(int data_type, const Shape &shape, const std::string &tensor_value,
+                   const std::string &name_hint, const std::string &cache_key, bool cache) {
+    if (cache) {
+      const auto it = immediate_cache.find(cache_key);
+      if (it != immediate_cache.end()) return it->second;
+    }
+    const std::string name = next_name();
+    std::string value;
+    field_message(value, 2, serialize_value_type(data_type, shape));
+    std::string immediate;
+    field_message(immediate, 1, tensor_value);
+    field_message(value, 3, immediate);
+    std::string operation;
+    field_message(operation, 1, "const");
+    field_message(operation, 3, serialize_named_value_type(name, data_type, shape));
+    field_message(operation, 5, serialize_attribute_map_entry("val", value));
+    field_message(operation, 5, serialize_attribute_map_entry("name", serialize_string_value(name)));
+    (void)name_hint;
+    operations.push_back({std::move(operation)});
+    Value result{name, data_type, shape};
+    if (cache) immediate_cache.emplace(cache_key, result);
+    return result;
+  }
+};
+
+MilProgram::MilProgram(std::string weight_file_name) : impl_(std::make_unique<Impl>()) {
+  impl_->weight_file_name = std::move(weight_file_name);
+}
+MilProgram::~MilProgram() = default;
+
+Value MilProgram::const_bool(bool value) {
+  std::string repeated;
+  field_message(repeated, 1, std::string(1, value ? '\x01' : '\x00'));
+  std::string tensor;
+  field_message(tensor, 3, repeated);
+  return impl_->make_const(kDataTypeBool, {}, tensor, "bool", std::string("bool:") + (value ? "1" : "0"),
+                           true);
+}
+
+Value MilProgram::const_bools(const std::vector<bool> &values) {
+  std::string packed;
+  for (const bool value : values) packed.push_back(value ? '\x01' : '\x00');
+  std::string repeated;
+  field_message(repeated, 1, packed);
+  std::string tensor;
+  field_message(tensor, 3, repeated);
+  std::string key = "bools:" + std::to_string(values.size()) + ":";
+  key += packed;
+  return impl_->make_const(kDataTypeBool, {static_cast<std::int64_t>(values.size())}, tensor, "bools", key,
+                           true);
+}
+
+Value MilProgram::const_i32(const std::vector<std::int32_t> &values, const Shape &shape) {
+  if (element_count(shape) != static_cast<std::int64_t>(values.size())) {
+    throw std::runtime_error("const_i32 value count does not match shape");
+  }
+  std::string packed;
+  for (const std::int32_t value : values) append_varint(packed, unsigned32(value));
+  std::string repeated;
+  field_message(repeated, 1, packed);
+  std::string tensor;
+  field_message(tensor, 2, repeated);
+  std::string key = "i32:" + shape_key(shape) + ":" + packed;
+  return impl_->make_const(kDataTypeInt32, shape, tensor, "i32", key, true);
+}
+
+Value MilProgram::const_f32(float value) {
+  std::uint32_t bits = 0;
+  std::memcpy(&bits, &value, 4);
+  std::string packed;
+  append_little_u32(packed, bits);
+  std::string repeated;
+  field_message(repeated, 1, packed);
+  std::string tensor;
+  field_message(tensor, 1, repeated);
+  std::string key = "f32:" + packed;
+  return impl_->make_const(kDataTypeFloat32, {}, tensor, "f32", key, true);
+}
+
+Value MilProgram::const_string(const std::string &value) {
+  std::string strings;
+  field_message(strings, 1, value);
+  std::string tensor;
+  field_message(tensor, 4, strings);
+  std::string key = "str:" + value;
+  return impl_->make_const(kDataTypeString, {}, tensor, "str", key, true);
+}
+
+Value MilProgram::const_f16_bytes(const std::vector<std::uint8_t> &raw_little_endian, const Shape &shape) {
+  const std::int64_t expected = element_count(shape) * 2;
+  if (static_cast<std::int64_t>(raw_little_endian.size()) != expected) {
+    throw std::runtime_error("const_f16_bytes size does not match shape");
+  }
+  std::string raw(reinterpret_cast<const char *>(raw_little_endian.data()), raw_little_endian.size());
+  std::string packed;
+  field_message(packed, 1, raw);
+  std::string tensor;
+  field_message(tensor, 7, packed);
+  std::string key = "f16b:" + shape_key(shape) + ":" + raw;
+  return impl_->make_const(kDataTypeFloat16, shape, tensor, "f16", key, true);
+}
+
+Value MilProgram::const_f16_bits(const std::vector<std::uint16_t> &bits, const Shape &shape) {
+  std::vector<std::uint8_t> raw;
+  raw.reserve(bits.size() * 2);
+  for (const std::uint16_t value : bits) {
+    raw.push_back(static_cast<std::uint8_t>(value & 0xff));
+    raw.push_back(static_cast<std::uint8_t>(value >> 8));
+  }
+  return const_f16_bytes(raw, shape);
+}
+
+Value MilProgram::const_blob(WeightBlobStore &store, const std::vector<std::uint8_t> &raw_little_endian,
+                            const Shape &shape, const std::string &name_hint) {
+  const std::int64_t expected = element_count(shape) * 2;
+  if (static_cast<std::int64_t>(raw_little_endian.size()) != expected) {
+    throw std::runtime_error("const_blob size does not match shape for " + name_hint);
+  }
+  std::string raw(reinterpret_cast<const char *>(raw_little_endian.data()), raw_little_endian.size());
+  std::string key = shape_key(shape) + ":" + raw;
+  const auto cached = impl_->blob_cache.find(key);
+  if (cached != impl_->blob_cache.end()) return cached->second;
+  const std::string name = impl_->next_name();
+  const std::uint64_t offset = store.append(raw_little_endian);
+  std::string value;
+  field_message(value, 2, serialize_value_type(kDataTypeFloat16, shape));
+  std::string blob;
+  field_message(blob, 1, impl_->weight_file_name);
+  field_varint(blob, 2, offset);
+  field_message(value, 5, blob);
+  std::string operation;
+  field_message(operation, 1, "const");
+  field_message(operation, 3, serialize_named_value_type(name, kDataTypeFloat16, shape));
+  field_message(operation, 5, serialize_attribute_map_entry("val", value));
+  field_message(operation, 5, serialize_attribute_map_entry("name", serialize_string_value(name)));
+  impl_->operations.push_back({std::move(operation)});
+  Value result{name, kDataTypeFloat16, shape};
+  impl_->blob_cache.emplace(std::move(key), result);
+  (void)name_hint;
+  return result;
+}
+
+Value MilProgram::op(const std::string &type, const Inputs &inputs, int out_data_type, const Shape &out_shape,
+                     const std::string &out_name) {
+  const std::string name = out_name.empty() ? impl_->next_name() : out_name;
+  std::string operation;
+  field_message(operation, 1, type);
+  for (const auto &[key, values] : inputs) {
+    std::string entry;
+    field_message(entry, 1, key);
+    field_message(entry, 2, serialize_argument_names(values));
+    field_message(operation, 2, entry);
+  }
+  field_message(operation, 3, serialize_named_value_type(name, out_data_type, out_shape));
+  field_message(operation, 5, serialize_attribute_map_entry("name", serialize_string_value(name)));
+  impl_->operations.push_back({std::move(operation)});
+  return Value{name, out_data_type, out_shape};
+}
+
+std::size_t MilProgram::operation_count() const { return impl_->operations.size(); }
+
+std::string MilProgram::serialize_model(const ModelSpec &spec) const {
+  // MILSpec.Function
+  std::string function;
+  for (const ModelFeature &input : spec.inputs) {
+    field_message(function, 1, serialize_named_value_type(input.name, static_cast<int>(input.coreml_data_type == kArrayFloat16 ? kDataTypeFloat16 : kDataTypeFloat32), input.shape));
+  }
+  field_message(function, 2, spec.opset);
+  std::string block;
+  for (const ModelFeature &output : spec.outputs) field_message(block, 2, output.name);
+  for (const auto &op : impl_->operations) field_message(block, 3, op.serialized);
+  std::string specialization_entry;
+  field_message(specialization_entry, 1, spec.opset);
+  field_message(specialization_entry, 2, block);
+  field_message(function, 3, specialization_entry);
+
+  // MILSpec.Program { version = 1; map<string, Function> functions = 2; }
+  std::string program;
+  field_varint(program, 1, 1);
+  std::string function_entry;
+  field_message(function_entry, 1, spec.function_name);
+  field_message(function_entry, 2, function);
+  field_message(program, 2, function_entry);
+
+  // CoreML.Specification.ModelDescription with one FunctionDescription.
+  std::string function_description;
+  field_message(function_description, 1, spec.function_name);
+  for (const ModelFeature &input : spec.inputs) {
+    field_message(function_description, 2, serialize_feature_description(input));
+  }
+  for (const ModelFeature &output : spec.outputs) {
+    field_message(function_description, 3, serialize_feature_description(output));
+  }
+  std::string description;
+  field_message(description, 20, function_description);
+  field_message(description, 21, spec.function_name);
+
+  // CoreML.Specification.Model { int32 specificationVersion = 1; ModelDescription description = 2; mlProgram = 502; }
+  std::string model;
+  field_varint(model, 1, 9);
+  field_message(model, 2, description);
+  field_message(model, 502, program);
+  return model;
+}
+
+}  // namespace mlprogram
+}  // namespace ghostane

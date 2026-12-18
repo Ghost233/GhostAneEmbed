@@ -294,6 +294,13 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   body += "{\"model\":" + json::quote(response_model);
   body += ",\"dimensions\":" + std::to_string(requested_dimensions);
   body += ",\"normalization\":" + json::quote(metadata.normalization);
+  body += ",\"requested_quant\":" +
+          json::quote(metadata.requested_quant.empty() ? "original" : metadata.requested_quant);
+  body += ",\"source_dtype\":" + json::quote(metadata.source_dtype);
+  body += ",\"effective_profile\":" +
+          json::quote(metadata.effective_profile.empty() ? metadata.profile : metadata.effective_profile);
+  body += ",\"profile\":" + json::quote(metadata.profile);
+  body += ",\"weight_conversion\":" + json::quote(metadata.weight_conversion);
   body += ",\"index_signature\":" + json::quote(compute_index_signature(metadata, requested_dimensions));
   body += ",\"object\":\"list\",\"usage\":{\"prompt_tokens\":" + std::to_string(tokens) +
           ",\"total_tokens\":" + std::to_string(tokens) + "},\"data\":[{\"object\":\"embedding\",";

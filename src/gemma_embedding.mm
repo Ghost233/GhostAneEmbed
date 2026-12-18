@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <cmath>
@@ -15,7 +16,9 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -24,8 +27,11 @@
 #include <vector>
 
 #include "tokenizer.h"
+#include "ane_quant.h"
 #include "coreml_cache.h"
+#include "gemma_safetensors_converter.h"
 #include "gemma_vision.h"
+#include "json_dom.h"
 #include "wemm_weights.h"
 
 // Small ARC holder keeps the Objective-C model reference out of the C++ header.
@@ -194,6 +200,111 @@ bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configurati
   return true;
 }
 
+
+bool allocate_generated_staging_dir(const CoreMlCachePaths &paths, std::string *out, std::string *error) {
+  std::error_code ec;
+  std::filesystem::create_directories(paths.entry_dir, ec);
+  if (ec) {
+    if (error != nullptr) {
+      *error = "cannot create Core ML cache directory '" + paths.entry_dir + "' under cache root '" +
+               paths.cache_dir + "': " + ec.message() +
+               " (check --cache-dir / GHOST_ANE_EMBED_CACHE_DIR writability)";
+    }
+    return false;
+  }
+  static std::atomic<unsigned long long> sequence{0};
+  for (int attempt = 0; attempt < 100; ++attempt) {
+    const std::string candidate =
+        paths.entry_dir + "/.staging-generated-" + std::to_string(static_cast<long long>(::getpid())) + "-" +
+        std::to_string(++sequence);
+    std::error_code exists_ec;
+    if (!std::filesystem::exists(candidate, exists_ec)) {
+      std::error_code mkdir_ec;
+      std::filesystem::create_directory(candidate, mkdir_ec);
+      if (mkdir_ec) {
+        if (error != nullptr) *error = "cannot create conversion staging directory '" + candidate + "': " + mkdir_ec.message();
+        return false;
+      }
+      if (out != nullptr) *out = candidate;
+      return true;
+    }
+  }
+  if (error != nullptr) *error = "cannot allocate a unique generated-asset staging directory below '" + paths.entry_dir + "'";
+  return false;
+}
+
+bool publish_generated_assets(const CoreMlCachePaths &paths, const std::string &staging_dir, std::string *error) {
+  const std::string names[] = {"EmbeddingGemma2Text.mlpackage", "embeddings.bf16", "tokenizer.json",
+                               "conversion_report.json"};
+  for (const std::string &name : names) {
+    const std::string staged = staging_dir + "/" + name;
+    const std::string target = paths.entry_dir + "/" + name;
+    std::error_code ec;
+    if (!std::filesystem::exists(staged, ec)) {
+      if (error != nullptr) *error = "generated asset '" + name + "' is missing from the staging directory";
+      return false;
+    }
+    ec.clear();
+    std::filesystem::remove_all(target, ec);
+    if (ec) {
+      if (error != nullptr) *error = "cannot replace cached generated asset '" + target + "': " + ec.message();
+      return false;
+    }
+    ec.clear();
+    std::filesystem::rename(staged, target, ec);
+    if (ec) {
+      if (error != nullptr) *error = "cannot publish generated asset '" + target + "': " + ec.message();
+      return false;
+    }
+  }
+  std::error_code cleanup_ec;
+  std::filesystem::remove_all(staging_dir, cleanup_ec);
+  return true;
+}
+
+bool read_conversion_report(const std::string &entry_dir, GemmaEmbeddingInfo *info, std::string *error) {
+  const std::string path = entry_dir + "/conversion_report.json";
+  std::ifstream in(path, std::ios::binary);
+  if (!in) {
+    if (error != nullptr) *error = "cannot read conversion report '" + path + "'";
+    return false;
+  }
+  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  try {
+    const Json document = Json::parse(text);
+    const Json *weights = document.find("weights");
+    const Json *package = document.find("package");
+    if (weights == nullptr || !weights->is_object() || package == nullptr || !package->is_object()) {
+      throw JsonError("missing weights/package section");
+    }
+    info->weight_tensors = static_cast<std::size_t>(weights->at("tensors").as_int64());
+    info->weight_elements = static_cast<std::uint64_t>(weights->at("elements").as_int64());
+    info->weight_overflow_count = static_cast<std::uint64_t>(weights->at("overflow_count").as_int64());
+    info->weight_nonfinite_count = static_cast<std::uint64_t>(weights->at("nonfinite_count").as_int64());
+    info->weight_max_abs = weights->at("max_abs").as_number();
+    info->graph_operations = static_cast<std::size_t>(package->at("operations").as_int64());
+    info->weight_blobs = static_cast<std::size_t>(package->at("weight_blobs").as_int64());
+    info->model_bytes = static_cast<std::uint64_t>(package->at("model_mlmodel_bytes").as_int64());
+    info->raw_weight_bytes = static_cast<std::uint64_t>(package->at("weight_bin_bytes").as_int64());
+    if (const Json *source = document.find("source"); source != nullptr && source->is_object()) {
+      if (const Json *files = source->find("files"); files != nullptr && files->is_array()) {
+        for (const Json &item : files->as_array()) {
+          if (!item.is_object()) continue;
+          const std::string name = item.at("path").as_string();
+          const std::string digest = item.at("sha256").as_string();
+          if (name == "model.safetensors") info->source_model_sha256 = digest;
+          else if (name == "config.json") info->source_config_sha256 = digest;
+          else if (name == "tokenizer.json") info->source_tokenizer_sha256 = digest;
+        }
+      }
+    }
+    return true;
+  } catch (const std::exception &exception) {
+    if (error != nullptr) *error = "invalid conversion report '" + path + "': " + exception.what();
+    return false;
+  }
+}
+
 float bf16_to_float(std::uint16_t bits) {
   const std::uint32_t widened = static_cast<std::uint32_t>(bits) << 16;
   float value = 0.0f;
@@ -249,6 +360,9 @@ bool validate_gemma_model_directory(const std::string &model_dir, std::string *e
   if (!std::filesystem::is_directory(root, ec)) {
     return fail("'" + model_dir + "' is not a directory");
   }
+  if (looks_like_gemma_safetensors_directory(model_dir)) {
+    return validate_gemma_safetensors_directory(model_dir, error);
+  }
   const std::filesystem::path package = root / kPackageDirName;
   if (!std::filesystem::is_directory(package, ec)) {
     return fail("'" + model_dir + "' is a directory without a compatible EmbeddingGemma 2 Core ML package: missing '" +
@@ -282,11 +396,16 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   };
   if (!validate_gemma_model_directory(options.model_dir, error)) return nullptr;
   if (options.cache_dir.empty()) return fail("cache directory is empty");
+  if (!ane_quant_is_implemented(options.quant)) {
+    return fail("requested --ane-quant mode is not implemented by this build");
+  }
+  const AneQuantPolicy quant_policy = ane_quant_policy(AneQuantBackend::kGemmaCoreMl, options.quant);
 
   GemmaVisionOptions vision_options;
   vision_options.model_dir = options.model_dir;
   vision_options.mmproj = options.mmproj;
   vision_options.cache_dir = options.cache_dir;
+  vision_options.requested_quant = quant_policy.requested_quant;
   GemmaVisionResources vision_resources;
   std::string vision_resolve_error;
   if (!resolve_gemma_vision_resources(vision_options, &vision_resources, &vision_resolve_error)) {
@@ -316,54 +435,77 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.vision_position_embeddings_path = vision_resources.position_embeddings_path;
     impl.info.vision_function = kGemmaVisionFunctionName;
     const std::string root = options.model_dir;
-    const std::string package_path = root + "/" + kPackageDirName;
+    const bool raw_mode = looks_like_gemma_safetensors_directory(root);
 
-    std::string tokenizer_error;
-    impl.tokenizer = GemmaTokenizer::load_from_tokenizer_json(root + "/tokenizer.json", &tokenizer_error);
-    if (!impl.tokenizer) return fail(tokenizer_error);
-
-    const std::string table_path = root + "/embeddings.bf16";
-    const int fd = ::open(table_path.c_str(), O_RDONLY);
-    if (fd < 0) {
-      return fail("cannot open '" + table_path + "': " + std::strerror(errno));
-    }
-    struct stat table_stat {};
-    if (::fstat(fd, &table_stat) != 0 || static_cast<std::uint64_t>(table_stat.st_size) != kEmbeddingTableBytes) {
-      ::close(fd);
-      return fail("'" + table_path + "' does not have the expected " + std::to_string(kEmbeddingTableBytes) +
-                  " bytes");
-    }
-    void *mapping = ::mmap(nullptr, static_cast<std::size_t>(table_stat.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
-    ::close(fd);
-    if (mapping == MAP_FAILED) {
-      return fail("cannot map '" + table_path + "': " + std::strerror(errno));
-    }
-    impl.table_mapping = mapping;
-    impl.table_mapping_size = static_cast<std::size_t>(table_stat.st_size);
-    impl.embedding_table = static_cast<const std::uint16_t *>(mapping);
-
-    // T13a: the read-only source is fingerprinted and compiled into a
-    // content-addressed user cache entry with a validated manifest. Warm starts
-    // load a verified cache entry directly without invoking compileModelAtURL.
+    // T13a/T14: read-only sources are fingerprinted into a content-addressed
+    // user cache entry. A raw safetensors directory is converted natively into
+    // a generated package + external table inside that entry before compiling;
+    // a compatible package directory keeps its original T13a path.
     CoreMlCacheConfig cache_config;
     cache_config.model_name = kModelName;
     cache_config.function_name = kFunctionName;
     cache_config.bucket_tokens = kBucketTokens;
     cache_config.compute_units = "cpuAndNeuralEngine";
-    cache_config.profile = "fp16";
+    cache_config.profile = quant_policy.effective_profile;
+    cache_config.requested_quant = quant_policy.requested_quant;
     NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
     cache_config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
     CoreMlSourceFingerprint source_fingerprint;
     std::string cache_error;
-    if (!compute_coreml_source_fingerprint(root, &source_fingerprint, &cache_error)) {
+    if (raw_mode) {
+      if (!compute_gemma_raw_source_fingerprint(root, &source_fingerprint, &cache_error)) {
+        return fail("cannot fingerprint read-only EmbeddingGemma 2 safetensors source: " + cache_error);
+      }
+    } else if (!compute_coreml_source_fingerprint(root, &source_fingerprint, &cache_error)) {
       return fail("cannot fingerprint read-only Core ML source: " + cache_error);
     }
+    const std::string cache_key = compute_coreml_cache_key(source_fingerprint, cache_config);
+    const CoreMlCachePaths cache_paths = coreml_cache_paths(options.cache_dir, cache_key);
+    const std::string package_path = raw_mode ? cache_paths.entry_dir + "/" + kPackageDirName
+                                            : root + "/" + kPackageDirName;
+    const std::string tokenizer_path = raw_mode ? cache_paths.entry_dir + "/tokenizer.json" : root + "/tokenizer.json";
+    const std::string table_path = raw_mode ? cache_paths.entry_dir + "/embeddings.bf16" : root + "/embeddings.bf16";
     auto find_source_sha = [&](const std::string &relative_path) -> std::string {
       for (const CoreMlFileDigest &entry : source_fingerprint.files) {
         if (entry.path == relative_path) return entry.sha256;
       }
       return sha256_file(root + "/" + relative_path);
     };
+    std::string backend_error;
+    auto load_tokenizer_and_table = [&]() -> bool {
+      std::string tokenizer_error;
+      impl.tokenizer = GemmaTokenizer::load_from_tokenizer_json(tokenizer_path, &tokenizer_error);
+      if (!impl.tokenizer) {
+        backend_error = tokenizer_error;
+        return false;
+      }
+      const int fd = ::open(table_path.c_str(), O_RDONLY);
+      if (fd < 0) {
+        backend_error = "cannot open '" + table_path + "': " + std::strerror(errno);
+        return false;
+      }
+      struct stat table_stat {};
+      if (::fstat(fd, &table_stat) != 0 || static_cast<std::uint64_t>(table_stat.st_size) != kEmbeddingTableBytes) {
+        ::close(fd);
+        backend_error = "'" + table_path + "' does not have the expected " +
+                        std::to_string(kEmbeddingTableBytes) + " bytes";
+        return false;
+      }
+      void *mapping = ::mmap(nullptr, static_cast<std::size_t>(table_stat.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
+      ::close(fd);
+      if (mapping == MAP_FAILED) {
+        backend_error = "cannot map '" + table_path + "': " + std::strerror(errno);
+        return false;
+      }
+      impl.table_mapping = mapping;
+      impl.table_mapping_size = static_cast<std::size_t>(table_stat.st_size);
+      impl.embedding_table = static_cast<const std::uint16_t *>(mapping);
+      return true;
+    };
+    // Package-mode sources already provide tokenizer/table; load them before
+    // any cache compilation exactly as T13a did. Raw mode gets them from the
+    // generated cache entry after conversion/compile/publish.
+    if (!raw_mode && !load_tokenizer_and_table()) return fail(backend_error);
     impl.metadata.model = kModelName;
     impl.metadata.context_length = kBucketTokens;
     impl.metadata.modalities = impl.vision_available ? std::vector<std::string>{"text", "image"}
@@ -371,23 +513,15 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.default_dimensions = kEmbeddingDim;
     impl.metadata.mrl_dimensions = {128, 256, 512, 768};
     impl.metadata.normalization = "l2";
-    impl.metadata.profile = cache_config.profile;
+    impl.metadata.profile = quant_policy.effective_profile;
     impl.metadata.compute_units = cache_config.compute_units;
+    impl.metadata.requested_quant = quant_policy.requested_quant;
+    impl.metadata.source_dtype = raw_mode ? "bf16-safetensors" : quant_policy.source_dtype;
+    impl.metadata.effective_profile = quant_policy.effective_profile;
+    impl.metadata.weight_conversion =
+        raw_mode ? "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant" : quant_policy.weight_conversion;
     impl.metadata.function_name = kFunctionName;
     impl.metadata.bucket_tokens = kBucketTokens;
-    impl.metadata.weight_source_files = {
-        {"EmbeddingGemma2Text.mlpackage/Manifest.json",
-         find_source_sha("EmbeddingGemma2Text.mlpackage/Manifest.json")},
-        {"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
-         find_source_sha("EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel")},
-        {"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
-         find_source_sha("EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin")},
-        {"embeddings.bf16", find_source_sha("embeddings.bf16")},
-        {"tokenizer.json", find_source_sha("tokenizer.json")},
-    };
-    impl.metadata.weight_source_sha256 = compute_weight_source_sha256(impl.metadata.weight_source_files);
-    const std::string cache_key = compute_coreml_cache_key(source_fingerprint, cache_config);
-    const CoreMlCachePaths cache_paths = coreml_cache_paths(options.cache_dir, cache_key);
 
     impl.info.package_path = package_path;
     impl.info.compiled_model_path = cache_paths.artifact_dir;
@@ -399,6 +533,9 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.cache_manifest_path = cache_paths.manifest_path;
     impl.info.cache_profile = cache_config.profile;
     impl.info.cache_compute_units = cache_config.compute_units;
+    impl.info.raw_safetensors_mode = raw_mode;
+    impl.info.conversion_decision = raw_mode ? "cache-hit" : "not-applicable";
+    impl.info.conversion_report_path = raw_mode ? cache_paths.entry_dir + "/conversion_report.json" : "";
 
     MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
     configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
@@ -419,52 +556,153 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     std::string reason = validation_reason;
     double compile_ms = 0.0;
     double load_ms = 0.0;
+    double conversion_ms = 0.0;
     int compile_calls = 0;
+    int conversion_calls = 0;
     MLModel *model = nil;
     std::string cached_error;
-    if (validation == CoreMlCacheValidation::kHit) {
-      const auto load_start = Clock::now();
-      model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
-      load_ms = elapsed_ms(load_start);
+    if (raw_mode) {
+      if (validation == CoreMlCacheValidation::kHit) {
+        const auto load_start = Clock::now();
+        model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+        load_ms = elapsed_ms(load_start);
+        if (model == nil) {
+          decision = "invalid";
+          action = "compile";
+          reason = "cached Core ML model load failed despite valid manifest: " + cached_error;
+        }
+      }
       if (model == nil) {
-        // A manifest-valid artifact still failed to load (for example because
-        // Core ML itself rejects it); rebuild once rather than reuse it.
-        decision = "invalid";
-        action = "compile";
-        reason = "cached Core ML model load failed despite valid manifest: " + cached_error;
+        std::string generated_stage;
+        if (!allocate_generated_staging_dir(cache_paths, &generated_stage, &cache_error)) {
+          return fail(cache_error.empty() ? "cannot prepare Gemma conversion staging directory" : cache_error);
+        }
+        auto cleanup_generated = [&]() {
+          std::error_code cleanup_ec;
+          if (!generated_stage.empty()) std::filesystem::remove_all(generated_stage, cleanup_ec);
+        };
+        std::string artifact_staging;
+        if (!prepare_coreml_staging_path(cache_paths, &artifact_staging, &cache_error)) {
+          cleanup_generated();
+          return fail(cache_error.empty() ? "cannot prepare Core ML cache staging directory" : cache_error);
+        }
+        auto cleanup_all = [&]() {
+          cleanup_generated();
+          discard_coreml_staging(artifact_staging);
+        };
+        GemmaPackageReport package_report;
+        const auto conversion_start = Clock::now();
+        ++conversion_calls;
+        std::string generation_error;
+        if (!generate_gemma_coreml_package(root, generated_stage, &source_fingerprint, &package_report,
+                                           &generation_error)) {
+          cleanup_all();
+          return fail(generation_error + " (cache entry '" + cache_paths.entry_dir + "')");
+        }
+        conversion_ms = elapsed_ms(conversion_start);
+        impl.info.conversion_decision = "generated";
+        const auto compile_start = Clock::now();
+        ++compile_calls;
+        std::string compile_error;
+        const std::string staged_package = generated_stage + "/" + kPackageDirName;
+        const bool compiled = compile_package_into([NSString stringWithUTF8String:staged_package.c_str()],
+                                                   artifact_staging, &compile_error);
+        compile_ms = elapsed_ms(compile_start);
+        if (!compiled) {
+          cleanup_all();
+          return fail(compile_error + " (cache entry '" + cache_paths.entry_dir + "')");
+        }
+        CoreMlCacheManifest manifest;
+        if (!build_coreml_cache_manifest(source_fingerprint, cache_config, artifact_staging, &manifest, &cache_error)) {
+          cleanup_all();
+          return fail("cannot record compiled Core ML cache manifest: " + cache_error);
+        }
+        std::uint64_t generated_bytes = 0;
+        if (!scan_coreml_artifact(generated_stage, &manifest.generated_files, &generated_bytes, &cache_error)) {
+          cleanup_all();
+          return fail("cannot inventory generated Gemma cache assets: " + cache_error);
+        }
+        if (!publish_generated_assets(cache_paths, generated_stage, &cache_error)) {
+          cleanup_all();
+          return fail(cache_error.empty() ? "cannot publish generated Gemma cache assets" : cache_error);
+        }
+        generated_stage.clear();
+        if (!publish_coreml_cache_entry(cache_paths, artifact_staging, manifest, &cache_error)) {
+          discard_coreml_staging(artifact_staging);
+          return fail(cache_error.empty() ? "cannot publish compiled Core ML cache entry" : cache_error);
+        }
+        const auto load_start = Clock::now();
+        model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+        load_ms = elapsed_ms(load_start);
+        if (model == nil) {
+          return fail("failed to load Core ML function embed_64 from '" + cache_paths.artifact_dir +
+                      "' after converting and compiling: " + cached_error);
+        }
+      }
+    } else {
+      if (validation == CoreMlCacheValidation::kHit) {
+        const auto load_start = Clock::now();
+        model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+        load_ms = elapsed_ms(load_start);
+        if (model == nil) {
+          // A manifest-valid artifact still failed to load (for example because
+          // Core ML itself rejects it); rebuild once rather than reuse it.
+          decision = "invalid";
+          action = "compile";
+          reason = "cached Core ML model load failed despite valid manifest: " + cached_error;
+        }
+      }
+      if (model == nil) {
+        std::string staging_path;
+        if (!prepare_coreml_staging_path(cache_paths, &staging_path, &cache_error)) {
+          return fail(cache_error.empty() ? "cannot prepare Core ML cache staging directory" : cache_error);
+        }
+        const auto compile_start = Clock::now();
+        ++compile_calls;
+        std::string compile_error;
+        const bool compiled = compile_package_into([NSString stringWithUTF8String:package_path.c_str()], staging_path,
+                                                   &compile_error);
+        compile_ms = elapsed_ms(compile_start);
+        if (!compiled) {
+          discard_coreml_staging(staging_path);
+          return fail(compile_error + " (cache entry '" + cache_paths.entry_dir + "')");
+        }
+        CoreMlCacheManifest manifest;
+        if (!build_coreml_cache_manifest(source_fingerprint, cache_config, staging_path, &manifest, &cache_error)) {
+          discard_coreml_staging(staging_path);
+          return fail("cannot record compiled Core ML cache manifest: " + cache_error);
+        }
+        if (!publish_coreml_cache_entry(cache_paths, staging_path, manifest, &cache_error)) {
+          discard_coreml_staging(staging_path);
+          return fail(cache_error.empty() ? "cannot publish compiled Core ML cache entry" : cache_error);
+        }
+        const auto load_start = Clock::now();
+        model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
+        load_ms = elapsed_ms(load_start);
+        if (model == nil) {
+          return fail("failed to load Core ML function embed_64 from '" + cache_paths.artifact_dir +
+                      "' after compiling: " + cached_error);
+        }
       }
     }
-    if (model == nil) {
-      std::string staging_path;
-      if (!prepare_coreml_staging_path(cache_paths, &staging_path, &cache_error)) {
-        return fail(cache_error.empty() ? "cannot prepare Core ML cache staging directory" : cache_error);
-      }
-      const auto compile_start = Clock::now();
-      ++compile_calls;
-      std::string compile_error;
-      const bool compiled = compile_package_into([NSString stringWithUTF8String:package_path.c_str()], staging_path,
-                                                 &compile_error);
-      compile_ms = elapsed_ms(compile_start);
-      if (!compiled) {
-        discard_coreml_staging(staging_path);
-        return fail(compile_error + " (cache entry '" + cache_paths.entry_dir + "')");
-      }
-      CoreMlCacheManifest manifest;
-      if (!build_coreml_cache_manifest(source_fingerprint, cache_config, staging_path, &manifest, &cache_error)) {
-        discard_coreml_staging(staging_path);
-        return fail("cannot record compiled Core ML cache manifest: " + cache_error);
-      }
-      if (!publish_coreml_cache_entry(cache_paths, staging_path, manifest, &cache_error)) {
-        discard_coreml_staging(staging_path);
-        return fail(cache_error.empty() ? "cannot publish compiled Core ML cache entry" : cache_error);
-      }
-      const auto load_start = Clock::now();
-      model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
-      load_ms = elapsed_ms(load_start);
-      if (model == nil) {
-        return fail("failed to load Core ML function embed_64 from '" + cache_paths.artifact_dir +
-                    "' after compiling: " + cached_error);
-      }
+
+    if (raw_mode && !load_tokenizer_and_table()) return fail(backend_error);
+
+
+    impl.metadata.weight_source_files.clear();
+    for (const std::string &relative :
+         {std::string("EmbeddingGemma2Text.mlpackage/Manifest.json"),
+          std::string("EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel"),
+          std::string("EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin"),
+          std::string("embeddings.bf16"), std::string("tokenizer.json")}) {
+      const std::string digest = raw_mode ? sha256_file(cache_paths.entry_dir + "/" + relative)
+                                          : find_source_sha(relative);
+      impl.metadata.weight_source_files.emplace_back(relative, digest);
+    }
+    impl.metadata.weight_source_sha256 = compute_weight_source_sha256(impl.metadata.weight_source_files);
+    if (raw_mode) {
+      std::string report_error;
+      if (!read_conversion_report(cache_paths.entry_dir, &impl.info, &report_error)) return fail(report_error);
     }
 
     GAEGemmaCoreMlHolder *holder = [[GAEGemmaCoreMlHolder alloc] init];
@@ -498,6 +736,8 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.cache_load_ms = load_ms;
     impl.info.cache_total_ms = elapsed_ms(total_start);
     impl.info.cache_compile_calls = compile_calls;
+    impl.info.conversion_calls = conversion_calls;
+    impl.info.conversion_ms = conversion_ms;
     return engine;
   }
 }

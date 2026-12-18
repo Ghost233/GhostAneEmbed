@@ -21,10 +21,18 @@ std::string compute_weight_source_sha256(
 }
 
 std::string index_signature_preimage(const ModelMetadata &metadata, std::size_t dimensions) {
-  return std::string(kIndexSignatureScheme) + "|model=" + metadata.model +
-         "|dimensions=" + std::to_string(dimensions) + "|normalization=" + metadata.normalization +
-         "|weight_source_sha256=" + metadata.weight_source_sha256 + "|profile=" + metadata.profile +
-         "|compute_units=" + metadata.compute_units;
+  std::string preimage = std::string(kIndexSignatureScheme) + "|model=" + metadata.model +
+                          "|dimensions=" + std::to_string(dimensions) +
+                          "|normalization=" + metadata.normalization +
+                          "|weight_source_sha256=" + metadata.weight_source_sha256 +
+                          "|profile=" + metadata.profile + "|compute_units=" + metadata.compute_units;
+  // T28: original (the default) keeps the exact v1 preimage for compatibility.
+  // Explicit fp16 appends requested_quant, so original and fp16 signatures
+  // never collide even though both resolve to the same effective fp16 profile.
+  if (!metadata.requested_quant.empty() && metadata.requested_quant != "original") {
+    preimage += "|requested_quant=" + metadata.requested_quant;
+  }
+  return preimage;
 }
 
 std::string compute_index_signature(const ModelMetadata &metadata, std::size_t dimensions) {
@@ -112,6 +120,11 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
   body += ",\"normalization\":" + json::quote(metadata.normalization);
   body += ",\"profile\":" + json::quote(metadata.profile);
   body += ",\"compute_units\":" + json::quote(metadata.compute_units);
+  body += ",\"requested_quant\":" + json::quote(metadata.requested_quant.empty() ? "original" : metadata.requested_quant);
+  body += ",\"source_dtype\":" + json::quote(metadata.source_dtype);
+  body += ",\"effective_profile\":" +
+          json::quote(metadata.effective_profile.empty() ? metadata.profile : metadata.effective_profile);
+  body += ",\"weight_conversion\":" + json::quote(metadata.weight_conversion);
   body += ",\"function\":" + json::quote(metadata.function_name);
   body += ",\"bucket_tokens\":" + std::to_string(metadata.bucket_tokens);
   body += ",\"weight_source_sha256\":" + json::quote(metadata.weight_source_sha256);

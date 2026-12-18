@@ -15,6 +15,7 @@
 #include "coreml_cache.h"
 #include "embedding_http.h"
 #include "gemma_embedding.h"
+#include "gemma_safetensors_converter.h"
 #include "health.h"
 #include "http_server.h"
 #include "json_dom.h"
@@ -33,7 +34,7 @@ int main(int argc, char **argv) {
   if (!parsed.ok()) {
     std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, parsed.error.c_str());
     std::fprintf(stderr, "Try '%s --help' for more information.\n", ghostane::kProgramName);
-    return 2;
+    return parsed.error_exit_code;
   }
   if (parsed.options.show_help) {
     std::fputs(ghostane::help_text().c_str(), stdout);
@@ -80,7 +81,9 @@ int main(int argc, char **argv) {
     if (model_directory_mode) {
       model_dir = parsed.options.model;
       std::string error;
-      wemm_model_directory_mode = ghostane::looks_like_wemm_model_directory(model_dir);
+      const bool gemma_safetensors_mode = ghostane::looks_like_gemma_safetensors_directory(model_dir);
+      wemm_model_directory_mode =
+          !gemma_safetensors_mode && ghostane::looks_like_wemm_model_directory(model_dir);
       if (wemm_model_directory_mode) {
         if (!parsed.options.mmproj.empty()) {
           std::fprintf(stderr, "%s: option '--mmproj' is only supported for EmbeddingGemma 2 models\n",
@@ -192,13 +195,15 @@ int main(int argc, char **argv) {
 
   std::thread loader;
   if (model_directory_mode) {
+    const ghostane::AneQuantMode quant_mode = parsed.options.ane_quant;
     loader = std::thread([&readiness, &engine_mutex, &gemma_engine, &wemm_engine, &load_failed,
                           &load_error, model_dir, cache_dir, mmproj = parsed.options.mmproj,
-                          wemm_model_directory_mode]() {
+                          wemm_model_directory_mode, quant_mode]() {
       if (wemm_model_directory_mode) {
         ghostane::WemmEmbeddingOptions options;
         options.model_dir = model_dir;
         options.cache_dir = cache_dir;
+        options.quant = quant_mode;
         std::string error;
         std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
             ghostane::WemmEmbeddingEngine::load(options, &error);
@@ -224,12 +229,19 @@ int main(int argc, char **argv) {
                      "bucket=%d tokens output_dim=%d ane_trunk_layers=%d ane_kernels=%d (/health 200 ok)\n",
                      ghostane::kProgramName, info.model_name.c_str(), info.bucket_tokens,
                      info.output_dimension, info.layers, info.kernel_count);
+        const ghostane::ModelMetadata &md = loaded->metadata();
+        std::fprintf(stderr,
+                     "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
+                     "profile=%s weight_conversion=%s\n",
+                     ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
+                     md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
         return;
       }
       ghostane::GemmaEmbeddingOptions options;
       options.model_dir = model_dir;
       options.cache_dir = cache_dir;
       options.mmproj = mmproj;
+      options.quant = quant_mode;
       std::string error;
       std::shared_ptr<const ghostane::GemmaEmbeddingEngine> loaded =
           ghostane::GemmaEmbeddingEngine::load(options, &error);
@@ -284,10 +296,31 @@ int main(int argc, char **argv) {
                      "explicit 501 diagnostic)\n",
                      ghostane::kProgramName, info.vision_source.c_str(), info.vision_detail.c_str());
       }
+      if (info.raw_safetensors_mode) {
+        std::fprintf(stderr,
+                     "%s: gemma raw conversion decision=%s calls=%d conversion_ms=%.3f report=%s "
+                     "source_model_sha256=%s source_config_sha256=%s source_tokenizer_sha256=%s "
+                     "weight_tensors=%zu weight_elements=%llu overflow=%llu nonfinite=%llu max_abs=%.9g "
+                     "ops=%zu blobs=%zu model_bytes=%llu weight_bytes=%llu\n",
+                     ghostane::kProgramName, info.conversion_decision.c_str(), info.conversion_calls,
+                     info.conversion_ms, info.conversion_report_path.c_str(), info.source_model_sha256.c_str(),
+                     info.source_config_sha256.c_str(), info.source_tokenizer_sha256.c_str(), info.weight_tensors,
+                     static_cast<unsigned long long>(info.weight_elements),
+                     static_cast<unsigned long long>(info.weight_overflow_count),
+                     static_cast<unsigned long long>(info.weight_nonfinite_count), info.weight_max_abs,
+                     info.graph_operations, info.weight_blobs, static_cast<unsigned long long>(info.model_bytes),
+                     static_cast<unsigned long long>(info.raw_weight_bytes));
+      }
       std::fprintf(stderr,
                    "%s: embedding engine ready: model=%s compute_units=cpuAndNeuralEngine profile=fp16 "
                    "bucket=64 tokens (/health 200 ok)\n",
                    ghostane::kProgramName, info.model_name.c_str());
+      const ghostane::ModelMetadata &md = loaded->metadata();
+      std::fprintf(stderr,
+                   "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
+                   "profile=%s weight_conversion=%s\n",
+                   ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
+                   md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
     });
     std::fprintf(stderr, "%s listening on http://%s:%u (loading %s; /health returns 503)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
