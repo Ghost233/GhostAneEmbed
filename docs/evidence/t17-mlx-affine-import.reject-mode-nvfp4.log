@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t17-tmp/rejects/mode-nvfp4': unsupported MLX quantization mode 'nvfp4' in config.quantization (only 'affine' is supported)

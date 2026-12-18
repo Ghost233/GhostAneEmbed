@@ -15,11 +15,15 @@
 
 namespace ghostane {
 
+class MetricsRegistry;
+
 struct GemmaAudioOptions {
   std::string model_dir;
   std::string cache_dir;
   std::string mmproj;      // explicit audio-capable -mm/--mmproj path (optional)
   bool raw_safetensors = false;
+  // T39a lifecycle metrics observer (nullptr in standalone unit use).
+  MetricsRegistry *metrics = nullptr;
 };
 
 struct GemmaAudioResources {
@@ -66,6 +70,10 @@ class GemmaAudioTower final {
 
   bool loaded() const;
   const GemmaAudioInfo &info() const;
+
+  // T39a: prepare/load the audio tower now (before readiness when
+  // --preload-all is explicit). Idempotent once loaded.
+  bool preload(std::string *error);
   bool encode_audio(const GemmaAudioFeatures &features, std::vector<float> *out_tokens, int *out_soft_tokens,
                     std::string *error);
 
@@ -76,4 +84,3 @@ class GemmaAudioTower final {
 };
 
 }  // namespace ghostane
-

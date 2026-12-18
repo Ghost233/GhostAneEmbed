@@ -798,9 +798,10 @@ void verify_metadata_and_mrl(Service &service, const MrlReference &mrl) {
                  R_OK) == 0 &&
         ::access((service.model_dir + "/position_embeddings.f16").c_str(), R_OK) == 0;
     if (vision_resources_present) {
-      check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 2 &&
-                string_is(&modalities->array[0], "text") && string_is(&modalities->array[1], "image"),
-            "/props modalities is [text,image] when vision resources are present in the model directory");
+      check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 3 &&
+                string_is(&modalities->array[0], "text") && string_is(&modalities->array[1], "image") &&
+                string_is(&modalities->array[2], "video"),
+            "/props modalities is [text,image,video] when vision resources are present in the model directory");
     } else {
       check(modalities && modalities->type == ghostane::json::Value::Type::Array && modalities->array.size() == 1 &&
                 string_is(&modalities->array[0], "text"),

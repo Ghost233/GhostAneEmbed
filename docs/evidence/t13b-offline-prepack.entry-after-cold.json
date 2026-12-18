@@ -1,0 +1,32 @@
+{
+  "manifest.json": {
+    "bytes": 4038,
+    "sha256": "80b90cfafdb423c85b833ee41d29a04c124095ac44c4a0b26ea6c76df238b3d3",
+    "inode": 30009241,
+    "mtime_ns": 1797631187069423336
+  },
+  "EmbeddingGemma2Text.mlmodelc/coremldata.bin": {
+    "bytes": 2318,
+    "sha256": "7bfd92af9194384b70703756a1496e557a1a60a3a702650e4d4d2b78665273a2",
+    "inode": 30009238,
+    "mtime_ns": 1797631186438583623
+  },
+  "EmbeddingGemma2Text.mlmodelc/model.mil": {
+    "bytes": 25260316,
+    "sha256": "3d3fbc04b0ffb3b909ed5fcc3919e0ea43d34eb299814ba47d4f00e9062272dc",
+    "inode": 30009237,
+    "mtime_ns": 1797631186235207140
+  },
+  "EmbeddingGemma2Text.mlmodelc/analytics/coremldata.bin": {
+    "bytes": 243,
+    "sha256": "fa7984aadc1647d7ef7d11a4699991422d710977d3467e554164512ea78cbf8e",
+    "inode": 30009240,
+    "mtime_ns": 1797631186438431206
+  },
+  "EmbeddingGemma2Text.mlmodelc/weights/weight.bin": {
+    "bytes": 363060416,
+    "sha256": "44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d",
+    "inode": 30009236,
+    "mtime_ns": 1797596415178831577
+  }
+}

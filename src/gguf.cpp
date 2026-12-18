@@ -457,7 +457,118 @@ bool fixed_element_bytes(std::uint32_t type, std::uint64_t *bytes) {
   }
 }
 
+float fp16_bits_to_float(std::uint16_t bits) {
+  const std::uint32_t sign = static_cast<std::uint32_t>(bits & 0x8000u) << 16;
+  const std::uint32_t exponent = (bits >> 10) & 0x1fu;
+  const std::uint32_t mantissa = bits & 0x3ffu;
+  std::uint32_t out_bits = 0;
+  if (exponent == 0) {
+    if (mantissa == 0) {
+      out_bits = sign;
+    } else {
+      std::uint32_t m = mantissa;
+      int exp = -14;
+      while ((m & 0x400u) == 0) {
+        m <<= 1;
+        --exp;
+      }
+      m &= 0x3ffu;
+      out_bits = sign | (static_cast<std::uint32_t>(exp + 127) << 23) | (m << 13);
+    }
+  } else if (exponent == 0x1fu) {
+    out_bits = sign | 0x7f800000u | (mantissa << 13);
+  } else {
+    out_bits = sign | ((exponent - 15 + 127) << 23) | (mantissa << 13);
+  }
+  float value = 0.0f;
+  std::memcpy(&value, &out_bits, sizeof(value));
+  return value;
+}
+
+std::uint16_t q8_0_scale_bits(const std::uint8_t *block) {
+  return static_cast<std::uint16_t>(block[0] | (static_cast<std::uint16_t>(block[1]) << 8));
+}
+
 }  // namespace
+
+bool q8_0_decode_block(const std::uint8_t *block, float *out32, std::string *error) {
+  if (block == nullptr || out32 == nullptr) {
+    if (error != nullptr) *error = "internal: null Q8_0 block input/output";
+    return false;
+  }
+  const std::uint16_t bits = q8_0_scale_bits(block);
+  if ((bits & 0x7c00u) == 0x7c00u) {
+    if (error != nullptr) {
+      char message[96];
+      std::snprintf(message, sizeof(message), "non-finite Q8_0 scale (raw fp16 0x%04x)",
+                    static_cast<unsigned>(bits));
+      *error = message;
+    }
+    return false;
+  }
+  const float scale = fp16_bits_to_float(bits);
+  for (std::size_t i = 0; i < kQ8_0BlockElements; ++i) {
+    const std::int8_t q = static_cast<std::int8_t>(block[2 + i]);
+    out32[i] = scale * static_cast<float>(q);
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
+bool q8_0_validate(const std::uint8_t *data, std::uint64_t payload_bytes, std::uint64_t elements,
+                   std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (data == nullptr) return fail("internal: null Q8_0 payload");
+  if (elements % kQ8_0BlockElements != 0) {
+    return fail("Q8_0 element count " + std::to_string(elements) + " is not a multiple of 32");
+  }
+  const std::uint64_t blocks = elements / kQ8_0BlockElements;
+  if (blocks > UINT64_MAX / kQ8_0BlockBytes) return fail("Q8_0 payload byte size overflows");
+  const std::uint64_t expected = blocks * kQ8_0BlockBytes;
+  if (payload_bytes < expected) {
+    return fail("Q8_0 payload is truncated: expected " + std::to_string(expected) + " bytes for " +
+                std::to_string(elements) + " elements, got " + std::to_string(payload_bytes));
+  }
+  for (std::uint64_t block = 0; block < blocks; ++block) {
+    const std::uint16_t bits = q8_0_scale_bits(data + block * kQ8_0BlockBytes);
+    if ((bits & 0x7c00u) == 0x7c00u) {
+      char message[128];
+      std::snprintf(message, sizeof(message), "non-finite Q8_0 scale at block %llu (raw fp16 0x%04x)",
+                    static_cast<unsigned long long>(block), static_cast<unsigned>(bits));
+      return fail(message);
+    }
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
+bool q8_0_dequantize(const std::uint8_t *data, std::uint64_t payload_bytes, std::uint64_t elements,
+                     std::vector<float> *out, std::string *error) {
+  if (out == nullptr) {
+    if (error != nullptr) *error = "internal: null Q8_0 output";
+    return false;
+  }
+  out->clear();
+  if (!q8_0_validate(data, payload_bytes, elements, error)) return false;
+  const std::uint64_t blocks = elements / kQ8_0BlockElements;
+  out->resize(static_cast<std::size_t>(elements));
+  for (std::uint64_t block = 0; block < blocks; ++block) {
+    const std::uint8_t *source = data + block * kQ8_0BlockBytes;
+    std::string block_error;
+    if (!q8_0_decode_block(source, out->data() + block * kQ8_0BlockElements, &block_error)) {
+      if (error != nullptr) {
+        *error = "non-finite Q8_0 scale at block " + std::to_string(block) + ": " + block_error;
+      }
+      out->clear();
+      return false;
+    }
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
 
 struct MappedModel::Impl {
   int fd = -1;
@@ -648,18 +759,41 @@ bool read_model(const std::string &path, MappedModel *out, std::string *error) {
       return fail(prefix + "GGUF tensor '" + tensor.name + "': " + message);
     }
     tensor.type_name = ggml_type_name(tensor.ggml_type);
-    std::uint64_t element_bytes = 0;
-    if (!fixed_element_bytes(tensor.ggml_type, &element_bytes)) {
-      release();
-      return fail(prefix + "GGUF tensor '" + tensor.name + "' has unsupported ggml type " + tensor.type_name +
-                  " (code " + std::to_string(tensor.ggml_type) +
-                  "); high-precision GGUF import supports F32, F16 and BF16");
+    if (tensor.ggml_type == 8) {
+      // Q8_0 blocks run along the contiguous ne[0] dimension; every row must
+      // be a whole number of 32-element blocks.
+      if (tensor.dimensions[0] % kQ8_0BlockElements != 0) {
+        release();
+        return fail(prefix + "GGUF tensor '" + tensor.name + "' has Q8_0 block alignment violation: ne[0]=" +
+                    std::to_string(tensor.dimensions[0]) + " is not a multiple of 32");
+      }
+      std::uint64_t blocks = tensor.dimensions[0] / kQ8_0BlockElements;
+      for (std::size_t d = 1; d < tensor.dimensions.size(); ++d) {
+        if (blocks > UINT64_MAX / tensor.dimensions[d]) {
+          release();
+          return fail(prefix + "GGUF tensor '" + tensor.name + "' Q8_0 block count overflows");
+        }
+        blocks *= tensor.dimensions[d];
+      }
+      if (blocks > UINT64_MAX / kQ8_0BlockBytes) {
+        release();
+        return fail(prefix + "GGUF tensor '" + tensor.name + "' Q8_0 byte size overflows");
+      }
+      tensor.byte_size = blocks * kQ8_0BlockBytes;
+    } else {
+      std::uint64_t element_bytes = 0;
+      if (!fixed_element_bytes(tensor.ggml_type, &element_bytes)) {
+        release();
+        return fail(prefix + "GGUF tensor '" + tensor.name + "' has unsupported ggml type " + tensor.type_name +
+                    " (code " + std::to_string(tensor.ggml_type) +
+                    "); GGUF import supports F32, F16, BF16 and Q8_0");
+      }
+      if (elements > UINT64_MAX / element_bytes) {
+        release();
+        return fail(prefix + "GGUF tensor '" + tensor.name + "' byte size overflows");
+      }
+      tensor.byte_size = elements * element_bytes;
     }
-    if (elements > UINT64_MAX / element_bytes) {
-      release();
-      return fail(prefix + "GGUF tensor '" + tensor.name + "' byte size overflows");
-    }
-    tensor.byte_size = elements * element_bytes;
     if (!seen.emplace(tensor.name, i).second) {
       release();
       return fail(prefix + "duplicate GGUF tensor name '" + tensor.name + "'");
@@ -697,6 +831,14 @@ bool read_model(const std::string &path, MappedModel *out, std::string *error) {
                   std::to_string(tensor.absolute_offset) + ", " +
                   std::to_string(tensor.absolute_offset + tensor.byte_size) +
                   ") exceeds file size " + std::to_string(file_size));
+    }
+    if (tensor.ggml_type == 8) {
+      const std::uint64_t elements = (tensor.byte_size / kQ8_0BlockBytes) * kQ8_0BlockElements;
+      std::string scale_error;
+      if (!q8_0_validate(model->mapping + tensor.absolute_offset, tensor.byte_size, elements, &scale_error)) {
+        release();
+        return fail(prefix + "GGUF tensor '" + tensor.name + "' " + scale_error);
+      }
     }
   }
   *out = MappedModel();

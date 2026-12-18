@@ -1,0 +1,56 @@
+
+[GGUF gemma-embedding2 namespace mapping]
+ok   all 23 canonical Gemma tensor patterns map to the observed llama.cpp GGUF names
+ok   vision/audio/out-of-range/leading-zero names are not mapped
+
+[GGUF read-only mmap tensor region parsing and validation]
+ok   valid synthetic GGUF parses read-only: 
+ok   header, tensor count and default alignment 32 recorded
+ok   F16 tensor keeps GGUF ne dims, byte size and validated relative/absolute offsets
+ok   BF16/F32 high-precision tensor payload pointers resolve inside the read-only mapping
+ok   read_metadata remains available
+ok   MappedModel move keeps the mapping alive
+ok   bad magic rejected with diagnostic: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/bad-1.gguf' is not a GGUF file (bad magic)
+ok   truncated header rejected with diagnostic: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/bad-2.gguf': unexpected end of file while reading GGUF metadata
+ok   misaligned tensor offset rejected with diagnostic: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/bad-3.gguf': GGUF tensor 'bad_offset.weight' data offset 4 is not aligned to 32 bytes
+ok   out-of-bounds tensor offset rejected with diagnostic: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/bad-4.gguf': GGUF tensor 'oob.weight' data offset 1000000 is out of bounds for file size 4192
+ok   tensor payload exceeds file rejected with diagnostic: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/bad-5.gguf': GGUF tensor 'too_big.weight' data range [96, 2144) exceeds file size 1120
+ok   quantized type Q4_K rejected rejected with diagnostic: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/bad-6.gguf': GGUF tensor 'q4.weight' has unsupported ggml type Q4_K (code 12); GGUF import supports F32, F16, BF16 and Q8_0
+ok   unknown quantized type Q8_1 rejected rejected with diagnostic: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/bad-7.gguf': GGUF tensor 'q8_1.weight' has unsupported ggml type Q8_1 (code 9); GGUF import supports F32, F16, BF16 and Q8_0
+ok   Q8_0 block alignment (ne[0] not multiple of 32) rejected rejected with diagnostic: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/bad-8.gguf': GGUF tensor 'q8_align.weight' has Q8_0 block alignment violation: ne[0]=48 is not a multiple of 32
+ok   Q8_0 byte size overflow rejected rejected with diagnostic: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/bad-9.gguf': GGUF tensor 'q8_huge.weight' Q8_0 byte size overflows
+ok   duplicate tensor name rejected with diagnostic: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/bad-10.gguf': duplicate GGUF tensor name 'dup.weight'
+ok   zero dimension rejected with diagnostic: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/bad-11.gguf': GGUF tensor 'zero.weight' has an invalid/overflowing dimension
+ok   general.alignment=16 is honored for tensor data offset/alignment: 
+ok   read-only parsing leaves the synthetic GGUF size unchanged
+ok   GGUF file detection checks regular file magic and rejects directories/missing paths
+
+[GGUF source fingerprint and cache source_dtype isolation]
+ok   single-file GGUF fingerprint covers basename/size/SHA-256 and changes with content
+ok   missing GGUF fingerprint rejected with diagnostic
+ok   cache keys isolate source_dtype (f16-gguf/bf16-gguf/q8_0-gguf) and requested_quant
+
+[Q8_0 block decode: FP16 scale d + 32 x int8 qs]
+ok   synthetic padded Q8_0 block decodes: 
+ok   decoded values equal d * qs exactly for 0, +127, -128 and mixed signs
+ok   two-block Q8_0 payload dequantizes in GGUF row-major order with per-block scales
+ok   finite scales validate: 
+ok   zero scale block is finite and dequantizes to zeros
+ok   non-finite FP16 scale 0x7c00 is rejected by decode/dequantize/validate
+ok   non-finite FP16 scale 0xfc00 is rejected by decode/dequantize/validate
+ok   non-finite FP16 scale 0x7e00 is rejected by decode/dequantize/validate
+ok   non-finite FP16 scale 0xfe00 is rejected by decode/dequantize/validate
+ok   non-finite scale in a later block names block 1: non-finite Q8_0 scale at block 1 (raw fp16 0x7e01)
+ok   Q8_0 element count not divisible by 32 is rejected: Q8_0 element count 33 is not a multiple of 32
+ok   truncated Q8_0 payload is rejected: Q8_0 payload is truncated: expected 68 bytes for 64 elements, got 67
+
+[Q8_0 read-only mmap tensor parsing, boundaries and rejection]
+ok   Q8_0 synthetic GGUF parses read-only: 
+ok   Q8_0 tensor records type, GGUF ne dims, 2 blocks x 34 bytes and validated absolute offset
+ok   mmap-backed Q8_0 payload dequantizes exactly from the read-only mapping: 
+ok   non-finite Q8_0 scale in mapped payload is rejected naming tensor and block: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/q8-nonfinite.gguf': GGUF tensor 'q8.weight' non-finite Q8_0 scale at block 1 (raw fp16 0x7c00)
+ok   Q8_0 tensor whose final block is truncated is rejected with bounds diagnostic: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/q8-truncated.gguf': GGUF tensor 'q8_trunc.weight' data range [96, 164) exceeds file size 160
+ok   Q8_0 tensor data offset beyond the file is rejected as out of bounds: '/tmp/ghostane-t16a-tmp/ghostane-gguf-unit-7ignxH/q8-oob.gguf': GGUF tensor 'q8_oob.weight' data offset 1000000 is out of bounds for file size 4192
+ok   read-only Q8_0 parsing leaves the synthetic file unchanged
+
+44 checks, 0 failures

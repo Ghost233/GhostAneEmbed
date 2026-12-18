@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16a-rejects-54680/block-align.gguf': GGUF tensor 'blk.0.attn_q.weight' has Q8_0 block alignment violation: ne[0]=500 is not a multiple of 32
