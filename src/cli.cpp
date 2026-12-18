@@ -1,7 +1,11 @@
 #include "cli.h"
 
+#include "utf8.h"
+
 #include <charconv>
 #include <system_error>
+
+#include "http_auth.h"
 
 #ifndef GHOSTANE_VERSION
 #define GHOSTANE_VERSION "0.0.0"
@@ -46,6 +50,43 @@ bool parse_chunk_sizes(const std::string &value, std::vector<int> *sizes) {
   return !sizes->empty();
 }
 
+// T04 alias contract: a non-empty instance name with no control characters,
+// line/paragraph separators or malformed UTF-8. Spaces are allowed inside a
+// name (matched literally), but an all-space value counts as empty. Reuses
+// the existing strict UTF-8 decoder from utf8.h.
+bool validate_alias(const std::string &value, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (value.empty()) return fail("invalid value for '--alias': alias must not be empty");
+  if (!utf8::is_valid(value)) {
+    return fail("invalid value for '--alias': alias is not valid UTF-8");
+  }
+  bool has_name_character = false;
+  std::size_t pos = 0;
+  while (pos < value.size()) {
+    const char32_t codepoint = utf8::next_code_point(value, pos);
+    if (codepoint <= 0x1F || codepoint == 0x7F || (codepoint >= 0x80 && codepoint <= 0x9F) ||
+        codepoint == 0x2028 || codepoint == 0x2029) {
+      return fail("invalid value for '--alias': alias must not contain control characters or line breaks");
+    }
+    if (codepoint != ' ') has_name_character = true;
+  }
+  if (!has_name_character) {
+    return fail("invalid value for '--alias': alias must not be empty or whitespace-only");
+  }
+  return true;
+}
+
+// True when text repeats any already-parsed key; such text must never be echoed.
+bool contains_configured_key(const std::string &text, const std::vector<std::string> &keys) {
+  for (const std::string &key : keys) {
+    if (!key.empty() && text.find(key) != std::string::npos) return true;
+  }
+  return false;
+}
+
 }  // namespace
 
 CliParseResult parse_cli(const std::vector<std::string> &args) {
@@ -62,6 +103,24 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.ane_segment = true;
     } else if (argument == "--embedding" || argument == "--embeddings") {
       result.options.embeddings_flag = true;
+    } else if (argument == "-a" || argument == "--alias") {
+      if (index + 1 >= args.size() || args[index + 1].empty()) {
+        result.error = "option '" + argument + "' requires a value (alias must be non-empty)";
+        return result;
+      }
+      if (!result.options.alias.empty()) {
+        result.error = "option '" + argument + "' cannot be given more than once";
+        return result;
+      }
+      const std::string &value = args[++index];
+      std::string alias_error;
+      if (!validate_alias(value, &alias_error)) {
+        result.error = alias_error;
+        return result;
+      }
+      result.options.alias = value;
+    } else if (argument == "--metrics") {
+      result.options.metrics = true;
     } else if (argument == "--chunk-state-check") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '--chunk-state-check' requires a value";
@@ -87,8 +146,53 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       }
       result.options.ane_quant = quant.mode;
       result.options.ane_quant_explicit = true;
+    } else if (argument == "--api-key" || argument.rfind("--api-key=", 0) == 0) {
+      std::string value;
+      if (argument == "--api-key") {
+        if (index + 1 >= args.size() || args[index + 1].empty() || args[index + 1][0] == '-') {
+          result.error =
+              "option '--api-key' requires a non-empty value (use --api-key=<key> if the key starts with '-')";
+          return result;
+        }
+        value = args[++index];
+      } else {
+        value = argument.substr(std::string("--api-key=").size());
+        if (value.empty()) {
+          result.error = "option '--api-key' requires a non-empty value";
+          return result;
+        }
+      }
+      if (!is_valid_api_key(value)) {
+        // Never echo the supplied value: it is key material.
+        result.error =
+            "invalid value for '--api-key': keys must be non-empty single tokens without whitespace "
+            "or control characters";
+        return result;
+      }
+      result.options.api_keys.push_back(value);
+    } else if (argument == "--api-key-file" || argument.rfind("--api-key-file=", 0) == 0) {
+      if (!result.options.api_key_file.empty()) {
+        result.error = "option '--api-key-file' cannot be given more than once";
+        return result;
+      }
+      std::string value;
+      if (argument == "--api-key-file") {
+        if (index + 1 >= args.size() || args[index + 1].empty()) {
+          result.error = "option '--api-key-file' requires a non-empty value";
+          return result;
+        }
+        value = args[++index];
+      } else {
+        value = argument.substr(std::string("--api-key-file=").size());
+        if (value.empty()) {
+          result.error = "option '--api-key-file' requires a non-empty value";
+          return result;
+        }
+      }
+      result.options.api_key_file = value;
     } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model" ||
                argument == "-mm" || argument == "--mmproj" ||
+               argument == "-to" || argument == "--timeout" ||
                argument == "--reference-dir" || argument == "--self-check-output" || argument == "--cache-dir" ||
                argument == "--chunk-size" || argument == "--chunk-sizes" ||
                argument == "--chunk-reference-dir") {
@@ -104,6 +208,18 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
           result.error = "invalid value for '--port': '" + value + "' (expected 1-65535)";
           return result;
         }
+      } else if (argument == "-to" || argument == "--timeout") {
+        if (result.options.timeout_explicit) {
+          result.error = "option '--timeout' cannot be given more than once";
+          return result;
+        }
+        if (!parse_bounded_int(value, kMinTimeoutSeconds, kMaxTimeoutSeconds,
+                               &result.options.timeout_seconds)) {
+          result.error = "invalid value for '--timeout': '" + value +
+                         "' (expected positive integer seconds 1-86400)";
+          return result;
+        }
+        result.options.timeout_explicit = true;
       } else if (argument == "-m" || argument == "--model") {
         if (!result.options.model.empty()) {
           result.error = "option '" + argument + "' cannot be given more than once";
@@ -137,14 +253,33 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
         result.options.chunk_reference_dir = value;
       }
     } else if (!argument.empty() && argument[0] == '-') {
-      result.error = "unknown option '" + argument + "'";
+      // Unknown options may carry secrets (for example a typo of --api-key=...).
+      // Echo only a safe option name and redact any attached value.
+      const std::size_t equals = argument.find('=');
+      const bool api_key_prefixed = argument.rfind("--api-key", 0) == 0 || argument.rfind("-api-key", 0) == 0;
+      if (contains_configured_key(argument, result.options.api_keys)) {
+        result.error = "unknown option '<redacted because it repeats a configured API key>'";
+      } else if (equals != std::string::npos) {
+        result.error = "unknown option '" + argument.substr(0, equals) + "=<redacted>'";
+      } else if (api_key_prefixed) {
+        result.error = "unknown option '<api-key-prefixed option redacted>'";
+      } else {
+        result.error = "unknown option '" + argument + "'";
+      }
       return result;
     } else {
-      result.error = "unexpected argument '" + argument + "'";
+      result.error = contains_configured_key(argument, result.options.api_keys)
+                         ? std::string("unexpected argument '<redacted because it repeats a configured API key>'")
+                         : "unexpected argument '" + argument + "'";
       return result;
     }
   }
   if (result.options.show_help || result.options.show_version) return result;
+  if ((!result.options.api_keys.empty() || !result.options.api_key_file.empty()) &&
+      (result.options.self_check || !result.options.chunk_state_check.empty())) {
+    result.error = "options '--api-key' / '--api-key-file' are only valid in serving mode";
+    return result;
+  }
   if (result.options.ane_segment && !result.options.self_check) {
     result.error = "option '--ane-segment' is only valid with '--self-check'";
     return result;
@@ -180,6 +315,14 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--mmproj' is only valid in serving mode";
       return result;
     }
+    if (!result.options.alias.empty()) {
+      result.error = "option '--alias' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.metrics) {
+      result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
   } else if (chunk_state_mode) {
     if (result.options.model.empty()) {
       result.error = "option '--chunk-state-check' requires '-m' / '--model <model-dir>'";
@@ -207,6 +350,14 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (!result.options.mmproj.empty()) {
       result.error = "option '--mmproj' is only valid in serving mode";
+      return result;
+    }
+    if (!result.options.alias.empty()) {
+      result.error = "option '--alias' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.metrics) {
+      result.error = "option '--metrics' is only valid in serving mode";
       return result;
     }
   } else {
@@ -258,6 +409,21 @@ std::string help_text() {
          "                             present in the -m model directory are auto-discovered.\n"
          "                             The vision tower stays unloaded at startup and is compiled,\n"
          "                             cached and loaded lazily on the first image request.\n"
+         "  -a, --alias <name>         Instance-scoped model alias for serving mode (optional).\n"
+         "                             The alias is this process's exposed external model id: it\n"
+         "                             becomes id/model in GET /props and GET /v1/models, the\n"
+         "                             model in POST /v1/embeddings responses, and the only\n"
+         "                             model name accepted by POST /v1/embeddings. The canonical\n"
+         "                             underlying model id stays visible as underlying_model in\n"
+         "                             /props and /v1/models (alias is then set to <name>, or to\n"
+         "                             \"\" when no alias was given); IndexSignatures always use\n"
+         "                             the underlying model id and never change with an alias.\n"
+         "                             A request naming any other model is rejected with HTTP 400:\n"
+         "                             each process binds one model at startup and never hot-switches\n"
+         "                             or loads another model. Empty/whitespace-only values, control\n"
+         "                             characters or line breaks, malformed UTF-8 and duplicate\n"
+         "                             -a/--alias are usage errors (exit code 2); alias is rejected\n"
+         "                             outside serving mode (--self-check / --chunk-state-check).\n"
          "      --cache-dir <dir>       Cache root for compiled Core ML models and WeMM prepared FP16\n"
          "                             weights (<dir>/wemm-ane-fp16). Precedence: --cache-dir >\n"
          "                             GHOST_ANE_EMBED_CACHE_DIR > $HOME/Library/Caches/GhostAneEmbed\n"
@@ -274,6 +440,38 @@ std::string help_text() {
          "                             --chunk-state-check). The mode is part of Core ML cache\n"
          "                             keys/manifests (requested_quant) and WeMM cache keys/index\n"
          "                             entries, so original and fp16 never share cached entries.\n"
+         "      --metrics              Enable Prometheus runtime metrics at GET /metrics (default: disabled).\n"
+         "                             Disabled: GET /metrics returns HTTP 404 explicitly noting that\n"
+         "                             --metrics is required, and inference endpoints behave identically.\n"
+         "                             Enabled: GET /metrics returns Prometheus text exposition format 0.0.4\n"
+         "                             (Content-Type: text/plain; version=0.0.4; charset=utf-8) with request\n"
+         "                             counts by normalized endpoint/method/status, actual encoded embedding\n"
+         "                             prompt/total token counters from successful responses, request\n"
+         "                             processing duration histogram (count/sum/cumulative buckets), current\n"
+         "                             in-flight and in-process queue depth gauges, live process RSS from\n"
+         "                             mach_task_basic_info and physical footprint from task_vm_info, and\n"
+         "                             modality-tower loaded/info/memory/RSS observation fields reserved for\n"
+         "                             T39a/T39b load and release verification. /metrics scrapes are\n"
+         "                             excluded from request counters. Serving mode only (rejected with\n"
+         "                             --self-check / --chunk-state-check).\n"
+         "      --api-key <key>         Serving mode only. Require HTTP API key authentication:\n"
+         "                             every request except the public GET/HEAD /health probe\n"
+         "                             must send 'Authorization: Bearer <key>'. May be repeated\n"
+         "                             to configure multiple keys and combined with\n"
+         "                             --api-key-file. Keys must be non-empty single tokens without\n"
+         "                             whitespace or control characters. Missing/empty/invalid\n"
+         "                             values exit with code 2. Key values are never echoed in logs\n"
+         "                             or errors; prefer --api-key-file to keep keys out of argv.\n"
+         "      --api-key-file <path>   Serving mode only. Load additional API keys from a file, one\n"
+         "                             per line; surrounding whitespace/CR/LF is trimmed and empty\n"
+         "                             lines or lines starting with '#' are ignored. Missing,\n"
+         "                             unreadable, non-regular, empty or invalid-key files fail\n"
+         "                             startup with exit code 1 and a diagnostic that never echoes\n"
+         "                             key material. When any key is configured, GET/HEAD /health\n"
+         "                             stays public (llama-server compatibility) and every other\n"
+         "                             request without exactly one valid Authorization: Bearer\n"
+         "                             credential receives HTTP 401 with 'WWW-Authenticate: Bearer'\n"
+         "                             and JSON body {\"error\":\"missing or invalid API key\"}.\n"
          "      --self-check           Run offline golden-vector self-check and exit\n"
          "      --ane-segment          With --self-check, run the T22 WeMM layer-0 GDN ANE compute\n"
          "                             segment: private AppleNeuralEngine.framework dynamic load,\n"
@@ -287,6 +485,15 @@ std::string help_text() {
          "      --chunk-reference-dir <dir>  Optional saved official long-sequence vectors for --chunk-state-check\n"
          "      --host <addr>          Listen address (default: 127.0.0.1)\n"
          "      --port <port>          Listen port (default: 8080)\n"
+         "  -to, --timeout <seconds>  Per-connection HTTP read/write timeout in seconds\n"
+         "                             (positive integer 1-86400, default: 600). Bounds how long\n"
+         "                             one accepted client may hold the server while sending\n"
+         "                             request headers/body or receiving the response. A slow\n"
+         "                             connection that reaches the deadline is closed and logged\n"
+         "                             (http_server: connection timeout phase=...) so the next\n"
+         "                             request is served; timeout never truncates a normal response.\n"
+         "                             Zero, negative, non-integer, out-of-range, missing or\n"
+         "                             duplicate values are usage errors and exit code 2.\n"
          "  -h, --help                 Show this help and exit\n"
          "      --version              Show version and exit\n"
          "\n"
@@ -376,8 +583,15 @@ std::string help_text() {
          "  POST /v1/embeddings {\"input\": \"raw text\", \"model\": \"embeddinggemma-2\",\n"
          "                       \"encoding_format\": \"float\"} -> 768-d L2-normalized embedding\n"
          "                      for one raw input string (mean pooling + projection + L2 norm\n"
-         "                      natively in the Core ML graph). Default model is embeddinggemma-2;\n"
-         "                      a supplied model string is echoed like llama-server. Only\n"
+         "                      natively in the Core ML graph). The served model id is the\n"
+         "                      instance alias from -a/--alias when given, otherwise the canonical\n"
+         "                      model id (embeddinggemma-2 for Gemma; wemm-embedding-omni-0.9b for\n"
+         "                      WeMM). Omitting \"model\" embeds normally and reports that served\n"
+         "                      id; supplying \"model\" is accepted only when it equals that id.\n"
+         "                      Any other model name (including the underlying canonical id on an\n"
+         "                      aliased instance, or another instance's alias) returns HTTP 400\n"
+         "                      stating that this instance only serves its bound model; it never\n"
+         "                      hot-switches models or reaches the embedding backend. Only\n"
          "                      encoding_format=float is supported (base64 is rejected with 400).\n"
          "                      Response: model, object=list, usage.prompt_tokens/total_tokens\n"
          "                      (real evaluated token count including <bos>/<eos>), data[0] with\n"

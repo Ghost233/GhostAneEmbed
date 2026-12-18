@@ -953,15 +953,18 @@ void verify_ready_service(Service &service, const Reference &reference,
   check(all_norm_ok, "all reference cases are L2-normalized");
   check(all_usage_ok, "all reference cases reported real usage");
 
-  // encoding_format=float and explicit model echo.
+  // encoding_format=float and explicit matching model binding (T04).
   {
     const ReferenceCase &c = reference.cases[0];
     const std::string body = "{\"input\":" + ghostane::json::quote(c.input) +
-                             ",\"model\":\"my-embedding-index\",\"encoding_format\":\"float\"}";
+                             ",\"model\":\"embeddinggemma-2\",\"encoding_format\":\"float\"}";
     const auto reply = request_embedding(service.port, body);
-    check(reply.status == 200 && reply.valid_shape, "explicit model + encoding_format=float returns 200");
-    check(reply.model == "my-embedding-index", "explicit request model is echoed");
+    check(reply.status == 200 && reply.valid_shape, "explicit matching model + encoding_format=float returns 200");
+    check(reply.model == "embeddinggemma-2", "explicit matching request model reports the instance model id");
     check(reply.embedding == baseline_embedding, "float encoding is deterministic and matches the default response");
+    const auto wrong = request_embedding(service.port, "{\"input\":\"hi\",\"model\":\"wemm-b\"}");
+    check(wrong.status == 400 && has(wrong.raw, "only serves") && has(wrong.raw, "embeddinggemma-2"),
+          "mismatched model name is rejected with 400 instead of echoed or hot-switched");
   }
 
   // Rejections must be explicit and must not poison later requests.
