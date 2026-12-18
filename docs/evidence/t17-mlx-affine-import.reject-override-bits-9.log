@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t17-tmp/rejects/override-bits-9': unsupported MLX affine bits=9 in config.quantization.language_model.layers.0.self_attn.q_proj (supported bits: 2, 3, 4, 5, 6, 8)

@@ -10,7 +10,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ```
 
-当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T04 实例绑定与 `-a/--alias` 别名、T06 维度与索引签名、T09b `-to/--timeout` 连接读写超时与恢复、T10 `--api-key` / `--api-key-file` 服务鉴权、T11 `--metrics` 可选 Prometheus 运行指标、T13a 自动编译与内容寻址缓存、T14 Gemma 原始 safetensors 零 Python 原生转换、T15 EmbeddingGemma 2 高精度 GGUF（F16/BF16）只读导入与原生 Core ML 转换、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务、T28 `--ane-quant original`（默认）与显式 `fp16` 档位隔离，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）。
+当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T04 实例绑定与 `-a/--alias` 别名、T06 维度与索引签名、T09b `-to/--timeout` 连接读写超时与恢复、T10 `--api-key` / `--api-key-file` 服务鉴权、T11 `--metrics` 可选 Prometheus 运行指标、T13a 自动编译与内容寻址缓存、T14 Gemma 原始 safetensors 零 Python 原生转换、T15 EmbeddingGemma 2 高精度 GGUF（F16/BF16）只读导入与原生 Core ML 转换、T17 EmbeddingGemma 2 MLX affine（2/3/4/5/6/8 位、group 32/64/128、逐模块覆盖）只读导入与零 Python 原生反量化/转换、T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务、T28 `--ane-quant original`（默认）与显式 `fp16` 档位隔离，以及 T34 EmbeddingGemma 2 单图与图文联合服务（懒加载视觉塔、本地图片路径 / data URI、禁止远程下载）。
 
 - `-m/--model <embeddinggemma-2-F16.gguf|embeddinggemma-2-BF16.gguf>`：完整的 F16/BF16 高精度 GGUF（含张量）自动读取只读 GGUF 元数据/张量命名空间并原生转换为 Core ML `embed_64` 文本包，提供 `/tokenize`、`/detokenize` 与真实 `/v1/embeddings`（加载期 `/health` 503 loading，就绪 200 ok）；仅含元数据、`tensor_count=0` 的 GGUF 保持 T02 分词器模式（`/tokenize`、`/detokenize` 可用，`/health` 保持 `503 {"status":"not_loaded"}`，`/v1/embeddings` 返回 503）。
 - `-m/--model <model-dir>`：加载兼容的 EmbeddingGemma 2 Core ML 包与外置词表，提供真实 `POST /v1/embeddings`（单条 raw 文本，短桶 64 tokens）。目录需包含：
@@ -18,6 +18,7 @@ cmake --build build -j
   - `embeddings.bf16`：262144 × 512 小端 BF16 外置嵌入表（268435456 字节）；
   - `tokenizer.json`：官方 EmbeddingGemma 2 tokenizer（BPE + byte fallback + `<bos>`/`<eos>` post-processor；vocab 262144、merges 514906、added 24）。
   可直接使用兼容的社区包 `junmo-k/embeddinggemma-2-ane` 的上述文件；源目录只读，不修改、不入库。
+- `-m/--model <mlx-affine-dir>`：MLX affine 量化 EmbeddingGemma 2 目录（`config.json` 含 `quantization` 或等值 `quantization_config`，`bits` 为 2/3/4/5/6/8、`group_size` 为 32/64/128、`mode=affine`，`model.safetensors` 中量化模块为 `U32` 打包 `weight` + `F32`/`F16`/`BF16` `scales`/`biases`，`tokenizer.json` 官方分词器；自动检测）。原生 C++/ObjC++ 在 CPU 以 FP32 反量化后复用 T14/T15 共享 Core ML `embed_64` 构图与内容寻址缓存，生成 `EmbeddingGemma2Text.mlpackage`、`embeddings.bf16`、`tokenizer.json`、`conversion_report.json`；源目录保持只读，运行时不需要 MLX 或 Python。详见下方「T17 MLX affine 量化导入」。
 - `-mm, --mmproj <path>` 或模型目录内自动发现（`EmbeddingGemma2Vision.mlpackage` + `position_embeddings.f16`）：启用 EmbeddingGemma 2 图像/图文联合能力。视觉包为同一社区包的多函数 FP16 ML Program（`vision_70/140/280`，默认 `vision_280`，`MLComputeUnitsCPUAndNeuralEngine`）。启动时只加载文本塔与校验视觉资源是否存在；视觉塔在首次收到图片请求时按内容寻址缓存懒编译/加载（`vision_280`），图片序列使用同一文本多函数包的 `embed_512`（512-token bucket）并按需懒加载。没有视觉资源的模型目录仍以纯文本模式正常启动（`modalities=["text"]`），图片请求返回明确 HTTP 501；视觉资源可用时 `/props` 与 `/v1/models` 准确声明 `modalities=["text","image"]`，但启动日志保持 `gemma vision tower: state=lazy-unloaded`，直到首张图片请求才出现 `gemma vision tower ready: state=lazy-loaded` 与 `compute plan: function=vision_280`。
 - 未传 `-m`：保持 T01 服务壳，`/health` 返回 503 `not_loaded`，`/tokenize`、`/detokenize` 与 `/v1/embeddings` 均返回 503。
 - `-a, --alias <name>`：**仅服务模式**的实例级模型别名（T04）。别名只标识当前进程；一个进程始终只加载 `-m` 指定的一个模型，不支持进程内多模型或热切换。别名非空、不得包含控制字符/换行/Unicode 行分隔符或非法 UTF-8，重复 `-a/--alias` 以退出码 2 拒绝；详见下方「实例绑定与别名（T04）」。
@@ -296,6 +297,20 @@ curl -s http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json' 
 
 
 
+## T17 MLX affine 量化导入（2/3/4/5/6/8 位、group 32/64/128、逐模块覆盖）
+
+
+- **入口与范围**：`ghost-ane-embed -m <mlx-affine-dir> --cache-dir <cache>`，自动识别带 `quantization`/`quantization_config` 的 EmbeddingGemma 2 只读目录；不新增必需参数。只服务文本主干（`modalities=["text"]`，不加载视觉塔，`--mmproj` 对 MLX 模式明确拒绝），短桶 `embed_64`、默认 768 维、MRL `[128,256,512,768]`、L2 归一化、输出 FP32；`/tokenize`、`/detokenize`、`/v1/embeddings` 与真实 ANE 执行路径和 T03/T14 一致。
+
+- **原生零 Python 反量化**：`src/gemma_mlx_converter.{h,cpp}` 新增 `MlxAffineWeightSource`（实现共享 `GemmaWeightSource`）与 `gemma_mlx_parse_quantization` / `gemma_mlx_decode_affine`。读取 `config.quantization` 默认 `{group_size, bits, mode}` 与逐模块覆盖（`false` 保留高精度原权重、`true` 使用默认、对象可分别指定 `group_size`/`bits`/`mode`）；仅接受 affine 模式，bits ∈ {2,3,4,5,6,8}、group_size ∈ {32,64,128}，配置 `bits=1`/`7`、`group_size=16`/`256`、`mode=mxfp4`/`nvfp4`、未知文本模块键、全模块禁用等均显式拒绝并点名字段。每个量化模块必须存在 `U32` packed `weight`（形状 `[rows, cols*bits/32]`，行内小端连续位流，LSB-first，兼容 3/5/6-bit 跨字节打包）、`scales`（`F32`/`F16`/`BF16`，`[rows, cols/group_size]`）与 `biases`（同 dtype/形状）；缺 weight/scales/biases、形状或 dtype 不符、未量化模块残留 scales/biases、非有限 scales/biases 等全部拒绝并点名张量。解码公式 `w = q * scale + bias` 在 CPU FP32 中计算（BF16/F16 scales/biases 先精确扩展为 FP32），量化后的图权重复用 `convert_raw_tensor_to_fp16`（IEEE RNE + 有限性/溢出检查）写入统一 ML Program `embed_64`（4,784 MIL ops、401 weight blobs）。
+
+- **源档位、缓存与隔离**：实际源类型 `source_dtype` 由量化配置得出：全模块同一方案为 `mlx-affine-<bits>bit-g<group_size>`（如 `mlx-affine-4bit-g64`），逐模块使用不同方案为 `mlx-affine-mixed`；`weight_conversion=<source_dtype>-to-coreml-fp16+bf16-embedding-table`。`CoreMlCacheConfig.source_dtype` 与 `requested_quant`（T28 `original`/`fp16`）分别绑定 cache key/manifest；`compute_gemma_mlx_source_fingerprint` 对只读目录 `config.json`/`model.safetensors`/`tokenizer.json` 及所有常规文件做排序聚合 SHA-256，任一文件变化即选中新条目。冷启动 `decision=miss action=compile` 记录 `gemma mlx conversion decision=generated calls=1 conversion_ms=... source_dtype=... quantized_modules=...` 与 compile/load 分项；热启动 `decision=hit action=load`、`compile_calls=0`、`gemma mlx conversion decision=cache-hit calls=0`、manifest 字节不变。`/props`、`/v1/models` 与 `/v1/embeddings` 回显 `requested_quant`、`source_dtype`、`effective_profile=fp16`、`profile=fp16`、`weight_conversion`。`conversion_report.json` 的 `source_details` 逐模块记录 `bits`/`group_size`、`mode=affine`、`weight_shape`/`scales_shape`/`biases_shape` 与 dtype，以及 `schemes` 分布、量化模块数、高精度保留模块清单与 `embedding_table` 来源。
+
+- **量化源精度口径**：门槛为对**同源 CPU FP32 反量化参考**余弦 ≥ 0.995（有限值、L2 归一化、MRL 逐维重归一化同门限），同时记录对官方高精度 FP32 参考的对照（非门槛；2/3/4-bit 等低位宽相对原始官方模型存在源量化固有偏差，例如 mixed 对官方最小余弦约 0.958、4-bit 约 0.947，而全部源对同源 FP32 反量化参考 ≥ 0.9993）。独立参考由 `tools/t17_reference/generate_reference.py` 用 numpy CPU FP32 反量化同一 MLX 源并替换官方 PyTorch FP32 模型文本权重得到；真实引擎进程输出与参考逐项对照。
+
+- **证据与复现**：逐项输入/预期/实际见 [docs/evidence/t17-mlx-affine-import.md](docs/evidence/t17-mlx-affine-import.md)（机器可读 [t17-mlx-affine-import.json](docs/evidence/t17-mlx-affine-import.json)、黑盒输出 [t17-mlx-affine-import.blackbox-tests.txt](docs/evidence/t17-mlx-affine-import.blackbox-tests.txt)、拒绝重放 [t17-mlx-affine-import.rejections-tests.txt](docs/evidence/t17-mlx-affine-import.rejections-tests.txt)）；外部参考与采集脚本说明见 [tools/t17_reference/README.md](tools/t17_reference/README.md)。采集期间共享主机其他工单同时占用 Core ML/ANE（load average 约 9–18），故冷/热就绪绝对耗时含争用波动，同时保留转换/编译/加载分项与 compile_calls=0、conversion_ms=0 证据，不作无争用性能承诺。
+
+
 ## T28 原始权重与显式 FP16（`--ane-quant original` / `fp16`）
 
 - **CLI 约定**：新增 `--ane-quant <mode>`，默认 `original`，支持显式 `fp16`；两者在服务启动、`GET /props`、`GET /v1/models` 与 `POST /v1/embeddings` 中均可区分查询。尚未实现的档位 `auto`、`w8a16`、`w8a8`、`w4a16` 明确报错退出（退出码 1，说明当前构建仅实现 `original` 与 `fp16`）；未知值、缺少值、重复选项与非服务模式（`--self-check` / `--chunk-state-check`）用法以退出码 2 报错；`--help` 与本节同步说明。
@@ -367,6 +382,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DGHOSTANE_GEMMA_GGUF=/path/to/embeddinggemma-2-F16.gguf \
   -DGHOSTANE_GEMMA_GGUF_F16=/path/to/embeddinggemma-2-F16.gguf \
   -DGHOSTANE_GEMMA_GGUF_BF16=/path/to/embeddinggemma-2-BF16.gguf \
+  -DGHOSTANE_GEMMA_MLX_SOURCES_MANIFEST=/path/to/gemma-mlx-affine/manifest.json \
   -DGHOSTANE_GEMMA_COREML_DIR=/path/to/embeddinggemma-2-ane-dir
 cmake --build build -j
 ctest --test-dir build --output-on-failure
@@ -386,7 +402,8 @@ ctest --test-dir build --output-on-failure
 - `gemma_converter` / `gemma_safetensors_blackbox`：T14 Gemma 原始 safetensors 零 Python 原生转换单测与真实服务黑盒验收。
 - `gemma_gguf_converter`：T15 GGUF 张量信息区只读 mmap 解析/对齐/越界/类型拒绝、gemma-embedding2→HF 命名空间映射、单文件源指纹与 `source_dtype`/`requested_quant` cache key 隔离的纯单元测试（合成 GGUF，不依赖模型）。
 - `gemma_gguf_blackbox`：T15 真实进程黑盒验收，F16 与 BF16 两种源分别验证冷转换+Core ML 编译+ANE 加载、`/health` 503 loading→200 ok、官方嵌入 9 原生 + 36 MRL 向量（冷/热）、官方 43 `/tokenize` + 101 `/detokenize`、热缓存命中无重新转换/编译且 manifest 不变、缓存键/清单 `source_dtype` 隔离、形状/类型/缺失/偏移/架构拒绝诊断与只读源 inode/mtime/size/SHA-256 前后不变；GGUF 路径通过 `-DGHOSTANE_GEMMA_GGUF_F16` / `-DGHOSTANE_GEMMA_GGUF_BF16`（或环境变量）提供，两个都缺失时 SKIP（返回码 77）。
-- `gemma_vision` / `gemma_vision_blackbox`：T34 EmbeddingGemma 2 单图与图文联合纯单测与真实服务黑盒验收。
+- `gemma_mlx_converter`：T17 MLX affine 纯单元测试（合成输入、不依赖模型）：以 MLX 参考夹具核对 2/3/4/5/6/8-bit × group 32/64/128 及 BF16/F16 scales 的原始字节解码阈值（1e-5），核对 quantize 配置接受/拒绝（非法位宽、group_size、非 affine 模式、冲突别名、未知/非法逐模块覆盖、全禁用）以及 MLX 源指纹和 `source_dtype`/`requested_quant` cache key 隔离。
+- `gemma_mlx_blackbox`：T17 真实进程黑盒验收，对 7 个只读 MLX affine 源（2/3/4/5/6/8-bit 均匀 g64 与逐模块覆盖 mixed）逐源核对：独立读取源头与 manifest 的每模块 U32 weight/scales/biases 形状；冷转换+Core ML 编译+ANE 加载、`/health` 503 loading→200 ok、`/props`/`/v1/models`、9 原生 + 36 MRL（128/256/512/768）同源 CPU FP32 反量化参考余弦 ≥ 0.995 与官方高精度对照记录、超长 77-token 显式 400、热缓存命中无重转换/编译且 manifest 不变、冷热输出一致、`conversion_report.json` 逐模块 bits/group_size/dtype/形状及 schemes、只读源 inode/mtime/size/SHA-256 前后不变、同源 `--ane-quant fp16` 独立缓存条目/清单；另在派生副本上用真实 CLI 验证非法位宽/分组/模式/逐模块覆盖、缺 scales/biases/weight、错 scales 形状、错 weight dtype、缺 tokenizer/model/quantization 诊断并保存日志。MLX 源 manifest 通过 `-DGHOSTANE_GEMMA_MLX_SOURCES_MANIFEST`（或环境变量）提供；缺失时 SKIP（返回码 77）。 EmbeddingGemma 2 单图与图文联合纯单测与真实服务黑盒验收。
 - `ane_quant` / `ane_quant_blackbox`：T28 `--ane-quant original` / `fp16` 档位与缓存隔离单测与真实服务黑盒验收。
 - `wemm_unit`、`wemm_tokenizer`、`wemm_selfcheck`、`wemm_chunk_state`、`wemm_ane_segment`、`wemm_serving`：T20–T23 WeMM CPU FP32、分块状态、私有 ANE 段与 24 层正式短文本服务测试。
 

@@ -35,6 +35,7 @@ add_library(ghostane_core STATIC
   src/embedding_http.cpp
   src/gemma_embedding.mm
   src/gemma_gguf_converter.cpp
+  src/gemma_mlx_converter.cpp
   src/gemma_safetensors_converter.cpp
   src/gemma_vision.mm
   src/gguf.cpp
@@ -259,6 +260,12 @@ if(BUILD_TESTING)
   target_compile_options(gemma_gguf_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME gemma_gguf_converter COMMAND gemma_gguf_converter_tests)
 
+  add_executable(gemma_mlx_converter_tests tests/gemma_mlx_converter_tests.cpp)
+  target_link_libraries(gemma_mlx_converter_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_mlx_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_definitions(gemma_mlx_converter_tests PRIVATE GHOSTANE_T17_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/gemma_mlx_affine_reference.json")
+  add_test(NAME gemma_mlx_converter COMMAND gemma_mlx_converter_tests)
+
   add_executable(gemma_vision_tests tests/gemma_vision_tests.cpp)
   target_link_libraries(gemma_vision_tests PRIVATE ghostane_core)
   target_compile_options(gemma_vision_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -330,6 +337,19 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/cases.json")
   set_tests_properties(gemma_gguf_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+  # T17: read-only MLX affine quantized EmbeddingGemma 2 sources manifest generated
+  # by tools/t17_reference/build_mlx_sources.py; override with
+  # -DGHOSTANE_GEMMA_MLX_SOURCES_MANIFEST or the matching environment variable.
+  set(GHOSTANE_GEMMA_MLX_SOURCES_MANIFEST "" CACHE FILEPATH "T17 MLX affine sources manifest.json for blackbox tests")
+  add_executable(gemma_mlx_blackbox_tests tests/gemma_mlx_blackbox_tests.cpp)
+  target_link_libraries(gemma_mlx_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_mlx_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_mlx_blackbox
+    COMMAND gemma_mlx_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_MLX_SOURCES_MANIFEST}>,${GHOSTANE_GEMMA_MLX_SOURCES_MANIFEST},$ENV{GHOSTANE_GEMMA_MLX_SOURCES_MANIFEST}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/t17_reference/references/google-embeddinggemma-2/mlx_affine_cases.json")
+  set_tests_properties(gemma_mlx_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
 
   add_executable(gemma_cache_blackbox_tests tests/gemma_cache_blackbox_tests.cpp)
   target_link_libraries(gemma_cache_blackbox_tests PRIVATE ghostane_core)

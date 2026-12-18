@@ -44,10 +44,11 @@ struct GemmaPackageReport {
   std::string report_path;
 };
 
-// Read-only tensor view shared by the safetensors (T14) and GGUF (T15)
-// converters. Names and shapes use the canonical Hugging Face EmbeddingGemma 2
-// layout; each source adapter performs its own mapping/validation and returns
-// raw little-endian tensor bytes in canonical row-major order.
+// Read-only tensor view shared by the safetensors (T14), GGUF (T15) and MLX
+// affine (T17) converters. Names and shapes use the canonical Hugging Face
+// EmbeddingGemma 2 layout; each source adapter performs its own
+// mapping/validation/dequantization and returns raw little-endian tensor bytes
+// in canonical row-major order.
 struct GemmaTensorDescriptor {
   std::string dtype;  // "F32", "F16" or "BF16"
   std::vector<std::int64_t> shape;

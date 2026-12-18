@@ -1261,9 +1261,10 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     if (error != nullptr) error->clear();
     return true;
   } catch (const std::exception &e) {
-    const std::string prefix = options.source_kind == "safetensors-directory"
-                                   ? "Gemma safetensors conversion failed: "
-                                   : "Gemma GGUF conversion failed: ";
+    const std::string prefix = options.source_kind == "safetensors-directory" ? "Gemma safetensors conversion failed: "
+                               : (options.source_kind == "gguf-file" ? "Gemma GGUF conversion failed: "
+                               : (options.source_kind == "mlx-affine-directory" ? "Gemma MLX affine conversion failed: "
+                                                                                 : "Gemma conversion failed: "));
     if (error != nullptr) *error = prefix + e.what();
     return false;
   }
