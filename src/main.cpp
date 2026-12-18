@@ -670,11 +670,12 @@ int main(int argc, char **argv) {
   std::thread loader;
   if (model_directory_mode) {
     const ghostane::AneQuantMode quant_mode = parsed.options.ane_quant;
+    const bool preload_all = parsed.options.preload_all;
     const std::size_t ctx_size = parsed.options.ctx_size;
     const bool allow_truncate = parsed.options.allow_truncate;
     loader = std::thread([&readiness, &engine_mutex, &gemma_engine, &wemm_engine, &load_failed,
                           &load_error, &metrics, model_dir, cache_dir, mmproj = parsed.options.mmproj,
-                          wemm_model_directory_mode, quant_mode, ctx_size, allow_truncate]() {
+                          wemm_model_directory_mode, quant_mode, preload_all, ctx_size, allow_truncate]() {
       if (wemm_model_directory_mode) {
         ghostane::WemmEmbeddingOptions options;
         options.model_dir = model_dir;
@@ -699,8 +700,24 @@ int main(int argc, char **argv) {
           load_failed.store(true, std::memory_order_release);
           return;
         }
-        metrics.set_modality_tower("text", "loaded", true);
         const ghostane::WemmEmbeddingInfo &info = loaded->info();
+        metrics.set_modality_tower("text", "loaded", true);
+        metrics.set_modality_tower("vision", info.vision_available ? "loaded" : "unavailable",
+                                   info.vision_available);
+        metrics.set_modality_tower("audio", info.audio_available ? "loaded" : "unavailable",
+                                   info.audio_available);
+        {
+          std::string preloaded;
+          std::string unavailable;
+          auto add = [](std::string &dst, const char *name) { if (!dst.empty()) dst += ","; dst += name; };
+          if (info.vision_available) add(preloaded, "vision"); else add(unavailable, "vision");
+          if (info.audio_available) add(preloaded, "audio"); else add(unavailable, "audio");
+          std::fprintf(stderr,
+                       "%s: preload-all: requested=%s preloaded_towers=[%s] lazy_unloaded_towers=[] "
+                       "unavailable_towers=[%s] shared_text_bucket=%s note=wemm-towers-loaded-during-engine-load\n",
+                       ghostane::kProgramName, preload_all ? "yes" : "no", preloaded.c_str(), unavailable.c_str(),
+                       (info.vision_available || info.audio_available) ? "available" : "none");
+        }
         std::fprintf(stderr,
                      "%s: embedding engine ready: model=%s compute_units=privateANE+CPU profile=ane-fp16+cpu-fp32 "
                      "bucket=%d tokens output_dim=%d ane_trunk_layers=%d ane_kernels=%d (/health 200 ok)\n",
@@ -719,6 +736,8 @@ int main(int argc, char **argv) {
       options.cache_dir = cache_dir;
       options.mmproj = mmproj;
       options.quant = quant_mode;
+      options.metrics = &metrics;
+      options.preload_all = preload_all;
       options.ctx_size = ctx_size;
       options.allow_truncate = allow_truncate;
       std::string error;
@@ -740,8 +759,35 @@ int main(int argc, char **argv) {
         load_failed.store(true, std::memory_order_release);
         return;
       }
-      metrics.set_modality_tower("text", "loaded", true);
       const ghostane::GemmaEmbeddingInfo &info = loaded->info();
+      {
+        auto append = [](std::string &list, const char *name) {
+          if (!list.empty()) list += ",";
+          list += name;
+        };
+        std::string preloaded;
+        std::string lazy_unloaded;
+        std::string unavailable;
+        if (info.vision_available) {
+          if (info.vision_state == "loaded") append(preloaded, "vision");
+          else append(lazy_unloaded, "vision");
+        } else {
+          append(unavailable, "vision");
+        }
+        if (info.audio_available) {
+          if (info.audio_state == "loaded") append(preloaded, "audio");
+          else append(lazy_unloaded, "audio");
+        } else {
+          append(unavailable, "audio");
+        }
+        std::fprintf(stderr,
+                     "%s: preload-all: requested=%s preloaded_towers=[%s] lazy_unloaded_towers=[%s] "
+                     "unavailable_towers=[%s] shared_text_bucket=%s\n",
+                     ghostane::kProgramName, preload_all ? "yes" : "no", preloaded.c_str(), lazy_unloaded.c_str(),
+                     unavailable.c_str(),
+                     (!preloaded.empty() || !lazy_unloaded.empty()) ? "preloaded-or-lazy"
+                                                                   : "none");
+      }
       std::fprintf(stderr,
                    "%s: embedding model loaded: model=%s function=%s bucket=%zu tokens package=%s "
                    "tokenizer=%s (vocab=%zu, merges=%zu, added=%zu)\n",
@@ -764,14 +810,18 @@ int main(int argc, char **argv) {
                    info.cache_load_ms, info.cache_total_ms, info.cache_compile_calls, quoted_reason.c_str());
       std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, loaded->compute_plan_summary().c_str());
       if (info.vision_available) {
+        const bool vision_preloaded = info.vision_state == "loaded";
         std::fprintf(stderr,
-                     "%s: gemma vision tower: state=lazy-unloaded available=yes function=vision_280 profile=fp16 "
+                     "%s: gemma vision tower: state=%s available=yes function=vision_280 profile=fp16 "
                      "compute_units=cpuAndNeuralEngine source=%s package=%s position_embeddings=%s "
                      "modalities=[text,image,video] video_function=vision_140 video_fps=1 video_max_frames=32 "
-                     "video_max_soft_tokens=140 overflow_strategy=uniform (startup loaded the text tower only; "
-                     "vision_280 for images and vision_140 for video frames compile/load lazily on first use)\n",
-                     ghostane::kProgramName, info.vision_source.c_str(), info.vision_package_path.c_str(),
-                     info.vision_position_embeddings_path.c_str());
+                     "video_max_soft_tokens=140 overflow_strategy=uniform (%s)\n",
+                     ghostane::kProgramName, vision_preloaded ? "preloaded" : "lazy-unloaded",
+                     info.vision_source.c_str(), info.vision_package_path.c_str(),
+                     info.vision_position_embeddings_path.c_str(),
+                     vision_preloaded
+                         ? "preloaded before readiness; first image request performs no tower compile/load"
+                         : "startup loaded the text tower only; vision_280 for images and vision_140 for video frames compile/load lazily on first use");
       } else {
         std::fprintf(stderr,
                      "%s: gemma vision tower: state=unavailable available=no source=%s reason=\"%s\" "
@@ -780,13 +830,18 @@ int main(int argc, char **argv) {
                      ghostane::kProgramName, info.vision_source.c_str(), info.vision_detail.c_str());
       }
       if (info.audio_available) {
+        const bool audio_preloaded = info.audio_state == "loaded";
         std::fprintf(stderr,
-                     "%s: gemma audio tower: state=lazy-unloaded available=yes function=%s profile=fp16 "
+                     "%s: gemma audio tower: state=%s available=yes function=%s profile=fp16 "
                      "compute_units=cpuAndNeuralEngine bucket_tokens=%d source=%s package=%s detail=\"%s\" "
-                     "modalities=[text%s] (audio compiles/loads lazily on the first audio request)\n",
-                     ghostane::kProgramName, info.audio_function.c_str(), info.audio_bucket_tokens,
-                     info.audio_source.c_str(), info.audio_package_path.c_str(), info.audio_detail.c_str(),
-                     info.vision_available ? ",image,audio" : ",audio");
+                     "modalities=[text%s] (%s)\n",
+                     ghostane::kProgramName, audio_preloaded ? "preloaded" : "lazy-unloaded",
+                     info.audio_function.c_str(), info.audio_bucket_tokens, info.audio_source.c_str(),
+                     info.audio_package_path.c_str(), info.audio_detail.c_str(),
+                     info.vision_available ? ",image,audio" : ",audio",
+                     audio_preloaded
+                         ? "preloaded before readiness; first audio request performs no tower compile/load"
+                         : "audio compiles/loads lazily on the first audio request");
       } else {
         std::fprintf(stderr,
                      "%s: gemma audio tower: state=unavailable available=no source=%s reason=\"%s\" "

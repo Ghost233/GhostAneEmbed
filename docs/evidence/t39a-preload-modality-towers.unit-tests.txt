@@ -1,0 +1,20 @@
+
+[CLI --preload-all]
+ok   default serving startup leaves --preload-all disabled (lazy media towers)
+ok   --preload-all is accepted in serving mode and sets preload_all=true
+ok   --preload-all composes with --metrics
+ok   --preload-all is rejected with exit 2 outside serving mode (--self-check)
+ok   --preload-all is rejected with exit 2 outside serving mode (--chunk-state-check)
+ok   help documents --preload-all, its explicit/default semantics and unavailable towers
+
+[metadata modality_towers state]
+ok   /props with modality_towers is strict JSON
+ok   /props exposes modality_towers for text, vision and audio
+ok   text tower reports state=loaded, loaded=true, available=true
+ok   lazy vision tower reports state=unloaded, loaded=false, available=true
+ok   missing audio tower reports state=unavailable, loaded=false, available=false without false claim
+ok   /props does not invent tower memory_bytes when no measurement exists
+ok   /v1/models data[0] shares the same modality_towers state document as /props
+ok   tower lifecycle state does not alter IndexSignature
+
+14 checks, 0 failures

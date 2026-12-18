@@ -251,6 +251,15 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.modalities = {"text"};
   if (s.info.vision_available) s.metadata.modalities.push_back("image");
   if (s.info.audio_available) s.metadata.modalities.push_back("audio");
+  // T39a/T41: WeMM engine load prepares available vision/audio towers before
+  // readiness; report their actual lifecycle states.
+  s.metadata.modality_towers = {
+      {"text", true, true, "loaded"},
+      {"vision", s.info.vision_available, s.info.vision_available,
+       s.info.vision_available ? "loaded" : "unavailable"},
+      {"audio", s.info.audio_available, s.info.audio_available,
+       s.info.audio_available ? "loaded" : "unavailable"},
+  };
   s.metadata.default_dimensions = static_cast<std::size_t>(cfg.output_dimension);
   // T25b: report the model's actual MRL support set from config.json
   // (matryoshka_dimensions), always including the native output dimension.
