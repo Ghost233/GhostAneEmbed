@@ -66,7 +66,8 @@ ghost-ane-embed -m <model-dir> --self-check --ane-segment \
   `eval_min/median/p95/max` 计时，以及逐样例 `results[].values` 原始段输出（可独立与官方 NPZ 复算余弦）。
 - 私有接口不可用时按阶段明确诊断并非零退出：`stage=dlopen`、`resolve_classes`、`resolve_selectors`、`connection`、
   `compile`、`load`、`io_surface`、`evaluate` 等；stderr 同时注明只影响离线 ANE 段自检，Core ML 与 T01/T02/T20
-  路径不受影响。未链接 `AppleNeuralEngine`，普通服务、`--help`、`--self-check`（T20）不加载该框架。
+  路径不受影响。未链接 `AppleNeuralEngine`；Gemma Core ML 服务、`--help`、`--self-check`（T20）不加载该框架
+  （T23 的 WeMM 正式文本服务会按需动态加载同一私有后端执行 24 层主干）。
 - 诊断/负例测试可用环境变量 `GHOSTANE_ANE_LIBRARY_PATH` 覆盖动态加载路径（默认系统私有框架路径）；
   真实设备侧硬件计数由独立工具 `tools/ane_trace/ane_trace` 通过 IOReport 在外部采集，不依赖引擎自报。
 - 退出码沿用：0 = 段自检全部通过（仅离线单层段，不代表正式全模型服务）；1 = 参考篡改/数值校验失败；

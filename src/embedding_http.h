@@ -24,6 +24,8 @@ class EmbeddingBackend {
   virtual ~EmbeddingBackend() = default;
   // Model identifier reported when a request omits "model".
   virtual const std::string &model_name() const = 0;
+  // Native output dimensionality (768 for EmbeddingGemma 2, 1024 for WeMM).
+  virtual std::size_t embedding_dimension() const { return 768; }
   // Encodes one raw text without adding task prefixes or truncating it.
   virtual EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                          std::string *error) const = 0;

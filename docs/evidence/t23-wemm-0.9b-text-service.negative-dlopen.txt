@@ -1,0 +1,8 @@
+$ GHOSTANE_ANE_LIBRARY_PATH=/tmp/ghostane-t23-evidence-rr6wdizu/missing/AppleNeuralEngine.framework/AppleNeuralEngine /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t23-wemm-text-serving/build/ghost-ane-embed -m /Volumes/外挂/cache/wemm-embedding-omni-0.9B-official --host 127.0.0.1 --port 54167 --cache-dir /Volumes/外挂/cache/ghostane-t23-cache
+[exit_code=1 timed_out=False elapsed_ms=429.6]
+--- stderr ---
+ghost-ane-embed listening on http://127.0.0.1:54167 (loading WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux); /health returns 503)
+ghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official': WeMM 24-layer ANE trunk preparation failed: ANE private backend error [stage=dlopen]: dlopen failed for '/tmp/ghostane-t23-evidence-rr6wdizu/missing/AppleNeuralEngine.framework/AppleNeuralEngine': dlopen(/tmp/ghostane-t23-evidence-rr6wdizu/missing/AppleNeuralEngine.framework/AppleNeuralEngine, 0x0006): tried: '/tmp/ghostane-t23-evidence-rr6wdizu/missing/AppleNeuralEngine.framework/AppleNeuralEngine' (no such file), '/System/Volumes/Preboot/Cryptexes/OS/tmp/ghostane-t23-evidence-rr6wdizu/missing/AppleNeuralEngine.framework/AppleNeuralEngine' (no such file), '/tmp/ghostane-t23-evidence-rr6wdizu/missing/AppleNeuralEngine.framework/AppleNeuralEngine' (no such file) (private AppleNeuralEngine backend unavailable or failed; WeMM ANE segment/serving never falls back to CPU; Core ML and T01/T02/T20 reference paths are unaffected)
+
+--- stdout ---
+

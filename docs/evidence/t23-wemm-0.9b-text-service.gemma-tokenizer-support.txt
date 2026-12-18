@@ -1,0 +1,7 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t23-wemm-text-serving/build
+    Start 2: gemma_tokenizer_blackbox
+1/1 Test #2: gemma_tokenizer_blackbox .........   Passed    1.21 sec
+
+100% tests passed out of 1
+
+Total Test time (real) =   1.21 sec

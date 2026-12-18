@@ -1,0 +1,2039 @@
+{
+  "tool": "ghost-ane-embed",
+  "task": "T23 WeMM-Embedding-Omni-0.9B formal text service",
+  "generated_at": "2026-12-19T00:30:05+0800",
+  "host": {
+    "chip": "Apple M5 Pro",
+    "model": "Mac17,8",
+    "memory_bytes": 68719476736,
+    "os_version": "27.2.1",
+    "os_build": "26B131",
+    "python": "3.12.15",
+    "numpy": "2.5.3"
+  },
+  "model": {
+    "id": "tencent/WeMM-Embedding-Omni-0.9B",
+    "revision": "027287f57de3d701f73361bfd35a141c997ebd81",
+    "directory": "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official",
+    "source_weights_sha256": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+    "manifest_files": {
+      "config.json": {
+        "bytes": 6280,
+        "sha256": "10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939"
+      },
+      "configuration_qwen3_5.py": {
+        "bytes": 36347,
+        "sha256": "8241706dd5719024ded7dd5aa800e8706558bb943f06a1a6b5ea9443368d8540"
+      },
+      "embedding_output.py": {
+        "bytes": 7360,
+        "sha256": "a5378a7385ac9229ed9253fd53a8a5d70ed21720c9ab5e7fcf212461842e4b5c"
+      },
+      "model.safetensors": {
+        "bytes": 1921263018,
+        "sha256": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34"
+      },
+      "modeling_qwen3_5.py": {
+        "bytes": 102901,
+        "sha256": "16f68fbccbd5f81fdddf6a2f3f2d4ac5697d2a53fb3d734e1f0c999793ea8e4f"
+      },
+      "modeling_wemm_embedding.py": {
+        "bytes": 1392,
+        "sha256": "8e3715c37acb540d4d7dbb14d5a9477bc315b92d9049973d82091a8fad53d02b"
+      },
+      "processing_wemm_embedding.py": {
+        "bytes": 137348,
+        "sha256": "974566a2ea2857004062d5070d0d7f8be96d01e54dd9f9f9e343a61e49368591"
+      },
+      "tokenizer.json": {
+        "bytes": 19990378,
+        "sha256": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+      },
+      "tokenizer_config.json": {
+        "bytes": 1129,
+        "sha256": "1fc5c245a8105b366e6bb103d448e462fda0e1177405f02678aa0c7b3f1dbeb3"
+      }
+    },
+    "directory_before": {
+      "LICENSE": [
+        21584,
+        1797584645650166803
+      ],
+      "README.md": [
+        7681,
+        1797584641032062082
+      ],
+      "chat_template.jinja": [
+        7755,
+        1797584578052329225
+      ],
+      "config.json": [
+        6280,
+        1797584571142654744
+      ],
+      "config_sentence_transformers.json": [
+        184,
+        1797584571615536320
+      ],
+      "configuration_qwen3_5.py": [
+        36347,
+        1797584572148388291
+      ],
+      "decode_worker.py": [
+        18836,
+        1797584642608522472
+      ],
+      "embedding_output.py": [
+        7360,
+        1797584572666017954
+      ],
+      "generation_config.json": [
+        117,
+        1797584573263826410
+      ],
+      "h5_modeling_bert.py": [
+        50135,
+        1797584644202887297
+      ],
+      "h5_modeling_whisper.py": [
+        69750,
+        1797584644885516424
+      ],
+      "inference.py": [
+        3043,
+        1797584641502725613
+      ],
+      "media_loader.py": [
+        35875,
+        1797584642065698865
+      ],
+      "model.safetensors": [
+        1921263018,
+        1797587709613636601
+      ],
+      "modeling_qwen3_5.py": [
+        102901,
+        1797584574149255164
+      ],
+      "modeling_st_wemm.py": [
+        7009,
+        1797584574635898462
+      ],
+      "modeling_wemm_embedding.py": [
+        1392,
+        1797584575123458094
+      ],
+      "modules.json": [
+        167,
+        1797584575601592717
+      ],
+      "preprocessor_config.json": [
+        390,
+        1797584577562877841
+      ],
+      "processing_wemm_embedding.py": [
+        137348,
+        1797584576531534393
+      ],
+      "processor_config.json": [
+        151,
+        1797584577040531964
+      ],
+      "requirements-inference.txt": [
+        149,
+        1797584643080133671
+      ],
+      "sentence_bert_config.json": [
+        1007,
+        1797584640527252181
+      ],
+      "tokenizer.json": [
+        19990378,
+        1797584639255152566
+      ],
+      "tokenizer_config.json": [
+        1129,
+        1797584639989974706
+      ],
+      "video_preprocessor_config.json": [
+        385,
+        1797584643542887694
+      ]
+    },
+    "directory_after": {
+      "LICENSE": [
+        21584,
+        1797584645650166803
+      ],
+      "README.md": [
+        7681,
+        1797584641032062082
+      ],
+      "chat_template.jinja": [
+        7755,
+        1797584578052329225
+      ],
+      "config.json": [
+        6280,
+        1797584571142654744
+      ],
+      "config_sentence_transformers.json": [
+        184,
+        1797584571615536320
+      ],
+      "configuration_qwen3_5.py": [
+        36347,
+        1797584572148388291
+      ],
+      "decode_worker.py": [
+        18836,
+        1797584642608522472
+      ],
+      "embedding_output.py": [
+        7360,
+        1797584572666017954
+      ],
+      "generation_config.json": [
+        117,
+        1797584573263826410
+      ],
+      "h5_modeling_bert.py": [
+        50135,
+        1797584644202887297
+      ],
+      "h5_modeling_whisper.py": [
+        69750,
+        1797584644885516424
+      ],
+      "inference.py": [
+        3043,
+        1797584641502725613
+      ],
+      "media_loader.py": [
+        35875,
+        1797584642065698865
+      ],
+      "model.safetensors": [
+        1921263018,
+        1797587709613636601
+      ],
+      "modeling_qwen3_5.py": [
+        102901,
+        1797584574149255164
+      ],
+      "modeling_st_wemm.py": [
+        7009,
+        1797584574635898462
+      ],
+      "modeling_wemm_embedding.py": [
+        1392,
+        1797584575123458094
+      ],
+      "modules.json": [
+        167,
+        1797584575601592717
+      ],
+      "preprocessor_config.json": [
+        390,
+        1797584577562877841
+      ],
+      "processing_wemm_embedding.py": [
+        137348,
+        1797584576531534393
+      ],
+      "processor_config.json": [
+        151,
+        1797584577040531964
+      ],
+      "requirements-inference.txt": [
+        149,
+        1797584643080133671
+      ],
+      "sentence_bert_config.json": [
+        1007,
+        1797584640527252181
+      ],
+      "tokenizer.json": [
+        19990378,
+        1797584639255152566
+      ],
+      "tokenizer_config.json": [
+        1129,
+        1797584639989974706
+      ],
+      "video_preprocessor_config.json": [
+        385,
+        1797584643542887694
+      ]
+    },
+    "source_read_only_unchanged": true
+  },
+  "reference": {
+    "directory": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t23-wemm-text-serving/tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B",
+    "profile": {
+      "embedding_token_id": 248077,
+      "hidden_size": 1024,
+      "layer_types": [
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention"
+      ],
+      "mrl_dimensions": [
+        64,
+        128,
+        256,
+        512,
+        1024
+      ],
+      "num_layers": 24,
+      "output_dimension": 1024,
+      "pooling_normalization": "bf16_prefix"
+    },
+    "manifest_sha256": "a75caca29a49d4da63f9c602aaabb1349d92dfdfef4ef64c1c3b75193c071dac",
+    "thresholds": {
+      "fp16_vs_high_precision_source": 0.999,
+      "bf16_prefix_norm_atol": 0.005
+    }
+  },
+  "runtime_profile": {
+    "model_name": "wemm-embedding-omni-0.9b",
+    "output_dimension": 1024,
+    "bucket_tokens": 64,
+    "layers": 24,
+    "gdn_layers": 18,
+    "full_attention_layers": 6,
+    "ane_kernel_count": 96,
+    "ane_profile": "ane-fp16",
+    "gdn_state_dtype": "fp32",
+    "cpu_auxiliary": "full-attention softmax, RoPE, RMSNorm, gating, residual adds, embedding lookup, pooling",
+    "tokenizer_template": "native WeMM user-turn template + trailing <embedding> 248077",
+    "pooling": "native bf16_prefix L2 normalize (1024-d)"
+  },
+  "loading": {
+    "cold": {
+      "first_health_status": 503,
+      "first_health_body": "{\"status\":\"loading\"}",
+      "loading_health_samples": 332,
+      "loading_embedding_status": 503,
+      "loading_embedding_body": "{\"error\":\"model is loading\"}",
+      "ready_health_status": 200,
+      "ready_health_body": "{\"status\":\"ok\"}",
+      "ready_wall_ms": 8638.632499991218,
+      "saw_loading_503": true
+    },
+    "warm": {
+      "first_health_status": 503,
+      "first_health_body": "{\"status\":\"loading\"}",
+      "loading_health_samples": 272,
+      "loading_embedding_status": 503,
+      "loading_embedding_body": "{\"error\":\"model is loading\"}",
+      "ready_health_status": 200,
+      "ready_health_body": "{\"status\":\"ok\"}",
+      "ready_wall_ms": 7145.138167004916,
+      "saw_loading_503": true
+    },
+    "loading_embedding_503": true
+  },
+  "service_cold": {
+    "exit_code": 0,
+    "log_file": "t23-wemm-0.9b-text-service.service-cold.log",
+    "prepared": {
+      "layers": 24,
+      "gdn_layers": 18,
+      "full_attention_layers": 6,
+      "kernel_count": 96,
+      "profile": "ane-fp16+cpu-fp32",
+      "bucket_tokens": 64,
+      "output_dimension": 1024,
+      "tokenizer_load_ms": 188.7,
+      "weight_prepare_ms": 2225.1,
+      "ane_compile_ms": 3881.1,
+      "ane_load_ms": 737.6,
+      "total_prepare_ms": 8608.0,
+      "peak_rss_mb": 1064.6,
+      "cache_hit": false,
+      "cache_enabled": 1,
+      "cache_status": "miss_prepared",
+      "cache_key": "f1caaea762ebc9c9f3917bb1671b663c4d7f793b47df383b0ce5e0560a83c49d",
+      "cache_lookup_ms": 0.2,
+      "weights_hash_ms": 1168.9,
+      "cache_read_ms": 0.0,
+      "cache_write_ms": 387.5,
+      "source_weights_sha256": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34"
+    },
+    "kernels": [
+      {
+        "index": 1,
+        "total": 96,
+        "tag": "layer00.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 49.3,
+        "load_ms": 22.6
+      },
+      {
+        "index": 2,
+        "total": 96,
+        "tag": "layer00.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 37.2,
+        "load_ms": 6.2
+      },
+      {
+        "index": 3,
+        "total": 96,
+        "tag": "layer00.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 47.9,
+        "load_ms": 5.8
+      },
+      {
+        "index": 4,
+        "total": 96,
+        "tag": "layer00.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 48.2,
+        "load_ms": 5.7
+      },
+      {
+        "index": 5,
+        "total": 96,
+        "tag": "layer01.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 87.5,
+        "load_ms": 4.7
+      },
+      {
+        "index": 6,
+        "total": 96,
+        "tag": "layer01.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 24.5,
+        "load_ms": 5.9
+      },
+      {
+        "index": 7,
+        "total": 96,
+        "tag": "layer01.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 38.4,
+        "load_ms": 2.6
+      },
+      {
+        "index": 8,
+        "total": 96,
+        "tag": "layer01.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 35.1,
+        "load_ms": 5.7
+      },
+      {
+        "index": 9,
+        "total": 96,
+        "tag": "layer02.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 52.1,
+        "load_ms": 3.6
+      },
+      {
+        "index": 10,
+        "total": 96,
+        "tag": "layer02.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 26.7,
+        "load_ms": 2.3
+      },
+      {
+        "index": 11,
+        "total": 96,
+        "tag": "layer02.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 44.7,
+        "load_ms": 5.2
+      },
+      {
+        "index": 12,
+        "total": 96,
+        "tag": "layer02.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 34.9,
+        "load_ms": 4.3
+      },
+      {
+        "index": 13,
+        "total": 96,
+        "tag": "layer03.attn_qkv_proj",
+        "input_features": 1024,
+        "output_features": 5120,
+        "spatial_length": 64,
+        "compile_ms": 33.2,
+        "load_ms": 29.5
+      },
+      {
+        "index": 14,
+        "total": 96,
+        "tag": "layer03.attn_o_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 29.7,
+        "load_ms": 5.0
+      },
+      {
+        "index": 15,
+        "total": 96,
+        "tag": "layer03.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 50.4,
+        "load_ms": 5.5
+      },
+      {
+        "index": 16,
+        "total": 96,
+        "tag": "layer03.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 30.6,
+        "load_ms": 5.0
+      },
+      {
+        "index": 17,
+        "total": 96,
+        "tag": "layer04.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 45.9,
+        "load_ms": 5.2
+      },
+      {
+        "index": 18,
+        "total": 96,
+        "tag": "layer04.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 26.1,
+        "load_ms": 5.2
+      },
+      {
+        "index": 19,
+        "total": 96,
+        "tag": "layer04.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 42.0,
+        "load_ms": 5.4
+      },
+      {
+        "index": 20,
+        "total": 96,
+        "tag": "layer04.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 33.6,
+        "load_ms": 5.7
+      },
+      {
+        "index": 21,
+        "total": 96,
+        "tag": "layer05.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 47.3,
+        "load_ms": 13.3
+      },
+      {
+        "index": 22,
+        "total": 96,
+        "tag": "layer05.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 25.9,
+        "load_ms": 4.4
+      },
+      {
+        "index": 23,
+        "total": 96,
+        "tag": "layer05.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 44.3,
+        "load_ms": 4.2
+      },
+      {
+        "index": 24,
+        "total": 96,
+        "tag": "layer05.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 32.9,
+        "load_ms": 4.8
+      },
+      {
+        "index": 25,
+        "total": 96,
+        "tag": "layer06.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 42.5,
+        "load_ms": 8.2
+      },
+      {
+        "index": 26,
+        "total": 96,
+        "tag": "layer06.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 25.5,
+        "load_ms": 4.9
+      },
+      {
+        "index": 27,
+        "total": 96,
+        "tag": "layer06.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 60.1,
+        "load_ms": 6.8
+      },
+      {
+        "index": 28,
+        "total": 96,
+        "tag": "layer06.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 35.0,
+        "load_ms": 6.1
+      },
+      {
+        "index": 29,
+        "total": 96,
+        "tag": "layer07.attn_qkv_proj",
+        "input_features": 1024,
+        "output_features": 5120,
+        "spatial_length": 64,
+        "compile_ms": 41.7,
+        "load_ms": 11.8
+      },
+      {
+        "index": 30,
+        "total": 96,
+        "tag": "layer07.attn_o_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 29.1,
+        "load_ms": 5.9
+      },
+      {
+        "index": 31,
+        "total": 96,
+        "tag": "layer07.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 54.0,
+        "load_ms": 11.1
+      },
+      {
+        "index": 32,
+        "total": 96,
+        "tag": "layer07.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 36.4,
+        "load_ms": 5.7
+      },
+      {
+        "index": 33,
+        "total": 96,
+        "tag": "layer08.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 48.7,
+        "load_ms": 6.2
+      },
+      {
+        "index": 34,
+        "total": 96,
+        "tag": "layer08.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 28.7,
+        "load_ms": 4.8
+      },
+      {
+        "index": 35,
+        "total": 96,
+        "tag": "layer08.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 53.4,
+        "load_ms": 6.3
+      },
+      {
+        "index": 36,
+        "total": 96,
+        "tag": "layer08.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 37.8,
+        "load_ms": 5.2
+      },
+      {
+        "index": 37,
+        "total": 96,
+        "tag": "layer09.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 58.4,
+        "load_ms": 14.0
+      },
+      {
+        "index": 38,
+        "total": 96,
+        "tag": "layer09.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 25.8,
+        "load_ms": 4.9
+      },
+      {
+        "index": 39,
+        "total": 96,
+        "tag": "layer09.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 46.8,
+        "load_ms": 5.5
+      },
+      {
+        "index": 40,
+        "total": 96,
+        "tag": "layer09.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 30.3,
+        "load_ms": 7.4
+      },
+      {
+        "index": 41,
+        "total": 96,
+        "tag": "layer10.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 48.3,
+        "load_ms": 3.0
+      },
+      {
+        "index": 42,
+        "total": 96,
+        "tag": "layer10.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 25.9,
+        "load_ms": 5.8
+      },
+      {
+        "index": 43,
+        "total": 96,
+        "tag": "layer10.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 38.7,
+        "load_ms": 31.3
+      },
+      {
+        "index": 44,
+        "total": 96,
+        "tag": "layer10.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 29.8,
+        "load_ms": 5.7
+      },
+      {
+        "index": 45,
+        "total": 96,
+        "tag": "layer11.attn_qkv_proj",
+        "input_features": 1024,
+        "output_features": 5120,
+        "spatial_length": 64,
+        "compile_ms": 42.1,
+        "load_ms": 5.5
+      },
+      {
+        "index": 46,
+        "total": 96,
+        "tag": "layer11.attn_o_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 43.7,
+        "load_ms": 3.7
+      },
+      {
+        "index": 47,
+        "total": 96,
+        "tag": "layer11.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 40.7,
+        "load_ms": 3.0
+      },
+      {
+        "index": 48,
+        "total": 96,
+        "tag": "layer11.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 37.0,
+        "load_ms": 6.4
+      },
+      {
+        "index": 49,
+        "total": 96,
+        "tag": "layer12.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 53.8,
+        "load_ms": 5.9
+      },
+      {
+        "index": 50,
+        "total": 96,
+        "tag": "layer12.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 28.8,
+        "load_ms": 6.0
+      },
+      {
+        "index": 51,
+        "total": 96,
+        "tag": "layer12.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 44.4,
+        "load_ms": 3.2
+      },
+      {
+        "index": 52,
+        "total": 96,
+        "tag": "layer12.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 39.2,
+        "load_ms": 6.0
+      },
+      {
+        "index": 53,
+        "total": 96,
+        "tag": "layer13.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 41.5,
+        "load_ms": 4.7
+      },
+      {
+        "index": 54,
+        "total": 96,
+        "tag": "layer13.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 103.2,
+        "load_ms": 14.0
+      },
+      {
+        "index": 55,
+        "total": 96,
+        "tag": "layer13.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 39.3,
+        "load_ms": 5.6
+      },
+      {
+        "index": 56,
+        "total": 96,
+        "tag": "layer13.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 35.5,
+        "load_ms": 13.1
+      },
+      {
+        "index": 57,
+        "total": 96,
+        "tag": "layer14.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 53.2,
+        "load_ms": 7.4
+      },
+      {
+        "index": 58,
+        "total": 96,
+        "tag": "layer14.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 26.5,
+        "load_ms": 5.5
+      },
+      {
+        "index": 59,
+        "total": 96,
+        "tag": "layer14.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 51.0,
+        "load_ms": 5.7
+      },
+      {
+        "index": 60,
+        "total": 96,
+        "tag": "layer14.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 34.8,
+        "load_ms": 6.7
+      },
+      {
+        "index": 61,
+        "total": 96,
+        "tag": "layer15.attn_qkv_proj",
+        "input_features": 1024,
+        "output_features": 5120,
+        "spatial_length": 64,
+        "compile_ms": 38.8,
+        "load_ms": 5.2
+      },
+      {
+        "index": 62,
+        "total": 96,
+        "tag": "layer15.attn_o_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 26.7,
+        "load_ms": 5.9
+      },
+      {
+        "index": 63,
+        "total": 96,
+        "tag": "layer15.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 50.5,
+        "load_ms": 6.0
+      },
+      {
+        "index": 64,
+        "total": 96,
+        "tag": "layer15.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 35.7,
+        "load_ms": 5.5
+      },
+      {
+        "index": 65,
+        "total": 96,
+        "tag": "layer16.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 84.0,
+        "load_ms": 5.6
+      },
+      {
+        "index": 66,
+        "total": 96,
+        "tag": "layer16.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 27.1,
+        "load_ms": 5.3
+      },
+      {
+        "index": 67,
+        "total": 96,
+        "tag": "layer16.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 42.0,
+        "load_ms": 5.2
+      },
+      {
+        "index": 68,
+        "total": 96,
+        "tag": "layer16.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 35.0,
+        "load_ms": 14.3
+      },
+      {
+        "index": 69,
+        "total": 96,
+        "tag": "layer17.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 47.2,
+        "load_ms": 5.5
+      },
+      {
+        "index": 70,
+        "total": 96,
+        "tag": "layer17.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 26.2,
+        "load_ms": 5.6
+      },
+      {
+        "index": 71,
+        "total": 96,
+        "tag": "layer17.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 44.0,
+        "load_ms": 5.7
+      },
+      {
+        "index": 72,
+        "total": 96,
+        "tag": "layer17.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 30.7,
+        "load_ms": 6.2
+      },
+      {
+        "index": 73,
+        "total": 96,
+        "tag": "layer18.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 50.0,
+        "load_ms": 6.4
+      },
+      {
+        "index": 74,
+        "total": 96,
+        "tag": "layer18.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 26.4,
+        "load_ms": 6.8
+      },
+      {
+        "index": 75,
+        "total": 96,
+        "tag": "layer18.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 46.5,
+        "load_ms": 6.1
+      },
+      {
+        "index": 76,
+        "total": 96,
+        "tag": "layer18.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 32.5,
+        "load_ms": 5.9
+      },
+      {
+        "index": 77,
+        "total": 96,
+        "tag": "layer19.attn_qkv_proj",
+        "input_features": 1024,
+        "output_features": 5120,
+        "spatial_length": 64,
+        "compile_ms": 45.8,
+        "load_ms": 5.7
+      },
+      {
+        "index": 78,
+        "total": 96,
+        "tag": "layer19.attn_o_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 27.3,
+        "load_ms": 26.5
+      },
+      {
+        "index": 79,
+        "total": 96,
+        "tag": "layer19.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 66.2,
+        "load_ms": 6.0
+      },
+      {
+        "index": 80,
+        "total": 96,
+        "tag": "layer19.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 30.2,
+        "load_ms": 4.3
+      },
+      {
+        "index": 81,
+        "total": 96,
+        "tag": "layer20.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 44.9,
+        "load_ms": 4.9
+      },
+      {
+        "index": 82,
+        "total": 96,
+        "tag": "layer20.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 26.3,
+        "load_ms": 5.8
+      },
+      {
+        "index": 83,
+        "total": 96,
+        "tag": "layer20.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 39.7,
+        "load_ms": 5.7
+      },
+      {
+        "index": 84,
+        "total": 96,
+        "tag": "layer20.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 29.8,
+        "load_ms": 5.5
+      },
+      {
+        "index": 85,
+        "total": 96,
+        "tag": "layer21.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 68.0,
+        "load_ms": 8.4
+      },
+      {
+        "index": 86,
+        "total": 96,
+        "tag": "layer21.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 30.2,
+        "load_ms": 27.3
+      },
+      {
+        "index": 87,
+        "total": 96,
+        "tag": "layer21.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 41.8,
+        "load_ms": 6.1
+      },
+      {
+        "index": 88,
+        "total": 96,
+        "tag": "layer21.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 33.7,
+        "load_ms": 8.9
+      },
+      {
+        "index": 89,
+        "total": 96,
+        "tag": "layer22.gdn_in_proj",
+        "input_features": 1024,
+        "output_features": 8224,
+        "spatial_length": 64,
+        "compile_ms": 45.7,
+        "load_ms": 4.6
+      },
+      {
+        "index": 90,
+        "total": 96,
+        "tag": "layer22.gdn_out_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 31.2,
+        "load_ms": 30.3
+      },
+      {
+        "index": 91,
+        "total": 96,
+        "tag": "layer22.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 38.1,
+        "load_ms": 3.5
+      },
+      {
+        "index": 92,
+        "total": 96,
+        "tag": "layer22.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 31.5,
+        "load_ms": 5.3
+      },
+      {
+        "index": 93,
+        "total": 96,
+        "tag": "layer23.attn_qkv_proj",
+        "input_features": 1024,
+        "output_features": 5120,
+        "spatial_length": 64,
+        "compile_ms": 36.1,
+        "load_ms": 4.6
+      },
+      {
+        "index": 94,
+        "total": 96,
+        "tag": "layer23.attn_o_proj",
+        "input_features": 2048,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 25.0,
+        "load_ms": 30.2
+      },
+      {
+        "index": 95,
+        "total": 96,
+        "tag": "layer23.mlp_gate_up",
+        "input_features": 1024,
+        "output_features": 7168,
+        "spatial_length": 64,
+        "compile_ms": 35.8,
+        "load_ms": 5.8
+      },
+      {
+        "index": 96,
+        "total": 96,
+        "tag": "layer23.mlp_down",
+        "input_features": 3584,
+        "output_features": 1024,
+        "spatial_length": 64,
+        "compile_ms": 30.5,
+        "load_ms": 6.4
+      }
+    ],
+    "ready_line": "ghost-ane-embed: embedding engine ready: model=wemm-embedding-omni-0.9b compute_units=privateANE+CPU profile=ane-fp16+cpu-fp32 bucket=64 tokens output_dim=1024 ane_trunk_layers=24 ane_kernels=96 (/health 200 ok)",
+    "request_log_count": 101,
+    "first_server_request": {
+      "tokens": 7,
+      "dim": 1024,
+      "ane_layers": 24,
+      "ane_kernels": 96,
+      "tokenize_ms": 1.048,
+      "forward_ms": 80.751,
+      "total_ms": 81.815,
+      "ane_eval_ms": 36.683,
+      "ane_pack_ms": 9.423,
+      "ane_unpack_ms": 20.516,
+      "cpu_aux_ms": 13.143,
+      "embedding_lookup_ms": 0.256,
+      "final_norm_pool_ms": 0.014,
+      "other_ms": 0.716,
+      "peak_rss_mb": 1264.8
+    },
+    "peak_rss_mb_after_requests": 1270.9
+  },
+  "service_warm": {
+    "exit_code": 0,
+    "log_file": "t23-wemm-0.9b-text-service.service-warm.log",
+    "prepared": {
+      "layers": 24,
+      "gdn_layers": 18,
+      "full_attention_layers": 6,
+      "kernel_count": 96,
+      "profile": "ane-fp16+cpu-fp32",
+      "bucket_tokens": 64,
+      "output_dimension": 1024,
+      "tokenizer_load_ms": 185.0,
+      "weight_prepare_ms": 1575.8,
+      "ane_compile_ms": 4381.0,
+      "ane_load_ms": 704.7,
+      "total_prepare_ms": 7111.6,
+      "peak_rss_mb": 262.5,
+      "cache_hit": true,
+      "cache_enabled": 1,
+      "cache_status": "hit",
+      "cache_key": "f1caaea762ebc9c9f3917bb1671b663c4d7f793b47df383b0ce5e0560a83c49d",
+      "cache_lookup_ms": 1.0,
+      "weights_hash_ms": 0.0,
+      "cache_read_ms": 254.3,
+      "cache_write_ms": 0.0,
+      "source_weights_sha256": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34"
+    },
+    "ready_line": "ghost-ane-embed: embedding engine ready: model=wemm-embedding-omni-0.9b compute_units=privateANE+CPU profile=ane-fp16+cpu-fp32 bucket=64 tokens output_dim=1024 ane_trunk_layers=24 ane_kernels=96 (/health 200 ok)",
+    "request": {
+      "status": 200,
+      "client_ms": 116.64695899526123,
+      "server": {
+        "tokens": 7,
+        "dim": 1024,
+        "ane_layers": 24,
+        "ane_kernels": 96,
+        "tokenize_ms": 0.243,
+        "forward_ms": 115.469,
+        "total_ms": 115.841,
+        "ane_eval_ms": 47.258,
+        "ane_pack_ms": 13.373,
+        "ane_unpack_ms": 32.256,
+        "cpu_aux_ms": 19.816,
+        "embedding_lookup_ms": 0.03,
+        "final_norm_pool_ms": 0.02,
+        "other_ms": 2.715,
+        "peak_rss_mb": 315.1
+      },
+      "vector_identical_to_cold": true
+    }
+  },
+  "cache": {
+    "directory": "/Volumes/外挂/cache/ghostane-t23-cache",
+    "prepared_dir": "f1caaea762ebc9c9f3917bb1671b663c4d7f793b47df383b0ce5e0560a83c49d",
+    "cold_hit": false,
+    "warm_hit": true,
+    "cold_status": "miss_prepared",
+    "warm_status": "hit",
+    "cached_files": 98,
+    "cached_bytes": 995243587
+  },
+  "official_cases": [
+    {
+      "case": "text-en-basic",
+      "input": "hello world",
+      "http_status": 200,
+      "client_ms": 82.61804199719336,
+      "expected_tokens": 7,
+      "actual_prompt_tokens": 7,
+      "actual_total_tokens": 7,
+      "response_model": "wemm-embedding-omni-0.9b",
+      "response_object": "list",
+      "data_length": 1,
+      "embedding_dimension": 1024,
+      "finite": true,
+      "l2_norm": 0.9999688363804164,
+      "l2_norm_abs_error": 3.116361958355185e-05,
+      "cosine_official_t19": 0.9998802003506776,
+      "max_abs_diff_official_t19": 0.0019531249500000028,
+      "cosine_t20_cpu_fp32": 0.9998816937694092,
+      "max_abs_diff_t20_cpu_fp32": 0.002197265575000003
+    },
+    {
+      "case": "text-zh-basic",
+      "input": "微信多模态嵌入模型",
+      "http_status": 200,
+      "client_ms": 61.15820800187066,
+      "expected_tokens": 11,
+      "actual_prompt_tokens": 11,
+      "actual_total_tokens": 11,
+      "response_model": "wemm-embedding-omni-0.9b",
+      "response_object": "list",
+      "data_length": 1,
+      "embedding_dimension": 1024,
+      "finite": true,
+      "l2_norm": 1.0001025530985599,
+      "l2_norm_abs_error": 0.0001025530985598877,
+      "cosine_official_t19": 0.9999060886530186,
+      "max_abs_diff_official_t19": 0.001586914075000001,
+      "cosine_t20_cpu_fp32": 0.9999076364689549,
+      "max_abs_diff_t20_cpu_fp32": 0.001586914075000001
+    },
+    {
+      "case": "text-mixed-short",
+      "input": "GhostAneEmbed 在 Apple Silicon 上运行 WeMM 0.9B。",
+      "http_status": 200,
+      "client_ms": 113.68545799632557,
+      "expected_tokens": 24,
+      "actual_prompt_tokens": 24,
+      "actual_total_tokens": 24,
+      "response_model": "wemm-embedding-omni-0.9b",
+      "response_object": "list",
+      "data_length": 1,
+      "embedding_dimension": 1024,
+      "finite": true,
+      "l2_norm": 1.0000408312528897,
+      "l2_norm_abs_error": 4.08312528896726e-05,
+      "cosine_official_t19": 0.9998892355107866,
+      "max_abs_diff_official_t19": 0.001708984400000002,
+      "cosine_t20_cpu_fp32": 0.999888146774191,
+      "max_abs_diff_t20_cpu_fp32": 0.001708984400000002
+    }
+  ],
+  "request_options": {
+    "status": 200,
+    "model_echo": "my-wemm-index",
+    "vector_identical_to_default": true,
+    "client_ms": 53.09366699657403,
+    "response_raw_error": null
+  },
+  "rejections": [
+    {
+      "case": "batch-string-array",
+      "request": "{\"input\": [\"hello\", \"world\"]}",
+      "status": 400,
+      "error": "'input' must be a single string; batch input arrays are rejected in this build",
+      "expected_needle": "single string",
+      "needle_present": true,
+      "client_ms": 0.38845899689476937
+    },
+    {
+      "case": "empty-array",
+      "request": "{\"input\": []}",
+      "status": 400,
+      "error": "'input' must be a single string; batch input arrays are rejected in this build",
+      "expected_needle": "single string",
+      "needle_present": true,
+      "client_ms": 0.2202500036219135
+    },
+    {
+      "case": "messages",
+      "request": "{\"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}",
+      "status": 400,
+      "error": "'messages' is not supported in this build (use a single raw text input)",
+      "expected_needle": "messages",
+      "needle_present": true,
+      "client_ms": 0.18187500245403498
+    },
+    {
+      "case": "dimensions-mrl",
+      "request": "{\"input\": \"hi\", \"dimensions\": 256}",
+      "status": 400,
+      "error": "'dimensions' is not supported in this build (MRL truncation is not implemented)",
+      "expected_needle": "dimensions",
+      "needle_present": true,
+      "client_ms": 0.18104100308846682
+    },
+    {
+      "case": "encoding-base64",
+      "request": "{\"input\": \"hi\", \"encoding_format\": \"base64\"}",
+      "status": 400,
+      "error": "encoding_format 'base64' is not supported; only 'float' is supported",
+      "expected_needle": "only 'float'",
+      "needle_present": true,
+      "client_ms": 0.17854200268629938
+    },
+    {
+      "case": "input-type-query",
+      "request": "{\"input\": \"hi\", \"input_type\": \"query\"}",
+      "status": 400,
+      "error": "'input_type' 'query' is not supported in this build; only 'raw' is supported (task prefixes are not implemented)",
+      "expected_needle": "raw",
+      "needle_present": true,
+      "client_ms": 0.30583300394937396
+    },
+    {
+      "case": "input-type-document",
+      "request": "{\"input\": \"hi\", \"input_type\": \"document\"}",
+      "status": 400,
+      "error": "'input_type' 'document' is not supported in this build; only 'raw' is supported (task prefixes are not implemented)",
+      "expected_needle": "raw",
+      "needle_present": true,
+      "client_ms": 0.22641700343228877
+    },
+    {
+      "case": "unknown-field",
+      "request": "{\"input\": \"hi\", \"nope\": 1}",
+      "status": 400,
+      "error": "unknown field 'nope'",
+      "expected_needle": "unknown field",
+      "needle_present": true,
+      "client_ms": 0.2246249932795763
+    },
+    {
+      "case": "malformed-json",
+      "request": "{not json",
+      "status": 400,
+      "error": "invalid JSON: expected JSON string at offset 1",
+      "expected_needle": "invalid JSON",
+      "needle_present": true,
+      "client_ms": 0.1899579947348684
+    },
+    {
+      "case": "missing-input",
+      "request": "{\"model\": \"x\"}",
+      "status": 400,
+      "error": "'input' is required and must be a string",
+      "expected_needle": "input",
+      "needle_present": true,
+      "client_ms": 0.21116599964443594
+    },
+    {
+      "case": "numeric-input",
+      "request": "{\"input\": 42}",
+      "status": 400,
+      "error": "'input' must be a string",
+      "expected_needle": "string",
+      "needle_present": true,
+      "client_ms": 0.18854098743759096
+    },
+    {
+      "case": "overlong-64-token-bucket",
+      "request": "{\"input\": \"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \"}",
+      "status": 400,
+      "error": "input is too long: 85 tokens (native WeMM user-turn template plus trailing <embedding> marker) exceeds the 64-token short-text bucket; long-context chunked serving is not implemented in this build (no silent truncation)",
+      "expected_needle": "too long",
+      "needle_present": true,
+      "expected_token_count": 85,
+      "reports_real_token_count": true,
+      "reports_limit_64": true,
+      "client_ms": 0.7838330056983978
+    },
+    {
+      "case": "GET-method",
+      "request": "GET /v1/embeddings",
+      "status": 405,
+      "error": "{\"error\":\"method not allowed: use POST /v1/embeddings\"}",
+      "expected_needle": "405",
+      "needle_present": true,
+      "client_ms": 0.2764999953797087
+    },
+    {
+      "case": "tokenize-weMM-501",
+      "request": "POST /tokenize",
+      "status": 501,
+      "error": "{\"error\":\"tokenizer endpoints are not implemented for WeMM serving in this build; POST /v1/embeddings is available\"}",
+      "expected_needle": "not implemented for WeMM",
+      "needle_present": true
+    },
+    {
+      "case": "detokenize-weMM-501",
+      "request": "POST /detokenize",
+      "status": 501,
+      "error": "{\"error\":\"tokenizer endpoints are not implemented for WeMM serving in this build; POST /v1/embeddings is available\"}",
+      "expected_needle": "not implemented for WeMM",
+      "needle_present": true
+    }
+  ],
+  "recovery": {
+    "status": 200,
+    "client_ms": 45.55862500274088,
+    "vector_identical_to_baseline": true
+  },
+  "warmup": [
+    {
+      "case": "text-en-basic",
+      "status": 200,
+      "client_ms": 43.903875004616566
+    },
+    {
+      "case": "text-zh-basic",
+      "status": 200,
+      "client_ms": 55.37308400380425
+    },
+    {
+      "case": "text-mixed-short",
+      "status": 200,
+      "client_ms": 90.60741699067876
+    }
+  ],
+  "latency": {
+    "text-en-basic": {
+      "n": 31,
+      "statuses_all_200": true,
+      "client_ms": {
+        "n": 31,
+        "min": 41.54991699033417,
+        "mean": 45.25600000042393,
+        "p50": 44.379790997481905,
+        "p90": 47.87966699223034,
+        "p95": 49.080792006861884,
+        "p99": 51.58505370200146,
+        "max": 52.48154100263491
+      },
+      "forward_ms": {
+        "n": 31,
+        "min": 40.884,
+        "mean": 44.45829032258063,
+        "p50": 43.721,
+        "p90": 47.218,
+        "p95": 48.266999999999996,
+        "p99": 50.1737,
+        "max": 50.81
+      },
+      "total_ms": {
+        "n": 31,
+        "min": 40.929,
+        "mean": 44.523129032258076,
+        "p50": 43.776,
+        "p90": 47.26,
+        "p95": 48.3315,
+        "p99": 50.3773,
+        "max": 51.073
+      },
+      "ane_eval_ms": {
+        "n": 31,
+        "min": 17.229,
+        "mean": 18.527483870967743,
+        "p50": 18.39,
+        "p90": 19.359,
+        "p95": 19.439500000000002,
+        "p99": 19.9917,
+        "max": 20.202
+      },
+      "ane_pack_ms": {
+        "n": 31,
+        "min": 3.547,
+        "mean": 3.765870967741936,
+        "p50": 3.726,
+        "p90": 3.929,
+        "p95": 4.053,
+        "p99": 4.2665999999999995,
+        "max": 4.326
+      },
+      "ane_unpack_ms": {
+        "n": 31,
+        "min": 7.37,
+        "mean": 8.185225806451612,
+        "p50": 8.307,
+        "p90": 8.928,
+        "p95": 8.9865,
+        "p99": 9.1787,
+        "max": 9.254
+      },
+      "cpu_aux_ms": {
+        "n": 31,
+        "min": 12.076,
+        "mean": 13.145741935483873,
+        "p50": 12.902,
+        "p90": 14.612,
+        "p95": 15.1135,
+        "p99": 15.4359,
+        "max": 15.45
+      },
+      "tokenize_ms": {
+        "n": 31,
+        "min": 0.026,
+        "mean": 0.0419032258064516,
+        "p50": 0.035,
+        "p90": 0.057,
+        "p95": 0.068,
+        "p99": 0.1454999999999999,
+        "max": 0.177
+      },
+      "embedding_lookup_ms": {
+        "n": 31,
+        "min": 0.005,
+        "mean": 0.008000000000000002,
+        "p50": 0.007,
+        "p90": 0.012,
+        "p95": 0.013000000000000001,
+        "p99": 0.014,
+        "max": 0.014
+      },
+      "final_norm_pool_ms": {
+        "n": 31,
+        "min": 0.01,
+        "mean": 0.012580645161290326,
+        "p50": 0.012,
+        "p90": 0.016,
+        "p95": 0.0165,
+        "p99": 0.0177,
+        "max": 0.018
+      },
+      "other_ms": {
+        "n": 31,
+        "min": 0.472,
+        "mean": 0.8134193548387098,
+        "p50": 0.7,
+        "p90": 1.175,
+        "p95": 1.387,
+        "p99": 1.7545999999999997,
+        "max": 1.841
+      }
+    },
+    "text-zh-basic": {
+      "n": 31,
+      "statuses_all_200": true,
+      "client_ms": {
+        "n": 31,
+        "min": 56.70650000683963,
+        "mean": 59.42681051495921,
+        "p50": 59.05270899529569,
+        "p90": 61.28895799338352,
+        "p95": 62.29856249410659,
+        "p99": 66.19464129325934,
+        "max": 67.50129099236801
+      },
+      "forward_ms": {
+        "n": 31,
+        "min": 55.964,
+        "mean": 58.56632258064515,
+        "p50": 58.094,
+        "p90": 60.609,
+        "p95": 61.44,
+        "p99": 64.9692,
+        "max": 66.138
+      },
+      "total_ms": {
+        "n": 31,
+        "min": 56.052,
+        "mean": 58.66590322580645,
+        "p50": 58.237,
+        "p90": 60.694,
+        "p95": 61.561499999999995,
+        "p99": 65.08649999999999,
+        "max": 66.243
+      },
+      "ane_eval_ms": {
+        "n": 31,
+        "min": 19.07,
+        "mean": 19.82935483870968,
+        "p50": 19.786,
+        "p90": 20.308,
+        "p95": 20.347,
+        "p99": 20.7304,
+        "max": 20.887
+      },
+      "ane_pack_ms": {
+        "n": 31,
+        "min": 5.107,
+        "mean": 5.393032258064516,
+        "p50": 5.281,
+        "p90": 5.477,
+        "p95": 5.5145,
+        "p99": 7.507999999999999,
+        "max": 8.351
+      },
+      "ane_unpack_ms": {
+        "n": 31,
+        "min": 10.326,
+        "mean": 11.32025806451613,
+        "p50": 11.164,
+        "p90": 11.916,
+        "p95": 12.087,
+        "p99": 13.363299999999999,
+        "max": 13.879
+      },
+      "cpu_aux_ms": {
+        "n": 31,
+        "min": 20.104,
+        "mean": 21.017000000000003,
+        "p50": 21.037,
+        "p90": 21.945,
+        "p95": 22.147,
+        "p99": 23.3814,
+        "max": 23.85
+      },
+      "tokenize_ms": {
+        "n": 31,
+        "min": 0.059,
+        "mean": 0.0744516129032258,
+        "p50": 0.073,
+        "p90": 0.086,
+        "p95": 0.088,
+        "p99": 0.11669999999999997,
+        "max": 0.129
+      },
+      "embedding_lookup_ms": {
+        "n": 31,
+        "min": 0.008,
+        "mean": 0.010612903225806453,
+        "p50": 0.01,
+        "p90": 0.014,
+        "p95": 0.014499999999999999,
+        "p99": 0.016399999999999998,
+        "max": 0.017
+      },
+      "final_norm_pool_ms": {
+        "n": 31,
+        "min": 0.013,
+        "mean": 0.015645161290322583,
+        "p50": 0.016,
+        "p90": 0.018,
+        "p95": 0.0185,
+        "p99": 0.0197,
+        "max": 0.02
+      },
+      "other_ms": {
+        "n": 31,
+        "min": 0.704,
+        "mean": 0.980258064516129,
+        "p50": 0.851,
+        "p90": 1.324,
+        "p95": 1.6349999999999998,
+        "p99": 1.8800999999999999,
+        "max": 1.983
+      }
+    },
+    "text-mixed-short": {
+      "n": 31,
+      "statuses_all_200": true,
+      "client_ms": {
+        "n": 31,
+        "min": 89.69854199676774,
+        "mean": 95.6393333537797,
+        "p50": 94.13829099503346,
+        "p90": 106.01333300292026,
+        "p95": 106.69352050172165,
+        "p99": 106.93666249717353,
+        "max": 107.01612499542534
+      },
+      "forward_ms": {
+        "n": 31,
+        "min": 88.796,
+        "mean": 94.78996774193547,
+        "p50": 93.316,
+        "p90": 105.174,
+        "p95": 105.7185,
+        "p99": 105.9843,
+        "max": 106.074
+      },
+      "total_ms": {
+        "n": 31,
+        "min": 88.907,
+        "mean": 94.91006451612903,
+        "p50": 93.427,
+        "p90": 105.286,
+        "p95": 105.905,
+        "p99": 106.1291,
+        "max": 106.175
+      },
+      "ane_eval_ms": {
+        "n": 31,
+        "min": 19.92,
+        "mean": 21.376709677419356,
+        "p50": 21.053,
+        "p90": 23.051,
+        "p95": 23.596,
+        "p99": 24.010299999999997,
+        "max": 24.022
+      },
+      "ane_pack_ms": {
+        "n": 31,
+        "min": 8.735,
+        "mean": 9.158645161290325,
+        "p50": 9.176,
+        "p90": 9.521,
+        "p95": 9.618500000000001,
+        "p99": 9.697099999999999,
+        "max": 9.725
+      },
+      "ane_unpack_ms": {
+        "n": 31,
+        "min": 16.395,
+        "mean": 18.130258064516127,
+        "p50": 17.914,
+        "p90": 20.111,
+        "p95": 20.279,
+        "p99": 20.5395,
+        "max": 20.613
+      },
+      "cpu_aux_ms": {
+        "n": 31,
+        "min": 42.266,
+        "mean": 44.78625806451614,
+        "p50": 44.134,
+        "p90": 49.951,
+        "p95": 50.308499999999995,
+        "p99": 50.348099999999995,
+        "max": 50.355
+      },
+      "tokenize_ms": {
+        "n": 31,
+        "min": 0.065,
+        "mean": 0.09493548387096773,
+        "p50": 0.085,
+        "p90": 0.108,
+        "p95": 0.16949999999999998,
+        "p99": 0.24389999999999998,
+        "max": 0.255
+      },
+      "embedding_lookup_ms": {
+        "n": 31,
+        "min": 0.014,
+        "mean": 0.021612903225806456,
+        "p50": 0.019,
+        "p90": 0.03,
+        "p95": 0.034,
+        "p99": 0.037399999999999996,
+        "max": 0.038
+      },
+      "final_norm_pool_ms": {
+        "n": 31,
+        "min": 0.021,
+        "mean": 0.02461290322580646,
+        "p50": 0.024,
+        "p90": 0.027,
+        "p95": 0.027,
+        "p99": 0.029099999999999997,
+        "max": 0.03
+      },
+      "other_ms": {
+        "n": 31,
+        "min": 0.925,
+        "mean": 1.292032258064516,
+        "p50": 1.208,
+        "p90": 1.81,
+        "p95": 1.971,
+        "p99": 2.0324999999999998,
+        "max": 2.046
+      }
+    }
+  },
+  "t20_cpu_reference": {
+    "exit_code": 0,
+    "report_file": "t23-wemm-0.9b-text-service.t20-cpu-report.json",
+    "stdout_file": "t23-wemm-0.9b-text-service.t20-cpu.stdout.txt",
+    "stderr_file": "t23-wemm-0.9b-text-service.t20-cpu.stderr.txt",
+    "vector_cases_1024": [
+      "text-en-basic",
+      "text-mixed-short",
+      "text-zh-basic"
+    ]
+  },
+  "private_ane_unavailable": [
+    {
+      "case": "dlopen",
+      "library_path": "/tmp/ghostane-t23-evidence-rr6wdizu/missing/AppleNeuralEngine.framework/AppleNeuralEngine",
+      "exit_code": 1,
+      "timed_out": false,
+      "elapsed_ms": 429.5850419875933,
+      "has_stage": true,
+      "states_no_cpu_fallback": true,
+      "no_ready_log": true,
+      "log_file": "t23-wemm-0.9b-text-service.negative-dlopen.txt"
+    },
+    {
+      "case": "resolve_classes",
+      "library_path": "/usr/lib/libSystem.B.dylib",
+      "exit_code": 1,
+      "timed_out": false,
+      "elapsed_ms": 432.3557919997256,
+      "has_stage": true,
+      "states_no_cpu_fallback": true,
+      "no_ready_log": true,
+      "log_file": "t23-wemm-0.9b-text-service.negative-resolve_classes.txt"
+    }
+  ],
+  "help_file": "t23-wemm-0.9b-text-service.help.txt",
+  "responses_file": "t23-wemm-0.9b-text-service.responses.json"
+}

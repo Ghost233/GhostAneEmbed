@@ -1,0 +1,73 @@
+#pragma once
+
+#include <cstddef>
+#include <memory>
+#include <string>
+
+#include "embedding_http.h"
+#include "wemm_ane_model.h"
+
+namespace ghostane {
+
+struct WemmEmbeddingOptions {
+  std::string model_dir;
+  // Cache root for the prepared FP16 weight blobs (<cache_dir>/wemm-ane-fp16).
+  // Private ANE in-memory models are still compiled per process; the cache
+  // removes BF16 source reads, widening/fusion and full-weight rehashing on a
+  // validated warm hit.
+  std::string cache_dir;
+};
+
+struct WemmEmbeddingInfo {
+  std::string model_name = "wemm-embedding-omni-0.9b";
+  std::string model_dir;
+  int output_dimension = 1024;
+  int bucket_tokens = kWemmShortBucketTokens;
+  int layers = 24;
+  int gdn_layers = 18;
+  int full_attention_layers = 6;
+  int kernel_count = 0;
+  int vocab_size = 0;
+  int embedding_token_id = 248077;
+  double tokenizer_load_ms = 0.0;
+  double weight_prepare_ms = 0.0;
+  double ane_compile_ms = 0.0;
+  double ane_load_ms = 0.0;
+  double total_prepare_ms = 0.0;
+  double peak_rss_mb = 0.0;
+  WemmPrepareStats prepare;
+};
+
+// Auto-detects a WeMM-Embedding-Omni-0.9B model directory (config.json +
+// model.safetensors), distinct from an EmbeddingGemma 2 Core ML package, so
+// `ghost-ane-embed -m <dir>` selects the right backend without a new flag.
+bool looks_like_wemm_model_directory(const std::string &model_dir);
+
+// Fast, read-only validation before the HTTP server enters loading state.
+bool validate_wemm_model_directory(const std::string &model_dir, std::string *error);
+
+// Formal WeMM 0.9B text embedding driver (T23): native user-turn template +
+// trailing <embedding> marker, 24-layer mixed trunk with all heavy linear
+// projections/MLP on the private ANE backend, CPU FP32 GDN state/attention
+// auxiliary math, and native bf16_prefix L2-normalized output (1024-d).
+class WemmEmbeddingEngine final : public EmbeddingBackend {
+ public:
+  static std::shared_ptr<const WemmEmbeddingEngine> load(const WemmEmbeddingOptions &options,
+                                                         std::string *error);
+  ~WemmEmbeddingEngine() override;
+
+  const std::string &model_name() const override;
+  std::size_t embedding_dimension() const override;
+  EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
+                                 std::string *error) const override;
+
+  const WemmEmbeddingInfo &info() const;
+  const WemmConfig &config() const;
+
+ private:
+  WemmEmbeddingEngine();
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace ghostane

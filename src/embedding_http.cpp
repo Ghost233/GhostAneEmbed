@@ -103,9 +103,10 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   if (kind != EmbedResultKind::kOk) {
     return json_error(500, backend_error.empty() ? "embedding inference failed" : backend_error);
   }
-  if (result.values.size() != 768) {
+  const std::size_t expected_dimensions = backend->embedding_dimension();
+  if (result.values.size() != expected_dimensions) {
     return json_error(500, "model returned " + std::to_string(result.values.size()) +
-                               " dimensions; expected 768");
+                               " dimensions; expected " + std::to_string(expected_dimensions));
   }
   for (const float value : result.values) {
     if (!std::isfinite(value)) return json_error(500, "model returned a non-finite embedding");

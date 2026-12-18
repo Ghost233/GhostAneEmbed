@@ -1,0 +1,6 @@
+T20 CPU report: profile=cpu-fp32-reference device=cpu ane_used=False status=passed vectors_1024=['text-en-basic', 'text-mixed-short', 'text-zh-basic']
+precision profile: fp16 threshold cosine >= 0.999; norm |L2-1| <= 0.005
+case=text-en-basic input='hello world' tokens=7/7 finite=True norm=0.999968836 norm_abs_error=3.116e-05 cosine_official_t19=0.999880200351 max_abs_official_t19=0.001953125 cosine_t20_cpu=0.999881693769 max_abs_t20_cpu=0.002197266 PASS
+case=text-zh-basic input='微信多模态嵌入模型' tokens=11/11 finite=True norm=1.000102553 norm_abs_error=1.026e-04 cosine_official_t19=0.999906088653 max_abs_official_t19=0.001586914 cosine_t20_cpu=0.999907636469 max_abs_t20_cpu=0.001586914 PASS
+case=text-mixed-short input='GhostAneEmbed 在 Apple Silicon 上运行 WeMM 0.9B。' tokens=24/24 finite=True norm=1.000040831 norm_abs_error=4.083e-05 cosine_official_t19=0.999889235511 max_abs_official_t19=0.001708984 cosine_t20_cpu=0.999888146774 max_abs_t20_cpu=0.001708984 PASS
+summary cases=3 failures=0 min_cosine_official_t19=0.999880200351 min_cosine_t20_cpu=0.999881693769 threshold=0.999

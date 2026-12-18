@@ -22,6 +22,7 @@
 #include "tokenizer.h"
 #include "tokenizer_http.h"
 #include "wemm_chunk_check.h"
+#include "wemm_embedding.h"
 
 namespace {
 
@@ -84,6 +85,7 @@ int main(int argc, char **argv) {
   // the real embedding engine asynchronously while /health answers 503.
   std::shared_ptr<const ghostane::GemmaTokenizer> gguf_tokenizer;
   bool model_directory_mode = false;
+  bool wemm_model_directory_mode = false;
   std::string model_dir;
   std::string cache_dir;
   if (!parsed.options.model.empty()) {
@@ -92,7 +94,13 @@ int main(int argc, char **argv) {
     if (model_directory_mode) {
       model_dir = parsed.options.model;
       std::string error;
-      if (!ghostane::validate_gemma_model_directory(model_dir, &error)) {
+      wemm_model_directory_mode = ghostane::looks_like_wemm_model_directory(model_dir);
+      if (wemm_model_directory_mode) {
+        if (!ghostane::validate_wemm_model_directory(model_dir, &error)) {
+          std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
+          return 1;
+        }
+      } else if (!ghostane::validate_gemma_model_directory(model_dir, &error)) {
         std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
         return 1;
       }
@@ -122,13 +130,15 @@ int main(int argc, char **argv) {
   }
 
   std::mutex engine_mutex;
-  std::shared_ptr<const ghostane::GemmaEmbeddingEngine> engine;
+  std::shared_ptr<const ghostane::GemmaEmbeddingEngine> gemma_engine;
+  std::shared_ptr<const ghostane::WemmEmbeddingEngine> wemm_engine;
   std::atomic<bool> load_failed{false};
   std::string load_error;
 
   ghostane::HttpServer server(
       parsed.options.host, parsed.options.port,
-      [&readiness, &gguf_tokenizer, &engine_mutex, &engine](const ghostane::HttpRequest &request)
+      [&readiness, &gguf_tokenizer, &engine_mutex, &gemma_engine, &wemm_engine, wemm_model_directory_mode](
+          const ghostane::HttpRequest &request)
           -> ghostane::HttpResponse {
         if (request.path() == "/health") {
           if (request.method != "GET" && request.method != "HEAD") {
@@ -137,17 +147,29 @@ int main(int argc, char **argv) {
           const ghostane::HealthPayload payload = ghostane::make_health_payload(readiness.state());
           return {payload.http_status, "application/json", payload.body};
         }
-        std::shared_ptr<const ghostane::GemmaEmbeddingEngine> current_engine;
+        std::shared_ptr<const ghostane::GemmaEmbeddingEngine> current_gemma;
+        std::shared_ptr<const ghostane::WemmEmbeddingEngine> current_wemm;
         {
           std::lock_guard<std::mutex> lock(engine_mutex);
-          current_engine = engine;
+          current_gemma = gemma_engine;
+          current_wemm = wemm_engine;
         }
         const ghostane::GemmaTokenizer *tokenizer =
-            current_engine ? current_engine->tokenizer() : gguf_tokenizer.get();
+            current_gemma ? current_gemma->tokenizer() : gguf_tokenizer.get();
+        if (wemm_model_directory_mode && (request.path() == "/tokenize" || request.path() == "/detokenize")) {
+          if (!current_wemm && readiness.state() == ghostane::ReadinessState::kLoading) {
+            return {503, "application/json", R"({"error":"model is loading"})"};
+          }
+          return {501, "application/json",
+                  R"({"error":"tokenizer endpoints are not implemented for WeMM serving in this build; POST /v1/embeddings is available"})"};
+        }
         if (auto response = ghostane::handle_tokenizer_request(request, tokenizer)) {
           return *response;
         }
-        if (auto response = ghostane::handle_embedding_request(request, current_engine.get(), readiness.state())) {
+        const ghostane::EmbeddingBackend *backend =
+            current_wemm ? static_cast<const ghostane::EmbeddingBackend *>(current_wemm.get())
+                         : static_cast<const ghostane::EmbeddingBackend *>(current_gemma.get());
+        if (auto response = ghostane::handle_embedding_request(request, backend, readiness.state())) {
           return *response;
         }
         return {404, "application/json", R"({"error":"not found"})"};
@@ -162,8 +184,39 @@ int main(int argc, char **argv) {
 
   std::thread loader;
   if (model_directory_mode) {
-    loader = std::thread([&readiness, &engine_mutex, &engine, &load_failed, &load_error, model_dir,
-                          cache_dir]() {
+    loader = std::thread([&readiness, &engine_mutex, &gemma_engine, &wemm_engine, &load_failed,
+                          &load_error, model_dir, cache_dir, wemm_model_directory_mode]() {
+      if (wemm_model_directory_mode) {
+        ghostane::WemmEmbeddingOptions options;
+        options.model_dir = model_dir;
+        options.cache_dir = cache_dir;
+        std::string error;
+        std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
+            ghostane::WemmEmbeddingEngine::load(options, &error);
+        if (!loaded) {
+          std::lock_guard<std::mutex> lock(engine_mutex);
+          load_error = error;
+          load_failed.store(true, std::memory_order_release);
+          return;
+        }
+        {
+          std::lock_guard<std::mutex> lock(engine_mutex);
+          wemm_engine = loaded;
+        }
+        if (!readiness.transition_to(ghostane::ReadinessState::kReady)) {
+          std::lock_guard<std::mutex> lock(engine_mutex);
+          load_error = "invalid readiness transition to ready";
+          load_failed.store(true, std::memory_order_release);
+          return;
+        }
+        const ghostane::WemmEmbeddingInfo &info = loaded->info();
+        std::fprintf(stderr,
+                     "%s: embedding engine ready: model=%s compute_units=privateANE+CPU profile=ane-fp16+cpu-fp32 "
+                     "bucket=%d tokens output_dim=%d ane_trunk_layers=%d ane_kernels=%d (/health 200 ok)\n",
+                     ghostane::kProgramName, info.model_name.c_str(), info.bucket_tokens,
+                     info.output_dimension, info.layers, info.kernel_count);
+        return;
+      }
       ghostane::GemmaEmbeddingOptions options;
       options.model_dir = model_dir;
       options.cache_dir = cache_dir;
@@ -178,7 +231,7 @@ int main(int argc, char **argv) {
       }
       {
         std::lock_guard<std::mutex> lock(engine_mutex);
-        engine = loaded;
+        gemma_engine = loaded;
       }
       if (!readiness.transition_to(ghostane::ReadinessState::kReady)) {
         std::lock_guard<std::mutex> lock(engine_mutex);
@@ -201,9 +254,11 @@ int main(int argc, char **argv) {
                    "bucket=64 tokens (/health 200 ok)\n",
                    ghostane::kProgramName, info.model_name.c_str());
     });
-    std::fprintf(stderr,
-                 "%s listening on http://%s:%u (loading EmbeddingGemma 2 Core ML model; /health returns 503)\n",
-                 ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()));
+    std::fprintf(stderr, "%s listening on http://%s:%u (loading %s; /health returns 503)\n",
+                 ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
+                 wemm_model_directory_mode
+                     ? "WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux)"
+                     : "EmbeddingGemma 2 Core ML model");
   } else {
     std::fprintf(stderr,
                  "%s listening on http://%s:%u (%s; inference model not loaded; /health returns 503)\n",

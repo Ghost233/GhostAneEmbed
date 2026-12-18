@@ -21,8 +21,9 @@
 #include "wemm_weights.h"
 
 // Private AppleNeuralEngine classes are resolved dynamically. This file never
-// links AppleNeuralEngine and is only entered by the offline ANE segment
-// self-check, so normal serving, T01/T02 and T20 CPU paths never load it.
+// links AppleNeuralEngine. It is entered by the offline T22 ANE segment
+// self-check and by the formal T23 WeMM ANE serving trunk; Gemma Core ML
+// serving, T01/T02 and T20 CPU reference paths never load it.
 @interface GhostAnePrivateKernel : NSObject {
  @public
   id _model;
@@ -171,10 +172,21 @@ std::string make_mil_program(int input_features, int output_features, int sequen
   return std::string(buffer);
 }
 
-std::vector<std::uint8_t> build_fp16_weight_blob(const std::vector<float> &weight,
-                                                 int input_features, int output_features) {
-  const std::size_t count = static_cast<std::size_t>(output_features) * input_features;
-  const std::size_t weight_bytes = count * sizeof(_Float16);
+std::vector<std::uint16_t> encode_fp16_bits(const std::vector<float> &weight) {
+  std::vector<std::uint16_t> bits(weight.size(), 0);
+  for (std::size_t i = 0; i < weight.size(); ++i) {
+    const _Float16 half = static_cast<_Float16>(weight[i]);
+    std::memcpy(&bits[i], &half, sizeof(bits[i]));
+  }
+  return bits;
+}
+
+std::vector<std::uint8_t> build_fp16_weight_blob_from_bits(const std::vector<std::uint16_t> &weight_bits,
+                                                           std::size_t count) {
+  if (weight_bits.size() != count) {
+    throw AneBackendError("validate", "FP16 weight bit count mismatch for [out, in]");
+  }
+  const std::size_t weight_bytes = count * sizeof(std::uint16_t);
   const std::size_t total = 128 + weight_bytes;
   std::vector<std::uint8_t> blob(total, 0);
   // Header layout verified against real ANE compilation: 64-byte outer header,
@@ -188,9 +200,17 @@ std::vector<std::uint8_t> build_fp16_weight_blob(const std::vector<float> &weigh
   blob[68] = 0x01;
   write_u32(blob.data() + 72, static_cast<std::uint32_t>(weight_bytes));
   write_u32(blob.data() + 80, 128u);
-  auto *payload = reinterpret_cast<_Float16 *>(blob.data() + 128);
-  for (std::size_t i = 0; i < count; ++i) payload[i] = static_cast<_Float16>(weight[i]);
+  if (count != 0) std::memcpy(blob.data() + 128, weight_bits.data(), weight_bytes);
   return blob;
+}
+
+std::vector<std::uint8_t> build_fp16_weight_blob(const std::vector<float> &weight,
+                                                 int input_features, int output_features) {
+  const std::size_t count = static_cast<std::size_t>(output_features) * input_features;
+  if (weight.size() != count) {
+    throw AneBackendError("validate", "weight element count mismatch for [out, in]");
+  }
+  return build_fp16_weight_blob_from_bits(encode_fp16_bits(weight), count);
 }
 
 IOSurfaceRef create_io_surface(std::size_t bytes) {
@@ -259,9 +279,14 @@ void query_device_info(RuntimeProbe &probe) {
 
 AneBackendError::AneBackendError(const std::string &stage, const std::string &detail)
     : std::runtime_error("ANE private backend error [stage=" + stage + "]: " + detail +
-                         " (offline ANE segment self-check only; Core ML and T01/T02/T20 "
+                         " (private AppleNeuralEngine backend unavailable or failed; WeMM ANE "
+                         "segment/serving never falls back to CPU; Core ML and T01/T02/T20 "
                          "reference paths are unaffected)"),
       stage_(stage) {}
+
+std::vector<std::uint16_t> encode_fp16_weights(const std::vector<float> &weight) {
+  return encode_fp16_bits(weight);
+}
 
 std::string default_library_path() {
   const char *override_path = std::getenv("GHOSTANE_ANE_LIBRARY_PATH");
@@ -551,6 +576,289 @@ LinearProjectionResult run_linear_projection_ane(const std::vector<float> &weigh
     }
   }
   throw AneBackendError("internal", "unreachable ANE projection state");
+}
+
+// ---------------------------------------------------------------------------
+// Persistent reusable linear-projection kernel (T23 WeMM trunk serving).
+// ---------------------------------------------------------------------------
+
+struct LinearKernel::Impl {
+  __strong GhostAnePrivateKernel *kernel = nil;
+  bool loaded = false;
+  int input_features = 0;
+  int output_features = 0;
+  int spatial_length = 0;
+  std::vector<float> packed_input;
+  std::vector<float> raw_output;
+  std::vector<double> eval_ms;
+  std::string tag;
+  std::string identifier;
+  std::string mil_program_sha256;
+  KernelTimings timings;
+
+  ~Impl() {
+    if (kernel != nil) {
+      [kernel cleanup];
+      kernel = nil;
+    }
+    loaded = false;
+  }
+};
+
+LinearKernel::LinearKernel() : impl_(std::make_unique<Impl>()) {}
+LinearKernel::~LinearKernel() = default;
+LinearKernel::LinearKernel(LinearKernel &&other) noexcept = default;
+LinearKernel &LinearKernel::operator=(LinearKernel &&other) noexcept = default;
+
+bool LinearKernel::loaded() const { return impl_ != nullptr && impl_->loaded; }
+const std::string &LinearKernel::tag() const { return impl_->tag; }
+const std::string &LinearKernel::identifier() const { return impl_->identifier; }
+const std::string &LinearKernel::mil_program_sha256() const {
+  return impl_->mil_program_sha256;
+}
+const KernelTimings &LinearKernel::timings() const { return impl_->timings; }
+
+void LinearKernel::load(const std::vector<float> &weight, int input_features,
+                        int output_features, int spatial_length, const std::string &tag,
+                        const std::string &library_path_override) {
+  load_fp16(encode_fp16_bits(weight), input_features, output_features, spatial_length, tag,
+            library_path_override);
+}
+
+void LinearKernel::load_fp16(const std::vector<std::uint16_t> &weight_fp16, int input_features,
+                             int output_features, int spatial_length, const std::string &tag,
+                             const std::string &library_path_override) {
+  if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
+  Impl &state = *impl_;
+  if (state.kernel != nil) {
+    [state.kernel cleanup];
+    state.kernel = nil;
+    state.loaded = false;
+  }
+  if (spatial_length <= 0 || input_features <= 0 || output_features <= 0) {
+    throw AneBackendError("validate",
+                           "spatial_length/input_features/output_features must be positive");
+  }
+  if (spatial_length % 16 != 0) {
+    throw AneBackendError("validate", "persistent kernel spatial_length must be a multiple of 16");
+  }
+  const std::size_t weight_elements =
+      static_cast<std::size_t>(output_features) * static_cast<std::size_t>(input_features);
+  if (weight_fp16.size() != weight_elements) {
+    throw AneBackendError("validate", "weight element count mismatch for [out, in]");
+  }
+  const RuntimeProbe probe = probe_runtime(library_path_override);
+  if (!probe.available) throw AneBackendError(probe.stage, probe.detail);
+
+  state.input_features = input_features;
+  state.output_features = output_features;
+  state.spatial_length = spatial_length;
+  state.tag = tag;
+  state.eval_ms.clear();
+  state.timings = KernelTimings{};
+  state.timings.input_features = input_features;
+  state.timings.output_features = output_features;
+  state.timings.sequence_length = spatial_length;
+  state.timings.padded_spatial = spatial_length;
+
+  const std::string mil = make_mil_program(input_features, output_features, spatial_length);
+  state.mil_program_sha256 = sha256_bytes(mil);
+
+  @autoreleasepool {
+    Class descriptor_class = NSClassFromString(@"_ANEInMemoryModelDescriptor");
+    Class model_class = NSClassFromString(@"_ANEInMemoryModel");
+    Class request_class = NSClassFromString(@"_ANERequest");
+    Class io_class = NSClassFromString(@"_ANEIOSurfaceObject");
+    if (descriptor_class == Nil || model_class == Nil || request_class == Nil || io_class == Nil) {
+      throw AneBackendError("resolve_classes", "private classes vanished after runtime probe");
+    }
+    __strong GhostAnePrivateKernel *kernel = [[GhostAnePrivateKernel alloc] init];
+    auto fail = [&](const std::string &stage, const std::string &detail) -> void {
+      [kernel cleanup];
+      kernel = nil;
+      throw AneBackendError(stage, detail);
+    };
+    @try {
+      const std::vector<std::uint8_t> weight_blob =
+          build_fp16_weight_blob_from_bits(weight_fp16, weight_elements);
+      NSData *mil_data = [NSData dataWithBytes:mil.data() length:mil.size()];
+      NSData *weight_data = [NSData dataWithBytes:weight_blob.data() length:weight_blob.size()];
+      NSDictionary *weights = @{
+        @"@model_path/weights/weight.bin" : @{@"offset" : @0, @"data" : weight_data},
+      };
+      id descriptor = ((id(*)(Class, SEL, id, id, id))objc_msgSend)(
+          descriptor_class, @selector(modelWithMILText:weights:optionsPlist:), mil_data, weights, nil);
+      if (descriptor == nil) fail("descriptor", "modelWithMILText:weights:optionsPlist: returned nil");
+      id model = ((id(*)(Class, SEL, id))objc_msgSend)(
+          model_class, @selector(inMemoryModelWithDescriptor:), descriptor);
+      if (model == nil) fail("model", "inMemoryModelWithDescriptor: returned nil");
+      kernel->_model = model;
+      id identifier = ((id(*)(id, SEL))objc_msgSend)(model, @selector(hexStringIdentifier));
+      NSString *identifier_string = [identifier description];
+      if (identifier_string == nil || identifier_string.length == 0) {
+        fail("descriptor", "hexStringIdentifier returned an empty identifier");
+      }
+      state.identifier = ns_to_string(identifier_string);
+      NSString *temp_dir = [NSTemporaryDirectory() stringByAppendingPathComponent:identifier_string];
+      if (temp_dir == nil) fail("temp_dir", "NSTemporaryDirectory returned nil");
+      kernel->_tempDir = temp_dir;
+      NSFileManager *file_manager = [NSFileManager defaultManager];
+      NSError *file_error = nil;
+      NSString *weights_dir = [temp_dir stringByAppendingPathComponent:@"weights"];
+      [file_manager createDirectoryAtPath:weights_dir
+              withIntermediateDirectories:YES
+                               attributes:nil
+                                    error:&file_error];
+      NSString *mil_path = [temp_dir stringByAppendingPathComponent:@"model.mil"];
+      NSString *weights_path = [weights_dir stringByAppendingPathComponent:@"weight.bin"];
+      if (![mil_data writeToFile:mil_path atomically:YES] ||
+          ![weight_data writeToFile:weights_path atomically:YES]) {
+        fail("temp_dir", "failed to write MIL or weight blob into ANE temp dir '" +
+                             ns_to_string(temp_dir) + "'");
+      }
+      NSDictionary *empty_options = @{};
+      const double compile_start = now_ms();
+      NSError *error = nil;
+      BOOL ok = ((BOOL(*)(id, SEL, unsigned int, id, NSError **))objc_msgSend)(
+          kernel->_model, @selector(compileWithQoS:options:error:), 21u, empty_options, &error);
+      state.timings.compile_ms = now_ms() - compile_start;
+      if (!ok) fail("compile", "compileWithQoS failed: " + error_to_string(error));
+      const double load_start = now_ms();
+      ok = ((BOOL(*)(id, SEL, unsigned int, id, NSError **))objc_msgSend)(
+          kernel->_model, @selector(loadWithQoS:options:error:), 21u, empty_options, &error);
+      if (!ok) {
+        const std::string first_error = error_to_string(error);
+        usleep(100000);
+        error = nil;
+        ok = ((BOOL(*)(id, SEL, unsigned int, id, NSError **))objc_msgSend)(
+            kernel->_model, @selector(loadWithQoS:options:error:), 21u, empty_options, &error);
+        if (!ok) {
+          fail("load", "loadWithQoS failed after retry: " + first_error + "; retry: " +
+                          error_to_string(error));
+        }
+      }
+      kernel->_loaded = YES;
+      state.timings.load_ms = now_ms() - load_start;
+
+      const std::size_t input_bytes =
+          static_cast<std::size_t>(input_features) * spatial_length * sizeof(float);
+      const std::size_t output_bytes =
+          static_cast<std::size_t>(output_features) * spatial_length * sizeof(float);
+      kernel->_ioIn = create_io_surface(input_bytes);
+      kernel->_ioOut = create_io_surface(output_bytes);
+      if (kernel->_ioIn == nullptr || kernel->_ioOut == nullptr) {
+        fail("io_surface", "IOSurfaceCreate failed for input/output surfaces");
+      }
+      kernel->_wIn = ((id(*)(Class, SEL, IOSurfaceRef))objc_msgSend)(
+          io_class, @selector(objectWithIOSurface:), kernel->_ioIn);
+      kernel->_wOut = ((id(*)(Class, SEL, IOSurfaceRef))objc_msgSend)(
+          io_class, @selector(objectWithIOSurface:), kernel->_ioOut);
+      if (kernel->_wIn == nil || kernel->_wOut == nil) {
+        fail("io_surface", "_ANEIOSurfaceObject objectWithIOSurface: returned nil");
+      }
+      kernel->_request = ((id(*)(Class, SEL, id, id, id, id, id, id, id))objc_msgSend)(
+          request_class,
+          @selector(requestWithInputs:inputIndices:outputs:outputIndices:weightsBuffer:perfStats:procedureIndex:),
+          @[kernel->_wIn], @[@0], @[kernel->_wOut], @[@0], nil, nil, @0);
+      if (kernel->_request == nil) {
+        fail("request", "requestWithInputs:...: returned nil");
+      }
+      state.packed_input.assign(static_cast<std::size_t>(input_features) * spatial_length, 0.0f);
+      state.raw_output.assign(static_cast<std::size_t>(output_features) * spatial_length, 0.0f);
+      state.kernel = kernel;
+      state.loaded = true;
+      kernel = nil;  // ownership transferred to state.kernel
+    } @catch (NSException *exception) {
+      fail("objc_exception", ns_exception_to_string(exception));
+    }
+  }
+}
+
+void LinearKernel::evaluate(const float *input, int sequence_length, std::vector<float> &output) {
+  if (impl_ == nullptr || !impl_->loaded || impl_->kernel == nil) {
+    throw AneBackendError("validate", "LinearKernel::evaluate called before a successful load");
+  }
+  Impl &state = *impl_;
+  if (sequence_length <= 0 || sequence_length > state.spatial_length) {
+    throw AneBackendError("validate", "sequence_length outside compiled spatial extent");
+  }
+  if (input == nullptr) throw AneBackendError("validate", "null input passed to LinearKernel::evaluate");
+  const int in = state.input_features;
+  const int out = state.output_features;
+  const int spatial = state.spatial_length;
+  GhostAnePrivateKernel *kernel = state.kernel;
+
+  const double pack_start = now_ms();
+  std::fill(state.packed_input.begin(), state.packed_input.end(), 0.0f);
+  for (int t = 0; t < sequence_length; ++t) {
+    const float *row = input + static_cast<std::size_t>(t) * in;
+    for (int k = 0; k < in; ++k) {
+      state.packed_input[static_cast<std::size_t>(k) * spatial + t] = row[k];
+    }
+  }
+  const std::size_t input_bytes = static_cast<std::size_t>(in) * spatial * sizeof(float);
+  IOReturn lock_status = IOSurfaceLock(kernel->_ioIn, 0, nullptr);
+  if (lock_status != kIOReturnSuccess) {
+    throw AneBackendError("io_surface", "IOSurfaceLock(input) failed");
+  }
+  void *base_in = IOSurfaceGetBaseAddress(kernel->_ioIn);
+  if (base_in == nullptr) {
+    IOSurfaceUnlock(kernel->_ioIn, 0, nullptr);
+    throw AneBackendError("io_surface", "IOSurfaceGetBaseAddress(input) returned nil");
+  }
+  std::memcpy(base_in, state.packed_input.data(), input_bytes);
+  IOSurfaceUnlock(kernel->_ioIn, 0, nullptr);
+  state.timings.pack_total_ms += now_ms() - pack_start;
+
+  @autoreleasepool {
+    NSError *eval_error = nil;
+    NSDictionary *empty_options = @{};
+    const double eval_start = now_ms();
+    const BOOL ok = ((BOOL(*)(id, SEL, unsigned int, id, id, NSError **))objc_msgSend)(
+        kernel->_model, @selector(evaluateWithQoS:options:request:error:), 21u, empty_options,
+        kernel->_request, &eval_error);
+    const double elapsed = now_ms() - eval_start;
+    if (!ok) {
+      throw AneBackendError("evaluate", "evaluateWithQoS failed: " + error_to_string(eval_error));
+    }
+    state.timings.eval_samples += 1;
+    if (state.timings.eval_samples == 1) state.timings.first_eval_ms = elapsed;
+    state.timings.eval_total_ms += elapsed;
+    state.eval_ms.push_back(elapsed);
+    std::vector<double> sorted = state.eval_ms;
+    std::sort(sorted.begin(), sorted.end());
+    state.timings.eval_min_ms = sorted.front();
+    state.timings.eval_max_ms = sorted.back();
+    state.timings.eval_mean_ms = state.timings.eval_total_ms / static_cast<double>(sorted.size());
+    const std::size_t middle = sorted.size() / 2;
+    state.timings.eval_median_ms =
+        sorted.size() % 2 == 0 ? (sorted[middle - 1] + sorted[middle]) / 2.0 : sorted[middle];
+    const std::size_t p95_index =
+        static_cast<std::size_t>(std::ceil(0.95 * static_cast<double>(sorted.size() - 1)));
+    state.timings.eval_p95_ms = sorted[std::min(p95_index, sorted.size() - 1)];
+  }
+
+  const double unpack_start = now_ms();
+  const std::size_t output_bytes = static_cast<std::size_t>(out) * spatial * sizeof(float);
+  lock_status = IOSurfaceLock(kernel->_ioOut, kIOSurfaceLockReadOnly, nullptr);
+  if (lock_status != kIOReturnSuccess) {
+    throw AneBackendError("io_surface", "IOSurfaceLock(output) failed");
+  }
+  void *base_out = IOSurfaceGetBaseAddress(kernel->_ioOut);
+  if (base_out == nullptr) {
+    IOSurfaceUnlock(kernel->_ioOut, kIOSurfaceLockReadOnly, nullptr);
+    throw AneBackendError("io_surface", "IOSurfaceGetBaseAddress(output) returned nil");
+  }
+  std::memcpy(state.raw_output.data(), base_out, output_bytes);
+  IOSurfaceUnlock(kernel->_ioOut, kIOSurfaceLockReadOnly, nullptr);
+  output.assign(static_cast<std::size_t>(sequence_length) * out, 0.0f);
+  for (int t = 0; t < sequence_length; ++t) {
+    float *dst = output.data() + static_cast<std::size_t>(t) * out;
+    for (int n = 0; n < out; ++n) {
+      dst[n] = state.raw_output[static_cast<std::size_t>(n) * spatial + t];
+    }
+  }
+  state.timings.unpack_total_ms += now_ms() - unpack_start;
 }
 
 }  // namespace ane_private
