@@ -1,0 +1,4 @@
+ghost-ane-embed: Core ML cache root: /Volumes/外挂/cache/t14-evidence-reject-cache (source=cli:--cache-dir)
+ghost-ane-embed listening on http://127.0.0.1:18116 (loading EmbeddingGemma 2 Core ML model; /health returns 503)
+ghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/t14-evidence-overflow-model-nonfinite': Gemma safetensors conversion failed: tensor 'language_model.layers.0.input_layernorm.weight' failed FP16 conversion: 1 non-finite value(s) (max finite magnitude 52.75) (cache entry '/Volumes/外挂/cache/t14-evidence-reject-cache/coreml/c4bc245b00c2df2fdbe5c93395c7dfbdffcd04dcc710927cc60fa4d180351f39')
+EXIT_CODE=1

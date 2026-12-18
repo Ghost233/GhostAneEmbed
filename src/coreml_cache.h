@@ -77,6 +77,12 @@ bool compute_coreml_source_fingerprint(const std::string &model_dir,
                                        CoreMlSourceFingerprint *out,
                                        std::string *error);
 
+// Fingerprints an official EmbeddingGemma 2 read-only safetensors source
+// directory (config.json, model.safetensors, tokenizer.json and any other
+// regular files) using the same sorted-file aggregate scheme.
+bool compute_gemma_raw_source_fingerprint(const std::string &model_dir, CoreMlSourceFingerprint *out,
+                                          std::string *error);
+
 // SHA-256 over format version, source fingerprint, model, function, bucket,
 // compute units, actual profile and OS version.
 std::string compute_coreml_cache_key(const CoreMlSourceFingerprint &source,
@@ -93,6 +99,10 @@ struct CoreMlCacheManifest {
   std::string artifact_directory = kCoreMlArtifactDirName;
   std::vector<CoreMlFileDigest> artifact_files;
   std::uint64_t artifact_bytes = 0;
+  // Optional generated source assets (T14 raw conversion): relative paths
+  // below entry_dir (EmbeddingGemma2Text.mlpackage/..., embeddings.bf16,
+  // tokenizer.json, conversion_report.json). Empty for package-mode caches.
+  std::vector<CoreMlFileDigest> generated_files;
 };
 
 Json coreml_manifest_to_json(const CoreMlCacheManifest &manifest);

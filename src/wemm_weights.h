@@ -38,6 +38,14 @@ class SafetensorsFile {
   // the whole matrix (used for the mmap-backed token embedding lookup).
   std::vector<float> row_to_float32(const std::string &name, std::int64_t row) const;
 
+  // Read-only raw tensor bytes in their on-disk dtype (valid while this file
+  // object is open). Used by the T14 raw-weight converter for direct copies.
+  struct RawTensorView {
+    const std::uint8_t *data = nullptr;
+    std::size_t bytes = 0;
+  };
+  RawTensorView raw_view(const std::string &name) const;
+
  private:
   void reset();
   const std::uint8_t *data_ptr(const SafetensorInfo &info) const;

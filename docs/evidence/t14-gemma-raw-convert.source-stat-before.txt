@@ -1,0 +1,11 @@
+/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2/1_Pooling|29159052|1797596782|96
+/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2/2_Normalize|29159053|1797596783|96
+/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2/README.md|29167743|1797596786|22234
+/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2/config.json|29167080|1797596742|4455
+/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2/config_sentence_transformers.json|29167707|1797596784|1565
+/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2/model.safetensors|29167769|1797598270|1488915288
+/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2/modules.json|29167587|1797596781|413
+/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2/tokenizer.json|29167131|1797596779|32170510
+/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2/tokenizer_config.json|29167542|1797596780|1599
+/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2/1_Pooling/config.json|29167624|1797596782|90
+/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2/2_Normalize/config.json|29167661|1797596783|97
