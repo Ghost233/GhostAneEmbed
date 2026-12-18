@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -68,6 +70,10 @@ struct KernelTimings {
   double eval_mean_ms = 0.0;
   double eval_max_ms = 0.0;
   double eval_total_ms = 0.0;
+  // Persistent-kernel host-side I/O accumulation (channel-first pack and
+  // row-major unpack of IOSurface memory); zero for the one-shot T22 helper.
+  double pack_total_ms = 0.0;
+  double unpack_total_ms = 0.0;
 };
 
 struct LinearProjectionResult {
@@ -76,6 +82,11 @@ struct LinearProjectionResult {
   std::string mil_program_sha256;
   std::string profile = "fp16";
 };
+
+// Encodes row-major FP32 weights as the FP16 bit patterns used by the private
+// ANE FP16 weight blob (same conversion as LinearKernel::load). Exposed so the
+// T23 weight-repack cache can persist and reload the exact prepared FP16 blob.
+std::vector<std::uint16_t> encode_fp16_weights(const std::vector<float> &weight);
 
 // Runs y[L, out] = x[L, in] * weight[out, in]^T on the private ANE backend.
 //   weight: row-major [output_features, input_features] FP32 source values
@@ -92,6 +103,49 @@ LinearProjectionResult run_linear_projection_ane(const std::vector<float> &weigh
                                                  int output_features,
                                                  int eval_repeats = 1,
                                                  const std::string &library_path_override = {});
+
+// A persistent private-ANE linear projection: weights are compiled and loaded
+// once, then the same loaded model, IOSurfaces and _ANERequest are reused for
+// every evaluation. `spatial_length` is the fixed logical sequence length baked
+// into the MIL program (a multiple of 16); evaluate() accepts any
+// 1 <= sequence_length <= spatial_length and zero-pads the tail. This is the
+// building block for serving WeMM's trunk projections (T23).
+class LinearKernel {
+ public:
+  LinearKernel();
+  ~LinearKernel();
+  LinearKernel(LinearKernel &&other) noexcept;
+  LinearKernel &operator=(LinearKernel &&other) noexcept;
+  LinearKernel(const LinearKernel &) = delete;
+  LinearKernel &operator=(const LinearKernel &) = delete;
+
+  // weight is row-major [output_features, input_features] FP32 (e.g. widened
+  // from the read-only BF16 safetensors source) and is packed as FP16 for the
+  // ANE weight blob. Throws AneBackendError with the failing stage on error.
+  void load(const std::vector<float> &weight, int input_features, int output_features,
+            int spatial_length, const std::string &tag = {},
+            const std::string &library_path_override = {});
+  // Same as load() for already-encoded row-major FP16 weight bit patterns
+  // (for example read from the T23 prepared-weight cache).
+  void load_fp16(const std::vector<std::uint16_t> &weight_fp16, int input_features,
+                 int output_features, int spatial_length, const std::string &tag = {},
+                 const std::string &library_path_override = {});
+
+  // input is row-major [sequence_length, input_features]; output is assigned
+  // row-major [sequence_length, output_features] FP32 values. Throws
+  // AneBackendError if the kernel is not loaded or evaluation fails.
+  void evaluate(const float *input, int sequence_length, std::vector<float> &output);
+
+  bool loaded() const;
+  const std::string &tag() const;
+  const std::string &identifier() const;
+  const std::string &mil_program_sha256() const;
+  const KernelTimings &timings() const;
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
 
 }  // namespace ane_private
 }  // namespace ghostane

@@ -1,0 +1,868 @@
+#include "wemm_ane_model.h"
+
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "ane_private.h"
+#include "json_dom.h"
+#include "wemm_attention.h"
+#include "wemm_gdn.h"
+#include "wemm_tensor.h"
+#include "wemm_weights.h"
+
+namespace ghostane {
+namespace {
+
+constexpr const char *kCacheFormatVersion = "wemm-ane-fp16-repack-v1";
+constexpr const char *kAnEProfile = "ane-fp16";
+
+double now_ms() {
+  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
+bool stat_regular(const std::string &path, std::uintmax_t *size, long long *mtime_ns) {
+  struct stat st {};
+  if (::stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return false;
+  if (size != nullptr) *size = static_cast<std::uintmax_t>(st.st_size);
+  if (mtime_ns != nullptr) {
+    *mtime_ns = static_cast<long long>(st.st_mtimespec.tv_sec) * 1000000000LL + st.st_mtimespec.tv_nsec;
+  }
+  return true;
+}
+
+bool read_text_file(const std::string &path, std::string *out) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return false;
+  out->assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  return true;
+}
+
+bool write_bytes_atomic(const std::string &path, const void *data, std::size_t bytes) {
+  const std::string temp = path + ".tmp-" + std::to_string(static_cast<long long>(::getpid()));
+  FILE *file = std::fopen(temp.c_str(), "wb");
+  if (file == nullptr) return false;
+  bool ok = bytes == 0 || std::fwrite(data, 1, bytes, file) == bytes;
+  if (std::fflush(file) != 0) ok = false;
+  if (ok && ::fsync(::fileno(file)) != 0) ok = false;
+  if (std::fclose(file) != 0) ok = false;
+  if (!ok) {
+    std::remove(temp.c_str());
+    return false;
+  }
+  if (std::rename(temp.c_str(), path.c_str()) != 0) {
+    std::remove(temp.c_str());
+    return false;
+  }
+  return true;
+}
+
+bool read_fp16_file(const std::string &path, std::size_t count, std::vector<std::uint16_t> *out) {
+  std::uintmax_t size = 0;
+  if (!stat_regular(path, &size, nullptr)) return false;
+  if (size != static_cast<std::uintmax_t>(count) * sizeof(std::uint16_t)) return false;
+  FILE *file = std::fopen(path.c_str(), "rb");
+  if (file == nullptr) return false;
+  out->resize(count);
+  const std::size_t bytes = count * sizeof(std::uint16_t);
+  const bool ok = std::fread(out->data(), 1, bytes, file) == bytes;
+  std::fclose(file);
+  if (!ok) out->clear();
+  return ok;
+}
+
+std::string canonical_path(const std::string &path) {
+  std::error_code ec;
+  const std::filesystem::path resolved = std::filesystem::weakly_canonical(path, ec);
+  return ec ? path : resolved.string();
+}
+
+std::vector<float> read_1d(const SafetensorsFile &weights, const std::string &name, std::int64_t cols) {
+  const SafetensorInfo &info = weights.info(name);
+  if (info.shape.size() != 1 || info.shape[0] != cols) {
+    throw std::runtime_error("tensor '" + name + "' has unexpected shape");
+  }
+  return weights.to_float32(name);
+}
+
+std::vector<float> read_2d(const SafetensorsFile &weights, const std::string &name, std::int64_t rows,
+                           std::int64_t cols) {
+  const SafetensorInfo &info = weights.info(name);
+  if (info.shape.size() != 2 || info.shape[0] != rows || info.shape[1] != cols) {
+    throw std::runtime_error("tensor '" + name + "' has unexpected shape");
+  }
+  return weights.to_float32(name);
+}
+
+void append_matrix(std::vector<float> &fused, const std::vector<float> &matrix) {
+  fused.insert(fused.end(), matrix.begin(), matrix.end());
+}
+
+std::string kernel_tag(int layer, const char *suffix) {
+  char buffer[64];
+  std::snprintf(buffer, sizeof(buffer), "layer%02d.%s", layer, suffix);
+  return buffer;
+}
+
+struct KernelSpec {
+  std::string tag;
+  int input_features = 0;
+  int output_features = 0;
+  std::size_t bytes() const {
+    return static_cast<std::size_t>(input_features) * output_features * sizeof(std::uint16_t);
+  }
+};
+
+std::vector<KernelSpec> expected_kernel_specs(const WemmConfig &cfg) {
+  const int H = cfg.hidden_size;
+  const int I = cfg.intermediate_size;
+  const int heads = cfg.linear_num_value_heads;
+  const int key_heads = cfg.linear_num_key_heads;
+  const int key_dim = key_heads * cfg.linear_key_head_dim;
+  const int value_dim = heads * cfg.linear_value_head_dim;
+  const int conv_dim = key_dim * 2 + value_dim;
+  const int q_out = cfg.num_attention_heads * cfg.head_dim * 2;
+  const int kv_out = cfg.num_key_value_heads * cfg.head_dim;
+  const int q_stride = cfg.num_attention_heads * cfg.head_dim;
+  std::vector<KernelSpec> specs;
+  specs.reserve(static_cast<std::size_t>(cfg.num_hidden_layers) * 4);
+  for (int li = 0; li < cfg.num_hidden_layers; ++li) {
+    if (cfg.layer_types[static_cast<std::size_t>(li)] == "linear_attention") {
+      specs.push_back({kernel_tag(li, "gdn_in_proj"), H, conv_dim + value_dim + 2 * heads});
+      specs.push_back({kernel_tag(li, "gdn_out_proj"), value_dim, H});
+    } else {
+      specs.push_back({kernel_tag(li, "attn_qkv_proj"), H, q_out + 2 * kv_out});
+      specs.push_back({kernel_tag(li, "attn_o_proj"), q_stride, H});
+    }
+    specs.push_back({kernel_tag(li, "mlp_gate_up"), H, 2 * I});
+    specs.push_back({kernel_tag(li, "mlp_down"), I, H});
+  }
+  return specs;
+}
+
+bool manifest_matches(const Json &manifest, const std::string &cache_key, const std::string &config_sha,
+                      const std::string &weights_sha, std::uintmax_t weights_bytes,
+                      long long weights_mtime_sec, long long weights_mtime_nsec, const std::string &dir,
+                      const std::vector<KernelSpec> &specs) {
+  if (!manifest.is_object()) return false;
+  auto str_is = [&](const char *key, const std::string &expected) {
+    const Json *v = manifest.find(key);
+    return v != nullptr && v->is_string() && v->as_string() == expected;
+  };
+  auto int_is = [&](const char *key, long long expected) {
+    const Json *v = manifest.find(key);
+    return v != nullptr && v->is_number() && static_cast<long long>(v->as_number()) == expected;
+  };
+  if (!str_is("format_version", kCacheFormatVersion) || !str_is("profile", kAnEProfile) ||
+      !str_is("cache_key", cache_key) || !str_is("config_sha256", config_sha) ||
+      !str_is("weights_sha256", weights_sha)) {
+    return false;
+  }
+  if (!int_is("bucket_tokens", kWemmShortBucketTokens) || !int_is("weights_bytes", static_cast<long long>(weights_bytes)) ||
+      !int_is("weights_mtime_sec", weights_mtime_sec) ||
+      !int_is("weights_mtime_nsec", weights_mtime_nsec) ||
+      !int_is("kernel_count", static_cast<long long>(specs.size()))) {
+    return false;
+  }
+  const Json *kernels = manifest.find("kernels");
+  if (kernels == nullptr || !kernels->is_array() || kernels->as_array().size() != specs.size()) return false;
+  for (std::size_t i = 0; i < specs.size(); ++i) {
+    const Json &entry = kernels->as_array()[i];
+    if (!entry.is_object()) return false;
+    const Json *tag = entry.find("tag");
+    const Json *in = entry.find("input_features");
+    const Json *out = entry.find("output_features");
+    const Json *bytes = entry.find("bytes");
+    if (tag == nullptr || !tag->is_string() || tag->as_string() != specs[i].tag || in == nullptr ||
+        !in->is_number() || in->as_int() != specs[i].input_features || out == nullptr || !out->is_number() ||
+        out->as_int() != specs[i].output_features || bytes == nullptr || !bytes->is_number() ||
+        static_cast<unsigned long long>(bytes->as_int64()) != static_cast<unsigned long long>(specs[i].bytes())) {
+      return false;
+    }
+    std::uintmax_t blob_size = 0;
+    if (!stat_regular(dir + "/" + specs[i].tag + ".fp16", &blob_size, nullptr) || blob_size != specs[i].bytes()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+}  // namespace
+
+struct WemmAneModel::Impl {
+  struct Layer {
+    std::string type;
+    std::vector<float> input_layernorm;
+    std::vector<float> post_attention_layernorm;
+    // linear_attention (GDN) CPU FP32 auxiliary weights
+    std::vector<float> conv1d;
+    std::vector<float> a_log;
+    std::vector<float> dt_bias;
+    std::vector<float> gdn_norm;
+    // full_attention CPU FP32 auxiliary weights
+    std::vector<float> q_norm;
+    std::vector<float> k_norm;
+  };
+
+  WemmConfig config;
+  std::string model_dir;
+  std::string cache_dir_option;
+  std::string cache_root;
+  std::string cache_dir_path;
+  std::string cache_key;
+  std::string cache_status = "disabled";
+  std::string model_real;
+  std::string config_sha;
+  std::string weights_sha;
+  std::uintmax_t weights_bytes = 0;
+  long long weights_mtime_ns = 0;
+  long long weights_mtime_sec() const { return weights_mtime_ns / 1000000000LL; }
+  long long weights_mtime_nsec() const { return weights_mtime_ns % 1000000000LL; }
+  bool cache_enabled = false;
+  bool cache_hit = false;
+  double cache_lookup_ms = 0.0;
+  double weights_hash_ms = 0.0;
+  double cache_read_ms = 0.0;
+  double cache_write_ms = 0.0;
+
+  SafetensorsFile weights;
+  std::string embed_name = "model.language_model.embed_tokens.weight";
+  std::vector<Layer> layers;
+  std::vector<float> final_norm;
+  std::vector<std::unique_ptr<ane_private::LinearKernel>> kernels;  // 4 per layer
+  WemmPrepareStats prepare;
+
+  int H = 0;
+  int I = 0;
+  int gdn_heads = 0;
+  int key_heads = 0;
+  int key_head_dim = 0;
+  int value_head_dim = 0;
+  int key_dim = 0;
+  int value_dim = 0;
+  int conv_dim = 0;
+  int q_heads = 0;
+  int kv_heads = 0;
+  int attn_head_dim = 0;
+  int q_stride = 0;
+  int kv_stride = 0;
+  int rotary_dim = 0;
+  int max_tokens = 0;
+  float rms_eps = 1e-6f;
+  float rope_theta = 1e7f;
+  int embedding_token_id = -1;
+  int output_dimension = 0;
+  int vocab_size = 0;
+
+  void configure_dimensions() {
+    H = config.hidden_size;
+    I = config.intermediate_size;
+    gdn_heads = config.linear_num_value_heads;
+    key_heads = config.linear_num_key_heads;
+    key_head_dim = config.linear_key_head_dim;
+    value_head_dim = config.linear_value_head_dim;
+    key_dim = key_heads * key_head_dim;
+    value_dim = gdn_heads * value_head_dim;
+    conv_dim = key_dim * 2 + value_dim;
+    q_heads = config.num_attention_heads;
+    kv_heads = config.num_key_value_heads;
+    attn_head_dim = config.head_dim;
+    q_stride = q_heads * attn_head_dim;
+    kv_stride = kv_heads * attn_head_dim;
+    rotary_dim = config.rotary_dim;
+    max_tokens = config.max_tokens;
+    rms_eps = config.rms_norm_eps;
+    rope_theta = config.rope_theta;
+    embedding_token_id = config.embedding_token_id;
+    output_dimension = config.output_dimension;
+    vocab_size = config.vocab_size;
+  }
+
+  void lookup_cache(const std::vector<KernelSpec> &specs) {
+    if (cache_dir_option.empty()) {
+      cache_status = "disabled";
+      return;
+    }
+    const double lookup_start = now_ms();
+    cache_root = cache_dir_option + "/wemm-ane-fp16";
+    config_sha = sha256_file(model_dir + "/config.json");
+    model_real = canonical_path(model_dir);
+    if (!stat_regular(model_dir + "/model.safetensors", &weights_bytes, &weights_mtime_ns)) {
+      cache_status = "disabled_unreadable_source";
+      cache_lookup_ms = now_ms() - lookup_start;
+      return;
+    }
+    const std::string index_path = cache_root + "/index-" + sha256_bytes(model_real) + ".json";
+    std::string index_text;
+    if (read_text_file(index_path, &index_text)) {
+      try {
+        const Json index = Json::parse(index_text);
+        auto str_is = [&](const char *key, const std::string &expected) {
+          const Json *v = index.find(key);
+          return v != nullptr && v->is_string() && v->as_string() == expected;
+        };
+        auto int_is = [&](const char *key, long long expected) {
+          const Json *v = index.find(key);
+          return v != nullptr && v->is_number() && static_cast<long long>(v->as_number()) == expected;
+        };
+        const Json *sha_field = index.find("weights_sha256");
+        const Json *key_field = index.find("cache_key");
+        if (str_is("format_version", kCacheFormatVersion) && str_is("profile", kAnEProfile) &&
+            str_is("model_dir", model_real) && str_is("config_sha256", config_sha) &&
+            int_is("bucket_tokens", kWemmShortBucketTokens) &&
+            int_is("weights_bytes", static_cast<long long>(weights_bytes)) &&
+            int_is("weights_mtime_sec", weights_mtime_sec()) &&
+            int_is("weights_mtime_nsec", weights_mtime_nsec()) && sha_field != nullptr && sha_field->is_string() &&
+            key_field != nullptr && key_field->is_string() && !key_field->as_string().empty() &&
+            int_is("kernel_count", static_cast<long long>(specs.size()))) {
+          const std::string key = key_field->as_string();
+          const std::string recorded_sha = sha_field->as_string();
+          const std::string dir = cache_root + "/" + key;
+          std::string manifest_text;
+          if (read_text_file(dir + "/manifest.json", &manifest_text)) {
+            const Json manifest = Json::parse(manifest_text);
+            if (manifest_matches(manifest, key, config_sha, recorded_sha, weights_bytes,
+                                 weights_mtime_sec(), weights_mtime_nsec(), dir, specs)) {
+              cache_key = key;
+              weights_sha = recorded_sha;
+              cache_dir_path = dir;
+              cache_hit = true;
+              cache_enabled = true;
+              cache_status = "hit";
+            }
+          }
+        }
+      } catch (const std::exception &) {
+        // A malformed index is a cache miss; the prepared artifacts are rebuilt.
+      }
+    }
+    cache_lookup_ms = now_ms() - lookup_start;
+    if (cache_hit) return;
+
+    // Cold path: validate/create the cache directory, then hash the full
+    // read-only weights source so the cache key pins the exact input version.
+    std::error_code ec;
+    const std::filesystem::path root_path(cache_root);
+    if (!std::filesystem::exists(root_path, ec)) {
+      std::filesystem::create_directories(root_path, ec);
+    }
+    if (ec) {
+      cache_enabled = false;
+      cache_status = "disabled_unwritable";
+      return;
+    }
+    const double hash_start = now_ms();
+    weights_sha = sha256_file(model_dir + "/model.safetensors");
+    weights_hash_ms = now_ms() - hash_start;
+    cache_key = sha256_bytes(std::string(kCacheFormatVersion) + "\nconfig=" + config_sha +
+                             "\nweights=" + weights_sha + "\nbucket=" +
+                             std::to_string(kWemmShortBucketTokens) + "\nprofile=" + kAnEProfile + "\n");
+    cache_dir_path = cache_root + "/" + cache_key;
+    std::filesystem::create_directories(cache_dir_path, ec);
+    if (ec) {
+      cache_enabled = false;
+      cache_status = "disabled_unwritable";
+      return;
+    }
+    cache_enabled = true;
+    cache_hit = false;
+    cache_status = "miss";
+  }
+
+  void write_cache_metadata(const std::vector<KernelSpec> &specs) {
+    if (!cache_enabled || cache_hit) return;
+    Json manifest = Json::object();
+    manifest.set("format_version", Json(kCacheFormatVersion));
+    manifest.set("profile", Json(kAnEProfile));
+    manifest.set("bucket_tokens", Json(kWemmShortBucketTokens));
+    manifest.set("cache_key", Json(cache_key));
+    manifest.set("config_sha256", Json(config_sha));
+    manifest.set("weights_sha256", Json(weights_sha));
+    manifest.set("weights_bytes", Json(static_cast<long long>(weights_bytes)));
+    manifest.set("weights_mtime_sec", Json(weights_mtime_sec()));
+    manifest.set("weights_mtime_nsec", Json(weights_mtime_nsec()));
+    manifest.set("layers", Json(prepare.layers));
+    manifest.set("gdn_layers", Json(prepare.gdn_layers));
+    manifest.set("full_attention_layers", Json(prepare.full_attention_layers));
+    manifest.set("kernel_count", Json(prepare.kernel_count));
+    Json kernels_json = Json::array();
+    for (const KernelSpec &spec : specs) {
+      Json entry = Json::object();
+      entry.set("tag", Json(spec.tag));
+      entry.set("input_features", Json(spec.input_features));
+      entry.set("output_features", Json(spec.output_features));
+      entry.set("bytes", Json(static_cast<long long>(spec.bytes())));
+      kernels_json.push(std::move(entry));
+    }
+    manifest.set("kernels", std::move(kernels_json));
+    const std::string manifest_text = manifest.dump(2);
+    if (!write_bytes_atomic(cache_dir_path + "/manifest.json", manifest_text.data(), manifest_text.size())) {
+      cache_enabled = false;
+      cache_status = "write_manifest_failed";
+      return;
+    }
+    Json index = Json::object();
+    index.set("format_version", Json(kCacheFormatVersion));
+    index.set("profile", Json(kAnEProfile));
+    index.set("bucket_tokens", Json(kWemmShortBucketTokens));
+    index.set("model_dir", Json(model_real));
+    index.set("config_sha256", Json(config_sha));
+    index.set("weights_sha256", Json(weights_sha));
+    index.set("weights_bytes", Json(static_cast<long long>(weights_bytes)));
+    index.set("weights_mtime_sec", Json(weights_mtime_sec()));
+    index.set("weights_mtime_nsec", Json(weights_mtime_nsec()));
+    index.set("cache_key", Json(cache_key));
+    index.set("kernel_count", Json(prepare.kernel_count));
+    const std::string index_text = index.dump(2);
+    const std::string index_path = cache_root + "/index-" + sha256_bytes(model_real) + ".json";
+    if (!write_bytes_atomic(index_path, index_text.data(), index_text.size())) {
+      cache_enabled = false;
+      cache_status = "write_index_failed";
+      return;
+    }
+    cache_status = "miss_prepared";
+  }
+
+  void make_rope_tables(int start_position, int length, std::vector<float> &cos_table,
+                        std::vector<float> &sin_table) const {
+    const int half = rotary_dim / 2;
+    std::vector<float> inv_freq(static_cast<std::size_t>(half));
+    for (int i = 0; i < half; ++i) {
+      const double exponent = static_cast<double>(2 * i) / static_cast<double>(rotary_dim);
+      inv_freq[static_cast<std::size_t>(i)] =
+          static_cast<float>(1.0 / std::pow(static_cast<double>(rope_theta), exponent));
+    }
+    cos_table.resize(static_cast<std::size_t>(length) * rotary_dim);
+    sin_table.resize(static_cast<std::size_t>(length) * rotary_dim);
+    for (int t = 0; t < length; ++t) {
+      const int position = start_position + t;
+      for (int i = 0; i < half; ++i) {
+        const float freq = static_cast<float>(position) * inv_freq[static_cast<std::size_t>(i)];
+        const float c = std::cos(freq);
+        const float s = std::sin(freq);
+        cos_table[static_cast<std::size_t>(t) * rotary_dim + i] = c;
+        cos_table[static_cast<std::size_t>(t) * rotary_dim + half + i] = c;
+        sin_table[static_cast<std::size_t>(t) * rotary_dim + i] = s;
+        sin_table[static_cast<std::size_t>(t) * rotary_dim + half + i] = s;
+      }
+    }
+  }
+
+  void load_kernel_fp16(int index, std::vector<std::uint16_t> &bits, int input_features,
+                        int output_features, const std::string &tag) {
+    auto kernel = std::make_unique<ane_private::LinearKernel>();
+    kernel->load_fp16(bits, input_features, output_features, kWemmShortBucketTokens, tag);
+    const ane_private::KernelTimings &timing = kernel->timings();
+    WemmKernelStat stat;
+    stat.tag = tag;
+    stat.input_features = input_features;
+    stat.output_features = output_features;
+    stat.spatial_length = kWemmShortBucketTokens;
+    stat.compile_ms = timing.compile_ms;
+    stat.load_ms = timing.load_ms;
+    prepare.kernels.push_back(stat);
+    prepare.ane_compile_ms += timing.compile_ms;
+    prepare.ane_load_ms += timing.load_ms;
+    kernels[static_cast<std::size_t>(index)] = std::move(kernel);
+    std::vector<std::uint16_t>().swap(bits);
+  }
+
+  // Loads one ANE projection. sources lists the read-only safetensors weight
+  // matrices concatenated row-wise into the fused [out_rows, in_cols] weight.
+  void load_linear(int index, const std::string &tag, int in_cols, int out_rows,
+                   const std::vector<std::pair<std::string, int>> &sources) {
+    const std::size_t elements = static_cast<std::size_t>(in_cols) * out_rows;
+    const std::string blob_path = cache_dir_path + "/" + tag + ".fp16";
+    if (cache_enabled && cache_hit) {
+      const double read_start = now_ms();
+      std::vector<std::uint16_t> bits;
+      if (read_fp16_file(blob_path, elements, &bits)) {
+        cache_read_ms += now_ms() - read_start;
+        load_kernel_fp16(index, bits, in_cols, out_rows, tag);
+        return;
+      }
+      // A blob that passed manifest validation failed to read: rebuild this
+      // kernel from source and leave the cache invalid for the next launch.
+      std::remove((cache_dir_path + "/manifest.json").c_str());
+      cache_hit = false;
+      cache_enabled = false;
+      cache_status = "hit_read_failed_cold_fallback";
+    }
+    std::vector<float> fused;
+    fused.reserve(elements);
+    for (const auto &source : sources) {
+      std::vector<float> matrix = read_2d(weights, source.first, source.second, in_cols);
+      if (sources.size() == 1) {
+        fused = std::move(matrix);
+      } else {
+        append_matrix(fused, matrix);
+      }
+    }
+    if (fused.size() != elements) {
+      throw std::runtime_error("fused weight '" + tag + "' has unexpected element count");
+    }
+    std::vector<std::uint16_t> bits = ane_private::encode_fp16_weights(fused);
+    std::vector<float>().swap(fused);
+    if (cache_enabled) {
+      const double write_start = now_ms();
+      const bool ok = write_bytes_atomic(blob_path, bits.data(), bits.size() * sizeof(std::uint16_t));
+      cache_write_ms += now_ms() - write_start;
+      if (!ok) {
+        cache_enabled = false;
+        cache_status = "write_failed_disabled";
+      }
+    }
+    load_kernel_fp16(index, bits, in_cols, out_rows, tag);
+  }
+
+  void load_layer_attention(int li, const std::string &prefix) {
+    Layer &layer = layers[static_cast<std::size_t>(li)];
+    layer.type = config.layer_types[static_cast<std::size_t>(li)];
+    layer.input_layernorm = read_1d(weights, prefix + "input_layernorm.weight", H);
+    layer.post_attention_layernorm = read_1d(weights, prefix + "post_attention_layernorm.weight", H);
+    const std::size_t base = static_cast<std::size_t>(li) * 4;
+    const int q_out = q_heads * attn_head_dim * 2;
+    const int kv_out = kv_heads * attn_head_dim;
+    if (layer.type == "linear_attention") {
+      const std::string attn = prefix + "linear_attn.";
+      const SafetensorInfo &conv_info = weights.info(attn + "conv1d.weight");
+      if (conv_info.shape.size() != 3 || conv_info.shape[0] != conv_dim || conv_info.shape[1] != 1 ||
+          conv_info.shape[2] != config.linear_conv_kernel_dim) {
+        throw std::runtime_error("tensor '" + attn + "conv1d.weight' has unexpected shape");
+      }
+      layer.conv1d = weights.to_float32(attn + "conv1d.weight");
+      layer.a_log = read_1d(weights, attn + "A_log", gdn_heads);
+      layer.dt_bias = read_1d(weights, attn + "dt_bias", gdn_heads);
+      layer.gdn_norm = read_1d(weights, attn + "norm.weight", value_head_dim);
+
+      // Fuse the four same-input GDN projections into one ANE kernel:
+      // [qkv(6144), z(2048), b(16), a(16)] = 1024 -> 8224.
+      load_linear(static_cast<int>(base + 0), kernel_tag(li, "gdn_in_proj"), H,
+                  conv_dim + value_dim + 2 * gdn_heads,
+                  {{attn + "in_proj_qkv.weight", conv_dim},
+                   {attn + "in_proj_z.weight", value_dim},
+                   {attn + "in_proj_b.weight", gdn_heads},
+                   {attn + "in_proj_a.weight", gdn_heads}});
+      load_linear(static_cast<int>(base + 1), kernel_tag(li, "gdn_out_proj"), value_dim, H,
+                  {{attn + "out_proj.weight", H}});
+    } else {
+      const std::string attn = prefix + "self_attn.";
+      layer.q_norm = read_1d(weights, attn + "q_norm.weight", attn_head_dim);
+      layer.k_norm = read_1d(weights, attn + "k_norm.weight", attn_head_dim);
+
+      // Fuse q/k/v projections sharing the same normalized input:
+      // [q(4096), k(512), v(512)] = 1024 -> 5120.
+      load_linear(static_cast<int>(base + 0), kernel_tag(li, "attn_qkv_proj"), H,
+                  q_out + 2 * kv_out,
+                  {{attn + "q_proj.weight", q_out},
+                   {attn + "k_proj.weight", kv_out},
+                   {attn + "v_proj.weight", kv_out}});
+      load_linear(static_cast<int>(base + 1), kernel_tag(li, "attn_o_proj"), q_stride, H,
+                  {{attn + "o_proj.weight", H}});
+    }
+
+    // MLP gate/up share the post_attention_layernorm input; fuse into one kernel.
+    load_linear(static_cast<int>(base + 2), kernel_tag(li, "mlp_gate_up"), H, 2 * I,
+                {{prefix + "mlp.gate_proj.weight", I}, {prefix + "mlp.up_proj.weight", I}});
+    load_linear(static_cast<int>(base + 3), kernel_tag(li, "mlp_down"), I, H,
+                {{prefix + "mlp.down_proj.weight", H}});
+  }
+};
+
+WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cache_dir)
+    : impl_(std::make_unique<Impl>()) {
+  Impl &s = *impl_;
+  const double total_start = now_ms();
+  s.model_dir = model_dir;
+  s.cache_dir_option = cache_dir;
+  s.config = load_wemm_config(model_dir);
+  s.configure_dimensions();
+  s.prepare.layers = s.config.num_hidden_layers;
+  s.prepare.gdn_layers = s.config.linear_layers();
+  s.prepare.full_attention_layers = s.config.full_attention_layers();
+  const std::vector<KernelSpec> specs = expected_kernel_specs(s.config);
+
+  s.lookup_cache(specs);
+
+  s.weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+  const SafetensorInfo &embed_info = s.weights.info(s.embed_name);
+  if (embed_info.shape.size() != 2 || embed_info.shape[0] != s.vocab_size || embed_info.shape[1] != s.H) {
+    throw std::runtime_error("tensor '" + s.embed_name + "' has unexpected shape");
+  }
+  s.layers.resize(static_cast<std::size_t>(s.config.num_hidden_layers));
+  s.kernels.resize(static_cast<std::size_t>(s.config.num_hidden_layers) * 4);
+  const std::string layer_prefix = "model.language_model.layers.";
+  for (int li = 0; li < s.config.num_hidden_layers; ++li) {
+    const double layer_read_start = now_ms();
+    s.load_layer_attention(li, layer_prefix + std::to_string(li) + ".");
+    s.prepare.weight_prepare_ms += now_ms() - layer_read_start;
+  }
+  const double final_read_start = now_ms();
+  s.final_norm = read_1d(s.weights, "model.language_model.norm.weight", s.H);
+  s.prepare.weight_prepare_ms += now_ms() - final_read_start;
+  // Keep timed buckets disjoint: layer wall time includes cache I/O and the
+  // ANE compile/load calls made by each projection loader.
+  s.prepare.weight_prepare_ms -= s.prepare.ane_compile_ms + s.prepare.ane_load_ms + s.cache_read_ms + s.cache_write_ms;
+  if (s.prepare.weight_prepare_ms < 0.0) s.prepare.weight_prepare_ms = 0.0;
+  s.prepare.kernel_count = static_cast<int>(s.prepare.kernels.size());
+  if (s.cache_enabled && !s.cache_hit) s.write_cache_metadata(specs);
+  s.prepare.cache_enabled = s.cache_enabled;
+  s.prepare.cache_hit = s.cache_hit;
+  s.prepare.cache_status = s.cache_status;
+  s.prepare.cache_key = s.cache_key;
+  s.prepare.cache_dir = s.cache_dir_path;
+  s.prepare.source_weights_sha256 = s.weights_sha;
+  s.prepare.cache_lookup_ms = s.cache_lookup_ms;
+  s.prepare.weights_hash_ms = s.weights_hash_ms;
+  s.prepare.cache_read_ms = s.cache_read_ms;
+  s.prepare.cache_write_ms = s.cache_write_ms;
+  s.prepare.total_prepare_ms = now_ms() - total_start;
+}
+
+WemmAneModel::~WemmAneModel() = default;
+
+const WemmConfig &WemmAneModel::config() const { return impl_->config; }
+const WemmPrepareStats &WemmAneModel::prepare_stats() const { return impl_->prepare; }
+
+void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<float> *native_embedding,
+                                 WemmRequestStats *stats) const {
+  Impl &s = *impl_;
+  const int L = static_cast<int>(input_ids.size());
+  if (L <= 0 || L > kWemmShortBucketTokens) {
+    throw std::runtime_error("WeMM short-text forward requires 1.." +
+                             std::to_string(kWemmShortBucketTokens) + " tokens");
+  }
+  if (L > s.max_tokens) throw std::runtime_error("input exceeds model max_tokens");
+  for (const int id : input_ids) {
+    if (id < 0 || id >= s.vocab_size) throw std::runtime_error("token id out of vocabulary range");
+  }
+  if (input_ids.back() != s.embedding_token_id) {
+    throw std::runtime_error("final valid token must be <embedding> (id " +
+                             std::to_string(s.embedding_token_id) + ")");
+  }
+  if (stats != nullptr) *stats = WemmRequestStats{};
+  const double request_start = now_ms();
+  const int H = s.H;
+  const int I = s.I;
+
+  double eval_before = 0.0, pack_before = 0.0, unpack_before = 0.0;
+  for (const auto &kernel : s.kernels) {
+    const ane_private::KernelTimings &t = kernel->timings();
+    eval_before += t.eval_total_ms;
+    pack_before += t.pack_total_ms;
+    unpack_before += t.unpack_total_ms;
+  }
+  double compute_ms = 0.0;
+
+  // Token embedding: read-only mmap row lookup on CPU, BF16 -> FP32 widening.
+  const double lookup_start = now_ms();
+  std::vector<float> hidden(static_cast<std::size_t>(L) * H);
+  for (int t = 0; t < L; ++t) {
+    const std::vector<float> row = s.weights.row_to_float32(s.embed_name, input_ids[t]);
+    std::copy(row.begin(), row.end(), hidden.begin() + static_cast<std::size_t>(t) * H);
+  }
+  const double lookup_ms = now_ms() - lookup_start;
+
+  std::vector<float> cos_table, sin_table;
+  s.make_rope_tables(0, L, cos_table, sin_table);
+
+  std::vector<float> normed, mixer, post_mix, post_normed, mlp_out;
+  for (int li = 0; li < s.config.num_hidden_layers; ++li) {
+    const Impl::Layer &layer = s.layers[static_cast<std::size_t>(li)];
+    const std::size_t base = static_cast<std::size_t>(li) * 4;
+    auto &k_in = *s.kernels[base + 0];
+    auto &k_out = *s.kernels[base + 1];
+    auto &k_mlp_in = *s.kernels[base + 2];
+    auto &k_mlp_down = *s.kernels[base + 3];
+
+    double t0 = now_ms();
+    rmsnorm_rows(hidden.data(), layer.input_layernorm.data(), L, H, s.rms_eps, true, normed);
+    compute_ms += now_ms() - t0;
+
+    if (layer.type == "linear_attention") {
+      std::vector<float> in_out;
+      k_in.evaluate(normed.data(), L, in_out);
+      t0 = now_ms();
+      const int in_out_dim = s.conv_dim + s.value_dim + 2 * s.gdn_heads;
+      std::vector<float> qkv(static_cast<std::size_t>(L) * s.conv_dim);
+      std::vector<float> z(static_cast<std::size_t>(L) * s.value_dim);
+      std::vector<float> b(static_cast<std::size_t>(L) * s.gdn_heads);
+      std::vector<float> a(static_cast<std::size_t>(L) * s.gdn_heads);
+      for (int t = 0; t < L; ++t) {
+        const float *row = in_out.data() + static_cast<std::size_t>(t) * in_out_dim;
+        std::copy(row, row + s.conv_dim, qkv.begin() + static_cast<std::size_t>(t) * s.conv_dim);
+        row += s.conv_dim;
+        std::copy(row, row + s.value_dim, z.begin() + static_cast<std::size_t>(t) * s.value_dim);
+        row += s.value_dim;
+        std::copy(row, row + s.gdn_heads, b.begin() + static_cast<std::size_t>(t) * s.gdn_heads);
+        row += s.gdn_heads;
+        std::copy(row, row + s.gdn_heads, a.begin() + static_cast<std::size_t>(t) * s.gdn_heads);
+      }
+      compute_ms += now_ms() - t0;
+      t0 = now_ms();
+      std::vector<float> mixed;
+      causal_conv1d_silu(qkv.data(), layer.conv1d.data(), L, s.conv_dim,
+                         s.config.linear_conv_kernel_dim, mixed);
+      const int heads = s.gdn_heads;
+      const int key_head_dim = s.key_head_dim;
+      const int value_head_dim = s.value_head_dim;
+      std::vector<float> q(static_cast<std::size_t>(L) * heads * key_head_dim);
+      std::vector<float> k(static_cast<std::size_t>(L) * heads * key_head_dim);
+      std::vector<float> v(static_cast<std::size_t>(L) * heads * value_head_dim);
+      for (int t = 0; t < L; ++t) {
+        const float *row = mixed.data() + static_cast<std::size_t>(t) * s.conv_dim;
+        for (int h = 0; h < heads; ++h) {
+          const int kh = h * s.key_heads / heads;
+          std::copy(row + static_cast<std::size_t>(kh) * key_head_dim,
+                    row + static_cast<std::size_t>(kh + 1) * key_head_dim,
+                    q.begin() + (static_cast<std::size_t>(t) * heads + h) * key_head_dim);
+          std::copy(row + s.key_dim + static_cast<std::size_t>(kh) * key_head_dim,
+                    row + s.key_dim + static_cast<std::size_t>(kh + 1) * key_head_dim,
+                    k.begin() + (static_cast<std::size_t>(t) * heads + h) * key_head_dim);
+          std::copy(row + 2 * s.key_dim + static_cast<std::size_t>(h) * value_head_dim,
+                    row + 2 * s.key_dim + static_cast<std::size_t>(h + 1) * value_head_dim,
+                    v.begin() + (static_cast<std::size_t>(t) * heads + h) * value_head_dim);
+        }
+      }
+      std::vector<float> beta(static_cast<std::size_t>(L) * heads);
+      std::vector<float> g(static_cast<std::size_t>(L) * heads);
+      for (int t = 0; t < L; ++t) {
+        for (int h = 0; h < heads; ++h) {
+          const std::size_t idx = static_cast<std::size_t>(t) * heads + h;
+          beta[idx] = sigmoid(b[idx]);
+          const float log_decay =
+              -std::exp(layer.a_log[static_cast<std::size_t>(h)]) *
+              softplus(a[idx] + layer.dt_bias[static_cast<std::size_t>(h)]);
+          g[idx] = log_decay;
+        }
+      }
+      std::vector<float> core;
+      gated_delta_recurrence(q.data(), k.data(), v.data(), g.data(), beta.data(), L, heads,
+                             key_head_dim, value_head_dim, core);
+      const int rows = L * heads;
+      std::vector<float> gated_norm;
+      rmsnorm_rows(core.data(), layer.gdn_norm.data(), rows, value_head_dim, s.rms_eps, false,
+                   gated_norm);
+      std::vector<float> gated(gated_norm.size());
+      for (std::size_t i = 0; i < gated.size(); ++i) gated[i] = gated_norm[i] * silu(z[i]);
+      compute_ms += now_ms() - t0;
+      k_out.evaluate(gated.data(), L, mixer);
+    } else {
+      std::vector<float> qkv_out;
+      k_in.evaluate(normed.data(), L, qkv_out);
+      t0 = now_ms();
+      const int q_out = s.q_heads * s.attn_head_dim * 2;
+      const int kv_out = s.kv_heads * s.attn_head_dim;
+      const int qkv_out_dim = q_out + 2 * kv_out;
+      std::vector<float> qg(static_cast<std::size_t>(L) * q_out);
+      std::vector<float> key_raw(static_cast<std::size_t>(L) * kv_out);
+      std::vector<float> value_raw(static_cast<std::size_t>(L) * kv_out);
+      for (int t = 0; t < L; ++t) {
+        const float *row = qkv_out.data() + static_cast<std::size_t>(t) * qkv_out_dim;
+        std::copy(row, row + q_out, qg.begin() + static_cast<std::size_t>(t) * q_out);
+        row += q_out;
+        std::copy(row, row + kv_out, key_raw.begin() + static_cast<std::size_t>(t) * kv_out);
+        row += kv_out;
+        std::copy(row, row + kv_out, value_raw.begin() + static_cast<std::size_t>(t) * kv_out);
+      }
+      std::vector<float> query(static_cast<std::size_t>(L) * s.q_stride);
+      std::vector<float> gate(static_cast<std::size_t>(L) * s.q_stride, 0.0f);
+      for (int t = 0; t < L; ++t) {
+        const float *row = qg.data() + static_cast<std::size_t>(t) * s.q_stride * 2;
+        for (int h = 0; h < s.q_heads; ++h) {
+          std::copy(row + h * s.attn_head_dim * 2,
+                    row + h * s.attn_head_dim * 2 + s.attn_head_dim,
+                    query.begin() + static_cast<std::size_t>(t) * s.q_stride + h * s.attn_head_dim);
+          std::copy(row + h * s.attn_head_dim * 2 + s.attn_head_dim,
+                    row + h * s.attn_head_dim * 2 + s.attn_head_dim * 2,
+                    gate.begin() + static_cast<std::size_t>(t) * s.q_stride + h * s.attn_head_dim);
+        }
+      }
+      std::vector<float> query_normed, key_normed;
+      rmsnorm_rows(query.data(), layer.q_norm.data(), L * s.q_heads, s.attn_head_dim, s.rms_eps, true,
+                   query_normed);
+      rmsnorm_rows(key_raw.data(), layer.k_norm.data(), L * s.kv_heads, s.attn_head_dim, s.rms_eps,
+                   true, key_normed);
+      apply_partial_rope(query_normed.data(), cos_table.data(), sin_table.data(), L, s.q_heads,
+                         s.attn_head_dim, s.rotary_dim);
+      apply_partial_rope(key_normed.data(), cos_table.data(), sin_table.data(), L, s.kv_heads,
+                         s.attn_head_dim, s.rotary_dim);
+      std::vector<float> attn_out;
+      const float scale = 1.0f / std::sqrt(static_cast<float>(s.attn_head_dim));
+      full_attention_gated(query_normed.data(), key_normed.data(), value_raw.data(), gate.data(), L,
+                           s.q_heads, s.kv_heads, s.attn_head_dim, scale, attn_out);
+      compute_ms += now_ms() - t0;
+      k_out.evaluate(attn_out.data(), L, mixer);
+    }
+
+    t0 = now_ms();
+    post_mix.resize(hidden.size());
+    for (std::size_t i = 0; i < hidden.size(); ++i) post_mix[i] = hidden[i] + mixer[i];
+    rmsnorm_rows(post_mix.data(), layer.post_attention_layernorm.data(), L, H, s.rms_eps, true,
+                 post_normed);
+    compute_ms += now_ms() - t0;
+
+    std::vector<float> mlp_in;
+    k_mlp_in.evaluate(post_normed.data(), L, mlp_in);
+    t0 = now_ms();
+    std::vector<float> act(static_cast<std::size_t>(L) * I);
+    for (int t = 0; t < L; ++t) {
+      const float *row = mlp_in.data() + static_cast<std::size_t>(t) * 2 * I;
+      float *dst = act.data() + static_cast<std::size_t>(t) * I;
+      for (int j = 0; j < I; ++j) dst[j] = silu(row[j]) * row[I + j];
+    }
+    compute_ms += now_ms() - t0;
+    k_mlp_down.evaluate(act.data(), L, mlp_out);
+    t0 = now_ms();
+    hidden = post_mix;
+    for (std::size_t i = 0; i < hidden.size(); ++i) hidden[i] += mlp_out[i];
+    compute_ms += now_ms() - t0;
+  }
+
+  const double final_start = now_ms();
+  std::vector<float> final_normed;
+  rmsnorm_rows(hidden.data(), s.final_norm.data(), L, H, s.rms_eps, true, final_normed);
+  const std::vector<float> result =
+      mrl_prefix_pool(final_normed.data() + static_cast<std::size_t>(L - 1) * H, H,
+                      s.output_dimension, 0);
+  if (static_cast<int>(result.size()) != s.output_dimension || !all_finite(result)) {
+    throw std::runtime_error("WeMM native pooling returned a non-finite or wrong-sized embedding");
+  }
+  const double final_ms = now_ms() - final_start;
+  if (native_embedding != nullptr) *native_embedding = result;
+
+  if (stats != nullptr) {
+    double eval_after = 0.0, pack_after = 0.0, unpack_after = 0.0;
+    for (const auto &kernel : s.kernels) {
+      const ane_private::KernelTimings &t = kernel->timings();
+      eval_after += t.eval_total_ms;
+      pack_after += t.pack_total_ms;
+      unpack_after += t.unpack_total_ms;
+    }
+    stats->token_count = L;
+    stats->ane_layers = s.config.num_hidden_layers;
+    stats->ane_kernel_evaluations = static_cast<int>(s.kernels.size());
+    stats->embedding_lookup_ms = lookup_ms;
+    stats->cpu_aux_ms = compute_ms;
+    stats->ane_eval_ms = eval_after - eval_before;
+    stats->ane_pack_ms = pack_after - pack_before;
+    stats->ane_unpack_ms = unpack_after - unpack_before;
+    stats->final_norm_pool_ms = final_ms;
+    stats->forward_ms = now_ms() - request_start;
+  }
+}
+
+}  // namespace ghostane

@@ -1,0 +1,3 @@
+trace workload: ready_ms=8173.8 port=56672
+trace workload: ok_embeddings=30 rejected_status=400 total_wall_ms=12017.6
+trace workload: service_exit=0

@@ -10,8 +10,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ```
 
-当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务，
-以及 T13a 从只读 Core ML 包自动编译与内容寻址缓存。
+当前阶段已实现 T01 服务壳、T02 原生 Gemma 分词器、T03 EmbeddingGemma 2 单条短文本 Core ML / ANE 向量服务、T06 维度与索引签名、T13a 自动编译与内容寻址缓存，以及 T23 WeMM-Embedding-Omni-0.9B 私有 ANE 二十四层混合主干短文本向量服务。
 
 - `-m/--model <embeddinggemma-2-F16.gguf>`：只读加载 GGUF 元数据中的 `tokenizer.ggml.*` 词表与分词器（要求 `tokenizer.ggml.model=gemma4`），提供 `/tokenize`、`/detokenize`；未加载推理模型，`/health` 保持 `503 {"status":"not_loaded"}`，`/v1/embeddings` 返回 503。
 - `-m/--model <model-dir>`：加载兼容的 EmbeddingGemma 2 Core ML 包与外置词表，提供真实 `POST /v1/embeddings`（单条 raw 文本，短桶 64 tokens）。目录需包含：
@@ -188,6 +187,27 @@ WeMM-Embedding-Omni-0.9B 的 CPU FP32 参考路径支持分块长序列执行：
 采集和独立复核；原生引擎运行时零 Python 依赖。逐项证据见
 [docs/evidence/t21-wemm-chunk-state.md](docs/evidence/t21-wemm-chunk-state.md)。
 
+## WeMM-Embedding-Omni-0.9B 正式文本服务（T23）
+
+`ghost-ane-embed -m <WeMM-0.9B-dir>` 自动识别 WeMM 模型目录（含 `config.json`、`model.safetensors`、`tokenizer.json`，且非 EmbeddingGemma 2 Core ML 包），单进程只服务这一个模型；`--embedding`、`--embeddings` 与省略开关行为一致。启动期间 `GET /health` 返回 `503 {"status":"loading"}`、`POST /v1/embeddings` 返回 `503 {"error":"model is loading"}`；全部 24 层主干 ANE kernel 准备完成后 `GET /health` 返回 `200 {"status":"ok"}`。
+
+```bash
+./build/ghost-ane-embed -m /path/to/WeMM-Embedding-Omni-0.9B \
+  --host 127.0.0.1 --port 8080 --cache-dir /path/to/writable/cache
+curl -s http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json' \
+  -d '{"input":"hello world","encoding_format":"float"}'
+```
+
+- **执行分布**：24 层混合主干（18 层 GDN `linear_attention` + 6 层输出门控 `full_attention`）全部重型线性投影与 MLP 在真实私有 `AppleNeuralEngine.framework` 上执行：每层 4 个常驻 FP16 MIL 1×1 conv / IOSurface FP32 I/O kernel，共 96 个；同输入投影融合为 GDN `[qkv,z,b,a] 1024→8224`、全注意力 `[q,k,v] 1024→5120`、MLP `[gate,up] 1024→7168`，另有 GDN `out_proj 2048→1024`、全注意力 `o_proj 2048→1024` 与 MLP `down 3584→1024`。权重源为只读 BF16 safetensors，ANE 权重/计算档位为 FP16。
+- **CPU FP32 辅助**：18 层 GDN 的状态递推（causal conv1d + SiLU、gated delta recurrence、gated RMSNorm/SiLU 门控）与 6 层全注意力核心（q/k RMSNorm、partial RoPE、GQA 输出门控 softmax）、层间 RMSNorm、残差、token embedding 只读 mmap 查表与最终 `bf16_prefix` 池化保持 CPU FP32；没有 CPU 冒充 ANE 的静默回退。
+- **原生语义**：原生 `tokenizer.json` 分词器渲染 WeMM 用户轮模板并以 `<embedding>`（248077）结尾；默认 1024 维，按模型原生 `bf16_prefix` 做 bf16 精度 L2 归一化。
+- **短文本契约**：本单仅实现 64 tokens 短桶（含模板与末尾 `<embedding>`）单条 raw 字符串。超过 64 tokens 返回 HTTP 400 并报告真实 token 数与上限，不静默截断；批量数组、`messages`、非 raw `input_type`、`dimensions`（MRL）、`base64` 编码、未知字段和非法 JSON 均显式 400 且不影响后续请求。`/tokenize`、`/detokenize` 在 WeMM 服务下显式返回 501（不冒充兼容）。
+- **准备与缓存**：首次准备从只读源解宽/融合并写 `<cache-dir>/wemm-ane-fp16` 下的 96 个 FP16 权重 blob（约 949 MB）与 manifest；缓存键覆盖 `config.json` SHA-256、完整 `model.safetensors` SHA-256、fp16 档位与短桶长度。热启动按源文件 size/mtime 门禁核对 manifest 与全部 blob 大小后复用，跳过源权重读取、融合与整文件哈希；私有 ANE 内核仍在进程内动态加载/编译。`--cache-dir` 不可写时自动无损回退为无缓存准备。
+- **数值**：官方三例 HTTP 向量均为有限 1024 维，L2 范数误差 ≤ 1.03e-4；对 T19 官方 PyTorch FP32 余弦最小 0.999880，对 T20 CPU FP32 余弦最小 0.999882（FP16 高精度源门限 0.999）。
+- **私有接口不可用**：`GHOSTANE_ANE_LIBRARY_PATH` 指向缺失库或缺少 `_ANE*` 类的库时，真实服务进程以退出码 1 失败，stderr 点名 `stage=dlopen` / `stage=resolve_classes`、要求类与“never falls back to CPU”，不会记录 ready 或冒充正式 ANE 成功。`otool -L` 无 `AppleNeuralEngine` 链接，Core ML 与 T20/T22 路径不变。
+- **证据与重放**：逐项输入/预期/实际、设备跟踪与命令见 [docs/evidence/t23-wemm-0.9b-text-service.md](docs/evidence/t23-wemm-0.9b-text-service.md)，机器可读结果见 [t23-wemm-0.9b-text-service.json](docs/evidence/t23-wemm-0.9b-text-service.json)；外部采集/独立复核工具见 [tools/wemm_serving_reference/README.md](tools/wemm_serving_reference/README.md)。
+- **范围边界**：长上下文分块服务 T24、任务前缀 T25a、WeMM MRL 签名 T25b、批量 T25c、GGUF/MLX 打包 T26/T27 不在本单；媒体输入、生成与动态 MoE 不在本服务内。
+
 ## 测试
 
 ```bash
@@ -208,5 +228,6 @@ ctest --test-dir build --output-on-failure
 - `gemma_cache_blackbox`：T13a 真实服务进程黑盒验收；模型目录通过 `-DGHOSTANE_GEMMA_COREML_DIR=<dir>` 或 `GHOSTANE_GEMMA_COREML_DIR` 提供，未提供时 SKIP（返回码 77）。测试在隔离临时 HOME/缓存目录中运行并自行校验原始只读源前后 SHA-256 不变。
 - `wemm_unit`、`wemm_tokenizer`、`wemm_selfcheck`、`wemm_chunk_state`：T20/T21 WeMM CPU FP32 自检与分块状态回归（`WEMM_MODEL_DIR` 可选）。
 - `wemm_ane_segment`：T22 离线自检，真实私有 ANE 后端运行 WeMM 0.9B 第 0 层 `in_proj_qkv` 投影，复用 T20 CPU FP32 GDN 递推，再在 ANE 运行 `out_proj`，核对段输出与 CPU/官方参考（cosine ≥ 0.999）、私有接口不可用诊断与 T20 隔离；报告与设备跟踪工具见 [docs/self-check.md](docs/self-check.md) 与 `tools/ane_trace/`。
+- `wemm_serving`：T23 真实服务黑盒验收，自动识别 WeMM 目录，采样加载期 503 → 就绪 200、官方三例对 T19/T20 余弦 ≥ 0.999、原生长度/范数/usage、拒绝与恢复、冷/热缓存准备、`--embedding`/`--embeddings`/省略兼容、只读源和私有 ANE 不可用非零诊断；未提供 `WEMM_MODEL_DIR` 时显式 SKIP（返回码 77）。
 
 T03 全量 CTest 输出示例见 [docs/evidence/t03-gemma-single-embedding.ctest.txt](docs/evidence/t03-gemma-single-embedding.ctest.txt)。

@@ -1,0 +1,69 @@
+{
+  "tool": "ane_trace",
+  "version": "1.0",
+  "instrument": "IOReport (dlopen /usr/lib/libIOReport.dylib, unprivileged)",
+  "host": {"chip": "Apple M5 Pro", "hw_model": "Mac17,8", "os_version": "27.2.1", "os_build": "26B131"},
+  "command": ["./build/ghost-ane-embed", "-m", "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official", "--self-check", "--reference-dir", "tools/wemm_reference/references/WeMM-Embedding-Omni-0.9B", "--self-check-output", "build/t23_trace_t20_cpu_control.json"],
+  "interval_ms": 50,
+  "idle_ms": 300,
+  "child_exit_code": 0,
+  "idle_window": {
+      "duration_ms": 340.554,
+      "sample_count": 1,
+      "channels": [
+        {"group": "PMP0", "subgroup": "DCS Floor", "name": "ANE-DCS-BW", "unit": "events", "delta": 8181166, "states": {"F1": 8181166, "F2": 0, "F3": 0, "F5": 0, "F6": 0, "F7": 0, "F8": 0}},
+        {"group": "PMP0", "subgroup": "SOC Floor", "name": "ANE-LNK0-AF-BW", "unit": "events", "delta": 8181163, "states": {"VMAX": 0, "VMIN": 8181163, "VNOM": 0, "VOVD": 0}},
+        {"group": "PMP0", "subgroup": "SOC Floor", "name": "ANE-LNK1-AF-BW", "unit": "events", "delta": 8181160, "states": {"VMAX": 0, "VMIN": 8181160, "VNOM": 0, "VOVD": 0}}
+      ]
+    },
+  "workload_window": {
+      "duration_ms": 3935.28,
+      "sample_count": 39,
+      "channels": [
+        {"group": "PMP0", "subgroup": "DCS Floor", "name": "ANE-DCS-BW", "unit": "events", "delta": 93399080, "states": {"F1": 93399080, "F2": 0, "F3": 0, "F5": 0, "F6": 0, "F7": 0, "F8": 0}},
+        {"group": "PMP0", "subgroup": "SOC Floor", "name": "ANE-LNK0-AF-BW", "unit": "events", "delta": 93399076, "states": {"VMAX": 0, "VMIN": 93399076, "VNOM": 0, "VOVD": 0}},
+        {"group": "PMP0", "subgroup": "SOC Floor", "name": "ANE-LNK1-AF-BW", "unit": "events", "delta": 93399076, "states": {"VMAX": 0, "VMIN": 93399076, "VNOM": 0, "VOVD": 0}}
+      ],
+      "intervals": [
+        {"t_ms": 125.96, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 1993417, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 1993420, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 1993421}},
+        {"t_ms": 229.313, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2457973, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2457978, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2457977}},
+        {"t_ms": 331.691, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2392318, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2392320, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2392321}},
+        {"t_ms": 433.208, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2522533, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2522530, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2522530}},
+        {"t_ms": 526.724, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2238786, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2238788, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2238788}},
+        {"t_ms": 630.425, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2441710, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2441710, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2441709}},
+        {"t_ms": 734.243, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2506614, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2506615, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2506616}},
+        {"t_ms": 836.16, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2436057, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2436058, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2436057}},
+        {"t_ms": 930.709, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2298596, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2298580, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2298581}},
+        {"t_ms": 1025.56, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2277490, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2277487, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2277487}},
+        {"t_ms": 1125.39, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2354495, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2354513, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2354512}},
+        {"t_ms": 1227.43, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2440917, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2440916, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2440916}},
+        {"t_ms": 1322.85, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2321038, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2321047, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2321048}},
+        {"t_ms": 1417.37, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2277758, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2277751, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2277748}},
+        {"t_ms": 1515.96, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2391571, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2391565, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2391567}},
+        {"t_ms": 1621.65, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2485086, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2485094, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2485092}},
+        {"t_ms": 1725.85, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2528716, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2528715, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2528716}},
+        {"t_ms": 1827, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2359012, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2359009, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2359010}},
+        {"t_ms": 1933.2, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2549259, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2545687, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2545685}},
+        {"t_ms": 2035.51, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2508072, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2511644, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2511646}},
+        {"t_ms": 2142.01, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2538931, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2538930, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2538931}},
+        {"t_ms": 2252.02, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2550264, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2540829, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2550263}},
+        {"t_ms": 2361.94, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2644340, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2653781, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2644345}},
+        {"t_ms": 2461.83, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2494510, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2490779, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2494493}},
+        {"t_ms": 2558.84, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2327050, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2330763, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2327051}},
+        {"t_ms": 2667.87, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2490696, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2490711, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2490710}},
+        {"t_ms": 2774.91, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2637965, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2637964, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2637964}},
+        {"t_ms": 2883.5, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2506638, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2506638, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2506638}},
+        {"t_ms": 2985.41, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2578017, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2578018, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2578018}},
+        {"t_ms": 3081.4, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2326301, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2326301, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2326301}},
+        {"t_ms": 3180.36, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2381534, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2381528, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2381528}},
+        {"t_ms": 3279.95, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2342131, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2337637, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2337636}},
+        {"t_ms": 3395.65, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2507173, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2511673, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2511674}},
+        {"t_ms": 3490.56, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2615639, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2615606, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2615607}},
+        {"t_ms": 3594.52, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2490038, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2490058, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2490057}},
+        {"t_ms": 3694.17, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2375501, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2375500, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2375500}},
+        {"t_ms": 3790.09, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2365508, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2365524, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2365523}},
+        {"t_ms": 3890.73, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2413740, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2413740, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2413742}},
+        {"t_ms": 3933.77, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 1031686, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 1031669, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 1031668}}
+      ]
+    }
+}

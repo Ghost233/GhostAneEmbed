@@ -124,12 +124,24 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   for (const float value : result.values) {
     if (!std::isfinite(value)) return json_error(500, "model returned a non-finite embedding");
   }
-  // Official EmbeddingGemma 2 MRL rule: keep the leading d dimensions of the
-  // native vector and L2-normalize them again before returning float32 values.
   std::vector<float> output_values;
-  std::string normalization_error;
-  if (!normalize_mrl(result.values, requested_dimensions, &output_values, &normalization_error)) {
-    return json_error(500, "model output cannot be normalized: " + normalization_error);
+  if (metadata.normalization == "bf16_prefix" && requested_dimensions == metadata.default_dimensions) {
+    // WeMM native pooling already applies bf16_prefix L2 normalization.
+    double norm_squared = 0.0;
+    for (const float value : result.values) {
+      norm_squared += static_cast<double>(value) * static_cast<double>(value);
+    }
+    if (!(norm_squared > 0.0) || !std::isfinite(norm_squared)) {
+      return json_error(500, "model output cannot be normalized: zero norm");
+    }
+    output_values = result.values;
+  } else {
+    // Official EmbeddingGemma 2 MRL rule: keep the leading d dimensions of the
+    // native vector and L2-normalize them again before returning float32 values.
+    std::string normalization_error;
+    if (!normalize_mrl(result.values, requested_dimensions, &output_values, &normalization_error)) {
+      return json_error(500, "model output cannot be normalized: " + normalization_error);
+    }
   }
 
   const int64_t tokens = static_cast<int64_t>(result.token_count);

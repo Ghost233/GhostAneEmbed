@@ -1,0 +1,27 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t23-wemm-text-serving/build
+      Start  1: blackbox
+ 1/11 Test  #1: blackbox .........................   Passed    1.60 sec
+      Start  2: gemma_tokenizer_blackbox
+ 2/11 Test  #2: gemma_tokenizer_blackbox .........   Passed    1.12 sec
+      Start  3: wemm_unit
+ 3/11 Test  #3: wemm_unit ........................   Passed    0.31 sec
+      Start  4: wemm_tokenizer
+ 4/11 Test  #4: wemm_tokenizer ...................   Passed    0.62 sec
+      Start  5: wemm_selfcheck
+ 5/11 Test  #5: wemm_selfcheck ...................   Passed   22.57 sec
+      Start  6: wemm_ane_segment
+ 6/11 Test  #6: wemm_ane_segment .................   Passed   23.05 sec
+      Start  7: wemm_chunk_state
+ 7/11 Test  #7: wemm_chunk_state .................   Passed   40.93 sec
+      Start  8: wemm_serving
+ 8/11 Test  #8: wemm_serving .....................   Passed   39.86 sec
+      Start  9: embedding_http
+ 9/11 Test  #9: embedding_http ...................   Passed    0.01 sec
+      Start 10: gemma_tokenizer_json
+10/11 Test #10: gemma_tokenizer_json .............   Passed    0.62 sec
+      Start 11: embedding_blackbox
+11/11 Test #11: embedding_blackbox ...............   Passed   74.80 sec
+
+100% tests passed out of 11
+
+Total Test time (real) = 205.52 sec

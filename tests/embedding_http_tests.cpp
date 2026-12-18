@@ -429,6 +429,37 @@ void test_backend_failures() {
         "non-finite native output is rejected before MRL truncation");
 }
 
+void test_weMM_backend_dimension() {
+  std::printf("\n[WeMM 1024-dimension backend contract]\n");
+  FakeBackend backend;
+  backend.name = "wemm-embedding-omni-0.9b";
+  backend.metadata_.model = "wemm-embedding-omni-0.9b";
+  backend.metadata_.default_dimensions = 1024;
+  backend.metadata_.mrl_dimensions = {};
+  backend.metadata_.normalization = "bf16_prefix";
+  backend.values.assign(1024, 0.03125f);
+  backend.token_count = 7;
+  const auto ok = post(R"({"input":"hello world"})", &backend);
+  check(ok.status == 200, "1024-dimension WeMM backend returns 200");
+  std::string error;
+  const auto root = ghostane::json::parse(ok.body, &error);
+  check(root.has_value() && root->find("model") && root->find("model")->string == "wemm-embedding-omni-0.9b",
+        "WeMM response model defaults to wemm-embedding-omni-0.9b");
+  check(root.has_value() && data0(*root) && all_finite(data0(*root)->find("embedding")) &&
+            data0(*root)->find("embedding")->array.size() == 1024,
+        "WeMM response embeds 1024 finite values");
+  backend.values.assign(768, 0.03125f);
+  const auto wrong = post(R"({"input":"hello world"})", &backend);
+  check(wrong.status == 500 && contains(wrong.body, "expected 1024"),
+        "768-dimension response from a 1024-dimension backend is rejected");
+  backend.values.assign(1024, 0.03125f);
+  backend.kind = ghostane::EmbedResultKind::kRejected;
+  backend.error_message = "input is too long: 85 tokens exceeds the 64-token short-text bucket";
+  const auto overlong = post(R"({"input":"long"})", &backend);
+  check(overlong.status == 400 && contains(overlong.body, "too long") && contains(overlong.body, "64"),
+        "WeMM backend overlong rejection maps to HTTP 400 with real token count and bucket");
+}
+
 }  // namespace
 
 int main() {
@@ -440,6 +471,7 @@ int main() {
   test_mrl_dimensions();
   test_invalid_dimensions();
   test_backend_failures();
+  test_weMM_backend_dimension();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }

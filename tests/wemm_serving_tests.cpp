@@ -1,0 +1,1004 @@
+// Black-box acceptance tests for T23: WeMM-Embedding-Omni-0.9B formal text service.
+//
+// Drives the real ghost-ane-embed process through its public CLI and HTTP API:
+//   ghost-ane-embed -m <WeMM-0.9B-dir> [--embedding|--embeddings]
+// Covers automatic WeMM directory detection, /health 503 loading -> 200 ok,
+// real short-text POST /v1/embeddings with the native user-turn template and
+// trailing <embedding> (248077), native bf16_prefix 1024-d L2 normalization,
+// finite/cosine checks against T19 official PyTorch FP32 vectors and T20 CPU
+// FP32 self-check vectors (>= 0.999), explicit 400 rejections with recovery,
+// CLI compatibility flags, read-only source discipline, and clear non-zero
+// diagnostics without CPU fallback when the private ANE backend is unavailable.
+
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <spawn.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "json.h"
+#include "json_dom.h"
+#include "wemm_npz.h"
+#include "wemm_tokenizer.h"
+#include "wemm_weights.h"
+
+extern char **environ;
+
+namespace fs = std::filesystem;
+
+namespace {
+
+int g_checks = 0;
+int g_failures = 0;
+
+void check(bool condition, const std::string &what) {
+  ++g_checks;
+  if (condition) {
+    std::printf("ok   %s\n", what.c_str());
+  } else {
+    ++g_failures;
+    std::printf("FAIL %s\n", what.c_str());
+  }
+}
+
+bool has(const std::string &text, const std::string &needle) {
+  return text.find(needle) != std::string::npos;
+}
+
+std::string make_temp_dir(const std::string &prefix) {
+  const char *tmpdir = std::getenv("TMPDIR");
+  std::string pattern = std::string(tmpdir ? tmpdir : "/tmp") + "/" + prefix + "-XXXXXX";
+  std::vector<char> buffer(pattern.begin(), pattern.end());
+  buffer.push_back('\0');
+  char *dir = ::mkdtemp(buffer.data());
+  if (dir == nullptr) {
+    std::perror("mkdtemp");
+    std::exit(2);
+  }
+  return std::string(dir);
+}
+
+void remove_tree(const std::string &path) {
+  std::error_code ec;
+  fs::remove_all(path, ec);
+}
+
+std::string read_file(const std::string &path) {
+  std::ifstream in(path, std::ios::binary);
+  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+struct DirSnapshot {
+  std::map<std::string, std::pair<std::uintmax_t, long long>> entries;
+  bool operator==(const DirSnapshot &other) const { return entries == other.entries; }
+};
+
+DirSnapshot snapshot_dir(const std::string &path) {
+  DirSnapshot snap;
+  for (const auto &entry : fs::directory_iterator(path)) {
+    struct stat st {};
+    if (::stat(entry.path().c_str(), &st) == 0) {
+      snap.entries[entry.path().filename().string()] = {
+          static_cast<std::uintmax_t>(st.st_size),
+          static_cast<long long>(st.st_mtimespec.tv_sec) * 1000000000LL + st.st_mtimespec.tv_nsec};
+    }
+  }
+  return snap;
+}
+
+struct RunResult {
+  int exit_code = -1;
+  bool timed_out = false;
+  std::string stdout_text;
+  std::string stderr_text;
+};
+
+RunResult run_process(const std::string &exe, const std::vector<std::string> &args,
+                      const std::string &cwd, int timeout_ms,
+                      const std::map<std::string, std::string> &env = {}) {
+  RunResult result;
+  const std::string out_dir = make_temp_dir("ghostane-t23-run");
+  const std::string out_path = out_dir + "/stdout";
+  const std::string err_path = out_dir + "/stderr";
+  const pid_t pid = ::fork();
+  if (pid < 0) {
+    std::perror("fork");
+    std::exit(2);
+  }
+  if (pid == 0) {
+    if (!cwd.empty() && ::chdir(cwd.c_str()) != 0) ::_exit(126);
+    ::unsetenv("GHOSTANE_ANE_LIBRARY_PATH");
+    for (const auto &entry : env) ::setenv(entry.first.c_str(), entry.second.c_str(), 1);
+    const int out_fd = ::open(out_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    const int err_fd = ::open(err_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (out_fd < 0 || err_fd < 0) ::_exit(126);
+    ::dup2(out_fd, STDOUT_FILENO);
+    ::dup2(err_fd, STDERR_FILENO);
+    ::close(out_fd);
+    ::close(err_fd);
+    std::vector<std::string> storage;
+    storage.push_back(exe);
+    storage.insert(storage.end(), args.begin(), args.end());
+    std::vector<char *> argv;
+    for (std::string &value : storage) argv.push_back(value.data());
+    argv.push_back(nullptr);
+    ::execv(exe.c_str(), argv.data());
+    ::_exit(127);
+  }
+  constexpr int kStepMs = 20;
+  int waited = 0;
+  int status = 0;
+  for (;;) {
+    const pid_t r = ::waitpid(pid, &status, WNOHANG);
+    if (r == pid) break;
+    if (r < 0 && errno != EINTR) {
+      result.timed_out = true;
+      break;
+    }
+    if (waited >= timeout_ms) {
+      ::kill(pid, SIGKILL);
+      ::waitpid(pid, &status, 0);
+      result.timed_out = true;
+      break;
+    }
+    ::usleep(kStepMs * 1000);
+    waited += kStepMs;
+  }
+  if (!result.timed_out) {
+    if (WIFEXITED(status)) result.exit_code = WEXITSTATUS(status);
+    else if (WIFSIGNALED(status)) result.exit_code = 128 + WTERMSIG(status);
+  }
+  result.stdout_text = read_file(out_path);
+  result.stderr_text = read_file(err_path);
+  remove_tree(out_dir);
+  return result;
+}
+
+std::uint16_t reserve_free_port() {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  addr.sin_port = 0;
+  if (::bind(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0) {
+    std::perror("bind");
+    std::exit(2);
+  }
+  socklen_t length = sizeof(addr);
+  ::getsockname(fd, reinterpret_cast<sockaddr *>(&addr), &length);
+  const std::uint16_t port = ntohs(addr.sin_port);
+  ::close(fd);
+  return port;
+}
+
+bool try_connect(std::uint16_t port, int timeout_ms) {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) return false;
+  ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+  bool connected = false;
+  if (::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) == 0) {
+    connected = true;
+  } else if (errno == EINPROGRESS) {
+    pollfd descriptor{fd, POLLOUT, 0};
+    if (::poll(&descriptor, 1, timeout_ms) > 0) {
+      int error = 0;
+      socklen_t length = sizeof(error);
+      ::getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length);
+      connected = error == 0;
+    }
+  }
+  ::close(fd);
+  return connected;
+}
+
+struct HttpResult {
+  bool connected = false;
+  int status = 0;
+  std::string body;
+};
+
+HttpResult http_request(std::uint16_t port, const std::string &method, const std::string &path,
+                        const std::string &body) {
+  HttpResult result;
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) return result;
+  timeval timeout{120, 0};
+  ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+  ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+  if (::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) == 0) {
+    result.connected = true;
+    std::string request = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n";
+    if (method == "POST") {
+      request += "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n";
+    }
+    request += "\r\n";
+    request += body;
+    std::size_t sent = 0;
+    while (sent < request.size()) {
+      const ssize_t n = ::send(fd, request.data() + sent, request.size() - sent, 0);
+      if (n <= 0) break;
+      sent += static_cast<std::size_t>(n);
+    }
+    std::string raw;
+    char buffer[8192];
+    for (;;) {
+      const ssize_t n = ::recv(fd, buffer, sizeof(buffer), 0);
+      if (n <= 0) break;
+      raw.append(buffer, static_cast<std::size_t>(n));
+    }
+    const std::size_t header_end = raw.find("\r\n\r\n");
+    if (header_end != std::string::npos) {
+      const std::string header = raw.substr(0, header_end);
+      const std::size_t space = header.find(' ');
+      if (header.rfind("HTTP/1.", 0) == 0 && space != std::string::npos) {
+        result.status = std::atoi(header.c_str() + space + 1);
+      }
+      result.body = raw.substr(header_end + 4);
+    }
+  }
+  ::close(fd);
+  return result;
+}
+
+HttpResult post_json(std::uint16_t port, const std::string &path, const std::string &body) {
+  return http_request(port, "POST", path, body);
+}
+
+double l2_norm(const std::vector<double> &v) {
+  double sum = 0.0;
+  for (double x : v) sum += x * x;
+  return std::sqrt(sum);
+}
+
+double cosine(const std::vector<double> &a, const std::vector<double> &b) {
+  if (a.size() != b.size() || a.empty()) return -2.0;
+  double dot = 0.0, na = 0.0, nb = 0.0;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  if (na <= 0.0 || nb <= 0.0) return -2.0;
+  return dot / std::sqrt(na * nb);
+}
+
+double max_abs_diff(const std::vector<double> &a, const std::vector<double> &b) {
+  if (a.size() != b.size()) return std::numeric_limits<double>::infinity();
+  double worst = 0.0;
+  for (std::size_t i = 0; i < a.size(); ++i) worst = std::max(worst, std::fabs(a[i] - b[i]));
+  return worst;
+}
+
+std::vector<double> json_numbers(const ghostane::Json &value, bool *ok) {
+  std::vector<double> out;
+  *ok = value.is_array();
+  if (!*ok) return out;
+  for (const ghostane::Json &item : value.as_array()) {
+    if (!item.is_number()) {
+      *ok = false;
+      return {};
+    }
+    out.push_back(item.as_number());
+  }
+  return out;
+}
+
+struct ReferenceCase {
+  std::string id;
+  std::string text;
+  std::vector<int64_t> token_ids;
+  std::vector<double> embedding_1024;
+};
+
+struct Reference {
+  std::vector<ReferenceCase> cases;
+  std::string model_id;
+  std::string revision;
+};
+
+bool load_reference(const std::string &reference_dir, Reference *out) {
+  try {
+    const ghostane::Json manifest = ghostane::Json::parse(read_file(reference_dir + "/manifest.json"));
+    const ghostane::Json &model = manifest.at("model");
+    out->model_id = model.at("id").as_string();
+    out->revision = model.at("revision").as_string();
+    const ghostane::Json &profile = manifest.at("profile");
+    check(profile.at("embedding_token_id").as_int() == 248077, "manifest embedding_token_id is 248077");
+    check(profile.at("hidden_size").as_int() == 1024 && profile.at("num_layers").as_int() == 24,
+          "manifest profile has hidden_size 1024 and 24 layers");
+    check(profile.at("output_dimension").as_int() == 1024, "manifest output_dimension is 1024");
+    check(profile.at("pooling_normalization").as_string() == "bf16_prefix",
+          "manifest pooling_normalization is native bf16_prefix");
+    int linear = 0, full = 0;
+    for (const ghostane::Json &item : profile.at("layer_types").as_array()) {
+      if (item.as_string() == "linear_attention") ++linear;
+      if (item.as_string() == "full_attention") ++full;
+    }
+    check(linear == 18 && full == 6, "manifest layer_types has 18 GDN + 6 gated full-attention layers");
+    const auto vectors = ghostane::read_npz(reference_dir + "/vectors.npz");
+    for (const ghostane::Json &c : manifest.at("cases").as_array()) {
+      ReferenceCase rc;
+      rc.id = c.at("id").as_string();
+      rc.text = c.at("text").as_string();
+      if (c.contains("sha256") && ghostane::sha256_bytes(rc.text) != c.at("sha256").as_string()) {
+        std::printf("FAIL reference text sha256 mismatch for %s\n", rc.id.c_str());
+        return false;
+      }
+      const auto npz = ghostane::read_npz(reference_dir + "/" + rc.id + ".npz");
+      const auto ids_it = npz.find("tokenization/input_ids");
+      if (ids_it == npz.end()) return false;
+      for (const float v : ids_it->second.values) rc.token_ids.push_back(static_cast<int64_t>(std::llround(v)));
+      const auto vec_it = vectors.find(rc.id + "__1024");
+      if (vec_it == vectors.end() || vec_it->second.values.size() != 1024) return false;
+      for (const float v : vec_it->second.values) rc.embedding_1024.push_back(static_cast<double>(v));
+      out->cases.push_back(std::move(rc));
+    }
+  } catch (const std::exception &e) {
+    std::printf("FAIL cannot load reference vectors: %s\n", e.what());
+    return false;
+  }
+  return out->cases.size() == 3;
+}
+
+struct T20Reference {
+  std::map<std::string, std::vector<double>> embedding_1024;
+};
+
+void run_t20_cpu_reference(const std::string &exe, const std::string &model_dir,
+                           const std::string &reference_dir, const std::string &temp_root,
+                           T20Reference *out) {
+  std::printf("\n[T20 CPU FP32 reference vectors]\n");
+  const std::string report_path = temp_root + "/t20-cpu-report.json";
+  const RunResult r = run_process(
+      exe, {"-m", model_dir, "--self-check", "--reference-dir", reference_dir,
+            "--self-check-output", report_path}, "", 180000);
+  check(!r.timed_out && r.exit_code == 0,
+        "T20 CPU FP32 --self-check exits 0 (code " + std::to_string(r.exit_code) + ")");
+  if (r.exit_code != 0) {
+    std::printf("stderr:\n%s\n", r.stderr_text.substr(0, 3000).c_str());
+    return;
+  }
+  try {
+    const ghostane::Json report = ghostane::Json::parse(read_file(report_path));
+    check(report.at("status").as_string() == "passed", "T20 report status is passed");
+    check(report.at("profile").as_string() == "cpu-fp32-reference" && report.at("device").as_string() == "cpu" &&
+              report.at("ane_used").is_bool() && !report.at("ane_used").as_bool(),
+          "T20 report stays cpu-fp32-reference / device=cpu / ane_used=false");
+    for (const ghostane::Json &entry : report.at("results").as_array()) {
+      if (entry.at("dimension").as_int() != 1024) continue;
+      bool ok = false;
+      out->embedding_1024[entry.at("case").as_string()] = json_numbers(entry.at("embedding"), &ok);
+      if (!ok) check(false, "T20 result embedding is numeric for " + entry.at("case").as_string());
+    }
+    check(out->embedding_1024.size() == 3, "T20 report provides 1024-d CPU FP32 vectors for all 3 official cases");
+  } catch (const std::exception &e) {
+    check(false, std::string("T20 report parses: ") + e.what());
+  }
+}
+
+struct Service {
+  pid_t pid = -1;
+  std::uint16_t port = 0;
+  std::string output_path;
+};
+
+Service spawn_service(const std::string &exe, const std::string &model_dir, const std::string &tmp_dir,
+                      const std::vector<std::string> &extra_args,
+                      const std::map<std::string, std::string> &extra_env = {},
+                      const std::string &cache_dir = {}) {
+  Service service;
+  service.port = reserve_free_port();
+  service.output_path = tmp_dir + "/service-" + std::to_string(service.port) + ".log";
+  std::vector<std::string> args = {"-m", model_dir, "--host", "127.0.0.1", "--port",
+                                   std::to_string(service.port), "--cache-dir",
+                                   cache_dir.empty() ? tmp_dir + "/cache" : cache_dir};
+  args.insert(args.end(), extra_args.begin(), extra_args.end());
+  std::vector<std::string> env_storage;
+  for (char **item = environ; item != nullptr && *item != nullptr; ++item) {
+    const std::string entry = *item;
+    if (entry.rfind("GHOSTANE_ANE_LIBRARY_PATH=", 0) == 0 || entry.rfind("TMPDIR=", 0) == 0) continue;
+    env_storage.push_back(entry);
+  }
+  env_storage.push_back("TMPDIR=" + tmp_dir);
+  for (const auto &entry : extra_env) env_storage.push_back(entry.first + "=" + entry.second);
+  std::vector<std::string> storage;
+  storage.push_back(exe);
+  storage.insert(storage.end(), args.begin(), args.end());
+  std::vector<char *> argv;
+  for (std::string &value : storage) argv.push_back(value.data());
+  argv.push_back(nullptr);
+  std::vector<char *> envp;
+  for (std::string &value : env_storage) envp.push_back(value.data());
+  envp.push_back(nullptr);
+  const int out_fd = ::open(service.output_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  if (out_fd < 0) {
+    std::perror("open service log");
+    std::exit(2);
+  }
+  posix_spawn_file_actions_t actions;
+  posix_spawn_file_actions_init(&actions);
+  posix_spawn_file_actions_adddup2(&actions, out_fd, STDOUT_FILENO);
+  posix_spawn_file_actions_adddup2(&actions, out_fd, STDERR_FILENO);
+  posix_spawn_file_actions_addclose(&actions, out_fd);
+  const int rc =
+      posix_spawn(&service.pid, exe.c_str(), &actions, nullptr, argv.data(), envp.data());
+  posix_spawn_file_actions_destroy(&actions);
+  ::close(out_fd);
+  if (rc != 0) {
+    std::fprintf(stderr, "cannot spawn %s: %s\n", exe.c_str(), std::strerror(rc));
+    std::exit(2);
+  }
+  return service;
+}
+
+int stop_service(Service &service, int timeout_ms = 30000) {
+  if (service.pid <= 0) return -1;
+  ::kill(service.pid, SIGTERM);
+  constexpr int kStepMs = 20;
+  int waited = 0;
+  int status = 0;
+  for (;;) {
+    const pid_t r = ::waitpid(service.pid, &status, WNOHANG);
+    if (r == service.pid) break;
+    if (r < 0 && errno != EINTR) break;
+    if (waited >= timeout_ms) {
+      ::kill(service.pid, SIGKILL);
+      ::waitpid(service.pid, &status, 0);
+      break;
+    }
+    ::usleep(kStepMs * 1000);
+    waited += kStepMs;
+  }
+  service.pid = -1;
+  return status;
+}
+
+bool exited_ok(int status) { return WIFEXITED(status) && WEXITSTATUS(status) == 0; }
+
+bool child_exited(Service &service) {
+  if (service.pid <= 0) return true;
+  int status = 0;
+  const pid_t r = ::waitpid(service.pid, &status, WNOHANG);
+  if (r == service.pid) {
+    service.pid = -1;
+    return true;
+  }
+  return false;
+}
+
+struct ReadyObservation {
+  bool ready = false;
+  int first_health_status = 0;
+  std::string first_health_body;
+  int loading_health_samples = 0;
+  int loading_embedding_status = 0;
+  std::string loading_embedding_body;
+  int ready_health_status = 0;
+  std::string ready_health_body;
+  long long ready_ms = 0;
+};
+
+ReadyObservation wait_ready(Service &service, int timeout_ms) {
+  ReadyObservation obs;
+  auto start = std::chrono::steady_clock::now();
+  bool connected = false;
+  int waited = 0;
+  while (waited < timeout_ms) {
+    if (try_connect(service.port, 100)) {
+      connected = true;
+      break;
+    }
+    if (child_exited(service)) return obs;
+    ::usleep(10 * 1000);
+    waited += 10;
+  }
+  if (!connected) return obs;
+  while (waited < timeout_ms) {
+    const HttpResult health = http_request(service.port, "GET", "/health", "");
+    if (obs.first_health_status == 0 && health.connected) {
+      obs.first_health_status = health.status;
+      obs.first_health_body = health.body;
+    }
+    if (health.status == 503 && has(health.body, "loading")) {
+      ++obs.loading_health_samples;
+      if (obs.loading_embedding_status == 0) {
+        const HttpResult embed = post_json(service.port, "/v1/embeddings", R"({"input":"hello world"})");
+        obs.loading_embedding_status = embed.status;
+        obs.loading_embedding_body = embed.body;
+      }
+    }
+    if (health.status == 200 && has(health.body, "ok")) {
+      obs.ready = true;
+      obs.ready_health_status = health.status;
+      obs.ready_health_body = health.body;
+      obs.ready_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                         std::chrono::steady_clock::now() - start)
+                         .count();
+      return obs;
+    }
+    if (child_exited(service)) return obs;
+    ::usleep(20 * 1000);
+    waited += 20;
+  }
+  return obs;
+}
+
+struct EmbedReply {
+  int status = 0;
+  std::string raw;
+  bool json_ok = false;
+  std::string error;
+  std::string model;
+  std::string object;
+  int64_t prompt_tokens = -1;
+  int64_t total_tokens = -1;
+  int64_t index = -1;
+  std::string entry_object;
+  bool has_encoding_format_field = false;
+  bool valid_shape = false;
+  bool numeric = false;
+  std::vector<double> embedding;
+};
+
+EmbedReply request_embedding(std::uint16_t port, const std::string &body) {
+  EmbedReply reply;
+  const HttpResult http = post_json(port, "/v1/embeddings", body);
+  reply.status = http.status;
+  reply.raw = http.body;
+  try {
+    const ghostane::Json root = ghostane::Json::parse(http.body);
+    reply.json_ok = true;
+    if (http.status != 200) {
+      if (const ghostane::Json *e = root.find("error"); e != nullptr && e->is_string()) reply.error = e->as_string();
+      return reply;
+    }
+    if (!root.is_object()) return reply;
+    const ghostane::Json *model = root.find("model");
+    const ghostane::Json *object = root.find("object");
+    const ghostane::Json *usage = root.find("usage");
+    const ghostane::Json *data = root.find("data");
+    if (model == nullptr || !model->is_string() || object == nullptr || !object->is_string() ||
+        usage == nullptr || !usage->is_object() || data == nullptr || !data->is_array() ||
+        data->as_array().size() != 1 || !data->as_array()[0].is_object()) {
+      return reply;
+    }
+    reply.model = model->as_string();
+    reply.object = object->as_string();
+    if (const ghostane::Json *p = usage->find("prompt_tokens"); p != nullptr && p->is_number()) {
+      reply.prompt_tokens = p->as_int64();
+    }
+    if (const ghostane::Json *t = usage->find("total_tokens"); t != nullptr && t->is_number()) {
+      reply.total_tokens = t->as_int64();
+    }
+    const ghostane::Json &entry = data->as_array()[0];
+    const ghostane::Json *index = entry.find("index");
+    const ghostane::Json *entry_object = entry.find("object");
+    const ghostane::Json *embedding = entry.find("embedding");
+    if (index == nullptr || !index->is_number() || entry_object == nullptr || !entry_object->is_string() ||
+        embedding == nullptr) {
+      return reply;
+    }
+    reply.index = index->as_int64();
+    reply.entry_object = entry_object->as_string();
+    reply.has_encoding_format_field = entry.contains("encoding_format");
+    bool ok = false;
+    reply.embedding = json_numbers(*embedding, &ok);
+    reply.numeric = ok;
+    reply.valid_shape = ok && reply.embedding.size() == 1024;
+  } catch (const std::exception &) {
+    reply.json_ok = false;
+  }
+  return reply;
+}
+
+std::string embed_body(const std::string &input) {
+  return "{\"input\":" + ghostane::json::quote(input) + "}";
+}
+
+bool all_finite(const std::vector<double> &v) {
+  for (double x : v) if (!std::isfinite(x)) return false;
+  return true;
+}
+
+void test_cli(const std::string &exe) {
+  std::printf("\n[CLI: help and compatibility flags]\n");
+  const RunResult help = run_process(exe, {"--help"}, "", 10000);
+  check(!help.timed_out && help.exit_code == 0, "--help exits 0");
+  for (const char *needle :
+       {"-m, --model", "/v1/embeddings", "--embedding", "--embeddings", "embeddinggemma-2", "embed_64",
+        "WeMM-Embedding-Omni-0.9B", "wemm-embedding-omni-0.9b", "248077", "bf16_prefix", "1024",
+        "64-token", "96 persistent", "24 mixed layers", "18 GDN", "never falls back", "stage diagnostics",
+        "not implemented for WeMM"}) {
+    check(has(help.stdout_text, needle), std::string("--help mentions ") + needle);
+  }
+  const RunResult bad = run_process(exe, {"--embedding=yes"}, "", 10000);
+  check(!bad.timed_out && bad.exit_code != 0, "--embedding=yes is rejected as an unknown option");
+}
+
+void verify_loading_ready(const Service &service, const ReadyObservation &obs, const std::string &label) {
+  check(obs.ready, label + ": service becomes ready (200 ok), ready in " + std::to_string(obs.ready_ms) + " ms");
+  check(obs.first_health_status == 503 && has(obs.first_health_body, "loading"),
+        label + ": first /health observation is 503 loading");
+  check(obs.loading_health_samples > 0,
+        label + ": /health returned 503 loading while preparing (" + std::to_string(obs.loading_health_samples) +
+            " samples)");
+  check(obs.loading_embedding_status == 503 && has(obs.loading_embedding_body, "loading"),
+        label + ": POST /v1/embeddings during loading is 503 with loading diagnostic");
+  check(obs.ready_health_status == 200 && has(obs.ready_health_body, "ok"),
+        label + ": ready /health is 200 ok");
+  if (!obs.ready) {
+    const std::string log = read_file(service.output_path);
+    std::printf("----- service log -----\n%s\n-----------------------\n", log.substr(0, 6000).c_str());
+  }
+}
+
+void cleanup_service(Service &service) {
+  if (service.pid > 0) stop_service(service);
+  ::unlink(service.output_path.c_str());
+}
+
+void test_full_service(const std::string &exe, const std::string &model_dir, const Reference &reference,
+                       const T20Reference &t20, const ghostane::WemmTokenizer &tokenizer,
+                       const std::string &temp_root) {
+  std::printf("\n[live WeMM service: omitted flag, positive vectors, rejections, recovery]\n");
+  const std::string service_tmp = temp_root + "/live-tmp";
+  fs::create_directories(service_tmp);
+  const std::string shared_cache = temp_root + "/cache";
+  Service service = spawn_service(exe, model_dir, service_tmp, {}, {}, shared_cache);
+  const ReadyObservation obs = wait_ready(service, 180000);
+  verify_loading_ready(service, obs, "omitted-flag");
+  if (!obs.ready) {
+    cleanup_service(service);
+    return;
+  }
+
+  double min_official_cos = 1.0, min_t20_cos = 1.0, worst_norm_error = 0.0;
+  std::vector<double> baseline_embedding;
+  for (const ReferenceCase &c : reference.cases) {
+    const EmbedReply reply = request_embedding(service.port, embed_body(c.text));
+    check(reply.status == 200 && reply.json_ok, "case " + c.id + ": HTTP 200 with strict JSON");
+    if (reply.status != 200 || !reply.json_ok) {
+      std::printf("  body: %.400s\n", reply.raw.c_str());
+      continue;
+    }
+    check(reply.valid_shape && reply.numeric, "case " + c.id + ": data[0].embedding has 1024 numeric values");
+    const bool finite = all_finite(reply.embedding);
+    const double norm = l2_norm(reply.embedding);
+    const double norm_error = std::fabs(norm - 1.0);
+    const double cos_official = cosine(reply.embedding, c.embedding_1024);
+    const double cos_t20 = t20.embedding_1024.count(c.id) != 0
+                               ? cosine(reply.embedding, t20.embedding_1024.at(c.id))
+                               : -2.0;
+    min_official_cos = std::min(min_official_cos, cos_official);
+    min_t20_cos = std::min(min_t20_cos, cos_t20);
+    worst_norm_error = std::max(worst_norm_error, norm_error);
+    const int64_t expected_tokens = static_cast<int64_t>(c.token_ids.size());
+    const bool usage_ok = reply.prompt_tokens == expected_tokens && reply.total_tokens == expected_tokens;
+    const bool fields_ok = reply.index == 0 && reply.entry_object == "embedding" &&
+                           reply.model == "wemm-embedding-omni-0.9b" && reply.object == "list" &&
+                           !reply.has_encoding_format_field;
+    check(fields_ok, "case " + c.id + ": model/object/index/embedding fields match default contract");
+    check(usage_ok, "case " + c.id + ": usage reports real evaluated tokens " + std::to_string(expected_tokens) +
+                        " (got " + std::to_string(reply.prompt_tokens) + ")");
+    check(finite, "case " + c.id + ": embedding values are finite");
+    check(norm_error <= 0.005, "case " + c.id + ": native bf16_prefix L2 norm within 0.005 (norm=" +
+                                   std::to_string(norm) + ")");
+    check(cos_official >= 0.999, "case " + c.id + ": cosine vs T19 official PyTorch FP32 >= 0.999 (got " +
+                                     std::to_string(cos_official) + ")");
+    check(cos_t20 >= 0.999, "case " + c.id + ": cosine vs T20 CPU FP32 >= 0.999 (got " +
+                                std::to_string(cos_t20) + ", max_abs_diff=" +
+                                std::to_string(t20.embedding_1024.count(c.id) != 0
+                                                   ? max_abs_diff(reply.embedding, t20.embedding_1024.at(c.id))
+                                                   : -1.0) +
+                                ")");
+    if (baseline_embedding.empty()) baseline_embedding = reply.embedding;
+  }
+  check(min_official_cos >= 0.999, "all official cases clear the FP16-source cosine threshold 0.999 (min " +
+                                       std::to_string(min_official_cos) + ")");
+  check(min_t20_cos >= 0.999, "all cases match T20 CPU FP32 >= 0.999 (min " +
+                                  std::to_string(min_t20_cos) + ")");
+  check(worst_norm_error <= 0.005, "all native bf16_prefix vectors are L2-normalized within 0.005 (worst " +
+                                       std::to_string(worst_norm_error) + ")");
+
+  // Request options: explicit model echo, encoding_format=float, input_type=raw.
+  {
+    const std::string body = "{\"input\":" + ghostane::json::quote(reference.cases[0].text) +
+                             ",\"model\":\"my-wemm-index\",\"encoding_format\":\"float\",\"input_type\":\"raw\"}";
+    const EmbedReply reply = request_embedding(service.port, body);
+    check(reply.status == 200 && reply.valid_shape, "explicit model + encoding_format=float + input_type=raw returns 200");
+    check(reply.model == "my-wemm-index", "explicit request model is echoed like llama-server");
+    check(reply.embedding == baseline_embedding, "request options produce an identical vector to the default response");
+  }
+
+  // Rejections: every one must be explicit HTTP 400 JSON error, never silent.
+  const std::string overflow_text = "word word word word word word word word word word word word word word word word "
+                                    "word word word word word word word word word word word word word word word word "
+                                    "word word word word word word word word word word word word word word word word "
+                                    "word word word word word word word word word word word word word word word word "
+                                    "word word word word word word word word word word word word";
+  std::vector<int> overflow_ids;
+  std::string overflow_error;
+  const bool overflow_tokenized = tokenizer.encode_prompt(overflow_text, &overflow_ids, &overflow_error);
+  check(overflow_tokenized && overflow_ids.size() > 64,
+        "overflow input tokenizes to more than the 64-token bucket (" + std::to_string(overflow_ids.size()) + " tokens)");
+  struct RejectCase {
+    std::string body;
+    std::string needle;
+    std::string label;
+  };
+  const std::vector<RejectCase> rejects = {
+      {R"({"input":["hello","world"]})", "single string", "batch string array"},
+      {R"({"input":[]})", "single string", "empty array"},
+      {R"({"messages":[{"role":"user","content":"hi"}]})", "messages", "messages field"},
+      {R"({"input":"hi","dimensions":256})", "dimensions", "MRL dimensions"},
+      {R"({"input":"hi","encoding_format":"base64"})", "only 'float'", "base64 encoding_format"},
+      {R"({"input":"hi","input_type":"query"})", "raw", "query input_type"},
+      {R"({"input":"hi","input_type":"document"})", "raw", "document input_type"},
+      {R"({"input":"hi","nope":1})", "unknown field", "unknown field"},
+      {R"({not json)", "invalid JSON", "malformed JSON"},
+      {R"({"model":"x"})", "input", "missing input"},
+      {R"({"input":42})", "string", "numeric input"},
+  };
+  for (const RejectCase &rc : rejects) {
+    const HttpResult http = post_json(service.port, "/v1/embeddings", rc.body);
+    bool error_json = false;
+    std::string error_text;
+    try {
+      const ghostane::Json root = ghostane::Json::parse(http.body);
+      const ghostane::Json *e = root.find("error");
+      if (e != nullptr && e->is_string()) {
+        error_json = true;
+        error_text = e->as_string();
+      }
+    } catch (const std::exception &) {
+    }
+    check(http.status == 400 && error_json && has(error_text, rc.needle),
+          rc.label + " rejected with HTTP 400 JSON error mentioning '" + rc.needle + "'");
+  }
+  {
+    const HttpResult over = post_json(service.port, "/v1/embeddings", embed_body(overflow_text));
+    std::string error_text;
+    try {
+      const ghostane::Json root = ghostane::Json::parse(over.body);
+      if (const ghostane::Json *e = root.find("error"); e != nullptr && e->is_string()) error_text = e->as_string();
+    } catch (const std::exception &) {
+    }
+    check(over.status == 400 && has(error_text, "too long") && has(error_text, "64") &&
+              has(error_text, std::to_string(overflow_ids.size())),
+          "overlong input rejected with HTTP 400 naming real token count " +
+              std::to_string(overflow_ids.size()) + " and the 64-token limit (no silent truncation)");
+    std::printf("  overlong response: %d %s\n", over.status, error_text.c_str());
+  }
+  {
+    const HttpResult get = http_request(service.port, "GET", "/v1/embeddings", "");
+    check(get.status == 405, "GET /v1/embeddings returns 405");
+  }
+  {
+    const HttpResult tok = post_json(service.port, "/tokenize", R"({"content":"hello world"})");
+    const HttpResult detok = post_json(service.port, "/detokenize", R"({"tokens":[1,2]})");
+    check(tok.status == 501 && has(tok.body, "not implemented for WeMM"),
+          "/tokenize is explicitly 501 for WeMM serving in this build");
+    check(detok.status == 501 && has(detok.body, "not implemented for WeMM"),
+          "/detokenize is explicitly 501 for WeMM serving in this build");
+  }
+  {
+    const EmbedReply after = request_embedding(service.port, embed_body(reference.cases[0].text));
+    check(after.status == 200 && after.json_ok && after.embedding == baseline_embedding,
+          "valid request after all rejections still succeeds with the identical baseline vector");
+  }
+
+  const int status = stop_service(service);
+  check(exited_ok(status), "omitted-flag service shuts down cleanly on SIGTERM (exit 0)");
+  const std::string log = read_file(service.output_path);
+  check(has(log, "loading WeMM-Embedding-Omni-0.9B private ANE trunk"),
+        "startup log records WeMM private ANE loading lifecycle");
+  check(has(log, "wemm ANE trunk prepared: layers=24 (gdn=18 full_attention=6) kernels=96 profile=ane-fp16+cpu-fp32 "
+                 "bucket=64 output_dim=1024"),
+        "preparation log records 24 mixed layers, 96 ANE kernels, fp16 ANE + fp32 CPU profile, bucket 64, dim 1024");
+  for (const char *metric : {"tokenizer_load_ms=", "weight_prepare_ms=", "ane_compile_ms=", "ane_load_ms=",
+                             "total_prepare_ms=", "peak_rss_mb=", "cache_lookup_ms=", "weights_hash_ms=",
+                             "cache_read_ms=", "cache_write_ms=", "source_weights_sha256="}) {
+    check(has(log, metric), std::string("preparation log records ") + metric);
+  }
+  check(has(log, "cache_hit=false cache_enabled=1 cache_status=miss_prepared") &&
+            has(log, "weights_hash_ms=") && !has(log, "weights_hash_ms=0.0"),
+        "cold preparation hashes the read-only weights source and writes the prepared FP16 cache");
+  check(has(log, "wemm kernel 001/096 layer00.gdn_in_proj      1024->8224 L=64"),
+        "kernel log starts at layer00.gdn_in_proj 1024->8224 L=64");
+  check(has(log, "wemm kernel 096/096 layer23.mlp_down") && has(log, "3584->1024 L=64"),
+        "kernel log ends at layer23.mlp_down 3584->1024 L=64");
+  check(has(log, "device=ane+cpu profile=ane-fp16+cpu-fp32 trunk_ane=24_layers_all_linear_mlp gdn_state_dtype=fp32"),
+        "startup log records ANE trunk vs CPU auxiliary distribution and FP32 GDN state");
+  check(has(log, "formal_ane_success=true"), "service logs formal ANE success only after real kernel preparation");
+  check(has(log, "embedding engine ready: model=wemm-embedding-omni-0.9b compute_units=privateANE+CPU profile=ane-fp16+cpu-fp32 "
+                 "bucket=64 tokens output_dim=1024 ane_trunk_layers=24 ane_kernels=96 (/health 200 ok)"),
+        "ready log records the actual model, device split, bucket and output dimension");
+  check(has(log, "wemm request ok: tokens=7 dim=1024 ane_layers=24 ane_kernels=96"),
+        "request log records 7 tokens evaluated across 24 ANE layers / 96 kernel evaluations");
+  check(has(log, "wemm request ok: tokens=11 dim=1024 ane_layers=24 ane_kernels=96") &&
+            has(log, "wemm request ok: tokens=24 dim=1024 ane_layers=24 ane_kernels=96"),
+        "request log records real token counts 11 and 24 for the zh/mixed official cases");
+  for (const char *metric : {"tokenize_ms=", "forward_ms=", "total_ms=", "ane_eval_ms=", "ane_pack_ms=",
+                             "ane_unpack_ms=", "cpu_aux_ms=", "embedding_lookup_ms=", "final_norm_pool_ms=",
+                             "other_ms=", "peak_rss_mb="}) {
+    check(has(log, metric), std::string("request log records execution breakdown ") + metric);
+  }
+  check(has(log, "wemm request rejected: tokens=" + std::to_string(overflow_ids.size()) + " limit=64"),
+        "overlong rejection is logged with real token count and 64-token limit");
+  ::unlink(service.output_path.c_str());
+}
+
+void test_unavailable_ane(const std::string &exe, const std::string &model_dir, const std::string &temp_root) {
+  std::printf("\n[private ANE unavailable: clear non-zero diagnostics, no CPU fallback]\n");
+  {
+    const std::string missing = temp_root + "/missing/AppleNeuralEngine.framework/AppleNeuralEngine";
+    const RunResult r = run_process(
+        exe, {"-m", model_dir, "--host", "127.0.0.1", "--port", std::to_string(reserve_free_port()),
+              "--cache-dir", temp_root + "/neg-cache"},
+        "", 60000, {{"GHOSTANE_ANE_LIBRARY_PATH", missing}});
+    check(!r.timed_out && r.exit_code == 1,
+          "missing private framework makes the service exit 1 without serving ready (code " +
+              std::to_string(r.exit_code) + ")");
+    check(has(r.stderr_text, "stage=dlopen"), "missing private framework diagnostic names stage=dlopen");
+    check(has(r.stderr_text, missing), "missing private framework diagnostic names the library path");
+    check(has(r.stderr_text, "never falls back to CPU"),
+          "missing private framework diagnostic states the service never falls back to CPU");
+    check(has(r.stderr_text, "failed to load embedding model from"), "loader reports failure to the operator");
+    check(!has(r.stderr_text, "embedding engine ready"),
+          "missing private framework never logs the ANE ready / formal success state");
+  }
+  {
+    const RunResult r = run_process(
+        exe, {"-m", model_dir, "--host", "127.0.0.1", "--port", std::to_string(reserve_free_port()),
+              "--cache-dir", temp_root + "/neg-cache"},
+        "", 60000, {{"GHOSTANE_ANE_LIBRARY_PATH", "/usr/lib/libSystem.B.dylib"}});
+    check(!r.timed_out && r.exit_code == 1,
+          "library without private ANE classes makes the service exit 1 (code " +
+              std::to_string(r.exit_code) + ")");
+    check(has(r.stderr_text, "stage=resolve_classes"), "missing classes diagnostic names stage=resolve_classes");
+    check(has(r.stderr_text, "_ANEClient") && has(r.stderr_text, "_ANEInMemoryModel"),
+          "missing classes diagnostic names required private classes");
+    check(has(r.stderr_text, "never falls back to CPU"),
+          "missing classes diagnostic states the service never falls back to CPU");
+    check(!has(r.stderr_text, "embedding engine ready"), "missing classes never logs the ANE ready state");
+  }
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  ::signal(SIGPIPE, SIG_IGN);
+  if (argc != 4) {
+    std::fprintf(stderr, "usage: wemm_serving_tests <ghost-ane-embed> <wemm-model-dir> <reference-dir>\n");
+    return 2;
+  }
+  const std::string exe = argv[1];
+  const std::string model_dir = argv[2];
+  const std::string reference_dir = argv[3];
+  if (::access(exe.c_str(), X_OK) != 0) {
+    std::fprintf(stderr, "not executable: %s\n", exe.c_str());
+    return 2;
+  }
+  if (model_dir.empty() || ::access(model_dir.c_str(), R_OK) != 0 ||
+      ::access((model_dir + "/model.safetensors").c_str(), R_OK) != 0) {
+    std::printf("SKIP  WeMM-Embedding-Omni-0.9B model directory not provided or missing: '%s'\n",
+                model_dir.c_str());
+    std::printf("      pass -DWEMM_MODEL_DIR=<dir> or set WEMM_MODEL_DIR\n");
+    return 77;
+  }
+  if (::access((reference_dir + "/manifest.json").c_str(), R_OK) != 0) {
+    std::fprintf(stderr, "reference directory missing manifest.json: %s\n", reference_dir.c_str());
+    return 2;
+  }
+  const std::string temp_root = make_temp_dir("ghostane-t23");
+  const DirSnapshot before_snapshot = snapshot_dir(model_dir);
+
+  test_cli(exe);
+
+  std::printf("\n[reference profile and native tokenizer template]\n");
+  Reference reference;
+  if (!load_reference(reference_dir, &reference)) {
+    std::printf("FAIL cannot load reference vectors from %s\n", reference_dir.c_str());
+    remove_tree(temp_root);
+    return 1;
+  }
+  check(reference.model_id == "tencent/WeMM-Embedding-Omni-0.9B",
+        "reference is pinned to tencent/WeMM-Embedding-Omni-0.9B");
+  ghostane::WemmTokenizer tokenizer;
+  try {
+    tokenizer = ghostane::WemmTokenizer::load(model_dir + "/tokenizer.json");
+    check(tokenizer.embedding_token_id() == 248077, "native WeMM tokenizer trailing <embedding> id is 248077");
+    for (const ReferenceCase &c : reference.cases) {
+      std::vector<int> ids;
+      std::string error;
+      const bool ok = tokenizer.encode_prompt(c.text, &ids, &error);
+      const bool equal = ok && ids.size() == c.token_ids.size() &&
+                         std::equal(ids.begin(), ids.end(), c.token_ids.begin());
+      check(equal, "case " + c.id + ": native user-turn template token ids match official reference exactly");
+      check(!ids.empty() && ids.back() == 248077, "case " + c.id + ": final valid token is <embedding> 248077");
+    }
+  } catch (const std::exception &e) {
+    check(false, std::string("native WeMM tokenizer loads: ") + e.what());
+  }
+
+  T20Reference t20;
+  run_t20_cpu_reference(exe, model_dir, reference_dir, temp_root, &t20);
+
+  test_full_service(exe, model_dir, reference, t20, tokenizer, temp_root);
+
+  // Compare --embedding and --embeddings against each other and the official
+  // vector; the full omitted-flag test already verified exact baseline equality
+  // for request-option repeats and rejection recovery.
+  const std::string flag_tmp = temp_root + "/flags";
+  fs::create_directories(flag_tmp);
+  std::vector<double> flag_embedding;
+  for (const std::string &flag : {std::string("--embedding"), std::string("--embeddings")}) {
+    std::printf("\n[live service: %s]\n", flag.c_str());
+    const std::string service_tmp = flag_tmp + (flag == "--embedding" ? "/embedding" : "/embeddings");
+    fs::create_directories(service_tmp);
+    Service service = spawn_service(exe, model_dir, service_tmp, {flag}, {}, temp_root + "/cache");
+    const ReadyObservation obs = wait_ready(service, 180000);
+    verify_loading_ready(service, obs, flag);
+    if (obs.ready) {
+      const EmbedReply reply = request_embedding(service.port, embed_body(reference.cases[0].text));
+      check(reply.status == 200 && reply.valid_shape, flag + ": POST /v1/embeddings returns 200 1024-d vector");
+      check(reply.model == "wemm-embedding-omni-0.9b" && reply.prompt_tokens == 7 && reply.total_tokens == 7,
+            flag + ": default model and real token usage match omitted mode");
+      const double cos = cosine(reply.embedding, reference.cases[0].embedding_1024);
+      check(cos >= 0.999, flag + ": vector matches T19 official >= 0.999 (got " + std::to_string(cos) + ")");
+      if (flag_embedding.empty()) {
+        flag_embedding = reply.embedding;
+      } else {
+        const double diff = max_abs_diff(reply.embedding, flag_embedding);
+        check(diff <= 1e-6, "--embeddings vector matches --embedding baseline (max_abs_diff=" +
+                                std::to_string(diff) + ")");
+      }
+    }
+    const int status = stop_service(service);
+    check(exited_ok(status), flag + ": service shuts down cleanly on SIGTERM (exit 0)");
+    const std::string flag_log = read_file(service.output_path);
+    check(has(flag_log, "cache_hit=true cache_enabled=1 cache_status=hit") &&
+              has(flag_log, "cache_lookup_ms=") && has(flag_log, "cache_read_ms="),
+          flag + ": warm startup reuses the prepared FP16 weight cache (cache_hit=true)");
+    ::unlink(service.output_path.c_str());
+  }
+
+  test_unavailable_ane(exe, model_dir, temp_root);
+
+  std::printf("\n[read-only model source]\n");
+  const DirSnapshot after_snapshot = snapshot_dir(model_dir);
+  check(before_snapshot == after_snapshot,
+        "read-only WeMM source directory entries, sizes and mtimes are unchanged");
+
+  remove_tree(temp_root);
+  std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
+  return g_failures == 0 ? 0 : 1;
+}

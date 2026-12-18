@@ -1,0 +1,64 @@
+
+[routing and readiness]
+ok   non-embedding paths are left to other handlers
+ok   GET /v1/embeddings is 405
+ok   loading backend returns 503 loading
+ok   unloaded backend returns 503 not loaded
+ok   missing backend never reports embedding success
+ok   unready requests never call the backend
+
+[success response shape]
+ok   valid raw input returns 200
+ok   backend receives the raw text unchanged
+ok   response is strict JSON: 
+ok   response model defaults to the model id
+ok   response object is 'list'
+ok   response has usage object
+ok   usage.prompt_tokens is the evaluated token count
+ok   usage.total_tokens equals prompt_tokens
+ok   single input returns exactly one data entry
+ok   data[0] exists
+ok   data[0].index is 0
+ok   data[0].object is 'embedding'
+ok   float response does not add a nonstandard encoding_format field
+ok   embedding has 768 finite numbers
+ok   embedding[0] preserves its value
+ok   embedding[1] round-trips float32
+
+[request options]
+ok   explicit model, encoding_format=float and input_type=raw are accepted
+ok   request model is echoed like llama-server
+ok   model must be a string when present
+ok   empty model is rejected
+ok   query input_type is explicitly rejected in this build
+
+[request rejections]
+ok   empty body -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: unexpected end of JSON input at offset 0"})
+ok   malformed JSON -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: expected JSON string at offset 1"})
+ok   non-object body -> 400 error mentioning 'JSON object' (got 400 {"error":"request body must be a JSON object"})
+ok   missing input -> 400 error mentioning 'input' (got 400 {"error":"'input' is required and must be a string"})
+ok   batch string array rejected -> 400 error mentioning 'single string' (got 400 {"error":"'input' must be a single string; batch input arrays are rejected in this build"})
+ok   empty array rejected -> 400 error mentioning 'single string' (got 400 {"error":"'input' must be a single string; batch input arrays are rejected in this build"})
+ok   numeric input rejected -> 400 error mentioning 'string' (got 400 {"error":"'input' must be a string"})
+ok   base64 encoding rejected -> 400 error mentioning 'only 'float'' (got 400 {"error":"encoding_format 'base64' is not supported; only 'float' is supported"})
+ok   unknown encoding rejected -> 400 error mentioning 'encoding_format' (got 400 {"error":"encoding_format 'hex' is not supported; only 'float' is supported"})
+ok   non-string encoding_format rejected -> 400 error mentioning 'string' (got 400 {"error":"'encoding_format' must be a string"})
+ok   MRL dimensions rejected in T03 -> 400 error mentioning 'dimensions' (got 400 {"error":"'dimensions' is not supported in this build (MRL truncation is not implemented)"})
+ok   unknown field rejected -> 400 error mentioning 'unknown field' (got 400 {"error":"unknown field 'bogus'"})
+ok   document input_type rejected -> 400 error mentioning 'raw' (got 400 {"error":"'input_type' 'document' is not supported in this build; only 'raw' is supported (task prefixes are not implemented)"})
+ok   rejected requests never reach the backend
+
+[backend failures]
+ok   backend token-limit rejection becomes HTTP 400 with the diagnostic
+ok   backend inference failure becomes HTTP 500
+ok   non-finite model output is rejected instead of emitting invalid JSON
+ok   non-768 embedding is rejected
+
+[WeMM 1024-dimension backend contract]
+ok   1024-dimension WeMM backend returns 200
+ok   WeMM response model defaults to wemm-embedding-omni-0.9b
+ok   WeMM response embeds 1024 finite values
+ok   768-dimension response from a 1024-dimension backend is rejected
+ok   WeMM backend overlong rejection maps to HTTP 400 with real token count and bucket
+
+50 checks, 0 failures

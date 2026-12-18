@@ -1,0 +1,175 @@
+
+[CLI: help and compatibility flags]
+ok   --help exits 0
+ok   --help mentions -m, --model
+ok   --help mentions /v1/embeddings
+ok   --help mentions --embedding
+ok   --help mentions --embeddings
+ok   --help mentions embeddinggemma-2
+ok   --help mentions embed_64
+ok   --help mentions WeMM-Embedding-Omni-0.9B
+ok   --help mentions wemm-embedding-omni-0.9b
+ok   --help mentions 248077
+ok   --help mentions bf16_prefix
+ok   --help mentions 1024
+ok   --help mentions 64-token
+ok   --help mentions 96 persistent
+ok   --help mentions 24 mixed layers
+ok   --help mentions 18 GDN
+ok   --help mentions never falls back
+ok   --help mentions stage diagnostics
+ok   --help mentions not implemented for WeMM
+ok   --embedding=yes is rejected as an unknown option
+
+[reference profile and native tokenizer template]
+ok   manifest embedding_token_id is 248077
+ok   manifest profile has hidden_size 1024 and 24 layers
+ok   manifest output_dimension is 1024
+ok   manifest pooling_normalization is native bf16_prefix
+ok   manifest layer_types has 18 GDN + 6 gated full-attention layers
+ok   reference is pinned to tencent/WeMM-Embedding-Omni-0.9B
+ok   native WeMM tokenizer trailing <embedding> id is 248077
+ok   case text-en-basic: native user-turn template token ids match official reference exactly
+ok   case text-en-basic: final valid token is <embedding> 248077
+ok   case text-zh-basic: native user-turn template token ids match official reference exactly
+ok   case text-zh-basic: final valid token is <embedding> 248077
+ok   case text-mixed-short: native user-turn template token ids match official reference exactly
+ok   case text-mixed-short: final valid token is <embedding> 248077
+
+[T20 CPU FP32 reference vectors]
+ok   T20 CPU FP32 --self-check exits 0 (code 0)
+ok   T20 report status is passed
+ok   T20 report stays cpu-fp32-reference / device=cpu / ane_used=false
+ok   T20 report provides 1024-d CPU FP32 vectors for all 3 official cases
+
+[live WeMM service: omitted flag, positive vectors, rejections, recovery]
+ok   omitted-flag: service becomes ready (200 ok), ready in 31424 ms
+ok   omitted-flag: first /health observation is 503 loading
+ok   omitted-flag: /health returned 503 loading while preparing (1315 samples)
+ok   omitted-flag: POST /v1/embeddings during loading is 503 with loading diagnostic
+ok   omitted-flag: ready /health is 200 ok
+ok   case text-en-basic: HTTP 200 with strict JSON
+ok   case text-en-basic: data[0].embedding has 1024 numeric values
+ok   case text-en-basic: model/object/index/embedding fields match default contract
+ok   case text-en-basic: usage reports real evaluated tokens 7 (got 7)
+ok   case text-en-basic: embedding values are finite
+ok   case text-en-basic: native bf16_prefix L2 norm within 0.005 (norm=0.999969)
+ok   case text-en-basic: cosine vs T19 official PyTorch FP32 >= 0.999 (got 0.999880)
+ok   case text-en-basic: cosine vs T20 CPU FP32 >= 0.999 (got 0.999882, max_abs_diff=0.002197)
+ok   case text-zh-basic: HTTP 200 with strict JSON
+ok   case text-zh-basic: data[0].embedding has 1024 numeric values
+ok   case text-zh-basic: model/object/index/embedding fields match default contract
+ok   case text-zh-basic: usage reports real evaluated tokens 11 (got 11)
+ok   case text-zh-basic: embedding values are finite
+ok   case text-zh-basic: native bf16_prefix L2 norm within 0.005 (norm=1.000103)
+ok   case text-zh-basic: cosine vs T19 official PyTorch FP32 >= 0.999 (got 0.999906)
+ok   case text-zh-basic: cosine vs T20 CPU FP32 >= 0.999 (got 0.999908, max_abs_diff=0.001587)
+ok   case text-mixed-short: HTTP 200 with strict JSON
+ok   case text-mixed-short: data[0].embedding has 1024 numeric values
+ok   case text-mixed-short: model/object/index/embedding fields match default contract
+ok   case text-mixed-short: usage reports real evaluated tokens 24 (got 24)
+ok   case text-mixed-short: embedding values are finite
+ok   case text-mixed-short: native bf16_prefix L2 norm within 0.005 (norm=1.000041)
+ok   case text-mixed-short: cosine vs T19 official PyTorch FP32 >= 0.999 (got 0.999889)
+ok   case text-mixed-short: cosine vs T20 CPU FP32 >= 0.999 (got 0.999888, max_abs_diff=0.001709)
+ok   all official cases clear the FP16-source cosine threshold 0.999 (min 0.999880)
+ok   all cases match T20 CPU FP32 >= 0.999 (min 0.999882)
+ok   all native bf16_prefix vectors are L2-normalized within 0.005 (worst 0.000103)
+ok   explicit model + encoding_format=float + input_type=raw returns 200
+ok   explicit request model is echoed like llama-server
+ok   request options produce an identical vector to the default response
+ok   overflow input tokenizes to more than the 64-token bucket (81 tokens)
+ok   batch string array rejected with HTTP 400 JSON error mentioning 'single string'
+ok   empty array rejected with HTTP 400 JSON error mentioning 'single string'
+ok   messages field rejected with HTTP 400 JSON error mentioning 'messages'
+ok   MRL dimensions rejected with HTTP 400 JSON error mentioning 'dimensions'
+ok   base64 encoding_format rejected with HTTP 400 JSON error mentioning 'only 'float''
+ok   query input_type rejected with HTTP 400 JSON error mentioning 'raw'
+ok   document input_type rejected with HTTP 400 JSON error mentioning 'raw'
+ok   unknown field rejected with HTTP 400 JSON error mentioning 'unknown field'
+ok   malformed JSON rejected with HTTP 400 JSON error mentioning 'invalid JSON'
+ok   missing input rejected with HTTP 400 JSON error mentioning 'input'
+ok   numeric input rejected with HTTP 400 JSON error mentioning 'string'
+ok   overlong input rejected with HTTP 400 naming real token count 81 and the 64-token limit (no silent truncation)
+  overlong response: 400 input is too long: 81 tokens (native WeMM user-turn template plus trailing <embedding> marker) exceeds the 64-token short-text bucket; long-context chunked serving is not implemented in this build (no silent truncation)
+ok   GET /v1/embeddings returns 405
+ok   /tokenize is explicitly 501 for WeMM serving in this build
+ok   /detokenize is explicitly 501 for WeMM serving in this build
+ok   valid request after all rejections still succeeds with the identical baseline vector
+ok   omitted-flag service shuts down cleanly on SIGTERM (exit 0)
+ok   startup log records WeMM private ANE loading lifecycle
+ok   preparation log records 24 mixed layers, 96 ANE kernels, fp16 ANE + fp32 CPU profile, bucket 64, dim 1024
+ok   preparation log records tokenizer_load_ms=
+ok   preparation log records weight_prepare_ms=
+ok   preparation log records ane_compile_ms=
+ok   preparation log records ane_load_ms=
+ok   preparation log records total_prepare_ms=
+ok   preparation log records peak_rss_mb=
+ok   preparation log records cache_lookup_ms=
+ok   preparation log records weights_hash_ms=
+ok   preparation log records cache_read_ms=
+ok   preparation log records cache_write_ms=
+ok   preparation log records source_weights_sha256=
+ok   cold preparation hashes the read-only weights source and writes the prepared FP16 cache
+ok   kernel log starts at layer00.gdn_in_proj 1024->8224 L=64
+ok   kernel log ends at layer23.mlp_down 3584->1024 L=64
+ok   startup log records ANE trunk vs CPU auxiliary distribution and FP32 GDN state
+ok   service logs formal ANE success only after real kernel preparation
+ok   ready log records the actual model, device split, bucket and output dimension
+ok   request log records 7 tokens evaluated across 24 ANE layers / 96 kernel evaluations
+ok   request log records real token counts 11 and 24 for the zh/mixed official cases
+ok   request log records execution breakdown tokenize_ms=
+ok   request log records execution breakdown forward_ms=
+ok   request log records execution breakdown total_ms=
+ok   request log records execution breakdown ane_eval_ms=
+ok   request log records execution breakdown ane_pack_ms=
+ok   request log records execution breakdown ane_unpack_ms=
+ok   request log records execution breakdown cpu_aux_ms=
+ok   request log records execution breakdown embedding_lookup_ms=
+ok   request log records execution breakdown final_norm_pool_ms=
+ok   request log records execution breakdown other_ms=
+ok   request log records execution breakdown peak_rss_mb=
+ok   overlong rejection is logged with real token count and 64-token limit
+
+[live service: --embedding]
+ok   --embedding: service becomes ready (200 ok), ready in 8148 ms
+ok   --embedding: first /health observation is 503 loading
+ok   --embedding: /health returned 503 loading while preparing (345 samples)
+ok   --embedding: POST /v1/embeddings during loading is 503 with loading diagnostic
+ok   --embedding: ready /health is 200 ok
+ok   --embedding: POST /v1/embeddings returns 200 1024-d vector
+ok   --embedding: default model and real token usage match omitted mode
+ok   --embedding: vector matches T19 official >= 0.999 (got 0.999880)
+ok   --embedding: service shuts down cleanly on SIGTERM (exit 0)
+ok   --embedding: warm startup reuses the prepared FP16 weight cache (cache_hit=true)
+
+[live service: --embeddings]
+ok   --embeddings: service becomes ready (200 ok), ready in 9524 ms
+ok   --embeddings: first /health observation is 503 loading
+ok   --embeddings: /health returned 503 loading while preparing (403 samples)
+ok   --embeddings: POST /v1/embeddings during loading is 503 with loading diagnostic
+ok   --embeddings: ready /health is 200 ok
+ok   --embeddings: POST /v1/embeddings returns 200 1024-d vector
+ok   --embeddings: default model and real token usage match omitted mode
+ok   --embeddings: vector matches T19 official >= 0.999 (got 0.999880)
+ok   --embeddings vector matches --embedding baseline (max_abs_diff=0.000000)
+ok   --embeddings: service shuts down cleanly on SIGTERM (exit 0)
+ok   --embeddings: warm startup reuses the prepared FP16 weight cache (cache_hit=true)
+
+[private ANE unavailable: clear non-zero diagnostics, no CPU fallback]
+ok   missing private framework makes the service exit 1 without serving ready (code 1)
+ok   missing private framework diagnostic names stage=dlopen
+ok   missing private framework diagnostic names the library path
+ok   missing private framework diagnostic states the service never falls back to CPU
+ok   loader reports failure to the operator
+ok   missing private framework never logs the ANE ready / formal success state
+ok   library without private ANE classes makes the service exit 1 (code 1)
+ok   missing classes diagnostic names stage=resolve_classes
+ok   missing classes diagnostic names required private classes
+ok   missing classes diagnostic states the service never falls back to CPU
+ok   missing classes never logs the ANE ready state
+
+[read-only model source]
+ok   read-only WeMM source directory entries, sizes and mtimes are unchanged
+
+156 checks, 0 failures
