@@ -194,6 +194,14 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.context_length = static_cast<std::size_t>(kWemmShortBucketTokens);
   s.metadata.modalities = s.info.vision_available ? std::vector<std::string>{"text", "image"}
                                                   : std::vector<std::string>{"text"};
+  // T39a: WeMM's T40 engine load prepares vision before readiness; report the
+  // actual lifecycle state and explicitly mark audio unavailable in this build.
+  s.metadata.modality_towers = {
+      {"text", true, true, "loaded"},
+      {"vision", s.info.vision_available, s.info.vision_available,
+       s.info.vision_available ? "loaded" : "unavailable"},
+      {"audio", false, false, "unavailable"},
+  };
   s.metadata.default_dimensions = static_cast<std::size_t>(cfg.output_dimension);
   s.metadata.mrl_dimensions = {};
   s.metadata.normalization = "bf16_prefix";

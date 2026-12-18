@@ -121,6 +121,8 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.alias = value;
     } else if (argument == "--metrics") {
       result.options.metrics = true;
+    } else if (argument == "--preload-all") {
+      result.options.preload_all = true;
     } else if (argument == "--chunk-state-check") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '--chunk-state-check' requires a value";
@@ -354,6 +356,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--metrics' is only valid in serving mode";
       return result;
     }
+    if (result.options.preload_all) {
+      result.error = "option '--preload-all' is only valid in serving mode";
+      return result;
+    }
   } else if (chunk_state_mode) {
     if (result.options.model.empty()) {
       result.error = "option '--chunk-state-check' requires '-m' / '--model <model-dir>'";
@@ -389,6 +395,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (result.options.metrics) {
       result.error = "option '--metrics' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.preload_all) {
+      result.error = "option '--preload-all' is only valid in serving mode";
       return result;
     }
   } else {
@@ -490,20 +500,31 @@ std::string help_text() {
           "                             request time: POST /v1/embeddings accepts omitted or the\n"
           "                             same native 'pooling' value and rejects any other value\n"
           "                             with HTTP 400.\n"
-         "      --metrics              Enable Prometheus runtime metrics at GET /metrics (default: disabled).\n"
-         "                             Disabled: GET /metrics returns HTTP 404 explicitly noting that\n"
-         "                             --metrics is required, and inference endpoints behave identically.\n"
-         "                             Enabled: GET /metrics returns Prometheus text exposition format 0.0.4\n"
-         "                             (Content-Type: text/plain; version=0.0.4; charset=utf-8) with request\n"
-         "                             counts by normalized endpoint/method/status, actual encoded embedding\n"
-         "                             prompt/total token counters from successful responses, request\n"
-         "                             processing duration histogram (count/sum/cumulative buckets), current\n"
-         "                             in-flight and in-process queue depth gauges, live process RSS from\n"
-         "                             mach_task_basic_info and physical footprint from task_vm_info, and\n"
-         "                             modality-tower loaded/info/memory/RSS observation fields reserved for\n"
-         "                             T39a/T39b load and release verification. /metrics scrapes are\n"
-         "                             excluded from request counters. Serving mode only (rejected with\n"
-         "                             --self-check / --chunk-state-check).\n"
+        "      --metrics              Enable Prometheus runtime metrics at GET /metrics (default: disabled).\n"
+        "                             Disabled: GET /metrics returns HTTP 404 explicitly noting that\n"
+        "                             --metrics is required, and inference endpoints behave identically.\n"
+        "                             Enabled: GET /metrics returns Prometheus text exposition format 0.0.4\n"
+        "                             (Content-Type: text/plain; version=0.0.4; charset=utf-8) with request\n"
+        "                             counts by normalized endpoint/method/status, actual encoded embedding\n"
+        "                             prompt/total token counters from successful responses, request\n"
+        "                             processing duration histogram (count/sum/cumulative buckets), current\n"
+        "                             in-flight and in-process queue depth gauges, live process RSS from\n"
+        "                             mach_task_basic_info and physical footprint from task_vm_info, and\n"
+        "                             modality-tower loaded/info/memory/RSS observation fields reserved for\n"
+        "                             T39a/T39b load and release verification. /metrics scrapes are\n"
+        "                             excluded from request counters. Serving mode only (rejected with\n"
+        "                             --self-check / --chunk-state-check).\n"
+        "      --preload-all          Serving mode only (rejected with --self-check / --chunk-state-check,\n"
+        "                             exit code 2). Explicitly preload every available media modality tower\n"
+        "                             (EmbeddingGemma 2 vision/audio) and the shared multimodal text bucket\n"
+        "                             before /health becomes ready, so the first media request performs no\n"
+        "                             tower compile/load. Default is disabled: media towers stay unloaded and\n"
+        "                             compile/load lazily on first use. Unavailable towers (for example a\n"
+        "                             text-only package or missing audio/vision resources) stay explicitly\n"
+        "                             reported as unavailable/no and are never claimed loaded or preloaded;\n"
+        "                             a failure preparing an available tower fails startup rather than\n"
+        "                             reporting ready. /props, /v1/models modality_towers and --metrics\n"
+        "                             loaded/info fields report the real lifecycle state.\n"
          "      --api-key <key>         Serving mode only. Require HTTP API key authentication:\n"
          "                             every request except the public GET/HEAD /health probe\n"
          "                             must send 'Authorization: Bearer <key>'. May be repeated\n"

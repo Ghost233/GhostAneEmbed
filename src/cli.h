@@ -27,6 +27,9 @@ struct CliOptions {
   std::string model;
   bool embeddings_flag = false;   // --embedding / --embeddings (llama-server compatibility)
   bool metrics = false;           // --metrics (enable Prometheus GET /metrics; default disabled)
+  // T39a --preload-all: serving only. Default false keeps modality towers lazy;
+  // true compiles/loads all available media towers before readiness.
+  bool preload_all = false;
   std::string cache_dir;          // --cache-dir <dir> (compiled Core ML cache root)
   std::string mmproj;             // -mm/--mmproj <path> (explicit Gemma vision Core ML package)
   // T04 -a/--alias <name>: instance-scoped external model id (serving only).
