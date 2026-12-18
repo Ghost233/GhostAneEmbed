@@ -10,10 +10,10 @@
 namespace ghostane {
 
 // Requested execution quantization mode of --ane-quant. original (the default),
-// explicit fp16 and explicit auto (T32: verified-record selection with fidelity
-// fallback) are implemented; w8a16, w8a8 and w4a16 remain reserved values that
-// fail explicitly.
-enum class AneQuantMode { kOriginal, kFp16, kAuto };
+// explicit fp16, explicit auto (T32: verified-record selection with fidelity
+// fallback) and explicit w8a16 (T29a: Gemma Core ML only) are implemented;
+// w8a8 and w4a16 remain reserved values that must fail explicitly.
+enum class AneQuantMode { kOriginal, kFp16, kAuto, kW8A16 };
 
 // Which formal serving backend resolves the requested mode into an effective
 // execution profile.
@@ -28,27 +28,34 @@ struct AneQuantParseResult {
   bool ok() const { return status == AneQuantParseStatus::kOk; }
 };
 
-// accepted: 'original', 'fp16' or 'auto' (case-sensitive).
-// unsupported: known reserved modes 'w8a16', 'w8a8', 'w4a16'.
+// accepted: 'original', 'fp16', 'auto' or 'w8a16' (case-sensitive). Backend/source
+// compatibility is checked by the selected model driver before preparation.
+// unsupported: known reserved modes 'w8a8', 'w4a16'.
 // unknown: any other value.
 AneQuantParseResult parse_ane_quant_mode(const std::string &value);
 
 const char *ane_quant_mode_name(AneQuantMode mode);
 bool ane_quant_is_implemented(AneQuantMode mode);
-// Human-readable list of implemented modes: "original, fp16, auto".
+// Human-readable list of globally implemented modes: "original, fp16, auto, w8a16".
 const char *ane_quant_implemented_values();
+// Per-backend support: Gemma Core ML supports w8a16; WeMM ANE does not.
+bool ane_quant_supported_for_backend(AneQuantBackend backend, AneQuantMode mode);
+const char *ane_quant_backend_implemented_values(AneQuantBackend backend);
 const char *ane_quant_backend_name(AneQuantBackend backend);
 
-// Actual execution profiles this build can run for a backend. T32 selects auto
-// candidates only from this set; later quantization tasks extend it as they
-// land real execution profiles.
+// Actual execution profiles eligible for --ane-quant auto selection in this build.
+// Explicit --ane-quant w8a16 serves official safetensors text-only (T29a); multi-profile
+// auto switching extends this set in T53c/T53d.
 const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend backend);
 
 struct AneQuantPolicy {
-  std::string requested_quant;       // original | fp16 (user request)
+  std::string requested_quant;       // original | fp16 | w8a16 (user request)
   std::string source_dtype;          // actual read-only weight source dtype
   std::string effective_profile;     // actual execution profile that results
   std::string weight_conversion;     // concrete source -> execution conversion route
+  std::string weight_precision;      // actual stored skeleton weight precision/encoding
+  std::string activation_precision;  // actual activation precision in the graph
+  std::string weight_quantization;   // quantization op/granularity or "none"
 };
 
 // Resolves policy for an already validated, implemented mode; see
@@ -60,5 +67,6 @@ inline constexpr const char *kGemmaSourceDtype = "fp16-mlprogram+bf16-embedding-
 inline constexpr const char *kWemmSourceDtype = "bf16-safetensors";
 inline constexpr const char *kGemmaEffectiveProfile = "fp16";
 inline constexpr const char *kWemmEffectiveProfile = "ane-fp16+cpu-fp32";
+inline constexpr const char *kGemmaW8A16EffectiveProfile = "w8a16";
 
 }  // namespace ghostane

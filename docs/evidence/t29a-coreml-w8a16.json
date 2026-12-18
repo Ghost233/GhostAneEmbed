@@ -1,0 +1,3789 @@
+{
+  "format": "ghostane-t29a-coreml-w8a16-evidence/1",
+  "environment": {
+    "collected_at_utc": "2026-12-18T23:32:48Z",
+    "platform": "darwin",
+    "machine": "arm64",
+    "mac_version": "27.2.1",
+    "python": "3.12.14",
+    "numpy": "2.5.4",
+    "home": "/tmp/ghostane-t29a-home",
+    "tmpdir": "/tmp/ghostane-t29a-tmp"
+  },
+  "inputs": {
+    "exe": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t29a-coreml-w8a16/build/ghost-ane-embed",
+    "exe_sha256": "7e9c0a44e135ad19e36a70368e651e6cc13bb8cade7c10484353bd7077ecf503",
+    "model_dir": "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+    "reference_dir": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t29a-coreml-w8a16/tools/gemma_embedding_reference/references/google-embeddinggemma-2",
+    "reference_manifest": {
+      "format": "gemma-embedding-reference-manifest/1",
+      "generator": "tools/gemma_embedding_reference/generate_reference.py",
+      "model": {
+        "id": "google/embeddinggemma-2",
+        "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+        "license": "Apache-2.0"
+      },
+      "input_hashes": {
+        "model.safetensors": {
+          "size": 1488915288,
+          "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+        },
+        "tokenizer.json": {
+          "size": 32170510,
+          "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+        },
+        "config.json": {
+          "size": 4455,
+          "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+        },
+        "tokenizer_config.json": {
+          "size": 1599,
+          "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+        },
+        "modules.json": {
+          "size": 413,
+          "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+        },
+        "1_Pooling/config.json": {
+          "size": 90,
+          "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+        },
+        "2_Normalize/config.json": {
+          "size": 97,
+          "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+        }
+      },
+      "reference": {
+        "profile": "official-pytorch-fp32-cpu",
+        "precision": "FP32 compute over the official BF16 checkpoint weights",
+        "torch": "2.14.1",
+        "transformers": "5.22.2",
+        "device": "cpu",
+        "tokenization": "[<bos>] + tokenizer.encode(text, add_special_tokens=False) + [<eos>]",
+        "pooling": "mean over all real input tokens (attention mask all ones)",
+        "normalization": "L2",
+        "cosine_min": 0.999
+      },
+      "cases": [
+        {
+          "id": "text-en-short",
+          "token_count": 4,
+          "text_sha256": "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
+        },
+        {
+          "id": "text-en-sentence",
+          "token_count": 12,
+          "text_sha256": "ef537f25c895bfa782526529a9b63d97aa631564d5d789c2b765448c8635fb6c"
+        },
+        {
+          "id": "text-zh-basic",
+          "token_count": 8,
+          "text_sha256": "26b181bfe5c1a2152d63b69fe8a7e7bf91acc67a165c44b27157f8ee2d042f4f"
+        },
+        {
+          "id": "text-code",
+          "token_count": 16,
+          "text_sha256": "ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772"
+        },
+        {
+          "id": "text-multilingual",
+          "token_count": 22,
+          "text_sha256": "24a9c813b543c61c08b6bd7d708e37d6927b3dbbd0653fe2097e77b00fe010fd"
+        },
+        {
+          "id": "text-raw-literal",
+          "token_count": 16,
+          "text_sha256": "74c8bdff0f04dc2de5958e9882ea770d819d5fc68f4cf511f1369aa6f8d1b1d0"
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "token_count": 18,
+          "text_sha256": "fcedb6b11f1f00e8a8e89ab079abe9cf772dee9229d802787fa884ef435f253f"
+        },
+        {
+          "id": "text-near-bucket",
+          "token_count": 53,
+          "text_sha256": "3fdb60c99ad931a0ef665cfa795e3309f649efe848005855b7090fbdebd2bfa4"
+        },
+        {
+          "id": "text-at-bucket-64",
+          "token_count": 64,
+          "text_sha256": "1ee594e76093e44ac3c57a618851c4ff3444adf04298c821ac1e0a6b801434b0"
+        }
+      ],
+      "overflow": {
+        "token_count": 77,
+        "input_sha256": "ba35c170729417f1499e0886e7e12fcdb4ab00ad411110ae1e888c766d4ed70d"
+      },
+      "cases_json": {
+        "sha256": "90775a092247503c9934110903d00e376bd512ac3347bbe23fcff9443c71a3b1",
+        "size": 217825
+      },
+      "timings_ms": {
+        "text-en-short": 382.49,
+        "text-en-sentence": 197.11,
+        "text-zh-basic": 186.92,
+        "text-code": 163.29,
+        "text-multilingual": 182.4,
+        "text-raw-literal": 168.55,
+        "text-punctuation-whitespace": 192.58,
+        "text-near-bucket": 209.34,
+        "text-at-bucket-64": 212.51
+      },
+      "host": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "machine": "arm64",
+        "python": "3.12.14"
+      }
+    },
+    "cache_root": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache"
+  },
+  "cli": {
+    "help": {
+      "args": [
+        "--help"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_ms": 10.152374976314604,
+      "output_file": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t29a-coreml-w8a16/docs/evidence/t29a-coreml-w8a16.help.txt"
+    },
+    "cases": [
+      {
+        "name": "--help",
+        "args": [
+          "--help"
+        ],
+        "expected": "exit 0；说明 w8a16 适用源、拒绝组合、weight_precision/activation_precision",
+        "exit_code": 0,
+        "timed_out": false,
+        "elapsed_ms": 10.152374976314604,
+        "diagnostic": "el, object=list, usage.prompt_tokens/total_tokens\n                      (real evaluated token count including <bos>/<eos> and any\n                      applied template), data[0] with object=embedding, index=0 and\n                      embedding[768]. Batch string arrays, messages and media inputs\n                      with task prefixes are rejected with 400 in this build;\n                      /v1/embeddings returns 503 while loading or unloaded.\n  POST /tokenize      {\"content\": \"text\", \"add_special\": true, \"parse_special\": true,\n                       \"with_pieces\": false} -> {\"tokens\": [ids]}\n                      Defaults match the official EmbeddingGemma 2 tokenizer:\n                      add_special=true adds <bos>/<eos>, parse_special=true\n                      recognizes added tokens. with_pieces=true returns\n                      {\"id\", \"piece\"} objects with raw vocabulary pieces.\n                      Returns 503 when the service was started without -m.\n  POST /detokenize    {\"tokens\": [ids], \"skip_special_tokens\": true} -> {\"content\": \"text\"}\n                      skip_special_tokens defaults to true (official default),\n                      so a default round trip restores the original text.\n                      Returns 503 when the service was started without -m.\n\nNotes:\n  /tokenize add_special defaults to true, unlike llama-server (false), to match\n  the official EmbeddingGemma 2 tokenizer defaults. Pass add_special=false to\n  omit the automatic <bos>/<eos>.\n",
+        "pass": true
+      },
+      {
+        "name": "--ane-quant auto",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "--ane-quant",
+          "auto",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/reject-reserved",
+          "--port",
+          "63730"
+        ],
+        "expected": "exit 1；保留但未实现，不以拒绝代替 w8a16 支持",
+        "exit_code": 1,
+        "timed_out": false,
+        "elapsed_ms": 8.537332993000746,
+        "diagnostic": "ghost-ane-embed: option '--ane-quant' value 'auto' is not implemented in this build; implemented modes are 'original', 'fp16' and 'w8a16' (w8a16 is Core ML EmbeddingGemma 2 only; auto, w8a8 and w4a16 are reserved but unsupported)\nTry 'ghost-ane-embed --help' for more information.\n",
+        "pass": true
+      },
+      {
+        "name": "--ane-quant w8a8",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "--ane-quant",
+          "w8a8",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/reject-reserved",
+          "--port",
+          "63732"
+        ],
+        "expected": "exit 1；保留但未实现，不以拒绝代替 w8a16 支持",
+        "exit_code": 1,
+        "timed_out": false,
+        "elapsed_ms": 6.856291991425678,
+        "diagnostic": "ghost-ane-embed: option '--ane-quant' value 'w8a8' is not implemented in this build; implemented modes are 'original', 'fp16' and 'w8a16' (w8a16 is Core ML EmbeddingGemma 2 only; auto, w8a8 and w4a16 are reserved but unsupported)\nTry 'ghost-ane-embed --help' for more information.\n",
+        "pass": true
+      },
+      {
+        "name": "--ane-quant w4a16",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "--ane-quant",
+          "w4a16",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/reject-reserved",
+          "--port",
+          "63733"
+        ],
+        "expected": "exit 1；保留但未实现，不以拒绝代替 w8a16 支持",
+        "exit_code": 1,
+        "timed_out": false,
+        "elapsed_ms": 8.93174999509938,
+        "diagnostic": "ghost-ane-embed: option '--ane-quant' value 'w4a16' is not implemented in this build; implemented modes are 'original', 'fp16' and 'w8a16' (w8a16 is Core ML EmbeddingGemma 2 only; auto, w8a8 and w4a16 are reserved but unsupported)\nTry 'ghost-ane-embed --help' for more information.\n",
+        "pass": true
+      },
+      {
+        "name": "--ane-quant bogus",
+        "args": [
+          "--ane-quant",
+          "bogus"
+        ],
+        "expected": "exit 2；未知值用法错误",
+        "exit_code": 2,
+        "timed_out": false,
+        "elapsed_ms": 9.536874975310639,
+        "diagnostic": "ghost-ane-embed: invalid value for '--ane-quant': 'bogus' (expected 'original', 'fp16' or 'w8a16'; implemented modes are 'original', 'fp16' and 'w8a16'; auto, w8a8 and w4a16 are not implemented in this build)\nTry 'ghost-ane-embed --help' for more information.\n",
+        "pass": true
+      },
+      {
+        "name": "w8a16 + --mmproj",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "--ane-quant",
+          "w8a16",
+          "--mmproj",
+          "/tmp/ghostane-t29a-nonexistent-mmproj",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/reject-mmproj",
+          "--port",
+          "63736"
+        ],
+        "expected": "exit 1；媒体塔/--mmproj 明确拒绝，W8A16 仅文本主干",
+        "exit_code": 1,
+        "timed_out": false,
+        "elapsed_ms": 215.25400000973605,
+        "diagnostic": "ghost-ane-embed: pooling constraint: model=embeddinggemma-2 native=mean normalization=l2 requested=omitted action=accepted-native\nghost-ane-embed: Core ML cache root: /Volumes/外挂/cache/ghostane-t29a-evidence-cache/reject-mmproj (source=cli:--cache-dir)\nghost-ane-embed listening on http://127.0.0.1:63736 (loading EmbeddingGemma 2 Core ML model; /health returns 503; read/write timeout=600s; parallelism=1)\nghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2': option '--mmproj' is not supported with '--ane-quant w8a16': W8A16 currently serves the text trunk only\n",
+        "pass": true
+      },
+      {
+        "name": "w8a16 + prebuilt package",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+          "--ane-quant",
+          "w8a16",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/reject-package",
+          "--port",
+          "63755"
+        ],
+        "expected": "exit 1；预构建/已量化包明确拒绝，不静默复用",
+        "exit_code": 1,
+        "timed_out": false,
+        "elapsed_ms": 210.78729201690294,
+        "diagnostic": "ghost-ane-embed: pooling constraint: model=embeddinggemma-2 native=mean normalization=l2 requested=omitted action=accepted-native\nghost-ane-embed: Core ML cache root: /Volumes/外挂/cache/ghostane-t29a-evidence-cache/reject-package (source=cli:--cache-dir)\nghost-ane-embed listening on http://127.0.0.1:63755 (loading EmbeddingGemma 2 Core ML model; /health returns 503; read/write timeout=600s; parallelism=1)\nghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane': option '--ane-quant w8a16' is not supported for prebuilt Core ML package source; W8A16 requires the read-only official high-precision EmbeddingGemma 2 safetensors directory (prebuilt/pre-quantized sources are rejected explicitly, never silently reported as w8a16)\n",
+        "pass": true
+      },
+      {
+        "name": "w8a16 + WeMM",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official",
+          "--ane-quant",
+          "w8a16",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/reject-wemm",
+          "--port",
+          "63770"
+        ],
+        "expected": "exit 1；WeMM ANE 后端只支持 original/fp16，w8a16 明确拒绝",
+        "exit_code": 1,
+        "timed_out": false,
+        "elapsed_ms": 213.93941598944366,
+        "diagnostic": "ghost-ane-embed: pooling constraint: model=wemm-embedding-omni-0.9b native=last normalization=bf16_prefix requested=omitted action=accepted-native marker=<embedding> marker_token_id=248077\nghost-ane-embed: Core ML cache root: /Volumes/外挂/cache/ghostane-t29a-evidence-cache/reject-wemm (source=cli:--cache-dir)\nghost-ane-embed listening on http://127.0.0.1:63770 (loading WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux); /health returns 503; read/write timeout=600s; parallelism=1)\nghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official': option '--ane-quant w8a16' is not supported by the WeMM ANE backend; implemented modes for WeMM are 'original, fp16' (w8a16 is Core ML EmbeddingGemma 2 only)\n",
+        "pass": true
+      },
+      {
+        "name": "w8a16 + already-quantized GGUF",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf",
+          "--ane-quant",
+          "w8a16",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/reject-quantized",
+          "--port",
+          "63784"
+        ],
+        "expected": "exit 1；非官方高精度 safetensors/已量化源明确拒绝",
+        "exit_code": 1,
+        "timed_out": false,
+        "elapsed_ms": 1095.5257499881554,
+        "diagnostic": "ghost-ane-embed: tokenizer loaded from '/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf' (gemma4, vocab=262144, merges=514906, added=24)\nghost-ane-embed: Core ML cache root: /Volumes/外挂/cache/ghostane-t29a-evidence-cache/reject-quantized (source=cli:--cache-dir)\nghost-ane-embed listening on http://127.0.0.1:63784 (loading EmbeddingGemma 2 GGUF native conversion (F16/BF16 high-precision or Q8_0 -> Core ML embed_64); /health returns 503; read/write timeout=600s; parallelism=1)\nghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf': option '--ane-quant w8a16' is not supported for GGUF source; W8A16 requires the read-only official high-precision EmbeddingGemma 2 safetensors directory (prebuilt/pre-quantized sources are rejected explicitly, never silently reported as w8a16)\n",
+        "pass": true
+      }
+    ]
+  },
+  "preparation": {
+    "w8a16": {
+      "exit_code": 0,
+      "wall_ms": 37232.53050001222,
+      "report": {
+        "mode": "pack-only",
+        "status": "ok",
+        "valid": true,
+        "pack_complete": true,
+        "integrity_verified": true,
+        "integrity_reason": "manifest and artifact checksums verified (4 compiled files, 6 generated assets)",
+        "listened": false,
+        "backend": "coreml-gemma",
+        "model": "embeddinggemma-2",
+        "model_source": "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+        "source_kind": "safetensors",
+        "cache_root": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/w8a16",
+        "cache_root_source": "cli:--cache-dir",
+        "cache_key": "ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c",
+        "source_fingerprint": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+        "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c",
+        "manifest_path": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c/manifest.json",
+        "artifact_path": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c/EmbeddingGemma2Text.mlmodelc",
+        "cache_decision": "miss",
+        "cache_action": "compile",
+        "cache_reason": "cache manifest missing: no cache entry at '/Volumes/外挂/cache/ghostane-t29a-evidence-cache/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c'",
+        "compile_calls": 1,
+        "conversion_calls": 1,
+        "reused": false,
+        "function_name": "embed_64",
+        "bucket_tokens": 64,
+        "compute_units": "cpuAndNeuralEngine",
+        "profile": "w8a16",
+        "requested_quant": "w8a16",
+        "effective_profile": "w8a16",
+        "source_dtype": "bf16-safetensors",
+        "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+        "weight_precision": "int8-per-output-channel-affine",
+        "activation_precision": "fp16",
+        "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+        "quantization": {
+          "source_tensors": 218,
+          "source_elements": 136708096,
+          "affine_dequantize_ops": 241,
+          "int8_payload_bytes": 136708096,
+          "scale_bytes": 427520,
+          "logical_zero_point_bytes": 213760,
+          "zero_rows": 0,
+          "clipped_values": 0,
+          "max_abs_dequantization_error": 0.0425415039062,
+          "rms_dequantization_error": 0.000553471259329
+        },
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "modalities": [
+          "text"
+        ],
+        "prepared_towers": [
+          "text"
+        ],
+        "lazy_media_towers": [],
+        "vision_available": false,
+        "audio_available": false,
+        "os_version": "Version 27.2.1 (Build 26B131)",
+        "compute_plan": {
+          "summary": "compute plan: function=embed_64 ops=4784; neural_engine ops=4322 weight=1.000000; unassigned ops=462 weight=0.000000",
+          "ops": 4784,
+          "neural_engine_ops": 4322,
+          "neural_engine_weight": 1,
+          "unassigned_ops": 462,
+          "unassigned_weight": 0
+        },
+        "timings_ms": {
+          "validate": 0.005625,
+          "conversion": 1467.580459,
+          "compile": 348.0565,
+          "load": 12685.081958,
+          "total": 36901.01,
+          "process": 37201.92075
+        }
+      }
+    },
+    "fp16": {
+      "exit_code": 0,
+      "wall_ms": 54738.26020897832,
+      "report": {
+        "mode": "pack-only",
+        "status": "ok",
+        "valid": true,
+        "pack_complete": true,
+        "integrity_verified": true,
+        "integrity_reason": "manifest and artifact checksums verified (4 compiled files, 6 generated assets)",
+        "listened": false,
+        "backend": "coreml-gemma",
+        "model": "embeddinggemma-2",
+        "model_source": "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+        "source_kind": "safetensors",
+        "cache_root": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/fp16",
+        "cache_root_source": "cli:--cache-dir",
+        "cache_key": "2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c",
+        "source_fingerprint": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+        "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/fp16/coreml/2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c",
+        "manifest_path": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/fp16/coreml/2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c/manifest.json",
+        "artifact_path": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/fp16/coreml/2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c/EmbeddingGemma2Text.mlmodelc",
+        "cache_decision": "miss",
+        "cache_action": "compile",
+        "cache_reason": "cache manifest missing: no cache entry at '/Volumes/外挂/cache/ghostane-t29a-evidence-cache/fp16/coreml/2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c'",
+        "compile_calls": 1,
+        "conversion_calls": 1,
+        "reused": false,
+        "function_name": "embed_64",
+        "bucket_tokens": 64,
+        "compute_units": "cpuAndNeuralEngine",
+        "profile": "fp16",
+        "requested_quant": "fp16",
+        "effective_profile": "fp16",
+        "source_dtype": "bf16-safetensors",
+        "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "modalities": [
+          "text",
+          "audio"
+        ],
+        "prepared_towers": [
+          "text"
+        ],
+        "lazy_media_towers": [
+          "audio"
+        ],
+        "vision_available": false,
+        "audio_available": true,
+        "os_version": "Version 27.2.1 (Build 26B131)",
+        "compute_plan": {
+          "summary": "compute plan: function=embed_64 ops=4784; neural_engine ops=4322 weight=1.000000; unassigned ops=462 weight=0.000000",
+          "ops": 4784,
+          "neural_engine_ops": 4322,
+          "neural_engine_weight": 1,
+          "unassigned_ops": 462,
+          "unassigned_weight": 0
+        },
+        "timings_ms": {
+          "validate": 0.006458,
+          "conversion": 1811.148709,
+          "compile": 489.076792,
+          "load": 23169.723917,
+          "total": 54258.007292,
+          "process": 54701.319583
+        }
+      }
+    }
+  },
+  "cache": {
+    "w8a16": {
+      "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c",
+      "manifest_path": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c/manifest.json",
+      "cache_key": "ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c",
+      "manifest_config": {
+        "model_name": "embeddinggemma-2",
+        "function_name": "embed_64",
+        "bucket_tokens": 64,
+        "compute_units": "cpuAndNeuralEngine",
+        "profile": "w8a16",
+        "requested_quant": "w8a16",
+        "os_version": "Version 27.2.1 (Build 26B131)"
+      },
+      "manifest_artifact_bytes": 138398218,
+      "manifest_generated_bytes": 439003867,
+      "compiled_artifact_mil_bytes": 642066,
+      "compiled_artifact_weight_bin_bytes": 137755648,
+      "compiled_artifact_total_bytes": 138398218,
+      "mlpackage_model_bytes": 632133,
+      "mlpackage_weight_bin_bytes": 137755648,
+      "mlpackage_total_bytes": 138388398,
+      "embeddings_bf16_bytes": 268435456,
+      "tokenizer_json_bytes": 32170510,
+      "conversion_report": {
+        "format": "ghostane-embed-gemma-conversion-report/1",
+        "model_name": "embeddinggemma-2",
+        "function_name": "embed_64",
+        "bucket_tokens": 64,
+        "profile": "w8a16",
+        "target_compute_units": "cpuAndNeuralEngine",
+        "weight_precision": "int8-per-output-channel-affine",
+        "activation_precision": "float16",
+        "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+        "source_directory_is_read_only": true,
+        "source_kind": "safetensors-directory",
+        "source_dtype": "bf16-safetensors",
+        "config": {
+          "architectures": [
+            "EmbeddingGemma2Model"
+          ],
+          "audio_config": {
+            "_name_or_path": "",
+            "architectures": null,
+            "attention_chunk_size": 12,
+            "attention_context_left": 13,
+            "attention_context_right": 0,
+            "attention_invalid_logits_value": -1000000000,
+            "attention_logit_cap": 50,
+            "chunk_size_feed_forward": 0,
+            "conv_kernel_size": 5,
+            "dtype": "bfloat16",
+            "gradient_clipping": 10000000000,
+            "hidden_act": "silu",
+            "hidden_size": 1024,
+            "id2label": {
+              "0": "LABEL_0",
+              "1": "LABEL_1"
+            },
+            "initializer_range": 0.02,
+            "is_encoder_decoder": false,
+            "label2id": {
+              "LABEL_0": 0,
+              "LABEL_1": 1
+            },
+            "model_type": "gemma4_audio",
+            "num_attention_heads": 8,
+            "num_hidden_layers": 12,
+            "output_attentions": false,
+            "output_hidden_states": false,
+            "output_proj_dims": 1536,
+            "problem_type": null,
+            "residual_weight": 0.5,
+            "return_dict": true,
+            "rms_norm_eps": 1e-06,
+            "subsampling_conv_channels": [
+              128,
+              32
+            ],
+            "use_clipped_linears": true
+          },
+          "audio_token_id": 258881,
+          "boa_token_id": 256000,
+          "boi_token_id": 255999,
+          "dtype": "bfloat16",
+          "eoa_token_index": 258883,
+          "eoi_token_id": 258882,
+          "image_token_id": 258880,
+          "initializer_range": 0.02,
+          "model_type": "embedding_gemma2",
+          "text_config": {
+            "attention_bias": false,
+            "attention_dropout": 0,
+            "bos_token_id": 2,
+            "dtype": "bfloat16",
+            "embedding_dim": 768,
+            "eos_token_id": 1,
+            "head_dim": 256,
+            "hidden_activation": "gelu_pytorch_tanh",
+            "hidden_size": 512,
+            "hidden_size_per_layer_input": 512,
+            "initializer_range": 0.02,
+            "intermediate_size": 2048,
+            "layer_types": [
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "full_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "full_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "full_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "full_attention"
+            ],
+            "max_position_embeddings": 262144,
+            "model_type": "embedding_gemma2_text",
+            "num_attention_heads": 4,
+            "num_hidden_layers": 24,
+            "num_key_value_heads": 2,
+            "pad_token_id": 0,
+            "per_layer_config": {
+              "05": {
+                "head_dim": 512,
+                "num_key_value_heads": 1
+              },
+              "11": {
+                "head_dim": 512,
+                "num_key_value_heads": 1
+              },
+              "17": {
+                "head_dim": 512,
+                "num_key_value_heads": 1
+              },
+              "23": {
+                "head_dim": 512,
+                "num_key_value_heads": 1
+              }
+            },
+            "rms_norm_eps": 1e-06,
+            "rope_parameters": {
+              "full_attention": {
+                "rope_theta": 1000000,
+                "rope_type": "default"
+              },
+              "sliding_attention": {
+                "rope_theta": 10000,
+                "rope_type": "default"
+              }
+            },
+            "sliding_window": 512,
+            "vocab_size": 262144
+          },
+          "transformers_version": "5.18.0.dev0",
+          "video_token_id": 258884,
+          "vision_config": {
+            "_name_or_path": "",
+            "architectures": null,
+            "attention_bias": false,
+            "attention_dropout": 0,
+            "chunk_size_feed_forward": 0,
+            "default_output_length": 280,
+            "dtype": "bfloat16",
+            "global_head_dim": 64,
+            "head_dim": 64,
+            "hidden_activation": "gelu_pytorch_tanh",
+            "hidden_size": 768,
+            "id2label": {
+              "0": "LABEL_0",
+              "1": "LABEL_1"
+            },
+            "initializer_range": 0.02,
+            "intermediate_size": 3072,
+            "is_encoder_decoder": false,
+            "label2id": {
+              "LABEL_0": 0,
+              "LABEL_1": 1
+            },
+            "max_position_embeddings": 131072,
+            "model_type": "gemma4_vision",
+            "num_attention_heads": 12,
+            "num_hidden_layers": 16,
+            "num_key_value_heads": 12,
+            "output_attentions": false,
+            "output_hidden_states": false,
+            "patch_size": 16,
+            "pooling_kernel_size": 3,
+            "position_embedding_size": 10240,
+            "problem_type": null,
+            "return_dict": true,
+            "rms_norm_eps": 1e-06,
+            "rope_parameters": {
+              "rope_theta": 100,
+              "rope_type": "axial"
+            },
+            "standardize": false,
+            "use_clipped_linears": false
+          },
+          "vision_soft_tokens_per_image": 280
+        },
+        "source": {
+          "fingerprint_sha256": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+          "files": [
+            {
+              "path": "1_Pooling/config.json",
+              "bytes": 90,
+              "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+            },
+            {
+              "path": "2_Normalize/config.json",
+              "bytes": 97,
+              "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+            },
+            {
+              "path": "README.md",
+              "bytes": 22234,
+              "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+            },
+            {
+              "path": "config.json",
+              "bytes": 4455,
+              "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+            },
+            {
+              "path": "config_sentence_transformers.json",
+              "bytes": 1565,
+              "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+            },
+            {
+              "path": "model.safetensors",
+              "bytes": 1488915288,
+              "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+            },
+            {
+              "path": "modules.json",
+              "bytes": 413,
+              "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 32170510,
+              "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+            },
+            {
+              "path": "tokenizer_config.json",
+              "bytes": 1599,
+              "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+            }
+          ]
+        },
+        "weights": {
+          "tensors": 412,
+          "elements": 136784920,
+          "bf16_tensors": 412,
+          "f16_tensors": 0,
+          "f32_tensors": 0,
+          "q8_0_tensors": 0,
+          "overflow_count": 0,
+          "nonfinite_count": 0,
+          "max_abs": 87.5,
+          "fp16_max_finite": 65504
+        },
+        "quantization": {
+          "scheme": "w8a16",
+          "weight_precision": "int8",
+          "activation_precision": "float16",
+          "op": "constexpr_affine_dequantize",
+          "granularity": "per-output-channel",
+          "axis": 0,
+          "quantization_mode": "linear_symmetric",
+          "rounding": "round-to-nearest-even",
+          "int8_range": [
+            -127,
+            127
+          ],
+          "zero_point_dtype": "int8",
+          "scale_dtype": "float16",
+          "source_tensors": 218,
+          "source_elements": 136708096,
+          "affine_dequantize_ops": 241,
+          "int8_payload_bytes": 136708096,
+          "scale_bytes": 427520,
+          "logical_zero_point_bytes": 213760,
+          "zero_rows": 0,
+          "clipped_values": 0,
+          "max_abs_dequantization_error": 0.0425415039062,
+          "rms_dequantization_error": 0.000553471259329
+        },
+        "embedding_table": {
+          "file": "embeddings.bf16",
+          "source_dtype": "BF16",
+          "dtype": "bfloat16",
+          "shape": [
+            262144,
+            512
+          ],
+          "elements": 134217728,
+          "bytes": 268435456,
+          "nonfinite_count": 0,
+          "overflow_count": 0,
+          "max_abs": 0.5234375,
+          "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+        },
+        "package": {
+          "operations": 4784,
+          "weight_blobs": 883,
+          "model_mlmodel_bytes": 632133,
+          "model_mlmodel_sha256": "76ff8928fdb53cac0f72531cbabca65310534d1157aaa977cad0930487a228e0",
+          "weight_bin_bytes": 137755648,
+          "weight_bin_sha256": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587"
+        },
+        "outputs": [
+          {
+            "path": "EmbeddingGemma2Text.mlpackage/Manifest.json",
+            "bytes": 617,
+            "sha256": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"
+          },
+          {
+            "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+            "bytes": 632133,
+            "sha256": "76ff8928fdb53cac0f72531cbabca65310534d1157aaa977cad0930487a228e0"
+          },
+          {
+            "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+            "bytes": 137755648,
+            "sha256": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587"
+          },
+          {
+            "path": "embeddings.bf16",
+            "bytes": 268435456,
+            "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+          },
+          {
+            "path": "tokenizer.json",
+            "bytes": 32170510,
+            "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+          }
+        ]
+      }
+    },
+    "fp16": {
+      "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/fp16/coreml/2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c",
+      "manifest_path": "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/fp16/coreml/2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c/manifest.json",
+      "cache_key": "2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c",
+      "manifest_config": {
+        "model_name": "embeddinggemma-2",
+        "function_name": "embed_64",
+        "bucket_tokens": 64,
+        "compute_units": "cpuAndNeuralEngine",
+        "profile": "fp16",
+        "requested_quant": "fp16",
+        "os_version": "Version 27.2.1 (Build 26B131)"
+      },
+      "manifest_artifact_bytes": 274365427,
+      "manifest_generated_bytes": 574992526,
+      "compiled_artifact_mil_bytes": 573307,
+      "compiled_artifact_weight_bin_bytes": 273791616,
+      "compiled_artifact_total_bytes": 274365427,
+      "mlpackage_model_bytes": 585647,
+      "mlpackage_weight_bin_bytes": 273791616,
+      "mlpackage_total_bytes": 274377880,
+      "embeddings_bf16_bytes": 268435456,
+      "tokenizer_json_bytes": 32170510,
+      "conversion_report": {
+        "format": "ghostane-embed-gemma-conversion-report/1",
+        "model_name": "embeddinggemma-2",
+        "function_name": "embed_64",
+        "bucket_tokens": 64,
+        "profile": "fp16",
+        "target_compute_units": "cpuAndNeuralEngine",
+        "weight_precision": "float16",
+        "activation_precision": "float16",
+        "weight_quantization": "none",
+        "source_directory_is_read_only": true,
+        "source_kind": "safetensors-directory",
+        "source_dtype": "bf16-safetensors",
+        "config": {
+          "architectures": [
+            "EmbeddingGemma2Model"
+          ],
+          "audio_config": {
+            "_name_or_path": "",
+            "architectures": null,
+            "attention_chunk_size": 12,
+            "attention_context_left": 13,
+            "attention_context_right": 0,
+            "attention_invalid_logits_value": -1000000000,
+            "attention_logit_cap": 50,
+            "chunk_size_feed_forward": 0,
+            "conv_kernel_size": 5,
+            "dtype": "bfloat16",
+            "gradient_clipping": 10000000000,
+            "hidden_act": "silu",
+            "hidden_size": 1024,
+            "id2label": {
+              "0": "LABEL_0",
+              "1": "LABEL_1"
+            },
+            "initializer_range": 0.02,
+            "is_encoder_decoder": false,
+            "label2id": {
+              "LABEL_0": 0,
+              "LABEL_1": 1
+            },
+            "model_type": "gemma4_audio",
+            "num_attention_heads": 8,
+            "num_hidden_layers": 12,
+            "output_attentions": false,
+            "output_hidden_states": false,
+            "output_proj_dims": 1536,
+            "problem_type": null,
+            "residual_weight": 0.5,
+            "return_dict": true,
+            "rms_norm_eps": 1e-06,
+            "subsampling_conv_channels": [
+              128,
+              32
+            ],
+            "use_clipped_linears": true
+          },
+          "audio_token_id": 258881,
+          "boa_token_id": 256000,
+          "boi_token_id": 255999,
+          "dtype": "bfloat16",
+          "eoa_token_index": 258883,
+          "eoi_token_id": 258882,
+          "image_token_id": 258880,
+          "initializer_range": 0.02,
+          "model_type": "embedding_gemma2",
+          "text_config": {
+            "attention_bias": false,
+            "attention_dropout": 0,
+            "bos_token_id": 2,
+            "dtype": "bfloat16",
+            "embedding_dim": 768,
+            "eos_token_id": 1,
+            "head_dim": 256,
+            "hidden_activation": "gelu_pytorch_tanh",
+            "hidden_size": 512,
+            "hidden_size_per_layer_input": 512,
+            "initializer_range": 0.02,
+            "intermediate_size": 2048,
+            "layer_types": [
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "full_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "full_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "full_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "sliding_attention",
+              "full_attention"
+            ],
+            "max_position_embeddings": 262144,
+            "model_type": "embedding_gemma2_text",
+            "num_attention_heads": 4,
+            "num_hidden_layers": 24,
+            "num_key_value_heads": 2,
+            "pad_token_id": 0,
+            "per_layer_config": {
+              "05": {
+                "head_dim": 512,
+                "num_key_value_heads": 1
+              },
+              "11": {
+                "head_dim": 512,
+                "num_key_value_heads": 1
+              },
+              "17": {
+                "head_dim": 512,
+                "num_key_value_heads": 1
+              },
+              "23": {
+                "head_dim": 512,
+                "num_key_value_heads": 1
+              }
+            },
+            "rms_norm_eps": 1e-06,
+            "rope_parameters": {
+              "full_attention": {
+                "rope_theta": 1000000,
+                "rope_type": "default"
+              },
+              "sliding_attention": {
+                "rope_theta": 10000,
+                "rope_type": "default"
+              }
+            },
+            "sliding_window": 512,
+            "vocab_size": 262144
+          },
+          "transformers_version": "5.18.0.dev0",
+          "video_token_id": 258884,
+          "vision_config": {
+            "_name_or_path": "",
+            "architectures": null,
+            "attention_bias": false,
+            "attention_dropout": 0,
+            "chunk_size_feed_forward": 0,
+            "default_output_length": 280,
+            "dtype": "bfloat16",
+            "global_head_dim": 64,
+            "head_dim": 64,
+            "hidden_activation": "gelu_pytorch_tanh",
+            "hidden_size": 768,
+            "id2label": {
+              "0": "LABEL_0",
+              "1": "LABEL_1"
+            },
+            "initializer_range": 0.02,
+            "intermediate_size": 3072,
+            "is_encoder_decoder": false,
+            "label2id": {
+              "LABEL_0": 0,
+              "LABEL_1": 1
+            },
+            "max_position_embeddings": 131072,
+            "model_type": "gemma4_vision",
+            "num_attention_heads": 12,
+            "num_hidden_layers": 16,
+            "num_key_value_heads": 12,
+            "output_attentions": false,
+            "output_hidden_states": false,
+            "patch_size": 16,
+            "pooling_kernel_size": 3,
+            "position_embedding_size": 10240,
+            "problem_type": null,
+            "return_dict": true,
+            "rms_norm_eps": 1e-06,
+            "rope_parameters": {
+              "rope_theta": 100,
+              "rope_type": "axial"
+            },
+            "standardize": false,
+            "use_clipped_linears": false
+          },
+          "vision_soft_tokens_per_image": 280
+        },
+        "source": {
+          "fingerprint_sha256": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+          "files": [
+            {
+              "path": "1_Pooling/config.json",
+              "bytes": 90,
+              "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+            },
+            {
+              "path": "2_Normalize/config.json",
+              "bytes": 97,
+              "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+            },
+            {
+              "path": "README.md",
+              "bytes": 22234,
+              "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+            },
+            {
+              "path": "config.json",
+              "bytes": 4455,
+              "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+            },
+            {
+              "path": "config_sentence_transformers.json",
+              "bytes": 1565,
+              "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+            },
+            {
+              "path": "model.safetensors",
+              "bytes": 1488915288,
+              "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+            },
+            {
+              "path": "modules.json",
+              "bytes": 413,
+              "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 32170510,
+              "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+            },
+            {
+              "path": "tokenizer_config.json",
+              "bytes": 1599,
+              "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+            }
+          ]
+        },
+        "weights": {
+          "tensors": 412,
+          "elements": 136784920,
+          "bf16_tensors": 412,
+          "f16_tensors": 0,
+          "f32_tensors": 0,
+          "q8_0_tensors": 0,
+          "overflow_count": 0,
+          "nonfinite_count": 0,
+          "max_abs": 87.5,
+          "fp16_max_finite": 65504
+        },
+        "embedding_table": {
+          "file": "embeddings.bf16",
+          "source_dtype": "BF16",
+          "dtype": "bfloat16",
+          "shape": [
+            262144,
+            512
+          ],
+          "elements": 134217728,
+          "bytes": 268435456,
+          "nonfinite_count": 0,
+          "overflow_count": 0,
+          "max_abs": 0.5234375,
+          "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+        },
+        "package": {
+          "operations": 4784,
+          "weight_blobs": 401,
+          "model_mlmodel_bytes": 585647,
+          "model_mlmodel_sha256": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee",
+          "weight_bin_bytes": 273791616,
+          "weight_bin_sha256": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592"
+        },
+        "outputs": [
+          {
+            "path": "EmbeddingGemma2Text.mlpackage/Manifest.json",
+            "bytes": 617,
+            "sha256": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"
+          },
+          {
+            "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+            "bytes": 585647,
+            "sha256": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee"
+          },
+          {
+            "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+            "bytes": 273791616,
+            "sha256": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592"
+          },
+          {
+            "path": "embeddings.bf16",
+            "bytes": 268435456,
+            "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+          },
+          {
+            "path": "tokenizer.json",
+            "bytes": 32170510,
+            "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+          }
+        ]
+      }
+    }
+  },
+  "independent_weight_audit": {
+    "tensors": 218,
+    "elements": 136708096,
+    "rows": 213760,
+    "zero_rows": 0,
+    "clipped_values": 0,
+    "dtypes": {
+      "BF16": 218
+    },
+    "max_abs_error": 0.04254150390625,
+    "sum_squared_error": 41.87785050251174,
+    "rms_error": 0.0005534712593292599,
+    "expected_int8_payload_bytes": 136708096,
+    "expected_scale_bytes": 427520,
+    "expected_logical_zero_point_bytes": 213760
+  },
+  "audit_match": {
+    "counts": true,
+    "errors": true,
+    "finite": true
+  },
+  "service_runs": {
+    "w8a16": {
+      "args": [
+        "-m",
+        "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/w8a16",
+        "--ane-quant",
+        "w8a16",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "52789"
+      ],
+      "port": 52789,
+      "pid": 66864,
+      "ready": true,
+      "saw_loading_503": true,
+      "loading_health_samples": 83,
+      "first_health_status": 503,
+      "ready_wall_ms": 2282.2480000031646,
+      "cases": [
+        {
+          "id": "text-en-short",
+          "input": "hello world",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 7.72295898059383,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.0000000050252855,
+          "cosine": 0.9999178119159038,
+          "max_abs_diff": 0.0016066198813205722,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "response_meta": {
+            "requested_quant": "w8a16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "w8a16",
+            "effective_profile": "w8a16",
+            "weight_precision": "int8-per-output-channel-affine",
+            "activation_precision": "fp16",
+            "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+            "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+            "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-en-sentence",
+          "input": "The quick brown fox jumps over the lazy dog.",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.783542011864483,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 0.9999999982825216,
+          "cosine": 0.999654203116055,
+          "max_abs_diff": 0.003952715496240614,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "response_meta": {
+            "requested_quant": "w8a16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "w8a16",
+            "effective_profile": "w8a16",
+            "weight_precision": "int8-per-output-channel-affine",
+            "activation_precision": "fp16",
+            "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+            "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+            "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-zh-basic",
+          "input": "北京今天的天气怎么样？",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.259582987288013,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.0000000062330991,
+          "cosine": 0.9999176960035819,
+          "max_abs_diff": 0.0016461908318122914,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "response_meta": {
+            "requested_quant": "w8a16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "w8a16",
+            "effective_profile": "w8a16",
+            "weight_precision": "int8-per-output-channel-affine",
+            "activation_precision": "fp16",
+            "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+            "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+            "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-code",
+          "input": "def add(a, b):\n    return a + b\n",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.396999982418492,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 0.9999999985063548,
+          "cosine": 0.9996554158776474,
+          "max_abs_diff": 0.003433905547776034,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "response_meta": {
+            "requested_quant": "w8a16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "w8a16",
+            "effective_profile": "w8a16",
+            "weight_precision": "int8-per-output-channel-affine",
+            "activation_precision": "fp16",
+            "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+            "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+            "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-multilingual",
+          "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.690041998401284,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.0000000006960856,
+          "cosine": 0.9998480688822531,
+          "max_abs_diff": 0.003382489274826053,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "response_meta": {
+            "requested_quant": "w8a16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "w8a16",
+            "effective_profile": "w8a16",
+            "weight_precision": "int8-per-output-channel-affine",
+            "activation_precision": "fp16",
+            "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+            "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+            "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-raw-literal",
+          "input": "task: search result | query: What is the capital of France?",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.29783301660791,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 0.9999999971285892,
+          "cosine": 0.9999191707543896,
+          "max_abs_diff": 0.001726618591357383,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "response_meta": {
+            "requested_quant": "w8a16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "w8a16",
+            "effective_profile": "w8a16",
+            "weight_precision": "int8-per-output-channel-affine",
+            "activation_precision": "fp16",
+            "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+            "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+            "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.575333994580433,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.0000000066040664,
+          "cosine": 0.9998302966257291,
+          "max_abs_diff": 0.002403751007879637,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "response_meta": {
+            "requested_quant": "w8a16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "w8a16",
+            "effective_profile": "w8a16",
+            "weight_precision": "int8-per-output-channel-affine",
+            "activation_precision": "fp16",
+            "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+            "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+            "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-near-bucket",
+          "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 5.302124976878986,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 0.9999999938950018,
+          "cosine": 0.9998388032949426,
+          "max_abs_diff": 0.002149458973065281,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "response_meta": {
+            "requested_quant": "w8a16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "w8a16",
+            "effective_profile": "w8a16",
+            "weight_precision": "int8-per-output-channel-affine",
+            "activation_precision": "fp16",
+            "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+            "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+            "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 5.309125001076609,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.0000000048942594,
+          "cosine": 0.9998208421846121,
+          "max_abs_diff": 0.002304807140945442,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "response_meta": {
+            "requested_quant": "w8a16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "w8a16",
+            "effective_profile": "w8a16",
+            "weight_precision": "int8-per-output-channel-affine",
+            "activation_precision": "fp16",
+            "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+            "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+            "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        }
+      ],
+      "mrl": [
+        {
+          "id": "text-en-short",
+          "input": "hello world",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000161088276,
+          "cosine": 0.9999485681230047,
+          "max_abs_diff": 0.0024083108068725517,
+          "index_signature": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-en-short",
+          "input": "hello world",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999960836705,
+          "cosine": 0.9999261458091979,
+          "max_abs_diff": 0.0022512079690399367,
+          "index_signature": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-en-short",
+          "input": "hello world",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.999999994122423,
+          "cosine": 0.9999204121756298,
+          "max_abs_diff": 0.0018128007186861035,
+          "index_signature": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-en-short",
+          "input": "hello world",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000050252855,
+          "cosine": 0.9999178119159038,
+          "max_abs_diff": 0.0016066198813205722,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-en-sentence",
+          "input": "The quick brown fox jumps over the lazy dog.",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.000000002401377,
+          "cosine": 0.9998048290599614,
+          "max_abs_diff": 0.004457159925179005,
+          "index_signature": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-en-sentence",
+          "input": "The quick brown fox jumps over the lazy dog.",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000163886908,
+          "cosine": 0.9997113680373061,
+          "max_abs_diff": 0.005512677133322139,
+          "index_signature": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-en-sentence",
+          "input": "The quick brown fox jumps over the lazy dog.",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999981768118,
+          "cosine": 0.9996704122518216,
+          "max_abs_diff": 0.004456385932017519,
+          "index_signature": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-en-sentence",
+          "input": "The quick brown fox jumps over the lazy dog.",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999982825216,
+          "cosine": 0.999654203116055,
+          "max_abs_diff": 0.003952715496240614,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-zh-basic",
+          "input": "北京今天的天气怎么样？",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999771757128,
+          "cosine": 0.9999532853725487,
+          "max_abs_diff": 0.0021229740523782716,
+          "index_signature": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-zh-basic",
+          "input": "北京今天的天气怎么样？",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999940919898,
+          "cosine": 0.9999294254607978,
+          "max_abs_diff": 0.0022866199503898677,
+          "index_signature": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-zh-basic",
+          "input": "北京今天的天气怎么样？",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999946135145,
+          "cosine": 0.999921165832336,
+          "max_abs_diff": 0.0018995404012603911,
+          "index_signature": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-zh-basic",
+          "input": "北京今天的天气怎么样？",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000062330991,
+          "cosine": 0.9999176960035819,
+          "max_abs_diff": 0.0016461908318122914,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-code",
+          "input": "def add(a, b):\n    return a + b\n",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.999999991849355,
+          "cosine": 0.9997972286261367,
+          "max_abs_diff": 0.006064988668218238,
+          "index_signature": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-code",
+          "input": "def add(a, b):\n    return a + b\n",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000096121437,
+          "cosine": 0.9997182028004826,
+          "max_abs_diff": 0.00495458391146851,
+          "index_signature": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-code",
+          "input": "def add(a, b):\n    return a + b\n",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999954375414,
+          "cosine": 0.9996572551130796,
+          "max_abs_diff": 0.0038924478315887426,
+          "index_signature": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-code",
+          "input": "def add(a, b):\n    return a + b\n",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999985063548,
+          "cosine": 0.9996554158776474,
+          "max_abs_diff": 0.003433905547776034,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-multilingual",
+          "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.999999997394344,
+          "cosine": 0.9998729617853928,
+          "max_abs_diff": 0.006077513186256406,
+          "index_signature": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-multilingual",
+          "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999915583787,
+          "cosine": 0.9998587475750119,
+          "max_abs_diff": 0.004841282586517337,
+          "index_signature": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-multilingual",
+          "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000081276506,
+          "cosine": 0.9998550696898527,
+          "max_abs_diff": 0.0038451109808235184,
+          "index_signature": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-multilingual",
+          "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000006960856,
+          "cosine": 0.9998480688822531,
+          "max_abs_diff": 0.003382489274826053,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-raw-literal",
+          "input": "task: search result | query: What is the capital of France?",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000105683962,
+          "cosine": 0.9999386622475362,
+          "max_abs_diff": 0.002463929352191932,
+          "index_signature": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-raw-literal",
+          "input": "task: search result | query: What is the capital of France?",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000079494746,
+          "cosine": 0.9999219499777615,
+          "max_abs_diff": 0.002054691363352207,
+          "index_signature": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-raw-literal",
+          "input": "task: search result | query: What is the capital of France?",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000077505924,
+          "cosine": 0.9999169276154721,
+          "max_abs_diff": 0.0020033371121428055,
+          "index_signature": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-raw-literal",
+          "input": "task: search result | query: What is the capital of France?",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999971285892,
+          "cosine": 0.9999191707543896,
+          "max_abs_diff": 0.001726618591357383,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000058183443,
+          "cosine": 0.9998971014840086,
+          "max_abs_diff": 0.00410825027923202,
+          "index_signature": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000108449734,
+          "cosine": 0.9998466072098309,
+          "max_abs_diff": 0.0033842846730598453,
+          "index_signature": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999988667336,
+          "cosine": 0.9998265212325483,
+          "max_abs_diff": 0.002710707440518184,
+          "index_signature": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000066040664,
+          "cosine": 0.9998302966257291,
+          "max_abs_diff": 0.002403751007879637,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-near-bucket",
+          "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999893246242,
+          "cosine": 0.99990829521836,
+          "max_abs_diff": 0.003395743635337856,
+          "index_signature": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-near-bucket",
+          "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999985125347,
+          "cosine": 0.9998664801475521,
+          "max_abs_diff": 0.0028868174195337357,
+          "index_signature": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-near-bucket",
+          "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999995145671,
+          "cosine": 0.999841060715765,
+          "max_abs_diff": 0.002445532937592163,
+          "index_signature": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-near-bucket",
+          "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999938950018,
+          "cosine": 0.9998388032949426,
+          "max_abs_diff": 0.002149458973065281,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999889854332,
+          "cosine": 0.9998937713960886,
+          "max_abs_diff": 0.003026947418728637,
+          "index_signature": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.00000001392988,
+          "cosine": 0.9998460603276988,
+          "max_abs_diff": 0.003153514119088742,
+          "index_signature": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.000000006132732,
+          "cosine": 0.999833948290253,
+          "max_abs_diff": 0.0025532879137516035,
+          "index_signature": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+          "signature_matches_props": true,
+          "pass": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000048942594,
+          "cosine": 0.9998208421846121,
+          "max_abs_diff": 0.002304807140945442,
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "signature_matches_props": true,
+          "pass": true
+        }
+      ],
+      "boundary": {
+        "input_overflow_tokens": 77,
+        "expected_status": 400,
+        "status": 400,
+        "error": "input is too long: 77 tokens exceeds the configured 64-token context limit; start the service with --allow-truncate to explicitly truncate the input",
+        "recovery_status": 200,
+        "recovery_vectors": 1,
+        "pass": true
+      },
+      "props_checks": {
+        "props_200": true,
+        "models_200": true,
+        "requested_quant": true,
+        "actual_profile": true,
+        "models_same_core": true,
+        "weight_activation_separate": true,
+        "mrl_dimensions": true,
+        "modalities_text_only_w8": true
+      },
+      "metrics": {
+        "warm_latency_samples": 90,
+        "warm_latency_ms_sorted": [
+          3.743291017599404,
+          3.78324999473989,
+          3.8246669864747673,
+          3.8352080155164003,
+          3.8370419933926314,
+          3.8381670019589365,
+          3.838459000689909,
+          3.8442919903900474,
+          3.859167016344145,
+          3.859375021420419,
+          3.86249998700805,
+          3.8664589810650796,
+          3.873250010656193,
+          3.887333004968241,
+          3.8908749993424863,
+          3.8989589957054704,
+          3.903957986040041,
+          3.9310410211328417,
+          3.931915998691693,
+          3.9338339993264526,
+          3.9343749813269824,
+          3.937041008612141,
+          3.940291004255414,
+          3.9431249897461385,
+          3.945667005609721,
+          3.950624988647178,
+          3.9510409987997264,
+          3.959333000238985,
+          3.9714580052532256,
+          3.9762500091455877,
+          3.976416017394513,
+          3.977958986070007,
+          3.9792919997125864,
+          3.979750006692484,
+          3.98604100337252,
+          3.9894580258987844,
+          4.005958995549008,
+          4.010333999758586,
+          4.0145000093616545,
+          4.016916995169595,
+          4.020666994620115,
+          4.028875002404675,
+          4.03766700765118,
+          4.041375010274351,
+          4.042084008688107,
+          4.046207992359996,
+          4.048041999340057,
+          4.05091600259766,
+          4.052417003549635,
+          4.054583027027547,
+          4.059083003085107,
+          4.0604170062579215,
+          4.065374989295378,
+          4.0756659873295575,
+          4.07691698637791,
+          4.077666002558544,
+          4.080832994077355,
+          4.0919169841799885,
+          4.091958981007338,
+          4.107790999114513,
+          4.118833021493629,
+          4.145667015109211,
+          4.148167005041614,
+          4.148542007897049,
+          4.203916003461927,
+          4.205749981338158,
+          4.228167003020644,
+          4.240042006131262,
+          4.261499998392537,
+          4.266709001967683,
+          4.27316699642688,
+          4.281500005163252,
+          4.285874980269,
+          4.295708000427112,
+          4.312540986575186,
+          4.317207989515737,
+          4.342250002082437,
+          4.364791006082669,
+          4.3887500069104135,
+          4.400417004944757,
+          4.471166990697384,
+          4.574749997118488,
+          4.627582995453849,
+          4.650624992791563,
+          4.652333009289578,
+          4.828999983146787,
+          5.040165997343138,
+          6.051500007743016,
+          6.256082997424528,
+          6.73620798625052
+        ],
+        "warm_latency_p50_ms": 4.046207992359996,
+        "warm_latency_p95_ms": 4.828999983146787,
+        "warm_latency_mean_ms": 4.166869422382054,
+        "warm_latency_min_ms": 3.743291017599404,
+        "warm_latency_max_ms": 6.73620798625052,
+        "batch_requests": 8,
+        "batch_repeats": 5,
+        "batch_samples": [
+          {
+            "status": 200,
+            "elapsed_ms": 29.807292012264952,
+            "items": 8,
+            "returned": 8,
+            "items_per_sec": 268.39070106429665,
+            "prompt_tokens": 149,
+            "prompt_tokens_per_sec": 4998.776807322525,
+            "valid": true
+          },
+          {
+            "status": 200,
+            "elapsed_ms": 29.97370800585486,
+            "items": 8,
+            "returned": 8,
+            "items_per_sec": 266.9005782813836,
+            "prompt_tokens": 149,
+            "prompt_tokens_per_sec": 4971.02327049077,
+            "valid": true
+          },
+          {
+            "status": 200,
+            "elapsed_ms": 29.892333986936137,
+            "items": 8,
+            "returned": 8,
+            "items_per_sec": 267.62714492271647,
+            "prompt_tokens": 149,
+            "prompt_tokens_per_sec": 4984.555574185594,
+            "valid": true
+          },
+          {
+            "status": 200,
+            "elapsed_ms": 31.63937499630265,
+            "items": 8,
+            "returned": 8,
+            "items_per_sec": 252.84949531825055,
+            "prompt_tokens": 149,
+            "prompt_tokens_per_sec": 4709.321850302416,
+            "valid": true
+          },
+          {
+            "status": 200,
+            "elapsed_ms": 29.889625002397224,
+            "items": 8,
+            "returned": 8,
+            "items_per_sec": 267.65140075723195,
+            "prompt_tokens": 149,
+            "prompt_tokens_per_sec": 4985.007339103446,
+            "valid": true
+          }
+        ],
+        "batch_valid": true,
+        "median_batch_items_per_sec": 267.62714492271647,
+        "median_batch_prompt_tokens_per_sec": 4984.555574185594,
+        "peak_rss_kib": 320816,
+        "peak_phys_footprint_kib": 309648,
+        "memory_samples": 61,
+        "memory_source": "libproc proc_pid_rusage"
+      },
+      "props": {
+        "object": "model",
+        "id": "embeddinggemma-2",
+        "model": "embeddinggemma-2",
+        "alias": "",
+        "underlying_model": "embeddinggemma-2",
+        "owned_by": "ghostane",
+        "context_length": 64,
+        "modalities": [
+          "text"
+        ],
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "normalization": "l2",
+        "pooling": "mean",
+        "pooling_normalization": "l2",
+        "profile": "w8a16",
+        "compute_units": "cpuAndNeuralEngine",
+        "requested_quant": "w8a16",
+        "source_dtype": "bf16-safetensors",
+        "effective_profile": "w8a16",
+        "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+        "weight_precision": "int8-per-output-channel-affine",
+        "activation_precision": "fp16",
+        "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "max_context_length": 64,
+        "length_buckets": [
+          {
+            "function": "embed_64",
+            "tokens": 64,
+            "slots": 8,
+            "schedule": "packed_square"
+          }
+        ],
+        "allow_truncate": false,
+        "truncation_policy": "reject-overlong",
+        "weight_source_sha256": "778e421540e3ac164618a1b5b6a829c4323ea68b4f6cb298545241ed1beac4e7",
+        "weight_source_files": {
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "76ff8928fdb53cac0f72531cbabca65310534d1157aaa977cad0930487a228e0",
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587",
+          "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+          "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+          "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=778e421540e3ac164618a1b5b6a829c4323ea68b4f6cb298545241ed1beac4e7|profile=w8a16|compute_units=cpuAndNeuralEngine|requested_quant=w8a16",
+        "index_signatures": {
+          "128": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+          "256": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+          "512": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+          "768": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9"
+        }
+      },
+      "models": {
+        "object": "list",
+        "data": [
+          {
+            "object": "model",
+            "id": "embeddinggemma-2",
+            "model": "embeddinggemma-2",
+            "alias": "",
+            "underlying_model": "embeddinggemma-2",
+            "owned_by": "ghostane",
+            "context_length": 64,
+            "modalities": [
+              "text"
+            ],
+            "output_dimensions": 768,
+            "mrl_dimensions": [
+              128,
+              256,
+              512,
+              768
+            ],
+            "normalization": "l2",
+            "pooling": "mean",
+            "pooling_normalization": "l2",
+            "profile": "w8a16",
+            "compute_units": "cpuAndNeuralEngine",
+            "requested_quant": "w8a16",
+            "source_dtype": "bf16-safetensors",
+            "effective_profile": "w8a16",
+            "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+            "weight_precision": "int8-per-output-channel-affine",
+            "activation_precision": "fp16",
+            "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+            "function": "embed_64",
+            "bucket_tokens": 64,
+            "max_context_length": 64,
+            "length_buckets": [
+              {
+                "function": "embed_64",
+                "tokens": 64,
+                "slots": 8,
+                "schedule": "packed_square"
+              }
+            ],
+            "allow_truncate": false,
+            "truncation_policy": "reject-overlong",
+            "weight_source_sha256": "778e421540e3ac164618a1b5b6a829c4323ea68b4f6cb298545241ed1beac4e7",
+            "weight_source_files": {
+              "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "76ff8928fdb53cac0f72531cbabca65310534d1157aaa977cad0930487a228e0",
+              "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587",
+              "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+              "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+              "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+            },
+            "index_signature_algorithm": "sha256",
+            "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+            "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+            "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=778e421540e3ac164618a1b5b6a829c4323ea68b4f6cb298545241ed1beac4e7|profile=w8a16|compute_units=cpuAndNeuralEngine|requested_quant=w8a16",
+            "index_signatures": {
+              "128": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+              "256": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+              "512": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+              "768": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9"
+            }
+          }
+        ]
+      },
+      "exit_code": 0,
+      "ioreg_pid_marker": "pid 66864",
+      "ioreg_pid_match": [
+        "|     \"IOUserClientCreator\" = \"pid 66864, ghost-ane-embed\""
+      ],
+      "stderr_log_file": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t29a-coreml-w8a16/docs/evidence/t29a-coreml-w8a16.w8a16.service.log"
+    },
+    "fp16": {
+      "args": [
+        "-m",
+        "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t29a-evidence-cache/fp16",
+        "--ane-quant",
+        "fp16",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "53135"
+      ],
+      "port": 53135,
+      "pid": 66958,
+      "ready": true,
+      "saw_loading_503": true,
+      "loading_health_samples": 80,
+      "first_health_status": 503,
+      "ready_wall_ms": 2148.192124994239,
+      "cases": [
+        {
+          "id": "text-en-short",
+          "input": "hello world",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 7.419541012495756,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 0.9999999947803724,
+          "cosine": 0.9999956051152774,
+          "max_abs_diff": 0.0003437549574661358,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "response_meta": {
+            "requested_quant": "fp16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "fp16",
+            "effective_profile": "fp16",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_quantization": "none",
+            "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+            "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-en-sentence",
+          "input": "The quick brown fox jumps over the lazy dog.",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.597833991283551,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 0.9999999999096129,
+          "cosine": 0.9999840935370621,
+          "max_abs_diff": 0.0006555523326211912,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "response_meta": {
+            "requested_quant": "fp16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "fp16",
+            "effective_profile": "fp16",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_quantization": "none",
+            "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+            "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-zh-basic",
+          "input": "北京今天的天气怎么样？",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.426540981512517,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 0.9999999969706382,
+          "cosine": 0.9999972358836563,
+          "max_abs_diff": 0.00028623449744720475,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "response_meta": {
+            "requested_quant": "fp16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "fp16",
+            "effective_profile": "fp16",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_quantization": "none",
+            "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+            "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-code",
+          "input": "def add(a, b):\n    return a + b\n",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.180874995654449,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.000000001220333,
+          "cosine": 0.9999919848308478,
+          "max_abs_diff": 0.0005383640245916373,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "response_meta": {
+            "requested_quant": "fp16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "fp16",
+            "effective_profile": "fp16",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_quantization": "none",
+            "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+            "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-multilingual",
+          "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.328290990088135,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.0000000047270958,
+          "cosine": 0.9999938896301925,
+          "max_abs_diff": 0.00044938178543091345,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "response_meta": {
+            "requested_quant": "fp16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "fp16",
+            "effective_profile": "fp16",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_quantization": "none",
+            "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+            "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-raw-literal",
+          "input": "task: search result | query: What is the capital of France?",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.233665997162461,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 0.9999999983941865,
+          "cosine": 0.9999971565197154,
+          "max_abs_diff": 0.0002660007777862683,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "response_meta": {
+            "requested_quant": "fp16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "fp16",
+            "effective_profile": "fp16",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_quantization": "none",
+            "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+            "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.223166994052008,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.0000000003248486,
+          "cosine": 0.9999944334344123,
+          "max_abs_diff": 0.0003561750145477313,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "response_meta": {
+            "requested_quant": "fp16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "fp16",
+            "effective_profile": "fp16",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_quantization": "none",
+            "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+            "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-near-bucket",
+          "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 5.012250010622665,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.0000000034340977,
+          "cosine": 0.9999954992398264,
+          "max_abs_diff": 0.00039312612856369153,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "response_meta": {
+            "requested_quant": "fp16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "fp16",
+            "effective_profile": "fp16",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_quantization": "none",
+            "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+            "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "elapsed_ms": 4.867208015639335,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.000000000439543,
+          "cosine": 0.9999954010672985,
+          "max_abs_diff": 0.0003647906666144371,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "response_meta": {
+            "requested_quant": "fp16",
+            "source_dtype": "bf16-safetensors",
+            "profile": "fp16",
+            "effective_profile": "fp16",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_quantization": "none",
+            "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+            "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+            "function": "embed_64",
+            "bucket_tokens": 64
+          },
+          "pass": true
+        }
+      ],
+      "mrl": [
+        {
+          "id": "text-en-short",
+          "input": "hello world",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999915598271,
+          "cosine": 0.9999974304043007,
+          "max_abs_diff": 0.0005763175887908978,
+          "index_signature": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-en-short",
+          "input": "hello world",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000090388275,
+          "cosine": 0.9999966137882127,
+          "max_abs_diff": 0.0004965062077560423,
+          "index_signature": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-en-short",
+          "input": "hello world",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999950758149,
+          "cosine": 0.9999958535209109,
+          "max_abs_diff": 0.00039713128527069097,
+          "index_signature": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-en-short",
+          "input": "hello world",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999947803724,
+          "cosine": 0.9999956051152774,
+          "max_abs_diff": 0.0003437549574661358,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-en-sentence",
+          "input": "The quick brown fox jumps over the lazy dog.",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000108967992,
+          "cosine": 0.9999898696745001,
+          "max_abs_diff": 0.0010714605291389442,
+          "index_signature": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-en-sentence",
+          "input": "The quick brown fox jumps over the lazy dog.",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000098016015,
+          "cosine": 0.9999868311882589,
+          "max_abs_diff": 0.0009309612492961888,
+          "index_signature": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-en-sentence",
+          "input": "The quick brown fox jumps over the lazy dog.",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000015002157,
+          "cosine": 0.9999855294544957,
+          "max_abs_diff": 0.00074388827615509,
+          "index_signature": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-en-sentence",
+          "input": "The quick brown fox jumps over the lazy dog.",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999999096129,
+          "cosine": 0.9999840935370621,
+          "max_abs_diff": 0.0006555523326211912,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-zh-basic",
+          "input": "北京今天的天气怎么样？",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999869403442,
+          "cosine": 0.9999984943192144,
+          "max_abs_diff": 0.0004760326313171248,
+          "index_signature": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-zh-basic",
+          "input": "北京今天的天气怎么样？",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.000000009303524,
+          "cosine": 0.9999978131013938,
+          "max_abs_diff": 0.0004043278804931605,
+          "index_signature": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-zh-basic",
+          "input": "北京今天的天气怎么样？",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000005173315,
+          "cosine": 0.9999974489018387,
+          "max_abs_diff": 0.00032524388617038644,
+          "index_signature": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-zh-basic",
+          "input": "北京今天的天气怎么样？",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999969706382,
+          "cosine": 0.9999972358836563,
+          "max_abs_diff": 0.00028623449744720475,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-code",
+          "input": "def add(a, b):\n    return a + b\n",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999973959898,
+          "cosine": 0.9999953748561813,
+          "max_abs_diff": 0.0006828792537357312,
+          "index_signature": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-code",
+          "input": "def add(a, b):\n    return a + b\n",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.000000018545178,
+          "cosine": 0.9999929271790389,
+          "max_abs_diff": 0.0007758177944343567,
+          "index_signature": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-code",
+          "input": "def add(a, b):\n    return a + b\n",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999929269253,
+          "cosine": 0.9999920328604508,
+          "max_abs_diff": 0.0006128046525157929,
+          "index_signature": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-code",
+          "input": "def add(a, b):\n    return a + b\n",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.000000001220333,
+          "cosine": 0.9999919848308478,
+          "max_abs_diff": 0.0005383640245916373,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-multilingual",
+          "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999825177035,
+          "cosine": 0.9999956383093096,
+          "max_abs_diff": 0.0007219167787017866,
+          "index_signature": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-multilingual",
+          "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999986267085,
+          "cosine": 0.9999945102730952,
+          "max_abs_diff": 0.0006248356888198803,
+          "index_signature": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-multilingual",
+          "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000009180834,
+          "cosine": 0.9999940911674573,
+          "max_abs_diff": 0.0005014616169967678,
+          "index_signature": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-multilingual",
+          "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000047270958,
+          "cosine": 0.9999938896301925,
+          "max_abs_diff": 0.00044938178543091345,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-raw-literal",
+          "input": "task: search result | query: What is the capital of France?",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000086016971,
+          "cosine": 0.9999980875184494,
+          "max_abs_diff": 0.00043333787833070743,
+          "index_signature": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-raw-literal",
+          "input": "task: search result | query: What is the capital of France?",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000074607969,
+          "cosine": 0.9999974653892388,
+          "max_abs_diff": 0.0003846285966339069,
+          "index_signature": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-raw-literal",
+          "input": "task: search result | query: What is the capital of France?",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000042862345,
+          "cosine": 0.9999971578906647,
+          "max_abs_diff": 0.0002976801368713422,
+          "index_signature": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-raw-literal",
+          "input": "task: search result | query: What is the capital of France?",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999983941865,
+          "cosine": 0.9999971565197154,
+          "max_abs_diff": 0.0002660007777862683,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000055185427,
+          "cosine": 0.9999971797926673,
+          "max_abs_diff": 0.0005809925572109256,
+          "index_signature": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000072274773,
+          "cosine": 0.9999956281516735,
+          "max_abs_diff": 0.0005018860031719211,
+          "index_signature": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.000000003781809,
+          "cosine": 0.9999949156196638,
+          "max_abs_diff": 0.0004033334729709598,
+          "index_signature": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000003248486,
+          "cosine": 0.9999944334344123,
+          "max_abs_diff": 0.0003561750145477313,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-near-bucket",
+          "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000201504797,
+          "cosine": 0.9999973552379269,
+          "max_abs_diff": 0.0006674342245712311,
+          "index_signature": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-near-bucket",
+          "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999978890077,
+          "cosine": 0.9999962598795803,
+          "max_abs_diff": 0.0005589723688259121,
+          "index_signature": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-near-bucket",
+          "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.000000002355601,
+          "cosine": 0.9999957396178469,
+          "max_abs_diff": 0.00044676656929664577,
+          "index_signature": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-near-bucket",
+          "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000034340977,
+          "cosine": 0.9999954992398264,
+          "max_abs_diff": 0.00039312612856369153,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+          "dimensions": 128,
+          "expected": "HTTP 200; 128 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000105323126,
+          "cosine": 0.9999972305068833,
+          "max_abs_diff": 0.0006095669208698749,
+          "index_signature": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+          "dimensions": 256,
+          "expected": "HTTP 200; 256 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000092270658,
+          "cosine": 0.9999963983307442,
+          "max_abs_diff": 0.0005142586318458561,
+          "index_signature": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+          "dimensions": 512,
+          "expected": "HTTP 200; 512 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999963568406,
+          "cosine": 0.9999956912038698,
+          "max_abs_diff": 0.000412124678114357,
+          "index_signature": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+          "signature_matches_props": null,
+          "pass": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+          "dimensions": 768,
+          "expected": "HTTP 200; 768 finite; L2≈1; cosine >= 0.995",
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.000000000439543,
+          "cosine": 0.9999954010672985,
+          "max_abs_diff": 0.0003647906666144371,
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "signature_matches_props": null,
+          "pass": true
+        }
+      ],
+      "boundary": {
+        "input_overflow_tokens": 77,
+        "expected_status": 400,
+        "status": 400,
+        "error": "input is too long: 77 tokens exceeds the configured 64-token context limit; start the service with --allow-truncate to explicitly truncate the input",
+        "recovery_status": 200,
+        "recovery_vectors": 1,
+        "pass": true
+      },
+      "props_checks": {
+        "props_200": true,
+        "models_200": true,
+        "requested_quant": true,
+        "actual_profile": true,
+        "models_same_core": true,
+        "weight_activation_separate": true,
+        "mrl_dimensions": true,
+        "modalities_text_only_w8": true
+      },
+      "metrics": {
+        "warm_latency_samples": 90,
+        "warm_latency_ms_sorted": [
+          3.8480410003103316,
+          3.8574159843847156,
+          3.8608329778071493,
+          3.8610420015174896,
+          3.8735829875804484,
+          3.876875009154901,
+          3.878999996231869,
+          3.896209003869444,
+          3.9004159916657954,
+          3.9025419973768294,
+          3.9206670189742,
+          3.924749995348975,
+          3.9423340058419853,
+          3.9522080041933805,
+          3.9615000132471323,
+          3.9731670112814754,
+          3.975708008510992,
+          3.9842500118538737,
+          3.9864160062279552,
+          3.9957910194061697,
+          3.998250002041459,
+          3.998790984041989,
+          4.003459005616605,
+          4.00437499047257,
+          4.007875017123297,
+          4.0097500022966415,
+          4.014124977402389,
+          4.014625010313466,
+          4.017250001197681,
+          4.018292005639523,
+          4.022875014925376,
+          4.029374977108091,
+          4.037708014948294,
+          4.045583016704768,
+          4.0492079860996455,
+          4.0503749914933,
+          4.059790982864797,
+          4.061624989844859,
+          4.065625020302832,
+          4.073874995810911,
+          4.081709019374102,
+          4.083957988768816,
+          4.088292014785111,
+          4.088791989488527,
+          4.09037500503473,
+          4.093583003850654,
+          4.09954201313667,
+          4.106875014258549,
+          4.1097080102190375,
+          4.1118749941233546,
+          4.118415992707014,
+          4.124083992792293,
+          4.124750004848465,
+          4.157916991971433,
+          4.161582997767255,
+          4.165292019024491,
+          4.169500025454909,
+          4.170458996668458,
+          4.183666984317824,
+          4.189625004073605,
+          4.217457986669615,
+          4.2283750080969185,
+          4.2440000106580555,
+          4.24962499528192,
+          4.258750006556511,
+          4.264291987055913,
+          4.264499992132187,
+          4.265666997525841,
+          4.2657090234570205,
+          4.272124991985038,
+          4.272291989764199,
+          4.277875006664544,
+          4.279874992789701,
+          4.314332996727899,
+          4.325625021010637,
+          4.342167027061805,
+          4.366041015600786,
+          4.366332985227928,
+          4.388124973047525,
+          4.414333991007879,
+          4.460124997422099,
+          4.467334016226232,
+          4.501959017943591,
+          4.550582991214469,
+          4.601916007231921,
+          5.32941598794423,
+          5.522082996321842,
+          5.981459020404145,
+          6.118750025052577,
+          6.4085000194609165
+        ],
+        "warm_latency_p50_ms": 4.093583003850654,
+        "warm_latency_p95_ms": 5.32941598794423,
+        "warm_latency_mean_ms": 4.214391201902698,
+        "warm_latency_min_ms": 3.8480410003103316,
+        "warm_latency_max_ms": 6.4085000194609165,
+        "batch_requests": 8,
+        "batch_repeats": 5,
+        "batch_samples": [
+          {
+            "status": 200,
+            "elapsed_ms": 30.501792003633454,
+            "items": 8,
+            "returned": 8,
+            "items_per_sec": 262.2796719303252,
+            "prompt_tokens": 149,
+            "prompt_tokens_per_sec": 4884.958889702308,
+            "valid": true
+          },
+          {
+            "status": 200,
+            "elapsed_ms": 30.037791992072016,
+            "items": 8,
+            "returned": 8,
+            "items_per_sec": 266.3311604964662,
+            "prompt_tokens": 149,
+            "prompt_tokens_per_sec": 4960.417864246683,
+            "valid": true
+          },
+          {
+            "status": 200,
+            "elapsed_ms": 29.737208009464666,
+            "items": 8,
+            "returned": 8,
+            "items_per_sec": 269.02323841074065,
+            "prompt_tokens": 149,
+            "prompt_tokens_per_sec": 5010.557815400045,
+            "valid": true
+          },
+          {
+            "status": 200,
+            "elapsed_ms": 29.799167008604854,
+            "items": 8,
+            "returned": 8,
+            "items_per_sec": 268.46388013765306,
+            "prompt_tokens": 149,
+            "prompt_tokens_per_sec": 5000.139767563789,
+            "valid": true
+          },
+          {
+            "status": 200,
+            "elapsed_ms": 29.834791988832876,
+            "items": 8,
+            "returned": 8,
+            "items_per_sec": 268.14331412112375,
+            "prompt_tokens": 149,
+            "prompt_tokens_per_sec": 4994.16922550593,
+            "valid": true
+          }
+        ],
+        "batch_valid": true,
+        "median_batch_items_per_sec": 268.14331412112375,
+        "median_batch_prompt_tokens_per_sec": 4994.16922550593,
+        "peak_rss_kib": 321584,
+        "peak_phys_footprint_kib": 310416,
+        "memory_samples": 58,
+        "memory_source": "libproc proc_pid_rusage"
+      },
+      "props": {
+        "object": "model",
+        "id": "embeddinggemma-2",
+        "model": "embeddinggemma-2",
+        "alias": "",
+        "underlying_model": "embeddinggemma-2",
+        "owned_by": "ghostane",
+        "context_length": 64,
+        "modalities": [
+          "text",
+          "audio"
+        ],
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "normalization": "l2",
+        "pooling": "mean",
+        "pooling_normalization": "l2",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "requested_quant": "fp16",
+        "source_dtype": "bf16-safetensors",
+        "effective_profile": "fp16",
+        "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "max_context_length": 64,
+        "length_buckets": [
+          {
+            "function": "embed_64",
+            "tokens": 64,
+            "slots": 8,
+            "schedule": "packed_square"
+          }
+        ],
+        "allow_truncate": false,
+        "truncation_policy": "reject-overlong",
+        "weight_source_sha256": "48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87",
+        "weight_source_files": {
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee",
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592",
+          "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+          "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+          "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87|profile=fp16|compute_units=cpuAndNeuralEngine|requested_quant=fp16",
+        "index_signatures": {
+          "128": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+          "256": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+          "512": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+          "768": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b"
+        }
+      },
+      "models": {
+        "object": "list",
+        "data": [
+          {
+            "object": "model",
+            "id": "embeddinggemma-2",
+            "model": "embeddinggemma-2",
+            "alias": "",
+            "underlying_model": "embeddinggemma-2",
+            "owned_by": "ghostane",
+            "context_length": 64,
+            "modalities": [
+              "text",
+              "audio"
+            ],
+            "output_dimensions": 768,
+            "mrl_dimensions": [
+              128,
+              256,
+              512,
+              768
+            ],
+            "normalization": "l2",
+            "pooling": "mean",
+            "pooling_normalization": "l2",
+            "profile": "fp16",
+            "compute_units": "cpuAndNeuralEngine",
+            "requested_quant": "fp16",
+            "source_dtype": "bf16-safetensors",
+            "effective_profile": "fp16",
+            "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_quantization": "none",
+            "function": "embed_64",
+            "bucket_tokens": 64,
+            "max_context_length": 64,
+            "length_buckets": [
+              {
+                "function": "embed_64",
+                "tokens": 64,
+                "slots": 8,
+                "schedule": "packed_square"
+              }
+            ],
+            "allow_truncate": false,
+            "truncation_policy": "reject-overlong",
+            "weight_source_sha256": "48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87",
+            "weight_source_files": {
+              "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee",
+              "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592",
+              "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+              "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+              "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+            },
+            "index_signature_algorithm": "sha256",
+            "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+            "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+            "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87|profile=fp16|compute_units=cpuAndNeuralEngine|requested_quant=fp16",
+            "index_signatures": {
+              "128": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+              "256": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+              "512": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+              "768": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b"
+            }
+          }
+        ]
+      },
+      "exit_code": 0,
+      "ioreg_pid_marker": "pid 66958",
+      "ioreg_pid_match": [
+        "\"IOUserClientCreator\" = \"pid 66958, ghost-ane-embed\""
+      ],
+      "stderr_log_file": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t29a-coreml-w8a16/docs/evidence/t29a-coreml-w8a16.fp16.service.log"
+    }
+  },
+  "comparison": {
+    "native_768_details": [
+      {
+        "id": "text-en-short",
+        "dimensions": 768,
+        "cosine": 0.9999110172229076,
+        "max_abs_diff": 0.001735225000000007
+      },
+      {
+        "id": "text-en-sentence",
+        "dimensions": 768,
+        "cosine": 0.9996321611981169,
+        "max_abs_diff": 0.004017360499999997
+      },
+      {
+        "id": "text-zh-basic",
+        "dimensions": 768,
+        "cosine": 0.9999144525705816,
+        "max_abs_diff": 0.001567877800000006
+      },
+      {
+        "id": "text-code",
+        "dimensions": 768,
+        "cosine": 0.9996413708684936,
+        "max_abs_diff": 0.0033470951000000027
+      },
+      {
+        "id": "text-multilingual",
+        "dimensions": 768,
+        "cosine": 0.9998297861781857,
+        "max_abs_diff": 0.003483966000000005
+      },
+      {
+        "id": "text-raw-literal",
+        "dimensions": 768,
+        "cosine": 0.9999140544491537,
+        "max_abs_diff": 0.001732280451
+      },
+      {
+        "id": "text-punctuation-whitespace",
+        "dimensions": 768,
+        "cosine": 0.9998269679429969,
+        "max_abs_diff": 0.0024441020510000003
+      },
+      {
+        "id": "text-near-bucket",
+        "dimensions": 768,
+        "cosine": 0.9998373572917977,
+        "max_abs_diff": 0.0021395390000000236
+      },
+      {
+        "id": "text-at-bucket-64",
+        "dimensions": 768,
+        "cosine": 0.9998275282440847,
+        "max_abs_diff": 0.0024368909999999966
+      }
+    ],
+    "mrl_details": [
+      {
+        "id": "text-en-short",
+        "dimensions": 128,
+        "cosine": 0.9999463867563617,
+        "max_abs_diff": 0.00287863599999999
+      },
+      {
+        "id": "text-en-short",
+        "dimensions": 256,
+        "cosine": 0.999920194836083,
+        "max_abs_diff": 0.0023749620000000082
+      },
+      {
+        "id": "text-en-short",
+        "dimensions": 512,
+        "cosine": 0.9999142531728336,
+        "max_abs_diff": 0.001968295000000009
+      },
+      {
+        "id": "text-en-short",
+        "dimensions": 768,
+        "cosine": 0.9999110172229076,
+        "max_abs_diff": 0.001735225000000007
+      },
+      {
+        "id": "text-en-sentence",
+        "dimensions": 128,
+        "cosine": 0.9997958454471568,
+        "max_abs_diff": 0.004626069199999999
+      },
+      {
+        "id": "text-en-sentence",
+        "dimensions": 256,
+        "cosine": 0.9996989821973818,
+        "max_abs_diff": 0.005420736999999995
+      },
+      {
+        "id": "text-en-sentence",
+        "dimensions": 512,
+        "cosine": 0.9996505674105763,
+        "max_abs_diff": 0.0045367702999999995
+      },
+      {
+        "id": "text-en-sentence",
+        "dimensions": 768,
+        "cosine": 0.9996321611981169,
+        "max_abs_diff": 0.004017360499999997
+      },
+      {
+        "id": "text-zh-basic",
+        "dimensions": 128,
+        "cosine": 0.9999524230120309,
+        "max_abs_diff": 0.002049862999999985
+      },
+      {
+        "id": "text-zh-basic",
+        "dimensions": 256,
+        "cosine": 0.9999258657459322,
+        "max_abs_diff": 0.002282769000000018
+      },
+      {
+        "id": "text-zh-basic",
+        "dimensions": 512,
+        "cosine": 0.9999182315448535,
+        "max_abs_diff": 0.0019097920000000213
+      },
+      {
+        "id": "text-zh-basic",
+        "dimensions": 768,
+        "cosine": 0.9999144525705816,
+        "max_abs_diff": 0.001567877800000006
+      },
+      {
+        "id": "text-code",
+        "dimensions": 128,
+        "cosine": 0.9997927908309525,
+        "max_abs_diff": 0.005914926500000001
+      },
+      {
+        "id": "text-code",
+        "dimensions": 256,
+        "cosine": 0.9997062515995754,
+        "max_abs_diff": 0.004836395399999999
+      },
+      {
+        "id": "text-code",
+        "dimensions": 512,
+        "cosine": 0.9996409811324031,
+        "max_abs_diff": 0.0037959069
+      },
+      {
+        "id": "text-code",
+        "dimensions": 768,
+        "cosine": 0.9996413708684936,
+        "max_abs_diff": 0.0033470951000000027
+      },
+      {
+        "id": "text-multilingual",
+        "dimensions": 128,
+        "cosine": 0.9998578292536097,
+        "max_abs_diff": 0.0061732680000000095
+      },
+      {
+        "id": "text-multilingual",
+        "dimensions": 256,
+        "cosine": 0.9998404983833349,
+        "max_abs_diff": 0.0049646339999999956
+      },
+      {
+        "id": "text-multilingual",
+        "dimensions": 512,
+        "cosine": 0.9998378080537912,
+        "max_abs_diff": 0.003952056999999995
+      },
+      {
+        "id": "text-multilingual",
+        "dimensions": 768,
+        "cosine": 0.9998297861781857,
+        "max_abs_diff": 0.003483966000000005
+      },
+      {
+        "id": "text-raw-literal",
+        "dimensions": 128,
+        "cosine": 0.9999340981163783,
+        "max_abs_diff": 0.0025588572000000004
+      },
+      {
+        "id": "text-raw-literal",
+        "dimensions": 256,
+        "cosine": 0.9999167209118573,
+        "max_abs_diff": 0.002212166999999987
+      },
+      {
+        "id": "text-raw-literal",
+        "dimensions": 512,
+        "cosine": 0.9999113675995723,
+        "max_abs_diff": 0.002009932418
+      },
+      {
+        "id": "text-raw-literal",
+        "dimensions": 768,
+        "cosine": 0.9999140544491537,
+        "max_abs_diff": 0.001732280451
+      },
+      {
+        "id": "text-punctuation-whitespace",
+        "dimensions": 128,
+        "cosine": 0.9998951097704546,
+        "max_abs_diff": 0.0036392729999999984
+      },
+      {
+        "id": "text-punctuation-whitespace",
+        "dimensions": 256,
+        "cosine": 0.9998442487800279,
+        "max_abs_diff": 0.003476659937
+      },
+      {
+        "id": "text-punctuation-whitespace",
+        "dimensions": 512,
+        "cosine": 0.9998238456261497,
+        "max_abs_diff": 0.002774884401
+      },
+      {
+        "id": "text-punctuation-whitespace",
+        "dimensions": 768,
+        "cosine": 0.9998269679429969,
+        "max_abs_diff": 0.0024441020510000003
+      },
+      {
+        "id": "text-near-bucket",
+        "dimensions": 128,
+        "cosine": 0.9999087567469532,
+        "max_abs_diff": 0.0031575099249
+      },
+      {
+        "id": "text-near-bucket",
+        "dimensions": 256,
+        "cosine": 0.9998674024938435,
+        "max_abs_diff": 0.0029186848999999994
+      },
+      {
+        "id": "text-near-bucket",
+        "dimensions": 512,
+        "cosine": 0.9998405823600148,
+        "max_abs_diff": 0.00241421349
+      },
+      {
+        "id": "text-near-bucket",
+        "dimensions": 768,
+        "cosine": 0.9998373572917977,
+        "max_abs_diff": 0.0021395390000000236
+      },
+      {
+        "id": "text-at-bucket-64",
+        "dimensions": 128,
+        "cosine": 0.9998986702742637,
+        "max_abs_diff": 0.0032404364000000047
+      },
+      {
+        "id": "text-at-bucket-64",
+        "dimensions": 256,
+        "cosine": 0.999852420189766,
+        "max_abs_diff": 0.0032619386999999944
+      },
+      {
+        "id": "text-at-bucket-64",
+        "dimensions": 512,
+        "cosine": 0.9998404222356183,
+        "max_abs_diff": 0.0026333369999999995
+      },
+      {
+        "id": "text-at-bucket-64",
+        "dimensions": 768,
+        "cosine": 0.9998275282440847,
+        "max_abs_diff": 0.0024368909999999966
+      }
+    ],
+    "native_768": {
+      "count": 9,
+      "min_cosine": 0.9996321611981169,
+      "max_abs_diff": 0.004017360499999997
+    },
+    "mrl_all": {
+      "count": 36,
+      "min_cosine": 0.9996321611981169,
+      "max_abs_diff": 0.0061732680000000095
+    }
+  },
+  "signature_checks": {
+    "w8_vs_fp16_default": true,
+    "per_dimension": {
+      "128": true,
+      "256": true,
+      "512": true,
+      "768": true
+    },
+    "w8_requested_quant": true,
+    "w8_actual_profile": true,
+    "weights_compressed_activation_fp16": true,
+    "w8_preimage_has_profile_and_request": true
+  },
+  "read_only_source": {
+    "before": {
+      "1_Pooling/config.json": {
+        "bytes": 90,
+        "mtime_ns": 1797596782584679910,
+        "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+      },
+      "2_Normalize/config.json": {
+        "bytes": 97,
+        "mtime_ns": 1797596783701825026,
+        "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+      },
+      "README.md": {
+        "bytes": 22234,
+        "mtime_ns": 1797596786005125933,
+        "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+      },
+      "config.json": {
+        "bytes": 4455,
+        "mtime_ns": 1797596742347918638,
+        "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+      },
+      "config_sentence_transformers.json": {
+        "bytes": 1565,
+        "mtime_ns": 1797596784822563735,
+        "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+      },
+      "model.safetensors": {
+        "bytes": 1488915288,
+        "mtime_ns": 1797598270168288815,
+        "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+      },
+      "modules.json": {
+        "bytes": 413,
+        "mtime_ns": 1797596781467050707,
+        "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+      },
+      "tokenizer.json": {
+        "bytes": 32170510,
+        "mtime_ns": 1797596779292881458,
+        "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+      },
+      "tokenizer_config.json": {
+        "bytes": 1599,
+        "mtime_ns": 1797596780352393276,
+        "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+      }
+    },
+    "after": {
+      "1_Pooling/config.json": {
+        "bytes": 90,
+        "mtime_ns": 1797596782584679910,
+        "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+      },
+      "2_Normalize/config.json": {
+        "bytes": 97,
+        "mtime_ns": 1797596783701825026,
+        "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+      },
+      "README.md": {
+        "bytes": 22234,
+        "mtime_ns": 1797596786005125933,
+        "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+      },
+      "config.json": {
+        "bytes": 4455,
+        "mtime_ns": 1797596742347918638,
+        "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+      },
+      "config_sentence_transformers.json": {
+        "bytes": 1565,
+        "mtime_ns": 1797596784822563735,
+        "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+      },
+      "model.safetensors": {
+        "bytes": 1488915288,
+        "mtime_ns": 1797598270168288815,
+        "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+      },
+      "modules.json": {
+        "bytes": 413,
+        "mtime_ns": 1797596781467050707,
+        "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+      },
+      "tokenizer.json": {
+        "bytes": 32170510,
+        "mtime_ns": 1797596779292881458,
+        "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+      },
+      "tokenizer_config.json": {
+        "bytes": 1599,
+        "mtime_ns": 1797596780352393276,
+        "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+      }
+    },
+    "unchanged": true
+  },
+  "summary": {
+    "all_passed": true,
+    "checks": {
+      "cli": true,
+      "w8_pack": true,
+      "fp16_pack": true,
+      "w8_cases": true,
+      "fp16_cases": true,
+      "w8_mrl": true,
+      "fp16_mrl": true,
+      "w8_boundary": true,
+      "fp16_boundary": true,
+      "audit": true,
+      "props_w8": true,
+      "props_fp16": true,
+      "signature": true,
+      "signature_dims": true,
+      "w8_ane_plan": true,
+      "w8_ioreg_pid": true,
+      "w8_exit": true,
+      "fp16_exit": true,
+      "source_unchanged": true
+    },
+    "cli_passed": 9,
+    "cli_total": 9,
+    "w8_cases_min_cosine": 0.999654203116055,
+    "w8_mrl_min_cosine": 0.999654203116055,
+    "fp16_cases_min_cosine": 0.9999840935370621,
+    "fp16_mrl_min_cosine": 0.9999840935370621,
+    "w8_threshold": 0.995,
+    "fp16_threshold": 0.995,
+    "bounded_scope": "EmbeddingGemma 2 official high-precision safetensors, text trunk embed_64 short bucket, 768-dim + MRL 128/256/512/768; W8A16 long buckets/media towers not implemented in T29a"
+  }
+}

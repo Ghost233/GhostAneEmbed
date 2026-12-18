@@ -390,6 +390,36 @@ bool read_conversion_report(const std::string &entry_dir, GemmaEmbeddingInfo *in
     info->weight_blobs = static_cast<std::size_t>(package->at("weight_blobs").as_int64());
     info->model_bytes = static_cast<std::uint64_t>(package->at("model_mlmodel_bytes").as_int64());
     info->raw_weight_bytes = static_cast<std::uint64_t>(package->at("weight_bin_bytes").as_int64());
+    auto optional_string = [&](const Json &object, const char *key, std::string *out) {
+      if (const Json *field = object.find(key); field != nullptr && field->is_string()) *out = field->as_string();
+    };
+    optional_string(document, "weight_precision", &info->weight_precision);
+    optional_string(document, "activation_precision", &info->activation_precision);
+    optional_string(document, "weight_quantization", &info->weight_quantization);
+    if (const Json *quantization = document.find("quantization");
+        quantization != nullptr && quantization->is_object()) {
+      auto optional_u64 = [&](const char *key, std::uint64_t *out) {
+        if (const Json *field = quantization->find(key); field != nullptr && field->is_number() &&
+            field->as_int64() >= 0) {
+          *out = static_cast<std::uint64_t>(field->as_int64());
+        }
+      };
+      auto optional_number = [&](const char *key, double *out) {
+        if (const Json *field = quantization->find(key); field != nullptr && field->is_number()) {
+          *out = field->as_number();
+        }
+      };
+      optional_u64("source_tensors", &info->quantized_source_tensors);
+      optional_u64("source_elements", &info->quantized_source_elements);
+      optional_u64("affine_dequantize_ops", &info->affine_dequantize_ops);
+      optional_u64("int8_payload_bytes", &info->int8_weight_payload_bytes);
+      optional_u64("scale_bytes", &info->scale_bytes);
+      optional_u64("logical_zero_point_bytes", &info->logical_zero_point_bytes);
+      optional_u64("zero_rows", &info->zero_weight_rows);
+      optional_u64("clipped_values", &info->clipped_weight_values);
+      optional_number("max_abs_dequantization_error", &info->max_abs_quantization_error);
+      optional_number("rms_dequantization_error", &info->rms_quantization_error);
+    }
     if (const Json *details = document.find("source_details"); details != nullptr && details->is_object()) {
       if (const Json *quantized = details->find("quantized_modules");
           quantized != nullptr && quantized->is_number() && quantized->as_int64() >= 0) {
@@ -803,9 +833,24 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   if (!ane_quant_is_implemented(options.quant)) {
     return fail("requested --ane-quant mode is not implemented by this build");
   }
+  if (!ane_quant_supported_for_backend(AneQuantBackend::kGemmaCoreMl, options.quant)) {
+    return fail("requested --ane-quant mode is not supported by the EmbeddingGemma 2 Core ML backend");
+  }
   const bool gguf_mode = looks_like_gemma_gguf_file(options.model_dir);
   const bool mlx_mode = !gguf_mode && looks_like_gemma_mlx_directory(options.model_dir);
   const bool raw_mode = !gguf_mode && !mlx_mode && looks_like_gemma_safetensors_directory(options.model_dir);
+  const bool w8a16_mode = options.quant == AneQuantMode::kW8A16;
+  if (w8a16_mode) {
+    if (!raw_mode) {
+      const std::string source_kind = gguf_mode ? "GGUF" : (mlx_mode ? "MLX affine" : "prebuilt Core ML package");
+      return fail("option '--ane-quant w8a16' is not supported for " + source_kind +
+                  " source; W8A16 requires the read-only official high-precision EmbeddingGemma 2 safetensors "
+                  "directory (prebuilt/pre-quantized sources are rejected explicitly, never silently reported as w8a16)");
+    }
+    if (!options.mmproj.empty()) {
+      return fail("option '--mmproj' is not supported with '--ane-quant w8a16': W8A16 currently serves the text trunk only");
+    }
+  }
   const std::string root = options.model_dir;
   const bool generated_mode = raw_mode || gguf_mode || mlx_mode;
   std::string gguf_source_dtype;
@@ -817,9 +862,6 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   if (mlx_mode && !gemma_mlx_source_dtype(root, &mlx_source_dtype, &cache_error)) {
     return fail(cache_error);
   }
-  // T13a/T14/T17/T32: fingerprint the read-only input before quant selection. The
-  // Gemma input_version is the source fingerprint (also persisted in the Core
-  // ML cache manifest source.sha256 and printed in the cache decision log).
   CoreMlSourceFingerprint source_fingerprint;
   if (gguf_mode) {
     if (!compute_gemma_gguf_source_fingerprint(root, &source_fingerprint, &cache_error)) {
@@ -877,6 +919,25 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
                                         : "MLX affine import serves the text trunk only (no vision package)";
   } else if (!resolve_gemma_vision_resources(vision_options, &vision_resources, &vision_resolve_error)) {
     return fail(vision_resolve_error);
+  }
+  if (w8a16_mode) {
+    // W8A16 is implemented for the text trunk only in T29a. Auto-discovered
+    // raw media weights stay unadvertised and unloaded rather than being
+    // mislabeled or converted to a different precision for this profile.
+    if (audio_resources.available) {
+      audio_resources.available = false;
+      audio_resources.needs_conversion = false;
+      audio_resources.package_path.clear();
+      audio_resources.source = "unavailable";
+      audio_resources.detail = "--ane-quant w8a16 currently serves the text trunk only; media towers are not prepared";
+    }
+    if (vision_resources.available) {
+      vision_resources.available = false;
+      vision_resources.package_path.clear();
+      vision_resources.position_embeddings_path.clear();
+      vision_resources.source = "unavailable";
+      vision_resources.detail = "--ane-quant w8a16 currently serves the text trunk only; media towers are not prepared";
+    }
   }
 
   @autoreleasepool {
@@ -1020,10 +1081,14 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.effective_profile = quant_policy.effective_profile;
     impl.metadata.quant_selection = quant_resolution.selection;
     impl.metadata.weight_conversion =
-        gguf_mode ? gguf_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
+        w8a16_mode ? quant_policy.weight_conversion
+                   : (gguf_mode ? gguf_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
                   : (mlx_mode ? mlx_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
                               : (raw_mode ? "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant"
-                                          : quant_policy.weight_conversion));
+                                          : quant_policy.weight_conversion)));
+    impl.metadata.weight_precision = quant_policy.weight_precision;
+    impl.metadata.activation_precision = quant_policy.activation_precision;
+    impl.metadata.weight_quantization = quant_policy.weight_quantization;
     impl.metadata.function_name = kFunctionName;
     impl.metadata.bucket_tokens = kBucketTokens;
 
@@ -1038,6 +1103,9 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.cache_profile = cache_config.profile;
     impl.info.cache_compute_units = cache_config.compute_units;
     impl.info.cache_os_version = cache_config.os_version;
+    impl.info.weight_precision = quant_policy.weight_precision;
+    impl.info.activation_precision = quant_policy.activation_precision;
+    impl.info.weight_quantization = quant_policy.weight_quantization;
     impl.info.raw_safetensors_mode = raw_mode;
     impl.info.gguf_mode = gguf_mode;
     impl.info.gguf_source_dtype = gguf_source_dtype;
@@ -1125,7 +1193,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
                       : (mlx_mode ? generate_gemma_mlx_coreml_package(root, generated_stage, &source_fingerprint,
                                                                       &package_report, &generation_error)
                                   : generate_gemma_coreml_package(root, generated_stage, &source_fingerprint,
-                                                                 &package_report, &generation_error));
+                                                                 &package_report, &generation_error, w8a16_mode));
         if (!generated) {
           cleanup_all();
           return fail(generation_error + " (cache entry '" + cache_paths.entry_dir + "')");

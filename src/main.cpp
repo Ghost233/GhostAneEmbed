@@ -123,6 +123,23 @@ ghostane::Json gemma_pack_report(const ghostane::CacheDirResolution &cache_resol
   report.set("effective_profile", ghostane::Json(md.effective_profile));
   report.set("source_dtype", ghostane::Json(md.source_dtype));
   report.set("weight_conversion", ghostane::Json(md.weight_conversion));
+  report.set("weight_precision", ghostane::Json(md.weight_precision));
+  report.set("activation_precision", ghostane::Json(md.activation_precision));
+  report.set("weight_quantization", ghostane::Json(md.weight_quantization));
+  if (info.affine_dequantize_ops != 0) {
+    ghostane::Json quant = ghostane::Json::object();
+    quant.set("source_tensors", ghostane::Json(static_cast<long long>(info.quantized_source_tensors)));
+    quant.set("source_elements", ghostane::Json(static_cast<long long>(info.quantized_source_elements)));
+    quant.set("affine_dequantize_ops", ghostane::Json(static_cast<long long>(info.affine_dequantize_ops)));
+    quant.set("int8_payload_bytes", ghostane::Json(static_cast<long long>(info.int8_weight_payload_bytes)));
+    quant.set("scale_bytes", ghostane::Json(static_cast<long long>(info.scale_bytes)));
+    quant.set("logical_zero_point_bytes", ghostane::Json(static_cast<long long>(info.logical_zero_point_bytes)));
+    quant.set("zero_rows", ghostane::Json(static_cast<long long>(info.zero_weight_rows)));
+    quant.set("clipped_values", ghostane::Json(static_cast<long long>(info.clipped_weight_values)));
+    quant.set("max_abs_dequantization_error", ghostane::Json(info.max_abs_quantization_error));
+    quant.set("rms_dequantization_error", ghostane::Json(info.rms_quantization_error));
+    report.set("quantization", std::move(quant));
+  }
   report.set("output_dimensions", ghostane::Json(static_cast<long long>(md.default_dimensions)));
   ghostane::Json mrl = ghostane::Json::array();
   for (const std::size_t dimension : md.mrl_dimensions) {
@@ -753,9 +770,11 @@ int main(int argc, char **argv) {
         const ghostane::ModelMetadata &md = loaded->metadata();
         std::fprintf(stderr,
                      "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
-                     "profile=%s weight_conversion=%s\n",
+                     "profile=%s weight_conversion=%s weight_precision=%s activation_precision=%s "
+                     "weight_quantization=%s\n",
                      ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
-                     md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
+                     md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str(),
+                     md.weight_precision.c_str(), md.activation_precision.c_str(), md.weight_quantization.c_str());
         log_quant_selection(md);
         if (modality_idle_timeout_seconds > 0) {
           std::fprintf(stderr,
@@ -899,6 +918,25 @@ int main(int argc, char **argv) {
                      info.graph_operations, info.weight_blobs, static_cast<unsigned long long>(info.model_bytes),
                      static_cast<unsigned long long>(info.raw_weight_bytes));
       }
+      if (info.affine_dequantize_ops != 0) {
+        std::fprintf(stderr,
+                     "%s: gemma w8a16 quantization profile=%s weight_precision=%s activation_precision=%s "
+                     "op=constexpr_affine_dequantize granularity=per-output-channel axis=0 "
+                     "source_tensors=%llu source_elements=%llu affine_ops=%llu int8_payload_bytes=%llu "
+                     "scale_bytes=%llu logical_zero_point_bytes=%llu zero_rows=%llu clipped_values=%llu "
+                     "max_abs_dequantization_error=%.9g rms_dequantization_error=%.9g\n",
+                     ghostane::kProgramName, info.cache_profile.c_str(), info.weight_precision.c_str(),
+                     info.activation_precision.c_str(),
+                     static_cast<unsigned long long>(info.quantized_source_tensors),
+                     static_cast<unsigned long long>(info.quantized_source_elements),
+                     static_cast<unsigned long long>(info.affine_dequantize_ops),
+                     static_cast<unsigned long long>(info.int8_weight_payload_bytes),
+                     static_cast<unsigned long long>(info.scale_bytes),
+                     static_cast<unsigned long long>(info.logical_zero_point_bytes),
+                     static_cast<unsigned long long>(info.zero_weight_rows),
+                     static_cast<unsigned long long>(info.clipped_weight_values),
+                     info.max_abs_quantization_error, info.rms_quantization_error);
+      }
       if (info.gguf_mode) {
         std::fprintf(stderr,
                      "%s: gemma gguf conversion decision=%s calls=%d conversion_ms=%.3f report=%s "
@@ -933,9 +971,10 @@ int main(int argc, char **argv) {
                      static_cast<unsigned long long>(info.raw_weight_bytes));
       }
       std::fprintf(stderr,
-                   "%s: embedding engine ready: model=%s compute_units=cpuAndNeuralEngine profile=fp16 "
+                   "%s: embedding engine ready: model=%s compute_units=%s profile=%s "
                    "bucket=%zu tokens (/health 200 ok)\n",
-                   ghostane::kProgramName, info.model_name.c_str(), info.bucket_tokens);
+                   ghostane::kProgramName, info.model_name.c_str(), info.cache_compute_units.c_str(),
+                   info.cache_profile.c_str(), info.bucket_tokens);
       {
         std::string bucket_functions;
         for (const ghostane::GemmaTextBucket &bucket : info.text_buckets) {
@@ -952,9 +991,11 @@ int main(int argc, char **argv) {
       const ghostane::ModelMetadata &md = loaded->metadata();
       std::fprintf(stderr,
                    "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
-                   "profile=%s weight_conversion=%s\n",
+                   "profile=%s weight_conversion=%s weight_precision=%s activation_precision=%s "
+                   "weight_quantization=%s\n",
                    ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
-                   md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
+                   md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str(),
+                   md.weight_precision.c_str(), md.activation_precision.c_str(), md.weight_quantization.c_str());
       log_quant_selection(md);
     });
     std::fprintf(stderr,

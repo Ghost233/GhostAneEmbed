@@ -168,6 +168,11 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
   body += ",\"effective_profile\":" +
           json::quote(metadata.effective_profile.empty() ? metadata.profile : metadata.effective_profile);
   body += ",\"weight_conversion\":" + json::quote(metadata.weight_conversion);
+  body += ",\"weight_precision\":" + json::quote(metadata.weight_precision.empty() ? "fp16" : metadata.weight_precision);
+  body += ",\"activation_precision\":" +
+          json::quote(metadata.activation_precision.empty() ? "fp16" : metadata.activation_precision);
+  body += ",\"weight_quantization\":" +
+          json::quote(metadata.weight_quantization.empty() ? "none" : metadata.weight_quantization);
   const std::string quant_selection_json = render_quant_selection_json(metadata);
   if (!quant_selection_json.empty()) body += ",\"quant_selection\":" + quant_selection_json;
   body += ",\"function\":" + json::quote(metadata.function_name);
