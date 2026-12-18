@@ -1,0 +1,131 @@
+
+[CLI: -m/--model and help]
+ok   --help exits 0
+ok   --help mentions -m
+ok   --help mentions --model
+ok   --help mentions /tokenize
+ok   --help mentions /detokenize
+ok   --help mentions GGUF
+ok   --help mentions add_special
+ok   --help mentions skip_special_tokens
+ok   -m without a value is rejected with a diagnostic naming -m
+ok   --model without a value is rejected with a diagnostic naming --model
+
+[missing and malformed tokenizer resources]
+ok   nonexistent -m path: exits non-zero
+ok   nonexistent -m path: diagnostic mentions '/tmp/ghostane-tok-missing-83359.gguf' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-missing-83359.gguf': cannot open model file '/tmp/ghostane-tok-missing-83359.gguf': No such file or directory
+)
+ok   nonexistent -m path: diagnostic mentions 'cannot open' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-missing-83359.gguf': cannot open model file '/tmp/ghostane-tok-missing-83359.gguf': No such file or directory
+)
+ok   -m directory: exits non-zero
+ok   -m directory: diagnostic mentions '/tmp/ghostane-tok-test-5Qgyi6' (output: ghost-ane-embed: '/tmp/ghostane-tok-test-5Qgyi6' is a directory without a compatible EmbeddingGemma 2 Core ML package: missing 'EmbeddingGemma2Text.mlpackage'
+)
+ok   -m directory: diagnostic mentions 'directory' (output: ghost-ane-embed: '/tmp/ghostane-tok-test-5Qgyi6' is a directory without a compatible EmbeddingGemma 2 Core ML package: missing 'EmbeddingGemma2Text.mlpackage'
+)
+ok   non-GGUF file: exits non-zero
+ok   non-GGUF file: diagnostic mentions '/tmp/ghostane-tok-test-aKUJo3' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-aKUJo3': '/tmp/ghostane-tok-test-aKUJo3' is not a GGUF file (bad magic)
+)
+ok   non-GGUF file: diagnostic mentions 'not a GGUF file' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-aKUJo3': '/tmp/ghostane-tok-test-aKUJo3' is not a GGUF file (bad magic)
+)
+ok   truncated GGUF header: exits non-zero
+ok   truncated GGUF header: diagnostic mentions '/tmp/ghostane-tok-test-X4oUBH' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-X4oUBH': '/tmp/ghostane-tok-test-X4oUBH': unexpected end of file while reading GGUF metadata
+)
+ok   truncated GGUF header: diagnostic mentions 'unexpected end of file' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-X4oUBH': '/tmp/ghostane-tok-test-X4oUBH': unexpected end of file while reading GGUF metadata
+)
+ok   GGUF missing tokenizer.ggml.tokens: exits non-zero
+ok   GGUF missing tokenizer.ggml.tokens: diagnostic mentions '/tmp/ghostane-tok-test-MNld2J' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-MNld2J': '/tmp/ghostane-tok-test-MNld2J': missing tokenizer metadata 'tokenizer.ggml.tokens'
+)
+ok   GGUF missing tokenizer.ggml.tokens: diagnostic mentions 'tokenizer.ggml.tokens' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-MNld2J': '/tmp/ghostane-tok-test-MNld2J': missing tokenizer metadata 'tokenizer.ggml.tokens'
+)
+ok   GGUF missing tokenizer.ggml.merges: exits non-zero
+ok   GGUF missing tokenizer.ggml.merges: diagnostic mentions '/tmp/ghostane-tok-test-Am4dKd' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-Am4dKd': '/tmp/ghostane-tok-test-Am4dKd': missing tokenizer metadata 'tokenizer.ggml.merges'
+)
+ok   GGUF missing tokenizer.ggml.merges: diagnostic mentions 'tokenizer.ggml.merges' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-Am4dKd': '/tmp/ghostane-tok-test-Am4dKd': missing tokenizer metadata 'tokenizer.ggml.merges'
+)
+ok   GGUF merge referencing unknown token: exits non-zero
+ok   GGUF merge referencing unknown token: diagnostic mentions '/tmp/ghostane-tok-test-GdlIBY' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-GdlIBY': '/tmp/ghostane-tok-test-GdlIBY': merge at rank 0 references an unknown token: 'a missing-token'
+)
+ok   GGUF merge referencing unknown token: diagnostic mentions 'merge' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-GdlIBY': '/tmp/ghostane-tok-test-GdlIBY': merge at rank 0 references an unknown token: 'a missing-token'
+)
+ok   unsupported tokenizer.ggml.model: exits non-zero
+ok   unsupported tokenizer.ggml.model: diagnostic mentions '/tmp/ghostane-tok-test-PfFb3e' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-PfFb3e': '/tmp/ghostane-tok-test-PfFb3e': unsupported tokenizer model 'llama' (expected 'gemma4')
+)
+ok   unsupported tokenizer.ggml.model: diagnostic mentions 'gemma4' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-PfFb3e': '/tmp/ghostane-tok-test-PfFb3e': unsupported tokenizer model 'llama' (expected 'gemma4')
+)
+ok   token_type length mismatch: exits non-zero
+ok   token_type length mismatch: diagnostic mentions '/tmp/ghostane-tok-test-2HnNA8' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-2HnNA8': '/tmp/ghostane-tok-test-2HnNA8': tokenizer metadata 'tokenizer.ggml.token_type' has 3 entries but 'tokenizer.ggml.tokens' has 8
+)
+ok   token_type length mismatch: diagnostic mentions 'token_type' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-2HnNA8': '/tmp/ghostane-tok-test-2HnNA8': tokenizer metadata 'tokenizer.ggml.token_type' has 3 entries but 'tokenizer.ggml.tokens' has 8
+)
+ok   GGUF declaring add_eos_token=false: exits non-zero
+ok   GGUF declaring add_eos_token=false: diagnostic mentions '/tmp/ghostane-tok-test-v7JXOS' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-v7JXOS': '/tmp/ghostane-tok-test-v7JXOS': unsupported tokenizer configuration: 'tokenizer.ggml.add_eos_token' must be true
+)
+ok   GGUF declaring add_eos_token=false: diagnostic mentions 'add_eos_token' (output: ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-tok-test-v7JXOS': '/tmp/ghostane-tok-test-v7JXOS': unsupported tokenizer configuration: 'tokenizer.ggml.add_eos_token' must be true
+)
+
+[service without -m: tokenizer endpoints are not ready]
+ok   service without -m listens
+ok   unloaded /tokenize returns 503
+ok   unloaded /tokenize explains that no tokenizer is loaded
+ok   unloaded /detokenize returns 503
+ok   unloaded /detokenize explains that no tokenizer is loaded
+ok   unloaded /health stays 503 not_loaded
+ok   unloaded service shuts down cleanly
+
+[metadata-only GGUF keeps the T02 tokenizer-only contract]
+ok   metadata-only GGUF (tensor_count=0) listens in legacy tokenizer mode
+ok   metadata-only GGUF keeps /health 503 not_loaded
+ok   metadata-only GGUF /tokenize uses byte-fallback vocabulary [2,101,1]
+ok   metadata-only GGUF /detokenize restores byte-fallback text
+ok   metadata-only GGUF does not claim an embedding model (/v1/embeddings 503)
+ok   metadata-only GGUF log reports tokenizer loaded while inference model is not loaded
+ok   metadata-only tokenizer-only service shuts down cleanly
+
+[official tokenizer reference cases over live HTTP]
+ok   cases.json parses: 
+ok   cases.json has tokenize_cases array
+ok   cases.json has detokenize_cases array
+ok   reference is pinned to google/embeddinggemma-2
+ok   reference is pinned to revision f9972ac22e696a105c482202646979e33e4b5a1e
+ok   service with -m listens
+ok   complete GGUF reports loading (503) or ready (200) during startup, never not_loaded
+ok   complete GGUF with embedded tokenizer reaches /health 200 ok after native conversion
+ok   all 43 official tokenize cases match exactly (0 mismatches)
+ok   default /tokenize (add_special=true, parse_special=true) matches official defaults (0 mismatches)
+ok   with_pieces=true raw vocabulary pieces match official decode_tokens (0 mismatches)
+ok   all 101 official detokenize cases match exactly (0 mismatches)
+ok   default /detokenize (skip_special_tokens=true) matches official defaults (0 mismatches)
+ok   plain-text round trip restores exact text: hello world
+ok   plain-text round trip restores exact text: 中文分词测试
+ok   plain-text round trip restores exact text: Hello, 世界! 🌍
+ok   plain-text round trip restores exact text:   hello   world  
+ok   plain-text round trip restores exact text: def f():
+	return 1
+
+
+[malformed HTTP requests and unsupported methods]
+ok   invalid JSON returns 400
+ok   missing content returns 400 naming content
+ok   non-string content returns 400
+ok   non-boolean add_special returns 400 naming add_special
+ok   non-boolean parse_special returns 400 naming parse_special
+ok   non-boolean with_pieces returns 400 naming with_pieces
+ok   unknown field returns 400 naming it
+ok   invalid UTF-8 in request returns 400
+ok   lone UTF-16 surrogate escape returns 400
+ok   missing tokens returns 400 naming tokens
+ok   non-array tokens returns 400 naming tokens
+ok   non-integer token id returns 400
+ok   string token id returns 400
+ok   out-of-range token id returns 400 naming the id
+ok   negative token id returns 400 naming the id
+ok   non-boolean skip_special_tokens returns 400 naming it
+ok   GET /tokenize returns 405
+ok   GET /detokenize returns 405
+ok   POST unknown route returns 404
+ok   POST /health returns 405
+ok   complete GGUF service log reports tokenizer plus native conversion and ready embedding engine
+ok   service with -m shuts down cleanly on SIGTERM
+ok   source GGUF file size and mtime are unchanged after loading
+
+95 checks, 0 failures

@@ -30,6 +30,7 @@
 #include "ane_quant.h"
 #include "coreml_cache.h"
 #include "gemma_safetensors_converter.h"
+#include "gemma_gguf_converter.h"
 #include "gemma_vision.h"
 #include "json_dom.h"
 #include "wemm_weights.h"
@@ -233,9 +234,8 @@ bool allocate_generated_staging_dir(const CoreMlCachePaths &paths, std::string *
   return false;
 }
 
-bool publish_generated_assets(const CoreMlCachePaths &paths, const std::string &staging_dir, std::string *error) {
-  const std::string names[] = {"EmbeddingGemma2Text.mlpackage", "embeddings.bf16", "tokenizer.json",
-                               "conversion_report.json"};
+bool publish_generated_assets(const CoreMlCachePaths &paths, const std::string &staging_dir,
+                              const std::vector<std::string> &names, std::string *error) {
   for (const std::string &name : names) {
     const std::string staged = staging_dir + "/" + name;
     const std::string target = paths.entry_dir + "/" + name;
@@ -295,6 +295,9 @@ bool read_conversion_report(const std::string &entry_dir, GemmaEmbeddingInfo *in
           if (name == "model.safetensors") info->source_model_sha256 = digest;
           else if (name == "config.json") info->source_config_sha256 = digest;
           else if (name == "tokenizer.json") info->source_tokenizer_sha256 = digest;
+          else if (name.size() >= 5 && name.compare(name.size() - 5, 5, ".gguf") == 0) {
+            info->source_gguf_sha256 = digest;
+          }
         }
       }
     }
@@ -357,6 +360,12 @@ bool validate_gemma_model_directory(const std::string &model_dir, std::string *e
   };
   std::error_code ec;
   const std::filesystem::path root(model_dir);
+  if (std::filesystem::is_regular_file(root, ec)) {
+    if (!looks_like_gemma_gguf_file(model_dir)) {
+      return fail("'" + model_dir + "' is not a GGUF high-precision model file");
+    }
+    return validate_gemma_gguf_file(model_dir, error);
+  }
   if (!std::filesystem::is_directory(root, ec)) {
     return fail("'" + model_dir + "' is not a directory");
   }
@@ -400,6 +409,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     return fail("requested --ane-quant mode is not implemented by this build");
   }
   const AneQuantPolicy quant_policy = ane_quant_policy(AneQuantBackend::kGemmaCoreMl, options.quant);
+  const bool gguf_mode = looks_like_gemma_gguf_file(options.model_dir);
 
   GemmaVisionOptions vision_options;
   vision_options.model_dir = options.model_dir;
@@ -408,7 +418,14 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   vision_options.requested_quant = quant_policy.requested_quant;
   GemmaVisionResources vision_resources;
   std::string vision_resolve_error;
-  if (!resolve_gemma_vision_resources(vision_options, &vision_resources, &vision_resolve_error)) {
+  if (gguf_mode) {
+    if (!options.mmproj.empty()) {
+      return fail("option '--mmproj' is not supported for GGUF high-precision text import");
+    }
+    vision_resources.available = false;
+    vision_resources.source = "unavailable";
+    vision_resources.detail = "GGUF high-precision import serves the text trunk only (no vision package)";
+  } else if (!resolve_gemma_vision_resources(vision_options, &vision_resources, &vision_resolve_error)) {
     return fail(vision_resolve_error);
   }
 
@@ -436,6 +453,12 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.vision_function = kGemmaVisionFunctionName;
     const std::string root = options.model_dir;
     const bool raw_mode = looks_like_gemma_safetensors_directory(root);
+    const bool generated_mode = raw_mode || gguf_mode;
+    std::string gguf_source_dtype;
+    std::string cache_error;
+    if (gguf_mode && !gemma_gguf_source_dtype(root, &gguf_source_dtype, &cache_error)) {
+      return fail(cache_error);
+    }
 
     // T13a/T14: read-only sources are fingerprinted into a content-addressed
     // user cache entry. A raw safetensors directory is converted natively into
@@ -448,11 +471,15 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     cache_config.compute_units = "cpuAndNeuralEngine";
     cache_config.profile = quant_policy.effective_profile;
     cache_config.requested_quant = quant_policy.requested_quant;
+    cache_config.source_dtype = gguf_mode ? gguf_source_dtype : "";
     NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
     cache_config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
     CoreMlSourceFingerprint source_fingerprint;
-    std::string cache_error;
-    if (raw_mode) {
+    if (gguf_mode) {
+      if (!compute_gemma_gguf_source_fingerprint(root, &source_fingerprint, &cache_error)) {
+        return fail("cannot fingerprint read-only EmbeddingGemma 2 GGUF source: " + cache_error);
+      }
+    } else if (raw_mode) {
       if (!compute_gemma_raw_source_fingerprint(root, &source_fingerprint, &cache_error)) {
         return fail("cannot fingerprint read-only EmbeddingGemma 2 safetensors source: " + cache_error);
       }
@@ -461,10 +488,12 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     }
     const std::string cache_key = compute_coreml_cache_key(source_fingerprint, cache_config);
     const CoreMlCachePaths cache_paths = coreml_cache_paths(options.cache_dir, cache_key);
-    const std::string package_path = raw_mode ? cache_paths.entry_dir + "/" + kPackageDirName
-                                            : root + "/" + kPackageDirName;
-    const std::string tokenizer_path = raw_mode ? cache_paths.entry_dir + "/tokenizer.json" : root + "/tokenizer.json";
-    const std::string table_path = raw_mode ? cache_paths.entry_dir + "/embeddings.bf16" : root + "/embeddings.bf16";
+    const std::string package_path = generated_mode ? cache_paths.entry_dir + "/" + kPackageDirName
+                                                    : root + "/" + kPackageDirName;
+    const std::string tokenizer_path = gguf_mode ? ""
+                                                 : (raw_mode ? cache_paths.entry_dir + "/tokenizer.json"
+                                                             : root + "/tokenizer.json");
+    const std::string table_path = generated_mode ? cache_paths.entry_dir + "/embeddings.bf16" : root + "/embeddings.bf16";
     auto find_source_sha = [&](const std::string &relative_path) -> std::string {
       for (const CoreMlFileDigest &entry : source_fingerprint.files) {
         if (entry.path == relative_path) return entry.sha256;
@@ -474,7 +503,11 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     std::string backend_error;
     auto load_tokenizer_and_table = [&]() -> bool {
       std::string tokenizer_error;
-      impl.tokenizer = GemmaTokenizer::load_from_tokenizer_json(tokenizer_path, &tokenizer_error);
+      if (gguf_mode) {
+        impl.tokenizer = GemmaTokenizer::load_from_gguf(root, &tokenizer_error);
+      } else {
+        impl.tokenizer = GemmaTokenizer::load_from_tokenizer_json(tokenizer_path, &tokenizer_error);
+      }
       if (!impl.tokenizer) {
         backend_error = tokenizer_error;
         return false;
@@ -505,7 +538,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     // Package-mode sources already provide tokenizer/table; load them before
     // any cache compilation exactly as T13a did. Raw mode gets them from the
     // generated cache entry after conversion/compile/publish.
-    if (!raw_mode && !load_tokenizer_and_table()) return fail(backend_error);
+    if (!generated_mode && !load_tokenizer_and_table()) return fail(backend_error);
     impl.metadata.model = kModelName;
     impl.metadata.context_length = kBucketTokens;
     impl.metadata.modalities = impl.vision_available ? std::vector<std::string>{"text", "image"}
@@ -516,10 +549,14 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.profile = quant_policy.effective_profile;
     impl.metadata.compute_units = cache_config.compute_units;
     impl.metadata.requested_quant = quant_policy.requested_quant;
-    impl.metadata.source_dtype = raw_mode ? "bf16-safetensors" : quant_policy.source_dtype;
+    impl.metadata.source_dtype = gguf_mode ? gguf_source_dtype
+                                           : (raw_mode ? "bf16-safetensors" : quant_policy.source_dtype);
     impl.metadata.effective_profile = quant_policy.effective_profile;
     impl.metadata.weight_conversion =
-        raw_mode ? "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant" : quant_policy.weight_conversion;
+        gguf_mode ? (gguf_source_dtype == "f16-gguf" ? "f16-gguf-to-coreml-fp16+bf16-embedding-table"
+                                                       : "bf16-gguf-to-coreml-fp16+bf16-embedding-table")
+                  : (raw_mode ? "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant"
+                              : quant_policy.weight_conversion);
     impl.metadata.function_name = kFunctionName;
     impl.metadata.bucket_tokens = kBucketTokens;
 
@@ -534,8 +571,13 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.cache_profile = cache_config.profile;
     impl.info.cache_compute_units = cache_config.compute_units;
     impl.info.raw_safetensors_mode = raw_mode;
-    impl.info.conversion_decision = raw_mode ? "cache-hit" : "not-applicable";
-    impl.info.conversion_report_path = raw_mode ? cache_paths.entry_dir + "/conversion_report.json" : "";
+    impl.info.gguf_mode = gguf_mode;
+    impl.info.gguf_source_dtype = gguf_source_dtype;
+    impl.info.conversion_decision = generated_mode ? "cache-hit" : "not-applicable";
+    impl.info.conversion_report_path = generated_mode ? cache_paths.entry_dir + "/conversion_report.json" : "";
+    std::vector<std::string> generated_asset_names = {std::string(kPackageDirName), std::string("embeddings.bf16")};
+    if (!gguf_mode) generated_asset_names.push_back("tokenizer.json");
+    generated_asset_names.push_back("conversion_report.json");
 
     MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
     configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
@@ -561,7 +603,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     int conversion_calls = 0;
     MLModel *model = nil;
     std::string cached_error;
-    if (raw_mode) {
+    if (generated_mode) {
       if (validation == CoreMlCacheValidation::kHit) {
         const auto load_start = Clock::now();
         model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
@@ -594,8 +636,12 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
         const auto conversion_start = Clock::now();
         ++conversion_calls;
         std::string generation_error;
-        if (!generate_gemma_coreml_package(root, generated_stage, &source_fingerprint, &package_report,
-                                           &generation_error)) {
+        const bool generated = gguf_mode
+                                   ? generate_gemma_gguf_coreml_package(root, generated_stage, &source_fingerprint,
+                                                                        &package_report, &generation_error)
+                                   : generate_gemma_coreml_package(root, generated_stage, &source_fingerprint,
+                                                                   &package_report, &generation_error);
+        if (!generated) {
           cleanup_all();
           return fail(generation_error + " (cache entry '" + cache_paths.entry_dir + "')");
         }
@@ -622,7 +668,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
           cleanup_all();
           return fail("cannot inventory generated Gemma cache assets: " + cache_error);
         }
-        if (!publish_generated_assets(cache_paths, generated_stage, &cache_error)) {
+        if (!publish_generated_assets(cache_paths, generated_stage, generated_asset_names, &cache_error)) {
           cleanup_all();
           return fail(cache_error.empty() ? "cannot publish generated Gemma cache assets" : cache_error);
         }
@@ -686,21 +732,23 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
       }
     }
 
-    if (raw_mode && !load_tokenizer_and_table()) return fail(backend_error);
+    if (generated_mode && !load_tokenizer_and_table()) return fail(backend_error);
 
 
     impl.metadata.weight_source_files.clear();
-    for (const std::string &relative :
-         {std::string("EmbeddingGemma2Text.mlpackage/Manifest.json"),
-          std::string("EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel"),
-          std::string("EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin"),
-          std::string("embeddings.bf16"), std::string("tokenizer.json")}) {
-      const std::string digest = raw_mode ? sha256_file(cache_paths.entry_dir + "/" + relative)
-                                          : find_source_sha(relative);
+    std::vector<std::string> weight_source_names = {
+        std::string(kPackageDirName) + "/Manifest.json",
+        std::string(kPackageDirName) + "/Data/com.apple.CoreML/model.mlmodel",
+        std::string(kPackageDirName) + "/Data/com.apple.CoreML/weights/weight.bin",
+        std::string("embeddings.bf16")};
+    if (!gguf_mode) weight_source_names.push_back("tokenizer.json");
+    for (const std::string &relative : weight_source_names) {
+      const std::string digest = generated_mode ? sha256_file(cache_paths.entry_dir + "/" + relative)
+                                                : find_source_sha(relative);
       impl.metadata.weight_source_files.emplace_back(relative, digest);
     }
     impl.metadata.weight_source_sha256 = compute_weight_source_sha256(impl.metadata.weight_source_files);
-    if (raw_mode) {
+    if (generated_mode) {
       std::string report_error;
       if (!read_conversion_report(cache_paths.entry_dir, &impl.info, &report_error)) return fail(report_error);
     }

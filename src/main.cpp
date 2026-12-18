@@ -16,7 +16,9 @@
 #include "coreml_cache.h"
 #include "embedding_http.h"
 #include "gemma_embedding.h"
+#include "gemma_gguf_converter.h"
 #include "gemma_safetensors_converter.h"
+#include "gguf.h"
 #include "health.h"
 #include "http_auth.h"
 #include "http_server.h"
@@ -92,10 +94,28 @@ int main(int argc, char **argv) {
   }
   std::shared_ptr<const ghostane::GemmaTokenizer> gguf_tokenizer;
   bool model_directory_mode = false;
+  bool gguf_model_file_mode = false;
   bool wemm_model_directory_mode = false;
   std::string model_dir;
   std::string cache_dir;
   ghostane::CacheDirResolution cache_resolution;
+  auto resolve_cache_directory = [&]() {
+    ghostane::CacheDirInputs cache_inputs;
+    cache_inputs.cli_cache_dir = parsed.options.cache_dir;
+    if (const char *env = std::getenv("GHOST_ANE_EMBED_CACHE_DIR"); env != nullptr && *env != '\0') {
+      cache_inputs.env_cache_dir = env;
+    }
+    if (const char *home = std::getenv("HOME"); home != nullptr && *home != '\0') {
+      cache_inputs.home = home;
+    }
+    if (const passwd *entry = ::getpwuid(::getuid()); entry != nullptr && entry->pw_dir != nullptr) {
+      cache_inputs.passwd_home = entry->pw_dir;
+    }
+    cache_resolution = ghostane::resolve_cache_directory(cache_inputs);
+    cache_dir = cache_resolution.path;
+    std::fprintf(stderr, "%s: Core ML cache root: %s (source=%s)\n", ghostane::kProgramName,
+                 cache_dir.c_str(), cache_resolution.source.c_str());
+  };
   if (!parsed.options.model.empty()) {
     std::error_code ec;
     model_directory_mode = std::filesystem::is_directory(parsed.options.model, ec);
@@ -119,24 +139,21 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
         return 1;
       }
-      ghostane::CacheDirInputs cache_inputs;
-      cache_inputs.cli_cache_dir = parsed.options.cache_dir;
-      if (const char *env = std::getenv("GHOST_ANE_EMBED_CACHE_DIR"); env != nullptr && *env != '\0') {
-        cache_inputs.env_cache_dir = env;
-      }
-      if (const char *home = std::getenv("HOME"); home != nullptr && *home != '\0') {
-        cache_inputs.home = home;
-      }
-      if (const passwd *entry = ::getpwuid(::getuid()); entry != nullptr && entry->pw_dir != nullptr) {
-        cache_inputs.passwd_home = entry->pw_dir;
-      }
-      cache_resolution = ghostane::resolve_cache_directory(cache_inputs);
-      cache_dir = cache_resolution.path;
-      std::fprintf(stderr, "%s: Core ML cache root: %s (source=%s)\n", ghostane::kProgramName,
-                   cache_dir.c_str(), cache_resolution.source.c_str());
+      resolve_cache_directory();
     } else {
       std::string error;
-      gguf_tokenizer = ghostane::GemmaTokenizer::load_from_gguf(parsed.options.model, &error);
+      const std::optional<ghostane::gguf::Metadata> metadata =
+          ghostane::gguf::read_metadata(parsed.options.model, &error);
+      if (!metadata) {
+        std::fprintf(stderr, "%s: failed to load tokenizer from '%s': %s\n", ghostane::kProgramName,
+                     parsed.options.model.c_str(), error.c_str());
+        return 1;
+      }
+      if (metadata->tensor_count != 0 && !ghostane::validate_gemma_gguf_file(parsed.options.model, &error)) {
+        std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
+        return 1;
+      }
+      gguf_tokenizer = ghostane::GemmaTokenizer::from_metadata(*metadata, parsed.options.model, &error);
       if (!gguf_tokenizer) {
         std::fprintf(stderr, "%s: failed to load tokenizer from '%s': %s\n", ghostane::kProgramName,
                      parsed.options.model.c_str(), error.c_str());
@@ -145,6 +162,14 @@ int main(int argc, char **argv) {
       std::fprintf(stderr, "%s: tokenizer loaded from '%s' (gemma4, vocab=%zu, merges=%zu, added=%zu)\n",
                    ghostane::kProgramName, parsed.options.model.c_str(), gguf_tokenizer->vocabulary_size(),
                    gguf_tokenizer->merge_count(), gguf_tokenizer->added_token_count());
+      if (metadata->tensor_count != 0) {
+        // T15: a complete high-precision GGUF is a full text-trunk model source;
+        // metadata-only GGUF files keep the T02 tokenizer-only serving mode.
+        gguf_model_file_mode = true;
+        model_directory_mode = true;
+        model_dir = parsed.options.model;
+        resolve_cache_directory();
+      }
     }
   }
 
@@ -309,9 +334,11 @@ int main(int argc, char **argv) {
       const ghostane::GemmaEmbeddingInfo &info = loaded->info();
       std::fprintf(stderr,
                    "%s: embedding model loaded: model=%s function=%s bucket=%zu tokens package=%s "
-                   "tokenizer=tokenizer.json (vocab=%zu, merges=%zu, added=%zu)\n",
+                   "tokenizer=%s (vocab=%zu, merges=%zu, added=%zu)\n",
                    ghostane::kProgramName, info.model_name.c_str(), info.function_name.c_str(),
-                   info.bucket_tokens, info.package_path.c_str(), loaded->tokenizer()->vocabulary_size(),
+                   info.bucket_tokens, info.package_path.c_str(),
+                   info.gguf_mode ? "embedded-gguf-metadata" : "tokenizer.json",
+                   loaded->tokenizer()->vocabulary_size(),
                    loaded->tokenizer()->merge_count(), loaded->tokenizer()->added_token_count());
       std::fprintf(stderr, "%s: compiled Core ML model cache: %s\n", ghostane::kProgramName,
                    info.compiled_model_path.c_str());
@@ -356,6 +383,22 @@ int main(int argc, char **argv) {
                      info.graph_operations, info.weight_blobs, static_cast<unsigned long long>(info.model_bytes),
                      static_cast<unsigned long long>(info.raw_weight_bytes));
       }
+      if (info.gguf_mode) {
+        std::fprintf(stderr,
+                     "%s: gemma gguf conversion decision=%s calls=%d conversion_ms=%.3f report=%s "
+                     "source_dtype=%s source_gguf_sha256=%s weight_tensors=%zu weight_elements=%llu "
+                     "overflow=%llu nonfinite=%llu max_abs=%.9g ops=%zu blobs=%zu model_bytes=%llu "
+                     "weight_bytes=%llu\n",
+                     ghostane::kProgramName, info.conversion_decision.c_str(), info.conversion_calls,
+                     info.conversion_ms, info.conversion_report_path.c_str(), info.gguf_source_dtype.c_str(),
+                     info.source_gguf_sha256.c_str(), info.weight_tensors,
+                     static_cast<unsigned long long>(info.weight_elements),
+                     static_cast<unsigned long long>(info.weight_overflow_count),
+                     static_cast<unsigned long long>(info.weight_nonfinite_count), info.weight_max_abs,
+                     info.graph_operations, info.weight_blobs,
+                     static_cast<unsigned long long>(info.model_bytes),
+                     static_cast<unsigned long long>(info.raw_weight_bytes));
+      }
       std::fprintf(stderr,
                    "%s: embedding engine ready: model=%s compute_units=cpuAndNeuralEngine profile=fp16 "
                    "bucket=64 tokens (/health 200 ok)\n",
@@ -371,7 +414,9 @@ int main(int argc, char **argv) {
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
                  wemm_model_directory_mode
                      ? "WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux)"
-                      : "EmbeddingGemma 2 Core ML model",
+                      : (gguf_model_file_mode
+                             ? "EmbeddingGemma 2 high-precision GGUF native conversion (F16/BF16 -> Core ML embed_64)"
+                             : "EmbeddingGemma 2 Core ML model"),
                   server.timeout_seconds());
   } else {
     std::fprintf(stderr,
