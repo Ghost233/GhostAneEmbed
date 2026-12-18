@@ -1,0 +1,89 @@
+{
+  "command": [
+    "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build/ghost-ane-embed",
+    "--pack-only",
+    "-m",
+    "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+    "--cache-dir",
+    "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "51865"
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "ever_connected": false,
+  "polled_port": 51865,
+  "elapsed_ms": 245627.48224999997,
+  "report": {
+    "mode": "pack-only",
+    "status": "ok",
+    "valid": true,
+    "pack_complete": true,
+    "integrity_verified": true,
+    "integrity_reason": "manifest and artifact checksums verified (4 compiled files, 0 generated assets)",
+    "listened": false,
+    "backend": "coreml-gemma",
+    "model": "embeddinggemma-2",
+    "model_source": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+    "source_kind": "compatible-package",
+    "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold",
+    "cache_root_source": "cli:--cache-dir",
+    "cache_key": "e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+    "source_fingerprint": "010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec",
+    "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+    "manifest_path": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/manifest.json",
+    "artifact_path": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/EmbeddingGemma2Text.mlmodelc",
+    "cache_decision": "miss",
+    "cache_action": "compile",
+    "cache_reason": "cache manifest missing: no cache entry at '/Volumes/外挂/cache/ghostane-t13b-evidence/cache-cold/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e'",
+    "compile_calls": 1,
+    "conversion_calls": 0,
+    "reused": false,
+    "function_name": "embed_64",
+    "bucket_tokens": 64,
+    "compute_units": "cpuAndNeuralEngine",
+    "profile": "fp16",
+    "requested_quant": "original",
+    "effective_profile": "fp16",
+    "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+    "weight_conversion": "source-fp16-passthrough-no-requantization",
+    "output_dimensions": 768,
+    "mrl_dimensions": [
+      128,
+      256,
+      512,
+      768
+    ],
+    "modalities": [
+      "text",
+      "image"
+    ],
+    "prepared_towers": [
+      "text"
+    ],
+    "lazy_media_towers": [
+      "vision"
+    ],
+    "vision_available": true,
+    "audio_available": false,
+    "os_version": "Version 27.2.1 (Build 26B131)",
+    "compute_plan": {
+      "summary": "compute plan: function=embed_64 ops=7551; neural_engine ops=4321 weight=1.000000; unassigned ops=3230 weight=0.000000",
+      "ops": 7551,
+      "neural_engine_ops": 4321,
+      "neural_engine_weight": 1,
+      "unassigned_ops": 3230,
+      "unassigned_weight": 0
+    },
+    "timings_ms": {
+      "validate": 0.012333,
+      "conversion": 0,
+      "compile": 7505.473042,
+      "load": 130485.874833,
+      "total": 245218.090583,
+      "process": 245534.664166
+    }
+  }
+}

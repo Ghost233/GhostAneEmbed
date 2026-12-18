@@ -16,6 +16,7 @@
 
 #include "json_dom.h"
 #include "mlprogram_writer.h"
+#include "gguf.h"
 
 namespace ghostane {
 namespace {
@@ -539,16 +540,24 @@ bool convert_raw_tensor_to_fp16(const std::string &name, const GemmaTensorDescri
     return false;
   };
   const std::uint64_t elements = static_cast<std::uint64_t>(product(info.shape));
-  std::uint64_t element_bytes = 0;
-  if (info.dtype == "F32") element_bytes = 4;
-  else if (info.dtype == "F16" || info.dtype == "BF16") element_bytes = 2;
-  else {
+  std::uint64_t expected_bytes = 0;
+  if (info.dtype == "F32") {
+    expected_bytes = elements * 4;
+  } else if (info.dtype == "F16" || info.dtype == "BF16") {
+    expected_bytes = elements * 2;
+  } else if (info.dtype == "Q8_0") {
+    if (elements % gguf::kQ8_0BlockElements != 0) {
+      return fail("tensor '" + name + "' Q8_0 element count " + std::to_string(elements) +
+                  " is not a multiple of 32");
+    }
+    expected_bytes = (elements / gguf::kQ8_0BlockElements) * gguf::kQ8_0BlockBytes;
+  } else {
     return fail("tensor '" + name + "' has unsupported dtype '" + info.dtype +
-                "' (expected F32, F16 or BF16)");
+                "' (expected F32, F16, BF16 or Q8_0)");
   }
-  if (raw.size() != elements * element_bytes) {
+  if (raw.size() != expected_bytes) {
     return fail("tensor '" + name + "' raw byte size " + std::to_string(raw.size()) +
-                " does not match " + std::to_string(elements * element_bytes) + " bytes for " +
+                " does not match " + std::to_string(expected_bytes) + " bytes for " +
                 info.dtype + " shape " + shape_string(info.shape));
   }
   GemmaWeightStats local;
@@ -557,43 +566,19 @@ bool convert_raw_tensor_to_fp16(const std::string &name, const GemmaTensorDescri
   s.weight_elements += elements;
   if (info.dtype == "BF16") ++s.bf16_tensors;
   else if (info.dtype == "F16") ++s.f16_tensors;
+  else if (info.dtype == "Q8_0") ++s.q8_0_tensors;
   else ++s.f32_tensors;
   bits->clear();
   bits->reserve(static_cast<std::size_t>(elements));
   std::uint64_t overflow = 0;
   std::uint64_t nonfinite = 0;
-  for (std::uint64_t i = 0; i < elements; ++i) {
-    float value = 0.0f;
-    if (info.dtype == "F32") {
-      std::uint32_t raw_bits = 0;
-      std::memcpy(&raw_bits, raw.data() + i * 4, 4);
-      std::memcpy(&value, &raw_bits, 4);
-    } else {
-      const std::uint16_t raw_bits = static_cast<std::uint16_t>(raw[i * 2] |
-                                                                (static_cast<std::uint16_t>(raw[i * 2 + 1]) << 8));
-      if (info.dtype == "BF16") {
-        const std::uint32_t widened = static_cast<std::uint32_t>(raw_bits) << 16;
-        std::memcpy(&value, &widened, 4);
-      } else {
-        if ((raw_bits & 0x7c00u) == 0x7c00u) {
-          ++nonfinite;
-          ++s.nonfinite_count;
-          if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
-          bits->push_back(0x7e00u);
-          continue;
-        }
-        value = float16_bits_to_float(raw_bits);
-        s.max_abs = std::max(s.max_abs, static_cast<double>(std::fabs(value)));
-        bits->push_back(raw_bits);
-        continue;
-      }
-    }
+  auto consume = [&](float value) {
     if (!std::isfinite(value)) {
       ++nonfinite;
       ++s.nonfinite_count;
       if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
       bits->push_back(0x7e00u);
-      continue;
+      return;
     }
     s.max_abs = std::max(s.max_abs, static_cast<double>(std::fabs(value)));
     const std::uint16_t converted = float32_to_float16_bits(value);
@@ -603,6 +588,47 @@ bool convert_raw_tensor_to_fp16(const std::string &name, const GemmaTensorDescri
       if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
     }
     bits->push_back(converted);
+  };
+  if (info.dtype == "F16") {
+    for (std::uint64_t i = 0; i < elements; ++i) {
+      const std::uint16_t raw_bits = static_cast<std::uint16_t>(raw[i * 2] |
+                                                                (static_cast<std::uint16_t>(raw[i * 2 + 1]) << 8));
+      if ((raw_bits & 0x7c00u) == 0x7c00u) {
+        ++nonfinite;
+        ++s.nonfinite_count;
+        if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
+        bits->push_back(0x7e00u);
+        continue;
+      }
+      const float value = float16_bits_to_float(raw_bits);
+      s.max_abs = std::max(s.max_abs, static_cast<double>(std::fabs(value)));
+      bits->push_back(raw_bits);
+    }
+  } else if (info.dtype == "Q8_0") {
+    const std::uint64_t blocks = elements / gguf::kQ8_0BlockElements;
+    for (std::uint64_t block = 0; block < blocks; ++block) {
+      float block_values[gguf::kQ8_0BlockElements];
+      std::string block_error;
+      if (!gguf::q8_0_decode_block(raw.data() + block * gguf::kQ8_0BlockBytes, block_values, &block_error)) {
+        return fail("tensor '" + name + "' failed Q8_0 decode: " + block_error);
+      }
+      for (std::size_t i = 0; i < gguf::kQ8_0BlockElements; ++i) consume(block_values[i]);
+    }
+  } else {
+    for (std::uint64_t i = 0; i < elements; ++i) {
+      float value = 0.0f;
+      if (info.dtype == "F32") {
+        std::uint32_t raw_bits = 0;
+        std::memcpy(&raw_bits, raw.data() + i * 4, 4);
+        std::memcpy(&value, &raw_bits, 4);
+      } else {
+        const std::uint16_t raw_bits = static_cast<std::uint16_t>(raw[i * 2] |
+                                                                  (static_cast<std::uint16_t>(raw[i * 2 + 1]) << 8));
+        const std::uint32_t widened = static_cast<std::uint32_t>(raw_bits) << 16;
+        std::memcpy(&value, &widened, 4);
+      }
+      consume(value);
+    }
   }
   if (overflow != 0 || nonfinite != 0) {
     std::string message = "tensor '" + name + "' failed FP16 conversion:";
@@ -638,7 +664,7 @@ bool convert_embedding_table(const GemmaWeightSource &source, const Architecture
   GemmaTensorDescriptor info;
   std::vector<std::uint8_t> raw;
   if (!source.read_raw(name, expected, &raw, &info, error)) return false;
-  if (info.dtype != "BF16" && info.dtype != "F16" && info.dtype != "F32") {
+  if (info.dtype != "BF16" && info.dtype != "F16" && info.dtype != "F32" && info.dtype != "Q8_0") {
     if (error) *error = "embedding table '" + name + "' has unsupported dtype '" + info.dtype + "'";
     return false;
   }
@@ -682,6 +708,38 @@ bool convert_embedding_table(const GemmaWeightSource &source, const Architecture
       const std::uint16_t converted = float32_to_bfloat16_bits(value);
       (*out)[static_cast<std::size_t>(i) * 2] = static_cast<std::uint8_t>(converted & 0xffu);
       (*out)[static_cast<std::size_t>(i) * 2 + 1] = static_cast<std::uint8_t>(converted >> 8);
+    }
+  } else if (info.dtype == "Q8_0") {
+    const std::uint64_t count = static_cast<std::uint64_t>(elements);
+    if (count % gguf::kQ8_0BlockElements != 0) {
+      if (error) *error = "embedding table Q8_0 element count is not a multiple of 32";
+      return false;
+    }
+    const std::uint64_t blocks = count / gguf::kQ8_0BlockElements;
+    if (raw.size() != blocks * gguf::kQ8_0BlockBytes) {
+      if (error) *error = "embedding table byte size mismatch";
+      return false;
+    }
+    out->resize(static_cast<std::size_t>(count) * 2);
+    for (std::uint64_t block = 0; block < blocks; ++block) {
+      float values[gguf::kQ8_0BlockElements];
+      std::string block_error;
+      if (!gguf::q8_0_decode_block(raw.data() + block * gguf::kQ8_0BlockBytes, values, &block_error)) {
+        if (error) *error = "embedding table '" + name + "' (" + info.dtype + ") failed Q8_0 decode: " + block_error;
+        return false;
+      }
+      for (std::size_t j = 0; j < gguf::kQ8_0BlockElements; ++j) {
+        const float value = values[j];
+        if (!std::isfinite(value)) {
+          ++nonfinite;
+          continue;
+        }
+        max_abs = std::max(max_abs, static_cast<double>(std::fabs(value)));
+        const std::uint16_t converted = float32_to_bfloat16_bits(value);
+        const std::size_t index = static_cast<std::size_t>(block * gguf::kQ8_0BlockElements + j);
+        (*out)[index * 2] = static_cast<std::uint8_t>(converted & 0xffu);
+        (*out)[index * 2 + 1] = static_cast<std::uint8_t>(converted >> 8);
+      }
     }
   } else {
     if (raw.size() != static_cast<std::size_t>(elements) * 4) {
@@ -1216,6 +1274,7 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     weights_doc.set("bf16_tensors", Json(static_cast<long long>(report.weights.bf16_tensors)));
     weights_doc.set("f16_tensors", Json(static_cast<long long>(report.weights.f16_tensors)));
     weights_doc.set("f32_tensors", Json(static_cast<long long>(report.weights.f32_tensors)));
+    weights_doc.set("q8_0_tensors", Json(static_cast<long long>(report.weights.q8_0_tensors)));
     weights_doc.set("overflow_count", Json(static_cast<long long>(report.weights.overflow_count)));
     weights_doc.set("nonfinite_count", Json(static_cast<long long>(report.weights.nonfinite_count)));
     weights_doc.set("max_abs", Json(report.weights.max_abs));
@@ -1268,9 +1327,10 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     if (error != nullptr) error->clear();
     return true;
   } catch (const std::exception &e) {
-    const std::string prefix = options.source_kind == "safetensors-directory"
-                                   ? "Gemma safetensors conversion failed: "
-                                   : "Gemma GGUF conversion failed: ";
+    const std::string prefix = options.source_kind == "safetensors-directory" ? "Gemma safetensors conversion failed: "
+                               : (options.source_kind == "gguf-file" ? "Gemma GGUF conversion failed: "
+                               : (options.source_kind == "mlx-affine-directory" ? "Gemma MLX affine conversion failed: "
+                                                                                 : "Gemma conversion failed: "));
     if (error != nullptr) *error = prefix + e.what();
     return false;
   }

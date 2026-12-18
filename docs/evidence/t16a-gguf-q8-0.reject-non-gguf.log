@@ -1,0 +1,1 @@
+ghost-ane-embed: failed to load tokenizer from '/tmp/ghostane-t16a-rejects-54680/not-gguf.bin': '/tmp/ghostane-t16a-rejects-54680/not-gguf.bin' is not a GGUF file (bad magic)

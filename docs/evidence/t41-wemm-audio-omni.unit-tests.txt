@@ -1,0 +1,51 @@
+
+[standalone audio grouping]
+ok   12800 samples / 1 chunks groups succeed: 
+ok   12800 samples / 1 chunks -> audio_tokens=150 groups=1
+ok   80000 samples / 1 chunks groups succeed: 
+ok   80000 samples / 1 chunks -> audio_tokens=150 groups=1
+ok   83200 samples / 1 chunks groups succeed: 
+ok   83200 samples / 1 chunks -> audio_tokens=150 groups=2
+ok   163200 samples / 1 chunks groups succeed: 
+ok   163200 samples / 1 chunks -> audio_tokens=150 groups=3
+ok   480000 samples / 1 chunks groups succeed: 
+ok   480000 samples / 1 chunks -> audio_tokens=150 groups=6
+ok   483200 samples / 2 chunks groups succeed: 
+ok   483200 samples / 2 chunks -> audio_tokens=300 groups=7
+ok   5760000 samples / 12 chunks groups succeed: 
+ok   5760000 samples / 12 chunks -> audio_tokens=1800 groups=72
+ok   zero chunks rejected
+ok   zero samples rejected
+ok   negative samples rejected
+ok   more than 360 seconds rejected
+
+[native <|audio|> prompt template]
+ok   audio-only canonical placeholder splits into empty text sides
+ok   explicit middle placeholder keeps position
+ok   missing placeholder rejected
+ok   multiple placeholders rejected
+ok   groups for template cases
+ok   5.2 s prompt block has timestamp 0.0/5.0 and 25/125 pads
+ok   rendered 5.2 s joint prompt matches official full template string
+ok   audio-only render has one 0.0 s timestamp and 150 pads
+ok   text around the audio block is Python-stripped
+
+[audio 3-D MRoPE positions]
+ok   groups for positions
+ok   audio tokens use sequential 0..L-1 positions on T/H/W like official get_rope_index
+ok   audio_pad count mismatch rejected
+ok   missing audio_start rejected
+ok   multiple audio_start rejected
+ok   template without trailing <embedding> rejected
+
+[whisper log-mel feature framing]
+ok   silent 0.2 s audio features succeed: 
+ok   features are [1,80,3000] and 150 audio tokens
+ok   silent input gives the log10(1e-10) floor scaled to (x+4)/4 = -1.5
+ok   audio longer than 360 s rejected
+ok   non-finite samples rejected
+ok   empty audio rejected
+ok   30.2 s audio produces two chunks / 300 tokens
+ok   mostly-zero second chunk reflects the floor
+
+41 checks, 0 failures

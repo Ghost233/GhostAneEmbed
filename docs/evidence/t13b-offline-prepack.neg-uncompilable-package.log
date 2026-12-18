@@ -1,0 +1,2 @@
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-uncompilable-package (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: Core ML package compilation failed: Failed to parse the model specification. Error: Field number 13 has wireType 6, which is not supported. (com.apple.mlassetio code 1) (cache entry '/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-uncompilable-package/coreml/286cfefe5d7cbc526eb589eac01ba481b39780e4021560b4cfa9927e4b3186a8')

@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16a-rejects-54680/misaligned.gguf': GGUF tensor 'blk.0.attn_k.weight' data offset 155611137 is not aligned to 32 bytes

@@ -1,0 +1,30 @@
+{
+  "command": [
+    "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t13b-offline-prepack/build/ghost-ane-embed",
+    "--pack-only",
+    "-m",
+    "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-media",
+    "--cache-dir",
+    "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-media"
+  ],
+  "exit_code": 1,
+  "timed_out": false,
+  "ever_connected": false,
+  "polled_port": null,
+  "elapsed_ms": 28.091541999970104,
+  "report": {
+    "mode": "pack-only",
+    "status": "error",
+    "valid": false,
+    "pack_complete": false,
+    "listened": false,
+    "backend": "coreml-gemma",
+    "model_source": "/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-media",
+    "cache_root": "/Volumes/外挂/cache/ghostane-t13b-evidence/cache-neg-incomplete-media",
+    "cache_root_source": "cli:--cache-dir",
+    "error": "source model package is incomplete: incomplete vision resources: missing vision position table '/Volumes/外挂/cache/ghostane-t13b-evidence/fixtures/incomplete-media/position_embeddings.f16'",
+    "timings_ms": {
+      "process": 1.753708
+    }
+  }
+}

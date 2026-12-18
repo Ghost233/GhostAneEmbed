@@ -30,13 +30,16 @@
 #include "tokenizer.h"
 #include "ane_quant.h"
 #include "coreml_cache.h"
+#include "metrics.h"
 #include "gemma_safetensors_converter.h"
 #include "gemma_task_prompt.h"
 #include "gemma_gguf_converter.h"
+#include "gemma_mlx_converter.h"
 #include "gemma_vision.h"
 #include "gemma_audio.h"
 #include "gemma_audio_converter.h"
 #include "json_dom.h"
+#include "video_decode.h"
 #include "wemm_weights.h"
 
 // Small ARC holder keeps the Objective-C model reference out of the C++ header.
@@ -51,6 +54,8 @@ namespace {
 
 constexpr std::size_t kBucketTokens = 64;
 constexpr std::size_t kHiddenSize = 512;
+constexpr std::size_t kImageBucketTokens = 512;
+constexpr std::size_t kImageBucketSlots = 16;
 constexpr std::size_t kEmbeddingDim = 768;
 constexpr std::size_t kSlots = 8;
 constexpr std::size_t kVocabularySize = 262144;
@@ -78,48 +83,111 @@ std::string device_name(id<MLComputeDeviceProtocol> device) {
 
 MLModel *load_model_from_compiled(NSString *compiled_path, MLModelConfiguration *configuration,
                                   std::string *error) {
-  __block MLModel *model = nil;
-  __block NSError *load_error = nil;
-  dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
-  [MLModel loadContentsOfURL:[NSURL fileURLWithPath:compiled_path]
-                configuration:configuration
-           completionHandler:^(MLModel *loaded, NSError *failure) {
-             model = loaded;
-             load_error = failure;
-             dispatch_semaphore_signal(semaphore);
-           }];
-  dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
-  if (model == nil && error != nullptr) *error = ns_error(load_error);
-  return model;
+  try {
+    __block MLModel *model = nil;
+    __block NSError *load_error = nil;
+    dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+    [MLModel loadContentsOfURL:[NSURL fileURLWithPath:compiled_path]
+                  configuration:configuration
+             completionHandler:^(MLModel *loaded, NSError *failure) {
+               model = loaded;
+               load_error = failure;
+               dispatch_semaphore_signal(semaphore);
+             }];
+    dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    if (model == nil && error != nullptr) *error = ns_error(load_error);
+    return model;
+  } catch (const std::exception &exception) {
+    if (error != nullptr) *error = std::string("Core ML model load threw an exception: ") + exception.what();
+    return nil;
+  } catch (...) {
+    if (error != nullptr) *error = "Core ML model load threw an unknown exception";
+    return nil;
+  }
 }
 
-bool compile_package_into(NSString *package_path, const std::string &staging_destination, std::string *error) {
-  __block NSURL *compiled_url = nil;
-  __block NSError *compile_error = nil;
-  dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
-  [MLModel compileModelAtURL:[NSURL fileURLWithPath:package_path]
-           completionHandler:^(NSURL *url, NSError *failure) {
-             compiled_url = url;
-             compile_error = failure;
-             dispatch_semaphore_signal(semaphore);
-           }];
-  dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
-  if (compiled_url == nil) {
-    if (error) *error = "Core ML package compilation failed: " + ns_error(compile_error);
+// Core ML's compiler can terminate the process with an uncaught internal
+// nlohmann::json exception when Manifest.json is syntactically invalid or
+// lacks required package fields. Validate that small JSON structure in-process
+// first so malformed/incomplete packages fail with an explicit diagnostic
+// (and no valid cache manifest) instead of aborting the pack-only process.
+bool validate_package_manifest_structure(NSString *package_path, std::string *error) {
+  const std::string manifest_path = std::string(package_path.UTF8String) + "/Manifest.json";
+  std::ifstream in(manifest_path, std::ios::binary);
+  if (!in) {
+    if (error) *error = "Core ML package compilation failed: cannot read package manifest '" + manifest_path + "'";
     return false;
   }
-  std::error_code ec;
-  std::filesystem::remove_all(staging_destination, ec);
-  NSFileManager *manager = [NSFileManager defaultManager];
-  NSError *copy_error = nil;
-  if (![manager copyItemAtURL:compiled_url
-                           toURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:staging_destination.c_str()]]
-                          error:&copy_error]) {
-    if (error) *error = "cannot stage compiled Core ML model at '" + staging_destination + "': " + ns_error(copy_error);
-    std::filesystem::remove_all(staging_destination, ec);
+  const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  try {
+    const Json document = Json::parse(text);
+    if (!document.is_object()) {
+      if (error) *error = "Core ML package compilation failed: package manifest '" + manifest_path + "' is not a JSON object";
+      return false;
+    }
+    for (const char *key : {"fileFormatVersion", "rootModelIdentifier"}) {
+      const Json *value = document.find(key);
+      if (value == nullptr || !value->is_string() || value->as_string().empty()) {
+        if (error) *error = "Core ML package compilation failed: package manifest is missing string field '" + std::string(key) + "'";
+        return false;
+      }
+    }
+    const Json *entries = document.find("itemInfoEntries");
+    if (entries == nullptr || !entries->is_object()) {
+      if (error) *error = "Core ML package compilation failed: package manifest is missing object field 'itemInfoEntries'";
+      return false;
+    }
+  } catch (const JsonError &exception) {
+    if (error) *error = std::string("Core ML package compilation failed: package manifest is not valid JSON: ") + exception.what();
     return false;
   }
   return true;
+}
+
+bool compile_package_into(NSString *package_path, const std::string &staging_destination, std::string *error) {
+  try {
+    std::string manifest_error;
+    if (!validate_package_manifest_structure(package_path, &manifest_error)) {
+      if (error) *error = manifest_error;
+      return false;
+    }
+    __block NSURL *compiled_url = nil;
+    __block NSError *compile_error = nil;
+    dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+    [MLModel compileModelAtURL:[NSURL fileURLWithPath:package_path]
+             completionHandler:^(NSURL *url, NSError *failure) {
+               compiled_url = url;
+               compile_error = failure;
+               dispatch_semaphore_signal(semaphore);
+             }];
+    dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    if (compiled_url == nil) {
+      if (error) *error = "Core ML package compilation failed: " + ns_error(compile_error);
+      return false;
+    }
+    std::error_code ec;
+    std::filesystem::remove_all(staging_destination, ec);
+    NSFileManager *manager = [NSFileManager defaultManager];
+    NSError *copy_error = nil;
+    if (![manager copyItemAtURL:compiled_url
+                             toURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:staging_destination.c_str()]]
+                            error:&copy_error]) {
+      if (error) *error = "cannot stage compiled Core ML model at '" + staging_destination + "': " + ns_error(copy_error);
+      std::filesystem::remove_all(staging_destination, ec);
+      return false;
+    }
+    return true;
+  } catch (const std::exception &exception) {
+    if (error) *error = std::string("Core ML package compilation failed: ") + exception.what();
+    std::error_code ec;
+    std::filesystem::remove_all(staging_destination, ec);
+    return false;
+  } catch (...) {
+    if (error) *error = "Core ML package compilation failed: unknown exception";
+    std::error_code ec;
+    std::filesystem::remove_all(staging_destination, ec);
+    return false;
+  }
 }
 
 bool check_multi_array_feature(MLFeatureDescription *feature, const char *name, const std::vector<NSInteger> &shape,
@@ -160,6 +228,7 @@ bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configurati
     if (error) *error = "compute plan destination is null";
     return false;
   }
+  try {
   __block MLComputePlan *plan = nil;
   __block NSError *plan_error = nil;
   dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
@@ -224,6 +293,13 @@ bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configurati
   }
   info->summary = summary;
   return true;
+  } catch (const std::exception &exception) {
+    if (error != nullptr) *error = std::string("Core ML compute plan inspection threw an exception: ") + exception.what();
+    return false;
+  } catch (...) {
+    if (error != nullptr) *error = "Core ML compute plan inspection threw an unknown exception";
+    return false;
+  }
 }
 
 
@@ -311,6 +387,12 @@ bool read_conversion_report(const std::string &entry_dir, GemmaEmbeddingInfo *in
     info->weight_blobs = static_cast<std::size_t>(package->at("weight_blobs").as_int64());
     info->model_bytes = static_cast<std::uint64_t>(package->at("model_mlmodel_bytes").as_int64());
     info->raw_weight_bytes = static_cast<std::uint64_t>(package->at("weight_bin_bytes").as_int64());
+    if (const Json *details = document.find("source_details"); details != nullptr && details->is_object()) {
+      if (const Json *quantized = details->find("quantized_modules");
+          quantized != nullptr && quantized->is_number() && quantized->as_int64() >= 0) {
+        info->mlx_quantized_modules = static_cast<std::size_t>(quantized->as_int64());
+      }
+    }
     if (const Json *source = document.find("source"); source != nullptr && source->is_object()) {
       if (const Json *files = source->find("files"); files != nullptr && files->is_array()) {
         for (const Json &item : files->as_array()) {
@@ -429,6 +511,12 @@ struct GemmaEmbeddingEngine::Impl {
   ModelMetadata metadata;
   std::string raw_model_dir;
   std::string cache_dir;
+  MetricsRegistry *metrics = nullptr;
+
+  // T39a helpers: synchronize /props tower status and ensure the shared
+  // 512-token multimodal text bucket is loaded (or fail explicitly).
+  void sync_modality_towers();
+  bool ensure_embed512_loaded(bool preload, std::string *error);
 
   ~Impl() {
     if (table_mapping != MAP_FAILED && table_mapping != nullptr) {
@@ -442,6 +530,7 @@ struct GemmaEmbeddingEngine::Impl {
       (void)holder;
       entry.second = nullptr;
     }
+
     bucket_handles.clear();
   }
 };
@@ -450,7 +539,7 @@ struct GemmaEmbeddingEngine::Impl {
 // artifact and caches the retained handle by exact function name. The first
 // use logs load/plan timings and the function's compute plan for device evidence.
 template <typename ImplT>
-GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucket &bucket, std::string *error) {
+GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucket &bucket, std::string *error, bool preload = false) {
   std::lock_guard<std::mutex> bucket_lock(impl.bucket_mutex);
   auto existing = impl.bucket_handles.find(bucket.function);
   if (existing != impl.bucket_handles.end() && existing->second != nullptr) {
@@ -523,13 +612,31 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
   holder.model = model;
   impl.bucket_handles[bucket.function] = (__bridge_retained void *)holder;
   std::fprintf(stderr,
-               "%s: gemma text bucket lazy-loaded: state=loaded function=%s profile=fp16 "
+               "%s: gemma text bucket %s: state=loaded function=%s profile=fp16 "
                "compute_units=cpuAndNeuralEngine bucket_tokens=%zu slots=%zu artifact=%s load_ms=%.3f\n",
-               "ghost-ane-embed", bucket.function.c_str(), bucket.tokens, bucket.slots,
+               "ghost-ane-embed", preload ? "preloaded" : "lazy-loaded", bucket.function.c_str(), bucket.tokens, bucket.slots,
                bucket_compiled.c_str(), load_ms);
   return holder;
 }
 
+void GemmaEmbeddingEngine::Impl::sync_modality_towers() {
+  const bool text_loaded = !bucket_handles.empty();
+  const bool vision_loaded = vision_available && vision && (vision->loaded() || vision->video_loaded());
+  const bool audio_loaded = audio_available && audio && audio->loaded();
+  info.vision_state = vision_loaded ? "loaded" : (vision_available ? "unloaded" : "unavailable");
+  info.audio_state = audio_loaded ? "loaded" : (audio_available ? "unloaded" : "unavailable");
+  metadata.modality_towers = {
+      {"text", true, text_loaded, text_loaded ? "loaded" : "unloaded"},
+      {"vision", vision_available, vision_loaded, info.vision_state},
+      {"audio", audio_available, audio_loaded, info.audio_state},
+  };
+}
+
+bool GemmaEmbeddingEngine::Impl::ensure_embed512_loaded(bool preload, std::string *error) {
+  const GemmaTextBucket image_bucket{"embed_512", kImageBucketTokens, kImageBucketSlots,
+                                     GemmaBucketKind::kPackedSquare};
+  return load_gemma_bucket_handle(*this, image_bucket, error, preload) != nullptr;
+}
 GemmaEmbeddingEngine::GemmaEmbeddingEngine() : impl_(std::make_unique<Impl>()) {}
 GemmaEmbeddingEngine::~GemmaEmbeddingEngine() = default;
 
@@ -542,12 +649,15 @@ bool validate_gemma_model_directory(const std::string &model_dir, std::string *e
   const std::filesystem::path root(model_dir);
   if (std::filesystem::is_regular_file(root, ec)) {
     if (!looks_like_gemma_gguf_file(model_dir)) {
-      return fail("'" + model_dir + "' is not a GGUF high-precision model file");
+      return fail("'" + model_dir + "' is not a GGUF model file");
     }
     return validate_gemma_gguf_file(model_dir, error);
   }
   if (!std::filesystem::is_directory(root, ec)) {
     return fail("'" + model_dir + "' is not a directory");
+  }
+  if (looks_like_gemma_mlx_directory(model_dir)) {
+    return validate_gemma_mlx_directory(model_dir, error);
   }
   if (looks_like_gemma_safetensors_directory(model_dir)) {
     return validate_gemma_safetensors_directory(model_dir, error);
@@ -589,20 +699,23 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     return fail("requested --ane-quant mode is not implemented by this build");
   }
   const AneQuantPolicy quant_policy = ane_quant_policy(AneQuantBackend::kGemmaCoreMl, options.quant);
-  const bool raw_mode = looks_like_gemma_safetensors_directory(options.model_dir);
   const bool gguf_mode = looks_like_gemma_gguf_file(options.model_dir);
+  const bool mlx_mode = !gguf_mode && looks_like_gemma_mlx_directory(options.model_dir);
+  const bool raw_mode = !gguf_mode && !mlx_mode && looks_like_gemma_safetensors_directory(options.model_dir);
 
   GemmaAudioOptions audio_options;
   audio_options.model_dir = options.model_dir;
   audio_options.cache_dir = options.cache_dir;
   audio_options.mmproj = options.mmproj;
   audio_options.raw_safetensors = raw_mode;
+  audio_options.metrics = options.metrics;
   GemmaAudioResources audio_resources;
   std::string audio_resolve_error;
-  if (gguf_mode) {
+  if (gguf_mode || mlx_mode) {
     audio_resources.available = false;
     audio_resources.source = "unavailable";
-    audio_resources.detail = "GGUF high-precision import serves the text trunk only (no audio package)";
+    audio_resources.detail = gguf_mode ? "GGUF import serves the text trunk only (no audio package)"
+                                       : "MLX affine import serves the text trunk only (no audio package)";
   } else if (!resolve_gemma_audio_resources(audio_options, &audio_resources, &audio_resolve_error)) {
     return fail(audio_resolve_error);
   }
@@ -612,15 +725,18 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   vision_options.mmproj = audio_resources.source == "explicit" ? std::string() : options.mmproj;
   vision_options.cache_dir = options.cache_dir;
   vision_options.requested_quant = quant_policy.requested_quant;
+  vision_options.metrics = options.metrics;
   GemmaVisionResources vision_resources;
   std::string vision_resolve_error;
-  if (gguf_mode) {
+  if (gguf_mode || mlx_mode) {
     if (!options.mmproj.empty()) {
-      return fail("option '--mmproj' is not supported for GGUF high-precision text import");
+      return fail(gguf_mode ? "option '--mmproj' is not supported for GGUF high-precision text import"
+                            : "option '--mmproj' is not supported for MLX affine text import");
     }
     vision_resources.available = false;
     vision_resources.source = "unavailable";
-    vision_resources.detail = "GGUF high-precision import serves the text trunk only (no vision package)";
+    vision_resources.detail = gguf_mode ? "GGUF high-precision import serves the text trunk only (no vision package)"
+                                        : "MLX affine import serves the text trunk only (no vision package)";
   } else if (!resolve_gemma_vision_resources(vision_options, &vision_resources, &vision_resolve_error)) {
     return fail(vision_resolve_error);
   }
@@ -635,6 +751,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     Impl &impl = *engine->impl_;
     impl.raw_model_dir = options.model_dir;
     impl.cache_dir = options.cache_dir;
+    impl.metrics = options.metrics;
     if (vision_resources.available) {
       std::string vision_create_error;
       impl.vision = GemmaVisionTower::create(vision_options, vision_resources, &vision_create_error);
@@ -663,11 +780,17 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.vision_package_path = vision_resources.package_path;
     impl.info.vision_position_embeddings_path = vision_resources.position_embeddings_path;
     impl.info.vision_function = kGemmaVisionFunctionName;
+    impl.info.video_function = kGemmaVisionVideoFunctionName;
+    impl.info.video_state = impl.vision_available ? "unloaded" : "unavailable";
     const std::string root = options.model_dir;
-    const bool generated_mode = raw_mode || gguf_mode;
+    const bool generated_mode = raw_mode || gguf_mode || mlx_mode;
     std::string gguf_source_dtype;
+    std::string mlx_source_dtype;
     std::string cache_error;
     if (gguf_mode && !gemma_gguf_source_dtype(root, &gguf_source_dtype, &cache_error)) {
+      return fail(cache_error);
+    }
+    if (mlx_mode && !gemma_mlx_source_dtype(root, &mlx_source_dtype, &cache_error)) {
       return fail(cache_error);
     }
 
@@ -682,13 +805,17 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     cache_config.compute_units = "cpuAndNeuralEngine";
     cache_config.profile = quant_policy.effective_profile;
     cache_config.requested_quant = quant_policy.requested_quant;
-    cache_config.source_dtype = gguf_mode ? gguf_source_dtype : "";
+    cache_config.source_dtype = gguf_mode ? gguf_source_dtype : (mlx_mode ? mlx_source_dtype : "");
     NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
     cache_config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
     CoreMlSourceFingerprint source_fingerprint;
     if (gguf_mode) {
       if (!compute_gemma_gguf_source_fingerprint(root, &source_fingerprint, &cache_error)) {
         return fail("cannot fingerprint read-only EmbeddingGemma 2 GGUF source: " + cache_error);
+      }
+    } else if (mlx_mode) {
+      if (!compute_gemma_mlx_source_fingerprint(root, &source_fingerprint, &cache_error)) {
+        return fail("cannot fingerprint read-only EmbeddingGemma 2 MLX affine source: " + cache_error);
       }
     } else if (raw_mode) {
       if (!compute_gemma_raw_source_fingerprint(root, &source_fingerprint, &cache_error)) {
@@ -702,8 +829,8 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     const std::string package_path = generated_mode ? cache_paths.entry_dir + "/" + kPackageDirName
                                                     : root + "/" + kPackageDirName;
     const std::string tokenizer_path = gguf_mode ? ""
-                                                 : (raw_mode ? cache_paths.entry_dir + "/tokenizer.json"
-                                                             : root + "/tokenizer.json");
+                                                 : (generated_mode ? cache_paths.entry_dir + "/tokenizer.json"
+                                                                   : root + "/tokenizer.json");
     const std::string table_path = generated_mode ? cache_paths.entry_dir + "/embeddings.bf16" : root + "/embeddings.bf16";
     auto find_source_sha = [&](const std::string &relative_path) -> std::string {
       for (const CoreMlFileDigest &entry : source_fingerprint.files) {
@@ -753,7 +880,10 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.model = kModelName;
     impl.metadata.context_length = kBucketTokens;
     impl.metadata.modalities = {"text"};
-    if (impl.vision_available) impl.metadata.modalities.push_back("image");
+    if (impl.vision_available) {
+      impl.metadata.modalities.push_back("image");
+      impl.metadata.modalities.push_back("video");
+    }
     if (impl.audio_available) impl.metadata.modalities.push_back("audio");
     impl.metadata.default_dimensions = kEmbeddingDim;
     impl.metadata.mrl_dimensions = {128, 256, 512, 768};
@@ -766,13 +896,14 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.compute_units = cache_config.compute_units;
     impl.metadata.requested_quant = quant_policy.requested_quant;
     impl.metadata.source_dtype = gguf_mode ? gguf_source_dtype
-                                           : (raw_mode ? "bf16-safetensors" : quant_policy.source_dtype);
+                                           : (mlx_mode ? mlx_source_dtype
+                                                       : (raw_mode ? "bf16-safetensors" : quant_policy.source_dtype));
     impl.metadata.effective_profile = quant_policy.effective_profile;
     impl.metadata.weight_conversion =
-        gguf_mode ? (gguf_source_dtype == "f16-gguf" ? "f16-gguf-to-coreml-fp16+bf16-embedding-table"
-                                                       : "bf16-gguf-to-coreml-fp16+bf16-embedding-table")
-                  : (raw_mode ? "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant"
-                              : quant_policy.weight_conversion);
+        gguf_mode ? gguf_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
+                  : (mlx_mode ? mlx_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
+                              : (raw_mode ? "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant"
+                                          : quant_policy.weight_conversion));
     impl.metadata.function_name = kFunctionName;
     impl.metadata.bucket_tokens = kBucketTokens;
 
@@ -786,9 +917,12 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.cache_manifest_path = cache_paths.manifest_path;
     impl.info.cache_profile = cache_config.profile;
     impl.info.cache_compute_units = cache_config.compute_units;
+    impl.info.cache_os_version = cache_config.os_version;
     impl.info.raw_safetensors_mode = raw_mode;
     impl.info.gguf_mode = gguf_mode;
     impl.info.gguf_source_dtype = gguf_source_dtype;
+    impl.info.mlx_mode = mlx_mode;
+    impl.info.mlx_source_dtype = mlx_source_dtype;
     impl.info.conversion_decision = generated_mode ? "cache-hit" : "not-applicable";
     impl.info.conversion_report_path = generated_mode ? cache_paths.entry_dir + "/conversion_report.json" : "";
     std::vector<std::string> generated_asset_names = {std::string(kPackageDirName), std::string("embeddings.bf16")};
@@ -812,6 +946,18 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
             : (validation == CoreMlCacheValidation::kMiss ? "miss" : "invalid");
     std::string action = validation == CoreMlCacheValidation::kHit ? "load" : "compile";
     std::string reason = validation_reason;
+    // T13b: a failed or incomplete preparation must never leave a manifest
+    // that marks the cache entry valid. Remove manifest.json first, then the
+    // artifact directory, whenever validation rejects an existing entry or a
+    // post-publish check fails.
+    auto invalidate_entry = [&]() {
+      std::string invalidate_error;
+      if (!invalidate_coreml_cache_entry(cache_paths, &invalidate_error)) {
+        std::fprintf(stderr, "%s: warning: cannot invalidate incomplete Core ML cache entry '%s': %s\n",
+                     "ghost-ane-embed", cache_paths.entry_dir.c_str(), invalidate_error.c_str());
+      }
+    };
+    if (validation == CoreMlCacheValidation::kInvalid) invalidate_entry();
     double compile_ms = 0.0;
     double load_ms = 0.0;
     double conversion_ms = 0.0;
@@ -828,6 +974,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
           decision = "invalid";
           action = "compile";
           reason = "cached Core ML model load failed despite valid manifest: " + cached_error;
+          invalidate_entry();
         }
       }
       if (model == nil) {
@@ -852,11 +999,13 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
         const auto conversion_start = Clock::now();
         ++conversion_calls;
         std::string generation_error;
-        const bool generated = gguf_mode
-                                   ? generate_gemma_gguf_coreml_package(root, generated_stage, &source_fingerprint,
-                                                                        &package_report, &generation_error)
-                                   : generate_gemma_coreml_package(root, generated_stage, &source_fingerprint,
-                                                                   &package_report, &generation_error);
+        const bool generated =
+            gguf_mode ? generate_gemma_gguf_coreml_package(root, generated_stage, &source_fingerprint,
+                                                           &package_report, &generation_error)
+                      : (mlx_mode ? generate_gemma_mlx_coreml_package(root, generated_stage, &source_fingerprint,
+                                                                      &package_report, &generation_error)
+                                  : generate_gemma_coreml_package(root, generated_stage, &source_fingerprint,
+                                                                 &package_report, &generation_error));
         if (!generated) {
           cleanup_all();
           return fail(generation_error + " (cache entry '" + cache_paths.entry_dir + "')");
@@ -897,6 +1046,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
         model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
         load_ms = elapsed_ms(load_start);
         if (model == nil) {
+          invalidate_entry();
           return fail("failed to load Core ML function embed_64 from '" + cache_paths.artifact_dir +
                       "' after converting and compiling: " + cached_error);
         }
@@ -912,6 +1062,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
           decision = "invalid";
           action = "compile";
           reason = "cached Core ML model load failed despite valid manifest: " + cached_error;
+          invalidate_entry();
         }
       }
       if (model == nil) {
@@ -942,13 +1093,17 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
         model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
         load_ms = elapsed_ms(load_start);
         if (model == nil) {
+          invalidate_entry();
           return fail("failed to load Core ML function embed_64 from '" + cache_paths.artifact_dir +
                       "' after compiling: " + cached_error);
         }
       }
     }
 
-    if (generated_mode && !load_tokenizer_and_table()) return fail(backend_error);
+    if (generated_mode && !load_tokenizer_and_table()) {
+      invalidate_entry();
+      return fail(backend_error);
+    }
 
 
     impl.metadata.weight_source_files.clear();
@@ -966,7 +1121,10 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.weight_source_sha256 = compute_weight_source_sha256(impl.metadata.weight_source_files);
     if (generated_mode) {
       std::string report_error;
-      if (!read_conversion_report(cache_paths.entry_dir, &impl.info, &report_error)) return fail(report_error);
+      if (!read_conversion_report(cache_paths.entry_dir, &impl.info, &report_error)) {
+        invalidate_entry();
+        return fail(report_error);
+      }
     }
 
     const GemmaTextBucket primary_bucket{kFunctionName, kBucketTokens, kSlots, GemmaBucketKind::kPackedSquare};
@@ -976,6 +1134,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
 
     std::string description_error;
     if (!validate_gemma_bucket_description(model.modelDescription, primary_bucket, &description_error)) {
+      invalidate_entry();
       return fail(description_error);
     }
 
@@ -984,6 +1143,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     std::string plan_error;
     if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, primary_bucket.function, &plan,
                               &plan_error)) {
+      invalidate_entry();
       return fail(plan_error);
     }
     const double plan_ms = elapsed_ms(plan_start);
@@ -1037,8 +1197,62 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.cache_compile_calls = compile_calls;
     impl.info.conversion_calls = conversion_calls;
     impl.info.conversion_ms = conversion_ms;
+    if (options.verify_cache_entry) {
+      std::string verify_reason;
+      const CoreMlCacheValidation verified =
+          validate_coreml_cache_entry(cache_paths, source_fingerprint, cache_config, &verify_reason);
+      if (verified != CoreMlCacheValidation::kHit) {
+        invalidate_entry();
+        return fail("prepared Core ML cache entry failed post-preparation integrity verification: " +
+                    verify_reason);
+      }
+      impl.info.pack_verified = true;
+      impl.info.pack_validation_reason = verify_reason;
+    }
+    impl.sync_modality_towers();
+    if (impl.metrics != nullptr) {
+      impl.metrics->set_modality_tower("text", "loaded", true);
+      impl.metrics->set_modality_tower("vision", impl.vision_available ? "unloaded" : "unavailable",
+                                       impl.vision_available);
+      impl.metrics->set_modality_tower("audio", impl.audio_available ? "unloaded" : "unavailable",
+                                       impl.audio_available);
+    }
+    if (options.preload_all) {
+      std::string preload_error;
+      if (!engine->preload_all_towers(&preload_error)) return fail(preload_error);
+    }
     return engine;
   }
+}
+
+bool GemmaEmbeddingEngine::preload_all_towers(std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (impl_->vision_available && impl_->vision != nullptr) {
+    std::string vision_error;
+    if (!impl_->vision->preload(&vision_error)) {
+      impl_->sync_modality_towers();
+      return fail("cannot preload vision tower: " + vision_error);
+    }
+  }
+  if (impl_->audio_available && impl_->audio != nullptr) {
+    std::string audio_error;
+    if (!impl_->audio->preload(&audio_error)) {
+      impl_->sync_modality_towers();
+      return fail("cannot preload audio tower: " + audio_error);
+    }
+  }
+  if (impl_->vision_available || impl_->audio_available) {
+    std::string bucket_error;
+    if (!impl_->ensure_embed512_loaded(true, &bucket_error)) {
+      impl_->sync_modality_towers();
+      return fail("cannot preload multimodal text bucket: " + bucket_error);
+    }
+  }
+  impl_->sync_modality_towers();
+  return true;
 }
 
 const std::string &GemmaEmbeddingEngine::model_name() const { return impl_->metadata.model; }
@@ -1327,6 +1541,7 @@ EmbedResultKind GemmaEmbeddingEngine::embed_text(const TextRequest &request, Emb
 }
 EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
                                                        std::string *error) const {
+  if (!request.video.empty()) return embed_video(request, out, error);
   constexpr std::size_t kImageBucketTokens = 512;
   constexpr std::size_t kImageBucketSlots = 16;
   constexpr int64_t kImageTokenId = 258880;  // <|image|> placeholder
@@ -1374,7 +1589,9 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
       return EmbedResultKind::kRejected;
     }
     std::string audio_error;
-    if (!impl_->audio->encode_audio(features, &image_tokens, &soft_tokens, &audio_error)) {
+    const bool audio_ok = impl_->audio->encode_audio(features, &image_tokens, &soft_tokens, &audio_error);
+    impl_->sync_modality_towers();
+    if (!audio_ok) {
       if (error) *error = "audio tower failed: " + audio_error;
       return EmbedResultKind::kInternalError;
     }
@@ -1397,7 +1614,9 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
       return EmbedResultKind::kRejected;
     }
     std::string vision_error;
-    if (!impl_->vision->encode_image(decoded, &image_tokens, &soft_tokens, &vision_error)) {
+    const bool vision_ok = impl_->vision->encode_image(decoded, &image_tokens, &soft_tokens, &vision_error);
+    impl_->sync_modality_towers();
+    if (!vision_ok) {
       if (error) *error = "vision tower failed: " + vision_error;
       return EmbedResultKind::kInternalError;
     }
@@ -1599,6 +1818,568 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
     out->token_count = total_rows;
     return EmbedResultKind::kOk;
   }
+}
+
+
+EmbedResultKind GemmaEmbeddingEngine::run_token_rows(const std::vector<float> &rows, std::size_t row_count,
+                                                      std::vector<float> *values, std::string *function_out,
+                                                      std::size_t *bucket_tokens_out, std::string *error) const {
+  if (impl_ == nullptr || impl_->tokenizer == nullptr || impl_->embedding_table == nullptr ||
+      impl_->bucket_handles.empty()) {
+    if (error) *error = "embedding engine is not loaded";
+    return EmbedResultKind::kInternalError;
+  }
+  if (row_count == 0 || rows.size() != row_count * kHiddenSize) {
+    if (error) *error = "internal text-row assembly mismatch";
+    return EmbedResultKind::kInternalError;
+  }
+  if (row_count > 8192) {
+    if (error) *error = "video input is too long: " + std::to_string(row_count) +
+                        " evaluated tokens exceeds the 8192-token long sequence supported by this build";
+    return EmbedResultKind::kRejected;
+  }
+
+  // kind 0: embed_S (S <= 1280, packed-layout inputs); kind 1: windowed
+  // packing winp1536/2048 (single sequence in slot 0); kind 2: windowed long
+  // single-sequence winl3072..8192 (constant 2^-10 pooling weight).
+  int kind = 0;
+  std::size_t tokens = 0;
+  std::size_t slots = 0;
+  std::string function_name;
+  if (row_count <= 1280) {
+    const std::size_t candidates[] = {64, 128, 256, 512, 768, 1024, 1280};
+    for (const std::size_t candidate : candidates) {
+      if (candidate >= row_count) {
+        tokens = candidate;
+        break;
+      }
+    }
+    slots = std::max<std::size_t>(8, tokens / 32);
+    function_name = "embed_" + std::to_string(tokens);
+  } else if (row_count <= 1536) {
+    kind = 1;
+    tokens = 1536;
+    slots = 48;
+    function_name = "winp1536_b512";
+  } else if (row_count <= 2048) {
+    kind = 1;
+    tokens = 2048;
+    slots = 64;
+    function_name = "winp2048_b512";
+  } else {
+    kind = 2;
+    const std::size_t long_sizes[] = {3072, 4096, 6144, 8192};
+    for (const std::size_t candidate : long_sizes) {
+      if (candidate >= row_count) {
+        tokens = candidate;
+        break;
+      }
+    }
+    if (tokens == 0) {
+      if (error) *error = "video input is too long: " + std::to_string(row_count) +
+                          " evaluated tokens exceeds the 8192-token long sequence supported by this build";
+      return EmbedResultKind::kRejected;
+    }
+    slots = 1;
+    function_name = "winl" + std::to_string(tokens) + "_b512";
+  }
+  if (function_out) *function_out = function_name;
+  if (bucket_tokens_out) *bucket_tokens_out = tokens;
+
+  @autoreleasepool {
+    MLModel *model = nil;
+    {
+      std::lock_guard<std::mutex> bucket_lock(impl_->bucket_mutex);
+      const auto existing = impl_->bucket_handles.find(function_name);
+      if (existing != impl_->bucket_handles.end() && existing->second != nullptr) {
+        GAEGemmaCoreMlHolder *holder = (__bridge GAEGemmaCoreMlHolder *)existing->second;
+        model = holder.model;
+      } else {
+        MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
+        configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
+        configuration.functionName = [NSString stringWithUTF8String:function_name.c_str()];
+        configuration.modelDisplayName = [NSString stringWithFormat:@"GhostAneEmbed Gemma %s", function_name.c_str()];
+        std::string load_error;
+        model = load_model_from_compiled([NSString stringWithUTF8String:impl_->info.compiled_model_path.c_str()],
+                                         configuration, &load_error);
+        if (model == nil) {
+          if (error) *error = "cannot load Core ML function " + function_name + " for video input: " + load_error;
+          return EmbedResultKind::kInternalError;
+        }
+        GAEGemmaCoreMlHolder *holder = [[GAEGemmaCoreMlHolder alloc] init];
+        holder.model = model;
+        impl_->bucket_handles[function_name] = (__bridge_retained void *)holder;
+        std::fprintf(stderr,
+                     "%s: gemma text bucket lazy-loaded: state=loaded function=%s profile=fp16 "
+                     "compute_units=cpuAndNeuralEngine bucket_tokens=%zu slots=%zu artifact=%s\n",
+                     "ghost-ane-embed", function_name.c_str(), tokens, slots,
+                     impl_->info.compiled_model_path.c_str());
+      }
+    }
+    if (model == nil) {
+      if (error) *error = "Core ML text function " + function_name + " is no longer available";
+      return EmbedResultKind::kInternalError;
+    }
+    MLModelDescription *description = model.modelDescription;
+    std::string description_error;
+    bool compatible = false;
+    if (kind == 0) {
+      compatible =
+          check_multi_array_feature(description.inputDescriptionsByName[@"inputs_embeds"], "inputs_embeds",
+                                    {1, static_cast<NSInteger>(tokens), 512}, MLMultiArrayDataTypeFloat16,
+                                    &description_error) &&
+          check_multi_array_feature(description.inputDescriptionsByName[@"global_bias"], "global_bias",
+                                    {1, 1, static_cast<NSInteger>(tokens), static_cast<NSInteger>(tokens)},
+                                    MLMultiArrayDataTypeFloat16, &description_error) &&
+          check_multi_array_feature(description.inputDescriptionsByName[@"local_bias"], "local_bias",
+                                    {1, 1, static_cast<NSInteger>(tokens), static_cast<NSInteger>(tokens)},
+                                    MLMultiArrayDataTypeFloat16, &description_error) &&
+          check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool",
+                                    {static_cast<NSInteger>(slots), static_cast<NSInteger>(tokens)},
+                                    MLMultiArrayDataTypeFloat16, &description_error) &&
+          check_multi_array_feature(description.outputDescriptionsByName[@"embedding"], "embedding",
+                                    {static_cast<NSInteger>(slots), 768}, MLMultiArrayDataTypeFloat32,
+                                    &description_error);
+    } else if (kind == 1) {
+      compatible =
+          check_multi_array_feature(description.inputDescriptionsByName[@"inputs_embeds"], "inputs_embeds",
+                                    {1, static_cast<NSInteger>(tokens), 512}, MLMultiArrayDataTypeFloat16,
+                                    &description_error) &&
+          check_multi_array_feature(description.inputDescriptionsByName[@"band_bias"], "band_bias",
+                                    {1, 1, static_cast<NSInteger>(tokens), 1536}, MLMultiArrayDataTypeFloat16,
+                                    &description_error) &&
+          check_multi_array_feature(description.inputDescriptionsByName[@"global_bias"], "global_bias",
+                                    {1, 1, static_cast<NSInteger>(tokens), static_cast<NSInteger>(tokens)},
+                                    MLMultiArrayDataTypeFloat16, &description_error) &&
+          check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool",
+                                    {static_cast<NSInteger>(slots), static_cast<NSInteger>(tokens)},
+                                    MLMultiArrayDataTypeFloat16, &description_error) &&
+          check_multi_array_feature(description.outputDescriptionsByName[@"embedding"], "embedding",
+                                    {static_cast<NSInteger>(slots), 768}, MLMultiArrayDataTypeFloat32,
+                                    &description_error);
+    } else {
+      compatible =
+          check_multi_array_feature(description.inputDescriptionsByName[@"inputs_embeds"], "inputs_embeds",
+                                    {1, static_cast<NSInteger>(tokens), 512}, MLMultiArrayDataTypeFloat16,
+                                    &description_error) &&
+          check_multi_array_feature(description.inputDescriptionsByName[@"band_bias"], "band_bias",
+                                    {1, 1, static_cast<NSInteger>(tokens), 1536}, MLMultiArrayDataTypeFloat16,
+                                    &description_error) &&
+          check_multi_array_feature(description.inputDescriptionsByName[@"key_bias"], "key_bias",
+                                    {1, 1, 1, static_cast<NSInteger>(tokens)}, MLMultiArrayDataTypeFloat16,
+                                    &description_error) &&
+          check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool",
+                                    {1, static_cast<NSInteger>(tokens)}, MLMultiArrayDataTypeFloat16,
+                                    &description_error) &&
+          check_multi_array_feature(description.outputDescriptionsByName[@"embedding"], "embedding", {1, 768},
+                                    MLMultiArrayDataTypeFloat32, &description_error);
+    }
+    if (!compatible) {
+      if (error) *error = description_error;
+      return EmbedResultKind::kInternalError;
+    }
+
+    NSError *alloc_error = nil;
+    const NSInteger s = static_cast<NSInteger>(tokens);
+    const NSInteger n = static_cast<NSInteger>(row_count);
+    MLMultiArray *inputs = [[MLMultiArray alloc] initWithShape:@[ @1, @(s), @512 ]
+                                                       dataType:MLMultiArrayDataTypeFloat16
+                                                          error:&alloc_error];
+    MLMultiArray *embedding = nil;
+    auto fill_inputs = [&](MLMultiArray *array) {
+      [array getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
+        (void)size;
+        __fp16 *base = static_cast<__fp16 *>(mutableBytes);
+        const NSInteger d1 = strides[1].integerValue;
+        const NSInteger d2 = strides[2].integerValue;
+        for (NSInteger r = 0; r < s; ++r) {
+          for (NSInteger c = 0; c < 512; ++c) {
+            base[r * d1 + c * d2] = static_cast<__fp16>(
+                r < n ? rows[static_cast<std::size_t>(r) * 512 + static_cast<std::size_t>(c)] : 0.0f);
+          }
+        }
+      }];
+    };
+    auto fill_pair_bias = [&](MLMultiArray *array, bool local) {
+      [array getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
+        (void)size;
+        __fp16 *base = static_cast<__fp16 *>(mutableBytes);
+        const NSInteger d2 = strides[2].integerValue;
+        const NSInteger d3 = strides[3].integerValue;
+        for (NSInteger i = 0; i < s; ++i) {
+          for (NSInteger j = 0; j < s; ++j) {
+            bool allow = (i < n && j < n);
+            if (local) allow = allow && std::abs(i - j) <= 512;
+            if (i == j) allow = true;
+            base[i * d2 + j * d3] = static_cast<__fp16>(allow ? 0.0f : -10000.0f);
+          }
+        }
+      }];
+    };
+    auto fill_band_bias = [&](MLMultiArray *array) {
+      [array getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
+        (void)size;
+        __fp16 *base = static_cast<__fp16 *>(mutableBytes);
+        const NSInteger d2 = strides[2].integerValue;
+        const NSInteger d3 = strides[3].integerValue;
+        for (NSInteger r = 0; r < s; ++r) {
+          const NSInteger block_start = (r / 512) * 512 - 512;
+          for (NSInteger c = 0; c < 1536; ++c) {
+            const NSInteger k = block_start + c;
+            bool allow = false;
+            if (k >= 0 && k < s) {
+              if (r < n && k < n && std::abs(r - k) <= 512) allow = true;
+              if (k == r) allow = true;
+            }
+            base[r * d2 + c * d3] = static_cast<__fp16>(allow ? 0.0f : -10000.0f);
+          }
+        }
+      }];
+    };
+    MLDictionaryFeatureProvider *provider = nil;
+    if (kind == 0) {
+      MLMultiArray *global_bias = [[MLMultiArray alloc] initWithShape:@[ @1, @1, @(s), @(s) ]
+                                                              dataType:MLMultiArrayDataTypeFloat16
+                                                                 error:&alloc_error];
+      MLMultiArray *local_bias = [[MLMultiArray alloc] initWithShape:@[ @1, @1, @(s), @(s) ]
+                                                             dataType:MLMultiArrayDataTypeFloat16
+                                                                error:&alloc_error];
+      MLMultiArray *pool = [[MLMultiArray alloc] initWithShape:@[ @(static_cast<NSInteger>(slots)), @(s) ]
+                                                      dataType:MLMultiArrayDataTypeFloat16
+                                                         error:&alloc_error];
+      if (inputs == nil || global_bias == nil || local_bias == nil || pool == nil) {
+        if (error) *error = "cannot allocate Core ML input arrays for " + function_name + ": " + ns_error(alloc_error);
+        return EmbedResultKind::kInternalError;
+      }
+      fill_inputs(inputs);
+      fill_pair_bias(global_bias, false);
+      fill_pair_bias(local_bias, true);
+      [pool getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
+        (void)size;
+        __fp16 *base = static_cast<__fp16 *>(mutableBytes);
+        const NSInteger d0 = strides[0].integerValue;
+        const NSInteger d1 = strides[1].integerValue;
+        const float weight = 1.0f / static_cast<float>(n);
+        for (NSInteger slot = 0; slot < static_cast<NSInteger>(slots); ++slot) {
+          for (NSInteger j = 0; j < s; ++j) {
+            base[slot * d0 + j * d1] = static_cast<__fp16>((slot == 0 && j < n) ? weight : 0.0f);
+          }
+        }
+      }];
+      provider = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{
+        @"inputs_embeds" : inputs,
+        @"global_bias" : global_bias,
+        @"local_bias" : local_bias,
+        @"pool" : pool
+      } error:&alloc_error];
+    } else if (kind == 1) {
+      MLMultiArray *band_bias = [[MLMultiArray alloc] initWithShape:@[ @1, @1, @(s), @1536 ]
+                                                            dataType:MLMultiArrayDataTypeFloat16
+                                                               error:&alloc_error];
+      MLMultiArray *global_bias = [[MLMultiArray alloc] initWithShape:@[ @1, @1, @(s), @(s) ]
+                                                              dataType:MLMultiArrayDataTypeFloat16
+                                                                 error:&alloc_error];
+      MLMultiArray *pool = [[MLMultiArray alloc] initWithShape:@[ @(static_cast<NSInteger>(slots)), @(s) ]
+                                                      dataType:MLMultiArrayDataTypeFloat16
+                                                         error:&alloc_error];
+      if (inputs == nil || band_bias == nil || global_bias == nil || pool == nil) {
+        if (error) *error = "cannot allocate Core ML input arrays for " + function_name + ": " + ns_error(alloc_error);
+        return EmbedResultKind::kInternalError;
+      }
+      fill_inputs(inputs);
+      fill_band_bias(band_bias);
+      fill_pair_bias(global_bias, false);
+      [pool getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
+        (void)size;
+        __fp16 *base = static_cast<__fp16 *>(mutableBytes);
+        const NSInteger d0 = strides[0].integerValue;
+        const NSInteger d1 = strides[1].integerValue;
+        const float weight = 1.0f / static_cast<float>(n);
+        for (NSInteger slot = 0; slot < static_cast<NSInteger>(slots); ++slot) {
+          for (NSInteger j = 0; j < s; ++j) {
+            base[slot * d0 + j * d1] = static_cast<__fp16>((slot == 0 && j < n) ? weight : 0.0f);
+          }
+        }
+      }];
+      provider = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{
+        @"inputs_embeds" : inputs,
+        @"band_bias" : band_bias,
+        @"global_bias" : global_bias,
+        @"pool" : pool
+      } error:&alloc_error];
+    } else {
+      MLMultiArray *band_bias = [[MLMultiArray alloc] initWithShape:@[ @1, @1, @(s), @1536 ]
+                                                            dataType:MLMultiArrayDataTypeFloat16
+                                                               error:&alloc_error];
+      MLMultiArray *key_bias = [[MLMultiArray alloc] initWithShape:@[ @1, @1, @1, @(s) ]
+                                                           dataType:MLMultiArrayDataTypeFloat16
+                                                              error:&alloc_error];
+      MLMultiArray *pool = [[MLMultiArray alloc] initWithShape:@[ @1, @(s) ]
+                                                      dataType:MLMultiArrayDataTypeFloat16
+                                                         error:&alloc_error];
+      if (inputs == nil || band_bias == nil || key_bias == nil || pool == nil) {
+        if (error) *error = "cannot allocate Core ML input arrays for " + function_name + ": " + ns_error(alloc_error);
+        return EmbedResultKind::kInternalError;
+      }
+      fill_inputs(inputs);
+      fill_band_bias(band_bias);
+      [key_bias getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
+        (void)size;
+        __fp16 *base = static_cast<__fp16 *>(mutableBytes);
+        const NSInteger d3 = strides[3].integerValue;
+        for (NSInteger k = 0; k < s; ++k) base[k * d3] = static_cast<__fp16>(k < n ? 0.0f : -10000.0f);
+      }];
+      [pool getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
+        (void)size;
+        __fp16 *base = static_cast<__fp16 *>(mutableBytes);
+        const NSInteger d1 = strides[1].integerValue;
+        for (NSInteger j = 0; j < s; ++j) {
+          base[j * d1] = static_cast<__fp16>(j < n ? 0.0009765625f : 0.0f);
+        }
+      }];
+      provider = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{
+        @"inputs_embeds" : inputs,
+        @"band_bias" : band_bias,
+        @"key_bias" : key_bias,
+        @"pool" : pool
+      } error:&alloc_error];
+    }
+    if (provider == nil) {
+      if (error) *error = "cannot build Core ML input provider for " + function_name + ": " + ns_error(alloc_error);
+      return EmbedResultKind::kInternalError;
+    }
+    NSError *prediction_error = nil;
+    id<MLFeatureProvider> output = [model predictionFromFeatures:provider error:&prediction_error];
+    if (output == nil) {
+      if (error) *error = "Core ML " + function_name + " prediction failed: " + ns_error(prediction_error);
+      return EmbedResultKind::kInternalError;
+    }
+    MLFeatureValue *feature_value = [output featureValueForName:@"embedding"];
+    embedding = feature_value.multiArrayValue;
+    const NSInteger expected_rows = static_cast<NSInteger>(slots);
+    if (embedding == nil || embedding.dataType != MLMultiArrayDataTypeFloat32 || embedding.shape.count != 2 ||
+        embedding.shape[0].integerValue != expected_rows || embedding.shape[1].integerValue != 768) {
+      if (error) *error = "Core ML " + function_name + " returned an unexpected embedding feature";
+      return EmbedResultKind::kInternalError;
+    }
+    const NSInteger col_stride = embedding.strides[1].integerValue;
+    std::vector<float> result(kEmbeddingDim, 0.0f);
+    float *sink = result.data();
+    [embedding getBytesWithHandler:^(const void *bytes, NSInteger size) {
+      (void)size;
+      const float *base = static_cast<const float *>(bytes);
+      for (std::size_t k = 0; k < kEmbeddingDim; ++k) sink[k] = base[static_cast<NSInteger>(k) * col_stride];
+    }];
+    double norm_squared = 0.0;
+    for (const float value : result) {
+      if (!std::isfinite(value)) {
+        if (error) *error = "Core ML " + function_name + " returned a non-finite embedding value";
+        return EmbedResultKind::kInternalError;
+      }
+      norm_squared += static_cast<double>(value) * static_cast<double>(value);
+    }
+    const double norm = std::sqrt(norm_squared);
+    if (!(norm >= 0.9 && norm <= 1.1)) {
+      if (error) {
+        char buffer[128];
+        std::snprintf(buffer, sizeof(buffer), "Core ML %s output is not L2-normalized (norm %.6f)",
+                      function_name.c_str(), norm);
+        *error = buffer;
+      }
+      return EmbedResultKind::kInternalError;
+    }
+    if (values) *values = std::move(result);
+    return EmbedResultKind::kOk;
+  }
+}
+
+
+EmbedResultKind GemmaEmbeddingEngine::embed_video(const MultimodalRequest &request, EmbeddingVector *out,
+                                                  std::string *error) const {
+  constexpr int64_t kVideoTokenId = 258884;  // <|video|> placeholder / soft token id
+  constexpr int64_t kBoiTokenId = 255999;    // <|image>
+  constexpr int64_t kEoiTokenId = 258882;    // <image|>
+  constexpr std::size_t kMaxVideoRows = 8192;
+  if (impl_ == nullptr || impl_->tokenizer == nullptr || impl_->embedding_table == nullptr) {
+    if (error) *error = "embedding engine is not loaded";
+    return EmbedResultKind::kInternalError;
+  }
+  if (!impl_->vision_available || impl_->vision == nullptr) {
+    if (error) {
+      *error = "video input is not available: this model instance has no vision resources (EmbeddingGemma2Vision.mlpackage "
+               "with vision_140 and position_embeddings.f16). Start with -m <model-dir> containing the vision pack or "
+               "pass -mm/--mmproj <path>; text-only requests remain fully available";
+    }
+    return EmbedResultKind::kNotImplemented;
+  }
+  using Clock = std::chrono::steady_clock;
+  auto elapsed_ms = [](Clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+  };
+  const auto decode_start = Clock::now();
+  DecodedVideo video;
+  std::string decode_error;
+  if (!decode_video_source(request.video, &video, &decode_error)) {
+    if (error) *error = "video input rejected: " + decode_error;
+    return EmbedResultKind::kRejected;
+  }
+  const double decode_ms = elapsed_ms(decode_start);
+  if (video.frames.empty() || video.frame_indices.size() != video.frames.size()) {
+    if (error) *error = "video decoder returned an inconsistent frame list";
+    return EmbedResultKind::kInternalError;
+  }
+
+  TokenizeOptions tokenize_options;
+  tokenize_options.add_special = true;
+  tokenize_options.parse_special = true;
+  const std::vector<int64_t> token_ids = impl_->tokenizer->encode(request.text, tokenize_options);
+  if (token_ids.empty()) {
+    if (error) *error = "tokenizer produced no tokens for the video prompt";
+    return EmbedResultKind::kRejected;
+  }
+  int placeholders = 0;
+  for (const int64_t id : token_ids) {
+    if (id == kVideoTokenId) ++placeholders;
+    if (id < 0 || static_cast<std::uint64_t>(id) >= kVocabularySize) {
+      if (error) *error = "tokenizer produced an out-of-vocabulary token id";
+      return EmbedResultKind::kRejected;
+    }
+  }
+  if (placeholders != 1) {
+    if (error) {
+      *error = "video prompt must contain exactly one <|video|> placeholder (found " + std::to_string(placeholders) +
+               "); only one video per flat request is supported in this build";
+    }
+    return EmbedResultKind::kRejected;
+  }
+
+  const DecodedImage &first_frame = video.frames.front();
+  for (const DecodedImage &frame : video.frames) {
+    if (frame.width != first_frame.width || frame.height != first_frame.height) {
+      if (error) *error = "video decoder returned frames with inconsistent dimensions";
+      return EmbedResultKind::kInternalError;
+    }
+  }
+  int target_w = 0;
+  int target_h = 0;
+  std::string size_error;
+  if (!gemma_vision_target_size_for_budget(first_frame.width, first_frame.height, kGemmaVisionVideoMaxSoftTokens,
+                                           &target_w, &target_h, &size_error)) {
+    if (error) *error = "video input rejected: " + size_error;
+    return EmbedResultKind::kRejected;
+  }
+  const int cols = target_w / kGemmaVisionPatchSize;
+  const int rows = target_h / kGemmaVisionPatchSize;
+  if (cols % kGemmaVisionPoolingKernelSize != 0 || rows % kGemmaVisionPoolingKernelSize != 0) {
+    if (error) *error = "video frame size does not produce a valid vision_140 patch grid";
+    return EmbedResultKind::kInternalError;
+  }
+  const int soft_per_frame = (cols * rows) / (kGemmaVisionPoolingKernelSize * kGemmaVisionPoolingKernelSize);
+  if (soft_per_frame <= 0 || soft_per_frame > kGemmaVisionVideoMaxSoftTokens) {
+    if (error) *error = "video frame soft token count exceeds the vision_140 budget";
+    return EmbedResultKind::kInternalError;
+  }
+  const std::size_t frames = video.frames.size();
+  if (token_ids.empty()) {
+    if (error) *error = "tokenizer produced no tokens for the video prompt";
+    return EmbedResultKind::kRejected;
+  }
+  const std::size_t total_rows = token_ids.size() - 1 + frames * static_cast<std::size_t>(soft_per_frame + 2);
+  if (total_rows > kMaxVideoRows) {
+    if (error) {
+      *error = "video input is too long: " + std::to_string(total_rows) +
+               " evaluated tokens exceeds the 8192-token long sequence supported by this build";
+    }
+    return EmbedResultKind::kRejected;
+  }
+
+  std::vector<std::vector<float>> frame_tokens(frames);
+  std::string vision_error;
+  for (std::size_t i = 0; i < frames; ++i) {
+    int produced_soft_tokens = 0;
+    if (!impl_->vision->encode_video_frame(video.frames[i], &frame_tokens[i], &produced_soft_tokens, &vision_error)) {
+      if (error) *error = "vision tower failed: " + vision_error;
+      return EmbedResultKind::kInternalError;
+    }
+    if (produced_soft_tokens != soft_per_frame ||
+        frame_tokens[i].size() != static_cast<std::size_t>(soft_per_frame) * kHiddenSize) {
+      if (error) *error = "vision tower returned an inconsistent video token count";
+      return EmbedResultKind::kInternalError;
+    }
+  }
+  impl_->info.video_last_vision_function = kGemmaVisionVideoFunctionName;
+  if (!impl_->vision->video_loaded()) {
+    if (error) *error = "vision_140 reported success without marking the video function loaded";
+    return EmbedResultKind::kInternalError;
+  }
+  const GemmaVisionInfo &video_info = impl_->vision->video_info();
+  impl_->info.video_state = "loaded";
+  impl_->info.video_last_preprocess_ms = video_info.last_preprocess_ms;
+  impl_->info.video_last_vision_ms = video_info.last_vision_ms;
+  impl_->info.video_loaded_frames += static_cast<int>(frames);
+
+  std::vector<float> input_rows(total_rows * kHiddenSize, 0.0f);
+  const std::uint16_t *table = impl_->embedding_table;
+  const float scale = std::sqrt(static_cast<float>(kHiddenSize));
+  std::size_t row = 0;
+  auto append_scaled_token = [&](int64_t id) {
+    const std::uint16_t *source = table + static_cast<std::size_t>(id) * kHiddenSize;
+    float *destination = input_rows.data() + row * kHiddenSize;
+    for (std::size_t k = 0; k < kHiddenSize; ++k) destination[k] = bf16_to_float(source[k]) * scale;
+    ++row;
+  };
+  for (const int64_t id : token_ids) {
+    if (id != kVideoTokenId) {
+      append_scaled_token(id);
+      continue;
+    }
+    for (std::size_t f = 0; f < frames; ++f) {
+      append_scaled_token(kBoiTokenId);
+      for (int r = 0; r < soft_per_frame; ++r) {
+        const float *source = frame_tokens[f].data() + static_cast<std::size_t>(r) * kHiddenSize;
+        float *destination = input_rows.data() + row * kHiddenSize;
+        std::memcpy(destination, source, kHiddenSize * sizeof(float));
+        ++row;
+      }
+      append_scaled_token(kEoiTokenId);
+    }
+  }
+  if (row != total_rows) {
+    if (error) *error = "internal video sequence assembly mismatch";
+    return EmbedResultKind::kInternalError;
+  }
+
+  std::vector<float> values;
+  std::string text_function;
+  std::size_t text_bucket = 0;
+  const auto text_start = Clock::now();
+  const EmbedResultKind text_kind =
+      run_token_rows(input_rows, total_rows, &values, &text_function, &text_bucket, error);
+  const double text_ms = elapsed_ms(text_start);
+  if (text_kind != EmbedResultKind::kOk) return text_kind;
+  impl_->info.video_last_text_function = text_function;
+  impl_->info.video_last_text_bucket_tokens = text_bucket;
+  impl_->info.video_last_frames = static_cast<int>(frames);
+  impl_->info.video_last_soft_tokens_per_frame = soft_per_frame;
+  impl_->info.video_last_decode_ms = decode_ms;
+  impl_->info.video_last_text_ms = text_ms;
+
+  std::string indices;
+  for (std::size_t i = 0; i < video.frame_indices.size(); ++i) {
+    if (i != 0) indices.push_back(',');
+    indices += std::to_string(video.frame_indices[i]);
+  }
+  std::fprintf(stderr,
+               "%s: gemma video encode: source_frames=%d source_fps=%.6f source_duration_ms=%.3f frame_indices=[%s] "
+               "sampled_frames=%zu vision_function=%s soft_tokens_per_frame=%d token_rows=%zu text_function=%s "
+               "text_bucket_tokens=%zu decode_ms=%.3f preprocess_ms=%.3f vision_ms=%.3f text_ms=%.3f\n",
+               "ghost-ane-embed", video.metadata.total_frames, video.metadata.fps,
+               video.metadata.duration_seconds * 1000.0, indices.c_str(), frames, kGemmaVisionVideoFunctionName,
+               soft_per_frame, total_rows, text_function.c_str(), text_bucket, decode_ms,
+               video_info.last_preprocess_ms, video_info.last_vision_ms, text_ms);
+  out->values = std::move(values);
+  out->token_count = total_rows;
+  return EmbedResultKind::kOk;
 }
 
 }  // namespace ghostane

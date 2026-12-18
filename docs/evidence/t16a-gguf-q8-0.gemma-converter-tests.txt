@@ -1,0 +1,51 @@
+
+[float32 -> float16/bfloat16 round-to-nearest-even]
+ok   f32 1.0 -> fp16 0x3c00
+ok   f32 -2.5 -> fp16 0xc100
+ok   f32 0.1 -> fp16 0x2e66 (RNE)
+ok   f32 65504 -> fp16 max finite
+ok   f32 65520 rounds to +inf
+ok   f32 -70000 rounds to -inf
+ok   f32 +0 -> fp16 +0
+ok   f32 1.0 -> bf16 0x3f80
+ok   bf16 tie rounds to even (down)
+ok   bf16 tie rounds to even (up)
+
+[safetensors tensor -> fp16 conversion, overflow and rejection]
+ok   F32 tensor converts: 
+ok   F32 bits are RNE FP16
+ok   F32 tensor stats record count/elements/dtype
+ok   F32 tensor stats record clean range
+ok   BF16 tensor widens then converts exactly
+ok   BF16 tensor stats record dtype
+ok   FP16 overflow rejected with tensor diagnostic
+ok   overflow count/stat recorded
+ok   NaN rejected with non-finite diagnostic
+ok   non-finite count recorded
+ok   BF16 infinity rejected
+ok   unsupported tensor dtype rejected with diagnostic
+ok   tensor shape mismatch rejected with diagnostic
+ok   missing tensor rejected with diagnostic
+
+[raw safetensors directory detection and fingerprint]
+ok   Gemma raw checkpoint detected
+ok   WeMM checkpoint is not mistaken for Gemma
+ok   missing directory is not detected
+ok   raw fingerprint succeeds: 
+ok   raw fingerprint covers every regular file
+ok   raw fingerprint is deterministic
+ok   changing any source file changes the raw fingerprint
+ok   missing raw tokenizer.json rejected with clear diagnostic
+ok   non-EmbeddingGemma config rejected by validation
+
+[manifest generated asset inventory]
+ok   fixture fingerprint
+ok   manifest built for fixture artifact
+ok   generated asset inventory scanned: 
+ok   generated inventory records all assets
+ok   generated inventory survives manifest JSON roundtrip
+ok   generated manifest written
+ok   entry with verified generated assets is a hit: manifest and artifact checksums verified (1 compiled files, 2 generated assets)
+ok   tampered generated asset invalidates cache entry: manifest generated asset size mismatch for 'embeddings.bf16': found 14 bytes, expected 15 bytes
+
+41 checks, 0 failures

@@ -1,0 +1,77 @@
+
+[official prompts={} service: raw/query/document are native]
+ok   official service becomes ready (200 ok) in 81540 ms
+ok   official raw(default): HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 7 tokens
+ok   official raw(default): cosine vs T19 official PyTorch FP32 >= 0.999 (got 0.999880)
+ok   official raw-explicit: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 7 tokens
+ok   official raw-explicit: prompts={} adds no fabricated prefix; vector/usage equal native raw and official reference
+ok   official query: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 7 tokens
+ok   official query: prompts={} adds no fabricated prefix; vector/usage equal native raw and official reference
+ok   official document: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 7 tokens
+ok   official document: prompts={} adds no fabricated prefix; vector/usage equal native raw and official reference
+ok   official flat-object-query: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 7 tokens
+ok   official flat-object-query: flat text object routes input_type=query like raw under prompts={}
+ok   official pre-rendered raw with <embedding>: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 7 tokens
+ok   official pre-rendered raw with <embedding>: official _plain_text unwrap avoids double wrapper/marker
+ok   official pre-rendered raw without trailing marker: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 7 tokens
+ok   official pre-rendered raw without trailing marker: official _plain_text unwrap avoids double wrapper/marker
+ok   official pre-rendered raw closed without newline: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 7 tokens
+ok   official pre-rendered raw closed without newline: official _plain_text unwrap avoids double wrapper/marker
+ok   official pre-rendered query: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 7 tokens
+ok   official pre-rendered query: unwraps/re-renders exactly once and matches raw with prompts={}
+ok   official malformed pre-rendered input (missing <|im_end|>) rejected 400 with official diagnostic
+ok   official malformed pre-rendered input (generation text after close) rejected 400 with official diagnostic
+ok   official malformed pre-rendered input (closing newline before marker only) rejected 400 with official diagnostic
+ok   official invalid input_type (unknown string) rejected 400 without backend evaluation
+ok   official invalid input_type (wrong case) rejected 400 without backend evaluation
+ok   official invalid input_type (number) rejected 400 without backend evaluation
+ok   official invalid input_type (boolean) rejected 400 without backend evaluation
+ok   official invalid input_type (array) rejected 400 without backend evaluation
+ok   official invalid input_type (null) rejected 400 without backend evaluation
+ok   official prompts={} prompt_name rejected 400 naming value and empty catalog
+ok   empty prompt_name rejected 400 before backend evaluation
+ok   official non-raw input_type + prompt_name conflict rejected 400
+ok   official boundary raw text (57 official tokens) is accepted 200
+ok   official recovery after rejections: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 7 tokens
+ok   official valid request recovers after all 400 rejections with the exact baseline vector
+ok   official service shuts down cleanly on SIGTERM (exit 0)
+ok   official log has one wemm request ok per successful HTTP request (11)
+ok   official log confirms final valid token <embedding> 248077 for every success, never duplicated manually
+
+[configured test prompts service: data-driven task routing]
+ok   configured-prompt service becomes ready (200 ok) in 23055 ms
+ok   configured raw(default): HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 7 tokens
+ok   configured raw stays unprefixed and matches T19 official raw reference >= 0.999
+ok   configured query: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 16 tokens
+ok   configured query matches official PyTorch FP32 processor(instruction=query) >= 0.999 (got 0.999821)
+ok   configured query is clearly distinct from raw (cosine 0.913953)
+ok   configured document: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 14 tokens
+ok   configured document matches official PyTorch FP32 instruction >= 0.999 (got 0.999851)
+ok   configured document is distinct from raw and query (cosines 0.969163, 0.916720)
+ok   configured prompt_name Classification: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 14 tokens
+ok   configured prompt_name Classification matches official PyTorch FP32 instruction >= 0.999 (got 0.999841)
+ok   configured prompt_name Classification is distinct from raw/query/document
+ok   explicit input_type=raw + prompt_name Classification equals omitted input_type
+ok   prompt_name=query with raw/omitted input_type selects the same configured instruction as input_type=query
+ok   query content already starting with configured prompt is not duplicated; vector/usage equal single prefix
+ok   pre-rendered already-prefixed query yields one wrapper, one prefix and one <embedding>
+ok   raw preserves text already containing prompt-like literal content without claiming task routing
+ok   document content already starting with configured prompt is not duplicated
+ok   prompt_name Classification content already starting with instruction is not duplicated
+ok   configured non-raw input_type + prompt_name conflict rejected 400
+ok   unknown prompt_name rejected 400 naming value and configured prompt keys
+ok   configured service malformed pre-rendered user turn rejected 400 before inference
+ok   configured boundary raw (official 57 tokens): HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 57 tokens
+ok   configured query template is counted: official 66 tokens > 64-token bucket rejected 400 with real count
+ok   configured Classification exact boundary: HTTP 200 strict one-vector response, finite L2-normalized 1024-d, real usage 64 tokens
+ok   configured Classification template is counted and exact 64-token boundary is accepted without truncation
+ok   configured query recovers after over-budget and malformed rejections with identical vector
+ok   configured-prompt service shuts down cleanly on SIGTERM (exit 0)
+ok   configured log has one wemm request ok per successful HTTP request (14)
+ok   configured log confirms one final <embedding> 248077 per success after task routing
+ok   configured service log reports three loaded prompts from config_sentence_transformers.json
+
+[read-only source and cleanup]
+ok   official read-only source entries, sizes, mtimes and config_sentence_transformers.json SHA-256 unchanged
+
+69 checks, 0 failures

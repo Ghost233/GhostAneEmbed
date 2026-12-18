@@ -647,18 +647,18 @@ void test_vision_service(const std::string &exe, const std::string &model_dir, c
     std::string error;
     const auto parsed = ghostane::json::parse(props.body, &error);
     const auto *mod = parsed ? parsed->find("modalities") : nullptr;
-    check(mod && mod->type == ghostane::json::Value::Type::Array && mod->array.size() == 2 &&
-              mod->array[0].string == "text" && mod->array[1].string == "image",
-          "/props declares modalities [text,image] when vision resources are available");
+    check(mod && mod->type == ghostane::json::Value::Type::Array && mod->array.size() == 3 &&
+              mod->array[0].string == "text" && mod->array[1].string == "image" && mod->array[2].string == "video",
+          "/props declares modalities [text,image,video] when vision resources are available");
   }
   {
     std::string error;
     const auto parsed = ghostane::json::parse(models.body, &error);
     const auto *data = parsed ? parsed->find("data") : nullptr;
     const auto *mod = (data && !data->array.empty()) ? data->array[0].find("modalities") : nullptr;
-    check(mod && mod->type == ghostane::json::Value::Type::Array && mod->array.size() == 2 &&
-              mod->array[0].string == "text" && mod->array[1].string == "image",
-          "/v1/models data[0] declares modalities [text,image]");
+    check(mod && mod->type == ghostane::json::Value::Type::Array && mod->array.size() == 3 &&
+              mod->array[0].string == "text" && mod->array[1].string == "image" && mod->array[2].string == "video",
+          "/v1/models data[0] declares modalities [text,image,video]");
   }
   const HttpResult text_before = http_request(service.port, "POST", "/v1/embeddings", R"({"input":"hello world"})");
   check(text_before.status == 200 && has(text_before.body, "\"prompt_tokens\":4"),

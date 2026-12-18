@@ -25,13 +25,15 @@ struct EmbeddingVector {
 enum class EmbedResultKind { kOk, kRejected, kInternalError, kNotImplemented };
 
 // One flat multimodal embedding sample. The HTTP layer has already canonicalized
-// text into the official prompt form containing exactly one <|image|>
-// placeholder in the requested position (appended after text for flat objects
-// without a placeholder). image is a local path or data:image/...;base64 URI;
-// remote URLs are rejected before reaching a backend.
+// text into the official prompt form containing exactly one <|image|> or
+// <|video|> placeholder in the requested position (appended after text for
+// flat objects without a placeholder). image/video are local paths or
+// data:image|video/...;base64 URIs; remote URLs are rejected before reaching a
+// backend. Exactly one of image/video is non-empty in this build.
 struct MultimodalRequest {
   std::string text;
   std::string image;
+  std::string video;
   std::string audio;  // local audio path or data:audio/...;base64 URI (T36)
   // T25b: requested MRL output dimension (validated by the HTTP layer). Native
   // bf16_prefix backends truncate and normalize at this dimension themselves;
@@ -56,8 +58,9 @@ inline const char *text_input_type_name(TextInputType type) {
 }
 
 // One text-only embedding request after HTTP-level validation. prompt_name is
-// an optional official EmbeddingGemma 2 prompt key from the model's
-// config_sentence_transformers.json; backends without that routing reject it.
+// an optional configured prompt key from the model's official prompt catalog
+// (EmbeddingGemma 2's config_sentence_transformers.json or WeMM's data-driven
+// prompts mapping); backends without that routing reject it.
 struct TextRequest {
   std::string text;
   TextInputType input_type = TextInputType::kRaw;
