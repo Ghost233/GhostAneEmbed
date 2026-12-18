@@ -196,6 +196,160 @@ std::string canonical_audio_prompt(const std::vector<FlatPart> &parts) {
   return prompt;
 }
 
+struct MessagesInput {
+  std::vector<std::string> group_texts;
+  bool batch = false;
+};
+
+bool is_supported_message_role(const std::string &role) {
+  return role == "system" || role == "developer" || role == "user" || role == "assistant" || role == "tool";
+}
+
+// T33: ordered text content of one message is appended to the sample prompt in
+// order, using the same single-space separator as flat multimodal objects.
+// Media parts are not implemented inside messages in this build and are
+// rejected explicitly before any backend evaluation.
+bool append_message_content_text(const json::Value &content, const std::string &where, std::string *prompt,
+                                 std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (content.type == json::Value::Type::String) {
+    append_piece(prompt, content.string);
+    return true;
+  }
+  if (content.type != json::Value::Type::Array) {
+    return fail(where + ": 'content' must be a string or an array of ordered content parts");
+  }
+  if (content.array.empty()) return fail(where + ": 'content' array must not be empty");
+  for (std::size_t i = 0; i < content.array.size(); ++i) {
+    const json::Value &part = content.array[i];
+    const std::string part_where = where + " content part " + std::to_string(i);
+    if (part.type != json::Value::Type::Object) {
+      return fail(part_where + " must be an object with a string 'type'");
+    }
+    const json::Value *type = part.find("type");
+    if (type == nullptr || type->type != json::Value::Type::String || type->string.empty()) {
+      return fail(part_where + " must contain a non-empty string 'type'");
+    }
+    if (type->string != "text") {
+      return fail("unsupported content part type '" + type->string + "' in " + where +
+                  ": ordered messages support text parts only in this build; image, audio and video parts are not "
+                  "implemented for messages");
+    }
+    const json::Value *text = nullptr;
+    for (const auto &member : part.object) {
+      if (member.first == "type") continue;
+      if (member.first == "text") {
+        if (member.second.type != json::Value::Type::String) {
+          return fail("'text' in " + part_where + " must be a string");
+        }
+        text = &member.second;
+      } else {
+        return fail("unknown field '" + member.first + "' in " + part_where);
+      }
+    }
+    if (text == nullptr) return fail(part_where + " of type 'text' requires a string 'text' field");
+    append_piece(prompt, text->string);
+  }
+  return true;
+}
+
+bool parse_messages_group(const json::Value &group, const std::string &where, std::string *prompt,
+                          std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (group.type != json::Value::Type::Array) {
+    return fail(where + " must be an array of {role, content} message objects");
+  }
+  if (group.array.empty()) return fail(where + " must not be empty");
+  for (std::size_t m = 0; m < group.array.size(); ++m) {
+    const json::Value &message = group.array[m];
+    const std::string message_where = where + " message " + std::to_string(m);
+    if (message.type != json::Value::Type::Object) {
+      return fail(message_where + " must be an object with 'role' and 'content'");
+    }
+    const json::Value *role = nullptr;
+    const json::Value *content = nullptr;
+    for (const auto &member : message.object) {
+      if (member.first == "role") {
+        role = &member.second;
+      } else if (member.first == "content") {
+        content = &member.second;
+      } else {
+        return fail("unknown field '" + member.first + "' in " + message_where +
+                    "; only 'role' and 'content' are supported");
+      }
+    }
+    if (role == nullptr) return fail(message_where + " is missing required 'role'");
+    if (role->type != json::Value::Type::String || role->string.empty()) {
+      return fail(message_where + ": 'role' must be a non-empty string");
+    }
+    if (!is_supported_message_role(role->string)) {
+      return fail(message_where + ": unsupported 'role' '" + role->string +
+                  "'; supported roles are system, developer, user, assistant and tool");
+    }
+    if (content == nullptr) return fail(message_where + " is missing required 'content'");
+    if (!append_message_content_text(*content, message_where, prompt, error)) return false;
+  }
+  if (prompt->empty()) return fail(where + " must contain non-empty text content");
+  return true;
+}
+
+// T33: messages may be one message-list group ([{role, content}, ...]) or a
+// nested batch of independent message-list groups ([[{role, content}, ...], ...]).
+// Each group becomes one embedding sample; message and content segment counts
+// never become sample counts.
+bool parse_messages(const json::Value &messages, MessagesInput *out, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  out->group_texts.clear();
+  out->batch = false;
+  if (messages.type != json::Value::Type::Array) {
+    return fail("'messages' must be an array of {role, content} message objects (one group) or an array of "
+                "message-list groups (batch)");
+  }
+  if (messages.array.empty()) {
+    return fail("'messages' must not be an empty array; send one non-empty message-list group or a non-empty "
+                "array of groups");
+  }
+  const json::Value::Type first = messages.array.front().type;
+  if (first == json::Value::Type::Object) {
+    for (const json::Value &entry : messages.array) {
+      if (entry.type != json::Value::Type::Object) {
+        return fail("'messages' must not mix message objects and nested message-list groups");
+      }
+    }
+    std::string text;
+    if (!parse_messages_group(messages, "'messages'", &text, error)) return false;
+    out->group_texts.push_back(std::move(text));
+    return true;
+  }
+  if (first == json::Value::Type::Array) {
+    out->batch = true;
+    out->group_texts.reserve(messages.array.size());
+    for (std::size_t g = 0; g < messages.array.size(); ++g) {
+      const json::Value &group = messages.array[g];
+      const std::string where = "'messages' group " + std::to_string(g);
+      if (group.type != json::Value::Type::Array) {
+        return fail("'messages' must not mix message objects and nested message-list groups; " + where +
+                    " is not an array");
+      }
+      std::string text;
+      if (!parse_messages_group(group, where, &text, error)) return false;
+      out->group_texts.push_back(std::move(text));
+    }
+    return true;
+  }
+  return fail("'messages' entries must be {role, content} message objects (one group) or arrays of message "
+              "objects (batch)");
+}
+
 }  // namespace
 
 EmbedResultKind EmbeddingBackend::embed_raw_text_batch(const std::vector<std::string> &texts,
@@ -250,14 +404,22 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
 
   for (const auto &member : parsed->object) {
     const std::string &key = member.first;
-    if (key == "input" || key == "model" || key == "encoding_format" || key == "input_type" ||
-        key == "prompt_name" || key == "dimensions" || key == "pooling") {
+    if (key == "input" || key == "messages" || key == "model" || key == "encoding_format" ||
+        key == "input_type" || key == "prompt_name" || key == "dimensions" || key == "pooling") {
       continue;
     }
-    if (key == "messages") {
-      return json_error(400, "'messages' is not supported in this build (use a single raw text input)");
-    }
     return json_error(400, "unknown field '" + key + "'");
+  }
+
+  const json::Value *input = parsed->find("input");
+  const json::Value *messages = parsed->find("messages");
+  if (input != nullptr && messages != nullptr) {
+    return json_error(400, "'input' and 'messages' are mutually exclusive; provide exactly one of them in a "
+                           "single request");
+  }
+  if (input == nullptr && messages == nullptr) {
+    return json_error(400, "one of 'input' or 'messages' is required and must be provided; 'input' and 'messages' "
+                           "are mutually exclusive");
   }
 
   // T05b: per-request pooling may only restate the model's fixed native
@@ -280,9 +442,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     }
   }
 
-  const json::Value *input = parsed->find("input");
-  if (input == nullptr) return json_error(400, "'input' is required and must be a string");
-  if (input->type != json::Value::Type::String && input->type != json::Value::Type::Object &&
+  if (input != nullptr && input->type != json::Value::Type::String && input->type != json::Value::Type::Object &&
       input->type != json::Value::Type::Array) {
     return json_error(400, "'input' must be a string or a flat image/video object with optional text");
   }
@@ -342,6 +502,12 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     }
   }
 
+  MessagesInput messages_input;
+  if (messages != nullptr) {
+    std::string messages_error;
+    if (!parse_messages(*messages, &messages_input, &messages_error)) return json_error(400, messages_error);
+  }
+
   // Parse text-only string input vs flat multimodal input. Arrays of strings
   // are evaluated as independent raw-text samples on backends that support
   // text batches; arrays of flat objects carry ordered multimodal parts.
@@ -352,7 +518,11 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   std::vector<std::string> raw_texts;
   TextInputType effective_input_type = top_input_type;
   bool non_raw_part_input_type = false;
-  if (input->type == json::Value::Type::String) {
+  bool batch_text = false;
+  if (messages != nullptr) {
+    raw_texts = std::move(messages_input.group_texts);
+    batch_text = messages_input.batch;
+  } else if (input->type == json::Value::Type::String) {
     raw_texts.push_back(input->string);
   } else if (input->type == json::Value::Type::Object) {
     FlatPart part;
@@ -509,7 +679,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     }
   }
 
-  const bool batch_text = !multimodal && input->type == json::Value::Type::Array;
+  if (messages == nullptr) batch_text = !multimodal && input->type == json::Value::Type::Array;
   std::vector<EmbeddingVector> results;
   std::string backend_error;
   EmbedResultKind kind = EmbedResultKind::kInternalError;
