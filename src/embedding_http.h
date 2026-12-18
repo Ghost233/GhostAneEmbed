@@ -33,6 +33,10 @@ struct MultimodalRequest {
   std::string text;
   std::string image;
   std::string audio;  // local audio path or data:audio/...;base64 URI (T36)
+  // T25b: requested MRL output dimension (validated by the HTTP layer). Native
+  // bf16_prefix backends truncate and normalize at this dimension themselves;
+  // l2 backends return their native width and the HTTP layer applies MRL.
+  std::size_t dimensions = 0;
 };
 
 // Text-only request semantics. raw never adds a task template; query and
@@ -58,6 +62,9 @@ struct TextRequest {
   std::string text;
   TextInputType input_type = TextInputType::kRaw;
   std::string prompt_name;
+  // T25b: validated MRL output dimension; 0 lets the backend use its native
+  // default. bf16_prefix backends (WeMM) pool at exactly this dimension.
+  std::size_t dimensions = 0;
 };
 
 // Single-model embedding driver seen by the HTTP layer. The real

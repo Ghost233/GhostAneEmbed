@@ -39,6 +39,7 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
     last_text = text;
     last_input_type = ghostane::TextInputType::kRaw;
     last_prompt_name.clear();
+    last_dimensions = metadata_.default_dimensions;
     seen_texts.push_back(text);
     if (!reject_on_text.empty() && text == reject_on_text) {
       if (error) *error = reject_on_error;
@@ -49,6 +50,17 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
   ghostane::EmbedResultKind embed_text(const ghostane::TextRequest &request, ghostane::EmbeddingVector *out,
                                        std::string *error) const override {
     if (request.input_type == ghostane::TextInputType::kRaw && request.prompt_name.empty()) {
+      last_dimensions = request.dimensions;
+      if (bf16_prefix_pooled) {
+        // A bf16_prefix backend (WeMM) receives the requested MRL dimension
+        // and returns the already-prefix-pooled vector of exactly that size.
+        ++calls;
+        last_text = request.text;
+        last_input_type = request.input_type;
+        last_prompt_name = request.prompt_name;
+        seen_texts.push_back(request.text);
+        return respond(request.text, out, error);
+      }
       return embed_raw_text(request.text, out, error);
     }
     ++calls;
@@ -111,7 +123,9 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
   bool supports_batch = true;
   bool vary_by_text = false;
   bool supports_task_routing = true;
+  bool bf16_prefix_pooled = false;
   mutable int calls = 0;
+  mutable std::size_t last_dimensions = 0;
   mutable std::string last_text;
   mutable std::vector<std::string> seen_texts;
   mutable ghostane::TextInputType last_input_type = ghostane::TextInputType::kRaw;
@@ -622,17 +636,24 @@ void test_backend_failures() {
 }
 
 void test_weMM_backend_dimension() {
-  std::printf("\n[WeMM 1024-dimension backend contract]\n");
+  std::printf("\n[WeMM MRL bf16_prefix backend contract]\n");
   FakeBackend backend;
   backend.name = "wemm-embedding-omni-0.9b";
   backend.metadata_.model = "wemm-embedding-omni-0.9b";
   backend.metadata_.default_dimensions = 1024;
-  backend.metadata_.mrl_dimensions = {};
+  backend.metadata_.mrl_dimensions = {64, 128, 256, 512, 1024};
   backend.metadata_.normalization = "bf16_prefix";
-  backend.values.assign(1024, 0.03125f);
+  backend.bf16_prefix_pooled = true;
+  // Deliberately not unit norm: HTTP must pass the bf16_prefix backend's
+  // already pooled vector through without a second FP64 re-normalization.
+  backend.values.assign(1024, 0.0f);
+  backend.values[0] = 0.5f;
+  backend.values[1] = 0.5f;
   backend.token_count = 7;
   const auto ok = post(R"({"input":"hello world"})", &backend);
   check(ok.status == 200, "1024-dimension WeMM backend returns 200");
+  check(backend.last_dimensions == 1024,
+        "omitted dimensions passes the native default 1024 to the bf16_prefix backend");
   std::string error;
   const auto root = ghostane::json::parse(ok.body, &error);
   check(root.has_value() && root->find("model") && root->find("model")->string == "wemm-embedding-omni-0.9b",
@@ -640,10 +661,77 @@ void test_weMM_backend_dimension() {
   check(root.has_value() && data0(*root) && all_finite(data0(*root)->find("embedding")) &&
             data0(*root)->find("embedding")->array.size() == 1024,
         "WeMM response embeds 1024 finite values");
-  backend.values.assign(768, 0.03125f);
+  bool pass_through = root.has_value() && data0(*root) != nullptr;
+  if (pass_through) {
+    const auto *embedding = data0(*root)->find("embedding");
+    pass_through = embedding->array.size() == 1024 && embedding->array[0].number == 0.5 &&
+                   embedding->array[1].number == 0.5 && embedding->array[2].number == 0.0;
+  }
+  check(pass_through,
+        "bf16_prefix native output is returned as-is (no extra HTTP-side renormalization)");
+  check(root.has_value() && root->find("dimensions") && root->find("dimensions")->integer == 1024 &&
+            root->find("normalization") && root->find("normalization")->string == "bf16_prefix" &&
+            root->find("index_signature") && root->find("index_signature")->string ==
+                ghostane::compute_index_signature(backend.metadata_, 1024),
+        "WeMM 1024 response reports dimensions, bf16_prefix and the 1024 index signature");
+  // Explicit MRL dimensions are forwarded to the backend and echoed.
+  for (const std::size_t dimension : {std::size_t{64}, std::size_t{128}, std::size_t{256},
+                                       std::size_t{512}, std::size_t{1024}}) {
+    backend.values.assign(dimension, 0.0f);
+    if (dimension >= 2) {
+      backend.values[0] = 0.5f;
+      backend.values[1] = 0.5f;
+    } else {
+      backend.values[0] = 1.0f;
+    }
+    const auto reply = post(
+        std::string(R"({"input":"hello world","dimensions":)") + std::to_string(dimension) + "}",
+        &backend);
+    const std::string label = "WeMM dimensions=" + std::to_string(dimension);
+    const auto parsed = ghostane::json::parse(reply.body, &error);
+    check(backend.last_dimensions == dimension,
+          label + ": requested MRL dimension is forwarded to the bf16_prefix backend");
+    check(reply.status == 200 && parsed.has_value() && data0(*parsed) != nullptr &&
+              data0(*parsed)->find("embedding")->array.size() == dimension &&
+              all_finite(data0(*parsed)->find("embedding")),
+          label + ": 200 with exactly " + std::to_string(dimension) + " finite values");
+    check(parsed.has_value() && parsed->find("dimensions") && parsed->find("dimensions")->integer ==
+                static_cast<int64_t>(dimension) &&
+              parsed->find("normalization") && parsed->find("normalization")->string == "bf16_prefix" &&
+              parsed->find("index_signature") && parsed->find("index_signature")->string ==
+                  ghostane::compute_index_signature(backend.metadata_, dimension),
+          label + ": response echoes dimensions, bf16_prefix and the dimension signature");
+    if (dimension >= 2 && parsed.has_value()) {
+      check(data0(*parsed)->find("embedding")->array[0].number == 0.5,
+            label + ": backend pooled values pass through without HTTP renormalization");
+    }
+  }
+  // Unsupported MRL dimensions are rejected before the backend is called.
+  const int calls_before = backend.calls;
+  for (const char *literal : {"0", "-1", "32", "63", "65", "2048", "4096", "1024.0",
+                               "\"64\"", "true", "null"}) {
+    const auto rejected = post(std::string(R"({"input":"hello world","dimensions":)") + literal + "}", &backend);
+    check(rejected.status == 400 && contains(rejected.body, "dimensions") && parses_with_error(rejected, &error),
+          std::string("WeMM invalid dimensions=") + literal + " is rejected with HTTP 400 naming dimensions");
+  }
+  check(backend.calls == calls_before, "all invalid WeMM dimensions are rejected before calling the backend");
+  // A bf16_prefix backend returning the wrong width is a server error.
+  backend.values.assign(1024, 0.03125f);
+  const auto wrong_width = post(R"({"input":"hello world","dimensions":64})", &backend);
+  check(wrong_width.status == 500 && contains(wrong_width.body, "expected 64"),
+        "bf16_prefix backend returning 1024 values for dimensions=64 is rejected with 500 expected 64");
+  backend.values.assign(1024, 0.03125f);
+  backend.bf16_prefix_pooled = false;
+  backend.metadata_.default_dimensions = 768;
+  backend.metadata_.mrl_dimensions = {128, 256, 512, 768};
+  backend.metadata_.normalization = "l2";
   const auto wrong = post(R"({"input":"hello world"})", &backend);
-  check(wrong.status == 500 && contains(wrong.body, "expected 1024"),
-        "768-dimension response from a 1024-dimension backend is rejected");
+  check(wrong.status == 500 && contains(wrong.body, "expected 768"),
+        "768-dimension l2 response is checked against the metadata default width");
+  backend.metadata_.default_dimensions = 1024;
+  backend.metadata_.mrl_dimensions = {64, 128, 256, 512, 1024};
+  backend.metadata_.normalization = "bf16_prefix";
+  backend.bf16_prefix_pooled = true;
   backend.values.assign(1024, 0.03125f);
   backend.kind = ghostane::EmbedResultKind::kRejected;
   backend.error_message = "input is too long: 85 tokens exceeds the 64-token short-text bucket";
