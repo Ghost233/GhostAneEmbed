@@ -38,7 +38,7 @@
 #include <string>
 #include <vector>
 
-#include "json.h"
+#include "json_dom.h"
 #include "wemm_npz.h"
 
 namespace fs = std::filesystem;

@@ -12,7 +12,7 @@
 #include <iterator>
 #include <stdexcept>
 
-#include "json.h"
+#include "json_dom.h"
 
 namespace ghostane {
 

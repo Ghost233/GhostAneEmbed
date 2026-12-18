@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-#include "json.h"
+#include "json_dom.h"
 #include "wemm_model.h"
 #include "wemm_npz.h"
 #include "wemm_tensor.h"

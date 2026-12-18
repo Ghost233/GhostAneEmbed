@@ -25,7 +25,7 @@ add_library(ghostane_core STATIC
   src/cli.cpp
   src/health.cpp
   src/http_server.cpp
-  src/json.cpp
+  src/json_dom.cpp
   src/readiness.cpp
   src/self_check.cpp
   src/signals.cpp

@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <utility>
 
-#include "json.h"
+#include "json_dom.h"
 #include "wemm_attention.h"
 #include "wemm_gdn.h"
 #include "wemm_tensor.h"

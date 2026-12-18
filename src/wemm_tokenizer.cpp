@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <unordered_map>
 
-#include "json.h"
+#include "json_dom.h"
 
 namespace ghostane {
 namespace {
