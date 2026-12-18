@@ -360,6 +360,14 @@ GHOSTANE_TEST_CACHE_DIR=/path/to/warm-cache GHOSTANE_TEST_HOME=/tmp/ghostane-t11
   tools/gemma_vision_reference/images
 ```
 
+## T36 Gemma 首份真实音频塔与编码（EmbeddingGemma2Audio.mlpackage）
+
+- **原生转换**：src/gemma_audio_converter.cpp 复用 mlprogram_writer + SafetensorsFile，从官方只读 BF16 model.safetensors 直接生成真实 Core ML ML Program 音频塔 audio_512（12 层 Gemma4Audio、chunk local attention、LightConv、逐层 relative_k_proj/per_dim_scale、FP16 248 张量/293M 元素、3069 MIL ops、277 weight blobs）。不依赖 Python、coremltools 或外部现成音频塔。输出附带可复现 conversion_report.json（源/模型/权重 SHA-256、权重统计、bucket、目标设备）。
+- **原生离线解码/梅尔**：src/audio_decode.mm 使用 AudioToolbox 离线解码本地路径或 data:audio/...;base64,... 到 16 kHz mono float32（WAV/FLAC/M4A 等 AudioToolbox 支持格式，含重采样）；按官方 Gemma4AudioFeatureExtractor 实现 128-bin HTK log-mel（320 periodic Hann、160 hop、512 RFFT、左补 160、右补到 128 样本倍数、无效帧 mask 清零、log floor 1e-3）。远程 http(s)/file URL 及非法媒体明确 HTTP 400，绝不下载网络音频；原生 mel 对官方参考 max_abs ≤ 5.64e-4、cosine > 0.9999999。
+- **服务接入**：POST /v1/embeddings 支持 {"input":{"audio":...}} 与扁平音+文（含显式 <|audio|> 或自动追加）。音频塔支持 -m 目录内自动发现 EmbeddingGemma2Audio.mlpackage、显式 -mm/--mmproj 音频包目录，以及 raw 官方 safetensors 目录首次请求时原生转换+缓存；启动仅加载文本塔，音频塔懒编译/加载并缓存（<cache-dir>/coreml_audio/...）。缺塔时 /props 与 /v1/models 仅声明 ["text"]（或既有 image），音频请求返回明确 **HTTP 501**，不虚报模态；拒绝后其他请求恢复可用。raw 模式额外参数化 T14 文本转换器，在首个 multimodal 请求原生生成/编译 512-token 文本桶（embed_512，16 slots），不假定外部预构建包。
+- **数值与证据**：官方 PyTorch FP32 CPU 参考 6 条（纯音 0.8s/0.5s chirp/1kHz+文/真实语音 2.67s 纯音/音+文/显式占位符）真实 HTTP 输出全部有限、768d、L2 范数误差 <1e-8；最小余弦 **0.999905487**（门限 0.999）。同音频本地路径与 data URI 响应逐字节一致；远程/缺失/损坏媒体/音频+图像/多音频 400 后恢复字节一致。raw 模式响应对官方余弦 0.999980210。运行期 compute plan：audio_512 3069 ops，ANE 2414 ops 权重 0.972448，CPU 26 ops 权重 0.027487；真实请求期间 ioreg H1xANELoadBalancer 命中服务 PID，H11ANEIn 16 核 h17 FirmwareLoaded=Yes。
+- **证据与限制**：逐项输入/预期/实际、源版本/SHA-256/转换条件/预处理、冷热缓存与 raw/-mm/缺塔证据见 [docs/evidence/t36-gemma-audio-tower.md](docs/evidence/t36-gemma-audio-tower.md)（机器可读 [t36-gemma-audio-tower.json](docs/evidence/t36-gemma-audio-tower.json)）。首份音频塔为静态 **audio_512** 桶（≤512 soft tokens ≈20.48 s，含文本总行数 ≤512），因此 8192 共享上下文边界/更长音频与性能分位优化不在本单完成证据内，留待长上下文工单；本单不提前实现视频 T37、音图混合 T38 或 T45b 统一自动转换。
+
 ## 测试
 
 ```bash
@@ -387,6 +395,7 @@ ctest --test-dir build --output-on-failure
 - `gemma_gguf_converter`：T15 GGUF 张量信息区只读 mmap 解析/对齐/越界/类型拒绝、gemma-embedding2→HF 命名空间映射、单文件源指纹与 `source_dtype`/`requested_quant` cache key 隔离的纯单元测试（合成 GGUF，不依赖模型）。
 - `gemma_gguf_blackbox`：T15 真实进程黑盒验收，F16 与 BF16 两种源分别验证冷转换+Core ML 编译+ANE 加载、`/health` 503 loading→200 ok、官方嵌入 9 原生 + 36 MRL 向量（冷/热）、官方 43 `/tokenize` + 101 `/detokenize`、热缓存命中无重新转换/编译且 manifest 不变、缓存键/清单 `source_dtype` 隔离、形状/类型/缺失/偏移/架构拒绝诊断与只读源 inode/mtime/size/SHA-256 前后不变；GGUF 路径通过 `-DGHOSTANE_GEMMA_GGUF_F16` / `-DGHOSTANE_GEMMA_GGUF_BF16`（或环境变量）提供，两个都缺失时 SKIP（返回码 77）。
 - `gemma_vision` / `gemma_vision_blackbox`：T34 EmbeddingGemma 2 单图与图文联合纯单测与真实服务黑盒验收。
+- `gemma_audio` / `gemma_audio_blackbox`：T36 原生音频解码/128-bin log-mel 特征/请求校验单测及对照官方 6 例参考验证（max_abs < 0.01、cosine > 0.9999）。
 - `ane_quant` / `ane_quant_blackbox`：T28 `--ane-quant original` / `fp16` 档位与缓存隔离单测与真实服务黑盒验收。
 - `wemm_unit`、`wemm_tokenizer`、`wemm_selfcheck`、`wemm_chunk_state`、`wemm_ane_segment`、`wemm_serving`：T20–T23 WeMM CPU FP32、分块状态、私有 ANE 段与 24 层正式短文本服务测试。
 

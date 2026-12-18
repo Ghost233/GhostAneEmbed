@@ -26,6 +26,7 @@ enum class EmbedResultKind { kOk, kRejected, kInternalError, kNotImplemented };
 struct MultimodalRequest {
   std::string text;
   std::string image;
+  std::string audio;  // local audio path or data:audio/...;base64 URI (T36)
 };
 
 // Single-model embedding driver seen by the HTTP layer. The real

@@ -368,6 +368,20 @@ int main(int argc, char **argv) {
                      "explicit 501 diagnostic)\n",
                      ghostane::kProgramName, info.vision_source.c_str(), info.vision_detail.c_str());
       }
+      if (info.audio_available) {
+        std::fprintf(stderr,
+                     "%s: gemma audio tower: state=lazy-unloaded available=yes function=%s profile=fp16 "
+                     "compute_units=cpuAndNeuralEngine bucket_tokens=%d source=%s package=%s detail=\"%s\" "
+                     "modalities=[text%s] (audio compiles/loads lazily on the first audio request)\n",
+                     ghostane::kProgramName, info.audio_function.c_str(), info.audio_bucket_tokens,
+                     info.audio_source.c_str(), info.audio_package_path.c_str(), info.audio_detail.c_str(),
+                     info.vision_available ? ",image,audio" : ",audio");
+      } else {
+        std::fprintf(stderr,
+                     "%s: gemma audio tower: state=unavailable available=no source=%s reason=\"%s\" "
+                     "(audio requests return HTTP 501; other modalities remain available where supported)\n",
+                     ghostane::kProgramName, info.audio_source.c_str(), info.audio_detail.c_str());
+      }
       if (info.raw_safetensors_mode) {
         std::fprintf(stderr,
                      "%s: gemma raw conversion decision=%s calls=%d conversion_ms=%.3f report=%s "
