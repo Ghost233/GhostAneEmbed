@@ -1,0 +1,14 @@
+[
+  {
+    "id": "text-en-basic",
+    "text": "hello world"
+  },
+  {
+    "id": "text-zh-basic",
+    "text": "微信多模态嵌入模型"
+  },
+  {
+    "id": "text-mixed-short",
+    "text": "GhostAneEmbed 在 Apple Silicon 上运行 WeMM 0.9B。"
+  }
+]
