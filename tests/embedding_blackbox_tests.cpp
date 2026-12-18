@@ -1229,8 +1229,10 @@ void verify_ready_service(Service &service, const Reference &reference,
     const auto base64 = post_json(service.port, "/v1/embeddings",
                                   "{\"input\":\"hi\",\"encoding_format\":\"base64\"}");
     check(base64.status == 400 && has(base64.body, "float"), "encoding_format=base64 is rejected with 400");
-    const auto array = post_json(service.port, "/v1/embeddings", "{\"input\":[\"a\",\"b\"]}");
-    check(array.status == 400 && has(array.body, "single string"), "batch input array is rejected in T03");
+    const auto empty_batch = post_json(service.port, "/v1/embeddings", "{\"input\":[]}");
+    check(empty_batch.status == 400 && has(empty_batch.body, "empty"), "empty batch array is rejected with 400");
+    const auto bad_batch = post_json(service.port, "/v1/embeddings", "{\"input\":[\"a\",42]}");
+    check(bad_batch.status == 400 && has(bad_batch.body, "index 1"), "malformed batch element is rejected with its index");
     const auto missing = post_json(service.port, "/v1/embeddings", "{\"model\":\"x\"}");
     check(missing.status == 400 && has(missing.body, "input"), "missing input is rejected with 400");
     const auto dims = post_json(service.port, "/v1/embeddings", "{\"input\":\"hi\",\"dimensions\":384}");

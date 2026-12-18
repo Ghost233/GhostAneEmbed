@@ -1,0 +1,67 @@
+reference: google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e; 9 cases; token sum=213; overflow tokens=77
+ok   real ghost-ane-embed process becomes ready on /health
+ok   while loading, a batch POST /v1/embeddings is explicitly rejected with 503 loading
+service ready: port=58871 ready_after_ms=7539.80 loading_batch=503
+ok   /props reports actual EmbeddingGemma 2 fp16 / cpuAndNeuralEngine / embed_64 64-token profile
+
+[single-request baselines vs official reference]
+ok   single baseline text-en-short: 768 finite unit vector, token usage 4, official cosine 0.999996
+ok   single baseline text-en-sentence: 768 finite unit vector, token usage 12, official cosine 0.999984
+ok   single baseline text-zh-basic: 768 finite unit vector, token usage 8, official cosine 0.999997
+ok   single baseline text-code: 768 finite unit vector, token usage 16, official cosine 0.999992
+ok   single baseline text-multilingual: 768 finite unit vector, token usage 22, official cosine 0.999994
+ok   single baseline text-raw-literal: 768 finite unit vector, token usage 16, official cosine 0.999997
+ok   single baseline text-punctuation-whitespace: 768 finite unit vector, token usage 18, official cosine 0.999994
+ok   single baseline text-near-bucket: 768 finite unit vector, token usage 53, official cosine 0.999995
+ok   single baseline text-at-bucket-64: 768 finite unit vector, token usage 64, official cosine 0.999995
+ok   single-request 128-dimension baselines succeed for the MRL batch inputs
+
+[positive batches: order, duplicates, mixed lengths, isolation, MRL]
+ok   batch-official-9-order-index-usage (input/expected/actual recorded in evidence)
+ok   batch-single-element-array (input/expected/actual recorded in evidence)
+ok   batch-duplicates-mixed-lengths (input/expected/actual recorded in evidence)
+ok   batch-reverse-official-9 (input/expected/actual recorded in evidence)
+ok   batch-mrl-128-duplicate-bucket-boundary (input/expected/actual recorded in evidence)
+
+[isolation: replacing/reordering companions]
+ok   isolation-companion-replacement-and-reordering (input/expected/actual recorded in evidence)
+
+[whole-request rejections and recovery]
+ok   reject-empty-array: whole-request 400 with required diagnostics, no partial data, and exact next-batch recovery
+ok   reject-empty-array (input/expected/actual recorded in evidence)
+ok   reject-nonstring-number-at-index-1: whole-request 400 with required diagnostics, no partial data, and exact next-batch recovery
+ok   reject-nonstring-number-at-index-1 (input/expected/actual recorded in evidence)
+ok   reject-nonstring-null-at-index-1: whole-request 400 with required diagnostics, no partial data, and exact next-batch recovery
+ok   reject-nonstring-null-at-index-1 (input/expected/actual recorded in evidence)
+ok   reject-nonstring-object-at-index-1: whole-request 400 with required diagnostics, no partial data, and exact next-batch recovery
+ok   reject-nonstring-object-at-index-1 (input/expected/actual recorded in evidence)
+ok   reject-nonstring-single-element: whole-request 400 with required diagnostics, no partial data, and exact next-batch recovery
+ok   reject-nonstring-single-element (input/expected/actual recorded in evidence)
+ok   reject-overlong-at-middle-index-1: whole-request 400 with required diagnostics, no partial data, and exact next-batch recovery
+ok   reject-overlong-at-middle-index-1 (input/expected/actual recorded in evidence)
+ok   reject-overlong-at-last-index-2: whole-request 400 with required diagnostics, no partial data, and exact next-batch recovery
+ok   reject-overlong-at-last-index-2 (input/expected/actual recorded in evidence)
+ok   reject-batch-unsupported-dimensions: whole-request 400 with required diagnostics, no partial data, and exact next-batch recovery
+ok   reject-batch-unsupported-dimensions (input/expected/actual recorded in evidence)
+ok   reject-batch-nonraw-input-type: whole-request 400 with required diagnostics, no partial data, and exact next-batch recovery
+ok   reject-batch-nonraw-input-type (input/expected/actual recorded in evidence)
+ok   reject-batch-base64-encoding: whole-request 400 with required diagnostics, no partial data, and exact next-batch recovery
+ok   reject-batch-base64-encoding (input/expected/actual recorded in evidence)
+
+[performance: latency distribution and effective throughput]
+ok   performance warmup requests succeed before metrics baseline
+ok   metrics baseline written to /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t08-batch-text-isolation/docs/evidence/t08-batch-text-isolation.metrics-before.prom
+ok   single-short performance scenario: all 200 requests return 200 and a valid 768-dim vector
+ok   perf-single-short-768 (input/expected/actual recorded in evidence)
+ok   batch-official-9 performance scenario: all 100 responses return 200 with 9 valid vectors and usage 213
+ok   perf-batch-official-9-768 (input/expected/actual recorded in evidence)
+ok   single-request equivalent series: all 180 requests return HTTP 200
+ok   perf-single-request-series-equivalent-9 (input/expected/actual recorded in evidence)
+ok   metrics after-snapshot written to /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t08-batch-text-isolation/docs/evidence/t08-batch-text-isolation.metrics-after.prom
+ok   metrics deltas match performance workload (480 HTTP 200 requests, 26360 summed tokens)
+ok   metrics-deltas-match-timed-workload (input/expected/actual recorded in evidence)
+ok   service shuts down cleanly with exit code 0 on SIGTERM
+ok   raw service log written to /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t08-batch-text-isolation/docs/evidence/t08-batch-text-isolation.service.log
+ok   evidence JSON written to /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t08-batch-text-isolation/docs/evidence/t08-batch-text-isolation.json
+
+T08 batch_text_blackbox_tests: 53 checks, 0 failure(s)

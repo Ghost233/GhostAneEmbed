@@ -303,6 +303,15 @@ if(BUILD_TESTING)
   # or the GHOSTANE_GEMMA_COREML_DIR environment variable.
   set(GHOSTANE_GEMMA_COREML_DIR "" CACHE PATH "Compatible EmbeddingGemma 2 Core ML package directory for tests")
   set(GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_embedding_reference/references/google-embeddinggemma-2")
+  add_executable(batch_text_blackbox_tests tests/batch_text_blackbox_tests.cpp)
+  target_link_libraries(batch_text_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(batch_text_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME batch_text_blackbox
+    COMMAND batch_text_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}")
+  set_tests_properties(batch_text_blackbox PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
   add_executable(embedding_blackbox_tests tests/embedding_blackbox_tests.cpp)
   target_link_libraries(embedding_blackbox_tests PRIVATE ghostane_core)
   target_compile_options(embedding_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)

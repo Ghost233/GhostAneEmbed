@@ -175,6 +175,32 @@ std::string canonical_audio_prompt(const std::vector<FlatPart> &parts) {
 
 }  // namespace
 
+EmbedResultKind EmbeddingBackend::embed_raw_text_batch(const std::vector<std::string> &texts,
+                                                    std::vector<EmbeddingVector> *out,
+                                                    std::string *error) const {
+  out->clear();
+  out->reserve(texts.size());
+  for (std::size_t i = 0; i < texts.size(); ++i) {
+    EmbeddingVector item;
+    std::string item_error;
+    const EmbedResultKind kind = embed_raw_text(texts[i], &item, &item_error);
+    if (kind != EmbedResultKind::kOk) {
+      if (error) {
+        if (item_error.empty()) {
+          item_error = kind == EmbedResultKind::kRejected
+                           ? "embedding request rejected"
+                           : (kind == EmbedResultKind::kNotImplemented ? "input is not implemented in this build"
+                                                                        : "embedding inference failed");
+        }
+        *error = "batch element at index " + std::to_string(i) + ": " + item_error;
+      }
+      return kind;
+    }
+    out->push_back(std::move(item));
+  }
+  return EmbedResultKind::kOk;
+}
+
 std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
                                                      const EmbeddingBackend *backend,
                                                      ReadinessState readiness,
@@ -273,15 +299,16 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     }
   }
 
-  // Parse text-only string input vs flat multimodal input. Batch arrays of
-  // strings remain explicitly rejected in this build.
+  // Parse text-only string input vs flat multimodal input. Arrays of strings
+  // are evaluated as independent raw-text samples on backends that support
+  // text batches; arrays of flat objects carry ordered multimodal parts.
   bool multimodal = false;
   MultimodalRequest multimodal_request;
-  std::string raw_text;
+  std::vector<std::string> raw_texts;
   TextInputType effective_input_type = top_input_type;
   bool non_raw_part_input_type = false;
   if (input->type == json::Value::Type::String) {
-    raw_text = input->string;
+    raw_texts.push_back(input->string);
   } else if (input->type == json::Value::Type::Object) {
     FlatPart part;
     std::string flat_error;
@@ -291,11 +318,12 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
                              "audio+text, image-only or image+text requests");
     }
     if (part.has_audio) {
+      if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
       multimodal_request.audio = part.audio;
       multimodal_request.text = canonical_audio_prompt({part});
       multimodal = true;
     } else if (!part.has_image) {
-      raw_text = part.text;
+      raw_texts.push_back(part.text);
       if (part.has_input_type) {
         if (has_top_input_type && top_input_type != part.input_type) {
           return json_error(400, "'input_type' inside the input object conflicts with the top-level 'input_type'");
@@ -310,48 +338,65 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       multimodal = true;
     }
   } else {
-    if (input->array.empty() || input->array.front().type == json::Value::Type::String) {
-      return json_error(400, "'input' must be a single string; batch input arrays are rejected in this build");
-    }
-    std::vector<FlatPart> parts;
-    int images = 0;
-    int audios = 0;
-    for (const json::Value &entry : input->array) {
-      FlatPart part;
-      std::string flat_error;
-      if (!parse_flat_part(entry, &part, &flat_error)) return json_error(400, flat_error);
-      if (part.has_image) ++images;
-      if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
-      if (part.has_audio) ++audios;
-      parts.push_back(part);
-    }
-    if (images > 0 && audios > 0) {
-      return json_error(400, "simultaneous audio and image inputs are not supported in this build");
-    }
-    if (audios > 0) {
-      if (audios > 1) {
-        return json_error(400, "'input' contains multiple audio parts; only one audio per flat request is supported in "
-                               "this build");
+    if (input->array.empty()) {
+      if (!backend->supports_text_batches()) {
+        return json_error(400, "'input' must be a single string; batch input arrays are not supported by this backend");
       }
-      for (const FlatPart &part : parts) {
-        if (part.has_audio) multimodal_request.audio = part.audio;
+      return json_error(400, "'input' must not be an empty array");
+    }
+    if (input->array.front().type == json::Value::Type::String) {
+      if (!backend->supports_text_batches()) {
+        return json_error(400, "'input' must be a single string; batch input arrays are not supported by this backend");
       }
-      multimodal_request.text = canonical_audio_prompt(parts);
-      multimodal = true;
+      raw_texts.reserve(input->array.size());
+      for (std::size_t i = 0; i < input->array.size(); ++i) {
+        if (input->array[i].type != json::Value::Type::String) {
+          return json_error(400, "'input' string batch element at index " + std::to_string(i) +
+                                 " must be a string");
+        }
+        raw_texts.push_back(input->array[i].string);
+      }
     } else {
-      if (images == 0) {
-        return json_error(400, "'input' array of flat objects must contain exactly one image or audio in this build "
-                               "(text-only multi-sample batches are not supported)");
+      std::vector<FlatPart> parts;
+      int images = 0;
+      int audios = 0;
+      for (const json::Value &entry : input->array) {
+        FlatPart part;
+        std::string flat_error;
+        if (!parse_flat_part(entry, &part, &flat_error)) return json_error(400, flat_error);
+        if (part.has_image) ++images;
+        if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
+        if (part.has_audio) ++audios;
+        parts.push_back(part);
       }
-      if (images > 1) {
-        return json_error(400, "'input' contains multiple images; only one image per flat request is supported in this "
-                               "build (interleaved multi-image inputs are not implemented)");
+      if (images > 0 && audios > 0) {
+        return json_error(400, "simultaneous audio and image inputs are not supported in this build");
       }
-      for (const FlatPart &part : parts) {
-        if (part.has_image) multimodal_request.image = part.image;
+      if (audios > 0) {
+        if (audios > 1) {
+          return json_error(400, "'input' contains multiple audio parts; only one audio per flat request is supported in "
+                                 "this build");
+        }
+        for (const FlatPart &part : parts) {
+          if (part.has_audio) multimodal_request.audio = part.audio;
+        }
+        multimodal_request.text = canonical_audio_prompt(parts);
+        multimodal = true;
+      } else {
+        if (images == 0) {
+          return json_error(400, "'input' array of flat objects must contain exactly one image or audio in this build "
+                                 "(text-only multi-sample batches are not supported)");
+        }
+        if (images > 1) {
+          return json_error(400, "'input' contains multiple images; only one image per flat request is supported in this "
+                                 "build (interleaved multi-image inputs are not implemented)");
+        }
+        for (const FlatPart &part : parts) {
+          if (part.has_image) multimodal_request.image = part.image;
+        }
+        multimodal_request.text = canonical_multimodal_prompt(parts);
+        multimodal = true;
       }
-      multimodal_request.text = canonical_multimodal_prompt(parts);
-      multimodal = true;
     }
   }
 
@@ -372,19 +417,50 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     }
   }
 
-  EmbeddingVector result;
+  const bool batch_text = !multimodal && input->type == json::Value::Type::Array;
+  std::vector<EmbeddingVector> results;
   std::string backend_error;
   EmbedResultKind kind = EmbedResultKind::kInternalError;
-  if (multimodal) {
-    kind = backend->embed_multimodal(multimodal_request, &result, &backend_error);
-  } else {
+  if (batch_text) {
     if (!prompt_name.empty() && effective_input_type != TextInputType::kRaw) {
       return json_error(400, "'prompt_name' cannot be combined with non-raw 'input_type' '" +
                                std::string(text_input_type_name(effective_input_type)) +
                                "'; omit 'input_type' (default raw) when selecting an official prompt_name");
     }
-    const TextRequest text_request{raw_text, effective_input_type, prompt_name};
-    kind = backend->embed_text(text_request, &result, &backend_error);
+    if (effective_input_type == TextInputType::kRaw && prompt_name.empty()) {
+      kind = backend->embed_raw_text_batch(raw_texts, &results, &backend_error);
+    } else {
+      results.clear();
+      results.reserve(raw_texts.size());
+      kind = EmbedResultKind::kOk;
+      for (std::size_t i = 0; i < raw_texts.size(); ++i) {
+        EmbeddingVector item;
+        std::string item_error;
+        const TextRequest text_request{raw_texts[i], effective_input_type, prompt_name};
+        const EmbedResultKind item_kind = backend->embed_text(text_request, &item, &item_error);
+        if (item_kind != EmbedResultKind::kOk) {
+          results.clear();
+          backend_error = "batch element at index " + std::to_string(i) + ": " +
+                          (item_error.empty() ? "embedding request rejected" : item_error);
+          kind = item_kind;
+          break;
+        }
+        results.push_back(std::move(item));
+      }
+    }
+  } else {
+    results.resize(1);
+    if (multimodal) {
+      kind = backend->embed_multimodal(multimodal_request, &results[0], &backend_error);
+    } else {
+      if (!prompt_name.empty() && effective_input_type != TextInputType::kRaw) {
+        return json_error(400, "'prompt_name' cannot be combined with non-raw 'input_type' '" +
+                                 std::string(text_input_type_name(effective_input_type)) +
+                                 "'; omit 'input_type' (default raw) when selecting an official prompt_name");
+      }
+      const TextRequest text_request{raw_texts[0], effective_input_type, prompt_name};
+      kind = backend->embed_text(text_request, &results[0], &backend_error);
+    }
   }
   if (kind == EmbedResultKind::kRejected) {
     return json_error(400, backend_error.empty() ? "embedding request rejected" : backend_error);
@@ -395,36 +471,56 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   if (kind != EmbedResultKind::kOk) {
     return json_error(500, backend_error.empty() ? "embedding inference failed" : backend_error);
   }
-  if (result.values.size() != metadata.default_dimensions) {
-    return json_error(500, "model returned " + std::to_string(result.values.size()) +
-                               " dimensions; expected " + std::to_string(metadata.default_dimensions));
-  }
-  for (const float value : result.values) {
-    if (!std::isfinite(value)) return json_error(500, "model returned a non-finite embedding");
-  }
-  std::vector<float> output_values;
-  if (metadata.normalization == "bf16_prefix" && requested_dimensions == metadata.default_dimensions) {
-    // WeMM native pooling already applies bf16_prefix L2 normalization.
-    double norm_squared = 0.0;
-    for (const float value : result.values) {
-      norm_squared += static_cast<double>(value) * static_cast<double>(value);
-    }
-    if (!(norm_squared > 0.0) || !std::isfinite(norm_squared)) {
-      return json_error(500, "model output cannot be normalized: zero norm");
-    }
-    output_values = result.values;
-  } else {
-    // Official EmbeddingGemma 2 MRL rule: keep the leading d dimensions of the
-    // native vector and L2-normalize them again before returning float32 values.
-    std::string normalization_error;
-    if (!normalize_mrl(result.values, requested_dimensions, &output_values, &normalization_error)) {
-      return json_error(500, "model output cannot be normalized: " + normalization_error);
-    }
+  const std::size_t expected_results = multimodal ? std::size_t{1} : raw_texts.size();
+  if (results.size() != expected_results) {
+    return json_error(500, "embedding backend returned " + std::to_string(results.size()) +
+                               " vectors for " + std::to_string(expected_results) + " samples");
   }
 
-  const int64_t tokens = static_cast<int64_t>(result.token_count);
+  std::vector<std::vector<float>> output_vectors(results.size());
+  int64_t prompt_tokens = 0;
+  for (std::size_t item = 0; item < results.size(); ++item) {
+    const auto item_error = [&](int status, const std::string &message) {
+      if (!batch_text) return json_error(status, message);
+      return json_error(status, "batch element at index " + std::to_string(item) + ": " + message);
+    };
+    const EmbeddingVector &result = results[item];
+    if (result.values.size() != metadata.default_dimensions) {
+      return item_error(500, "model returned " + std::to_string(result.values.size()) +
+                             " dimensions; expected " + std::to_string(metadata.default_dimensions));
+    }
+    for (const float value : result.values) {
+      if (!std::isfinite(value)) return item_error(500, "model returned a non-finite embedding");
+    }
+    std::vector<float> output_values;
+    if (metadata.normalization == "bf16_prefix" && requested_dimensions == metadata.default_dimensions) {
+      // WeMM native pooling already applies bf16_prefix L2 normalization.
+      double norm_squared = 0.0;
+      for (const float value : result.values) {
+        norm_squared += static_cast<double>(value) * static_cast<double>(value);
+      }
+      if (!(norm_squared > 0.0) || !std::isfinite(norm_squared)) {
+        return item_error(500, "model output cannot be normalized: zero norm");
+      }
+      output_values = result.values;
+    } else {
+      // Official EmbeddingGemma 2 MRL rule: keep the leading d dimensions of the
+      // native vector and L2-normalize them again before returning float32 values.
+      std::string normalization_error;
+      if (!normalize_mrl(result.values, requested_dimensions, &output_values, &normalization_error)) {
+        return item_error(500, "model output cannot be normalized: " + normalization_error);
+      }
+    }
+    if (result.token_count > static_cast<std::size_t>(std::numeric_limits<int64_t>::max() - prompt_tokens)) {
+      return item_error(500, "batch token count exceeds the supported range");
+    }
+    prompt_tokens += static_cast<int64_t>(result.token_count);
+    output_vectors[item] = std::move(output_values);
+  }
+
+  const int64_t tokens = prompt_tokens;
   std::string body;
-  body.reserve(192 + output_values.size() * 14);
+  body.reserve(192 + output_vectors.size() * 48 + output_vectors.size() * requested_dimensions * 14);
   body += "{\"model\":" + json::quote(response_model);
   body += ",\"dimensions\":" + std::to_string(requested_dimensions);
   body += ",\"normalization\":" + json::quote(metadata.normalization);
@@ -437,15 +533,22 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   body += ",\"weight_conversion\":" + json::quote(metadata.weight_conversion);
   body += ",\"index_signature\":" + json::quote(compute_index_signature(metadata, requested_dimensions));
   body += ",\"object\":\"list\",\"usage\":{\"prompt_tokens\":" + std::to_string(tokens) +
-          ",\"total_tokens\":" + std::to_string(tokens) + "},\"data\":[{\"object\":\"embedding\",";
-  body += "\"index\":0,\"embedding\":[";
-  for (std::size_t i = 0; i < output_values.size(); ++i) {
-    if (i != 0) body.push_back(',');
-    std::string number;
-    if (!format_float(output_values[i], &number)) return json_error(500, "model returned a non-finite embedding");
-    body += number;
+          ",\"total_tokens\":" + std::to_string(tokens) + "},\"data\":[";
+  for (std::size_t item = 0; item < output_vectors.size(); ++item) {
+    if (item != 0) body.push_back(',');
+    const std::vector<float> &output_values = output_vectors[item];
+    body += "{\"object\":\"embedding\",\"index\":" + std::to_string(item) + ",\"embedding\":[";
+    for (std::size_t i = 0; i < output_values.size(); ++i) {
+      if (i != 0) body.push_back(',');
+      std::string number;
+      if (!format_float(output_values[i], &number)) {
+        return json_error(500, "batch element at index " + std::to_string(item) + ": model returned a non-finite embedding");
+      }
+      body += number;
+    }
+    body += "]}";
   }
-  body += "]}]}";
+  body += "]}";
   return HttpResponse{200, "application/json", body};
 }
 
