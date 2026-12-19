@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/sysctl.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -77,6 +78,25 @@ std::string ns_error(NSError *error) {
   char suffix[96];
   std::snprintf(suffix, sizeof(suffix), " (%s code %ld)", domain ? domain : "?", static_cast<long>(error.code));
   return std::string(description ? description : "Core ML error") + suffix;
+}
+
+// T53c: current execution chip identity used to match replayable quant records.
+// A record measured on another device must not qualify this host's auto
+// selection. Falls back to the hardware model identifier when no brand string
+// is available; an empty value keeps selection unfiltered.
+std::string current_execution_device() {
+  char buffer[256] = {0};
+  std::size_t size = sizeof(buffer);
+  if (sysctlbyname("machdep.cpu.brand_string", buffer, &size, nullptr, 0) == 0 && size > 0 &&
+      buffer[0] != '\0') {
+    return std::string(buffer);
+  }
+  size = sizeof(buffer);
+  std::memset(buffer, 0, sizeof(buffer));
+  if (sysctlbyname("hw.model", buffer, &size, nullptr, 0) == 0 && size > 0 && buffer[0] != '\0') {
+    return std::string(buffer);
+  }
+  return "";
 }
 
 std::string device_name(id<MLComputeDeviceProtocol> device) {
@@ -854,10 +874,11 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
   holder.model = model;
   impl.bucket_handles[bucket.function] = (__bridge_retained void *)holder;
   std::fprintf(stderr,
-               "%s: gemma text bucket %s: state=loaded function=%s profile=fp16 "
+               "%s: gemma text bucket %s: state=loaded function=%s profile=%s "
                "compute_units=cpuAndNeuralEngine bucket_tokens=%zu slots=%zu artifact=%s load_ms=%.3f compile_calls=%d\n",
-               "ghost-ane-embed", preload ? "preloaded" : "lazy-loaded", bucket.function.c_str(), bucket.tokens, bucket.slots,
-               bucket_compiled.c_str(), load_ms, compile_calls);
+               "ghost-ane-embed", preload ? "preloaded" : "lazy-loaded", bucket.function.c_str(),
+               impl.info.cache_profile.c_str(), bucket.tokens, bucket.slots, bucket_compiled.c_str(), load_ms,
+               compile_calls);
   return holder;
 }
 
@@ -1035,30 +1056,26 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   const bool gguf_mode = looks_like_gemma_gguf_file(options.model_dir);
   const bool mlx_mode = !gguf_mode && looks_like_gemma_mlx_directory(options.model_dir);
   const bool raw_mode = !gguf_mode && !mlx_mode && looks_like_gemma_safetensors_directory(options.model_dir);
-  const bool w8a16_mode = options.quant == AneQuantMode::kW8A16;
-  const bool w8a8_mode = options.quant == AneQuantMode::kW8A8;
-  const bool w4a16_mode = options.quant == AneQuantMode::kW4A16;
-  const bool quantized_text_mode = w8a16_mode || w8a8_mode || w4a16_mode;
-  const bool classic_main_function = w4a16_mode;
+  const bool requested_w8a8 = options.quant == AneQuantMode::kW8A8;
+  const bool requested_w4a16 = options.quant == AneQuantMode::kW4A16;
+  const bool requested_quantized =
+      options.quant == AneQuantMode::kW8A16 || requested_w8a8 || requested_w4a16;
   const std::string quant_mode_name = ane_quant_mode_name(options.quant);
-  const std::string quant_mode_label = w8a8_mode ? "W8A8" : (w4a16_mode ? "W4A16" : "W8A16");
-  if (quantized_text_mode) {
+  const std::string requested_quant_label = requested_w8a8 ? "W8A8" : (requested_w4a16 ? "W4A16" : "W8A16");
+  if (requested_quantized) {
     if (!raw_mode) {
       const std::string source_kind = gguf_mode ? "GGUF" : (mlx_mode ? "MLX affine" : "prebuilt Core ML package");
       return fail("option '--ane-quant " + quant_mode_name + "' is not supported for " + source_kind +
-                  " source; " + quant_mode_label +
+                  " source; " + requested_quant_label +
                   " requires the read-only official high-precision EmbeddingGemma 2 safetensors directory "
                   "(prebuilt/pre-quantized sources are rejected explicitly, never silently reported as " +
                   quant_mode_name + ")");
     }
     if (!options.mmproj.empty()) {
-      return fail("option '--mmproj' is not supported with '--ane-quant " + quant_mode_name + "': " + quant_mode_label +
-                  " currently serves the text trunk only");
+      return fail("option '--mmproj' is not supported with '--ane-quant " + quant_mode_name + "': " +
+                  requested_quant_label + " currently serves the text trunk only");
     }
   }
-  const GemmaQuantProfile quant_profile = w8a8_mode ? GemmaQuantProfile::kW8A8
-                                                    : (w4a16_mode ? GemmaQuantProfile::kW4A16
-                                                                  : (w8a16_mode ? GemmaQuantProfile::kW8A16 : GemmaQuantProfile::kFp16));
   const std::string root = options.model_dir;
   const bool generated_mode = raw_mode || gguf_mode || mlx_mode;
   std::string gguf_source_dtype;
@@ -1092,10 +1109,40 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   } else if (!compute_coreml_source_fingerprint(root, &source_fingerprint, &cache_error)) {
     return fail("cannot fingerprint read-only Core ML source: " + cache_error);
   }
+  AneQuantSourceKind source_kind = AneQuantSourceKind::kPrebuiltCoreMlPackage;
+  if (gguf_mode) source_kind = AneQuantSourceKind::kGguf;
+  else if (mlx_mode) source_kind = AneQuantSourceKind::kMlx;
+  else if (raw_mode) source_kind = AneQuantSourceKind::kOfficialSafetensors;
+  QuantSelectionContext quant_context;
+  quant_context.device = current_execution_device();
+  quant_context.eligible_profiles = ane_quant_source_profiles(AneQuantBackend::kGemmaCoreMl, source_kind);
   const AneQuantResolution quant_resolution = resolve_ane_quant_policy(
       AneQuantBackend::kGemmaCoreMl, options.quant, kModelName, source_fingerprint.sha256,
-      options.quant_records);
+      options.quant_records, quant_context);
   const AneQuantPolicy &quant_policy = quant_resolution.policy;
+  // T53c: execution flags follow the resolved actual profile, not only the
+  // requested mode, so auto-selected w8a16/w8a8/w4a16 run the same real
+  // low-bit conversion, function naming and text-only media contract as the
+  // corresponding explicit mode (requested_quant stays auto).
+  const bool w8a16_mode = quant_policy.effective_profile == kGemmaW8A16EffectiveProfile;
+  const bool w8a8_mode = quant_policy.effective_profile == kGemmaW8A8EffectiveProfile;
+  const bool w4a16_mode = quant_policy.effective_profile == kGemmaW4A16EffectiveProfile;
+  const bool quantized_text_mode = w8a16_mode || w8a8_mode || w4a16_mode;
+  const bool classic_main_function = w4a16_mode;
+  const std::string quant_mode_label = w8a8_mode ? "W8A8" : (w4a16_mode ? "W4A16" : "W8A16");
+  if (quantized_text_mode && !raw_mode) {
+    return fail("selected effective profile '" + quant_policy.effective_profile +
+                "' requires the read-only official high-precision EmbeddingGemma 2 safetensors directory");
+  }
+  if (quantized_text_mode && !options.mmproj.empty() && !requested_quantized) {
+    return fail("option '--mmproj' is not supported with '--ane-quant auto' selected effective profile '" +
+                quant_policy.effective_profile + "': " + quant_mode_label +
+                " currently serves the text trunk only");
+  }
+  const GemmaQuantProfile quant_profile = w8a8_mode ? GemmaQuantProfile::kW8A8
+                                                    : (w4a16_mode ? GemmaQuantProfile::kW4A16
+                                                                  : (w8a16_mode ? GemmaQuantProfile::kW8A16
+                                                                                : GemmaQuantProfile::kFp16));
 
   GemmaAudioOptions audio_options;
   audio_options.model_dir = options.model_dir;
@@ -1136,14 +1183,17 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     return fail(vision_resolve_error);
   }
   if (quantized_text_mode) {
-    // Quantized explicit profiles (T29a W8A16, T30a W8A8, T31a W4A16) serve
-    // the text trunk only.
+    // Quantized actual profiles (T29a W8A16, T30a W8A8, T31a W4A16, selected
+    // explicitly or by T53c auto) serve the text trunk only.
+    const std::string quant_effective_cli =
+        requested_quantized ? quant_mode_name
+                            : ("auto selected effective_profile " + quant_policy.effective_profile);
     if (audio_resources.available) {
       audio_resources.available = false;
       audio_resources.needs_conversion = false;
       audio_resources.package_path.clear();
       audio_resources.source = "unavailable";
-      audio_resources.detail = "--ane-quant " + quant_mode_name +
+      audio_resources.detail = "--ane-quant " + quant_effective_cli +
                                " currently serves the text trunk only; media towers are not prepared";
     }
     if (vision_resources.available) {
@@ -1151,7 +1201,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
       vision_resources.package_path.clear();
       vision_resources.position_embeddings_path.clear();
       vision_resources.source = "unavailable";
-      vision_resources.detail = "--ane-quant " + quant_mode_name +
+      vision_resources.detail = "--ane-quant " + quant_effective_cli +
                                 " currently serves the text trunk only; media towers are not prepared";
     }
   }

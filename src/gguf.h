@@ -13,11 +13,12 @@ namespace ghostane::gguf {
 // strings and arrays of integers are kept; other scalar kinds are kept as
 // numbers or skipped.
 struct MetaValue {
-  enum class Kind { String, Strings, Integers, Bool, Integer, Float, Skipped };
+  enum class Kind { String, Strings, Integers, Floats, Bool, Integer, Float, Skipped };
   Kind kind = Kind::Skipped;
   std::string string;
   std::vector<std::string> strings;
   std::vector<int64_t> integers;
+  std::vector<double> floats;
   bool boolean = false;
   int64_t integer = 0;
   double floating = 0.0;
@@ -59,13 +60,22 @@ inline constexpr std::uint64_t kQ4KBlockBytes = 144;
 inline constexpr std::uint64_t kQ5KBlockBytes = 176;
 inline constexpr std::uint64_t kQ6KBlockBytes = 210;
 
+// GGML non-linear 4-bit IQ4 block layouts used by Unsloth Dynamic (UD)
+// mixed-precision GGUFs: IQ4_NL (type 20) is 32 elements in 18 bytes
+// (FP16 d + 16 packed nibble bytes); IQ4_XS (type 23) is 256 elements in
+// 136 bytes (FP16 d + u16 scales_h + 4 scales_l bytes + 128 packed nibbles).
+inline constexpr std::uint64_t kIq4NlBlockElements = 32;
+inline constexpr std::uint64_t kIq4NlBlockBytes = 18;
+inline constexpr std::uint64_t kIq4XsBlockElements = 256;
+inline constexpr std::uint64_t kIq4XsBlockBytes = 136;
+
 // Read-only memory mapping of a complete GGUF v2/v3 file. Construction parses
 // header metadata, every tensor descriptor (name, dims, ggml type in
-// {F32, F16, BF16, Q8_0, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K}, data offset) and
+// {F32, F16, BF16, Q8_0, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, IQ4_NL, IQ4_XS}, data offset) and
 // validates alignment, bounds, block alignment/byte size and duplicates plus
-// finite Q8_0/K-quant block scales. The file is opened O_RDONLY and mapped
+// finite Q8_0/K-quant/IQ4 block scales. The file is opened O_RDONLY and mapped
 // PROT_READ/MAP_PRIVATE; nothing is written. Unsupported tensor types (for
-// example Q8_1, Q8_K or IQ4_NL) are rejected with a diagnostic naming the
+// example Q8_1, Q8_K or IQ2_XXS) are rejected with a diagnostic naming the
 // offending tensor and its ggml type.
 class MappedModel {
  public:
@@ -126,7 +136,7 @@ bool is_k_quant_type(std::uint32_t ggml_type);
 std::uint64_t k_quant_block_bytes(std::uint32_t ggml_type);
 
 // Maps a GGUF ggml type name (F32, F16, BF16, Q8_0, Q2_K, Q3_K, Q4_K, Q5_K,
-// Q6_K) to its numeric type code; returns std::nullopt for any other name.
+// Q6_K, IQ4_NL, IQ4_XS) to its numeric type code; returns std::nullopt for any other name.
 std::optional<std::uint32_t> ggml_type_from_name(const std::string &type_name);
 
 // Decodes one complete K-quant super-block (256 elements) into 256 FP32 values
@@ -146,5 +156,25 @@ bool k_quant_validate(std::uint32_t ggml_type, const std::uint8_t *data, std::ui
 // values in GGUF ne/row-major order; shares validation with k_quant_validate.
 bool k_quant_dequantize(std::uint32_t ggml_type, const std::uint8_t *data, std::uint64_t payload_bytes,
                         std::uint64_t elements, std::vector<float> *out, std::string *error);
+
+// True for the GGML non-linear 4-bit IQ4 weight types IQ4_NL (20) and IQ4_XS (23).
+bool is_iq4_type(std::uint32_t ggml_type);
+
+// Decodes one complete IQ4 block (IQ4_NL 32 elements / 18 bytes, IQ4_XS 256
+// elements / 136 bytes) into FP32 values using the fixed 16-value GGML
+// non-linear lookup table and the block FP16 scale(s). Non-finite FP16 scales
+// (Inf/NaN) are rejected before any output is written.
+bool iq4_decode_block(std::uint32_t ggml_type, const std::uint8_t *block, float *out,
+                      std::string *error);
+
+// Validates an IQ4 payload: supported type, element count divisible by the
+// block size, enough bytes, and every block FP16 scale finite.
+bool iq4_validate(std::uint32_t ggml_type, const std::uint8_t *data, std::uint64_t payload_bytes,
+                  std::uint64_t elements, std::string *error);
+
+// Native read-only dequantization of a complete IQ4 payload into FP32 values in
+// GGUF ne/row-major order; shares validation with iq4_validate.
+bool iq4_dequantize(std::uint32_t ggml_type, const std::uint8_t *data, std::uint64_t payload_bytes,
+                    std::uint64_t elements, std::vector<float> *out, std::string *error);
 
 }  // namespace ghostane::gguf

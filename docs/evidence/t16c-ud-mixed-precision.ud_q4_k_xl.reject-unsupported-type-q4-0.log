@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16c-rejects-6511/ud_q4_k_xl/type.gguf': GGUF tensor 'blk.0.attn_v.weight' has unsupported ggml type Q4_0 (code 2); GGUF import supports F32, F16, BF16, Q8_0 and K-quant Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, plus IQ4_NL and IQ4_XS

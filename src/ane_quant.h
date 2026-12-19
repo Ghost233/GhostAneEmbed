@@ -50,9 +50,19 @@ const char *ane_quant_backend_implemented_values(AneQuantBackend backend);
 const char *ane_quant_backend_name(AneQuantBackend backend);
 
 // Actual execution profiles eligible for --ane-quant auto selection in this build.
-// Explicit --ane-quant w8a16 (T29a/T29b), w8a8 (T30a) and w4a16 (T31a/T31b)
-// are implemented; multi-profile auto switching extends this set in T53c/T53d.
+// T53c/T53d: Core ML (official safetensors) implements fp16/w8a16/w8a8/w4a16
+// (prebuilt/GGUF/MLX keep the honest fidelity baseline only); WeMM private ANE
+// implements ane-fp16+cpu-fp32, ane-w8a16+cpu-fp32, ane-w8a8+cpu-fp32 and
+// ane-w4a16+cpu-fp32.
 const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend backend);
+
+// Read-only input source classes that bound which actual profiles --ane-quant
+// auto may select without an explicit mode. Core ML official safetensors admits
+// fp16/w8a16/w8a8/w4a16; prebuilt Core ML packages and quantized/foreign source
+// formats (GGUF, MLX) admit only the fidelity fp16 baseline. WeMM keeps its
+// backend baseline profile for every source kind until T53d.
+enum class AneQuantSourceKind { kOfficialSafetensors, kPrebuiltCoreMlPackage, kGguf, kMlx };
+std::vector<std::string> ane_quant_source_profiles(AneQuantBackend backend, AneQuantSourceKind source);
 
 struct AneQuantPolicy {
   std::string requested_quant;       // original | fp16 | auto | w8a16 | w8a8 | w4a16

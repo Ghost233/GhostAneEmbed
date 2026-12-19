@@ -188,6 +188,48 @@ std::string arch_key(const char *suffix) { return std::string("gemma-embedding2.
 
 
 
+bool is_supported_weight_type_name(const std::string &type_name) {
+
+  const std::optional<std::uint32_t> type = gguf::ggml_type_from_name(type_name);
+
+  if (!type.has_value()) return false;
+
+  return *type == 0 || *type == 1 || *type == 30 || *type == 8 || gguf::is_k_quant_type(*type) ||
+
+         gguf::is_iq4_type(*type);
+
+}
+
+
+
+std::string lowercase_ascii(std::string text) {
+
+  for (char &c : text) {
+
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+
+  }
+
+  return text;
+
+}
+
+
+
+bool has_dynamic_imatrix_recipe(const gguf::Metadata &metadata) {
+
+  for (const auto &entry : metadata.values) {
+
+    if (entry.first.rfind("quantize.imatrix.", 0) == 0) return true;
+
+  }
+
+  return false;
+
+}
+
+
+
 bool require_integer(const gguf::Metadata &metadata, const std::string &key, std::int64_t expected,
 
                      std::string *error) {
@@ -390,44 +432,23 @@ bool build_gguf_architecture(const gguf::MappedModel &model, GgufArchitecture *o
 
   }
 
-  std::string source_dtype;
+  if (!is_supported_weight_type_name(embed->type_name)) {
 
-  std::string source_type_name;
+    if (error) {
 
-  if (embed->type_name == "F16") {
+      *error = "GGUF tensor 'token_embd.weight' has type " + embed->type_name +
 
-    source_dtype = "f16-gguf";
+               "; GGUF import requires an F16, BF16, Q8_0, K-quant (Q2_K, Q3_K, Q4_K, Q5_K, Q6_K) or IQ4 (IQ4_NL, IQ4_XS) embedding source";
 
-    source_type_name = "F16";
-
-  } else if (embed->type_name == "BF16") {
-
-    source_dtype = "bf16-gguf";
-
-    source_type_name = "BF16";
-
-  } else if (embed->type_name == "Q8_0") {
-
-    source_dtype = "q8_0-gguf";
-
-    source_type_name = "Q8_0";
-
-  } else if (embed->type_name == "Q2_K" || embed->type_name == "Q3_K" || embed->type_name == "Q4_K" ||
-             embed->type_name == "Q5_K" || embed->type_name == "Q6_K") {
-
-    source_type_name = embed->type_name;
-
-    source_dtype = std::string("q") + embed->type_name[1] + "_k-gguf";
-
-  } else {
-
-    if (error) *error = "GGUF tensor 'token_embd.weight' has type " + embed->type_name +
-
-                         "; GGUF import requires an F16, BF16, Q8_0 or K-quant (Q2_K, Q3_K, Q4_K, Q5_K, Q6_K) embedding source";
+    }
 
     return false;
 
   }
+
+  const std::string source_dtype = gemma_gguf_compose_source_dtype(model);
+
+  const std::string source_type_name = embed->type_name;
 
   const int full_layers[4] = {5, 11, 17, 23};
 
@@ -571,9 +592,7 @@ class GgufWeightSource final : public GemmaWeightSource {
 
  public:
 
-  GgufWeightSource(const gguf::MappedModel &model, const GgufArchitecture &architecture)
-
-      : model_(model), architecture_(architecture) {}
+  explicit GgufWeightSource(const gguf::MappedModel &model) : model_(model) {}
 
 
 
@@ -621,66 +640,20 @@ class GgufWeightSource final : public GemmaWeightSource {
 
     }
 
-    const bool table = name == "language_model.embed_tokens.weight";
+    // T16c: every supported per-tensor source type (F32/F16/BF16, Q8_0,
+    // K-quants and IQ4_NL/IQ4_XS) is accepted independently for the embedding
+    // table and every graph weight. gguf::read_model already rejects unknown
+    // or malformed tensor types before any weight source is built.
 
-    if (table) {
+    if (!is_supported_weight_type_name(tensor->type_name)) {
 
-      if (tensor->type_name != architecture_.source_type_name) {
+      if (error) *error = "GGUF tensor '" + gguf_name + "' (canonical '" + name + "') has unsupported type " +
+                           tensor->type_name;
 
-        if (error) *error = "GGUF tensor '" + gguf_name + "' has type " + tensor->type_name +
-
-                             "; " + architecture_.source_dtype + " requires a " +
-
-                             architecture_.source_type_name + " embedding table (expected " +
-
-                             architecture_.source_type_name + ")";
-
-        return false;
-
-      }
-
-    } else {
-
-      const bool high_precision_source = architecture_.source_type_name == "F16" ||
-                                        architecture_.source_type_name == "BF16";
-
-      bool allowed = tensor->type_name == "F32" || tensor->type_name == architecture_.source_type_name;
-
-      if (!allowed && !high_precision_source) {
-
-        if (tensor->type_name == "F16") {
-
-          allowed = true;
-
-        } else if (const std::optional<std::uint32_t> ggml_type = gguf::ggml_type_from_name(tensor->type_name);
-
-                   ggml_type.has_value() && (*ggml_type == 8 || gguf::is_k_quant_type(*ggml_type))) {
-
-          allowed = true;
-
-        }
-
-      }
-
-      if (!allowed) {
-
-        if (error) *error = "GGUF tensor '" + gguf_name + "' (canonical '" + name + "') has type " +
-
-                             tensor->type_name + "; " + architecture_.source_dtype +
-
-                             (high_precision_source
-
-                                  ? " high-precision source expects " + architecture_.source_type_name +
-
-                                        " or F32 graph weights"
-
-                                  : " source expects Q8_0, K-quant (Q2_K, Q3_K, Q4_K, Q5_K, Q6_K), F16 or F32 graph weights");
-
-        return false;
-
-      }
+      return false;
 
     }
+
 
     out->dtype = tensor->type_name;
 
@@ -728,154 +701,135 @@ class GgufWeightSource final : public GemmaWeightSource {
 
   const gguf::MappedModel &model_;
 
-  const GgufArchitecture &architecture_;
-
 };
 
 
 
 Json build_source_details(const gguf::MappedModel &model, const GgufArchitecture &architecture) {
-
   Json details = Json::object();
-
   details.set("format", Json("gguf"));
-
   details.set("gguf_version", Json(static_cast<long long>(model.metadata().version)));
-
   details.set("general_architecture", Json("gemma-embedding2"));
-
   details.set("alignment_bytes", Json(static_cast<long long>(model.alignment())));
-
   details.set("tensor_data_offset", Json(static_cast<long long>(model.tensor_data_offset())));
-
   details.set("sliding_window_metadata", Json(static_cast<long long>(architecture.sliding_window_metadata)));
-
   details.set("sliding_window_effective_for_embed64", Json(kSlidingWindow));
-
   details.set("note", Json("llama.cpp gemma-embedding2 stores tensor dims in GGUF ne order; canonical HF shape is the reverse and row-major bytes are unchanged"));
-
   details.set("source_dtype", Json(architecture.source_dtype));
-
-  std::uint64_t f32 = 0, f16 = 0, bf16 = 0, q8_0 = 0;
-
+  const bool dynamic_recipe = has_dynamic_imatrix_recipe(model.metadata());
+  details.set("dynamic_imatrix_recipe", Json(dynamic_recipe));
+  details.set("recipe", Json(dynamic_recipe ? "unsloth-ud-dynamic" : "llama-quantize-nominal"));
+  std::uint64_t f32 = 0, f16 = 0, bf16 = 0, q8_0 = 0, iq4_nl = 0, iq4_xs = 0;
   std::uint64_t q2_k = 0, q3_k = 0, q4_k = 0, q5_k = 0, q6_k = 0;
-
-  std::uint64_t q8_0_blocks = 0;
-
+  std::uint64_t q8_0_blocks = 0, iq4_nl_blocks = 0, iq4_xs_blocks = 0;
   std::uint64_t q2_k_blocks = 0, q3_k_blocks = 0, q4_k_blocks = 0, q5_k_blocks = 0, q6_k_blocks = 0;
-
+  Json tensors = Json::array();
   for (const gguf::TensorInfo &tensor : model.tensors()) {
-
     if (tensor.type_name == "F32") ++f32;
-
     else if (tensor.type_name == "F16") ++f16;
-
     else if (tensor.type_name == "BF16") ++bf16;
-
     else if (tensor.type_name == "Q8_0") {
-
       ++q8_0;
-
       q8_0_blocks += tensor.byte_size / gguf::kQ8_0BlockBytes;
-
+    } else if (tensor.type_name == "IQ4_NL") {
+      ++iq4_nl;
+      iq4_nl_blocks += tensor.byte_size / gguf::kIq4NlBlockBytes;
+    } else if (tensor.type_name == "IQ4_XS") {
+      ++iq4_xs;
+      iq4_xs_blocks += tensor.byte_size / gguf::kIq4XsBlockBytes;
     } else if (tensor.type_name == "Q2_K") {
-
       ++q2_k;
-
       q2_k_blocks += tensor.byte_size / gguf::kQ2KBlockBytes;
-
     } else if (tensor.type_name == "Q3_K") {
-
       ++q3_k;
-
       q3_k_blocks += tensor.byte_size / gguf::kQ3KBlockBytes;
-
     } else if (tensor.type_name == "Q4_K") {
-
       ++q4_k;
-
       q4_k_blocks += tensor.byte_size / gguf::kQ4KBlockBytes;
-
     } else if (tensor.type_name == "Q5_K") {
-
       ++q5_k;
-
       q5_k_blocks += tensor.byte_size / gguf::kQ5KBlockBytes;
-
     } else if (tensor.type_name == "Q6_K") {
-
       ++q6_k;
-
       q6_k_blocks += tensor.byte_size / gguf::kQ6KBlockBytes;
-
     }
-
+    std::uint64_t elements = 1;
+    for (std::uint64_t dim : tensor.dimensions) elements *= dim;
+    Json row = Json::object();
+    row.set("name", Json(tensor.name));
+    row.set("dtype", Json(tensor.type_name));
+    row.set("elements", Json(static_cast<long long>(elements)));
+    row.set("byte_size", Json(static_cast<long long>(tensor.byte_size)));
+    Json dims = Json::array();
+    for (std::uint64_t dim : tensor.dimensions) dims.push(Json(static_cast<long long>(dim)));
+    row.set("dimensions", std::move(dims));
+    tensors.push(std::move(row));
   }
-
   details.set("total_tensors", Json(static_cast<long long>(model.tensors().size())));
-
+  details.set("tensors", std::move(tensors));
   Json types = Json::object();
-
   types.set("F32", Json(static_cast<long long>(f32)));
-
   types.set("F16", Json(static_cast<long long>(f16)));
-
   types.set("BF16", Json(static_cast<long long>(bf16)));
-
   types.set("Q8_0", Json(static_cast<long long>(q8_0)));
-
+  types.set("IQ4_NL", Json(static_cast<long long>(iq4_nl)));
+  types.set("IQ4_XS", Json(static_cast<long long>(iq4_xs)));
   types.set("Q2_K", Json(static_cast<long long>(q2_k)));
-
   types.set("Q3_K", Json(static_cast<long long>(q3_k)));
-
   types.set("Q4_K", Json(static_cast<long long>(q4_k)));
-
   types.set("Q5_K", Json(static_cast<long long>(q5_k)));
-
   types.set("Q6_K", Json(static_cast<long long>(q6_k)));
-
   details.set("tensor_type_counts", std::move(types));
-
   details.set("q8_0_blocks", Json(static_cast<long long>(q8_0_blocks)));
-
   details.set("q8_0_elements", Json(static_cast<long long>(q8_0_blocks * gguf::kQ8_0BlockElements)));
-
+  Json iq4_blocks = Json::object();
+  iq4_blocks.set("IQ4_NL", Json(static_cast<long long>(iq4_nl_blocks)));
+  iq4_blocks.set("IQ4_XS", Json(static_cast<long long>(iq4_xs_blocks)));
+  details.set("iq4_blocks", std::move(iq4_blocks));
+  Json iq4_elements = Json::object();
+  iq4_elements.set("IQ4_NL", Json(static_cast<long long>(iq4_nl_blocks * gguf::kIq4NlBlockElements)));
+  iq4_elements.set("IQ4_XS", Json(static_cast<long long>(iq4_xs_blocks * gguf::kIq4XsBlockElements)));
+  details.set("iq4_elements", std::move(iq4_elements));
   Json kblocks = Json::object();
-
   kblocks.set("Q2_K", Json(static_cast<long long>(q2_k_blocks)));
-
   kblocks.set("Q3_K", Json(static_cast<long long>(q3_k_blocks)));
-
   kblocks.set("Q4_K", Json(static_cast<long long>(q4_k_blocks)));
-
   kblocks.set("Q5_K", Json(static_cast<long long>(q5_k_blocks)));
-
   kblocks.set("Q6_K", Json(static_cast<long long>(q6_k_blocks)));
-
   details.set("k_quant_blocks", std::move(kblocks));
-
   Json kelements = Json::object();
-
   kelements.set("Q2_K", Json(static_cast<long long>(q2_k_blocks * gguf::kKQuantBlockElements)));
-
   kelements.set("Q3_K", Json(static_cast<long long>(q3_k_blocks * gguf::kKQuantBlockElements)));
-
   kelements.set("Q4_K", Json(static_cast<long long>(q4_k_blocks * gguf::kKQuantBlockElements)));
-
   kelements.set("Q5_K", Json(static_cast<long long>(q5_k_blocks * gguf::kKQuantBlockElements)));
-
   kelements.set("Q6_K", Json(static_cast<long long>(q6_k_blocks * gguf::kKQuantBlockElements)));
-
   details.set("k_quant_elements", std::move(kelements));
-
   return details;
-
 }
 
 
 
 }  // namespace
 
+
+
+std::string gemma_gguf_compose_source_dtype(const gguf::MappedModel &model) {
+  const gguf::TensorInfo *embed = model.find_tensor("token_embd.weight");
+  if (embed == nullptr || !is_supported_weight_type_name(embed->type_name)) return std::string();
+  if (!has_dynamic_imatrix_recipe(model.metadata())) return lowercase_ascii(embed->type_name) + "-gguf";
+  static const char *const kOrder[] = {"F32", "F16", "BF16", "Q2_K", "Q3_K", "Q4_K",
+                                       "Q5_K", "Q6_K", "IQ4_NL", "IQ4_XS", "Q8_0"};
+  std::string composition;
+  for (const char *type : kOrder) {
+    const bool present = std::any_of(model.tensors().begin(), model.tensors().end(),
+                                     [type](const gguf::TensorInfo &tensor) { return tensor.type_name == type; });
+    if (!present) continue;
+    if (!composition.empty()) composition += "+";
+    composition += lowercase_ascii(type);
+  }
+  if (composition.empty()) return std::string();
+  return "ud-mixed-" + composition + "-gguf";
+}
 
 
 bool gemma_gguf_map_tensor_name(const std::string &canonical_name, std::string *gguf_name) {
@@ -1040,7 +994,7 @@ bool validate_gemma_gguf_file(const std::string &path, std::string *error) {
 
   }
 
-  GgufWeightSource source(model, architecture);
+  GgufWeightSource source(model);
 
   std::string validation_error;
 
@@ -1132,7 +1086,7 @@ bool generate_gemma_gguf_coreml_package(const std::string &gguf_path, const std:
 
   }
 
-  const GgufWeightSource source(model, architecture);
+  const GgufWeightSource source(model);
 
   GemmaPackageOptions options;
 

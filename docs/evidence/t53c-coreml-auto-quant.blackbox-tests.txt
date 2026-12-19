@@ -1,0 +1,300 @@
+T53c blackbox: exe=./build/ghost-ane-embed official=/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2 w4_ref=tools/t31a_reference/references/w4a16-cpu-fp32-dequantized prebuilt=/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane cache=/Volumes/外挂/cache/ghostane-t53c-cache/evidence home=/tmp/ghostane-t53c-home tmp=/tmp/ghostane-t53c-tmp
+ok   loaded official PyTorch FP32 reference cases + MRL dims 128/256/512/768: 
+ok   loaded same-source CPU FP32 dequantized W4A16 reference cases + MRL dims: 
+ok   replay fixtures name the raw official source input_version 6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80
+
+[1. auto with no records -> fidelity fp16 baseline on raw official safetensors]
+ok   auto-no-records: service ready in 69131.250417 ms
+ok   auto-no-records: /props reports requested_quant=auto, actual fp16 fidelity policy, source_dtype=bf16-safetensors
+ok   auto-no-records: /v1/models reports requested_quant=auto, effective_profile=fp16 and profile=fp16
+ok   auto-no-records: quant_selection fallback-original/no-records-source with zero counts and input_version 6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80
+ok   auto-no-records: startup log reports requested_quant=auto, effective fp16, fallback reason and device
+ok   auto-no-records: /props and /v1/models both expose identical valid quant_selection metadata
+ok   auto-no-records: quant_selection reports 64-hex input_version and current execution device 'Apple M5 Pro'
+ok   auto-no-records: all 768-d /v1/embeddings report requested_quant=auto, actual profile, quant_selection and matching IndexSignature
+ok   auto-no-records: /v1/embeddings quant_selection matches /props decision/reason/counts/device/input_version
+ok   auto-no-records: all MRL-dimension embeddings report the same auto profile, quant_selection and per-dimension index signatures
+ok   auto-no-records: cache line key=a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e decision=hit compile_calls=0
+ok   auto-no-records: manifest records cache_key, requested_quant=auto, profile=fp16 and source.sha256==input_version
+ok   auto-no-records: received one 768-d embedding per official case
+  auto-no-records ref=official-pytorch-fp32 case=text-en-short status=200 dims=768 finite=true norm=0.999999995 cosine=0.999995605115
+  auto-no-records ref=official-pytorch-fp32 case=text-en-sentence status=200 dims=768 finite=true norm=1.000000000 cosine=0.999984093537
+  auto-no-records ref=official-pytorch-fp32 case=text-zh-basic status=200 dims=768 finite=true norm=0.999999997 cosine=0.999997235884
+  auto-no-records ref=official-pytorch-fp32 case=text-code status=200 dims=768 finite=true norm=1.000000001 cosine=0.999991984831
+  auto-no-records ref=official-pytorch-fp32 case=text-multilingual status=200 dims=768 finite=true norm=1.000000005 cosine=0.999993889630
+  auto-no-records ref=official-pytorch-fp32 case=text-raw-literal status=200 dims=768 finite=true norm=0.999999998 cosine=0.999997156520
+  auto-no-records ref=official-pytorch-fp32 case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000000 cosine=0.999994433434
+  auto-no-records ref=official-pytorch-fp32 case=text-near-bucket status=200 dims=768 finite=true norm=1.000000003 cosine=0.999995499240
+  auto-no-records ref=official-pytorch-fp32 case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000000 cosine=0.999995401067
+ok   auto-no-records: 768-d vectors finite with matching response dimensions
+ok   auto-no-records: 768-d vectors L2-normalized within tolerance (worst error 0.000000)
+ok   auto-no-records: 768-d official-case cosine >= 0.999000 against official-pytorch-fp32 (min 0.999984)
+  auto-no-records ref=official-pytorch-fp32 MRL dim=128 cases=9 min_cosine=0.999989869674 worst_norm_err=2.015e-08 signature_match=true
+ok   auto-no-records: MRL dimension 128 finite/unit-norm/cosine >= 0.999000 against official-pytorch-fp32 (min 0.999990)
+  auto-no-records ref=official-pytorch-fp32 MRL dim=256 cases=9 min_cosine=0.999986831188 worst_norm_err=1.855e-08 signature_match=true
+ok   auto-no-records: MRL dimension 256 finite/unit-norm/cosine >= 0.999000 against official-pytorch-fp32 (min 0.999987)
+  auto-no-records ref=official-pytorch-fp32 MRL dim=512 cases=9 min_cosine=0.999985529454 worst_norm_err=7.073e-09 signature_match=true
+ok   auto-no-records: MRL dimension 512 finite/unit-norm/cosine >= 0.999000 against official-pytorch-fp32 (min 0.999986)
+  auto-no-records ref=official-pytorch-fp32 MRL dim=768 cases=9 min_cosine=0.999984093537 worst_norm_err=5.220e-09 signature_match=true
+ok   auto-no-records: MRL dimension 768 finite/unit-norm/cosine >= 0.999000 against official-pytorch-fp32 (min 0.999984)
+ok   auto-no-records: MRL per-dimension IndexSignatures match response signatures and all dimensions pass
+
+[2. explicit original baseline: no-data fidelity, cache and signature isolation]
+ok   explicit-original: service ready in 90728.310292 ms
+ok   explicit-original: requested_quant=original, actual fp16 and no auto quant_selection object
+ok   explicit-original: auto fp16 signature preimage equals original preimage + |requested_quant=auto and signatures differ
+ok   explicit-original: every MRL dimension IndexSignature differs from auto fallback
+ok   explicit-original: cache key 78f3bbca893b3d901aff2937a45ce24db4682ccc62e4454a79c2c14c9bdf3e3f is isolated from auto fp16 key a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e
+ok   explicit-original: manifest records requested_quant=original, profile=fp16 and source.sha256
+ok   explicit-original: all 768-d vectors equal auto no-records fallback (worst max_abs_diff=0.000000)
+ok   explicit-original: received one 768-d embedding per official case
+  explicit-original ref=official-pytorch-fp32 case=text-en-short status=200 dims=768 finite=true norm=0.999999995 cosine=0.999995605115
+  explicit-original ref=official-pytorch-fp32 case=text-en-sentence status=200 dims=768 finite=true norm=1.000000000 cosine=0.999984093537
+  explicit-original ref=official-pytorch-fp32 case=text-zh-basic status=200 dims=768 finite=true norm=0.999999997 cosine=0.999997235884
+  explicit-original ref=official-pytorch-fp32 case=text-code status=200 dims=768 finite=true norm=1.000000001 cosine=0.999991984831
+  explicit-original ref=official-pytorch-fp32 case=text-multilingual status=200 dims=768 finite=true norm=1.000000005 cosine=0.999993889630
+  explicit-original ref=official-pytorch-fp32 case=text-raw-literal status=200 dims=768 finite=true norm=0.999999998 cosine=0.999997156520
+  explicit-original ref=official-pytorch-fp32 case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000000 cosine=0.999994433434
+  explicit-original ref=official-pytorch-fp32 case=text-near-bucket status=200 dims=768 finite=true norm=1.000000003 cosine=0.999995499240
+  explicit-original ref=official-pytorch-fp32 case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000000 cosine=0.999995401067
+ok   explicit-original: 768-d vectors finite with matching response dimensions
+ok   explicit-original: 768-d vectors L2-normalized within tolerance (worst error 0.000000)
+ok   explicit-original: 768-d official-case cosine >= 0.999000 against official-pytorch-fp32 (min 0.999984)
+ok   auto-no-records and explicit-original shut down cleanly (exit 0)
+
+[3. fallback: accuracy/gate rejection, damaged records, wrong device/source]
+ok   auto-reject-accuracy-gates: service ready in 7687.631708 ms
+ok   auto-reject-accuracy-gates: falls back to fidelity fp16 with decision=fallback-original reason=no-qualified-profiles
+ok   auto-reject-accuracy-gates: /props and /v1/models both expose identical valid quant_selection metadata
+ok   auto-reject-accuracy-gates: quant_selection reports 64-hex input_version and current execution device 'Apple M5 Pro'
+ok   auto-reject-accuracy-gates: all 768-d /v1/embeddings report requested_quant=auto, actual profile, quant_selection and matching IndexSignature
+ok   auto-reject-accuracy-gates: /v1/embeddings quant_selection matches /props decision/reason/counts/device/input_version
+ok   auto-reject-accuracy-gates: all MRL-dimension embeddings report the same auto profile, quant_selection and per-dimension index signatures
+ok   auto-reject-accuracy-gates: reuses the auto fp16 fidelity cache entry (hit/load/compile_calls=0, key=a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e)
+ok   auto-reject-accuracy-gates: all vectors equal the auto fp16 baseline (worst max_abs_diff=0.000000)
+ok   auto-reject-accuracy-gates: rejects threshold failures and false precision gates, preserving rejected reasons
+ok   auto-reject-accuracy-gates: startup log names fallback reason and rejected actual profiles
+ok   auto-damaged-records: service ready in 6816.822958 ms
+ok   auto-damaged-records: falls back to fidelity fp16 with decision=fallback-original reason=no-qualified-profiles
+ok   auto-damaged-records: /props and /v1/models both expose identical valid quant_selection metadata
+ok   auto-damaged-records: quant_selection reports 64-hex input_version and current execution device 'Apple M5 Pro'
+ok   auto-damaged-records: all 768-d /v1/embeddings report requested_quant=auto, actual profile, quant_selection and matching IndexSignature
+ok   auto-damaged-records: /v1/embeddings quant_selection matches /props decision/reason/counts/device/input_version
+ok   auto-damaged-records: all MRL-dimension embeddings report the same auto profile, quant_selection and per-dimension index signatures
+ok   auto-damaged-records: reuses the auto fp16 fidelity cache entry (hit/load/compile_calls=0, key=a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e)
+ok   auto-damaged-records: all vectors equal the auto fp16 baseline (worst max_abs_diff=0.000000)
+ok   auto-damaged-records: records missing accuracy/performance or with zero latency are rejected, never guessed
+ok   auto-wrong-device: service ready in 5761.331834 ms
+ok   auto-wrong-device: falls back to fidelity fp16 with decision=fallback-original reason=no-matching-records
+ok   auto-wrong-device: /props and /v1/models both expose identical valid quant_selection metadata
+ok   auto-wrong-device: quant_selection reports 64-hex input_version and current execution device 'Apple M5 Pro'
+ok   auto-wrong-device: all 768-d /v1/embeddings report requested_quant=auto, actual profile, quant_selection and matching IndexSignature
+ok   auto-wrong-device: /v1/embeddings quant_selection matches /props decision/reason/counts/device/input_version
+ok   auto-wrong-device: all MRL-dimension embeddings report the same auto profile, quant_selection and per-dimension index signatures
+ok   auto-wrong-device: reuses the auto fp16 fidelity cache entry (hit/load/compile_calls=0, key=a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e)
+ok   auto-wrong-device: all vectors equal the auto fp16 baseline (worst max_abs_diff=0.000000)
+ok   auto-wrong-device: Apple M4 Max record filtered by device match; reports current device and no matching record
+ok   auto-wrong-source: service ready in 7270.570458 ms
+ok   auto-wrong-source: falls back to fidelity fp16 with decision=fallback-original reason=no-matching-records
+ok   auto-wrong-source: /props and /v1/models both expose identical valid quant_selection metadata
+ok   auto-wrong-source: quant_selection reports 64-hex input_version and current execution device 'Apple M5 Pro'
+ok   auto-wrong-source: all 768-d /v1/embeddings report requested_quant=auto, actual profile, quant_selection and matching IndexSignature
+ok   auto-wrong-source: /v1/embeddings quant_selection matches /props decision/reason/counts/device/input_version
+ok   auto-wrong-source: all MRL-dimension embeddings report the same auto profile, quant_selection and per-dimension index signatures
+ok   auto-wrong-source: reuses the auto fp16 fidelity cache entry (hit/load/compile_calls=0, key=a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e)
+ok   auto-wrong-source: all vectors equal the auto fp16 baseline (worst max_abs_diff=0.000000)
+ok   auto-wrong-source: other input_version record filtered by read-only source fingerprint
+
+[real executable: malformed/missing records files fail startup before listening]
+ok   auto with invalid/missing records file fails with exit 1 before listening (cannot read quant records file)
+ok   auto with invalid/missing records file fails with exit 1 before listening (invalid quant records JSON)
+ok   auto with invalid/missing records file fails with exit 1 before listening (format)
+ok   auto with invalid/missing records file fails with exit 1 before listening (effective_profile)
+
+[4. auto selects measured fastest qualified profile: w4a16]
+ok   auto-w4a16: service ready in 73812.089250 ms
+ok   auto-w4a16: /props reports requested_quant=auto, actual w4a16 int4-weight/fp16-activation policy and text-only scope
+ok   auto-w4a16: quant_selection selected w4a16 as fastest measured qualified profile (293.39 vectors/s) among four
+ok   auto-w4a16: startup logs real W4A16 conversion profile and auto selected decision
+ok   auto-w4a16: /props and /v1/models both expose identical valid quant_selection metadata
+ok   auto-w4a16: quant_selection reports 64-hex input_version and current execution device 'Apple M5 Pro'
+ok   auto-w4a16: all 768-d /v1/embeddings report requested_quant=auto, actual profile, quant_selection and matching IndexSignature
+ok   auto-w4a16: /v1/embeddings quant_selection matches /props decision/reason/counts/device/input_version
+ok   auto-w4a16: all MRL-dimension embeddings report the same auto profile, quant_selection and per-dimension index signatures
+ok   auto-w4a16: cache key 594901c67ba6df7d7fd0ded6655db7ae962de4077fb16e671076609147077704 profile=w4a16 isolated from auto fp16 key a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e (decision=miss compile_calls=1)
+ok   auto-w4a16: manifest records requested_quant=auto, profile=w4a16 and source.sha256==input_version
+ok   auto-w4a16: IndexSignature preimage names profile=w4a16 + requested_quant=auto and differs from auto fp16/original
+ok   auto-w4a16: every MRL dimension IndexSignature differs from auto fp16
+ok   auto-w4a16: received one 768-d embedding per official case
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized case=text-en-short status=200 dims=768 finite=true norm=1.000000004 cosine=0.999996286497
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized case=text-en-sentence status=200 dims=768 finite=true norm=0.999999999 cosine=0.999984660246
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized case=text-zh-basic status=200 dims=768 finite=true norm=1.000000002 cosine=0.999997571702
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized case=text-code status=200 dims=768 finite=true norm=1.000000005 cosine=0.999986702977
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized case=text-multilingual status=200 dims=768 finite=true norm=1.000000000 cosine=0.999997000232
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized case=text-raw-literal status=200 dims=768 finite=true norm=0.999999999 cosine=0.999997435855
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000002 cosine=0.999995872439
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized case=text-near-bucket status=200 dims=768 finite=true norm=1.000000002 cosine=0.999996287278
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000000 cosine=0.999997460310
+ok   auto-w4a16: 768-d vectors finite with matching response dimensions
+ok   auto-w4a16: 768-d vectors L2-normalized within tolerance (worst error 0.000000)
+ok   auto-w4a16: 768-d official-case cosine >= 0.995000 against same-source-cpu-fp32-dequantized (min 0.999985)
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized MRL dim=128 cases=9 min_cosine=0.999989751875 worst_norm_err=1.679e-08 signature_match=true
+ok   auto-w4a16: MRL dimension 128 finite/unit-norm/cosine >= 0.995000 against same-source-cpu-fp32-dequantized (min 0.999990)
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized MRL dim=256 cases=9 min_cosine=0.999985538743 worst_norm_err=5.858e-09 signature_match=true
+ok   auto-w4a16: MRL dimension 256 finite/unit-norm/cosine >= 0.995000 against same-source-cpu-fp32-dequantized (min 0.999986)
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized MRL dim=512 cases=9 min_cosine=0.999984291969 worst_norm_err=8.503e-09 signature_match=true
+ok   auto-w4a16: MRL dimension 512 finite/unit-norm/cosine >= 0.995000 against same-source-cpu-fp32-dequantized (min 0.999984)
+  auto-w4a16 ref=same-source-cpu-fp32-dequantized MRL dim=768 cases=9 min_cosine=0.999984660246 worst_norm_err=5.332e-09 signature_match=true
+ok   auto-w4a16: MRL dimension 768 finite/unit-norm/cosine >= 0.995000 against same-source-cpu-fp32-dequantized (min 0.999985)
+ok   auto-w4a16: MRL per-dimension IndexSignatures match response signatures and all dimensions pass
+ok   auto-w4a16 warm rerun: service ready in 7885.124541 ms
+ok   auto-w4a16 warm rerun: cache hit/load/compile_calls=0 on key 594901c67ba6df7d7fd0ded6655db7ae962de4077fb16e671076609147077704
+ok   auto-w4a16 warm rerun: same actual profile, IndexSignature and quant_selection
+ok   auto-w4a16 warm rerun: vectors match cold run (worst max_abs_diff=0.000000)
+ok   auto-w4a16 warm rerun: SIGTERM shut down cleanly (exit 0)
+ok   auto-w4a16 cold run: SIGTERM shut down cleanly (exit 0)
+
+[5. auto selects measured w8a16 when fastest qualified: wrong-reference w4 rejected]
+ok   auto-w8a16: service ready in 73938.907959 ms
+ok   auto-w8a16: /props reports requested_quant=auto, actual w8a16 int8-weight/fp16-activation policy and text-only scope
+ok   auto-w8a16: w4a16 wrong-reference record rejected; measured w8a16 fastest qualified and selected
+ok   auto-w8a16: startup log reports real W8A16 policy, selected w8a16 and rejected w4a16 reference
+ok   auto-w8a16: /props and /v1/models both expose identical valid quant_selection metadata
+ok   auto-w8a16: quant_selection reports 64-hex input_version and current execution device 'Apple M5 Pro'
+ok   auto-w8a16: all 768-d /v1/embeddings report requested_quant=auto, actual profile, quant_selection and matching IndexSignature
+ok   auto-w8a16: /v1/embeddings quant_selection matches /props decision/reason/counts/device/input_version
+ok   auto-w8a16: all MRL-dimension embeddings report the same auto profile, quant_selection and per-dimension index signatures
+ok   auto-w8a16: cache key 0cd0df756246365456b56e153f39c7b25abd53b83d77fa06bd66b55542d51316 profile=w8a16 isolated from auto fp16/w4a16 keys
+ok   auto-w8a16: manifest records requested_quant=auto, profile=w8a16 and source.sha256==input_version
+ok   auto-w8a16: IndexSignature preimage names profile=w8a16 + requested_quant=auto and differs from auto fp16/w4a16
+ok   auto-w8a16: every MRL dimension IndexSignature differs from auto fp16
+ok   auto-w8a16: received one 768-d embedding per official case
+  auto-w8a16 ref=official-pytorch-fp32 case=text-en-short status=200 dims=768 finite=true norm=1.000000005 cosine=0.999917811916
+  auto-w8a16 ref=official-pytorch-fp32 case=text-en-sentence status=200 dims=768 finite=true norm=0.999999998 cosine=0.999654203116
+  auto-w8a16 ref=official-pytorch-fp32 case=text-zh-basic status=200 dims=768 finite=true norm=1.000000006 cosine=0.999917696004
+  auto-w8a16 ref=official-pytorch-fp32 case=text-code status=200 dims=768 finite=true norm=0.999999999 cosine=0.999655415878
+  auto-w8a16 ref=official-pytorch-fp32 case=text-multilingual status=200 dims=768 finite=true norm=1.000000001 cosine=0.999848068882
+  auto-w8a16 ref=official-pytorch-fp32 case=text-raw-literal status=200 dims=768 finite=true norm=0.999999997 cosine=0.999919170754
+  auto-w8a16 ref=official-pytorch-fp32 case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000007 cosine=0.999830296626
+  auto-w8a16 ref=official-pytorch-fp32 case=text-near-bucket status=200 dims=768 finite=true norm=0.999999994 cosine=0.999838803295
+  auto-w8a16 ref=official-pytorch-fp32 case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000005 cosine=0.999820842185
+ok   auto-w8a16: 768-d vectors finite with matching response dimensions
+ok   auto-w8a16: 768-d vectors L2-normalized within tolerance (worst error 0.000000)
+ok   auto-w8a16: 768-d official-case cosine >= 0.995000 against official-pytorch-fp32 (min 0.999654)
+  auto-w8a16 ref=official-pytorch-fp32 MRL dim=128 cases=9 min_cosine=0.999797228626 worst_norm_err=2.282e-08 signature_match=true
+ok   auto-w8a16: MRL dimension 128 finite/unit-norm/cosine >= 0.995000 against official-pytorch-fp32 (min 0.999797)
+  auto-w8a16 ref=official-pytorch-fp32 MRL dim=256 cases=9 min_cosine=0.999711368037 worst_norm_err=1.639e-08 signature_match=true
+ok   auto-w8a16: MRL dimension 256 finite/unit-norm/cosine >= 0.995000 against official-pytorch-fp32 (min 0.999711)
+  auto-w8a16 ref=official-pytorch-fp32 MRL dim=512 cases=9 min_cosine=0.999657255113 worst_norm_err=8.128e-09 signature_match=true
+ok   auto-w8a16: MRL dimension 512 finite/unit-norm/cosine >= 0.995000 against official-pytorch-fp32 (min 0.999657)
+  auto-w8a16 ref=official-pytorch-fp32 MRL dim=768 cases=9 min_cosine=0.999654203116 worst_norm_err=6.604e-09 signature_match=true
+ok   auto-w8a16: MRL dimension 768 finite/unit-norm/cosine >= 0.995000 against official-pytorch-fp32 (min 0.999654)
+ok   auto-w8a16: MRL per-dimension IndexSignatures match response signatures and all dimensions pass
+ok   auto-w8a16: SIGTERM shut down cleanly (exit 0)
+
+[6. auto selects actual w8a8 with calibrated activation quantization]
+ok   auto-w8a8: service ready in 85023.737250 ms
+ok   auto-w8a8: /props reports requested_quant=auto, actual w8a8 weight+activation int8 policy, calibration decomposition and text-only scope
+ok   auto-w8a8: sole measured qualified w8a8 record selects actual w8a8
+ok   auto-w8a8: /props and /v1/models both expose identical valid quant_selection metadata
+ok   auto-w8a8: quant_selection reports 64-hex input_version and current execution device 'Apple M5 Pro'
+ok   auto-w8a8: all 768-d /v1/embeddings report requested_quant=auto, actual profile, quant_selection and matching IndexSignature
+ok   auto-w8a8: /v1/embeddings quant_selection matches /props decision/reason/counts/device/input_version
+ok   auto-w8a8: all MRL-dimension embeddings report the same auto profile, quant_selection and per-dimension index signatures
+ok   auto-w8a8: cache key 527239ae8d40917d8e24ca9f5959bef70fe6090f1b8a8dab28fd7072de4f0c78 profile=w8a8 isolated from auto fp16/w4a16/w8a16 keys
+ok   auto-w8a8: manifest records requested_quant=auto, profile=w8a8 and source.sha256==input_version
+ok   auto-w8a8: IndexSignature preimage names profile=w8a8 + requested_quant=auto and differs from auto fp16/w4a16/w8a16
+ok   auto-w8a8: received one 768-d embedding per official case
+  auto-w8a8 ref=official-pytorch-fp32 case=text-en-short status=200 dims=768 finite=true norm=0.999999992 cosine=0.999709306881
+  auto-w8a8 ref=official-pytorch-fp32 case=text-en-sentence status=200 dims=768 finite=true norm=1.000000002 cosine=0.998240173320
+  auto-w8a8 ref=official-pytorch-fp32 case=text-zh-basic status=200 dims=768 finite=true norm=0.999999998 cosine=0.999733778139
+  auto-w8a8 ref=official-pytorch-fp32 case=text-code status=200 dims=768 finite=true norm=1.000000001 cosine=0.998931456486
+  auto-w8a8 ref=official-pytorch-fp32 case=text-multilingual status=200 dims=768 finite=true norm=0.999999996 cosine=0.999558763903
+  auto-w8a8 ref=official-pytorch-fp32 case=text-raw-literal status=200 dims=768 finite=true norm=1.000000004 cosine=0.999771674042
+  auto-w8a8 ref=official-pytorch-fp32 case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000002 cosine=0.999421141751
+  auto-w8a8 ref=official-pytorch-fp32 case=text-near-bucket status=200 dims=768 finite=true norm=1.000000006 cosine=0.997878476982
+  auto-w8a8 ref=official-pytorch-fp32 case=text-at-bucket-64 status=200 dims=768 finite=true norm=0.999999998 cosine=0.996606041009
+ok   auto-w8a8: 768-d vectors finite with matching response dimensions
+ok   auto-w8a8: 768-d vectors L2-normalized within tolerance (worst error 0.000000)
+ok   auto-w8a8: 768-d official-case cosine >= 0.995000 against official-pytorch-fp32 (min 0.996606)
+  auto-w8a8 ref=official-pytorch-fp32 MRL dim=128 cases=9 min_cosine=0.998044789193 worst_norm_err=1.819e-08 signature_match=true
+ok   auto-w8a8: MRL dimension 128 finite/unit-norm/cosine >= 0.995000 against official-pytorch-fp32 (min 0.998045)
+  auto-w8a8 ref=official-pytorch-fp32 MRL dim=256 cases=9 min_cosine=0.996807614750 worst_norm_err=1.413e-08 signature_match=true
+ok   auto-w8a8: MRL dimension 256 finite/unit-norm/cosine >= 0.995000 against official-pytorch-fp32 (min 0.996808)
+  auto-w8a8 ref=official-pytorch-fp32 MRL dim=512 cases=9 min_cosine=0.996722138117 worst_norm_err=1.423e-08 signature_match=true
+ok   auto-w8a8: MRL dimension 512 finite/unit-norm/cosine >= 0.995000 against official-pytorch-fp32 (min 0.996722)
+  auto-w8a8 ref=official-pytorch-fp32 MRL dim=768 cases=9 min_cosine=0.996606041009 worst_norm_err=7.918e-09 signature_match=true
+ok   auto-w8a8: MRL dimension 768 finite/unit-norm/cosine >= 0.995000 against official-pytorch-fp32 (min 0.996606)
+ok   auto-w8a8: MRL per-dimension IndexSignatures match response signatures and all dimensions pass
+ok   auto-w8a8: SIGTERM shut down cleanly (exit 0)
+
+[7. explicit w8a16 with faster records: explicit selection priority and cache/signature isolation]
+ok   explicit-w8a16: service ready in 39170.457625 ms
+ok   explicit-w8a16: requested_quant=w8a16 and actual w8a16 win over faster records; no auto quant_selection object
+ok   explicit-w8a16: /v1/embeddings report explicit w8a16 and no quant_selection
+ok   explicit-w8a16: cache key ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c isolated from auto w8a16 key 0cd0df756246365456b56e153f39c7b25abd53b83d77fa06bd66b55542d51316
+ok   explicit-w8a16: manifest records requested_quant=w8a16, profile=w8a16 and source.sha256
+ok   explicit-w8a16: IndexSignature differs from auto w8a16/fp16 and records requested_quant=w8a16
+ok   explicit-w8a16: received one 768-d embedding per official case
+  explicit-w8a16 ref=official-pytorch-fp32 case=text-en-short status=200 dims=768 finite=true norm=1.000000005 cosine=0.999917811916
+  explicit-w8a16 ref=official-pytorch-fp32 case=text-en-sentence status=200 dims=768 finite=true norm=0.999999998 cosine=0.999654203116
+  explicit-w8a16 ref=official-pytorch-fp32 case=text-zh-basic status=200 dims=768 finite=true norm=1.000000006 cosine=0.999917696004
+  explicit-w8a16 ref=official-pytorch-fp32 case=text-code status=200 dims=768 finite=true norm=0.999999999 cosine=0.999655415878
+  explicit-w8a16 ref=official-pytorch-fp32 case=text-multilingual status=200 dims=768 finite=true norm=1.000000001 cosine=0.999848068882
+  explicit-w8a16 ref=official-pytorch-fp32 case=text-raw-literal status=200 dims=768 finite=true norm=0.999999997 cosine=0.999919170754
+  explicit-w8a16 ref=official-pytorch-fp32 case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000007 cosine=0.999830296626
+  explicit-w8a16 ref=official-pytorch-fp32 case=text-near-bucket status=200 dims=768 finite=true norm=0.999999994 cosine=0.999838803295
+  explicit-w8a16 ref=official-pytorch-fp32 case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000005 cosine=0.999820842185
+ok   explicit-w8a16: 768-d vectors finite with matching response dimensions
+ok   explicit-w8a16: 768-d vectors L2-normalized within tolerance (worst error 0.000000)
+ok   explicit-w8a16: 768-d official-case cosine >= 0.995000 against official-pytorch-fp32 (min 0.999654)
+ok   explicit-w8a16: vectors equal auto-selected w8a16 (same actual arithmetic; worst diff 0.000000)
+ok   explicit-w8a16: SIGTERM shut down cleanly (exit 0)
+ok   official-safetensors: read-only source files (inventory, size, mtime) are unchanged after all runs
+
+[prebuilt Core ML package: honest fp16-only range and fallback]
+ok   prebuilt auto no-records: service ready in 66111.333667 ms
+ok   prebuilt auto no-records: requested_quant=auto, actual fp16 fidelity fallback with its own source/profile metadata and auto signature
+ok   prebuilt auto no-records: Core ML cache key b776694da6e865c6a4e043af4b548faac6d1021eabbf177b359584900d6ee0a2 is profile=fp16 and differs from official-source auto key
+ok   prebuilt auto no-records: manifest records requested_quant=auto, profile=fp16 and prebuilt source fingerprint
+ok   prebuilt-auto-fp16: received one 768-d embedding per official case
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 case=text-en-short status=200 dims=768 finite=true norm=0.999999995 cosine=0.999995605115
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 case=text-en-sentence status=200 dims=768 finite=true norm=1.000000000 cosine=0.999984093537
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 case=text-zh-basic status=200 dims=768 finite=true norm=0.999999997 cosine=0.999997235884
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 case=text-code status=200 dims=768 finite=true norm=1.000000001 cosine=0.999991984831
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 case=text-multilingual status=200 dims=768 finite=true norm=1.000000005 cosine=0.999993889630
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 case=text-raw-literal status=200 dims=768 finite=true norm=0.999999998 cosine=0.999997156520
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000000 cosine=0.999994433434
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 case=text-near-bucket status=200 dims=768 finite=true norm=1.000000003 cosine=0.999995499240
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000000 cosine=0.999995401067
+ok   prebuilt-auto-fp16: 768-d vectors finite with matching response dimensions
+ok   prebuilt-auto-fp16: 768-d vectors L2-normalized within tolerance (worst error 0.000000)
+ok   prebuilt-auto-fp16: 768-d official-case cosine >= 0.999000 against official-pytorch-fp32 (min 0.999984)
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 MRL dim=128 cases=9 min_cosine=0.999989869674 worst_norm_err=2.015e-08 signature_match=true
+ok   prebuilt-auto-fp16: MRL dimension 128 finite/unit-norm/cosine >= 0.999000 against official-pytorch-fp32 (min 0.999990)
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 MRL dim=256 cases=9 min_cosine=0.999986831188 worst_norm_err=1.855e-08 signature_match=true
+ok   prebuilt-auto-fp16: MRL dimension 256 finite/unit-norm/cosine >= 0.999000 against official-pytorch-fp32 (min 0.999987)
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 MRL dim=512 cases=9 min_cosine=0.999985529454 worst_norm_err=7.073e-09 signature_match=true
+ok   prebuilt-auto-fp16: MRL dimension 512 finite/unit-norm/cosine >= 0.999000 against official-pytorch-fp32 (min 0.999986)
+  prebuilt-auto-fp16 ref=official-pytorch-fp32 MRL dim=768 cases=9 min_cosine=0.999984093537 worst_norm_err=5.220e-09 signature_match=true
+ok   prebuilt-auto-fp16: MRL dimension 768 finite/unit-norm/cosine >= 0.999000 against official-pytorch-fp32 (min 0.999984)
+ok   prebuilt-auto-fp16: MRL per-dimension IndexSignatures match response signatures and all dimensions pass
+ok   prebuilt auto low-bit records: service ready in 8123.948917 ms
+ok   prebuilt auto low-bit records: fast w8a16/w8a8/w4a16 records are honestly excluded as profile-not-implemented and auto falls back to fp16
+ok   prebuilt auto low-bit records: reuses the prebuilt auto fp16 cache entry (hit/load/compile_calls=0)
+ok   prebuilt-auto-lowbit-rejected: received one 768-d embedding per official case
+  prebuilt-auto-lowbit-rejected ref=official-pytorch-fp32 case=text-en-short status=200 dims=768 finite=true norm=0.999999995 cosine=0.999995605115
+  prebuilt-auto-lowbit-rejected ref=official-pytorch-fp32 case=text-en-sentence status=200 dims=768 finite=true norm=1.000000000 cosine=0.999984093537
+  prebuilt-auto-lowbit-rejected ref=official-pytorch-fp32 case=text-zh-basic status=200 dims=768 finite=true norm=0.999999997 cosine=0.999997235884
+  prebuilt-auto-lowbit-rejected ref=official-pytorch-fp32 case=text-code status=200 dims=768 finite=true norm=1.000000001 cosine=0.999991984831
+  prebuilt-auto-lowbit-rejected ref=official-pytorch-fp32 case=text-multilingual status=200 dims=768 finite=true norm=1.000000005 cosine=0.999993889630
+  prebuilt-auto-lowbit-rejected ref=official-pytorch-fp32 case=text-raw-literal status=200 dims=768 finite=true norm=0.999999998 cosine=0.999997156520
+  prebuilt-auto-lowbit-rejected ref=official-pytorch-fp32 case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000000 cosine=0.999994433434
+  prebuilt-auto-lowbit-rejected ref=official-pytorch-fp32 case=text-near-bucket status=200 dims=768 finite=true norm=1.000000003 cosine=0.999995499240
+  prebuilt-auto-lowbit-rejected ref=official-pytorch-fp32 case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000000 cosine=0.999995401067
+ok   prebuilt-auto-lowbit-rejected: 768-d vectors finite with matching response dimensions
+ok   prebuilt-auto-lowbit-rejected: 768-d vectors L2-normalized within tolerance (worst error 0.000000)
+ok   prebuilt-auto-lowbit-rejected: 768-d official-case cosine >= 0.999000 against official-pytorch-fp32 (min 0.999984)
+
+186 checks, 0 failures
+BLACKBOX_EXIT=0

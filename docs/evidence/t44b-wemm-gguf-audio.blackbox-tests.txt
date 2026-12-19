@@ -1,0 +1,66 @@
+
+[real service: GGUF language pack + -mm audio GGUF, capabilities, 9 official cases]
+ok   real ghost-ane-embed reached /health 200; log=/tmp/ghostane-t44b-tmp/ghostane-t44b-bb-n1xkCF/service-1.log
+ok   observed HTTP 503 loading state before ready
+ok   loading state rejects embeddings with HTTP 503 model is loading
+ok   startup log honestly reports GGUF audio resource, CPU FP32 audio tower, modalities=[text,audio] and private ANE+CPU text trunk
+ok   vision tower is unavailable and image/video are never claimed with audio-only GGUF resource
+ok   no audio request yet before any embedding call
+ok   GET /props 200 and repeat deterministic
+ok   /props and /v1/models declare modalities=[text,audio], vision unavailable, audio loaded
+ok   /v1/models mirrors modalities=[text,audio] only
+ok   audio_resource provenance matches official audio.gguf (sha/dtype/architecture/protocol/244 tensors/FP32 bytes/CPU)
+ok   weight_source_files include language GGUF and audio GGUF SHA-256 with recomputed aggregate fingerprint
+ok   text-only request with audio resource loaded is HTTP 200
+ok   audio-tone-short-only: local path HTTP 200, tokens=162 dim=1024 finite, L2 norm=1.000107, cosine_vs_official=0.997396, max_abs=0.007812, gate=0.995000 (q6_k-gguf)
+ok   audio-tone-short-only: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-speech-only: local path HTTP 200, tokens=162 dim=1024 finite, L2 norm=1.000107, cosine_vs_official=0.999293, max_abs=0.004395, gate=0.995000 (q6_k-gguf)
+ok   audio-speech-only: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-text-then-appended: local path HTTP 200, tokens=168 dim=1024 finite, L2 norm=0.999987, cosine_vs_official=0.996990, max_abs=0.008545, gate=0.995000 (q6_k-gguf)
+ok   audio-text-then-appended: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-array-first-then-text: local path HTTP 200, tokens=166 dim=1024 finite, L2 norm=0.999982, cosine_vs_official=0.998891, max_abs=0.004883, gate=0.995000 (q6_k-gguf)
+ok   audio-array-first-then-text: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-explicit-middle: local path HTTP 200, tokens=169 dim=1024 finite, L2 norm=1.000117, cosine_vs_official=0.998422, max_abs=0.005783, gate=0.995000 (q6_k-gguf)
+ok   audio-explicit-middle: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-boundary-exact-5s: local path HTTP 200, tokens=162 dim=1024 finite, L2 norm=0.999759, cosine_vs_official=0.997702, max_abs=0.011017, gate=0.995000 (q6_k-gguf)
+ok   audio-boundary-exact-5s: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-boundary-5.2s: local path HTTP 200, tokens=168 dim=1024 finite, L2 norm=1.000051, cosine_vs_official=0.996214, max_abs=0.008545, gate=0.995000 (q6_k-gguf)
+ok   audio-boundary-5.2s: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-boundary-10.2s: local path HTTP 200, tokens=175 dim=1024 finite, L2 norm=1.000224, cosine_vs_official=0.999190, max_abs=0.004150, gate=0.995000 (q6_k-gguf)
+ok   audio-boundary-10.2s: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   audio-long-30.2s-two-chunks: local path HTTP 200, tokens=353 dim=1024 finite, L2 norm=0.999359, cosine_vs_official=0.999449, max_abs=0.003906, gate=0.995000 (q6_k-gguf)
+ok   audio-long-30.2s-two-chunks: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   request logs report GGUF audio tower on CPU FP32 and private ANE+CPU text trunk
+
+[rejections, vision-not-claimed and recovery]
+ok   reject remote-http: HTTP 400 body={"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"}
+ok   reject remote-https: HTTP 400 body={"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"}
+ok   reject missing-local-file: HTTP 400 body={"error":"audio input rejected: audio file not found or is not a regular file: '/definitely/missing/t44b.wav'"}
+ok   reject corrupt-local-file: HTTP 400 body={"error":"audio input rejected: audio decode rejected: cannot open media (ExtAudioFileOpen failed (AudioToolbox OSStatus 1954115647))"}
+ok   reject corrupt-data-uri: HTTP 400 body={"error":"audio input rejected: cannot open audio data URI: AudioFileOpenWithCallbacks failed (AudioToolbox OSStatus 1954115647)"}
+ok   reject unsupported-uri-scheme: HTTP 400 body={"error":"unsupported audio URI scheme: only local file paths and data:audio/...;base64,... data URIs are supported (HTTP 400)"}
+ok   reject multiple-audio: HTTP 400 body={"error":"multiple audio inputs are not supported in this build; 'audio' must be a single local path or data:audio/...;base64,... URI string"}
+ok   reject too-long-over-360s: HTTP 400 body={"error":"audio input rejected: audio duration exceeds the official 360-second max_audio_seconds limit"}
+ok   reject image-not-claimed-without-vision: HTTP 501 body={"error":"image input is not available: no vision tower is loaded (a WeMM safetensors model directory is missing model.visual.* tensors, or a WeMM GGUF text pack has no vision resource loaded); text-only serving remains 
+ok   after all rejections, valid first audio request returns HTTP 200 byte-identical vector (recovery)
+ok   text-only request after audio requests and rejections is byte-identical to before
+ok   real service shuts down cleanly on SIGTERM (exit 0)
+
+[CLI resource rejection diagnostics before ANE work]
+ok   CLI reject missing-audio-path: exit=1 output=ghost-ane-embed: WeMM audio GGUF resource rejected: cannot open model file '/tmp/ghostane-t44b-tmp/ghostane-t44b-bb-n1xkCF/cli-scratch/missing-audio.gguf': No such file or directory
+
+ok   CLI reject language-pack-as-audio-resource: exit=1 output=ghost-ane-embed: WeMM audio GGUF resource '/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf' rejected: unsupported WeMM audio GGUF architecture: general.architecture='qwen35' (expected 'wemm_audio' for an audio projection resource; vision mmproj/other GGUF packs a
+ok   CLI reject truncated-audio: exit=1 output=ghost-ane-embed: WeMM audio GGUF resource rejected: '/tmp/ghostane-t44b-tmp/ghostane-t44b-bb-n1xkCF/cli-scratch/truncated-audio.gguf': GGUF tensor 'a.audio_proj.weight' data range [23456, 1596320) exceeds file size 1048576
+
+ok   CLI reject non-gguf-magic: exit=1 output=ghost-ane-embed: WeMM audio GGUF resource rejected: '/tmp/ghostane-t44b-tmp/ghostane-t44b-bb-n1xkCF/cli-scratch/not-gguf.bin' is not a GGUF file (bad magic)
+
+
+[text-only fallback without -mm: honest unavailable + explicit 501]
+ok   text-only service without -mm reached /health 200; log=/tmp/ghostane-t44b-tmp/ghostane-t44b-bb-n1xkCF/service-90.log
+ok   without -mm: modalities=[text] only, vision/audio unavailable, no audio_resource claimed
+ok   without -mm: text-only embedding stays HTTP 200 with same tokens/1024 finite vector, cosine=1.000000 (byte_identical=false)
+ok   without -mm: audio request returns explicit HTTP 501 naming missing audio resource (-mm/--mmproj)
+ok   without -mm: startup log reports honest audio unavailable reason mentioning -mm/--mmproj
+ok   text-only fallback service shuts down cleanly on SIGTERM (exit 0)
+
+53 checks, 0 failures

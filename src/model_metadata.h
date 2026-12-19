@@ -40,6 +40,33 @@ struct MediaSourceStatus {
   std::string detail;
 };
 
+// T44a: honest vision source metadata for /props and /v1/models. Reports the
+// resource that actually supplied the WeMM vision tower (read-only safetensors
+// checkpoint, separate read-only GGUF clip mmproj, or none) together with its
+// fingerprint, per-tensor source types and CPU FP32 execution facts. Never
+// used as an ANE claim; the text trunk's ANE profile remains separate.
+struct VisionSourceMetadata {
+  bool available = false;
+  std::string state = "unavailable";
+  std::string format = "none";
+  std::string file;
+  std::string sha256;
+  std::string source_dtype;
+  std::string architecture;
+  std::string projector_type;
+  std::string profile = "cpu-fp32";
+  std::string compute_units = "cpu";
+  std::string execution = "accelerate-cblas-sgemm+scalar-fp32";
+  int blocks = 0;
+  int hidden = 0;
+  int out_hidden = 0;
+  std::size_t source_tensors = 0;
+  std::size_t weight_tensors = 0;
+  std::size_t weight_bytes_fp32 = 0;
+  std::vector<std::pair<std::string, std::size_t>> tensor_type_counts;
+  std::string detail;
+};
+
 // Capability description of the single loaded embedding model. It is also the
 // input to the deterministic IndexSignature: model id, output dimensions,
 // normalization protocol, read-only weight source fingerprint, execution
@@ -49,6 +76,30 @@ struct ModelLengthBucket {
   std::size_t tokens = 0;
   std::size_t slots = 0;
   std::string schedule;  // packed_square | packed_window | long_window
+};
+
+// T44b: provenance of an independent WeMM audio GGUF projection resource
+// loaded alongside a GGUF text pack. Present only when such a resource is
+// active; the safetensors-in-directory path keeps its legacy metadata shape.
+struct AudioResourceMetadata {
+  bool present = false;
+  std::string format;
+  std::string architecture;
+  std::string protocol;
+  std::string source_dtype;
+  std::string file;
+  std::string sha256;
+  std::string config_sha256;
+  std::string source_config_sha256;
+  std::string weight_source;
+  std::string profile;
+  std::string compute_units;
+  int whisper_layers = 0;
+  int qformer_layers = 0;
+  std::size_t weight_tensors = 0;
+  std::size_t weight_bytes_fp32 = 0;
+  std::size_t resource_bytes = 0;
+  bool loaded = false;
 };
 
 struct ModelMetadata {
@@ -65,6 +116,8 @@ struct ModelMetadata {
   std::vector<std::string> modalities = {"text"};
   // T39a lifecycle observation only; never part of IndexSignature preimages.
   std::vector<ModalityTowerStatus> modality_towers;
+  // T44b independent audio GGUF resource provenance (optional).
+  AudioResourceMetadata audio_resource;
   // T54c1 paired GGUF media provenance (empty unless a GGUF source has at
   // least one companion media tower available). Observation only; source
   // bytes are bound into weight_source_files/IndexSignature separately.
@@ -81,6 +134,8 @@ struct ModelMetadata {
   int pooling_marker_token_id = -1;
   std::string weight_source_sha256;
   std::vector<std::pair<std::string, std::string>> weight_source_files;
+  // T44a: WeMM vision source metadata; absent for backends that do not report it.
+  std::optional<VisionSourceMetadata> vision_source;
   std::string profile = "fp16";
   std::string compute_units = "cpuAndNeuralEngine";
   std::string function_name = "embed_64";
