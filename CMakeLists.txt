@@ -43,6 +43,7 @@ add_library(ghostane_core STATIC
   src/gemma_audio_converter.cpp
   src/gemma_audio_cache.cpp
   src/gemma_embedding.mm
+  src/gemma_media_context.cpp
   src/gemma_gguf_converter.cpp
   src/gemma_mlx_converter.cpp
   src/gemma_safetensors_converter.cpp
@@ -303,6 +304,24 @@ if(BUILD_TESTING)
   target_link_libraries(gemma_text_buckets_tests PRIVATE ghostane_core)
   target_compile_options(gemma_text_buckets_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME gemma_text_buckets COMMAND gemma_text_buckets_tests)
+
+  add_executable(gemma_media_context_tests tests/gemma_media_context_tests.cpp)
+  target_link_libraries(gemma_media_context_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_media_context_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_media_context COMMAND gemma_media_context_tests)
+
+  add_executable(shared_media_http_tests tests/shared_media_http_tests.cpp)
+  target_link_libraries(shared_media_http_tests PRIVATE ghostane_core)
+  target_compile_options(shared_media_http_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME shared_media_http COMMAND shared_media_http_tests)
+
+  add_executable(shared_media_audio_decode_tests tests/shared_media_audio_decode_tests.cpp)
+  target_link_libraries(shared_media_audio_decode_tests PRIVATE ghostane_core)
+  target_compile_options(shared_media_audio_decode_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME shared_media_audio_decode
+    COMMAND shared_media_audio_decode_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_shared_media_reference/videos/video_motion_tone_audio_2s.mov"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_video_reference/videos/video_motion_short_160x96.mov")
 
   add_executable(model_metadata_tests tests/model_metadata_tests.cpp)
   target_link_libraries(model_metadata_tests PRIVATE ghostane_core)
@@ -785,4 +804,20 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/references/google-embeddinggemma-2"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio")
   set_tests_properties(idle_unload_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # T38: real-service shared multimodal context, -c/--allow-truncate and mixed
+  # official-reference acceptance. Reuses read-only vision/audio model sources
+  # and private cloned warm caches; skips when model/reference inputs are absent.
+  add_executable(shared_media_context_blackbox_tests tests/shared_media_context_blackbox_tests.cpp)
+  target_link_libraries(shared_media_context_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(shared_media_context_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME shared_media_context_blackbox
+    COMMAND shared_media_context_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_AUDIO_MODEL_DIR}>,${GHOSTANE_GEMMA_AUDIO_MODEL_DIR},$ENV{GHOSTANE_GEMMA_AUDIO_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_shared_media_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_shared_media_reference/videos")
+  set_tests_properties(shared_media_context_blackbox PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
 endif()

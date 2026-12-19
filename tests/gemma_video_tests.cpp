@@ -356,7 +356,7 @@ void test_http_video_contract() {
         "video request supports MRL dimensions");
 
   // Rejections must happen before the backend is invoked.
-  const int calls_before = backend.multimodal_calls;
+  int calls_before = backend.multimodal_calls;
   for (const char *url : {"http://example.com/a.mp4", "https://example.com/a.mp4"}) {
     response = post(std::string(R"({"input":{"video":")") + url + R"("}})", &backend);
     check(response.status == 400 && contains(response.body, "remote") && contains(response.body, "400"),
@@ -374,28 +374,47 @@ void test_http_video_contract() {
   check(response.status == 400 && contains(response.body, "video"), "array-valued video field rejected");
   response = post(R"({"input":[{"video":"/tmp/a.mp4"},{"video":"/tmp/b.mp4"}]})", &backend);
   check(response.status == 400 && contains(response.body, "multiple videos"), "multiple videos across parts rejected");
+  // T38: mixed modalities in one flat sample share the same prompt/context.
   response = post(R"({"input":{"image":"/tmp/a.png","video":"/tmp/a.mp4"}})", &backend);
-  check(response.status == 400 && contains(response.body, "image") && contains(response.body, "video"),
-        "image+video mix rejected in this build");
-  response = post(R"({"input":[{"image":"/tmp/a.png"},{"video":"/tmp/a.mp4"}]})", &backend);
-  check(response.status == 400 && contains(response.body, "image") && contains(response.body, "video"),
-        "image and video across ordered parts rejected");
+  check(response.status == 200 && backend.last_request.text == "<|image|> <|video|>" &&
+            backend.last_request.image == "/tmp/a.png" && backend.last_request.video == "/tmp/a.mp4" &&
+            backend.last_request.media.size() == 2 &&
+            backend.last_request.media[0].kind == ghostane::MultimodalMediaKind::kImage &&
+            backend.last_request.media[1].kind == ghostane::MultimodalMediaKind::kVideo,
+        "image+video mix is accepted in one flat shared-context sample");
+  response = post(R"({"input":[{"image":"/tmp/a.png"},{"text":"between"},{"video":"/tmp/a.mp4"}]})", &backend);
+  check(response.status == 200 && backend.last_request.text == "<|image|> between <|video|>",
+        "image and video across ordered parts preserve shared prompt order");
   response = post(R"({"input":{"audio":"/tmp/a.wav","video":"/tmp/a.mp4"}})", &backend);
-  check(response.status == 400 && contains(response.body, "audio") && contains(response.body, "video"),
-        "audio+video mix rejected in this build");
-  response = post(R"({"input":[{"audio":"/tmp/a.wav"},{"video":"/tmp/a.mp4"}]})", &backend);
-  check(response.status == 400 && contains(response.body, "audio") && contains(response.body, "video"),
-        "audio and video across ordered parts rejected");
+  check(response.status == 200 && backend.last_request.text == "<|audio|> <|video|>" &&
+            backend.last_request.audio == "/tmp/a.wav" && backend.last_request.video == "/tmp/a.mp4" &&
+            backend.last_request.media.size() == 2,
+        "audio+video mix is accepted in one shared-context sample");
+  response = post(R"({"input":[{"audio":"/tmp/a.wav"},{"text":"then"},{"video":"/tmp/a.mp4"}]})", &backend);
+  check(response.status == 200 && backend.last_request.text == "<|audio|> then <|video|>",
+        "audio and video across ordered parts preserve shared prompt order");
   response = post(R"({"input":{"video":"/tmp/clip.mp4","use_audio_in_video":true}})", &backend);
+  check(response.status == 200 && backend.last_request.text == "<|video|> <|audio|>" &&
+            backend.last_request.video == "/tmp/clip.mp4" && backend.last_request.audio.empty() &&
+            backend.last_request.media.size() == 2 &&
+            backend.last_request.media[0].kind == ghostane::MultimodalMediaKind::kVideo &&
+            backend.last_request.media[1].kind == ghostane::MultimodalMediaKind::kAudioInVideo &&
+            backend.last_request.media[1].source == "/tmp/clip.mp4",
+        "use_audio_in_video=true pairs the video with its audio track in one shared prompt");
+  response = post(R"({"input":{"text":"<|video|> then <|audio|>","video":"/tmp/clip.mp4","use_audio_in_video":true}})", &backend);
+  check(response.status == 200 && backend.last_request.text == "<|video|> then <|audio|>",
+        "use_audio_in_video=true preserves explicit video/audio placeholder positions");
+  response = post(R"({"input":{"audio":"/tmp/a.wav","video":"/tmp/clip.mp4","use_audio_in_video":true}})", &backend);
   check(response.status == 400 && contains(response.body, "use_audio_in_video") && contains(response.body, "audio"),
-        "use_audio_in_video=true rejected as audio+video is out of T37 scope");
+        "use_audio_in_video=true with a separate audio field is rejected explicitly");
+  calls_before = backend.multimodal_calls;
   response = post(R"({"input":{"use_audio_in_video":false}})", &backend);
   check(response.status == 400, "use_audio_in_video without video is rejected");
   response = post(R"({"input":{"video":"/tmp/clip.mp4","use_audio_in_video":"no"}})", &backend);
   check(response.status == 400, "non-boolean use_audio_in_video rejected");
   response = post(R"({"input":{"text":"hi","bogus":1}})", &backend);
   check(response.status == 400 && contains(response.body, "unknown field"), "unknown flat field rejected");
-  check(backend.multimodal_calls == calls_before, "all malformed video requests were rejected before the backend");
+  check(backend.multimodal_calls == calls_before, "all malformed requests after the mixed cases were rejected before the backend");
 
   backend.multimodal_kind = ghostane::EmbedResultKind::kNotImplemented;
   backend.multimodal_error = "video input is not available: this model instance has no vision resources";

@@ -1,0 +1,312 @@
+T38 shared media context black-box tests
+ok   T38-CLI-HELP                     --help documents shared media context and truncation protection
+     input:    ghost-ane-embed --help
+     expected: exit 0; mentions Shared media context (T38), use_audio_in_video audio track, never truncated, --allow-truncate
+     actual:   exit=0
+ok   T38-SETUP-FARMS                  read-only sources materialized into private temporary model farms
+     input:    /Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane + /Volumes/外挂/cache/t36-test-model
+     expected: text-only, text+vision+audio (both), vision-only dirs with hardlinks/copies
+     actual:   both=/tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-both; text_only=/tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-text-only; vision_only=/tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-vision-only
+ok   T38-SETUP-CACHE                  warm cache trees cloned to private cache (shared sources never written)
+     input:    /Volumes/外挂/cache/ghostane-wave5-main-cache + /Volumes/外挂/cache/t36-test-cache -> /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache
+     expected: cache clone contains coreml + coreml_audio (read-only sources untouched)
+     actual:   cloned
+ok   T38-SETUP-SEED                   compiled text artifact seeded for each private model farm cache key (when warm cache is supplied)
+     input:    coreml_cache manifest/source fingerprint -> combined, text-only, vision-only keys
+     expected: all three private cache keys have validated manifests
+     actual:   warm_cache_supplied=yes; both=yes; text_only=yes; vision_only=yes
+ok   T38-A-READY                      service becomes ready (default)
+     input:    /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed -m /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-both --cache-dir /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache --metrics
+     expected: /health 200 ok within 900000 ms
+     actual:   ready=yes; ready_ms=38740.6
+ok   T38-A-TEXT-BEFORE                plain text works before mixed media on the same instance
+     input:    {"input":"hello world"}
+     expected: HTTP 200 prompt_tokens=4
+     actual:   HTTP 200 body_prefix={"model":"embeddinggemma-2","dimensions":768,"normalization":"l2","requested_quant":"original","source_dtype":"fp16-mlpr
+ok   T38-A-REF-image-audio-text-full  official FP32 mixed-modality reference for image-audio-text-full (768d)
+     input:    image-audio-text-full: text="describe both one two three four"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav
+     expected: HTTP 200; prompt_tokens=original_tokens=290; function=embed_512; truncated=false; finite; L2 norm ~1; cosine>=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999995 cosine_vs_official=0.999970154 elapsed_ms=84822.6
+ok   T38-A-MRL-image-audio-text-full-D128 MRL leading-128 renormalized official reference for image-audio-text-full
+     input:    image-audio-text-full: text="describe both one two three four"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128
+     expected: HTTP 200; dimensions=128; prompt_tokens=290; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=128 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000011 cosine_vs_official-MRL128=0.999981429
+ok   T38-A-MRL-image-audio-text-full-D256 MRL leading-256 renormalized official reference for image-audio-text-full
+     input:    image-audio-text-full: text="describe both one two three four"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256
+     expected: HTTP 200; dimensions=256; prompt_tokens=290; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=256 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000001 cosine_vs_official-MRL256=0.999973452
+ok   T38-A-MRL-image-audio-text-full-D512 MRL leading-512 renormalized official reference for image-audio-text-full
+     input:    image-audio-text-full: text="describe both one two three four"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512
+     expected: HTTP 200; dimensions=512; prompt_tokens=290; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=512 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999999 cosine_vs_official-MRL512=0.999970465
+ok   T38-A-REF-image-audio-text-truncated-3 official FP32 mixed-modality reference for image-audio-text-truncated-3 (768d)
+     input:    image-audio-text-truncated-3: text="describe both one"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav
+     expected: HTTP 200; prompt_tokens=original_tokens=287; function=embed_512; truncated=false; finite; L2 norm ~1; cosine>=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=287 total_tokens=287 original_tokens=287 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999998 cosine_vs_official=0.999975888 elapsed_ms=462.3
+ok   T38-A-MRL-image-audio-text-truncated-3-D128 MRL leading-128 renormalized official reference for image-audio-text-truncated-3
+     input:    image-audio-text-truncated-3: text="describe both one"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128
+     expected: HTTP 200; dimensions=128; prompt_tokens=287; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=128 prompt_tokens=287 total_tokens=287 original_tokens=287 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999995 cosine_vs_official-MRL128=0.999985063
+ok   T38-A-MRL-image-audio-text-truncated-3-D256 MRL leading-256 renormalized official reference for image-audio-text-truncated-3
+     input:    image-audio-text-truncated-3: text="describe both one"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256
+     expected: HTTP 200; dimensions=256; prompt_tokens=287; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=256 prompt_tokens=287 total_tokens=287 original_tokens=287 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000005 cosine_vs_official-MRL256=0.999979793
+ok   T38-A-MRL-image-audio-text-truncated-3-D512 MRL leading-512 renormalized official reference for image-audio-text-truncated-3
+     input:    image-audio-text-truncated-3: text="describe both one"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512
+     expected: HTTP 200; dimensions=512; prompt_tokens=287; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=512 prompt_tokens=287 total_tokens=287 original_tokens=287 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000003 cosine_vs_official-MRL512=0.999976670
+ok   T38-A-REF-image-audio-text-truncated-2 official FP32 mixed-modality reference for image-audio-text-truncated-2 (768d)
+     input:    image-audio-text-truncated-2: text="describe both one two"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav
+     expected: HTTP 200; prompt_tokens=original_tokens=288; function=embed_512; truncated=false; finite; L2 norm ~1; cosine>=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=288 total_tokens=288 original_tokens=288 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000006 cosine_vs_official=0.999972794 elapsed_ms=464.2
+ok   T38-A-MRL-image-audio-text-truncated-2-D128 MRL leading-128 renormalized official reference for image-audio-text-truncated-2
+     input:    image-audio-text-truncated-2: text="describe both one two"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128
+     expected: HTTP 200; dimensions=128; prompt_tokens=288; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=128 prompt_tokens=288 total_tokens=288 original_tokens=288 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000013 cosine_vs_official-MRL128=0.999983425
+ok   T38-A-MRL-image-audio-text-truncated-2-D256 MRL leading-256 renormalized official reference for image-audio-text-truncated-2
+     input:    image-audio-text-truncated-2: text="describe both one two"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256
+     expected: HTTP 200; dimensions=256; prompt_tokens=288; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=256 prompt_tokens=288 total_tokens=288 original_tokens=288 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999999 cosine_vs_official-MRL256=0.999975910
+ok   T38-A-MRL-image-audio-text-truncated-2-D512 MRL leading-512 renormalized official reference for image-audio-text-truncated-2
+     input:    image-audio-text-truncated-2: text="describe both one two"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512
+     expected: HTTP 200; dimensions=512; prompt_tokens=288; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=512 prompt_tokens=288 total_tokens=288 original_tokens=288 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999993 cosine_vs_official-MRL512=0.999973272
+ok   T38-A-REF-image-audio-protected-only official FP32 mixed-modality reference for image-audio-protected-only (768d)
+     input:    image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav
+     expected: HTTP 200; prompt_tokens=original_tokens=283; function=embed_512; truncated=false; finite; L2 norm ~1; cosine>=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=283 total_tokens=283 original_tokens=283 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999996 cosine_vs_official=0.999972484 elapsed_ms=462.6
+ok   T38-A-MRL-image-audio-protected-only-D128 MRL leading-128 renormalized official reference for image-audio-protected-only
+     input:    image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128
+     expected: HTTP 200; dimensions=128; prompt_tokens=283; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=128 prompt_tokens=283 total_tokens=283 original_tokens=283 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000006 cosine_vs_official-MRL128=0.999986711
+ok   T38-A-MRL-image-audio-protected-only-D256 MRL leading-256 renormalized official reference for image-audio-protected-only
+     input:    image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256
+     expected: HTTP 200; dimensions=256; prompt_tokens=283; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=256 prompt_tokens=283 total_tokens=283 original_tokens=283 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000003 cosine_vs_official-MRL256=0.999980003
+ok   T38-A-MRL-image-audio-protected-only-D512 MRL leading-512 renormalized official reference for image-audio-protected-only
+     input:    image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512
+     expected: HTTP 200; dimensions=512; prompt_tokens=283; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=512 prompt_tokens=283 total_tokens=283 original_tokens=283 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000000 cosine_vs_official-MRL512=0.999973545
+ok   T38-A-REF-image-audio-video-text official FP32 mixed-modality reference for image-audio-video-text (768d)
+     input:    image-audio-video-text: text="describe both"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov
+     expected: HTTP 200; prompt_tokens=original_tokens=533; function=embed_768; truncated=false; finite; L2 norm ~1; cosine>=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=533 total_tokens=533 original_tokens=533 function=embed_768 bucket_tokens=768 truncated=false l2_norm=1.000000008 cosine_vs_official=0.999923323 elapsed_ms=81499.5
+ok   T38-A-MRL-image-audio-video-text-D128 MRL leading-128 renormalized official reference for image-audio-video-text
+     input:    image-audio-video-text: text="describe both"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=128
+     expected: HTTP 200; dimensions=128; prompt_tokens=533; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=128 prompt_tokens=533 total_tokens=533 original_tokens=533 function=embed_768 bucket_tokens=768 truncated=false l2_norm=1.000000010 cosine_vs_official-MRL128=0.999952967
+ok   T38-A-MRL-image-audio-video-text-D256 MRL leading-256 renormalized official reference for image-audio-video-text
+     input:    image-audio-video-text: text="describe both"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=256
+     expected: HTTP 200; dimensions=256; prompt_tokens=533; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=256 prompt_tokens=533 total_tokens=533 original_tokens=533 function=embed_768 bucket_tokens=768 truncated=false l2_norm=1.000000001 cosine_vs_official-MRL256=0.999934934
+ok   T38-A-MRL-image-audio-video-text-D512 MRL leading-512 renormalized official reference for image-audio-video-text
+     input:    image-audio-video-text: text="describe both"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=512
+     expected: HTTP 200; dimensions=512; prompt_tokens=533; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=512 prompt_tokens=533 total_tokens=533 original_tokens=533 function=embed_768 bucket_tokens=768 truncated=false l2_norm=0.999999992 cosine_vs_official-MRL512=0.999923523
+ok   T38-A-REF-image-audio-video-explicit-order official FP32 mixed-modality reference for image-audio-video-explicit-order (768d)
+     input:    image-audio-video-explicit-order: text="before <|video|> middle <|audio|> after <|image|>"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov
+     expected: HTTP 200; prompt_tokens=original_tokens=534; function=embed_768; truncated=false; finite; L2 norm ~1; cosine>=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=534 total_tokens=534 original_tokens=534 function=embed_768 bucket_tokens=768 truncated=false l2_norm=0.999999992 cosine_vs_official=0.999922753 elapsed_ms=746.1
+ok   T38-A-MRL-image-audio-video-explicit-order-D128 MRL leading-128 renormalized official reference for image-audio-video-explicit-order
+     input:    image-audio-video-explicit-order: text="before <|video|> middle <|audio|> after <|image|>"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=128
+     expected: HTTP 200; dimensions=128; prompt_tokens=534; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=128 prompt_tokens=534 total_tokens=534 original_tokens=534 function=embed_768 bucket_tokens=768 truncated=false l2_norm=1.000000001 cosine_vs_official-MRL128=0.999955149
+ok   T38-A-MRL-image-audio-video-explicit-order-D256 MRL leading-256 renormalized official reference for image-audio-video-explicit-order
+     input:    image-audio-video-explicit-order: text="before <|video|> middle <|audio|> after <|image|>"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=256
+     expected: HTTP 200; dimensions=256; prompt_tokens=534; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=256 prompt_tokens=534 total_tokens=534 original_tokens=534 function=embed_768 bucket_tokens=768 truncated=false l2_norm=1.000000008 cosine_vs_official-MRL256=0.999933642
+ok   T38-A-MRL-image-audio-video-explicit-order-D512 MRL leading-512 renormalized official reference for image-audio-video-explicit-order
+     input:    image-audio-video-explicit-order: text="before <|video|> middle <|audio|> after <|image|>"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=512
+     expected: HTTP 200; dimensions=512; prompt_tokens=534; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=512 prompt_tokens=534 total_tokens=534 original_tokens=534 function=embed_768 bucket_tokens=768 truncated=false l2_norm=0.999999999 cosine_vs_official-MRL512=0.999924099
+ok   T38-A-REF-audio-video-text       official FP32 mixed-modality reference for audio-video-text (768d)
+     input:    audio-video-text: text="moving bars with a steady tone"; audio=tone1k_1.6s.wav; video=video_motion_tone_audio_2s.mov
+     expected: HTTP 200; prompt_tokens=original_tokens=298; function=embed_512; truncated=false; finite; L2 norm ~1; cosine>=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=298 total_tokens=298 original_tokens=298 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000003 cosine_vs_official=0.999838536 elapsed_ms=371.1
+ok   T38-A-MRL-audio-video-text-D128  MRL leading-128 renormalized official reference for audio-video-text
+     input:    audio-video-text: text="moving bars with a steady tone"; audio=tone1k_1.6s.wav; video=video_motion_tone_audio_2s.mov; dimensions=128
+     expected: HTTP 200; dimensions=128; prompt_tokens=298; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=128 prompt_tokens=298 total_tokens=298 original_tokens=298 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000014 cosine_vs_official-MRL128=0.999913755
+ok   T38-A-MRL-audio-video-text-D256  MRL leading-256 renormalized official reference for audio-video-text
+     input:    audio-video-text: text="moving bars with a steady tone"; audio=tone1k_1.6s.wav; video=video_motion_tone_audio_2s.mov; dimensions=256
+     expected: HTTP 200; dimensions=256; prompt_tokens=298; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=256 prompt_tokens=298 total_tokens=298 original_tokens=298 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000002 cosine_vs_official-MRL256=0.999866630
+ok   T38-A-MRL-audio-video-text-D512  MRL leading-512 renormalized official reference for audio-video-text
+     input:    audio-video-text: text="moving bars with a steady tone"; audio=tone1k_1.6s.wav; video=video_motion_tone_audio_2s.mov; dimensions=512
+     expected: HTTP 200; dimensions=512; prompt_tokens=298; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=512 prompt_tokens=298 total_tokens=298 original_tokens=298 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999992 cosine_vs_official-MRL512=0.999841622
+ok   T38-A-REF-use-audio-in-video-text official FP32 mixed-modality reference for use-audio-in-video-text (768d)
+     input:    use-audio-in-video-text: text="watch and listen"; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true
+     expected: HTTP 200; prompt_tokens=original_tokens=305; function=embed_512; truncated=false; finite; L2 norm ~1; cosine>=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=305 total_tokens=305 original_tokens=305 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000006 cosine_vs_official=0.999872974 elapsed_ms=357.9
+ok   T38-A-MRL-use-audio-in-video-text-D128 MRL leading-128 renormalized official reference for use-audio-in-video-text
+     input:    use-audio-in-video-text: text="watch and listen"; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true; dimensions=128
+     expected: HTTP 200; dimensions=128; prompt_tokens=305; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=128 prompt_tokens=305 total_tokens=305 original_tokens=305 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000006 cosine_vs_official-MRL128=0.999928354
+ok   T38-A-MRL-use-audio-in-video-text-D256 MRL leading-256 renormalized official reference for use-audio-in-video-text
+     input:    use-audio-in-video-text: text="watch and listen"; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true; dimensions=256
+     expected: HTTP 200; dimensions=256; prompt_tokens=305; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=256 prompt_tokens=305 total_tokens=305 original_tokens=305 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999995 cosine_vs_official-MRL256=0.999884365
+ok   T38-A-MRL-use-audio-in-video-text-D512 MRL leading-512 renormalized official reference for use-audio-in-video-text
+     input:    use-audio-in-video-text: text="watch and listen"; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true; dimensions=512
+     expected: HTTP 200; dimensions=512; prompt_tokens=305; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=512 prompt_tokens=305 total_tokens=305 original_tokens=305 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000000 cosine_vs_official-MRL512=0.999876343
+ok   T38-A-REF-audio-only-tone440     official FP32 mixed-modality reference for audio-only-tone440 (768d)
+     input:    audio-only-tone440: text=<none>; audio=tone440_0.8s.wav
+     expected: HTTP 200; prompt_tokens=original_tokens=24; function=embed_64; truncated=false; finite; L2 norm ~1; cosine>=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=24 total_tokens=24 original_tokens=24 function=embed_64 bucket_tokens=64 truncated=false l2_norm=1.000000004 cosine_vs_official=0.999980210 elapsed_ms=62.3
+ok   T38-A-MRL-audio-only-tone440-D128 MRL leading-128 renormalized official reference for audio-only-tone440
+     input:    audio-only-tone440: text=<none>; audio=tone440_0.8s.wav; dimensions=128
+     expected: HTTP 200; dimensions=128; prompt_tokens=24; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=128 prompt_tokens=24 total_tokens=24 original_tokens=24 function=embed_64 bucket_tokens=64 truncated=false l2_norm=0.999999983 cosine_vs_official-MRL128=0.999991230
+ok   T38-A-MRL-audio-only-tone440-D256 MRL leading-256 renormalized official reference for audio-only-tone440
+     input:    audio-only-tone440: text=<none>; audio=tone440_0.8s.wav; dimensions=256
+     expected: HTTP 200; dimensions=256; prompt_tokens=24; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=256 prompt_tokens=24 total_tokens=24 original_tokens=24 function=embed_64 bucket_tokens=64 truncated=false l2_norm=1.000000003 cosine_vs_official-MRL256=0.999982685
+ok   T38-A-MRL-audio-only-tone440-D512 MRL leading-512 renormalized official reference for audio-only-tone440
+     input:    audio-only-tone440: text=<none>; audio=tone440_0.8s.wav; dimensions=512
+     expected: HTTP 200; dimensions=512; prompt_tokens=24; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=512 prompt_tokens=24 total_tokens=24 original_tokens=24 function=embed_64 bucket_tokens=64 truncated=false l2_norm=0.999999997 cosine_vs_official-MRL512=0.999980879
+ok   T38-A-REF-image-audio-long-text  official FP32 mixed-modality reference for image-audio-long-text (768d)
+     input:    image-audio-long-text: text="red green blue yellow black white red green blue yellow black white red green blue yellow black whit...(5779 chars)"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav
+     expected: HTTP 200; prompt_tokens=original_tokens=1304; function=winp1536_b512; truncated=false; finite; L2 norm ~1; cosine>=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=1304 total_tokens=1304 original_tokens=1304 function=winp1536_b512 bucket_tokens=1536 truncated=false l2_norm=1.000000001 cosine_vs_official=0.999938959 elapsed_ms=36439.9
+ok   T38-A-MRL-image-audio-long-text-D128 MRL leading-128 renormalized official reference for image-audio-long-text
+     input:    image-audio-long-text: text="red green blue yellow black white red green blue yellow black white red green blue yellow black whit...(5779 chars)"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128
+     expected: HTTP 200; dimensions=128; prompt_tokens=1304; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=128 prompt_tokens=1304 total_tokens=1304 original_tokens=1304 function=winp1536_b512 bucket_tokens=1536 truncated=false l2_norm=1.000000001 cosine_vs_official-MRL128=0.999969944
+ok   T38-A-MRL-image-audio-long-text-D256 MRL leading-256 renormalized official reference for image-audio-long-text
+     input:    image-audio-long-text: text="red green blue yellow black white red green blue yellow black white red green blue yellow black whit...(5779 chars)"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256
+     expected: HTTP 200; dimensions=256; prompt_tokens=1304; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=256 prompt_tokens=1304 total_tokens=1304 original_tokens=1304 function=winp1536_b512 bucket_tokens=1536 truncated=false l2_norm=1.000000001 cosine_vs_official-MRL256=0.999954037
+ok   T38-A-MRL-image-audio-long-text-D512 MRL leading-512 renormalized official reference for image-audio-long-text
+     input:    image-audio-long-text: text="red green blue yellow black white red green blue yellow black white red green blue yellow black whit...(5779 chars)"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512
+     expected: HTTP 200; dimensions=512; prompt_tokens=1304; finite L2~1; cosine>=0.999
+     actual:   HTTP 200 dims=512 prompt_tokens=1304 total_tokens=1304 original_tokens=1304 function=winp1536_b512 bucket_tokens=1536 truncated=false l2_norm=1.000000003 cosine_vs_official-MRL512=0.999941834
+ok   T38-A-REMOTE-MIXED-400           remote media in a mixed sample is rejected before backend
+     input:    input:{image:http://example.com/a.png, audio:tone440_0.8s.wav}
+     expected: HTTP 400 naming remote URL and never downloads; no data vector
+     actual:   HTTP 400 body={"error":"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI"}
+ok   T38-A-REPEAT-STABLE              same mixed sample after other modalities and rejections returns identical vector
+     input:    image-audio-text-full: text="describe both one two three four"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav
+     expected: HTTP 200; cosine>=0.999999; max_abs<=1e-5
+     actual:   HTTP 200 dims=768 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false cosine=1.000000000 max_abs=0.000000000
+ok   T38-A-TEXT-AFTER                 plain text response is unchanged after mixed-media requests on the same instance
+     input:    {"input":"hello world"}
+     expected: HTTP 200 byte-identical to pre-media text response
+     actual:   HTTP 200 identical=yes
+ok   T38-A-SHUTDOWN                   service exits cleanly on SIGTERM (exact child pid 50213)
+     input:    SIGTERM to exact child pid
+     expected: exit code 0
+     actual:   exit status 0
+ok   T38-B-READY                      service becomes ready (c290)
+     input:    /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed -m /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-both --cache-dir /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache -c
+     expected: /health 200 ok within 900000 ms
+     actual:   ready=yes; ready_ms=38573.4
+ok   T38-B-EXACT-FULL                 context limit 290 accepts an exactly-full 290-row mixed sample
+     input:    image-audio-text-full: text="describe both one two three four"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav
+     expected: HTTP 200; prompt_tokens=original_tokens=290; truncated=false; function=embed_512; cosine>=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999995 cosine_vs_official=0.999970154
+ok   T38-B-OVER-LIMIT-400             291-row mixed sample exceeds -c 290 and is rejected without a vector
+     input:    text="describe both one two three four five" (7 tokens + one separator + 2 placeholders + bos/eos -> 291 rows); image=gradient PNG; audio=tone440
+     expected: HTTP 400 containing 291, 290, --allow-truncate, never truncated; no data/vector
+     actual:   HTTP 400 body={"error":"multimodal input is too long: 291 evaluated tokens exceeds the configured 290-token context limit; start the service with --allow-truncate to explicitly truncate text tokens (media soft tokens and their paired markers are never truncated)"}
+ok   T38-B-OVER-RECOVER               exact-full sample recovers identically immediately after 400 rejection
+     input:    image-audio-text-full: text="describe both one two three four"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav
+     expected: HTTP 200; prompt_tokens=290; vector identical to pre-rejection exact-full response (cosine>=0.999999)
+     actual:   HTTP 200 dims=768 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false cosine=1.000000000
+ok   T38-B-SHUTDOWN                   service exits cleanly on SIGTERM (exact child pid 51324)
+     input:    SIGTERM to exact child pid
+     expected: exit code 0
+     actual:   exit status 0
+ok   T38-C-READY                      service becomes ready (c288-allow-truncate)
+     input:    /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed -m /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-both --cache-dir /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache -c
+     expected: /health 200 ok within 900000 ms
+     actual:   ready=yes; ready_ms=38546.8
+ok   T38-C-EXPLICIT-TRUNCATE-2        explicit truncation drops two trailing text tokens; media blocks stay paired
+     input:    image-audio-text-full: text="describe both one two three four"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; -c 288 --allow-truncate
+     expected: HTTP 200; prompt_tokens=288; original_tokens=290; truncated=true; function=embed_512; cosine vs official 288-row truncated-2 prompt >=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=288 total_tokens=288 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=true l2_norm=1.000000006 cosine_vs_official-288=0.999972794
+ok   T38-C-TRUNCATED-EQUALS-SHORTER   explicitly truncated full prompt equals sending the shorter canonical prompt directly
+     input:    image-audio-text-truncated-2: text="describe both one two"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav
+     expected: truncated full: 288 rows/truncated=true equals direct shorter: 288 rows/truncated=false; max_abs<=1e-5; cosine>=0.999
+     actual:   truncated=HTTP 200 dims=768 prompt_tokens=288 total_tokens=288 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=true | direct=HTTP 200 dims=768 prompt_tokens=288 total_tokens=288 original_tokens=288 function=embed_512 bucket_tokens=512 truncated=false cosine=0.999972794 max_abs=0.000000000
+ok   T38-C-SHUTDOWN                   service exits cleanly on SIGTERM (exact child pid 53129)
+     input:    SIGTERM to exact child pid
+     expected: exit code 0
+     actual:   exit status 0
+ok   T38-D-READY                      service becomes ready (c283-allow-truncate)
+     input:    /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed -m /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-both --cache-dir /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache -c
+     expected: /health 200 ok within 900000 ms
+     actual:   ready=yes; ready_ms=39439.6
+ok   T38-D-TRUNCATE-TO-PROTECTED      deep explicit truncation removes all text but keeps every media soft token and marker
+     input:    image-audio-text-full: text="describe both one two three four"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; -c 283 --allow-truncate
+     expected: HTTP 200; prompt_tokens=283; original_tokens=290; truncated=true; function=embed_512; cosine vs official 283-row bare <|image|> <|audio|> >=0.999
+     actual:   HTTP 200 dims=768 prompt_tokens=283 total_tokens=283 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=true l2_norm=0.999999996 cosine_vs_official-283=0.999972484
+ok   T38-D-PROTECTED-EQUALS-BARE      deeply truncated full prompt equals the canonical bare image+audio sample
+     input:    image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav
+     expected: direct bare sample: 283 rows/truncated=false; max_abs<=1e-5 vs deep truncated; cosine>=0.999
+     actual:   deep=HTTP 200 dims=768 prompt_tokens=283 total_tokens=283 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=true | direct=HTTP 200 dims=768 prompt_tokens=283 total_tokens=283 original_tokens=283 function=embed_512 bucket_tokens=512 truncated=false cosine=0.999972484 max_abs=0.000000000
+ok   T38-D-PROTECTED-OVERFLOW-400     media blocks alone exceeding the limit are rejected, never silently truncated
+     input:    image=landscape JPEG (264 soft tokens -> 266 rows incl markers); audio=speech.wav (67 soft -> 69 rows); bos/eos=2 -> 337 protected rows; text removable; -c 283 --allow-truncate
+     expected: HTTP 400 naming 337 protected rows, 283 context limit and never truncated; no data/vector
+     actual:   HTTP 400 body={"error":"multimodal input exceeds the configured 283-token context limit even after truncating every text token: media soft tokens and their paired markers require at least 337 evaluated tokens and are never truncated"}
+ok   T38-D-PROTECTED-RECOVER          valid sample recovers identically after protected-overflow rejection
+     input:    image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav
+     expected: HTTP 200; prompt_tokens=283; cosine>=0.999999 vs pre-rejection bare sample
+     actual:   HTTP 200 dims=768 prompt_tokens=283 total_tokens=283 original_tokens=283 function=embed_512 bucket_tokens=512 truncated=false cosine=1.000000000
+ok   T38-D-SHUTDOWN                   service exits cleanly on SIGTERM (exact child pid 53467)
+     input:    SIGTERM to exact child pid
+     expected: exit code 0
+     actual:   exit status 0
+ok   T38-E-READY                      service becomes ready (text-only)
+     input:    /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed -m /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-text-only --cache-dir /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache
+     expected: /health 200 ok within 900000 ms
+     actual:   ready=yes; ready_ms=38947.9
+ok   T38-E-MISSING-VISION-MIXED-501   mixed image+audio on a text-only instance returns explicit 501 for the missing vision tower
+     input:    text-only model dir; image=gradient PNG; audio=tone440
+     expected: HTTP 501 naming image input not available and vision resources; no data
+     actual:   HTTP 501 body={"error":"image input is not available: this model instance has no vision resources (EmbeddingGemma2Vision.mlpackage and position_embeddings.f16). Start with -m <model-dir> containing the vision pack or pass -mm/--mmproj <path>; text-only requests remain fully available"}
+ok   T38-E-MISSING-AUDIO-501          audio-only request on a text-only instance returns explicit 501 for the missing audio tower
+     input:    text-only model dir; audio=tone440
+     expected: HTTP 501 naming audio input not available; no data
+     actual:   HTTP 501 body={"error":"audio input is not available: this model instance has no audio resources (EmbeddingGemma2Audio.mlpackage or convertible official audio_tower/embed_audio weights). Start with -m <model-dir> containing the audio pack, pass -mm/--mmproj <audio-package-dir>, or use raw official safetensors; text and image requests remain available where supported"}
+ok   T38-E-MISSING-AIV-501            use_audio_in_video=true on a text-only instance returns explicit 501 without partial work
+     input:    text-only model dir; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true
+     expected: HTTP 501 naming unavailable video vision resources; no data
+     actual:   HTTP 501 body={"error":"video input is not available: this model instance has no vision resources (EmbeddingGemma2Vision.mlpackage with vision_140 and position_embeddings.f16). Start with -m <model-dir> containing the vision pack or pass -mm/--mmproj <path>; text-only requests remain fully available"}
+ok   T38-E-TEXT-RECOVER               text-only instance keeps serving identical text after mixed-media 501 rejections
+     input:    {"input":"hello world"}
+     expected: HTTP 200 byte-identical to pre-rejection text response
+     actual:   HTTP 200 identical=yes
+ok   T38-E-SHUTDOWN                   service exits cleanly on SIGTERM (exact child pid 53785)
+     input:    SIGTERM to exact child pid
+     expected: exit code 0
+     actual:   exit status 0
+ok   T38-F-READY                      service becomes ready (vision-only)
+     input:    /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed -m /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-vision-only --cache-dir /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache
+     expected: /health 200 ok within 900000 ms
+     actual:   ready=yes; ready_ms=39356.3
+ok   T38-F-MISSING-AUDIO-MIXED-501    mixed image+audio on a vision-only instance returns 501 for the missing audio tower before encoding
+     input:    vision-only model dir (no audio package); image=gradient PNG; audio=tone440
+     expected: HTTP 501 naming audio input not available/no audio resources; no data
+     actual:   HTTP 501 body={"error":"audio input is not available: this model instance has no audio resources (EmbeddingGemma2Audio.mlpackage or convertible official audio_tower/embed_audio weights). Start with -m <model-dir> containing the audio pack, pass -mm/--mmproj <audio-package-dir>, or use raw official safetensors; text and image requests remain available where supported"}
+ok   T38-F-MISSING-AUDIO-VIDEO-MIXED-501 mixed audio+video on a vision-only instance returns 501 for audio even though video is available
+     input:    vision-only model dir; audio=tone440; video=video_motion_tone_audio_2s.mov
+     expected: HTTP 501 naming audio input not available; no data
+     actual:   HTTP 501 body={"error":"audio input is not available: this model instance has no audio resources (EmbeddingGemma2Audio.mlpackage or convertible official audio_tower/embed_audio weights). Start with -m <model-dir> containing the audio pack, pass -mm/--mmproj <audio-package-dir>, or use raw official safetensors; text and image requests remain available where supported"}
+ok   T38-F-MISSING-AUDIO-IN-VIDEO-501 use_audio_in_video=true on a vision-only instance returns 501 because the audio track tower is missing
+     input:    vision-only model dir; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true
+     expected: HTTP 501 naming audio input not available; no data
+     actual:   HTTP 501 body={"error":"audio input is not available: this model instance has no audio resources (EmbeddingGemma2Audio.mlpackage or convertible official audio_tower/embed_audio weights). Start with -m <model-dir> containing the audio pack, pass -mm/--mmproj <audio-package-dir>, or use raw official safetensors; text and image requests remain available where supported"}
+ok   T38-F-IMAGE-RECOVER              valid image request recovers identically after missing-audio 501 rejections
+     input:    image=gradient PNG on vision-only instance
+     expected: HTTP 200; cosine>=0.999999 vs pre-rejection image response
+     actual:   HTTP 200 dims=768 prompt_tokens=260 total_tokens=260 original_tokens=260 function=embed_512 bucket_tokens=512 truncated=false cosine=1.000000000
+ok   T38-F-SHUTDOWN                   service exits cleanly on SIGTERM (exact child pid 54186)
+     input:    SIGTERM to exact child pid
+     expected: exit code 0
+     actual:   exit status 0
+
+77 checks, 0 failures
+BLACKBOX_EXIT=0
