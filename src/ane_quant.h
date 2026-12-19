@@ -14,9 +14,11 @@
 
 namespace ghostane {
 
-// Requested execution quantization mode of --ane-quant. original (default),
-// explicit fp16, explicit auto (T32), explicit w8a16 and explicit w4a16 are
-// implemented; w8a8 remains reserved and must fail explicitly.
+// Requested execution quantization mode of --ane-quant. original (the default),
+// explicit fp16, explicit auto (T32: verified-record selection with fidelity
+// fallback), explicit w8a16 (T29a Core ML official safetensors + T29b WeMM
+// private ANE) and explicit w4a16 (T31a Core ML official safetensors + T31b
+// WeMM private ANE) are implemented; w8a8 remains reserved and must fail explicitly.
 enum class AneQuantMode { kOriginal, kFp16, kAuto, kW8A16, kW4A16 };
 
 // Which formal serving backend resolves the requested mode into an effective
@@ -32,19 +34,18 @@ struct AneQuantParseResult {
   bool ok() const { return status == AneQuantParseStatus::kOk; }
 };
 
-// accepted: 'original', 'fp16', 'auto', 'w8a16' or 'w4a16' (case-sensitive).
-// Backend/source compatibility is checked by the selected model driver before
-// preparation. unsupported: known reserved mode 'w8a8'. unknown: any other value.
+// accepted: 'original', 'fp16', 'auto', 'w8a16' or 'w4a16' (case-sensitive). Backend/source
+// compatibility is checked by the selected model driver before preparation.
+// unsupported: known reserved mode 'w8a8'.
+// unknown: any other value.
 AneQuantParseResult parse_ane_quant_mode(const std::string &value);
 
 const char *ane_quant_mode_name(AneQuantMode mode);
 bool ane_quant_is_implemented(AneQuantMode mode);
-// Human-readable list of globally implemented modes:
-// "original, fp16, auto, w8a16, w4a16".
+// Human-readable list of globally implemented modes: "original, fp16, auto, w8a16, w4a16".
 const char *ane_quant_implemented_values();
-// Per-backend support: Gemma Core ML supports original/fp16/auto/w8a16; WeMM
-// private ANE supports original/fp16/auto/w8a16/w4a16. w4a16 on Gemma is an
-// explicitly rejected backend/mode combination, never silently substituted.
+// Per-backend support: both Gemma Core ML (T29a/T31a official safetensors) and
+// WeMM private ANE (T29b/T31b) support original, fp16, auto, w8a16 and w4a16.
 bool ane_quant_backend_supports(AneQuantBackend backend, AneQuantMode mode);
 bool ane_quant_supported_for_backend(AneQuantBackend backend, AneQuantMode mode);
 std::string ane_quant_unsupported_reason(AneQuantBackend backend, AneQuantMode mode);
@@ -52,8 +53,8 @@ const char *ane_quant_backend_implemented_values(AneQuantBackend backend);
 const char *ane_quant_backend_name(AneQuantBackend backend);
 
 // Actual execution profiles eligible for --ane-quant auto selection in this build.
-// auto selection among explicit w8a16/w4a16 profiles is tracked by the dedicated
-// auto/w4a16 joint verification work; explicit modes are still supported.
+// Explicit --ane-quant w8a16 (T29a/T29b) and w4a16 (T31a/T31b) are implemented;
+// multi-profile auto switching extends this set in T53c/T53d.
 const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend backend);
 
 struct AneQuantPolicy {
@@ -77,6 +78,7 @@ inline constexpr const char *kWemmSourceDtype = "bf16-safetensors";
 inline constexpr const char *kGemmaEffectiveProfile = "fp16";
 inline constexpr const char *kWemmEffectiveProfile = "ane-fp16+cpu-fp32";
 inline constexpr const char *kGemmaW8A16EffectiveProfile = "w8a16";
+inline constexpr const char *kGemmaW4A16EffectiveProfile = "w4a16";
 inline constexpr const char *kWemmW8A16EffectiveProfile = "ane-w8a16+cpu-fp32";
 inline constexpr const char *kWemmW8A16WeightConversion =
     "bf16-source-to-ane-w8a16-per-output-channel-int8-weights-fp16-activations";

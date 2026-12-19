@@ -1,0 +1,70 @@
+
+[WeMM video official frame sampling]
+ok   41 frames @ 5.000000 fps max 64 -> [0,5,10,15,20,25,30,35,40]
+ok   72 frames @ 30.000000 fps max 64 -> [0,30,60]
+ok   63 frames @ 30.000000 fps max 64 -> [0,30,60]
+ok   126 frames @ 30.000000 fps max 64 -> [0,30,60,90,120]
+ok   48 frames @ 24.000000 fps max 64 -> [0,24]
+ok   1 frames @ 5.000000 fps max 64 -> [0]
+ok   3 frames @ 2.500000 fps max 64 -> [0,2]
+ok   150 frames @ 2.000000 fps max 64 -> [0,2,5,7,9,12,14,17,19,21,24,26,28,31,33,35,38,40,43,45,47,50,52,54,57,59,61,64,66,69,71,73,76,78,80,83,85,88,90,92,95,97,99,102,104,106,109,111,114,116,118,121,123,125,128,130,132,135,137,140,142,144,147,149]
+ok   fps=0.5 step=max(1,round(0.5))=1; initial [0,1,2,3,4] overflows max_frames=3 uniformly to [0,2,4]
+ok   fps=0.5 step 1 and no overflow keeps all 5 frames
+ok   max_frames=1 uniform overflow yield sole frame 0
+ok   zero total frames rejected
+ok   zero source fps rejected
+ok   NaN source fps rejected
+ok   non-positive max_frames rejected
+ok   WeMM video constants: video_pad=248057, sample fps=1, max_frames=64
+
+[video token timestamps from source frame indices]
+ok   9 frame timestamps at 1 s -> padded pair averages [0.5,2.5,4.5,6.5,8.0]
+ok   odd 3 frame timestamps average first pair and repeat last frame for pair 2
+ok   2 frames -> one temporal block timestamp 0.5 s
+ok   frame timestamp count not equal grid_t*2 or grid_t*2-1 rejected
+ok   zero grid_t rejected
+ok   decreasing frame timestamps rejected
+ok   non-finite timestamp rejected
+
+[native WeMM <|video|> prompt template]
+ok   video-only placeholder splits into empty text sides
+ok   explicit middle placeholder keeps canonical position
+ok   missing video placeholder rejected
+ok   multiple video placeholders rejected
+ok   rendered video-only template matches official decoded structure: leading vision_start, timestamp+vision block per temporal pair, trailing vision_end
+ok   text around video block is Python-stripped; block repeat = grid_h*grid_w/merge^2
+ok   missing token timestamp falls back to 0.0 seconds
+
+[video block 3-D MRoPE positions]
+ok   synthetic 2-block video prompt has 30 tokens
+ok   positions built for L=30: 
+ok   positions follow official get_rope_index: sequential text incl. timestamps/vision markers, per-block 1x2x2 grid at prefix offset, trailing text starts at previous max+1
+ok   position outputs may be partially requested
+ok   video_pad count inconsistent with grid rejected
+ok   template without video tokens rejected
+ok   mixed image/video template rejected
+ok   grid_t block count mismatch rejected
+
+[video path preprocessing, temporal patch layout and resize]
+ok   3-frame 64x64 video preprocessing succeeds: 
+ok   64x64 frame stays 64x64 under factor-64 smart_resize within [4096,262144]
+ok   3 frames pad with repeated last to 4 -> temporal pairs grid_t=2, grid 4x4, 32 patches, 8 merged tokens
+ok   pixel_values is [patches=32, 1536]
+ok   slice 0 temporal slot 0 = frame0 red, slot 1 = frame1 green, normalized (v-127.5)/127.5
+ok   slice 1 slot 0 = frame2 blue and slot 1 repeats last frame2; token order temporal slice outer
+ok   last patch of temporal slice 0 still carries the same frame pair (merged-block ordering)
+ok   pattern frame preprocesses
+ok   patch row0 merged block (br0,bc0) top-left is red+green bright
+ok   patch row4 merged block (br0,bc1) top-right is red-off green-on
+ok   patch row8 merged block (br1,bc0) bottom-left is red-on green-off
+ok   patch row12 merged block (br1,bc1) bottom-right both off
+ok   160x96 -> 128x128 grid 2x8x8
+ok   96x64 -> 128x64 grid 2x4x8
+ok   48x64 -> 64x64 grid 1x4x4
+ok   320x180 -> 320x192 grid 2x12x20
+ok   640x512 downscales to 512x448 (factor64 floor under 262144 px cap)
+ok   empty video frame list rejected
+ok   mismatched frame sizes rejected
+ok   invalid RGB buffer rejected
+
+58 checks, 0 failures

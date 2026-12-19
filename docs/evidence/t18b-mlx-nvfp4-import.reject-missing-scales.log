@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t18b-tmp/rejects/missing-scales/model.safetensors': MLX nvfp4 module 'language_model.layers.0.mlp.down_proj' is missing tensor 'language_model.layers.0.mlp.down_proj.scales' (U8 FP8 E4M3FN group scale bytes required for bits=4, group_size=16, FP8 E4M3FN group scales, no biases)

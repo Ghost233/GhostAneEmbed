@@ -140,6 +140,28 @@ ghostane::Json gemma_pack_report(const ghostane::CacheDirResolution &cache_resol
     quant.set("rms_dequantization_error", ghostane::Json(info.rms_quantization_error));
     report.set("quantization", std::move(quant));
   }
+  if (info.blockwise_shift_scale_ops != 0) {
+    ghostane::Json quant = ghostane::Json::object();
+    quant.set("scheme", ghostane::Json("w4a16"));
+    quant.set("op", ghostane::Json("constexpr_blockwise_shift_scale"));
+    quant.set("granularity", ghostane::Json("per-output-channel"));
+    quant.set("block_size", ghostane::Json("input_features"));
+    quant.set("scale_shape", ghostane::Json("[out, 1]"));
+    quant.set("axis", ghostane::Json(0));
+    quant.set("packed_dtype", ghostane::Json("int4"));
+    quant.set("nibble_order", ghostane::Json("low-nibble-first"));
+    quant.set("source_tensors", ghostane::Json(static_cast<long long>(info.quantized_source_tensors)));
+    quant.set("source_elements", ghostane::Json(static_cast<long long>(info.quantized_source_elements)));
+    quant.set("blocks", ghostane::Json(static_cast<long long>(info.int4_blocks)));
+    quant.set("blockwise_shift_scale_ops", ghostane::Json(static_cast<long long>(info.blockwise_shift_scale_ops)));
+    quant.set("packed_int4_payload_bytes", ghostane::Json(static_cast<long long>(info.packed_int4_payload_bytes)));
+    quant.set("scale_bytes", ghostane::Json(static_cast<long long>(info.scale_bytes)));
+    quant.set("zero_blocks", ghostane::Json(static_cast<long long>(info.zero_weight_blocks)));
+    quant.set("clipped_values", ghostane::Json(static_cast<long long>(info.clipped_weight_values)));
+    quant.set("max_abs_dequantization_error", ghostane::Json(info.max_abs_quantization_error));
+    quant.set("rms_dequantization_error", ghostane::Json(info.rms_quantization_error));
+    report.set("quantization", std::move(quant));
+  }
   report.set("output_dimensions", ghostane::Json(static_cast<long long>(md.default_dimensions)));
   ghostane::Json mrl = ghostane::Json::array();
   for (const std::size_t dimension : md.mrl_dimensions) {
@@ -335,6 +357,7 @@ int run_pack_only(const ghostane::CliOptions &options) {
         vision_options.model_dir = model_source;
         vision_options.mmproj = audio_resources.source == "explicit" ? std::string() : options.mmproj;
         vision_options.cache_dir = cache_resolution.path;
+        vision_options.raw_safetensors = gemma_safetensors_mode;
         ghostane::GemmaVisionResources vision_resources;
         resolve_error.clear();
         if (!ghostane::resolve_gemma_vision_resources(vision_options, &vision_resources, &resolve_error)) {
@@ -944,6 +967,26 @@ int main(int argc, char **argv) {
                      static_cast<unsigned long long>(info.scale_bytes),
                      static_cast<unsigned long long>(info.logical_zero_point_bytes),
                      static_cast<unsigned long long>(info.zero_weight_rows),
+                     static_cast<unsigned long long>(info.clipped_weight_values),
+                    info.max_abs_quantization_error, info.rms_quantization_error);
+      }
+      if (info.blockwise_shift_scale_ops != 0) {
+        std::fprintf(stderr,
+                     "%s: gemma w4a16 quantization profile=%s weight_precision=%s activation_precision=%s "
+                     "op=constexpr_blockwise_shift_scale granularity=per-output-channel block_size=input_features axis=0 "
+                     "packing=two-signed-int4-per-byte-low-nibble-first scale_dtype=fp16 offset=omitted-implicit-zero "
+                     "source_tensors=%llu source_elements=%llu blocks=%llu blockwise_ops=%llu "
+                     "packed_int4_payload_bytes=%llu scale_bytes=%llu zero_blocks=%llu clipped_values=%llu "
+                     "max_abs_dequantization_error=%.9g rms_dequantization_error=%.9g\n",
+                     ghostane::kProgramName, info.cache_profile.c_str(), info.weight_precision.c_str(),
+                     info.activation_precision.c_str(),
+                     static_cast<unsigned long long>(info.quantized_source_tensors),
+                     static_cast<unsigned long long>(info.quantized_source_elements),
+                     static_cast<unsigned long long>(info.int4_blocks),
+                     static_cast<unsigned long long>(info.blockwise_shift_scale_ops),
+                     static_cast<unsigned long long>(info.packed_int4_payload_bytes),
+                     static_cast<unsigned long long>(info.scale_bytes),
+                     static_cast<unsigned long long>(info.zero_weight_blocks),
                      static_cast<unsigned long long>(info.clipped_weight_values),
                      info.max_abs_quantization_error, info.rms_quantization_error);
       }

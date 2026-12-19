@@ -7,15 +7,14 @@ namespace {
 
 std::string unsupported_message(const std::string &value) {
   return "option '--ane-quant' value '" + value +
-         "' is not implemented in this build; implemented modes are 'original', 'fp16', 'auto', "
-         "'w8a16' and 'w4a16' (w8a16 is supported on Core ML official EmbeddingGemma 2 safetensors and "
-         "WeMM private ANE; w4a16 is supported on WeMM private ANE; w8a8 is reserved but unsupported)";
+         "' is not implemented in this build; implemented modes are 'original', 'fp16', 'auto', 'w8a16' and 'w4a16' "
+         "(w8a16 and w4a16 are supported on Core ML official EmbeddingGemma 2 safetensors and WeMM private ANE; w8a8 is reserved but unsupported)";
 }
 
 std::string unknown_message(const std::string &value) {
   return "invalid value for '--ane-quant': '" + value +
-         "' (expected 'original', 'fp16', 'auto', 'w8a16' or 'w4a16'; implemented modes are "
-         "'original', 'fp16', 'auto', 'w8a16' and 'w4a16'; w8a8 is not implemented in this build)";
+         "' (expected 'original', 'fp16', 'auto', 'w8a16' or 'w4a16'; implemented modes are 'original', 'fp16', 'auto', 'w8a16' and 'w4a16'; "
+         "w8a8 is not implemented in this build)";
 }
 
 }  // namespace
@@ -82,7 +81,7 @@ const char *ane_quant_implemented_values() { return "original, fp16, auto, w8a16
 
 bool ane_quant_supported_for_backend(AneQuantBackend backend, AneQuantMode mode) {
   if (!ane_quant_is_implemented(mode)) return false;
-  if (backend == AneQuantBackend::kGemmaCoreMl && mode == AneQuantMode::kW4A16) return false;
+  (void)backend;
   return true;
 }
 
@@ -102,8 +101,8 @@ std::string ane_quant_unsupported_reason(AneQuantBackend backend, AneQuantMode m
 }
 
 const char *ane_quant_backend_implemented_values(AneQuantBackend backend) {
-  return backend == AneQuantBackend::kGemmaCoreMl ? "original, fp16, auto, w8a16"
-                                                  : "original, fp16, auto, w8a16, w4a16";
+  (void)backend;
+  return "original, fp16, auto, w8a16, w4a16";
 }
 
 const char *ane_quant_backend_name(AneQuantBackend backend) {
@@ -131,6 +130,19 @@ AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
     policy.activation_precision = "fp16";
     policy.weight_quantization = "constexpr_affine_dequantize-int8-symmetric-per-output-channel";
     policy.weight_storage = "int8-per-output-channel-affine-coreml-constexpr-affine-dequantize";
+    return policy;
+  }
+  if (mode == AneQuantMode::kW4A16) {
+    if (backend != AneQuantBackend::kGemmaCoreMl) {
+      throw std::logic_error("w4a16 is not supported by the WeMM ANE backend");
+    }
+    policy.source_dtype = kGemmaSourceDtype;
+    policy.effective_profile = kGemmaW4A16EffectiveProfile;
+    policy.weight_conversion =
+        "read-only-official-safetensors-to-coreml-w4a16-int4-per-output-channel-constexpr_blockwise_shift_scale-fp16-activation";
+    policy.weight_precision = "int4-per-output-channel-symmetric";
+    policy.activation_precision = "fp16";
+    policy.weight_quantization = "constexpr_blockwise_shift_scale-int4-symmetric-per-output-channel";
     return policy;
   }
   if (backend == AneQuantBackend::kGemmaCoreMl) {
