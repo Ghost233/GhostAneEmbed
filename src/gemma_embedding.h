@@ -195,8 +195,16 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
  private:
   GemmaEmbeddingEngine();
   EmbedResultKind embed_video(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
+  // T36 audio-only sample path (one <|audio|> placeholder and audio tower).
+  EmbedResultKind embed_audio(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
+  // T35 image document path: one or more images in ordered <|image|> positions.
+  EmbedResultKind embed_images(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
+  // Executes arbitrary assembled rows through the smallest available text
+  // bucket >= max(row_count, minimum_bucket_tokens); input_label customizes
+  // rejection diagnostics (video by default, image for T35).
   EmbedResultKind run_token_rows(const std::vector<float> &rows, std::size_t row_count, std::vector<float> *values,
-                                 std::string *function_out, std::size_t *bucket_tokens_out, std::string *error) const;
+                                 std::string *function_out, std::size_t *bucket_tokens_out, std::string *error,
+                                 std::size_t minimum_bucket_tokens = 0, const char *input_label = "video") const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

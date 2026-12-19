@@ -974,7 +974,7 @@ void test_text_batch_validation_and_recovery() {
   rejected(R"({"input":[]})", "empty");
   rejected(R"({"input":["alpha",42]})", "index 1");
   rejected(R"({"input":["alpha",null]})", "index 1");
-  rejected(R"({"input":["alpha",{"text":"beta"}]})", "index 1");
+  rejected(R"({"input":["alpha",true]})", "index 1");
   rejected(R"({"input":[42]})", "input");
   check(backend.seen_texts.empty(), "empty and malformed batches are rejected before any backend evaluation");
 
@@ -1319,7 +1319,7 @@ void test_wemm_bf16_prefix_batch_isolation_and_options() {
   const std::vector<MalformedBatch> malformed = {
       {R"({"input":["alpha",42],"dimensions":64})", "string batch element at index 1"},
       {R"({"input":["alpha","beta",null],"dimensions":64})", "string batch element at index 2"},
-      {R"({"input":["alpha",{"text":"beta"}],"dimensions":64})", "string batch element at index 1"},
+      {R"({"input":["alpha",true],"dimensions":64})", "string batch element at index 1"},
   };
   for (const MalformedBatch &mb : malformed) {
     const auto rejected = post(mb.body, &backend);
@@ -1617,12 +1617,16 @@ void test_messages_rejections_and_recovery() {
        "message object with input_type field"},
       {R"({"messages":[{"role":"user","content":"hi","content":"again"}]})", "duplicate",
        "duplicate content key in message object"},
-      {R"({"messages":[{"role":"user","content":[{"type":"image","image":"/tmp/a.png"}]}]})", "image",
-       "image content part rejected"},
-      {R"({"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,AA=="}}]}]})",
-       "image_url", "image_url content part rejected"},
-      {R"({"messages":[{"role":"user","content":[{"type":"text","text":"before"},{"type":"image","image":"/tmp/a.png"},{"type":"text","text":"after"}]}]})",
-       "text parts only", "ordered text+image+text content rejected as a whole"},
+      {R"({"messages":[{"role":"user","content":[{"type":"image"}]}]})", "image",
+       "image content part missing source rejected"},
+      {R"({"messages":[{"role":"user","content":[{"type":"image","image":42}]}]})", "image",
+       "image content part with non-string source rejected"},
+      {R"({"messages":[{"role":"user","content":[{"type":"image","image":"/tmp/a.png","extra":1}]}]})",
+       "unknown field", "image content part with unknown field rejected"},
+      {R"({"messages":[{"role":"user","content":[{"type":"image_url","image_url":{}}]}]})", "image_url",
+       "image_url content part missing url rejected"},
+      {R"({"messages":[{"role":"user","content":[{"type":"image_url","image_url":42}]}]})", "image_url",
+       "image_url content part with malformed shape rejected"},
       {R"({"messages":[{"role":"user","content":[{"type":"audio","audio":"/tmp/a.wav"}]}]})", "audio",
        "audio content part rejected"},
       {R"({"messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AA==","format":"wav"}}]}]})",

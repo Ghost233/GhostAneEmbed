@@ -24,15 +24,19 @@ struct EmbeddingVector {
 
 enum class EmbedResultKind { kOk, kRejected, kInternalError, kNotImplemented };
 
-// One flat multimodal embedding sample. The HTTP layer has already canonicalized
-// text into the official prompt form containing exactly one <|image|> or
-// <|video|> placeholder in the requested position (appended after text for
-// flat objects without a placeholder). image/video are local paths or
-// data:image|video/...;base64 URIs; remote URLs are rejected before reaching a
-// backend. Exactly one of image/video is non-empty in this build.
+// One multimodal embedding sample. The HTTP layer has already canonicalized the
+// text into the official prompt form: one <|image|> placeholder per ordered
+// image, or one <|video|>/<|audio|> placeholder, at the requested position
+// (appended after text for flat objects without explicit placeholders).
+// images preserves the exact input/conent order of local paths or
+// data:image/...;base64 URIs (T35 interleaved multi-image documents); image is
+// the legacy single-image mirror (non-empty only when there is exactly one
+// image). video/audio are local paths or data URIs; remote URLs are rejected
+// before reaching a backend. At most one media kind is non-empty in a sample.
 struct MultimodalRequest {
   std::string text;
-  std::string image;
+  std::string image;                 // single-image mirror for one-image requests
+  std::vector<std::string> images;  // ordered image sources (one per <|image|>)
   std::string video;
   std::string audio;  // local audio path or data:audio/...;base64 URI (T36)
   // T25b: requested MRL output dimension (validated by the HTTP layer). Native

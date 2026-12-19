@@ -689,13 +689,22 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
     return EmbedResultKind::kRejected;
   }
   std::lock_guard<std::mutex> inference_lock(s.inference_mutex);
+  const bool has_image = !request.images.empty() || !request.image.empty();
   if (!request.audio.empty()) {
-    if (!request.image.empty()) {
+    if (has_image) {
       if (error) *error = "simultaneous audio and image inputs are not supported in this build";
       return EmbedResultKind::kRejected;
     }
     return embed_audio_request(request, requested_dimension, out, error);
   }
+  if (request.images.size() > 1) {
+    if (error) {
+      *error = "multiple images are not supported by this WeMM backend in this build; send one image per flat sample "
+               "or use a single-image request";
+    }
+    return EmbedResultKind::kRejected;
+  }
+  const std::string &image_source = !request.images.empty() ? request.images.front() : request.image;
   if (!s.vision || !s.info.vision_available) {
     if (error) {
       *error = "image input is not available: this WeMM model directory has no vision weights "
@@ -717,7 +726,7 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
 
   DecodedImage decoded;
   std::string decode_error;
-  if (!decode_image_source(request.image, &decoded, &decode_error)) {
+  if (!decode_image_source(image_source, &decoded, &decode_error)) {
     if (error) *error = "image input rejected: " + decode_error;
     return EmbedResultKind::kRejected;
   }

@@ -595,6 +595,18 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images")
   set_tests_properties(gemma_vision_blackbox PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
 
+  # T35: interleaved multi-image documents (flat ordered parts, messages content
+  # segments, multi-group batches, mixed flat batches and length buckets).
+  add_executable(multi_image_blackbox_tests tests/multi_image_blackbox_tests.cpp)
+  target_link_libraries(multi_image_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(multi_image_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME multi_image_blackbox
+    COMMAND multi_image_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_multi_image_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_multi_image_reference/images")
+  set_tests_properties(multi_image_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
+
   # T07: EmbeddingGemma 2 long-text length buckets, -c/--ctx-size and --allow-truncate.
   add_executable(gemma_long_text_blackbox_tests tests/gemma_long_text_blackbox_tests.cpp)
   target_link_libraries(gemma_long_text_blackbox_tests PRIVATE ghostane_core)
