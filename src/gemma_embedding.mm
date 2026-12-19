@@ -415,6 +415,10 @@ bool read_conversion_report(const std::string &entry_dir, GemmaEmbeddingInfo *in
       optional_u64("source_elements", &info->quantized_source_elements);
       optional_u64("affine_dequantize_ops", &info->affine_dequantize_ops);
       optional_u64("int8_payload_bytes", &info->int8_weight_payload_bytes);
+      optional_u64("blockwise_shift_scale_ops", &info->blockwise_shift_scale_ops);
+      optional_u64("packed_int4_payload_bytes", &info->packed_int4_payload_bytes);
+      optional_u64("blocks", &info->int4_blocks);
+      optional_u64("zero_blocks", &info->zero_weight_blocks);
       optional_u64("scale_bytes", &info->scale_bytes);
       optional_u64("logical_zero_point_bytes", &info->logical_zero_point_bytes);
       optional_u64("zero_rows", &info->zero_weight_rows);
@@ -529,6 +533,10 @@ struct GemmaEmbeddingEngine::Impl {
   // by its exact function name (embed_64 at startup; longer buckets / embed_512
   // on first use). Handles are never shared across functions.
   std::map<std::string, void *> bucket_handles;
+  // T31a: W4A16 packages use the coremltools-compatible classic single-
+  // function ModelDescription whose sole ML Program function is named "main";
+  // the public model function/bucket name stays embed_64.
+  bool classic_main_function = false;
   std::vector<GemmaTextBucket> available_text_buckets;
   std::size_t context_limit = 0;
   // T38: -c/--ctx-size as requested (0 = model default). Text and multimodal
@@ -605,7 +613,7 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
   auto started = Clock::now();
   MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
   configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
-  configuration.functionName = [NSString stringWithUTF8String:bucket.function.c_str()];
+  configuration.functionName = impl.classic_main_function ? @"main" : [NSString stringWithUTF8String:bucket.function.c_str()];
   const std::string display_name = "GhostAneEmbed Gemma " + bucket.function;
   configuration.modelDisplayName = [NSString stringWithUTF8String:display_name.c_str()];
   std::string bucket_compiled = impl.info.compiled_model_path;
@@ -846,15 +854,21 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   const bool mlx_mode = !gguf_mode && looks_like_gemma_mlx_directory(options.model_dir);
   const bool raw_mode = !gguf_mode && !mlx_mode && looks_like_gemma_safetensors_directory(options.model_dir);
   const bool w8a16_mode = options.quant == AneQuantMode::kW8A16;
-  if (w8a16_mode) {
+  const bool w4a16_mode = options.quant == AneQuantMode::kW4A16;
+  const bool quantized_mode = w8a16_mode || w4a16_mode;
+  const bool classic_main_function = w4a16_mode;
+  if (quantized_mode) {
+    const char *quant_label = w4a16_mode ? "w4a16" : "w8a16";
+    const char *quant_upper = w4a16_mode ? "W4A16" : "W8A16";
     if (!raw_mode) {
       const std::string source_kind = gguf_mode ? "GGUF" : (mlx_mode ? "MLX affine" : "prebuilt Core ML package");
-      return fail("option '--ane-quant w8a16' is not supported for " + source_kind +
-                  " source; W8A16 requires the read-only official high-precision EmbeddingGemma 2 safetensors "
-                  "directory (prebuilt/pre-quantized sources are rejected explicitly, never silently reported as w8a16)");
+      return fail(std::string("option '--ane-quant ") + quant_label + "' is not supported for " + source_kind +
+                  " source; " + quant_upper + " requires the read-only official high-precision EmbeddingGemma 2 safetensors "
+                  "directory (prebuilt/pre-quantized sources are rejected explicitly, never silently reported as " + quant_label + ")");
     }
     if (!options.mmproj.empty()) {
-      return fail("option '--mmproj' is not supported with '--ane-quant w8a16': W8A16 currently serves the text trunk only");
+      return fail(std::string("option '--mmproj' is not supported with '--ane-quant ") + quant_label + "': " +
+                  quant_upper + " currently serves the text trunk only");
     }
   }
   const std::string root = options.model_dir;
@@ -934,8 +948,8 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   } else if (!resolve_gemma_vision_resources(vision_options, &vision_resources, &vision_resolve_error)) {
     return fail(vision_resolve_error);
   }
-  if (w8a16_mode) {
-    // W8A16 is implemented for the text trunk only in T29a. Auto-discovered
+  if (quantized_mode) {
+    // W8A16 (T29a) and W4A16 (T31a) are implemented for the text trunk only. Auto-discovered
     // raw media weights stay unadvertised and unloaded rather than being
     // mislabeled or converted to a different precision for this profile.
     if (audio_resources.available) {
@@ -943,14 +957,16 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
       audio_resources.needs_conversion = false;
       audio_resources.package_path.clear();
       audio_resources.source = "unavailable";
-      audio_resources.detail = "--ane-quant w8a16 currently serves the text trunk only; media towers are not prepared";
+      audio_resources.detail = std::string("--ane-quant ") + (w4a16_mode ? "w4a16" : "w8a16") +
+                               " currently serves the text trunk only; media towers are not prepared";
     }
     if (vision_resources.available) {
       vision_resources.available = false;
       vision_resources.package_path.clear();
       vision_resources.position_embeddings_path.clear();
       vision_resources.source = "unavailable";
-      vision_resources.detail = "--ane-quant w8a16 currently serves the text trunk only; media towers are not prepared";
+      vision_resources.detail = std::string("--ane-quant ") + (w4a16_mode ? "w4a16" : "w8a16") +
+                                " currently serves the text trunk only; media towers are not prepared";
     }
   }
 
@@ -965,6 +981,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.raw_model_dir = options.model_dir;
     impl.cache_dir = options.cache_dir;
     impl.metrics = options.metrics;
+    impl.classic_main_function = classic_main_function;
     impl.configured_ctx_size = options.ctx_size;
     {
       ModalityIdleController::Options idle_options;
@@ -1096,7 +1113,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.effective_profile = quant_policy.effective_profile;
     impl.metadata.quant_selection = quant_resolution.selection;
     impl.metadata.weight_conversion =
-        w8a16_mode ? quant_policy.weight_conversion
+        quantized_mode ? quant_policy.weight_conversion
                    : (gguf_mode ? gguf_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
                   : (mlx_mode ? mlx_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
                               : (raw_mode ? "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant"
@@ -1134,7 +1151,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
 
     MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
     configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
-    configuration.functionName = @"embed_64";
+    configuration.functionName = classic_main_function ? @"main" : @"embed_64";
     configuration.modelDisplayName = @"GhostAneEmbed Gemma embed_64";
     NSString *compiled_ns = [NSString stringWithUTF8String:cache_paths.artifact_dir.c_str()];
 
@@ -1208,7 +1225,8 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
                       : (mlx_mode ? generate_gemma_mlx_coreml_package(root, generated_stage, &source_fingerprint,
                                                                       &package_report, &generation_error)
                                   : generate_gemma_coreml_package(root, generated_stage, &source_fingerprint,
-                                                                 &package_report, &generation_error, w8a16_mode));
+                                                                 &package_report, &generation_error, w8a16_mode,
+                                                                 w4a16_mode));
         if (!generated) {
           cleanup_all();
           return fail(generation_error + " (cache entry '" + cache_paths.entry_dir + "')");
@@ -1344,13 +1362,18 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     const auto plan_start = Clock::now();
     ComputePlanInfo plan;
     std::string plan_error;
-    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, primary_bucket.function, &plan,
+    const std::string plan_function_name = classic_main_function ? std::string("main") : primary_bucket.function;
+    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, plan_function_name, &plan,
                               &plan_error)) {
       invalidate_entry();
       return fail(plan_error);
     }
     const double plan_ms = elapsed_ms(plan_start);
     (void)plan_ms;
+    // Classic single-function W4A16 packages expose the sole ML Program
+    // function under Core ML's required "main" key; map it to the public
+    // EmbeddingGemma 2 bucket name for the existing bucket discovery contract.
+    if (classic_main_function) plan.program_functions = {primary_bucket.function};
     // T07: discover every supported text length bucket present in the same
     // multi-function package; absent optional buckets are ignored. The
     // compiled artifact/cache entry stays the primary embed_64/64 entry.

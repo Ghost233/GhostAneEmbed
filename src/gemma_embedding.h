@@ -25,6 +25,9 @@ struct GemmaEmbeddingOptions {
   // and fp16 use the source fp16 ML Program; w8a16 is implemented only for the
   // read-only official high-precision safetensors directory and emits int8
   // per-output-channel affine-dequantized linear weights with fp16 activations.
+  // T31a adds w4a16 for the same read-only official safetensors source:
+  // nibble-packed int4 per-output-channel symmetric linear weights with fp16 scales
+  // and fp16 activations.
   AneQuantMode quant = AneQuantMode::kOriginal;
   // T32 replayable measurement records consulted only by explicit auto; explicit
   // original/fp16 ignore them.
@@ -149,6 +152,11 @@ struct GemmaEmbeddingInfo {
   std::uint64_t quantized_source_elements = 0;
   std::uint64_t affine_dequantize_ops = 0;
   std::uint64_t int8_weight_payload_bytes = 0;
+  // T31a W4A16 compression diagnostics parsed from conversion_report.json.
+  std::uint64_t blockwise_shift_scale_ops = 0;
+  std::uint64_t packed_int4_payload_bytes = 0;
+  std::uint64_t int4_blocks = 0;
+  std::uint64_t zero_weight_blocks = 0;
   std::uint64_t scale_bytes = 0;
   std::uint64_t logical_zero_point_bytes = 0;
   std::uint64_t zero_weight_rows = 0;
