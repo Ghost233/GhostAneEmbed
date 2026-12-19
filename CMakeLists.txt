@@ -246,6 +246,19 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/t50_reference/images")
   set_tests_properties(wemm_video_9b_offline PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
 
+  # T54g: Omni-9B offline video checks (0.1 s/300-token joint geometry and
+  # 8192 AV budget, NFC-only 7-token video/joint prompt planning and MRoPE,
+  # real CPU AVFoundation/AudioToolbox frame order, PTS timestamps and
+  # optional-audio-track behavior on committed fixtures). No model weights.
+  add_executable(wemm_omni9b_video_tests tests/wemm_omni9b_video_tests.cpp)
+  target_link_libraries(wemm_omni9b_video_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_omni9b_video_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_omni9b_video
+    COMMAND wemm_omni9b_video_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_video_reference/videos"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_video_audio_reference/videos")
+  set_tests_properties(wemm_omni9b_video PROPERTIES TIMEOUT 300)
+
   add_executable(wemm_video_audio_tests tests/wemm_video_audio_tests.cpp)
   target_link_libraries(wemm_video_audio_tests PRIVATE ghostane_core)
   target_compile_options(wemm_video_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
