@@ -489,6 +489,265 @@ void test_synthetic_multishard_wemm_model(const fs::path &root) {
         "validate_wemm_model_directory rejects missing shard");
 }
 
+void test_omni_5b_asymmetric_gdn_and_three_shards(const fs::path &root) {
+  std::printf("\n[T47 Omni 5B config, naming, signature & asymmetric GDN 3-shard]\n");
+  std::string err;
+
+  const auto c5 = make_base_config(2560, 32, 16, 4, 256, 9216, 16, 32, 128, 128, 2560,
+                                   {64, 128, 256, 512, 1024, 2560});
+  check(ghostane::validate_wemm_config(c5, &err), "5B full config valid: " + err);
+  check(c5.linear_layers() == 24 && c5.full_attention_layers() == 8, "5B 24 GDN + 8 full attention layers");
+  check(ghostane::wemm_model_name(c5) == "wemm-embedding-omni-5b", "5B canonical model name");
+  check(ghostane::wemm_function_name(c5, 64) == "wemm_ane_32l_h2560_64", "5B canonical function_name");
+
+  // Asymmetric GDN validation boundaries
+  auto gdn_k_gt_v = c5;
+  gdn_k_gt_v.linear_num_key_heads = 32;
+  gdn_k_gt_v.linear_num_value_heads = 16;
+  check(!ghostane::validate_wemm_config(gdn_k_gt_v, &err), "rejects key_heads > value_heads");
+
+  auto gdn_nondiv = c5;
+  gdn_nondiv.linear_num_key_heads = 12;
+  gdn_nondiv.linear_num_value_heads = 32;
+  check(!ghostane::validate_wemm_config(gdn_nondiv, &err), "rejects 32 % 12 != 0 GDN heads");
+
+  auto gdn_zero_k = c5;
+  gdn_zero_k.linear_num_key_heads = 0;
+  check(!ghostane::validate_wemm_config(gdn_zero_k, &err), "rejects zero linear_num_key_heads");
+
+  // Pooling & IndexSignature isolation for 5B
+  const auto p5 = ghostane::wemm_pooling_constraint(248077, "wemm-embedding-omni-5b");
+  const auto p5_reject = ghostane::resolve_pooling_constraint(p5, true, ghostane::PoolingMode::kMean);
+  check(!p5_reject.ok && p5_reject.error.find("wemm-embedding-omni-5b") != std::string::npos,
+        "pooling rejection names wemm-embedding-omni-5b");
+
+  ghostane::ModelMetadata m5;
+  m5.model = "wemm-embedding-omni-5b";
+  m5.normalization = "bf16_prefix";
+  m5.weight_source_sha256 = "5bdeadbeef";
+  m5.profile = "ane-fp16+cpu-fp32";
+  m5.compute_units = "privateANE+CPU";
+  m5.source_dtype = "bf16-safetensors";
+  m5.requested_quant = "original";
+  const std::string pre5 = ghostane::index_signature_preimage(m5, 2560);
+  check(pre5.find("model=wemm-embedding-omni-5b|dimensions=2560") != std::string::npos,
+        "5B IndexSignature preimage names model and 2560 dim");
+  check(ghostane::index_signature_preimage(m5, 64) != pre5,
+        "5B IndexSignature distinguishes MRL dim 64 vs 2560");
+
+  // Synthetic 3-shard model with asymmetric GDN (k_heads=2, v_heads=4, ratio=2) and 4:1 GQA (q=4, kv=1).
+  const fs::path model_dir = root / "synthetic_3shard_gva";
+  const int H = 64, I = 128, L = 4, vocab = 32;
+  const int q_heads = 4, kv_heads = 1, hd = 16;
+  const int gdn_kh = 2, gdn_vh = 4, gdn_kd = 16, gdn_vd = 16, conv_k = 4;
+  const int key_dim = gdn_kh * gdn_kd;   // 32
+  const int val_dim = gdn_vh * gdn_vd;   // 64
+  const int conv_dim = key_dim * 2 + val_dim;  // 128 (vs symmetric 192!)
+
+  write_text(model_dir / "config.json", R"({
+  "architectures": ["WeMMEmbeddingOmniModel"],
+  "model_type": "qwen3_5",
+  "embedding_token_id": 31,
+  "embedding_dimension": 64,
+  "matryoshka_dimensions": [16, 32, 64],
+  "pooling_type": "LAST",
+  "embedding_inference": {"pooling_normalization": "bf16_prefix", "max_tokens": 512},
+  "text_config": {
+    "model_type": "qwen3_5_text",
+    "hidden_size": 64,
+    "num_hidden_layers": 4,
+    "num_attention_heads": 4,
+    "num_key_value_heads": 1,
+    "head_dim": 16,
+    "linear_num_key_heads": 2,
+    "linear_num_value_heads": 4,
+    "linear_key_head_dim": 16,
+    "linear_value_head_dim": 16,
+    "linear_conv_kernel_dim": 4,
+    "intermediate_size": 128,
+    "rms_norm_eps": 1e-6,
+    "vocab_size": 32,
+    "hidden_act": "silu",
+    "attention_bias": false,
+    "attn_output_gate": true,
+    "tie_word_embeddings": false,
+    "rope_parameters": {"rope_theta": 10000000, "partial_rotary_factor": 0.25},
+    "layer_types": ["linear_attention", "linear_attention", "linear_attention", "full_attention"]
+  }
+})");
+  write_text(model_dir / "tokenizer.json", "{}");
+
+  auto det = [](std::size_t n, int seed, float scale) {
+    std::vector<float> v(n);
+    std::uint32_t s = static_cast<std::uint32_t>(seed * 2654435761u + 97u);
+    for (std::size_t i = 0; i < n; ++i) {
+      s = s * 1664525u + 1013904223u;
+      v[i] = (static_cast<float>((s >> 8) & 0xffffu) / 32768.0f - 1.0f) * scale;
+    }
+    return v;
+  };
+
+  std::vector<TensorDef> shard1, shard2, shard3;
+  int seed = 101;
+  shard1.push_back(make_bf16_tensor("model.language_model.embed_tokens.weight", {vocab, H}, det(vocab * H, seed++, 0.1f)));
+  for (int li = 0; li < L; ++li) {
+    auto &target = (li < 1) ? shard1 : ((li < 3) ? shard2 : shard3);
+    const std::string p = "model.language_model.layers." + std::to_string(li) + ".";
+    target.push_back(make_bf16_tensor(p + "input_layernorm.weight", {H}, std::vector<float>(H, 0.0f)));
+    target.push_back(make_bf16_tensor(p + "post_attention_layernorm.weight", {H}, std::vector<float>(H, 0.0f)));
+    target.push_back(make_bf16_tensor(p + "mlp.gate_proj.weight", {I, H}, det(I * H, seed++, 0.05f)));
+    target.push_back(make_bf16_tensor(p + "mlp.up_proj.weight", {I, H}, det(I * H, seed++, 0.05f)));
+    target.push_back(make_bf16_tensor(p + "mlp.down_proj.weight", {H, I}, det(H * I, seed++, 0.05f)));
+    if (li < 3) {
+      target.push_back(make_bf16_tensor(p + "linear_attn.in_proj_qkv.weight", {conv_dim, H}, det(conv_dim * H, seed++, 0.08f)));
+      target.push_back(make_bf16_tensor(p + "linear_attn.in_proj_z.weight", {val_dim, H}, det(val_dim * H, seed++, 0.08f)));
+      target.push_back(make_bf16_tensor(p + "linear_attn.in_proj_b.weight", {gdn_vh, H}, det(gdn_vh * H, seed++, 0.08f)));
+      target.push_back(make_bf16_tensor(p + "linear_attn.in_proj_a.weight", {gdn_vh, H}, det(gdn_vh * H, seed++, 0.08f)));
+      target.push_back(make_bf16_tensor(p + "linear_attn.out_proj.weight", {H, val_dim}, det(H * val_dim, seed++, 0.08f)));
+      target.push_back(make_bf16_tensor(p + "linear_attn.conv1d.weight", {conv_dim, 1, conv_k}, det(conv_dim * conv_k, seed++, 0.1f)));
+      target.push_back(make_f32_tensor(p + "linear_attn.A_log", {gdn_vh}, {-0.8f, -0.3f, -1.1f, -0.2f}));
+      target.push_back(make_bf16_tensor(p + "linear_attn.dt_bias", {gdn_vh}, {0.1f, -0.2f, 0.3f, -0.1f}));
+      target.push_back(make_f32_tensor(p + "linear_attn.norm.weight", {gdn_vd}, std::vector<float>(gdn_vd, 1.0f)));
+    } else {
+      target.push_back(make_bf16_tensor(p + "self_attn.q_proj.weight", {q_heads * hd * 2, H}, det(q_heads * hd * 2 * H, seed++, 0.05f)));
+      target.push_back(make_bf16_tensor(p + "self_attn.k_proj.weight", {kv_heads * hd, H}, det(kv_heads * hd * H, seed++, 0.05f)));
+      target.push_back(make_bf16_tensor(p + "self_attn.v_proj.weight", {kv_heads * hd, H}, det(kv_heads * hd * H, seed++, 0.05f)));
+      target.push_back(make_bf16_tensor(p + "self_attn.o_proj.weight", {H, q_heads * hd}, det(H * q_heads * hd, seed++, 0.05f)));
+      target.push_back(make_bf16_tensor(p + "self_attn.q_norm.weight", {hd}, std::vector<float>(hd, 0.0f)));
+      target.push_back(make_bf16_tensor(p + "self_attn.k_norm.weight", {hd}, std::vector<float>(hd, 0.0f)));
+    }
+  }
+  shard3.push_back(make_bf16_tensor("model.language_model.norm.weight", {H}, std::vector<float>(H, 0.0f)));
+
+  write_safetensors_file(model_dir / "model-00001-of-00003.safetensors", shard1);
+  write_safetensors_file(model_dir / "model-00002-of-00003.safetensors", shard2);
+  write_safetensors_file(model_dir / "model-00003-of-00003.safetensors", shard3);
+
+  ghostane::Json wmap = ghostane::Json::object();
+  for (const auto &t : shard1) wmap.set(t.name, ghostane::Json("model-00001-of-00003.safetensors"));
+  for (const auto &t : shard2) wmap.set(t.name, ghostane::Json("model-00002-of-00003.safetensors"));
+  for (const auto &t : shard3) wmap.set(t.name, ghostane::Json("model-00003-of-00003.safetensors"));
+  ghostane::Json index = ghostane::Json::object();
+  index.set("metadata", ghostane::Json::object());
+  index.set("weight_map", std::move(wmap));
+  write_text(model_dir / "model.safetensors.index.json", index.dump(2));
+
+  ghostane::SafetensorsLayout layout;
+  check(ghostane::resolve_safetensors_layout(model_dir.string(), &layout, &err) &&
+            layout.is_sharded && layout.shard_files.size() == 3,
+        "3-shard layout resolves with 3 shards");
+  check(ghostane::validate_wemm_model_directory(model_dir.string(), &err),
+        "validate_wemm_model_directory accepts 3-shard asymmetric GDN model: " + err);
+
+  ghostane::WemmModel model(model_dir.string());
+  const std::vector<int> ids = {2, 9, 14, 4, 17, 6, 31};
+  ghostane::WemmForwardTrace trace_full, trace_c2, trace_c3;
+  model.forward(ids, trace_full);
+  model.forward_chunked(ids, 2, trace_c2, false);
+  model.forward_chunked(ids, 3, trace_c3, false);
+
+  check(trace_full.native_embedding.size() == static_cast<std::size_t>(H), "GVA 3-shard native dim == 64");
+  check(near(l2_norm(trace_full.native_embedding), 1.0f, 1e-2f), "GVA 3-shard native embedding L2-normalized");
+  check(cosine_similarity(trace_full.native_embedding, trace_c2.native_embedding) >= 0.99999f,
+        "GVA forward vs chunk_size=2 match");
+  check(cosine_similarity(trace_full.native_embedding, trace_c3.native_embedding) >= 0.99999f,
+        "GVA forward vs chunk_size=3 match");
+
+  // Independent check of layer 0 GDN mixer using explicit repeat_interleave(2)
+  // vs wrong tiled repeat [k0, k1, k0, k1], verifying the model uses repeat_interleave.
+  auto run_l0_with_pairing = [&](bool use_repeat_interleave) {
+    const auto &w = model.weights();
+    const int seq = static_cast<int>(ids.size());
+    std::vector<float> normed;
+    ghostane::rmsnorm_rows(trace_full.layers[0].input.data(),
+                           w.to_float32("model.language_model.layers.0.input_layernorm.weight").data(),
+                           seq, H, 1e-6f, true, normed);
+    const std::string p = "model.language_model.layers.0.linear_attn.";
+    const auto w_qkv = w.to_float32(p + "in_proj_qkv.weight");
+    const auto w_z = w.to_float32(p + "in_proj_z.weight");
+    const auto w_b = w.to_float32(p + "in_proj_b.weight");
+    const auto w_a = w.to_float32(p + "in_proj_a.weight");
+    const auto w_conv = w.to_float32(p + "conv1d.weight");
+    const auto w_alog = w.to_float32(p + "A_log");
+    const auto w_dt = w.to_float32(p + "dt_bias");
+    const auto w_norm = w.to_float32(p + "norm.weight");
+    const auto w_out = w.to_float32(p + "out_proj.weight");
+    std::vector<float> qkv, z, b, a;
+    ghostane::linear_forward(normed.data(), w_qkv.data(), nullptr, seq, H, conv_dim, qkv);
+    ghostane::linear_forward(normed.data(), w_z.data(), nullptr, seq, H, val_dim, z);
+    ghostane::linear_forward(normed.data(), w_b.data(), nullptr, seq, H, gdn_vh, b);
+    ghostane::linear_forward(normed.data(), w_a.data(), nullptr, seq, H, gdn_vh, a);
+    // Manual causal conv1d + SiLU
+    std::vector<float> mixed(static_cast<std::size_t>(seq) * conv_dim, 0.0f);
+    for (int t = 0; t < seq; ++t) {
+      for (int c = 0; c < conv_dim; ++c) {
+        float acc = 0.0f;
+        for (int tap = 0; tap < conv_k; ++tap) {
+          const int src = t - (conv_k - 1) + tap;
+          if (src >= 0) acc += qkv[src * conv_dim + c] * w_conv[c * conv_k + tap];
+        }
+        mixed[t * conv_dim + c] = ghostane::silu(acc);
+      }
+    }
+    // Manual GDN recurrence with explicit pairing mode
+    const float scale = 1.0f / std::sqrt(static_cast<float>(gdn_kd));
+    std::vector<float> state(static_cast<std::size_t>(gdn_vh) * gdn_kd * gdn_vd, 0.0f);
+    std::vector<float> core(static_cast<std::size_t>(seq) * val_dim, 0.0f);
+    for (int t = 0; t < seq; ++t) {
+      const float *row = mixed.data() + static_cast<std::size_t>(t) * conv_dim;
+      for (int h = 0; h < gdn_vh; ++h) {
+        const int kh = use_repeat_interleave ? (h / (gdn_vh / gdn_kh)) : (h % gdn_kh);
+        const float *qr = row + kh * gdn_kd;
+        const float *kr = row + key_dim + kh * gdn_kd;
+        const float *vr = row + 2 * key_dim + h * gdn_vd;
+        double qn2 = 1e-6, kn2 = 1e-6;
+        for (int d = 0; d < gdn_kd; ++d) {
+          qn2 += static_cast<double>(qr[d]) * qr[d];
+          kn2 += static_cast<double>(kr[d]) * kr[d];
+        }
+        const float qinv = static_cast<float>(1.0 / std::sqrt(qn2));
+        const float kinv = static_cast<float>(1.0 / std::sqrt(kn2));
+        const int idx = t * gdn_vh + h;
+        const float beta = ghostane::sigmoid(b[idx]);
+        const float decay = std::exp(-std::exp(w_alog[h]) * ghostane::softplus(a[idx] + w_dt[h]));
+        float *s = state.data() + static_cast<std::size_t>(h) * gdn_kd * gdn_vd;
+        std::vector<float> kv(gdn_vd, 0.0f);
+        for (int kk = 0; kk < gdn_kd; ++kk) {
+          const float kf = kr[kk] * kinv;
+          for (int vv = 0; vv < gdn_vd; ++vv) {
+            s[kk * gdn_vd + vv] *= decay;
+            kv[vv] += s[kk * gdn_vd + vv] * kf;
+          }
+        }
+        for (int kk = 0; kk < gdn_kd; ++kk) {
+          const float kf = kr[kk] * kinv;
+          const float qs = qr[kk] * qinv * scale;
+          for (int vv = 0; vv < gdn_vd; ++vv) {
+            const float dh = (vr[vv] - kv[vv]) * beta;
+            s[kk * gdn_vd + vv] += kf * dh;
+            core[(t * gdn_vh + h) * gdn_vd + vv] += s[kk * gdn_vd + vv] * qs;
+          }
+        }
+      }
+    }
+    std::vector<float> gated;
+    ghostane::rmsnorm_rows(core.data(), w_norm.data(), seq * gdn_vh, gdn_vd, 1e-6f, false, gated);
+    for (std::size_t i = 0; i < gated.size(); ++i) gated[i] *= ghostane::silu(z[i]);
+    std::vector<float> mixer;
+    ghostane::linear_forward(gated.data(), w_out.data(), nullptr, seq, val_dim, H, mixer);
+    return mixer;
+  };
+
+  const auto ref_interleave = run_l0_with_pairing(true);
+  const auto ref_tiled = run_l0_with_pairing(false);
+  const float cos_interleave = cosine_similarity(trace_full.layers[0].mixer, ref_interleave);
+  const float cos_tiled = cosine_similarity(trace_full.layers[0].mixer, ref_tiled);
+  check(cos_interleave >= 0.99999f,
+        "layer0 mixer matches repeat_interleave(2) reference (cos=" + std::to_string(cos_interleave) + ")");
+  check(cos_tiled < 0.99f,
+        "layer0 mixer clearly differs from wrong tiled pairing (cos=" + std::to_string(cos_tiled) + ")");
+}
+
 }  // namespace
 
 int main() {
@@ -500,6 +759,7 @@ int main() {
     test_wemm_config_and_naming(tmp);
     test_multishard_safetensors(tmp);
     test_synthetic_multishard_wemm_model(tmp);
+    test_omni_5b_asymmetric_gdn_and_three_shards(tmp);
   } catch (const std::exception &e) {
     ++g_failures;
     std::printf("EXCEPTION: %s\n", e.what());

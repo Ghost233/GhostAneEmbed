@@ -1295,7 +1295,7 @@ int main(int argc, char **argv) {
                  "parallelism=%d)\n",
                  ghostane::kProgramName, server.host().c_str(), static_cast<unsigned>(server.port()),
                  wemm_model_directory_mode
-                     ? "WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux)"
+                     ? "WeMM-Embedding-Omni private ANE trunk (CPU FP32 GDN/attention aux)"
                       : (gguf_model_file_mode
                               ? "EmbeddingGemma 2 GGUF native conversion (F16/BF16/Q8_0/K-quant text trunk -> Core ML embed_64; optional paired vision/audio towers)"
                              : "EmbeddingGemma 2 Core ML model"),
