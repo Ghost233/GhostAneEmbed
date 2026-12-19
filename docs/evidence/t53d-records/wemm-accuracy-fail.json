@@ -1,0 +1,81 @@
+{
+  "format": "GhostAneEmbed|quant-selection-records-v1",
+  "records": [
+    {
+      "backend": "wemm-private-ane",
+      "model": "wemm-embedding-omni-0.9b",
+      "input_version": "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557",
+      "requested_quant": "fp16",
+      "effective_profile": "ane-fp16+cpu-fp32",
+      "device": "arm64/Mac17,8/Apple M5 Pro",
+      "accuracy": {
+        "min_cosine": 0.9989,
+        "reference": "official-pytorch-fp32",
+        "finite": true,
+        "l2_normalized": true,
+        "per_bucket_dimension_checked": true
+      },
+      "performance": {
+        "p50_latency_ms": 38.27068750979379,
+        "throughput_vectors_per_second": 17.665497399755445
+      }
+    },
+    {
+      "backend": "wemm-private-ane",
+      "model": "wemm-embedding-omni-0.9b",
+      "input_version": "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557",
+      "requested_quant": "w8a16",
+      "effective_profile": "ane-w8a16+cpu-fp32",
+      "device": "arm64/Mac17,8/Apple M5 Pro",
+      "accuracy": {
+        "min_cosine": 0.9949,
+        "reference": "official-pytorch-fp32",
+        "finite": true,
+        "l2_normalized": true,
+        "per_bucket_dimension_checked": true
+      },
+      "performance": {
+        "p50_latency_ms": 35.39864550111815,
+        "throughput_vectors_per_second": 19.039991958873614
+      }
+    },
+    {
+      "backend": "wemm-private-ane",
+      "model": "wemm-embedding-omni-0.9b",
+      "input_version": "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557",
+      "requested_quant": "w8a8",
+      "effective_profile": "ane-w8a8+cpu-fp32",
+      "device": "arm64/Mac17,8/Apple M5 Pro",
+      "accuracy": {
+        "min_cosine": 0.9949,
+        "reference": "official-pytorch-fp32",
+        "finite": true,
+        "l2_normalized": true,
+        "per_bucket_dimension_checked": true
+      },
+      "performance": {
+        "p50_latency_ms": 58.723583511891775,
+        "throughput_vectors_per_second": 12.379134839029653
+      }
+    },
+    {
+      "backend": "wemm-private-ane",
+      "model": "wemm-embedding-omni-0.9b",
+      "input_version": "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557",
+      "requested_quant": "w4a16",
+      "effective_profile": "ane-w4a16+cpu-fp32",
+      "device": "arm64/Mac17,8/Apple M5 Pro",
+      "accuracy": {
+        "min_cosine": 0.9949,
+        "reference": "same-source-cpu-fp32-dequantized",
+        "finite": true,
+        "l2_normalized": true,
+        "per_bucket_dimension_checked": true
+      },
+      "performance": {
+        "p50_latency_ms": 34.97306250210386,
+        "throughput_vectors_per_second": 15.646438293576283
+      }
+    }
+  ]
+}

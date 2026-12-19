@@ -981,6 +981,12 @@ if(BUILD_TESTING)
     GHOSTANE_T53C_RECORDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/evidence/t53c-records")
   add_test(NAME ane_quant_coreml_auto COMMAND ane_quant_coreml_auto_tests)
 
+  # T53d: pure C++ unit checks for WeMM private ANE multi-profile --ane-quant auto.
+  add_executable(wemm_ane_quant_auto_tests tests/wemm_ane_quant_auto_tests.cpp)
+  target_link_libraries(wemm_ane_quant_auto_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_ane_quant_auto_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_ane_quant_auto COMMAND wemm_ane_quant_auto_tests)
+
   add_executable(ane_w8a16_tests tests/ane_w8a16_tests.cpp)
   target_link_libraries(ane_w8a16_tests PRIVATE ghostane_core)
   target_compile_options(ane_w8a16_tests PRIVATE -Wall -Wextra -Wpedantic)

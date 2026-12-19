@@ -162,9 +162,10 @@ bool mode_for_selected_profile(AneQuantBackend backend, const std::string &profi
     if (profile == kGemmaW4A16EffectiveProfile) { *mode = AneQuantMode::kW4A16; return true; }
     return false;
   }
-  // WeMM keeps its baseline auto contract until T53d extends both the
-  // implemented profile set and this mapping.
   if (profile == kWemmEffectiveProfile) { *mode = AneQuantMode::kFp16; return true; }
+  if (profile == kWemmW8A16EffectiveProfile) { *mode = AneQuantMode::kW8A16; return true; }
+  if (profile == kWemmW8A8EffectiveProfile) { *mode = AneQuantMode::kW8A8; return true; }
+  if (profile == kWemmW4A16EffectiveProfile) { *mode = AneQuantMode::kW4A16; return true; }
   return false;
 }
 
@@ -268,6 +269,7 @@ bool evaluate_record(const QuantRecord &record, std::size_t record_index, const 
   }
   return true;
 }
+
 
 std::string sanitize_log_text(const std::string &text) {
   std::string out;
@@ -492,8 +494,11 @@ QuantSelectionReport select_quant_profile(const QuantSelectionRequest &request, 
 
 AneQuantResolution resolve_ane_quant_policy(AneQuantBackend backend, AneQuantMode mode,
                                             const std::string &model, const std::string &input_version,
-                                            const QuantRecordSet &records) {
-  return resolve_ane_quant_policy(backend, mode, model, input_version, records, QuantSelectionContext{});
+                                            const QuantRecordSet &records,
+                                            const std::string &device) {
+  QuantSelectionContext ctx;
+  ctx.device = device;
+  return resolve_ane_quant_policy(backend, mode, model, input_version, records, ctx);
 }
 
 AneQuantResolution resolve_ane_quant_policy(AneQuantBackend backend, AneQuantMode mode,
@@ -501,6 +506,7 @@ AneQuantResolution resolve_ane_quant_policy(AneQuantBackend backend, AneQuantMod
                                             const QuantRecordSet &records,
                                             const QuantSelectionContext &context) {
   AneQuantResolution resolution;
+  resolution.execution_mode = mode == AneQuantMode::kAuto ? AneQuantMode::kOriginal : mode;
   if (mode != AneQuantMode::kAuto) {
     resolution.policy = ane_quant_policy(backend, mode);
     return resolution;
@@ -520,8 +526,10 @@ AneQuantResolution resolve_ane_quant_policy(AneQuantBackend backend, AneQuantMod
   if (resolution.selection.decision == "selected") {
     AneQuantMode selected_mode = AneQuantMode::kOriginal;
     if (mode_for_selected_profile(backend, resolution.selection.selected_profile, &selected_mode)) {
+      resolution.execution_mode = selected_mode;
       resolution.policy = ane_quant_policy(backend, selected_mode);
       resolution.policy.requested_quant = "auto";
+      resolution.policy.effective_profile = resolution.selection.selected_profile;
     } else {
       resolution.policy.effective_profile = resolution.selection.selected_profile;
     }

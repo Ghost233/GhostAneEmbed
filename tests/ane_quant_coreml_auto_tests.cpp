@@ -103,7 +103,7 @@ bool equal_profiles(const std::vector<std::string> &actual, const std::vector<st
 void test_implemented_and_source_profiles() {
   std::printf("\n[T53c implemented and source-scoped profiles]\n");
   const std::vector<std::string> gemma_expected = {"fp16", "w8a16", "w8a8", "w4a16"};
-  const std::vector<std::string> wemm_expected = {"ane-fp16+cpu-fp32"};
+  const std::vector<std::string> wemm_expected = {"ane-fp16+cpu-fp32", "ane-w8a16+cpu-fp32", "ane-w8a8+cpu-fp32", "ane-w4a16+cpu-fp32"};
   const auto &gemma = ghostane::ane_quant_implemented_profiles(ghostane::AneQuantBackend::kGemmaCoreMl);
   const auto &wemm = ghostane::ane_quant_implemented_profiles(ghostane::AneQuantBackend::kWemmAnE);
   check(equal_profiles(gemma, gemma_expected),

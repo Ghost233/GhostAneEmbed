@@ -116,12 +116,13 @@ const char *ane_quant_backend_name(AneQuantBackend backend) {
 }
 
 const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend backend) {
-  // T53c: Core ML has four real selectable execution profiles for the official
-  // read-only safetensors source. WeMM retains its baseline-only auto contract
-  // until T53d extends it.
+  // T53c/T53d: both Core ML (official safetensors) and WeMM private ANE have
+  // four real selectable execution profiles in this build.
   static const std::vector<std::string> gemma = {kGemmaEffectiveProfile, kGemmaW8A16EffectiveProfile,
                                                  kGemmaW8A8EffectiveProfile, kGemmaW4A16EffectiveProfile};
-  static const std::vector<std::string> wemm = {kWemmEffectiveProfile};
+  static const std::vector<std::string> wemm = {
+      kWemmEffectiveProfile, kWemmW8A16EffectiveProfile,
+      kWemmW8A8EffectiveProfile, kWemmW4A16EffectiveProfile};
   return backend == AneQuantBackend::kGemmaCoreMl ? gemma : wemm;
 }
 
