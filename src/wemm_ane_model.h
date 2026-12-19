@@ -68,6 +68,18 @@ struct WemmRequestStats {
   double forward_ms = 0.0;
 };
 
+// T32 auto selection needs the same read-only input identity that /props
+// reports as weight_source_sha256 before choosing a cache key/profile. When
+// prehashed is true WemmAneModel reuses these hashes instead of re-reading the
+// multi-GB safetensors source a second time.
+struct WemmSourceIdentity {
+  bool prehashed = false;
+  std::string config_sha256;
+  std::string weights_sha256;
+  std::string tokenizer_sha256;
+  double weights_hash_ms = 0.0;
+};
+
 // Input for the stateful chunked ANE forward used by multimodal (image+text)
 // sequences that can exceed the compile-time 64-token short bucket. Every
 // token is still projected by the same 96 real private-ANE FP16 kernels; the
@@ -98,7 +110,9 @@ struct WemmSequenceInput {
 class WemmAneModel {
  public:
   explicit WemmAneModel(const std::string &model_dir, const std::string &cache_dir = {},
-                         AneQuantMode quant = AneQuantMode::kOriginal);
+                         AneQuantMode quant = AneQuantMode::kOriginal,
+                         const AneQuantPolicy *resolved_policy = nullptr,
+                         const WemmSourceIdentity *source_identity = nullptr);
   ~WemmAneModel();
   WemmAneModel(const WemmAneModel &) = delete;
   WemmAneModel &operator=(const WemmAneModel &) = delete;

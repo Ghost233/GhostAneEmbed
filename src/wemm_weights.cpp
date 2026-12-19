@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <fstream>
@@ -163,6 +164,14 @@ std::vector<std::string> SafetensorsFile::names() const {
   for (const auto &entry : tensors_) out.push_back(entry.first);
   std::sort(out.begin(), out.end());
   return out;
+}
+
+std::vector<std::string> SafetensorsFile::tensor_names() const {
+  std::vector<std::string> names;
+  names.reserve(tensors_.size());
+  for (const auto &entry : tensors_) names.push_back(entry.first);
+  std::sort(names.begin(), names.end());
+  return names;
 }
 
 const std::uint8_t *SafetensorsFile::data_ptr(const SafetensorInfo &info) const {

@@ -49,13 +49,24 @@ struct TensorInfo {
 inline constexpr std::uint64_t kQ8_0BlockElements = 32;
 inline constexpr std::uint64_t kQ8_0BlockBytes = 34;
 
+// GGML K-quant super-block sizes (QK_K = 256 elements per super-block). Each
+// block is laid out exactly as the GGML packed struct with little-endian FP16
+// super-scales: Q2_K 84, Q3_K 110, Q4_K 144, Q5_K 176, Q6_K 210 bytes.
+inline constexpr std::uint64_t kKQuantBlockElements = 256;
+inline constexpr std::uint64_t kQ2KBlockBytes = 84;
+inline constexpr std::uint64_t kQ3KBlockBytes = 110;
+inline constexpr std::uint64_t kQ4KBlockBytes = 144;
+inline constexpr std::uint64_t kQ5KBlockBytes = 176;
+inline constexpr std::uint64_t kQ6KBlockBytes = 210;
+
 // Read-only memory mapping of a complete GGUF v2/v3 file. Construction parses
 // header metadata, every tensor descriptor (name, dims, ggml type in
-// {F32, F16, BF16, Q8_0}, data offset) and validates alignment, bounds, Q8_0
-// block alignment/byte size and duplicates plus Q8_0 finite block scales.
-// The file is opened O_RDONLY and mapped PROT_READ/MAP_PRIVATE; nothing is
-// written. Unsupported tensor types (for example Q4_K, Q8_1) are rejected
-// with a diagnostic naming the offending tensor and its ggml type.
+// {F32, F16, BF16, Q8_0, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K}, data offset) and
+// validates alignment, bounds, block alignment/byte size and duplicates plus
+// finite Q8_0/K-quant block scales. The file is opened O_RDONLY and mapped
+// PROT_READ/MAP_PRIVATE; nothing is written. Unsupported tensor types (for
+// example Q8_1, Q8_K or IQ4_NL) are rejected with a diagnostic naming the
+// offending tensor and its ggml type.
 class MappedModel {
  public:
   MappedModel();
@@ -104,5 +115,36 @@ bool q8_0_validate(const std::uint8_t *data, std::uint64_t payload_bytes, std::u
 // in GGUF ne/row-major order; shares validation with q8_0_validate.
 bool q8_0_dequantize(const std::uint8_t *data, std::uint64_t payload_bytes, std::uint64_t elements,
                      std::vector<float> *out, std::string *error);
+
+// True for the GGML K-quant weight types Q2_K (10), Q3_K (11), Q4_K (12),
+// Q5_K (13) and Q6_K (14). Q8_K is an activation/quantization intermediate and
+// is not a supported weight type here.
+bool is_k_quant_type(std::uint32_t ggml_type);
+
+// Returns the packed byte size of one 256-element super-block for a supported
+// K-quant type, or 0 for any other ggml type.
+std::uint64_t k_quant_block_bytes(std::uint32_t ggml_type);
+
+// Maps a GGUF ggml type name (F32, F16, BF16, Q8_0, Q2_K, Q3_K, Q4_K, Q5_K,
+// Q6_K) to its numeric type code; returns std::nullopt for any other name.
+std::optional<std::uint32_t> ggml_type_from_name(const std::string &type_name);
+
+// Decodes one complete K-quant super-block (256 elements) into 256 FP32 values
+// in GGUF ne/row-major order. All FP16 super-scales (d and dmin where the
+// layout has one) are validated finite (Inf/NaN rejected; zero and subnormal
+// finite scales accepted) before any output is written.
+bool k_quant_decode_block(std::uint32_t ggml_type, const std::uint8_t *block, float *out256,
+                          std::string *error);
+
+// Validates a complete K-quant payload: supported type, element count
+// divisible by 256, at least blocks*block_bytes available, and every
+// super-block FP16 scale finite. Diagnostics name the type and block index.
+bool k_quant_validate(std::uint32_t ggml_type, const std::uint8_t *data, std::uint64_t payload_bytes,
+                      std::uint64_t elements, std::string *error);
+
+// Native read-only dequantization of a complete K-quant payload into FP32
+// values in GGUF ne/row-major order; shares validation with k_quant_validate.
+bool k_quant_dequantize(std::uint32_t ggml_type, const std::uint8_t *data, std::uint64_t payload_bytes,
+                        std::uint64_t elements, std::vector<float> *out, std::string *error);
 
 }  // namespace ghostane::gguf

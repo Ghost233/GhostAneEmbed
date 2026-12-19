@@ -1,0 +1,9 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t39b-modality-idle-unload/build
+    Start 29: gemma_vision
+1/2 Test #29: gemma_vision .....................   Passed    0.03 sec
+    Start 30: gemma_audio
+2/2 Test #30: gemma_audio ......................   Passed    0.03 sec
+
+100% tests passed out of 2
+
+Total Test time (real) =   0.07 sec

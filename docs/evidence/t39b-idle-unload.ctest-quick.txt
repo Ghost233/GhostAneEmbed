@@ -1,0 +1,23 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t39b-modality-idle-unload/build
+    Start 13: embedding_http
+1/9 Test #13: embedding_http ...................   Passed    0.01 sec
+    Start 19: model_metadata
+2/9 Test #19: model_metadata ...................   Passed    0.01 sec
+    Start 20: pooling
+3/9 Test #20: pooling ..........................   Passed    0.01 sec
+    Start 21: metrics
+4/9 Test #21: metrics ..........................   Passed    0.01 sec
+    Start 29: gemma_vision
+5/9 Test #29: gemma_vision .....................   Passed    0.03 sec
+    Start 30: gemma_audio
+6/9 Test #30: gemma_audio ......................   Passed    0.03 sec
+    Start 48: ane_quant
+7/9 Test #48: ane_quant ........................   Passed    0.03 sec
+    Start 55: modality_preload
+8/9 Test #55: modality_preload .................   Passed    0.01 sec
+    Start 57: modality_idle
+9/9 Test #57: modality_idle ....................   Passed    0.62 sec
+
+100% tests passed out of 9
+
+Total Test time (real) =   0.75 sec

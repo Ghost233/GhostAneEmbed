@@ -1,0 +1,95 @@
+
+[cache directory precedence]
+ok   --cache-dir overrides env and default
+ok   resolution reports the cli source
+ok   GHOST_ANE_EMBED_CACHE_DIR overrides default when --cache-dir is absent
+ok   resolution reports the env source
+ok   default is the independent user cache under HOME
+ok   resolution reports the default source
+ok   HOME with trailing slash still resolves cleanly
+ok   passwd home is the fallback when HOME is unset
+ok   last-resort default is /tmp/GhostAneEmbed
+
+[source fingerprint and cache key]
+ok   fingerprint succeeds for a source directory
+ok   fingerprint covers every regular source file (package + runtime + config)
+ok   aggregate source fingerprint is a SHA-256 hex digest
+ok   every source file records its relative path, byte size and content SHA-256
+ok   fingerprint is deterministic across repeated reads
+ok   fingerprint is path independent (same content in a temporary copy matches)
+ok   cache key is a SHA-256 hex digest
+ok   cache key is deterministic
+ok   same content yields the same key
+ok   changing source file EmbeddingGemma2Text.mlpackage/Manifest.json changes the fingerprint and cache key
+ok   changing source file EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel changes the fingerprint and cache key
+ok   changing source file EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin changes the fingerprint and cache key
+ok   changing source file embeddings.bf16 changes the fingerprint and cache key
+ok   changing source file tokenizer.json changes the fingerprint and cache key
+ok   changing source file manifest.json changes the fingerprint and cache key
+ok   restoring the source restores the original fingerprint
+ok   cache key binds config field model_name
+ok   cache key binds config field function_name
+ok   cache key binds config field bucket_tokens
+ok   cache key binds config field compute_units
+ok   cache key binds config field profile
+ok   cache key binds config field os_version
+ok   fingerprint fails cleanly when a source file is missing
+ok   fingerprint fails cleanly when the source directory is missing
+
+[manifest and artifact inventory]
+ok   paths preserve cache dir
+ok   paths place entries under coreml/
+ok   entry dir is content-addressed by cache key
+ok   manifest path lives in the entry
+ok   compiled artifact path lives in the entry
+ok   scan_coreml_artifact succeeds for a compiled directory
+ok   scan lists all nested compiled files
+ok   artifact inventory is sorted by relative path
+ok   artifact byte total matches file inventory
+ok   scan fails for a missing artifact directory
+ok   source fingerprint for manifest fixture
+ok   build_coreml_cache_manifest succeeds
+ok   manifest records its format version
+ok   manifest records the content-addressed cache key
+ok   manifest records creation time
+ok   manifest records the compiled artifact inventory
+ok   manifest records profile, compute units and bucket
+ok   manifest records every source file hash
+ok   manifest JSON parses back
+ok   manifest roundtrip preserves all metadata
+ok   manifest parser rejects non-object documents
+ok   manifest parser rejects a wrong-typed field
+
+[validation, atomic publish and corruption handling]
+ok   fixture fingerprint
+ok   cold entry is a miss
+ok   prepare_coreml_staging_path creates the entry directory
+ok   staging path is isolated inside the content-addressed entry
+ok   manifest built for staged artifact
+ok   publish_coreml_cache_entry atomically installs artifact and manifest
+ok   published entry contains artifact and manifest
+ok   no staging or backup directories remain after publish
+ok   valid entry is a cache hit
+ok   missing manifest is a miss
+ok   truncated manifest JSON is invalid
+ok   manifest config mismatch is invalid: "profile": "w8a16"
+ok   manifest config mismatch is invalid: "compute_units": "cpuOnly"
+ok   manifest config mismatch is invalid: "bucket_tokens": 128
+ok   manifest config mismatch is invalid: "function_name": "embed_128"
+ok   manifest config mismatch is invalid: "model_name": "other"
+ok   manifest config mismatch is invalid: "os_version": "TestOS 2.0"
+ok   tampered cache key is invalid
+ok   restored manifest is a hit again
+ok   artifact content corruption is invalid
+ok   artifact restored is a hit
+ok   missing recorded artifact file is invalid
+ok   second staging prepared
+ok   manifest built for replacement artifact
+ok   replacement publish succeeds
+ok   replaced entry validates
+ok   replacement artifact is installed
+ok   replacement leaves no backup directories behind
+ok   cache path under a regular file fails with a clear cache diagnostic
+ok   unwritable cache directory fails with a clear cache diagnostic
+
+85 checks, 0 failures

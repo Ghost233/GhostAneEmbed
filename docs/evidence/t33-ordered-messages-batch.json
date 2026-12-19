@@ -1,0 +1,2416 @@
+{
+  "format": "ghostane-t33-ordered-messages-batch-evidence/1",
+  "issue": "GhostAneEmbed#45 [T33] ordered messages and batches (text segments)",
+  "collected_at_utc": "2026-12-18T22:44:58Z",
+  "environment": {
+    "machine": "arm64",
+    "os_release": "27.2.0",
+    "os_version": "Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:58 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T6050",
+    "hostname": "192.168.5.124",
+    "binary_path": "/tmp/ghostane-t33-build/ghost-ane-embed",
+    "binary_size_bytes": 2664336,
+    "model_dir": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+    "cache_dir": "/tmp/ghostane-t33-cache",
+    "reference_dir": "tools/gemma_embedding_reference/references/google-embeddinggemma-2",
+    "home_dir": "/tmp/ghostane-t33-home",
+    "tmp_dir": "/tmp/ghostane-t33-tmp",
+    "runtime_dependency": "native C++20/Objective-C++ engine process; zero Python dependency",
+    "python_usage": "none in engine or tests; official PyTorch reference vectors are pre-collected in cases.json"
+  },
+  "reference": {
+    "model_id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "reference_profile": "official-pytorch-fp32-cpu",
+    "cosine_min": 0.999,
+    "cases": 9,
+    "overflow_token_count": 77,
+    "reference_cases": [
+      {
+        "id": "text-en-short",
+        "input": "hello world",
+        "token_count": 4,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-en-sentence",
+        "input": "The quick brown fox jumps over the lazy dog.",
+        "token_count": 12,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-zh-basic",
+        "input": "北京今天的天气怎么样？",
+        "token_count": 8,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-code",
+        "input": "def add(a, b):\n    return a + b\n",
+        "token_count": 16,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-multilingual",
+        "input": "GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。",
+        "token_count": 22,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-raw-literal",
+        "input": "task: search result | query: What is the capital of France?",
+        "token_count": 16,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-punctuation-whitespace",
+        "input": "  Leading and trailing spaces, commas, semicolons; tabs\tok!  ",
+        "token_count": 18,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-near-bucket",
+        "input": "A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.",
+        "token_count": 53,
+        "official_embedding_dimensions": 768
+      },
+      {
+        "id": "text-at-bucket-64",
+        "input": "EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds",
+        "token_count": 64,
+        "official_embedding_dimensions": 768
+      }
+    ]
+  },
+  "performance": {
+    "conditions": "single hot-cache ghost-ane-embed process on the same host; sequential HTTP/1.1 client, one fresh connection per request, no pipelining; latency is full HTTP round-trip excluding client JSON parsing; percentiles use linear interpolation position=p*(n-1); descriptive single-run observations, not an absolute ceiling",
+    "scenarios": [
+      {
+        "id": "messages-single-hello-world",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"hello world\"}]}",
+        "requests": 100,
+        "vectors_expected": 100,
+        "tokens_expected": 400,
+        "requests_ok": 100,
+        "vectors_actual": 100,
+        "tokens_actual": 400,
+        "latency": {
+          "samples": 100,
+          "min_ms": 3.717666,
+          "p50_ms": 3.9449165,
+          "p95_ms": 4.10769315,
+          "p99_ms": 4.328542,
+          "max_ms": 4.353292,
+          "mean_ms": 3.95478162,
+          "percentile_method": "linear interpolation over sorted samples: position=p*(n-1)"
+        },
+        "scenario_wall_ms": 400.751333,
+        "effective_vectors_per_s": 249.531297255,
+        "effective_tokens_per_s": 998.125189018
+      },
+      {
+        "id": "messages-nested-batch-four-groups",
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"hello world\"}],[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}],[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hello\"},{\"type\":\"text\",\"text\":\"world\"}]}],[{\"role\":\"user\",\"content\":\"北京今天的天气怎么样？\"}]]}",
+        "requests": 50,
+        "vectors_expected": 200,
+        "tokens_expected": 1400,
+        "requests_ok": 50,
+        "vectors_actual": 200,
+        "tokens_actual": 1400,
+        "latency": {
+          "samples": 50,
+          "min_ms": 14.54225,
+          "p50_ms": 14.978458,
+          "p95_ms": 15.3510644,
+          "p99_ms": 15.53187334,
+          "max_ms": 15.611417,
+          "mean_ms": 14.98751324,
+          "percentile_method": "linear interpolation over sorted samples: position=p*(n-1)"
+        },
+        "scenario_wall_ms": 757.536334,
+        "effective_vectors_per_s": 264.013739043,
+        "effective_tokens_per_s": 1848.0961733
+      },
+      {
+        "id": "messages-independent-single-group-rounds",
+        "rounds": 50,
+        "groups_per_round": 4,
+        "requests": 200,
+        "vectors_expected": 200,
+        "tokens_expected": 1400,
+        "requests_ok": 200,
+        "vectors_actual": 200,
+        "tokens_actual": 1400,
+        "request_latency": {
+          "samples": 200,
+          "min_ms": 3.73625,
+          "p50_ms": 3.9476045,
+          "p95_ms": 4.23002085,
+          "p99_ms": 4.31407592,
+          "max_ms": 4.470875,
+          "mean_ms": 3.96984294,
+          "percentile_method": "linear interpolation over sorted samples: position=p*(n-1)"
+        },
+        "round_latency": {
+          "samples": 50,
+          "min_ms": 15.720417,
+          "p50_ms": 16.0488545,
+          "p95_ms": 16.51825655,
+          "p99_ms": 16.63269959,
+          "max_ms": 16.633292,
+          "mean_ms": 16.09290254,
+          "percentile_method": "linear interpolation over sorted samples: position=p*(n-1)"
+        },
+        "scenario_wall_ms": 804.648708,
+        "effective_vectors_per_s": 248.555671576,
+        "effective_tokens_per_s": 1739.88970103
+      }
+    ],
+    "metrics_reconciliation": {
+      "before_http_200": 98,
+      "after_http_200": 448,
+      "delta_http_200": 350,
+      "expected_delta_http_200": 350,
+      "before_prompt_tokens": 1158,
+      "after_prompt_tokens": 4358,
+      "delta_prompt_tokens": 3200,
+      "expected_delta_prompt_tokens": 3200,
+      "delta_total_tokens": 3200,
+      "expected_delta_total_tokens": 3200,
+      "metrics_before_path": "docs/evidence/t33-ordered-messages-batch.metrics-before.prom",
+      "metrics_after_path": "docs/evidence/t33-ordered-messages-batch.metrics-after.prom"
+    }
+  },
+  "memory_observation": {
+    "method": "external libproc proc_pid_rusage(RUSAGE_INFO_V0), sampled every 10 ms while the timed workload ran",
+    "samples": 149,
+    "peak_rss_bytes": 950288384,
+    "peak_physical_footprint_bytes": 246859264,
+    "note": "observed sampled peak for the child process; not a hard bound"
+  },
+  "service": {
+    "port": 62079,
+    "startup_health_loading_observed": true,
+    "startup_messages_http_status": 503,
+    "startup_messages_body": "{\"error\":\"model is loading\"}",
+    "ready_after_ms": 7034.917625,
+    "cli_args": "-m <read-only-model-dir> --host 127.0.0.1 --port <port> --cache-dir <cache-dir> -c 64 --metrics",
+    "context_configuration": "explicit -c 64 (T07) so the pinned 77-token overflow input exercises real backend rejection",
+    "props": {
+      "http_status": 200,
+      "model": "embeddinggemma-2",
+      "function": "embed_64",
+      "profile": "fp16",
+      "requested_quant": "original",
+      "effective_profile": "fp16",
+      "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+      "compute_units": "cpuAndNeuralEngine",
+      "normalization": "l2",
+      "weight_conversion": "source-fp16-passthrough-no-requantization",
+      "weight_source_sha256": "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8",
+      "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+      "pooling": "mean",
+      "truncation_policy": "reject-overlong",
+      "allow_truncate": false,
+      "context_length": 64,
+      "max_context_length": 8192,
+      "bucket_tokens": 64
+    },
+    "startup_log_lines": [
+      "ghost-ane-embed listening on http://127.0.0.1:62079 (loading EmbeddingGemma 2 Core ML model; /health returns 503; read/write timeout=600s; parallelism=1)",
+      "ghost-ane-embed: coreml cache decision=hit action=load key=e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e source_fingerprint=010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec profile=fp16 compute_units=cpuAndNeuralEngine bucket_tokens=64 manifest=/tmp/ghostane-t33-cache/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/manifest.json artifact=/tmp/ghostane-t33-cache/coreml/e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e/EmbeddingGemma2Text.mlmodelc validate_ms=204.356 compile_ms=0.000 load_ms=1992.967 total_ms=7013.187 compile_calls=0 reason=\"manifest and artifact checksums verified (4 compiled files, 0 generated assets)\"",
+      "ghost-ane-embed: compute plan: function=embed_64 ops=7551; neural_engine ops=4321 weight=1.000000; unassigned ops=3230 weight=0.000000",
+      "ghost-ane-embed: gemma vision tower: state=lazy-unloaded available=yes function=vision_280 profile=fp16 compute_units=cpuAndNeuralEngine source=auto package=/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/EmbeddingGemma2Vision.mlpackage position_embeddings=/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane/position_embeddings.f16 modalities=[text,image] (startup loaded the text tower only; vision compiles/loads lazily on the first image request)",
+      "ghost-ane-embed: embedding engine ready: model=embeddinggemma-2 compute_units=cpuAndNeuralEngine profile=fp16 bucket=64 tokens (/health 200 ok)",
+      "ghost-ane-embed: gemma text context: context_length=64 tokens max_context_length=8192 tokens buckets=[embed_64:64,embed_128:128,embed_256:256,embed_512:512,embed_768:768,embed_1024:1024,embed_1280:1280,winp1536_b512:1536,winp2048_b512:2048,winl3072_b512:3072,winl4096_b512:4096,winl6144_b512:6144,winl8192_b512:8192] allow_truncate=false truncation_policy=reject-overlong",
+      "ghost-ane-embed: ane quant: requested_quant=original source_dtype=fp16-mlprogram+bf16-embedding-table effective_profile=fp16 profile=fp16 weight_conversion=source-fp16-passthrough-no-requantization"
+    ],
+    "service_log_lines": 12,
+    "shutdown_exit_code": 0
+  },
+  "cases": [
+    {
+      "id": "messages-single-official-text-en-short",
+      "input": {
+        "description": "one user message whose content string is the official reference input",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"hello world\"}]}",
+        "official_case_id": "text-en-short",
+        "raw_input_request_body": "{\"input\":\"hello world\"}"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "data_0_index": 0,
+        "prompt_tokens": 4,
+        "total_tokens": 4,
+        "dimensions": 768,
+        "normalization": "l2",
+        "finite_and_unit_l2": true,
+        "cosine_vs_official_at_least": 0.999,
+        "byte_identical_to_raw_input_request": true
+      },
+      "actual": {
+        "raw_status": 200,
+        "messages_status": 200,
+        "messages_data_entries": 1,
+        "messages_data_0_index": 0,
+        "messages_prompt_tokens": 4,
+        "messages_total_tokens": 4,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm_raw": 0.99999999478,
+        "l2_norm_messages": 0.99999999478,
+        "cosine_raw_vs_official": 0.999995605115,
+        "cosine_messages_vs_official": 0.999995605115,
+        "max_abs_diff_messages_vs_raw": 0,
+        "byte_identical_to_raw_input_request": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-official-text-en-sentence",
+      "input": {
+        "description": "one user message whose content string is the official reference input",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"The quick brown fox jumps over the lazy dog.\"}]}",
+        "official_case_id": "text-en-sentence",
+        "raw_input_request_body": "{\"input\":\"The quick brown fox jumps over the lazy dog.\"}"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "data_0_index": 0,
+        "prompt_tokens": 12,
+        "total_tokens": 12,
+        "dimensions": 768,
+        "normalization": "l2",
+        "finite_and_unit_l2": true,
+        "cosine_vs_official_at_least": 0.999,
+        "byte_identical_to_raw_input_request": true
+      },
+      "actual": {
+        "raw_status": 200,
+        "messages_status": 200,
+        "messages_data_entries": 1,
+        "messages_data_0_index": 0,
+        "messages_prompt_tokens": 12,
+        "messages_total_tokens": 12,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm_raw": 0.99999999991,
+        "l2_norm_messages": 0.99999999991,
+        "cosine_raw_vs_official": 0.999984093537,
+        "cosine_messages_vs_official": 0.999984093537,
+        "max_abs_diff_messages_vs_raw": 0,
+        "byte_identical_to_raw_input_request": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-official-text-zh-basic",
+      "input": {
+        "description": "one user message whose content string is the official reference input",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"北京今天的天气怎么样？\"}]}",
+        "official_case_id": "text-zh-basic",
+        "raw_input_request_body": "{\"input\":\"北京今天的天气怎么样？\"}"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "data_0_index": 0,
+        "prompt_tokens": 8,
+        "total_tokens": 8,
+        "dimensions": 768,
+        "normalization": "l2",
+        "finite_and_unit_l2": true,
+        "cosine_vs_official_at_least": 0.999,
+        "byte_identical_to_raw_input_request": true
+      },
+      "actual": {
+        "raw_status": 200,
+        "messages_status": 200,
+        "messages_data_entries": 1,
+        "messages_data_0_index": 0,
+        "messages_prompt_tokens": 8,
+        "messages_total_tokens": 8,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm_raw": 0.999999996971,
+        "l2_norm_messages": 0.999999996971,
+        "cosine_raw_vs_official": 0.999997235884,
+        "cosine_messages_vs_official": 0.999997235884,
+        "max_abs_diff_messages_vs_raw": 0,
+        "byte_identical_to_raw_input_request": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-official-text-code",
+      "input": {
+        "description": "one user message whose content string is the official reference input",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"def add(a, b):\\n    return a + b\\n\"}]}",
+        "official_case_id": "text-code",
+        "raw_input_request_body": "{\"input\":\"def add(a, b):\\n    return a + b\\n\"}"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "data_0_index": 0,
+        "prompt_tokens": 16,
+        "total_tokens": 16,
+        "dimensions": 768,
+        "normalization": "l2",
+        "finite_and_unit_l2": true,
+        "cosine_vs_official_at_least": 0.999,
+        "byte_identical_to_raw_input_request": true
+      },
+      "actual": {
+        "raw_status": 200,
+        "messages_status": 200,
+        "messages_data_entries": 1,
+        "messages_data_0_index": 0,
+        "messages_prompt_tokens": 16,
+        "messages_total_tokens": 16,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm_raw": 1.00000000122,
+        "l2_norm_messages": 1.00000000122,
+        "cosine_raw_vs_official": 0.999991984831,
+        "cosine_messages_vs_official": 0.999991984831,
+        "max_abs_diff_messages_vs_raw": 0,
+        "byte_identical_to_raw_input_request": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-official-text-multilingual",
+      "input": {
+        "description": "one user message whose content string is the official reference input",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。\"}]}",
+        "official_case_id": "text-multilingual",
+        "raw_input_request_body": "{\"input\":\"GhostAneEmbed 是一个本地多模态嵌入服务，支持中文、English 和 日本語。\"}"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "data_0_index": 0,
+        "prompt_tokens": 22,
+        "total_tokens": 22,
+        "dimensions": 768,
+        "normalization": "l2",
+        "finite_and_unit_l2": true,
+        "cosine_vs_official_at_least": 0.999,
+        "byte_identical_to_raw_input_request": true
+      },
+      "actual": {
+        "raw_status": 200,
+        "messages_status": 200,
+        "messages_data_entries": 1,
+        "messages_data_0_index": 0,
+        "messages_prompt_tokens": 22,
+        "messages_total_tokens": 22,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm_raw": 1.00000000473,
+        "l2_norm_messages": 1.00000000473,
+        "cosine_raw_vs_official": 0.99999388963,
+        "cosine_messages_vs_official": 0.99999388963,
+        "max_abs_diff_messages_vs_raw": 0,
+        "byte_identical_to_raw_input_request": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-official-text-raw-literal",
+      "input": {
+        "description": "one user message whose content string is the official reference input",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"task: search result | query: What is the capital of France?\"}]}",
+        "official_case_id": "text-raw-literal",
+        "raw_input_request_body": "{\"input\":\"task: search result | query: What is the capital of France?\"}"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "data_0_index": 0,
+        "prompt_tokens": 16,
+        "total_tokens": 16,
+        "dimensions": 768,
+        "normalization": "l2",
+        "finite_and_unit_l2": true,
+        "cosine_vs_official_at_least": 0.999,
+        "byte_identical_to_raw_input_request": true
+      },
+      "actual": {
+        "raw_status": 200,
+        "messages_status": 200,
+        "messages_data_entries": 1,
+        "messages_data_0_index": 0,
+        "messages_prompt_tokens": 16,
+        "messages_total_tokens": 16,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm_raw": 0.999999998394,
+        "l2_norm_messages": 0.999999998394,
+        "cosine_raw_vs_official": 0.99999715652,
+        "cosine_messages_vs_official": 0.99999715652,
+        "max_abs_diff_messages_vs_raw": 0,
+        "byte_identical_to_raw_input_request": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-official-text-punctuation-whitespace",
+      "input": {
+        "description": "one user message whose content string is the official reference input",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"  Leading and trailing spaces, commas, semicolons; tabs\\tok!  \"}]}",
+        "official_case_id": "text-punctuation-whitespace",
+        "raw_input_request_body": "{\"input\":\"  Leading and trailing spaces, commas, semicolons; tabs\\tok!  \"}"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "data_0_index": 0,
+        "prompt_tokens": 18,
+        "total_tokens": 18,
+        "dimensions": 768,
+        "normalization": "l2",
+        "finite_and_unit_l2": true,
+        "cosine_vs_official_at_least": 0.999,
+        "byte_identical_to_raw_input_request": true
+      },
+      "actual": {
+        "raw_status": 200,
+        "messages_status": 200,
+        "messages_data_entries": 1,
+        "messages_data_0_index": 0,
+        "messages_prompt_tokens": 18,
+        "messages_total_tokens": 18,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm_raw": 1.00000000032,
+        "l2_norm_messages": 1.00000000032,
+        "cosine_raw_vs_official": 0.999994433434,
+        "cosine_messages_vs_official": 0.999994433434,
+        "max_abs_diff_messages_vs_raw": 0,
+        "byte_identical_to_raw_input_request": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-official-text-near-bucket",
+      "input": {
+        "description": "one user message whose content string is the official reference input",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.\"}]}",
+        "official_case_id": "text-near-bucket",
+        "raw_input_request_body": "{\"input\":\"A local embedding service should be predictable. It loads one model, reports its readiness honestly, and answers each request with a real vector, a real token count, and a clear error when an input cannot be served. Reproducible checks make those claims verifiable.\"}"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "data_0_index": 0,
+        "prompt_tokens": 53,
+        "total_tokens": 53,
+        "dimensions": 768,
+        "normalization": "l2",
+        "finite_and_unit_l2": true,
+        "cosine_vs_official_at_least": 0.999,
+        "byte_identical_to_raw_input_request": true
+      },
+      "actual": {
+        "raw_status": 200,
+        "messages_status": 200,
+        "messages_data_entries": 1,
+        "messages_data_0_index": 0,
+        "messages_prompt_tokens": 53,
+        "messages_total_tokens": 53,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm_raw": 1.00000000343,
+        "l2_norm_messages": 1.00000000343,
+        "cosine_raw_vs_official": 0.99999549924,
+        "cosine_messages_vs_official": 0.99999549924,
+        "max_abs_diff_messages_vs_raw": 0,
+        "byte_identical_to_raw_input_request": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-official-text-at-bucket-64",
+      "input": {
+        "description": "one user message whose content string is the official reference input",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds\"}]}",
+        "official_case_id": "text-at-bucket-64",
+        "raw_input_request_body": "{\"input\":\"EmbeddingGemma 2 maps text into a shared vector space. Short requests are served by the embed_64 function, which pools every token and normalizes the result. A nice natural sentence reaches the full sixty four token bucket boundary so that every row takes part in the mean pooling computation. This note adds\"}"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "data_0_index": 0,
+        "prompt_tokens": 64,
+        "total_tokens": 64,
+        "dimensions": 768,
+        "normalization": "l2",
+        "finite_and_unit_l2": true,
+        "cosine_vs_official_at_least": 0.999,
+        "byte_identical_to_raw_input_request": true
+      },
+      "actual": {
+        "raw_status": 200,
+        "messages_status": 200,
+        "messages_data_entries": 1,
+        "messages_data_0_index": 0,
+        "messages_prompt_tokens": 64,
+        "messages_total_tokens": 64,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm_raw": 1.00000000044,
+        "l2_norm_messages": 1.00000000044,
+        "cosine_raw_vs_official": 0.999995401067,
+        "cosine_messages_vs_official": 0.999995401067,
+        "max_abs_diff_messages_vs_raw": 0,
+        "byte_identical_to_raw_input_request": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-two-messages-ordered",
+      "input": {
+        "description": "two messages (user then assistant) whose ordered text equals the official sentence",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}]}",
+        "text_segments": 2,
+        "expected_samples": 1
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "indices": "0",
+        "prompt_tokens": 12,
+        "total_tokens": 12,
+        "dimensions": 768,
+        "normalization": "l2",
+        "byte_identical_to_raw_input_request": true,
+        "cosine_vs_official_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 1,
+        "prompt_tokens": 12,
+        "total_tokens": 12,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.99999999991,
+        "max_abs_diff_vs_raw_baseline": 0,
+        "cosine_vs_raw_baseline": 1,
+        "byte_identical_to_raw_baseline": true,
+        "cosine_vs_official_reference": 0.999984093537
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-content-parts-ordered",
+      "input": {
+        "description": "one message with two ordered type=text content parts joining to hello world",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hello\"},{\"type\":\"text\",\"text\":\"world\"}]}]}",
+        "text_segments": 2,
+        "expected_samples": 1
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "indices": "0",
+        "prompt_tokens": 4,
+        "total_tokens": 4,
+        "dimensions": 768,
+        "normalization": "l2",
+        "byte_identical_to_raw_input_request": true,
+        "cosine_vs_official_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 1,
+        "prompt_tokens": 4,
+        "total_tokens": 4,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.99999999478,
+        "max_abs_diff_vs_raw_baseline": 0,
+        "cosine_vs_raw_baseline": 1,
+        "byte_identical_to_raw_baseline": true,
+        "cosine_vs_official_reference": 0.999995605115
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-message-plus-parts-ordered",
+      "input": {
+        "description": "one string-content message followed by one message with a text part, joining to hello world",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"hello\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"world\"}]}]}",
+        "text_segments": 2,
+        "expected_samples": 1
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "indices": "0",
+        "prompt_tokens": 4,
+        "total_tokens": 4,
+        "dimensions": 768,
+        "normalization": "l2",
+        "byte_identical_to_raw_input_request": true,
+        "cosine_vs_official_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 1,
+        "prompt_tokens": 4,
+        "total_tokens": 4,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.99999999478,
+        "max_abs_diff_vs_raw_baseline": 0,
+        "cosine_vs_raw_baseline": 1,
+        "byte_identical_to_raw_baseline": true,
+        "cosine_vs_official_reference": 0.999995605115
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-separator-raw-equivalence",
+      "input": {
+        "description": "two text segments alpha and beta join with a single space into alpha beta",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"alpha\"},{\"role\":\"assistant\",\"content\":\"beta\"}]}",
+        "text_segments": 2,
+        "expected_samples": 1
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "indices": "0",
+        "prompt_tokens": 4,
+        "total_tokens": 4,
+        "dimensions": 768,
+        "normalization": "l2",
+        "byte_identical_to_raw_input_request": true
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 1,
+        "prompt_tokens": 4,
+        "total_tokens": 4,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.999999997291,
+        "max_abs_diff_vs_raw_baseline": 0,
+        "cosine_vs_raw_baseline": 1,
+        "byte_identical_to_raw_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-trailing-space-separator",
+      "input": {
+        "description": "a segment already ending in a space is not given a second separator before the next segment",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"hello \"},{\"role\":\"assistant\",\"content\":\"world\"}]}",
+        "text_segments": 2,
+        "expected_samples": 1
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "indices": "0",
+        "prompt_tokens": 4,
+        "total_tokens": 4,
+        "dimensions": 768,
+        "normalization": "l2",
+        "byte_identical_to_raw_input_request": true,
+        "cosine_vs_official_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 1,
+        "prompt_tokens": 4,
+        "total_tokens": 4,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 0.99999999478,
+        "max_abs_diff_vs_raw_baseline": 0,
+        "cosine_vs_raw_baseline": 1,
+        "byte_identical_to_raw_baseline": true,
+        "cosine_vs_official_reference": 0.999995605115
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-three-messages-roles",
+      "input": {
+        "description": "system, user and assistant messages join in order into alpha beta gamma as one sample",
+        "request_body": "{\"messages\":[{\"role\":\"system\",\"content\":\"alpha\"},{\"role\":\"user\",\"content\":\"beta\"},{\"role\":\"assistant\",\"content\":\"gamma\"}]}",
+        "text_segments": 3,
+        "expected_samples": 1
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 1,
+        "indices": "0",
+        "prompt_tokens": 5,
+        "total_tokens": 5,
+        "dimensions": 768,
+        "normalization": "l2",
+        "byte_identical_to_raw_input_request": true
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 1,
+        "prompt_tokens": 5,
+        "total_tokens": 5,
+        "dimensions": 768,
+        "finite": true,
+        "l2_norm": 1.00000000345,
+        "max_abs_diff_vs_raw_baseline": 0,
+        "cosine_vs_raw_baseline": 1,
+        "byte_identical_to_raw_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-supported-roles",
+      "input": {
+        "description": "each supported role transports the same ordered text without changing the embedding",
+        "request_body_template": "{\"messages\":[{\"role\":\"<supported-role>\",\"content\":\"hello world\"}]}"
+      },
+      "expected": {
+        "http_status": 200,
+        "each_role_byte_identical_to_raw_input_request": true,
+        "roles": 5
+      },
+      "actual": {
+        "roles": [
+          {
+            "role": "system",
+            "http_status": 200,
+            "byte_identical_to_raw_input_request": true
+          },
+          {
+            "role": "developer",
+            "http_status": 200,
+            "byte_identical_to_raw_input_request": true
+          },
+          {
+            "role": "user",
+            "http_status": 200,
+            "byte_identical_to_raw_input_request": true
+          },
+          {
+            "role": "assistant",
+            "http_status": 200,
+            "byte_identical_to_raw_input_request": true
+          },
+          {
+            "role": "tool",
+            "http_status": 200,
+            "byte_identical_to_raw_input_request": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-nested-official-mix",
+      "input": {
+        "description": "nested batch of four groups: string content, two ordered messages, ordered text parts, and Chinese text",
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"hello world\"}],[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}],[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hello\"},{\"type\":\"text\",\"text\":\"world\"}]}],[{\"role\":\"user\",\"content\":\"北京今天的天气怎么样？\"}]]}",
+        "group_ids": [
+          "G0",
+          "G1",
+          "G2",
+          "G3"
+        ],
+        "extra_options": ""
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 4,
+        "indices": "0..N-1 in group order",
+        "prompt_tokens": 28,
+        "total_tokens": 28,
+        "dimensions": 768,
+        "normalization": "l2",
+        "each_vector_exact_match_to_its_single_request": true,
+        "each_official_cosine_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 4,
+        "prompt_tokens": 28,
+        "total_tokens": 28,
+        "max_abs_diff_vs_single_request": 0,
+        "min_cosine_vs_official_reference": 0.999984093537,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "group_id": "G0",
+            "joined_text": "hello world",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-short",
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 1,
+            "group_id": "G1",
+            "joined_text": "The quick brown fox jumps over the lazy dog.",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999991,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-sentence",
+            "cosine_vs_official_reference": 0.999984093537,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 2,
+            "group_id": "G2",
+            "joined_text": "hello world",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-short",
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 3,
+            "group_id": "G3",
+            "joined_text": "北京今天的天气怎么样？",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.999999996971,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-zh-basic",
+            "cosine_vs_official_reference": 0.999997235884,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-nested-duplicates",
+      "input": {
+        "description": "nested batch with a repeated group at indices 0 and 2; duplicates evaluate independently",
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"hello world\"}],[{\"role\":\"user\",\"content\":\"北京今天的天气怎么样？\"}],[{\"role\":\"user\",\"content\":\"hello world\"}]]}",
+        "group_ids": [
+          "G0",
+          "G3",
+          "G0"
+        ],
+        "extra_options": ""
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 3,
+        "indices": "0..N-1 in group order",
+        "prompt_tokens": 16,
+        "total_tokens": 16,
+        "dimensions": 768,
+        "normalization": "l2",
+        "each_vector_exact_match_to_its_single_request": true,
+        "each_official_cosine_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 3,
+        "prompt_tokens": 16,
+        "total_tokens": 16,
+        "max_abs_diff_vs_single_request": 0,
+        "min_cosine_vs_official_reference": 0.999995605115,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "group_id": "G0",
+            "joined_text": "hello world",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-short",
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 1,
+            "group_id": "G3",
+            "joined_text": "北京今天的天气怎么样？",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.999999996971,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-zh-basic",
+            "cosine_vs_official_reference": 0.999997235884,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 2,
+            "group_id": "G0",
+            "joined_text": "hello world",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-short",
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-nested-reversed",
+      "input": {
+        "description": "nested batch in reverse group order maps each vector to its new index",
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"北京今天的天气怎么样？\"}],[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hello\"},{\"type\":\"text\",\"text\":\"world\"}]}],[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}],[{\"role\":\"user\",\"content\":\"hello world\"}]]}",
+        "group_ids": [
+          "G3",
+          "G2",
+          "G1",
+          "G0"
+        ],
+        "extra_options": ""
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 4,
+        "indices": "0..N-1 in group order",
+        "prompt_tokens": 28,
+        "total_tokens": 28,
+        "dimensions": 768,
+        "normalization": "l2",
+        "each_vector_exact_match_to_its_single_request": true,
+        "each_official_cosine_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 4,
+        "prompt_tokens": 28,
+        "total_tokens": 28,
+        "max_abs_diff_vs_single_request": 0,
+        "min_cosine_vs_official_reference": 0.999984093537,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "group_id": "G3",
+            "joined_text": "北京今天的天气怎么样？",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.999999996971,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-zh-basic",
+            "cosine_vs_official_reference": 0.999997235884,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 1,
+            "group_id": "G2",
+            "joined_text": "hello world",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-short",
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 2,
+            "group_id": "G1",
+            "joined_text": "The quick brown fox jumps over the lazy dog.",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999991,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-sentence",
+            "cosine_vs_official_reference": 0.999984093537,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 3,
+            "group_id": "G0",
+            "joined_text": "hello world",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-short",
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-nested-six-groups-with-roles",
+      "input": {
+        "description": "nested batch of six groups including a three-message role-ordered group and a repeated group",
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"hello world\"}],[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}],[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hello\"},{\"type\":\"text\",\"text\":\"world\"}]}],[{\"role\":\"user\",\"content\":\"北京今天的天气怎么样？\"}],[{\"role\":\"system\",\"content\":\"alpha\"},{\"role\":\"user\",\"content\":\"beta\"},{\"role\":\"assistant\",\"content\":\"gamma\"}],[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}]]}",
+        "group_ids": [
+          "G0",
+          "G1",
+          "G2",
+          "G3",
+          "G4",
+          "G1"
+        ],
+        "extra_options": ""
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 6,
+        "indices": "0..N-1 in group order",
+        "prompt_tokens": 45,
+        "total_tokens": 45,
+        "dimensions": 768,
+        "normalization": "l2",
+        "each_vector_exact_match_to_its_single_request": true,
+        "each_official_cosine_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 6,
+        "prompt_tokens": 45,
+        "total_tokens": 45,
+        "max_abs_diff_vs_single_request": 0,
+        "min_cosine_vs_official_reference": 0.999984093537,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "group_id": "G0",
+            "joined_text": "hello world",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-short",
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 1,
+            "group_id": "G1",
+            "joined_text": "The quick brown fox jumps over the lazy dog.",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999991,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-sentence",
+            "cosine_vs_official_reference": 0.999984093537,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 2,
+            "group_id": "G2",
+            "joined_text": "hello world",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-short",
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 3,
+            "group_id": "G3",
+            "joined_text": "北京今天的天气怎么样？",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.999999996971,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-zh-basic",
+            "cosine_vs_official_reference": 0.999997235884,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 4,
+            "group_id": "G4",
+            "joined_text": "alpha beta gamma",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000345,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 5,
+            "group_id": "G1",
+            "joined_text": "The quick brown fox jumps over the lazy dog.",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999991,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-sentence",
+            "cosine_vs_official_reference": 0.999984093537,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-nested-one-group-equals-single",
+      "input": {
+        "description": "a one-group nested batch must equal the equivalent single-group request",
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"hello world\"}]]}"
+      },
+      "expected": {
+        "http_status": 200,
+        "byte_identical_to_single_group_request": true
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 1,
+        "byte_identical_to_single_group_request": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-isolation-companions-right",
+      "input": {
+        "description": "target G1 at index 1 with companions G0 (left) and G3 (right); all items must equal their single requests",
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"hello world\"}],[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}],[{\"role\":\"user\",\"content\":\"北京今天的天气怎么样？\"}]]}",
+        "group_ids": [
+          "G0",
+          "G1",
+          "G3"
+        ],
+        "extra_options": "",
+        "note": "target group G1"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 3,
+        "indices": "0..N-1 in group order",
+        "prompt_tokens": 24,
+        "total_tokens": 24,
+        "dimensions": 768,
+        "normalization": "l2",
+        "each_vector_exact_match_to_its_single_request": true,
+        "each_official_cosine_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 3,
+        "prompt_tokens": 24,
+        "total_tokens": 24,
+        "max_abs_diff_vs_single_request": 0,
+        "min_cosine_vs_official_reference": 0.999984093537,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "group_id": "G0",
+            "joined_text": "hello world",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-short",
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 1,
+            "group_id": "G1",
+            "joined_text": "The quick brown fox jumps over the lazy dog.",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999991,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-sentence",
+            "cosine_vs_official_reference": 0.999984093537,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 2,
+            "group_id": "G3",
+            "joined_text": "北京今天的天气怎么样？",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.999999996971,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-zh-basic",
+            "cosine_vs_official_reference": 0.999997235884,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-isolation-companion-replaced",
+      "input": {
+        "description": "target G1 at index 1 while the right companion changes from G3 to G4; target must remain identical",
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"hello world\"}],[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}],[{\"role\":\"system\",\"content\":\"alpha\"},{\"role\":\"user\",\"content\":\"beta\"},{\"role\":\"assistant\",\"content\":\"gamma\"}]]}",
+        "group_ids": [
+          "G0",
+          "G1",
+          "G4"
+        ],
+        "extra_options": "",
+        "note": "target group G1"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 3,
+        "indices": "0..N-1 in group order",
+        "prompt_tokens": 21,
+        "total_tokens": 21,
+        "dimensions": 768,
+        "normalization": "l2",
+        "each_vector_exact_match_to_its_single_request": true,
+        "each_official_cosine_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 3,
+        "prompt_tokens": 21,
+        "total_tokens": 21,
+        "max_abs_diff_vs_single_request": 0,
+        "min_cosine_vs_official_reference": 0.999984093537,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "group_id": "G0",
+            "joined_text": "hello world",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-short",
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 1,
+            "group_id": "G1",
+            "joined_text": "The quick brown fox jumps over the lazy dog.",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999991,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-sentence",
+            "cosine_vs_official_reference": 0.999984093537,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 2,
+            "group_id": "G4",
+            "joined_text": "alpha beta gamma",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000345,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-isolation-target-moved",
+      "input": {
+        "description": "target G1 moved to the final index after G3, G0 and G4; target must remain identical",
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"北京今天的天气怎么样？\"}],[{\"role\":\"user\",\"content\":\"hello world\"}],[{\"role\":\"system\",\"content\":\"alpha\"},{\"role\":\"user\",\"content\":\"beta\"},{\"role\":\"assistant\",\"content\":\"gamma\"}],[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}]]}",
+        "group_ids": [
+          "G3",
+          "G0",
+          "G4",
+          "G1"
+        ],
+        "extra_options": "",
+        "note": "target group G1 at index 3"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 4,
+        "indices": "0..N-1 in group order",
+        "prompt_tokens": 29,
+        "total_tokens": 29,
+        "dimensions": 768,
+        "normalization": "l2",
+        "each_vector_exact_match_to_its_single_request": true,
+        "each_official_cosine_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 4,
+        "prompt_tokens": 29,
+        "total_tokens": 29,
+        "max_abs_diff_vs_single_request": 0,
+        "min_cosine_vs_official_reference": 0.999984093537,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "group_id": "G3",
+            "joined_text": "北京今天的天气怎么样？",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.999999996971,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-zh-basic",
+            "cosine_vs_official_reference": 0.999997235884,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 1,
+            "group_id": "G0",
+            "joined_text": "hello world",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999478,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-short",
+            "cosine_vs_official_reference": 0.999995605115,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 2,
+            "group_id": "G4",
+            "joined_text": "alpha beta gamma",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 1.00000000345,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 3,
+            "group_id": "G1",
+            "joined_text": "The quick brown fox jumps over the lazy dog.",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999991,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-sentence",
+            "cosine_vs_official_reference": 0.999984093537,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-isolation-adjacent-duplicates",
+      "input": {
+        "description": "two adjacent copies of target G1 in one batch; both must equal the single-request vector",
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}],[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}]]}",
+        "group_ids": [
+          "G1",
+          "G1"
+        ],
+        "extra_options": "",
+        "note": "target group G1 at indices 0 and 1"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 2,
+        "indices": "0..N-1 in group order",
+        "prompt_tokens": 24,
+        "total_tokens": 24,
+        "dimensions": 768,
+        "normalization": "l2",
+        "each_vector_exact_match_to_its_single_request": true,
+        "each_official_cosine_at_least": 0.999
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 2,
+        "prompt_tokens": 24,
+        "total_tokens": 24,
+        "max_abs_diff_vs_single_request": 0,
+        "min_cosine_vs_official_reference": 0.999984093537,
+        "all_indices_ok": true,
+        "all_exact_single_match": true,
+        "all_finite_unit_vectors": true,
+        "per_item": [
+          {
+            "index": 0,
+            "group_id": "G1",
+            "joined_text": "The quick brown fox jumps over the lazy dog.",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999991,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-sentence",
+            "cosine_vs_official_reference": 0.999984093537,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          },
+          {
+            "index": 1,
+            "group_id": "G1",
+            "joined_text": "The quick brown fox jumps over the lazy dog.",
+            "dimensions": 768,
+            "finite": true,
+            "l2_norm": 0.99999999991,
+            "max_abs_diff_vs_single_request": 0,
+            "cosine_vs_single_request": 1,
+            "official_case_id": "text-en-sentence",
+            "cosine_vs_official_reference": 0.999984093537,
+            "official_cosine_ok": true,
+            "index_and_object_ok": true,
+            "exact_single_match": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-nested-mrl-128",
+      "input": {
+        "description": "nested batch with dimensions=128 must match individual messages requests at 128-d",
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"hello world\"}],[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}]],\"dimensions\":128}"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 2,
+        "dimensions": 128,
+        "index_signature": "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283",
+        "prompt_tokens": 16,
+        "total_tokens": 16,
+        "each_vector_exact_match_to_single_128_request": true
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 2,
+        "dimensions": 128,
+        "index_signature": "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283",
+        "prompt_tokens": 16,
+        "total_tokens": 16,
+        "max_abs_diff_vs_single_128_request": 0,
+        "per_item": [
+          {
+            "index": 0,
+            "group_id": "G0",
+            "dimensions": 128,
+            "finite": true,
+            "l2_norm": 0.99999999156,
+            "max_abs_diff_vs_single_128_request": 0,
+            "ok": true
+          },
+          {
+            "index": 1,
+            "group_id": "G1",
+            "dimensions": 128,
+            "finite": true,
+            "l2_norm": 1.0000000109,
+            "max_abs_diff_vs_single_128_request": 0,
+            "ok": true
+          }
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-single-query-equals-raw-query",
+      "input": {
+        "description": "single message group with top-level input_type=query equals the raw query request",
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"hello world\"}],\"input_type\":\"query\"}",
+        "raw_query_request_body": "{\"input\":\"hello world\",\"input_type\":\"query\"}"
+      },
+      "expected": {
+        "http_status": 200,
+        "byte_identical_to_raw_query_request": true
+      },
+      "actual": {
+        "messages_status": 200,
+        "raw_query_status": 200,
+        "messages_prompt_tokens": 11,
+        "raw_query_prompt_tokens": 11,
+        "byte_identical_to_raw_query_request": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-nested-document-matches-raw-document",
+      "input": {
+        "description": "nested batch with top-level input_type=document routes every group and matches raw document baselines",
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"hello world\"}],[{\"role\":\"user\",\"content\":\"The quick brown\"},{\"role\":\"assistant\",\"content\":\"fox jumps over the lazy dog.\"}]],\"input_type\":\"document\"}",
+        "raw_document_baseline_bodies": "[\"hello world\",\"The quick brown fox jumps over the lazy dog.\"]"
+      },
+      "expected": {
+        "http_status": 200,
+        "data_entries": 2,
+        "prompt_tokens": 28,
+        "total_tokens": 28,
+        "each_vector_exact_match_to_raw_document_request": true
+      },
+      "actual": {
+        "http_status": 200,
+        "data_entries": 2,
+        "prompt_tokens": 28,
+        "total_tokens": 28,
+        "max_abs_diff_vs_raw_document_baseline": 0
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "input-contract-regression-after-messages",
+      "input": {
+        "description": "existing input string array and flat text object remain unchanged after messages support",
+        "request_bodies": "[\"{\\\"input\\\":[\\\"hello world\\\",\\\"北京今天的天气怎么样？\\\"]}\",\"{\\\"input\\\":{\\\"text\\\":\\\"hello world\\\"}}\"]"
+      },
+      "expected": {
+        "string_array_http_status": 200,
+        "string_array_entries": 2,
+        "string_array_prompt_tokens": 12,
+        "flat_text_object_byte_identical_to_string_input": true
+      },
+      "actual": {
+        "string_array_http_status": 200,
+        "string_array_entries": 2,
+        "string_array_prompt_tokens": 12,
+        "flat_text_object_status": 200,
+        "flat_text_object_byte_identical_to_string_input": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-both-input-and-messages",
+      "input": {
+        "request_body": "{\"input\":\"hello world\",\"messages\":[{\"role\":\"user\",\"content\":\"hello world\"}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "mutually exclusive",
+          "input",
+          "messages"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'input' and 'messages' are mutually exclusive; provide exactly one of them in a single request",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-neither-input-nor-messages",
+      "input": {
+        "request_body": "{\"model\":\"embeddinggemma-2\"}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "mutually exclusive",
+          "input",
+          "messages"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "one of 'input' or 'messages' is required and must be provided; 'input' and 'messages' are mutually exclusive",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-messages-null",
+      "input": {
+        "request_body": "{\"messages\":null}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "messages"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' must be an array of {role, content} message objects (one group) or an array of message-list groups (batch)",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-messages-empty-array",
+      "input": {
+        "request_body": "{\"messages\":[]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "messages",
+          "empty"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' must not be an empty array; send one non-empty message-list group or a non-empty array of groups",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-messages-not-array",
+      "input": {
+        "request_body": "{\"messages\":{\"role\":\"user\",\"content\":\"hi\"}}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "messages"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' must be an array of {role, content} message objects (one group) or an array of message-list groups (batch)",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-single-group-mixed-with-nested",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"},[{\"role\":\"user\",\"content\":\"x\"}]]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "mix"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' must not mix message objects and nested message-list groups",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-nested-group-empty",
+      "input": {
+        "request_body": "{\"messages\":[[]]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "group 0",
+          "empty"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' group 0 must not be empty",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-triple-nested",
+      "input": {
+        "request_body": "{\"messages\":[[[{\"role\":\"user\",\"content\":\"hi\"}]]]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "group 0",
+          "object"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' group 0 message 0 must be an object with 'role' and 'content'",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-missing-role",
+      "input": {
+        "request_body": "{\"messages\":[{\"content\":\"hi\"}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "role"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' message 0 is missing required 'role'",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-unknown-role",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"wizard\",\"content\":\"hi\"}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "role",
+          "wizard"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' message 0: unsupported 'role' 'wizard'; supported roles are system, developer, user, assistant and tool",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-missing-content",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\"}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "content"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' message 0 is missing required 'content'",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-content-empty-array",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":[]}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "content",
+          "empty"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' message 0: 'content' array must not be empty",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-text-part-missing-type",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":[{\"text\":\"hi\"}]}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "type"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' message 0 content part 0 must contain a non-empty string 'type'",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-text-part-missing-text",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\"}]}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "'text'"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' message 0 content part 0 of type 'text' requires a string 'text' field",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-text-part-unknown-field",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\",\"bogus\":1}]}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "unknown field",
+          "bogus"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "unknown field 'bogus' in 'messages' message 0 content part 0",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-empty-text-content",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"\"}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "non-empty text"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' must contain non-empty text content",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-media-image-part",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"before\"},{\"type\":\"image\",\"image\":\"/tmp/a.png\"},{\"type\":\"text\",\"text\":\"after\"}]}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "unsupported content part type 'image'",
+          "text parts only"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "unsupported content part type 'image' in 'messages' message 0: ordered messages support text parts only in this build; image, audio and video parts are not implemented for messages",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-media-audio-part",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"audio\",\"audio\":\"/tmp/a.wav\"}]}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "unsupported content part type 'audio'",
+          "text parts only"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "unsupported content part type 'audio' in 'messages' message 0: ordered messages support text parts only in this build; image, audio and video parts are not implemented for messages",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-media-video-part",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"video\",\"video\":\"/tmp/a.mp4\"}]}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "unsupported content part type 'video'",
+          "text parts only"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "unsupported content part type 'video' in 'messages' message 0: ordered messages support text parts only in this build; image, audio and video parts are not implemented for messages",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-media-image-url-remote",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"http://example.com/a.png\"}}]}]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "unsupported content part type 'image_url'",
+          "text parts only"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "unsupported content part type 'image_url' in 'messages' message 0: ordered messages support text parts only in this build; image, audio and video parts are not implemented for messages",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-unknown-top-level-field",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"bogus\":1}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "unknown field",
+          "bogus"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "unknown field 'bogus'",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-unsupported-dimensions",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"dimensions\":384}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "dimensions",
+          "384"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'dimensions' value 384 is not supported; supported dimensions are [128, 256, 512, 768]",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-base64-encoding",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"encoding_format\":\"base64\"}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "only 'float'"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "encoding_format 'base64' is not supported; only 'float' is supported",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-prompt-name-conflict",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"input_type\":\"query\",\"prompt_name\":\"STS\"}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "prompt_name",
+          "input_type"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'prompt_name' cannot be combined with non-raw 'input_type' 'query'; omit 'input_type' (default raw) when selecting an official prompt_name",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-nested-invalid-trailing-group",
+      "input": {
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"hello world\"}],[{\"role\":\"user\",\"content\":\"\"}]]}",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "group 1",
+          "non-empty text"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "'messages' group 1 must contain non-empty text content",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-overlong-single-group",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\",\"content\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}",
+        "expected_samples": "none (request rejected as a whole)",
+        "overflow_input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "overflow_token_count": 77
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "too long",
+          "77",
+          "64"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "input is too long: 77 tokens exceeds the configured 64-token context limit; start the service with --allow-truncate to explicitly truncate the input",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-overlong-nested-batch",
+      "input": {
+        "request_body": "{\"messages\":[[{\"role\":\"user\",\"content\":\"hello world\"}],[{\"role\":\"user\",\"content\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],[{\"role\":\"user\",\"content\":\"北京今天的天气怎么样？\"}]]}",
+        "expected_samples": "none (request rejected as a whole)",
+        "overflow_input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "overflow_token_count": 77
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "batch element at index 1",
+          "too long",
+          "77",
+          "64"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "batch element at index 1: input is too long: 77 tokens exceeds the configured 64-token context limit; start the service with --allow-truncate to explicitly truncate the input",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    },
+    {
+      "id": "messages-reject-malformed-json",
+      "input": {
+        "request_body": "{\"messages\":[{\"role\":\"user\"",
+        "expected_samples": "none (request rejected as a whole)"
+      },
+      "expected": {
+        "http_status": 400,
+        "json_error_object": true,
+        "error_mentions": [
+          "invalid JSON"
+        ],
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "actual": {
+        "http_status": 400,
+        "error": "invalid JSON: unterminated JSON object at offset 27",
+        "no_data_field": true,
+        "recovery_http_status": 200,
+        "recovery_byte_identical_to_valid_baseline": true
+      },
+      "verdict": "PASS"
+    }
+  ],
+  "checks_total": 70,
+  "checks_failed": 0,
+  "verdict": "PASS",
+  "checks_total": 71,
+  "checks_failed": 0,
+  "verdict": "PASS"
+}
+

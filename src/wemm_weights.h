@@ -29,6 +29,7 @@ class SafetensorsFile {
   static SafetensorsFile open_readonly(const std::string &path);
 
   bool contains(const std::string &name) const { return tensors_.count(name) != 0; }
+  std::vector<std::string> tensor_names() const;
   const SafetensorInfo &info(const std::string &name) const;
   // Names of all non-metadata tensors in the mapped header (sorted).
   std::vector<std::string> names() const;

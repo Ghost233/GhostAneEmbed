@@ -1,0 +1,508 @@
+{
+  "task": "T32",
+  "issue": "Ghost233/GhostAneEmbed#44",
+  "parent_issue": "Ghost233/Ghost233HomeRepo#13",
+  "user_stories": [
+    14,
+    20
+  ],
+  "branch": "issue/44-t32-auto-quant-selection",
+  "base_head": "33abb8e750de7f7b18e0a98a181f35072756ae001d01327a0ac4ecc3baa046a8",
+  "worktree": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t32-auto-quant-selection",
+  "binary_sha256": "9d8e1a1f42acb246206161ca3a3c76963b2a4771846e35b7cafa11e97359bd69",
+  "environment": {
+    "os": "macOS 27.2.1 (26B131)",
+    "kernel": "Darwin 27.2.0 arm64",
+    "machine": "Apple M5 Pro arm64",
+    "home": "/tmp/ghostane-t32-home",
+    "tmpdir": "/tmp/ghostane-t32-tmp",
+    "warm_cache_clone_source": "/Volumes/外挂/cache/ghostane-wave5-main-cache",
+    "warm_cache_clone": "/tmp/ghostane-t32-cache",
+    "gemma_model_readonly": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+    "runtime_python_dependency": false
+  },
+  "selection_rule": {
+    "records_format": "GhostAneEmbed|quant-selection-records-v1",
+    "identity_match": [
+      "backend",
+      "model",
+      "input_version"
+    ],
+    "candidate_identity": "effective_profile (actual execution profile; requested_quant is provenance only)",
+    "dedupe": "group matching records by effective_profile; original/fp16 names for same actual profile count once; conservative worst p50=max and throughput=min within group; any failing record rejects whole group",
+    "thresholds": {
+      "fp16_or_high_precision_source_official": 0.999,
+      "fp16_or_high_precision_source_same_source_dequantized": 0.995,
+      "w8a16_or_w8a8_official": 0.995,
+      "w4a16_same_source_dequantized_only": 0.995,
+      "required_accuracy_flags": [
+        "finite",
+        "l2_normalized",
+        "per_bucket_dimension_checked"
+      ]
+    },
+    "implemented_profiles_in_this_build": {
+      "gemma-coreml": [
+        "fp16"
+      ],
+      "wemm-private-ane": [
+        "ane-fp16+cpu-fp32"
+      ]
+    },
+    "ranking": "highest throughput_vectors_per_second; tie lower p50_latency_ms; tie lexicographic effective_profile",
+    "fallback_policy": "requested_quant remains auto; actual effective_profile is original fidelity baseline; reason reported"
+  },
+  "decision_reasons": [
+    "fastest-qualified-profile",
+    "no-records-source",
+    "no-records",
+    "no-matching-records",
+    "no-qualified-profiles",
+    "no-implemented-profiles"
+  ],
+  "rejection_reasons": [
+    "missing-accuracy",
+    "invalid-accuracy-reference",
+    "invalid-accuracy-value",
+    "accuracy-gates-failed",
+    "accuracy-below-threshold",
+    "missing-performance",
+    "invalid-performance",
+    "unsupported-profile-class",
+    "profile-not-implemented"
+  ],
+  "public_reporting": {
+    "endpoints": [
+      "GET /props",
+      "GET /v1/models",
+      "POST /v1/embeddings"
+    ],
+    "fields": [
+      "requested_quant",
+      "effective_profile",
+      "profile",
+      "quant_selection"
+    ],
+    "quant_selection_fields": [
+      "decision",
+      "reason",
+      "detail",
+      "input_version",
+      "records_source",
+      "records_provided",
+      "records_total",
+      "matching_records",
+      "unique_profiles",
+      "selected_profile",
+      "qualified_candidates",
+      "rejected"
+    ],
+    "explicit_modes_have_quant_selection": false,
+    "startup_log": "ane quant selection: requested_quant=auto effective_profile=... decision=... reason=... input_version=..."
+  },
+  "isolation": {
+    "gemma_input_version": "010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec",
+    "default_original_signature_768": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+    "auto_signature_768": "9f381d534c2183f90ae50e48efbcd204585731871e1a1b7a60af6b65d6aa4bfa",
+    "auto_preimage_suffix": "|requested_quant=auto",
+    "original_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine",
+    "auto_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine|requested_quant=auto",
+    "coreml_cache_keys": {
+      "original": "e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e",
+      "auto": "b776694da6e865c6a4e043af4b548faac6d1021eabbf177b359584900d6ee0a2",
+      "distinct": true
+    },
+    "auto_manifest": {
+      "requested_quant": "auto",
+      "profile": "fp16",
+      "source_sha256_equals_input_version": true
+    },
+    "original_manifest": {
+      "requested_quant": "original",
+      "profile": "fp16"
+    },
+    "root_conclusion": "auto fallback/selected share auto cache/signature because actual profile and requested_quant are same; both are isolated from original and explicit fp16"
+  },
+  "replay_records": {
+    "directory": "docs/evidence/t32-records",
+    "synthetic_fixture_disclaimer": "All fixtures are synthetic replay inputs, not new hardware performance or low-precision accuracy measurements.",
+    "files": {
+      "zero-qualified-accuracy-fail.json": {
+        "sha256": "7bb2104531cdd7379857df8e1d1b43ed9ba9044f7d2aab337caa3c67d7e929c4",
+        "scenario": "two records below threshold -> fallback no-qualified-profiles"
+      },
+      "zero-qualified-unimplemented.json": {
+        "sha256": "e5135cc07c18d95c17040a8c6adf2869ba21bc5caa4ec7cd626cc42d804408ec",
+        "scenario": "w8a16 qualified but not implemented in current build -> fallback no-implemented-profiles; selected when implemented set includes w8a16"
+      },
+      "zero-unrelated-backend-version.json": {
+        "sha256": "123e5c2cde663e1365a53e17e7b2b79fa00f8a47f7aebf0c29c165480a088670",
+        "scenario": "WeMM backend + other input_version -> fallback no-matching-records"
+      },
+      "one-qualified-selected-duplicate.json": {
+        "sha256": "d54397981b8c56ef9172308fcdd601742bdc71a2db8354a616058f582efb2ea3",
+        "scenario": "original+fp16 same actual fp16 -> one candidate record_count=2 p50=4.2 throughput=230 selected fp16"
+      },
+      "multiple-qualified-mixed-accuracy.json": {
+        "sha256": "3725e67a511566f4b7f7af41fda3f3550b84b9a84828830a24aad4c1122f2d5a",
+        "scenario": "4 actual profiles; w8a8 accuracy fail removed; full implementation selects w4a16 (540>320>240.1); current build selects implemented fp16 and rejects unimplemented w8a16/w4a16"
+      },
+      "precision-gates-fail.json": {
+        "sha256": "7c374a546fffe1d33067a30a50c4790d718386ab4fc1fb4e727b54f682a946bc",
+        "scenario": "accuracy gates false and zero performance -> rejected accuracy-gates-failed / invalid-performance"
+      }
+    }
+  },
+  "unit_tests": [
+    {
+      "name": "ane_quant_auto_tests",
+      "checks": 104,
+      "failures": 0,
+      "exit_code": 0
+    },
+    {
+      "name": "ane_quant_tests",
+      "checks": 100,
+      "failures": 0,
+      "exit_code": 0
+    },
+    {
+      "name": "model_metadata_tests",
+      "checks": 147,
+      "failures": 0,
+      "exit_code": 0
+    },
+    {
+      "name": "embedding_http_tests",
+      "checks": 268,
+      "failures": 0,
+      "exit_code": 0
+    },
+    {
+      "name": "cli_long_text_tests",
+      "checks": 43,
+      "failures": 0,
+      "exit_code": 0
+    },
+    {
+      "name": "pooling_tests",
+      "checks": 97,
+      "failures": 0,
+      "exit_code": 0
+    },
+    {
+      "name": "selfcheck_cli_tests",
+      "checks": 28,
+      "failures": 0,
+      "exit_code": 0
+    },
+    {
+      "name": "metrics_tests",
+      "checks": 136,
+      "failures": 0,
+      "exit_code": 0
+    },
+    {
+      "name": "instance_alias_tests",
+      "checks": 57,
+      "failures": 0,
+      "exit_code": 0
+    }
+  ],
+  "ctest": {
+    "command": "ctest --test-dir build -R '^(ane_quant_auto|ane_quant|model_metadata|embedding_http|cli_long_text|pooling|selfcheck_cli|metrics|instance_alias|ane_quant_auto_blackbox)$' --output-on-failure",
+    "passed": 10,
+    "total": 10,
+    "exit_code": 0,
+    "total_time_seconds": 120.63,
+    "auto_blackbox_seconds": 120.58,
+    "output_file": "docs/evidence/t32-auto-quant-selection.ctest.txt"
+  },
+  "blackbox": {
+    "name": "ane_quant_auto_blackbox_tests",
+    "checks": 114,
+    "failures": 0,
+    "exit_code": 0,
+    "output_file": "docs/evidence/t32-auto-quant-selection.blackbox-tests.txt",
+    "model": "EmbeddingGemma 2 Core ML (embeddinggemma-2)",
+    "cases": [
+      {
+        "run": "default_original",
+        "args": [],
+        "expected": "original/fp16, warm hit, official cosine>=0.999, no quant_selection",
+        "actual": {
+          "decision": "explicit-original",
+          "cache_key": "e6bd...",
+          "cache_decision": "hit",
+          "compile_calls": 0,
+          "signature_768": "0eef...",
+          "min_official_cosine": 0.999984093537,
+          "vectors_equal_default": true
+        }
+      },
+      {
+        "run": "explicit_original_with_records",
+        "args": [
+          "--ane-quant",
+          "original",
+          "--ane-quant-records",
+          "one-qualified-selected-duplicate.json"
+        ],
+        "expected": "explicit original precedence, records ignored",
+        "actual": {
+          "requested_quant": "original",
+          "selection_absent": true,
+          "cache_key": "e6bd...",
+          "compile_calls": 0,
+          "vectors_equal_default": true
+        }
+      },
+      {
+        "run": "auto_no_records",
+        "args": [
+          "--ane-quant",
+          "auto"
+        ],
+        "expected": "fallback-original/no-records-source, auto isolation",
+        "actual": {
+          "decision": "fallback-original",
+          "reason": "no-records-source",
+          "selected_profile": null,
+          "records_source": null,
+          "records_total": 0,
+          "matching_records": 0,
+          "unique_profiles": 0,
+          "cache_key": "b776...",
+          "first_decision": "miss",
+          "first_compile_calls": 1,
+          "min_official_cosine": 0.999984093537,
+          "vectors_equal_default": true,
+          "auto_preimage_equals_original_plus_auto_suffix": true
+        }
+      },
+      {
+        "run": "auto_accuracy_fail",
+        "expected": "reject fp16 accuracy 0.998 and w8a8 0.9949; fallback no-qualified-profiles",
+        "actual": {
+          "decision": "fallback-original",
+          "reason": "no-qualified-profiles",
+          "unique_profiles": 2,
+          "qualified_count": 0,
+          "rejected": [
+            "fp16:accuracy-below-threshold",
+            "w8a8:accuracy-below-threshold"
+          ],
+          "cache_decision": "hit",
+          "compile_calls": 0,
+          "vectors_equal_default": true
+        }
+      },
+      {
+        "run": "auto_unimplemented",
+        "expected": "exclude qualified w8a16; fallback no-implemented-profiles",
+        "actual": {
+          "decision": "fallback-original",
+          "reason": "no-implemented-profiles",
+          "unique_profiles": 1,
+          "qualified_count": 0,
+          "rejected": [
+            "w8a16:profile-not-implemented"
+          ],
+          "cache_decision": "hit",
+          "compile_calls": 0,
+          "vectors_equal_default": true
+        }
+      },
+      {
+        "run": "auto_unrelated",
+        "expected": "WeMM + other input version do not match; fallback no-matching-records",
+        "actual": {
+          "decision": "fallback-original",
+          "reason": "no-matching-records",
+          "records_total": 2,
+          "matching_records": 0,
+          "unique_profiles": 0,
+          "cache_decision": "hit",
+          "compile_calls": 0,
+          "vectors_equal_default": true
+        }
+      },
+      {
+        "run": "auto_selected_duplicate",
+        "expected": "original+fp16 same actual fp16 -> one candidate selected",
+        "actual": {
+          "decision": "selected",
+          "reason": "fastest-qualified-profile",
+          "selected_profile": "fp16",
+          "records_total": 2,
+          "matching_records": 2,
+          "unique_profiles": 1,
+          "qualified_count": 1,
+          "rejected_count": 0,
+          "record_count": 2,
+          "request_names": [
+            "fp16",
+            "original"
+          ],
+          "p50_latency_ms": 4.2,
+          "throughput_vectors_per_second": 230,
+          "cache_decision": "hit",
+          "compile_calls": 0,
+          "vectors_equal_default": true,
+          "min_official_cosine": 0.999984093537
+        }
+      }
+    ],
+    "cli_errors": [
+      {
+        "input": "missing records file",
+        "exit": 1,
+        "diagnostic_contains": "cannot read quant records file",
+        "listened": false
+      },
+      {
+        "input": "malformed JSON records",
+        "exit": 1,
+        "diagnostic_contains": "invalid quant records JSON",
+        "listened": false
+      },
+      {
+        "input": "wrong format",
+        "exit": 1,
+        "diagnostic_contains": "format",
+        "listened": false
+      },
+      {
+        "input": "record missing effective_profile",
+        "exit": 1,
+        "diagnostic_contains": "effective_profile",
+        "listened": false
+      },
+      {
+        "input": "--ane-quant auto2 --version",
+        "exit": 2,
+        "diagnostic_contains": "invalid value for '--ane-quant'"
+      },
+      {
+        "input": "duplicate --ane-quant-records",
+        "exit": 2,
+        "diagnostic_contains": "more than once"
+      },
+      {
+        "input": "--ane-quant-records x --self-check",
+        "exit": 2,
+        "diagnostic_contains": "only valid in serving mode"
+      },
+      {
+        "input": "--ane-quant w8a8 --version",
+        "exit": 1,
+        "diagnostic_contains": "reserved but unsupported"
+      }
+    ],
+    "readonly_source_unchanged": true
+  },
+  "service_captures": {
+    "directory_prefix": "docs/evidence/t32-gemma-*",
+    "runs": [
+      {
+        "name": "default_original_warm",
+        "requested_quant": "original",
+        "effective_profile": "fp16",
+        "quant_selection": null,
+        "cache_decision": "hit",
+        "compile_calls": 0,
+        "key": "e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e"
+      },
+      {
+        "name": "auto_no_records",
+        "requested_quant": "auto",
+        "effective_profile": "fp16",
+        "decision": "fallback-original",
+        "reason": "no-records-source",
+        "selected_profile": null,
+        "cache_decision": "hit",
+        "compile_calls": 0,
+        "key": "b776694da6e865c6a4e043af4b548faac6d1021eabbf177b359584900d6ee0a2"
+      },
+      {
+        "name": "auto_selected_duplicate",
+        "requested_quant": "auto",
+        "effective_profile": "fp16",
+        "decision": "selected",
+        "reason": "fastest-qualified-profile",
+        "selected_profile": "fp16",
+        "unique_profiles": 1,
+        "record_count": 2,
+        "request_names": [
+          "fp16",
+          "original"
+        ],
+        "p50_latency_ms": 4.2,
+        "throughput_vectors_per_second": 230,
+        "cache_decision": "hit",
+        "compile_calls": 0
+      },
+      {
+        "name": "auto_multiple_mixed_accuracy",
+        "requested_quant": "auto",
+        "effective_profile": "fp16",
+        "decision": "selected",
+        "reason": "fastest-qualified-profile",
+        "selected_profile": "fp16",
+        "qualified": [
+          "fp16"
+        ],
+        "rejected": [
+          "w8a16:profile-not-implemented",
+          "w8a8:accuracy-below-threshold",
+          "w4a16:profile-not-implemented"
+        ],
+        "cache_decision": "hit",
+        "compile_calls": 0
+      },
+      {
+        "name": "auto_accuracy_fail",
+        "requested_quant": "auto",
+        "effective_profile": "fp16",
+        "decision": "fallback-original",
+        "reason": "no-qualified-profiles",
+        "rejected": [
+          "fp16:accuracy-below-threshold",
+          "w8a8:accuracy-below-threshold"
+        ],
+        "cache_decision": "hit",
+        "compile_calls": 0
+      },
+      {
+        "name": "auto_unimplemented",
+        "requested_quant": "auto",
+        "effective_profile": "fp16",
+        "decision": "fallback-original",
+        "reason": "no-implemented-profiles",
+        "rejected": [
+          "w8a16:profile-not-implemented"
+        ],
+        "cache_decision": "hit",
+        "compile_calls": 0
+      },
+      {
+        "name": "auto_unrelated",
+        "requested_quant": "auto",
+        "effective_profile": "fp16",
+        "decision": "fallback-original",
+        "reason": "no-matching-records",
+        "records_total": 2,
+        "matching_records": 0,
+        "cache_decision": "hit",
+        "compile_calls": 0
+      }
+    ]
+  },
+  "scope_notes": [
+    "Synthetic replay fixture values validate selection rules only; no claim of new hardware performance or low-precision accuracy.",
+    "Real backend multi-profile auto acceptance remains with T53c (Core ML) and T53d (private ANE; no cross-backend borrowing).",
+    "WeMM auto policy/backend isolation/prehash identity covered by pure unit tests; T32 real-process blackbox is EmbeddingGemma 2 Core ML.",
+    "T28 ane_quant_blackbox_tests updated and rebuilt; full T28 dual-backend blackbox matrix not rerun in this worktree (T28 unit 100 checks passed; T32 blackbox exercised real default/explicit original Gemma path).",
+    "No git add/commit/push or branch switching performed; main checkout read-only."
+  ]
+}

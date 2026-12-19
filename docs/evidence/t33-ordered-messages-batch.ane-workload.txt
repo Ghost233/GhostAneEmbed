@@ -1,0 +1,2 @@
+workload: pid=2316 port=53105 warmup=10/10 nested_batch_requests_ok=60/60 vectors=240 tokens=1680 group_order=[hello world; two-message sentence; two text parts; zh]
+service_exit=0

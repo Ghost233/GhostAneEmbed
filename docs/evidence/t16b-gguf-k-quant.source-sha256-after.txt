@@ -1,0 +1,6 @@
+da355e8aaa8c2765109607b6177cd12a82c0ea30e17aed9b3b829bf9a94567e3  181694752  /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q4_K_M.gguf
+70f6be3048b9494740522e5214ba87ff5f44adc790514de495a103598c98ec12  212758816  /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q5_K_M.gguf
+1f1aaf23cb3b5a9723ade5e2bf034dd33681729995f36c52b56e6b54c07f6fce  245764384  /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q6_K.gguf
+68654c7b12a2f62b87f7a5bda334172c8c29c3e4a1f9f21c63726a591d26e518  148869408  /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q3_K_M.gguf
+3ca6bcb655592ba93a237d501d1de7dbdbc0baeeb34eaa2607a4b3ddba70f764  120394016  /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q2_K.gguf
+bb67008c80491fd939722ea5cf7c4709834308bcc110dd7d9dd43334170d7a72  184029472  /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q4_K_M-mix-Q8_0.gguf

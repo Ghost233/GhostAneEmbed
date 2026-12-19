@@ -1,13 +1,27 @@
 #include "model_metadata.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
+#include <cstdio>
 
 #include "embedding_http.h"
 #include "json.h"
 #include "wemm_weights.h"
 
 namespace ghostane {
+
+namespace {
+
+std::string json_number(double value) {
+  char buffer[64];
+  const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
+  if (result.ec == std::errc()) return std::string(buffer, result.ptr);
+  std::snprintf(buffer, sizeof(buffer), "%.17g", value);
+  return std::string(buffer);
+}
+
+}  // namespace
 
 std::string exposed_model_id(const ModelMetadata &metadata) {
   return metadata.alias.empty() ? metadata.model : metadata.alias;
@@ -160,6 +174,13 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
   body += ",\"effective_profile\":" +
           json::quote(metadata.effective_profile.empty() ? metadata.profile : metadata.effective_profile);
   body += ",\"weight_conversion\":" + json::quote(metadata.weight_conversion);
+  body += ",\"weight_precision\":" + json::quote(metadata.weight_precision.empty() ? "fp16" : metadata.weight_precision);
+  body += ",\"activation_precision\":" +
+          json::quote(metadata.activation_precision.empty() ? "fp16" : metadata.activation_precision);
+  body += ",\"weight_quantization\":" +
+          json::quote(metadata.weight_quantization.empty() ? "none" : metadata.weight_quantization);
+  const std::string quant_selection_json = render_quant_selection_json(metadata);
+  if (!quant_selection_json.empty()) body += ",\"quant_selection\":" + quant_selection_json;
   body += ",\"function\":" + json::quote(metadata.function_name);
   body += ",\"bucket_tokens\":" + std::to_string(metadata.bucket_tokens);
   if (!metadata.length_buckets.empty()) {
@@ -209,6 +230,49 @@ std::string render_model_list_json(const ModelMetadata &metadata) {
   return "{\"object\":\"list\",\"data\":[" + render_model_metadata_json(metadata) + "]}";
 }
 
+std::string render_quant_selection_json(const ModelMetadata &metadata) {
+  const QuantSelectionReport &report = metadata.quant_selection;
+  if (report.decision.empty()) return "";
+  std::string body = "{\"requested_quant\":\"auto\"";
+  body += ",\"decision\":" + json::quote(report.decision);
+  body += ",\"reason\":" + json::quote(report.reason);
+  body += ",\"detail\":" + json::quote(report.detail);
+  body += ",\"input_version\":" + json::quote(report.input_version);
+  body += ",\"records_source\":" + (report.records_provided ? json::quote(report.records_source) : "null");
+  body += ",\"records_provided\":";
+  body += report.records_provided ? "true" : "false";
+  body += ",\"records_total\":" + std::to_string(report.total_records);
+  body += ",\"matching_records\":" + std::to_string(report.matching_records);
+  body += ",\"unique_profiles\":" + std::to_string(report.unique_profiles);
+  body += ",\"selected_profile\":" +
+          (report.selected_profile.empty() ? std::string("null") : json::quote(report.selected_profile));
+  body += ",\"qualified_candidates\":[";
+  for (std::size_t i = 0; i < report.qualified_candidates.size(); ++i) {
+    const QuantCandidate &candidate = report.qualified_candidates[i];
+    if (i != 0) body += ",";
+    body += "{\"effective_profile\":" + json::quote(candidate.effective_profile);
+    body += ",\"p50_latency_ms\":" + json_number(candidate.p50_latency_ms);
+    body += ",\"throughput_vectors_per_second\":" + json_number(candidate.throughput_vectors_per_second);
+    body += ",\"record_count\":" + std::to_string(candidate.record_count);
+    body += ",\"request_names\":[";
+    for (std::size_t j = 0; j < candidate.request_names.size(); ++j) {
+      if (j != 0) body += ",";
+      body += json::quote(candidate.request_names[j]);
+    }
+    body += "]}";
+  }
+  body += "],\"rejected\":[";
+  for (std::size_t i = 0; i < report.rejected.size(); ++i) {
+    const QuantRejection &rejection = report.rejected[i];
+    if (i != 0) body += ",";
+    body += "{\"effective_profile\":" + json::quote(rejection.effective_profile);
+    body += ",\"reason\":" + json::quote(rejection.reason);
+    body += ",\"detail\":" + json::quote(rejection.detail) + "}";
+  }
+  body += "]}";
+  return body;
+}
+
 std::optional<HttpResponse> handle_model_metadata_request(const HttpRequest &request,
                                                           const EmbeddingBackend *backend,
                                                           ReadinessState readiness,
@@ -229,7 +293,7 @@ std::optional<HttpResponse> handle_model_metadata_request(const HttpRequest &req
   }
   // Work on a per-request copy; the loaded engine and its canonical metadata
   // stay untouched, and the alias only changes the exposed instance binding.
-  ModelMetadata metadata = backend->metadata();
+  ModelMetadata metadata = backend->metadata_copy();
   if (!instance_alias.empty()) metadata.alias = instance_alias;
   const std::string body = path == "/props" ? render_model_metadata_json(metadata)
                                             : render_model_list_json(metadata);
