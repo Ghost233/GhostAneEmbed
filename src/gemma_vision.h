@@ -141,6 +141,11 @@ class GemmaVisionTower {
   // --preload-all is explicit). Idempotent once loaded; failures leave the
   // tower unloaded and report the ready-state error without inventing state.
   bool preload(std::string *error);
+  // T39b: release both loaded vision Core ML handles (vision_280 images and
+  // vision_140 video frames) and the cached position table while idle. Safe
+  // when already unloaded; the next encode reloads from the validated compiled
+  // cache without recompiling.
+  bool unload(std::string *error);
 
   // Encodes one decoded image into soft tokens: out_tokens has soft_tokens*512
   // float values, out_soft_tokens is the number of real image tokens. The

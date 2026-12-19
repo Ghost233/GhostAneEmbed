@@ -53,6 +53,10 @@ struct CoreMlCacheConfig {
   // legacy package/safetensors modes to keep their cache keys unchanged; when
   // non-empty it is bound into the key and manifest config.
   std::string source_dtype;
+  // Optional converter/graph contract version (T45b audio auto conversion).
+  // Empty for legacy text cache keys; when non-empty it is bound into the key
+  // and manifest config so incompatible generators never share entries.
+  std::string converter_version;
   std::string os_version;
 };
 
@@ -137,6 +141,15 @@ bool scan_coreml_artifact(const std::string &artifact_dir,
 bool build_coreml_cache_manifest(const CoreMlSourceFingerprint &source,
                                  const CoreMlCacheConfig &config,
                                  const std::string &artifact_dir,
+                                 CoreMlCacheManifest *out,
+                                 std::string *error);
+// T45b overload used by non-text compiled artifacts (audio .mlmodelc): the
+// manifest records the explicit artifact directory name and validation checks
+// it against the selected CoreMlCachePaths artifact directory.
+bool build_coreml_cache_manifest(const CoreMlSourceFingerprint &source,
+                                 const CoreMlCacheConfig &config,
+                                 const std::string &artifact_dir,
+                                 const std::string &artifact_directory,
                                  CoreMlCacheManifest *out,
                                  std::string *error);
 

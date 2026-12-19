@@ -1,0 +1,15 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t25c-wemm-batch-isolation/build
+    Start  3: wemm_unit
+1/5 Test  #3: wemm_unit ........................   Passed    0.01 sec
+    Start 11: embedding_http
+2/5 Test #11: embedding_http ...................   Passed    0.31 sec
+    Start 17: model_metadata
+3/5 Test #17: model_metadata ...................   Passed    0.01 sec
+    Start 39: ane_quant
+4/5 Test #39: ane_quant ........................   Passed    0.01 sec
+    Start 44: instance_alias
+5/5 Test #44: instance_alias ...................   Passed    0.01 sec
+
+100% tests passed out of 5
+
+Total Test time (real) =   0.36 sec

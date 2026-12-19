@@ -496,13 +496,15 @@ bool parse_messages(const json::Value &messages, MessagesInput *out, std::string
 
 EmbedResultKind EmbeddingBackend::embed_raw_text_batch(const std::vector<std::string> &texts,
                                                     std::vector<EmbeddingVector> *out,
-                                                    std::string *error) const {
+                                                    std::string *error,
+                                                    std::size_t dimensions) const {
   out->clear();
   out->reserve(texts.size());
   for (std::size_t i = 0; i < texts.size(); ++i) {
     EmbeddingVector item;
     std::string item_error;
-    const EmbedResultKind kind = embed_raw_text(texts[i], &item, &item_error);
+    const TextRequest request{texts[i], TextInputType::kRaw, std::string{}, dimensions};
+    const EmbedResultKind kind = embed_text(request, &item, &item_error);
     if (kind != EmbedResultKind::kOk) {
       if (error) {
         if (item_error.empty()) {
@@ -535,7 +537,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   }
   // T04: per-request metadata copy carrying this instance's alias. The engine
   // metadata and canonical model id (used by IndexSignature) are unchanged.
-  ModelMetadata metadata = backend->metadata();
+  ModelMetadata metadata = backend->metadata_copy();
   if (!instance_alias.empty()) metadata.alias = instance_alias;
   const std::string served_model = exposed_model_id(metadata);
 
@@ -1081,9 +1083,12 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
                                std::string(text_input_type_name(effective_input_type)) +
                                "'; omit 'input_type' (default raw) when selecting a configured model prompt_name");
     }
-    if (effective_input_type == TextInputType::kRaw && prompt_name.empty() &&
-        !(metadata.normalization == "bf16_prefix" && requested_dimensions != metadata.default_dimensions)) {
-      kind = backend->embed_raw_text_batch(raw_texts, &results, &backend_error);
+    if (effective_input_type == TextInputType::kRaw && prompt_name.empty()) {
+      // T25c: raw-text batches carry the validated MRL width through the
+      // backend batch seam. Native bf16_prefix backends (WeMM) evaluate all
+      // elements at that width in one isolated batch; l2 backends return their
+      // native width and the HTTP layer applies its MRL rule below.
+      kind = backend->embed_raw_text_batch(raw_texts, &results, &backend_error, requested_dimensions);
     } else {
       results.clear();
       results.reserve(raw_texts.size());
@@ -1195,6 +1200,14 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
           json::quote(metadata.effective_profile.empty() ? metadata.profile : metadata.effective_profile);
   body += ",\"profile\":" + json::quote(metadata.profile);
   body += ",\"weight_conversion\":" + json::quote(metadata.weight_conversion);
+  body += ",\"weight_precision\":" +
+          json::quote(metadata.weight_precision.empty() ? "fp16" : metadata.weight_precision);
+  body += ",\"activation_precision\":" +
+          json::quote(metadata.activation_precision.empty() ? "fp16" : metadata.activation_precision);
+  body += ",\"weight_quantization\":" +
+          json::quote(metadata.weight_quantization.empty() ? "none" : metadata.weight_quantization);
+  const std::string quant_selection_json = render_quant_selection_json(metadata);
+  if (!quant_selection_json.empty()) body += ",\"quant_selection\":" + quant_selection_json;
   body += ",\"index_signature\":" + json::quote(compute_index_signature(metadata, requested_dimensions));
   if (results.size() == 1 && (!results[0].function_name.empty() || results[0].bucket_tokens != 0)) {
     const EmbeddingVector &single = results[0];

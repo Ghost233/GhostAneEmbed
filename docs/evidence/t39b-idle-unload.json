@@ -1,0 +1,365 @@
+{
+  "issue": "Ghost233/GhostAneEmbed#52",
+  "ticket": "T39b idle unload and on-demand reload of modality towers",
+  "generated_at_utc": "2026-12-18T23:20:19Z",
+  "runtime_version": "ghost-ane-embed 0.1.0\n",
+  "host": "Darwin 27.2.0 arm64",
+  "inputs": {
+    "exe": "./build/ghost-ane-embed",
+    "vision_model_dir_readonly": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+    "audio_model_dir_readonly": "/Volumes/外挂/cache/t36-test-model",
+    "warm_cache_source_readonly": "/Volumes/外挂/cache/ghostane-wave5-main-cache",
+    "warm_audio_cache_source_readonly": "/Volumes/外挂/cache/t36-test-cache",
+    "warm_cache_clone": "/tmp/ghostane-t39b-tmp/ghostane-t39b-YjErXX/cache-warm",
+    "temp_root": "/tmp/ghostane-t39b-tmp/ghostane-t39b-YjErXX",
+    "home": "/tmp/ghostane-t39b-home",
+    "tmp": "/tmp/ghostane-t39b-home/tmp",
+    "vision_ref_dir": "tools/gemma_vision_reference/references/google-embeddinggemma-2",
+    "audio_ref_dir": "tools/gemma_audio_reference/references/google-embeddinggemma-2",
+    "audio_fixtures_dir": "tools/gemma_audio_reference/audio",
+    "isolated_model_dir": "/tmp/ghostane-t39b-tmp/ghostane-t39b-YjErXX/model-both",
+    "cli_flags": "--metrics --preload-all --idle-unload-seconds 2 -np 4"
+  },
+  "runs": {
+    "idle_enabled_preload_warm": {
+      "ready": true,
+      "attempts": 1,
+      "ready_ms": 166514.102333,
+      "text_before_status": 200,
+      "text_before_ms": 10.388417,
+      "image_before_status": 200,
+      "image_before_dimensions": 768,
+      "image_before_reference_cosine": 0.999980866379,
+      "audio_before_status": 200,
+      "audio_before_dimensions": 768,
+      "audio_before_reference_cosine": 0.999952801845,
+      "idle_release_observed_s": 2.062024291,
+      "text_stream_count_during_release": 26,
+      "text_stream_all_ok": true,
+      "text_stream_min_cosine_vs_baseline": 1,
+      "text_stream_max_abs_vs_baseline": 0,
+      "text_after_release_status": 200,
+      "image_reload_status": 200,
+      "image_reload_ms": 31813.53725,
+      "image_reload_log": "ghost-ane-embed: gemma vision tower lazy load requested: state=unloaded -> loading function=vision_280 package=/tmp/ghostane-t39b-tmp/ghostane-t39b-YjErXX/model-both/EmbeddingGemma2Vision.mlpackage\nghost-ane-embed: gemma vision tower ready: state=lazy-loaded function=vision_280 profile=fp16 compute_units=cpuAndNeuralEngine cache_decision=hit cache_action=load key=5f04c5c359b34f38c24dd9671474c7baf549ccb0a9a93becc4d4110b41565c2f manifest=/tmp/ghostane-t39b-tmp/ghostane-t39b-YjErXX/cache-warm/coreml/5f04c5c359b34f38c24dd9671474c7baf549ccb0a9a93becc4d4110b41565c2f/manifest.json artifact=/tmp/ghostane-t39b-tmp/ghostane-t39b-YjErXX/cache-warm/coreml/5f04c5c359b34f38c24dd9671474c7baf549ccb0a9a93becc4d4110b41565c2f/EmbeddingGemma2Text.mlmodelc validate_ms=155.991 compile_ms=0.000 load_ms=29026.219 total_ms=29639.183 compile_calls=0 reason=\"manifest and artifact checksums verified (4 compiled files, 0 generated assets)\"\nghost-ane-embed: compute plan: function=vision_280 ops=3801; neural_engine ops=2183 weight=1.000000; unassigned ops=1618 weight=0.000000\nghost-ane-embed: gemma text bucket lazy-loaded: state=loaded function=embed_512 profile=fp16 compute_units=cpuAndNeuralEngine bucket_tokens=512 slots=16 artifact=/tmp/ghostane-t39b-tmp/ghostane-t39b-YjErXX/cache-warm/coreml/b322245091a939901d739fd4f36c9d6334d46f6a9f21089e8c37f4b25a796c4b/EmbeddingGemma2Text.mlmodelc load_ms=1742.137 compile_calls=0\n",
+      "audio_reload_status": 200,
+      "audio_reload_ms": 35215.152417,
+      "audio_reload_log": "ghost-ane-embed: gemma audio tower lazy load requested: state=unloaded -> loading function=audio_512 source=auto\nghost-ane-embed: gemma audio tower ready: state=lazy-loaded function=audio_512 profile=fp16 compute_units=cpuAndNeuralEngine bucket_tokens=512 cache_decision=hit cache_action=load key=22a849917ea56b534306df45a51a6853efa266a6c4c55de19cf8ae83316a72e7 artifact=/tmp/ghostane-t39b-tmp/ghostane-t39b-YjErXX/cache-warm/coreml_audio/22a849917ea56b534306df45a51a6853efa266a6c4c55de19cf8ae83316a72e7/EmbeddingGemma2Audio.mlmodelc compile_ms=0.000 load_ms=16069.596 total_ms=35091.282 compile_calls=0 reason=\"cache artifact present for content-addressed audio source\"\nghost-ane-embed: compute plan: function=audio_512 ops=3069; cpu ops=26 weight=0.027487; neural_engine ops=2414 weight=0.972448; unassigned ops=629 weight=0.000000\n",
+      "image_pre_vs_post_cosine": 1,
+      "image_pre_vs_post_max_abs": 0,
+      "audio_pre_vs_post_cosine": 1,
+      "audio_pre_vs_post_max_abs": 0,
+      "burst_count": 4,
+      "burst_all_ok": true,
+      "burst_elapsed_ms": 997.6345,
+      "burst_min_image_cosine_vs_baseline": 1,
+      "burst_min_audio_cosine_vs_baseline": 1,
+      "burst_max_abs_vs_baseline": 0,
+      "release_events_before_burst": 1,
+      "release_events_after_burst": 1,
+      "release_events_final": 2,
+      "final_idle_release_observed_s": 2.019962209,
+      "text_final_status": 200,
+      "text_final_cosine_vs_baseline": 1,
+      "text_final_max_abs_vs_baseline": 0,
+      "shutdown_exit_ok": true,
+      "memory_preloaded_ready": {
+        "metric_rss_bytes": 1419706368,
+        "metric_physical_footprint_bytes": 154666688,
+        "external_rss_bytes": 1419706368,
+        "external_footprint_bytes": 154666688,
+        "rss_ratio": 1,
+        "footprint_ratio": 1,
+        "external_source": "libproc proc_pid_rusage(RUSAGE_INFO_V0) for child pid",
+        "cross_check_ok": true
+      },
+      "memory_before_idle_release": {
+        "metric_rss_bytes": 1494695936,
+        "metric_physical_footprint_bytes": 227575584,
+        "external_rss_bytes": 1494712320,
+        "external_footprint_bytes": 227591968,
+        "rss_ratio": 0.999989038693,
+        "footprint_ratio": 0.999928011519,
+        "external_source": "libproc proc_pid_rusage(RUSAGE_INFO_V0) for child pid",
+        "cross_check_ok": true
+      },
+      "memory_after_idle_release": {
+        "metric_rss_bytes": 1470742528,
+        "metric_physical_footprint_bytes": 204359456,
+        "external_rss_bytes": 1470742528,
+        "external_footprint_bytes": 204359456,
+        "rss_ratio": 1,
+        "footprint_ratio": 1,
+        "external_source": "libproc proc_pid_rusage(RUSAGE_INFO_V0) for child pid",
+        "cross_check_ok": true
+      },
+      "memory_after_media_reload": {
+        "metric_rss_bytes": 1482326016,
+        "metric_physical_footprint_bytes": 542050176,
+        "external_rss_bytes": 1482326016,
+        "external_footprint_bytes": 542050176,
+        "rss_ratio": 1,
+        "footprint_ratio": 1,
+        "external_source": "libproc proc_pid_rusage(RUSAGE_INFO_V0) for child pid",
+        "cross_check_ok": true
+      },
+      "memory_final_idle_release": {
+        "metric_rss_bytes": 1458012160,
+        "metric_physical_footprint_bytes": 518342480,
+        "external_rss_bytes": 1458012160,
+        "external_footprint_bytes": 518342480,
+        "rss_ratio": 1,
+        "footprint_ratio": 1,
+        "external_source": "libproc proc_pid_rusage(RUSAGE_INFO_V0) for child pid",
+        "cross_check_ok": true
+      },
+      "props_ready": "{\"object\":\"model\",\"id\":\"embeddinggemma-2\",\"model\":\"embeddinggemma-2\",\"alias\":\"\",\"underlying_model\":\"embeddinggemma-2\",\"owned_by\":\"ghostane\",\"context_length\":8192,\"modalities\":[\"text\",\"image\",\"video\",\"audio\"],\"modality_towers\":{\"text\":{\"available\":true,\"loaded\":true,\"state\":\"loaded\"},\"vision\":{\"available\":true,\"loaded\":true,\"state\":\"loaded\"},\"audio\":{\"available\":true,\"loaded\":true,\"state\":\"loaded\"}},\"output_dimensions\":768,\"mrl_dimensions\":[128,256,512,768],\"normalization\":\"l2\",\"pooling\":\"mean\",\"pooling_normalization\":\"l2\",\"profile\":\"fp16\",\"compute_units\":\"cpuAndNeuralEngine\",\"requested_quant\":\"original\",\"source_dtype\":\"fp16-mlprogram+bf16-embedding-table\",\"effective_profile\":\"fp16\",\"weight_conversion\":\"source-fp16-passthrough-no-requantization\",\"function\":\"embed_64\",\"bucket_tokens\":64,\"max_context_length\":8192,\"length_buckets\":[{\"function\":\"embed_64\",\"tokens\":64,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_128\",\"tokens\":128,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_256\",\"tokens\":256,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_512\",\"tokens\":512,\"slots\":16,\"schedule\":\"packed_square\"},{\"function\":\"embed_768\",\"tokens\":768,\"slots\":24,\"schedule\":\"packed_square\"},{\"function\":\"embed_1024\",\"tokens\":1024,\"slots\":32,\"schedule\":\"packed_square\"},{\"function\":\"embed_1280\",\"tokens\":1280,\"slots\":40,\"schedule\":\"packed_square\"},{\"function\":\"winp1536_b512\",\"tokens\":1536,\"slots\":48,\"schedule\":\"packed_window\"},{\"function\":\"winp2048_b512\",\"tokens\":2048,\"slots\":64,\"schedule\":\"packed_window\"},{\"function\":\"winl3072_b512\",\"tokens\":3072,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl4096_b512\",\"tokens\":4096,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl6144_b512\",\"tokens\":6144,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl8192_b512\",\"tokens\":8192,\"slots\":1,\"schedule\":\"long_window\"}],\"allow_truncate\":false,\"truncation_policy\":\"reject-overlong\",\"weight_source_sha256\":\"e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8\",\"weight_source_files\":{\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel\":\"2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430\",\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin\":\"44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d\",\"EmbeddingGemma2Text.mlpackage/Manifest.json\":\"d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3\",\"embeddings.bf16\":\"56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877\",\"tokenizer.json\":\"4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4\"},\"index_signature_algorithm\":\"sha256\",\"index_signature_scheme\":\"GhostAneEmbed|index-signature-v1\",\"index_signature\":\"0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403\",\"index_signature_preimage\":\"GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine\",\"index_signatures\":{\"128\":\"93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283\",\"256\":\"0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc\",\"512\":\"d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859\",\"768\":\"0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403\"}}",
+      "props_released": "{\"object\":\"model\",\"id\":\"embeddinggemma-2\",\"model\":\"embeddinggemma-2\",\"alias\":\"\",\"underlying_model\":\"embeddinggemma-2\",\"owned_by\":\"ghostane\",\"context_length\":8192,\"modalities\":[\"text\",\"image\",\"video\",\"audio\"],\"modality_towers\":{\"text\":{\"available\":true,\"loaded\":true,\"state\":\"loaded\"},\"vision\":{\"available\":true,\"loaded\":false,\"state\":\"unloaded\"},\"audio\":{\"available\":true,\"loaded\":false,\"state\":\"unloaded\"}},\"output_dimensions\":768,\"mrl_dimensions\":[128,256,512,768],\"normalization\":\"l2\",\"pooling\":\"mean\",\"pooling_normalization\":\"l2\",\"profile\":\"fp16\",\"compute_units\":\"cpuAndNeuralEngine\",\"requested_quant\":\"original\",\"source_dtype\":\"fp16-mlprogram+bf16-embedding-table\",\"effective_profile\":\"fp16\",\"weight_conversion\":\"source-fp16-passthrough-no-requantization\",\"function\":\"embed_64\",\"bucket_tokens\":64,\"max_context_length\":8192,\"length_buckets\":[{\"function\":\"embed_64\",\"tokens\":64,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_128\",\"tokens\":128,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_256\",\"tokens\":256,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_512\",\"tokens\":512,\"slots\":16,\"schedule\":\"packed_square\"},{\"function\":\"embed_768\",\"tokens\":768,\"slots\":24,\"schedule\":\"packed_square\"},{\"function\":\"embed_1024\",\"tokens\":1024,\"slots\":32,\"schedule\":\"packed_square\"},{\"function\":\"embed_1280\",\"tokens\":1280,\"slots\":40,\"schedule\":\"packed_square\"},{\"function\":\"winp1536_b512\",\"tokens\":1536,\"slots\":48,\"schedule\":\"packed_window\"},{\"function\":\"winp2048_b512\",\"tokens\":2048,\"slots\":64,\"schedule\":\"packed_window\"},{\"function\":\"winl3072_b512\",\"tokens\":3072,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl4096_b512\",\"tokens\":4096,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl6144_b512\",\"tokens\":6144,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl8192_b512\",\"tokens\":8192,\"slots\":1,\"schedule\":\"long_window\"}],\"allow_truncate\":false,\"truncation_policy\":\"reject-overlong\",\"weight_source_sha256\":\"e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8\",\"weight_source_files\":{\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel\":\"2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430\",\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin\":\"44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d\",\"EmbeddingGemma2Text.mlpackage/Manifest.json\":\"d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3\",\"embeddings.bf16\":\"56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877\",\"tokenizer.json\":\"4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4\"},\"index_signature_algorithm\":\"sha256\",\"index_signature_scheme\":\"GhostAneEmbed|index-signature-v1\",\"index_signature\":\"0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403\",\"index_signature_preimage\":\"GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine\",\"index_signatures\":{\"128\":\"93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283\",\"256\":\"0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc\",\"512\":\"d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859\",\"768\":\"0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403\"}}",
+      "props_after_image_reload": "{\"object\":\"model\",\"id\":\"embeddinggemma-2\",\"model\":\"embeddinggemma-2\",\"alias\":\"\",\"underlying_model\":\"embeddinggemma-2\",\"owned_by\":\"ghostane\",\"context_length\":8192,\"modalities\":[\"text\",\"image\",\"video\",\"audio\"],\"modality_towers\":{\"text\":{\"available\":true,\"loaded\":true,\"state\":\"loaded\"},\"vision\":{\"available\":true,\"loaded\":true,\"state\":\"loaded\"},\"audio\":{\"available\":true,\"loaded\":false,\"state\":\"unloaded\"}},\"output_dimensions\":768,\"mrl_dimensions\":[128,256,512,768],\"normalization\":\"l2\",\"pooling\":\"mean\",\"pooling_normalization\":\"l2\",\"profile\":\"fp16\",\"compute_units\":\"cpuAndNeuralEngine\",\"requested_quant\":\"original\",\"source_dtype\":\"fp16-mlprogram+bf16-embedding-table\",\"effective_profile\":\"fp16\",\"weight_conversion\":\"source-fp16-passthrough-no-requantization\",\"function\":\"embed_64\",\"bucket_tokens\":64,\"max_context_length\":8192,\"length_buckets\":[{\"function\":\"embed_64\",\"tokens\":64,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_128\",\"tokens\":128,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_256\",\"tokens\":256,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_512\",\"tokens\":512,\"slots\":16,\"schedule\":\"packed_square\"},{\"function\":\"embed_768\",\"tokens\":768,\"slots\":24,\"schedule\":\"packed_square\"},{\"function\":\"embed_1024\",\"tokens\":1024,\"slots\":32,\"schedule\":\"packed_square\"},{\"function\":\"embed_1280\",\"tokens\":1280,\"slots\":40,\"schedule\":\"packed_square\"},{\"function\":\"winp1536_b512\",\"tokens\":1536,\"slots\":48,\"schedule\":\"packed_window\"},{\"function\":\"winp2048_b512\",\"tokens\":2048,\"slots\":64,\"schedule\":\"packed_window\"},{\"function\":\"winl3072_b512\",\"tokens\":3072,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl4096_b512\",\"tokens\":4096,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl6144_b512\",\"tokens\":6144,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl8192_b512\",\"tokens\":8192,\"slots\":1,\"schedule\":\"long_window\"}],\"allow_truncate\":false,\"truncation_policy\":\"reject-overlong\",\"weight_source_sha256\":\"e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8\",\"weight_source_files\":{\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel\":\"2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430\",\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin\":\"44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d\",\"EmbeddingGemma2Text.mlpackage/Manifest.json\":\"d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3\",\"embeddings.bf16\":\"56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877\",\"tokenizer.json\":\"4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4\"},\"index_signature_algorithm\":\"sha256\",\"index_signature_scheme\":\"GhostAneEmbed|index-signature-v1\",\"index_signature\":\"0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403\",\"index_signature_preimage\":\"GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine\",\"index_signatures\":{\"128\":\"93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283\",\"256\":\"0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc\",\"512\":\"d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859\",\"768\":\"0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403\"}}",
+      "props_after_audio_reload": "{\"object\":\"model\",\"id\":\"embeddinggemma-2\",\"model\":\"embeddinggemma-2\",\"alias\":\"\",\"underlying_model\":\"embeddinggemma-2\",\"owned_by\":\"ghostane\",\"context_length\":8192,\"modalities\":[\"text\",\"image\",\"video\",\"audio\"],\"modality_towers\":{\"text\":{\"available\":true,\"loaded\":true,\"state\":\"loaded\"},\"vision\":{\"available\":true,\"loaded\":true,\"state\":\"loaded\"},\"audio\":{\"available\":true,\"loaded\":true,\"state\":\"loaded\"}},\"output_dimensions\":768,\"mrl_dimensions\":[128,256,512,768],\"normalization\":\"l2\",\"pooling\":\"mean\",\"pooling_normalization\":\"l2\",\"profile\":\"fp16\",\"compute_units\":\"cpuAndNeuralEngine\",\"requested_quant\":\"original\",\"source_dtype\":\"fp16-mlprogram+bf16-embedding-table\",\"effective_profile\":\"fp16\",\"weight_conversion\":\"source-fp16-passthrough-no-requantization\",\"function\":\"embed_64\",\"bucket_tokens\":64,\"max_context_length\":8192,\"length_buckets\":[{\"function\":\"embed_64\",\"tokens\":64,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_128\",\"tokens\":128,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_256\",\"tokens\":256,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_512\",\"tokens\":512,\"slots\":16,\"schedule\":\"packed_square\"},{\"function\":\"embed_768\",\"tokens\":768,\"slots\":24,\"schedule\":\"packed_square\"},{\"function\":\"embed_1024\",\"tokens\":1024,\"slots\":32,\"schedule\":\"packed_square\"},{\"function\":\"embed_1280\",\"tokens\":1280,\"slots\":40,\"schedule\":\"packed_square\"},{\"function\":\"winp1536_b512\",\"tokens\":1536,\"slots\":48,\"schedule\":\"packed_window\"},{\"function\":\"winp2048_b512\",\"tokens\":2048,\"slots\":64,\"schedule\":\"packed_window\"},{\"function\":\"winl3072_b512\",\"tokens\":3072,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl4096_b512\",\"tokens\":4096,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl6144_b512\",\"tokens\":6144,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl8192_b512\",\"tokens\":8192,\"slots\":1,\"schedule\":\"long_window\"}],\"allow_truncate\":false,\"truncation_policy\":\"reject-overlong\",\"weight_source_sha256\":\"e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8\",\"weight_source_files\":{\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel\":\"2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430\",\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin\":\"44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d\",\"EmbeddingGemma2Text.mlpackage/Manifest.json\":\"d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3\",\"embeddings.bf16\":\"56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877\",\"tokenizer.json\":\"4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4\"},\"index_signature_algorithm\":\"sha256\",\"index_signature_scheme\":\"GhostAneEmbed|index-signature-v1\",\"index_signature\":\"0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403\",\"index_signature_preimage\":\"GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine\",\"index_signatures\":{\"128\":\"93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283\",\"256\":\"0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc\",\"512\":\"d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859\",\"768\":\"0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403\"}}",
+      "props_final_released": "{\"object\":\"model\",\"id\":\"embeddinggemma-2\",\"model\":\"embeddinggemma-2\",\"alias\":\"\",\"underlying_model\":\"embeddinggemma-2\",\"owned_by\":\"ghostane\",\"context_length\":8192,\"modalities\":[\"text\",\"image\",\"video\",\"audio\"],\"modality_towers\":{\"text\":{\"available\":true,\"loaded\":true,\"state\":\"loaded\"},\"vision\":{\"available\":true,\"loaded\":false,\"state\":\"unloaded\"},\"audio\":{\"available\":true,\"loaded\":false,\"state\":\"unloaded\"}},\"output_dimensions\":768,\"mrl_dimensions\":[128,256,512,768],\"normalization\":\"l2\",\"pooling\":\"mean\",\"pooling_normalization\":\"l2\",\"profile\":\"fp16\",\"compute_units\":\"cpuAndNeuralEngine\",\"requested_quant\":\"original\",\"source_dtype\":\"fp16-mlprogram+bf16-embedding-table\",\"effective_profile\":\"fp16\",\"weight_conversion\":\"source-fp16-passthrough-no-requantization\",\"function\":\"embed_64\",\"bucket_tokens\":64,\"max_context_length\":8192,\"length_buckets\":[{\"function\":\"embed_64\",\"tokens\":64,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_128\",\"tokens\":128,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_256\",\"tokens\":256,\"slots\":8,\"schedule\":\"packed_square\"},{\"function\":\"embed_512\",\"tokens\":512,\"slots\":16,\"schedule\":\"packed_square\"},{\"function\":\"embed_768\",\"tokens\":768,\"slots\":24,\"schedule\":\"packed_square\"},{\"function\":\"embed_1024\",\"tokens\":1024,\"slots\":32,\"schedule\":\"packed_square\"},{\"function\":\"embed_1280\",\"tokens\":1280,\"slots\":40,\"schedule\":\"packed_square\"},{\"function\":\"winp1536_b512\",\"tokens\":1536,\"slots\":48,\"schedule\":\"packed_window\"},{\"function\":\"winp2048_b512\",\"tokens\":2048,\"slots\":64,\"schedule\":\"packed_window\"},{\"function\":\"winl3072_b512\",\"tokens\":3072,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl4096_b512\",\"tokens\":4096,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl6144_b512\",\"tokens\":6144,\"slots\":1,\"schedule\":\"long_window\"},{\"function\":\"winl8192_b512\",\"tokens\":8192,\"slots\":1,\"schedule\":\"long_window\"}],\"allow_truncate\":false,\"truncation_policy\":\"reject-overlong\",\"weight_source_sha256\":\"e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8\",\"weight_source_files\":{\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel\":\"2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430\",\"EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin\":\"44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d\",\"EmbeddingGemma2Text.mlpackage/Manifest.json\":\"d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3\",\"embeddings.bf16\":\"56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877\",\"tokenizer.json\":\"4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4\"},\"index_signature_algorithm\":\"sha256\",\"index_signature_scheme\":\"GhostAneEmbed|index-signature-v1\",\"index_signature\":\"0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403\",\"index_signature_preimage\":\"GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine\",\"index_signatures\":{\"128\":\"93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283\",\"256\":\"0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc\",\"512\":\"d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859\",\"768\":\"0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403\"}}"
+    }
+  },
+  "memory": {
+    "external_rss_loaded_bytes": 1494712320,
+    "external_rss_after_release_bytes": 1470742528,
+    "external_rss_delta_bytes": -23969792,
+    "external_footprint_loaded_bytes": 227591968,
+    "external_footprint_after_release_bytes": 204359456,
+    "external_footprint_delta_bytes": -23232512,
+    "external_rss_after_reload_bytes": 1482326016,
+    "external_footprint_after_reload_bytes": 542050176,
+    "note": "Real single-run observations incl. host competition/OS reclaim; no direction asserted."
+  },
+  "records": [
+    {
+      "id": "T39B-CLI-HELP",
+      "title": "--help documents --idle-unload-seconds default disable and reload semantics",
+      "input": "ghost-ane-embed --help",
+      "expected": "exit 0; mentions --idle-unload-seconds, --modality-idle-timeout alias, disabled default, unloaded, compile_calls and serving mode",
+      "actual": "exit=0; mentions=yes",
+      "pass": true
+    },
+    {
+      "id": "T39B-CLI-REJECT",
+      "title": "--idle-unload-seconds rejected outside serving mode with exit 2",
+      "input": "ghost-ane-embed -m <dir> --self-check --idle-unload-seconds 2",
+      "expected": "exit code 2; stderr names --idle-unload-seconds and serving mode",
+      "actual": "exit=2; output=ghost-ane-embed: option '--idle-unload-seconds' is only valid in serving mode\nTry 'ghost-ane-embed --help' for more information.\n",
+      "pass": true
+    },
+    {
+      "id": "T39B-CLI-REJECT-ALIAS",
+      "title": "alias --modality-idle-timeout also rejected outside serving mode with exit 2",
+      "input": "ghost-ane-embed -m <dir> --pack-only --modality-idle-timeout 2",
+      "expected": "exit code 2; stderr names serving mode",
+      "actual": "exit=2; output=ghost-ane-embed: option '--idle-unload-seconds' is only valid in serving mode\nTry 'ghost-ane-embed --help' for more information.\n",
+      "pass": true
+    },
+    {
+      "id": "T39B-CLI-INVALID",
+      "title": "negative idle-unload-seconds value is rejected as a usage error before serving",
+      "input": "ghost-ane-embed -m <dir> --idle-unload-seconds -1",
+      "expected": "exit code 2; stderr names --idle-unload-seconds",
+      "actual": "exit=2; output=ghost-ane-embed: invalid value for '--idle-unload-seconds': '-1' (expected 'off', 'disabled', 'none', '0' or positive integer seconds 1-86400)\nTry 'ghost-ane-embed --help' for more information.\n",
+      "pass": true
+    },
+    {
+      "id": "T39B-STARTUP-CONFIG",
+      "title": "service logs enabled idle-unload window and real preload state before readiness",
+      "input": "--preload-all --idle-unload-seconds 2 --metrics -np 4 startup stderr before /health 200",
+      "expected": "startup log contains timeout_seconds=2 enabled=yes and preloaded vision/audio/shared embed_512 with compile_calls=0",
+      "actual": "attempts=1; has_config=yes; vision_preloaded=yes; audio_preloaded=yes; shared_preloaded=yes",
+      "pass": true
+    },
+    {
+      "id": "T39B-READY-ACTIVATION",
+      "title": "preloaded baseline reports all three towers loaded while available and no invented tower memory",
+      "input": "GET /props and GET /metrics at ready before any traffic",
+      "expected": "props text/vision/audio available=yes loaded=yes state=loaded; metrics loaded=1 state=loaded available=yes RSS>0 memory_bytes absent",
+      "actual": "props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}; metrics=all_loaded_yes",
+      "pass": true
+    },
+    {
+      "id": "T39B-MEMORY-PRELOADED-BASELINE",
+      "title": "preloaded idle baseline memory gauges cross-check with independent libproc child observation",
+      "input": "GET /metrics process RSS/footprint gauges vs libproc proc_pid_rusage(pid) at ready with all towers loaded",
+      "expected": "both metric and external RSS/footprint >0 and within max(25%, 64MiB)",
+      "actual": "metric_rss=1419706368 ext_rss=1419706368 ratio=1.0000; metric_footprint=154666688 ext_footprint=154666688 ratio=1.0000",
+      "pass": true
+    },
+    {
+      "id": "T39B-TEXT-BEFORE",
+      "title": "text trunk serves an embedding before any idle release",
+      "input": "POST /v1/embeddings {input:hello world} at ready",
+      "expected": "HTTP 200, 768 finite L2 values, positive tokens",
+      "actual": "status=200; dims=768; finite=yes; norm=1.000000; tokens=4",
+      "pass": true
+    },
+    {
+      "id": "T39B-IMAGE-BEFORE-RELEASE",
+      "title": "preloaded image request succeeds against official reference without loading or compiling",
+      "input": "POST /v1/embeddings vision_gradient_96x96.png on preloaded ready service",
+      "expected": "HTTP 200, 768 finite L2 values, official reference cosine >= 0.999; request stderr delta has no tower load/compile",
+      "actual": "status=200; dims=768; norm=1.000000; tokens=260; reference_cos=0.999980866; log_delta_bytes=0",
+      "pass": true
+    },
+    {
+      "id": "T39B-AUDIO-BEFORE-RELEASE",
+      "title": "preloaded audio request succeeds against official reference without loading or compiling",
+      "input": "POST /v1/embeddings tone440_0.8s.wav on preloaded ready service",
+      "expected": "HTTP 200, 768 finite L2 values, official reference cosine >= 0.999; request stderr delta has no tower load/compile",
+      "actual": "status=200; dims=768; norm=1.000000; tokens=24; reference_cos=0.999952802; log_delta_bytes=0",
+      "pass": true
+    },
+    {
+      "id": "T39B-MEMORY-MEDIA-LOADED",
+      "title": "memory observation after preloaded image and audio traffic cross-checks with libproc",
+      "input": "GET /metrics process memory vs independent libproc child observation after preloaded media requests",
+      "expected": "both metric and external RSS/footprint >0 and close",
+      "actual": "metric_rss=1494695936 ext_rss=1494712320; metric_footprint=227575584 ext_footprint=227591968",
+      "pass": true
+    },
+    {
+      "id": "T39B-IDLE-RELEASE-ACTIVATION",
+      "title": "idle timer releases the media towers without any media request and keeps text loaded",
+      "input": "wait more than --idle-unload-seconds 2 after preloaded ready/media requests; poll GET /props",
+      "expected": "vision/audio available=yes loaded=false state=unloaded; text available=yes loaded=true state=loaded; no false unavailable",
+      "actual": "observed_in_s=2.06; props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=no state=unloaded}; audio{available=yes loaded=no state=unloaded}",
+      "pass": true
+    },
+    {
+      "id": "T39B-IDLE-RELEASE-LOG",
+      "title": "release log records unloading/unloaded transitions and release list while text trunk stays online",
+      "input": "service stderr produced by the idle timer after no media request for 2 seconds",
+      "expected": "logs vision and audio loaded -> unloading -> unloaded, embed_512 loaded -> unloaded, and release summary with timeout_ms=2000",
+      "actual": "marker_count=1; vision_transition=yes; audio_transition=yes; embed512=yes",
+      "pass": true
+    },
+    {
+      "id": "T39B-IDLE-RELEASE-METRICS",
+      "title": "/metrics reports released media towers as unloaded with loaded=0 and text still loaded=1",
+      "input": "GET /metrics after idle release observed in /props",
+      "expected": "text loaded=1 state=loaded available=yes; vision/audio loaded=0 state=unloaded available=yes; RSS samples >0; no invented memory_bytes",
+      "actual": "text_info=1; vision_info=1; audio_info=1; vision_loaded=0",
+      "pass": true
+    },
+    {
+      "id": "T39B-MEMORY-AFTER-RELEASE",
+      "title": "records independent libproc and /metrics memory observations after idle release without assuming a direction",
+      "input": "GET /metrics process memory gauges vs independent libproc child observation after idle release",
+      "expected": "both metric and external values valid and cross-checked; deltas vs loaded baseline recorded for review",
+      "actual": "after_release metric_rss=1470742528 ext_rss=1470742528 (baseline ext_rss=1494712320); ext_footprint=204359456 (baseline ext_footprint=227591968); delta_rss=-23969792; delta_footprint=-23232512",
+      "pass": true
+    },
+    {
+      "id": "T39B-TEXT-DURING-RELEASE",
+      "title": "text requests remain continuously available and identical while media towers are released",
+      "input": "background thread POST /v1/embeddings hello world every ~70ms across the idle release window, then one synchronous text request",
+      "expected": "at least one streamed request, every streamed and post-release text response HTTP 200 768 finite L2 identical to baseline",
+      "actual": "streamed_count=26; all_ok=yes; min_cosine_vs_baseline=1.000000000; max_abs_vs_baseline=0.000000000",
+      "pass": true
+    },
+    {
+      "id": "T39B-TEXT-AFTER-RELEASE",
+      "title": "text embedding remains available and numerically unchanged immediately after idle release",
+      "input": "POST /v1/embeddings {input:hello world} after /props shows vision/audio unloaded",
+      "expected": "HTTP 200, 768 finite L2 values, cosine and max_abs versus baseline within 1e-9/1e-5",
+      "actual": "status=200; dims=768; cosine=1.000000000; max_abs=0.000000000",
+      "pass": true
+    },
+    {
+      "id": "T39B-IMAGE-RELOAD",
+      "title": "first media request after release reloads vision lazily from compiled cache with compile_calls=0",
+      "input": "POST /v1/embeddings vision_gradient_96x96.png after idle release",
+      "expected": "HTTP 200 768 finite L2; vision log unloaded -> lazy-loaded cache hit action=load compile_calls=0; shared embed_512 lazy-loaded compile_calls=0; no compile_calls=1",
+      "actual": "status=200; ms=31813.5; vision_ready=yes; vision_requested=yes; vision_compile_calls_zero=yes; embed512=yes; compile_calls_one=no",
+      "pass": true
+    },
+    {
+      "id": "T39B-IMAGE-RELOAD-STATE",
+      "title": "after image reload /props and /metrics show vision loaded again while audio stays unloaded and text stays loaded",
+      "input": "GET /props and GET /metrics after post-release image request",
+      "expected": "props text/vision available loaded, audio available unloaded; metrics vision loaded=1 audio=0 text=1",
+      "actual": "props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=no state=unloaded}; metrics vision_loaded=1 audio_loaded=0",
+      "pass": true
+    },
+    {
+      "id": "T39B-VECTOR-IMAGE-RELOAD",
+      "title": "image vector after idle release and reload is identical to the pre-release vector",
+      "input": "pre-release image response vs post-release reloaded image response for same input",
+      "expected": "finite 768d; cosine >= 0.999999 and max_abs <= 1e-5; official reference cosine >= 0.999",
+      "actual": "pre_vs_post_cosine=1.000000000; max_abs=0.000000000; post_reference_cosine=0.999980866",
+      "pass": true
+    },
+    {
+      "id": "T39B-AUDIO-RELOAD",
+      "title": "audio request after release reloads the audio tower from compiled cache with compile_calls=0",
+      "input": "POST /v1/embeddings tone440_0.8s.wav after post-release image reload",
+      "expected": "HTTP 200 768 finite L2; audio log unloaded -> lazy-loaded cache hit action=load compile_calls=0; no compile_calls=1 or vision reload",
+      "actual": "status=200; ms=35215.2; audio_ready=yes; audio_requested=yes; compile_calls_one=no",
+      "pass": true
+    },
+    {
+      "id": "T39B-AUDIO-RELOAD-STATE",
+      "title": "after audio reload /props and /metrics show all three towers loaded again",
+      "input": "GET /props and GET /metrics after post-release audio request",
+      "expected": "props text/vision/audio available=yes loaded=yes state=loaded; metrics all loaded=1",
+      "actual": "props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}; metrics all_loaded=yes",
+      "pass": true
+    },
+    {
+      "id": "T39B-VECTOR-AUDIO-RELOAD",
+      "title": "audio vector after idle release and reload is identical to the pre-release vector",
+      "input": "pre-release audio response vs post-release reloaded audio response for same input",
+      "expected": "finite 768d; cosine >= 0.999999 and max_abs <= 1e-5; official reference cosine >= 0.999",
+      "actual": "pre_vs_post_cosine=1.000000000; max_abs=0.000000000; post_reference_cosine=0.999952802",
+      "pass": true
+    },
+    {
+      "id": "T39B-MEMORY-RELOADED-MEDIA",
+      "title": "memory observation after post-release reloaded media traffic cross-checks with libproc",
+      "input": "GET /metrics process memory gauges vs independent libproc child observation after image+audio reloaded",
+      "expected": "both metric and external RSS/footprint >0 and close; comparison with loaded baseline/after-release recorded",
+      "actual": "metric_rss=1482326016 ext_rss=1482326016; ext_footprint=542050176",
+      "pass": true
+    },
+    {
+      "id": "T39B-CONCURRENT-REQUESTS-TIMER",
+      "title": "concurrent image/audio requests racing the idle deadline all succeed without dangling handles or crashes",
+      "input": "4 concurrent POST /v1/embeddings (2 image, 2 audio) with -np 4 starting ~1.85s after reload activity began (timeout 2s)",
+      "expected": "all 4 HTTP 200 768 finite L2; vectors identical to pre-release baselines; release timer may either wait for in-flight lease or release then reload within the burst",
+      "actual": "release_events_before=1; after=1; elapsed_ms=997.6; all_ok=yes; min_image_cos=1.000000000; min_audio_cos=1.000000000; max_abs=0.000000000",
+      "pass": true
+    },
+    {
+      "id": "T39B-FINAL-IDLE-RELEASE",
+      "title": "after concurrent traffic stops the idle timer releases the media towers again and text stays loaded",
+      "input": "wait > --idle-unload-seconds 2 after last concurrent media request; poll /props, /metrics, stderr",
+      "expected": "vision/audio unloaded available; text loaded; metrics loaded 0/0/1; new release log event after burst",
+      "actual": "observed_in_s=2.02; release_events=1->2; props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=no state=unloaded}; audio{available=yes loaded=no state=unloaded}",
+      "pass": true
+    },
+    {
+      "id": "T39B-TEXT-FINAL",
+      "title": "text requests remain available and identical after repeated media release/reload cycles",
+      "input": "POST /v1/embeddings hello world after final idle release",
+      "expected": "HTTP 200 768 finite L2 identical to baseline",
+      "actual": "status=200; dims=768; cosine=1.000000000; max_abs=0.000000000",
+      "pass": true
+    },
+    {
+      "id": "T39B-SHUTDOWN",
+      "title": "service exits cleanly with code 0 on SIGTERM to its exact child pid",
+      "input": "SIGTERM to exact ghost-ane-embed child pid",
+      "expected": "WIFEXITED status 0",
+      "actual": "exit=0; child_exit_code=0",
+      "pass": true
+    }
+  ],
+  "summary": {
+    "checks": 28,
+    "failures": 0
+  }
+}
+

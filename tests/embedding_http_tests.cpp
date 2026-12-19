@@ -59,6 +59,10 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
         last_input_type = request.input_type;
         last_prompt_name = request.prompt_name;
         seen_texts.push_back(request.text);
+        if (!reject_on_text.empty() && request.text == reject_on_text) {
+          if (error) *error = reject_on_error;
+          return ghostane::EmbedResultKind::kRejected;
+        }
         return respond(request.text, out, error);
       }
       return embed_raw_text(request.text, out, error);
@@ -90,10 +94,14 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
     if (vary_by_text) {
       std::uint64_t hash = 1469598103934665603ull;
       for (const unsigned char c : text) hash = (hash ^ c) * 1099511628211ull;
-      out->values.assign(768, 0.0f);
+      // T25c: a bf16_prefix backend (WeMM) pools natively at the requested
+      // dimension, so the fake's per-text vector has the requested width.
+      const std::size_t width = (bf16_prefix_pooled && last_dimensions >= 3) ? last_dimensions : 768;
+      out->values.assign(width, 0.0f);
       out->values[0] = -0.6f;
       out->values[1] = 0.8f;
-      out->values[2 + static_cast<std::size_t>(hash % 700)] = static_cast<float>(hash % 13) * 0.01f + 0.05f;
+      out->values[2 + static_cast<std::size_t>(hash % (width - 2))] =
+          static_cast<float>(hash % 13) * 0.01f + 0.05f;
       out->token_count = 1 + text.size();
     } else {
       out->values = values;
@@ -1132,6 +1140,225 @@ void test_text_batch_duplicates_isolation_and_options() {
         "backends without batch capability reject string arrays and empty arrays without evaluation");
 }
 
+void test_wemm_bf16_prefix_batch_isolation_and_options() {
+  std::printf("\n[WeMM bf16_prefix batch: MRL dimensions, duplicates, neighbours and whole-batch rejection]\n");
+  FakeBackend backend;
+  backend.name = "wemm-embedding-omni-0.9b";
+  backend.metadata_.model = "wemm-embedding-omni-0.9b";
+  backend.metadata_.default_dimensions = 1024;
+  backend.metadata_.mrl_dimensions = {64, 128, 256, 512, 1024};
+  backend.metadata_.normalization = "bf16_prefix";
+  backend.bf16_prefix_pooled = true;
+  backend.supports_task_routing = false;
+  backend.vary_by_text = true;
+  auto vectors_equal = [](const std::vector<ghostane::json::Value> &a, const std::vector<ghostane::json::Value> &b) {
+    if (a.empty() || a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+      if (a[i].type != ghostane::json::Value::Type::Number || b[i].type != ghostane::json::Value::Type::Number ||
+          a[i].number != b[i].number) {
+        return false;
+      }
+    }
+    return true;
+  };
+  auto embed_single = [&](const std::string &text, int dimensions) {
+    const std::string body = "{\"input\":" + ghostane::json::quote(text) +
+                             ",\"dimensions\":" + std::to_string(dimensions) + "}";
+    const auto response = post(body, &backend);
+    std::string error;
+    const auto root = response.status == 200 ? ghostane::json::parse(response.body, &error) : std::nullopt;
+    const auto *entry = root ? data0(*root) : nullptr;
+    const auto *embedding = entry ? entry->find("embedding") : nullptr;
+    return embedding ? embedding->array : std::vector<ghostane::json::Value>{};
+  };
+  auto batch_body = [](const std::vector<std::string> &texts, int dimensions, bool include_dimensions) {
+    std::string body = "{\"input\":[";
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+      if (i != 0) body += ',';
+      body += ghostane::json::quote(texts[i]);
+    }
+    body += ']';
+    if (include_dimensions) body += ",\"dimensions\":" + std::to_string(dimensions);
+    body += '}';
+    return body;
+  };
+  for (const int dim : {64, 128, 256, 512, 1024}) {
+    const std::string label = "WeMM bf16_prefix batch dimensions=" + std::to_string(dim);
+    const std::vector<std::string> texts = {"alpha", "较长的中文输入", "alpha", "gamma long"};
+    const auto alpha = embed_single("alpha", dim);
+    const auto other = embed_single("较长的中文输入", dim);
+    const auto longest = embed_single("gamma long", dim);
+    check(alpha.size() == static_cast<std::size_t>(dim) && other.size() == static_cast<std::size_t>(dim) &&
+              longest.size() == static_cast<std::size_t>(dim),
+          label + ": single-request baselines have the pooled width");
+    const auto response = post(batch_body(texts, dim, true), &backend);
+    std::string error;
+    const auto root = ghostane::json::parse(response.body, &error);
+    check(response.status == 200 && root.has_value(), label + ": HTTP 200 strict JSON");
+    if (!root.has_value()) continue;
+    const auto *data = root->find("data");
+    check(data && data->type == ghostane::json::Value::Type::Array && data->array.size() == texts.size(),
+          label + ": one data entry per input string");
+    if (!data || data->type != ghostane::json::Value::Type::Array || data->array.size() != texts.size()) continue;
+    const std::vector<std::vector<ghostane::json::Value>> singles = {alpha, other, alpha, longest};
+    bool indices = true, matches = true, finite = true, entry_shape = true;
+    for (std::size_t i = 0; i < data->array.size(); ++i) {
+      const auto &entry = data->array[i];
+      if (!integer_is(entry.find("index"), static_cast<int64_t>(i))) indices = false;
+      if (!string_is(entry.find("object"), "embedding")) entry_shape = false;
+      const auto *embedding = entry.find("embedding");
+      if (!embedding || embedding->type != ghostane::json::Value::Type::Array ||
+          embedding->array.size() != static_cast<std::size_t>(dim)) {
+        entry_shape = false;
+        matches = false;
+        finite = false;
+        continue;
+      }
+      if (!all_finite(embedding)) finite = false;
+      if (!vectors_equal(embedding->array, singles[i])) matches = false;
+    }
+    check(indices, label + ": data[i].index equals input position i");
+    check(entry_shape, label + ": every entry is an embedding vector of exactly d finite-width values");
+    check(matches, label + ": every batch vector equals its same-dimension single-request vector");
+    check(finite, label + ": every value is finite");
+    check(vectors_equal(data->array[0].find("embedding")->array, data->array[2].find("embedding")->array),
+          label + ": duplicate inputs at indices 0 and 2 return identical vectors");
+    const int64_t expected_tokens = static_cast<int64_t>(1 + texts[0].size()) +
+                                    static_cast<int64_t>(1 + texts[1].size()) +
+                                    static_cast<int64_t>(1 + texts[2].size()) +
+                                    static_cast<int64_t>(1 + texts[3].size());
+    const auto *usage = root->find("usage");
+    check(usage && integer_is(usage->find("prompt_tokens"), expected_tokens) &&
+              integer_is(usage->find("total_tokens"), expected_tokens),
+          label + ": usage sums every element's real evaluated token count");
+    check(integer_is(root->find("dimensions"), dim) && string_is(root->find("normalization"), "bf16_prefix") &&
+              string_is(root->find("model"), "wemm-embedding-omni-0.9b") &&
+              string_is(root->find("index_signature"), ghostane::compute_index_signature(backend.metadata_, dim)),
+          label + ": response echoes model, dimensions, bf16_prefix and dimension signature");
+  }
+
+  const auto explicit_1024 = post(batch_body({"alpha", "beta"}, 1024, true), &backend);
+  const auto omitted = post(batch_body({"alpha", "beta"}, 1024, false), &backend);
+  check(explicit_1024.status == 200 && omitted.status == 200 && explicit_1024.body == omitted.body,
+        "WeMM batch with omitted dimensions equals explicit dimensions=1024 byte-for-byte");
+
+  const auto alpha64 = embed_single("alpha", 64);
+  const auto beta64 = embed_single("beta", 64);
+  const auto long64 = embed_single("gamma long", 64);
+  struct NeighbourCase {
+    std::vector<std::string> texts;
+    std::size_t alpha_index;
+  };
+  const std::vector<NeighbourCase> neighbours = {
+      {{"alpha", "beta"}, 0},
+      {{"beta", "alpha"}, 1},
+      {{"gamma long", "alpha", "beta"}, 1},
+      {{"beta", "alpha", "gamma long"}, 1},
+      {{"gamma long", "beta", "alpha"}, 2},
+  };
+  bool neighbours_equal = true;
+  for (const NeighbourCase &nc : neighbours) {
+    const auto response = post(batch_body(nc.texts, 64, true), &backend);
+    std::string error;
+    const auto root = response.status == 200 ? ghostane::json::parse(response.body, &error) : std::nullopt;
+    const auto *data = root ? root->find("data") : nullptr;
+    if (response.status != 200 || !root.has_value() || !data || data->array.size() != nc.texts.size() ||
+        nc.alpha_index >= data->array.size()) {
+      neighbours_equal = false;
+      continue;
+    }
+    const auto *embedding = data->array[nc.alpha_index].find("embedding");
+    if (!embedding || !vectors_equal(embedding->array, alpha64)) neighbours_equal = false;
+    for (std::size_t i = 0; i < data->array.size(); ++i) {
+      if (i == nc.alpha_index) continue;
+      const auto *other_embedding = data->array[i].find("embedding");
+      const auto &expected = nc.texts[i] == "beta" ? beta64 : long64;
+      if (!other_embedding || !vectors_equal(other_embedding->array, expected)) neighbours_equal = false;
+    }
+  }
+  check(neighbours_equal,
+        "alpha is identical when duplicates, removed/replaced neighbours and reorders change its batch position");
+
+  const std::string baseline_body = batch_body({"alpha", "beta", "gamma long"}, 64, true);
+  const auto baseline = post(baseline_body, &backend);
+  check(baseline.status == 200, "valid three-element bf16_prefix batch establishes a baseline");
+  bool whole_batch_reject = true, recovery_ok = true;
+  for (std::size_t index = 0; index < 3; ++index) {
+    const std::vector<std::string> texts = {"alpha", "beta", "gamma long"};
+    backend.reject_on_text = texts[index];
+    backend.reject_on_error =
+        "input is too long: 77 tokens exceeds the 64-token short-text bucket; long-context chunked serving is "
+        "not implemented in this build (no silent truncation)";
+    backend.seen_texts.clear();
+    const auto rejected = post(baseline_body, &backend);
+    std::string error;
+    const auto root = ghostane::json::parse(rejected.body, &error);
+    const auto *error_field = root ? root->find("error") : nullptr;
+    const bool ok = rejected.status == 400 && root.has_value() && error_field &&
+                    error_field->type == ghostane::json::Value::Type::String &&
+                    contains(error_field->string, "batch element at index " + std::to_string(index)) &&
+                    contains(error_field->string, "too long") && contains(error_field->string, "77") &&
+                    contains(error_field->string, "64");
+    if (!ok) whole_batch_reject = false;
+    check(ok, "overlong item at index " + std::to_string(index) + " rejects the whole batch with HTTP 400 naming that index");
+    check(rejected.body.find("\"data\"") == std::string::npos,
+          "overlong item at index " + std::to_string(index) + " returns no partial data");
+    const std::vector<std::string> expected_seen(texts.begin(), texts.begin() + static_cast<std::ptrdiff_t>(index + 1));
+    check(backend.seen_texts == expected_seen,
+          "evaluation stops at rejected batch index " + std::to_string(index));
+    backend.reject_on_text.clear();
+    backend.seen_texts.clear();
+    const auto recovered = post(baseline_body, &backend);
+    if (recovered.status != 200 || recovered.body != baseline.body || backend.seen_texts != texts) recovery_ok = false;
+  }
+  check(whole_batch_reject, "every overlong batch position (0, 1, 2) is rejected as a whole with its index");
+  check(recovery_ok, "a valid bf16_prefix batch recovers byte-identically after every rejected batch");
+
+  backend.seen_texts.clear();
+  struct MalformedBatch { const char *body; const char *needle; };
+  const std::vector<MalformedBatch> malformed = {
+      {R"({"input":["alpha",42],"dimensions":64})", "string batch element at index 1"},
+      {R"({"input":["alpha","beta",null],"dimensions":64})", "string batch element at index 2"},
+      {R"({"input":["alpha",{"text":"beta"}],"dimensions":64})", "string batch element at index 1"},
+  };
+  for (const MalformedBatch &mb : malformed) {
+    const auto rejected = post(mb.body, &backend);
+    check(rejected.status == 400 && contains(rejected.body, mb.needle) &&
+              rejected.body.find("\"data\"") == std::string::npos,
+          std::string("malformed batch rejected with HTTP 400 mentioning '") + mb.needle + "' and no data");
+  }
+  const auto empty = post(R"({"input":[],"dimensions":64})", &backend);
+  check(empty.status == 400 && contains(empty.body, "empty array") && backend.seen_texts.empty(),
+        "empty array with dimensions is rejected before evaluation");
+  check(backend.seen_texts.empty(), "non-string batch elements never reach the backend");
+
+  backend.seen_texts.clear();
+  const auto invalid_dims = post(R"({"input":["alpha","beta"],"dimensions":384})", &backend);
+  check(invalid_dims.status == 400 && contains(invalid_dims.body, "dimensions") &&
+            invalid_dims.body.find("\"data\"") == std::string::npos && backend.seen_texts.empty(),
+        "invalid batch dimensions are rejected before evaluation with no data");
+  const auto invalid_format = post(R"({"input":["alpha"],"encoding_format":"base64"})", &backend);
+  check(invalid_format.status == 400 && contains(invalid_format.body, "only 'float'") && backend.seen_texts.empty(),
+        "invalid batch encoding_format is rejected before evaluation");
+  backend.seen_texts.clear();
+  const auto invalid_type = post(R"({"input":["alpha","beta"],"input_type":"query","dimensions":64})", &backend);
+  check(invalid_type.status == 400 && contains(invalid_type.body, "batch element at index 0") &&
+            contains(invalid_type.body, "raw") && invalid_type.body.find("\"data\"") == std::string::npos &&
+            backend.seen_texts.size() == 1 && backend.seen_texts[0] == "alpha",
+        "non-raw input_type batch is rejected at index 0 without evaluating later elements or returning data");
+  backend.seen_texts.clear();
+  const auto prompt_name = post(R"({"input":["alpha","beta"],"prompt_name":"query","dimensions":64})", &backend);
+  check(prompt_name.status == 400 && contains(prompt_name.body, "batch element at index 0") &&
+            contains(prompt_name.body, "prompt_name") && prompt_name.body.find("\"data\"") == std::string::npos &&
+            backend.seen_texts.size() == 1 && backend.seen_texts[0] == "alpha",
+        "prompt_name batch is rejected at index 0 without evaluating later elements or returning data");
+  backend.seen_texts.clear();
+  const auto recovered = post(baseline_body, &backend);
+  check(recovered.status == 200 && recovered.body == baseline.body &&
+            backend.seen_texts == std::vector<std::string>({"alpha", "beta", "gamma long"}),
+        "valid batch recovers byte-identically after malformed and option rejections");
+}
+
 void test_messages_single_group_and_exclusion() {
   std::printf("\n[ordered messages: single group and input exclusion]\n");
   FakeBackend backend;
@@ -1548,6 +1775,7 @@ int main() {
   test_text_batch_order_and_usage();
   test_text_batch_validation_and_recovery();
   test_text_batch_duplicates_isolation_and_options();
+  test_wemm_bf16_prefix_batch_isolation_and_options();
   test_messages_single_group_and_exclusion();
   test_messages_nested_batches_and_options();
   test_messages_rejections_and_recovery();

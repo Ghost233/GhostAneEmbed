@@ -9,6 +9,7 @@
 #include "http_server.h"
 #include "readiness.h"
 #include "ane_quant.h"
+#include "quant_selection.h"
 
 namespace ghostane {
 
@@ -74,6 +75,12 @@ struct ModelMetadata {
   std::string source_dtype = kGemmaSourceDtype;
   std::string effective_profile = kGemmaEffectiveProfile;
   std::string weight_conversion = "source-fp16-passthrough-no-requantization";
+  // T29a: separate compressed weight representation from activation precision.
+  std::string weight_precision = "fp16";
+  std::string activation_precision = "fp16";
+  std::string weight_quantization = "none";
+  // T32 explicit auto selection report (empty decision for explicit modes).
+  QuantSelectionReport quant_selection;
 };
 
 inline constexpr const char *kWeightSourceAggregateScheme = "GhostAneEmbed|weight-source-v1";
@@ -106,6 +113,9 @@ bool normalize_mrl(const std::vector<float> &native_values, std::size_t dimensio
 // document including the default and per-dimension IndexSignatures.
 std::string render_model_metadata_json(const ModelMetadata &metadata);
 std::string render_model_list_json(const ModelMetadata &metadata);
+// T32: compact JSON object for metadata.quant_selection; empty string when the
+// requested mode was explicit (quant_selection.decision is empty).
+std::string render_quant_selection_json(const ModelMetadata &metadata);
 std::optional<HttpResponse> handle_model_metadata_request(const HttpRequest &request,
                                                           const EmbeddingBackend *backend,
                                                           ReadinessState readiness,

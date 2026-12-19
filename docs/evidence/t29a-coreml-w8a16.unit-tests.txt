@@ -1,0 +1,601 @@
+# T29a Core ML W8A16 focused unit suites (build + direct runs + CTest)
+
+## build command
+cmake --build build --target coreml_w8a16_tests ane_quant_tests gemma_converter_tests gemma_cache_tests pack_only_tests model_metadata_tests -j8
+build_exit=0
+
+=== ./build/coreml_w8a16_tests ===
+
+[W8A16 symmetric int8 per-output-channel quantization]
+ok   3x4 fixture quantizes: 
+ok   int8 payload is row-major two's-complement, symmetric [-127,127], round-to-nearest-even
+ok   one fp16 scale per output channel (axis 0); zero row uses a finite unit scale
+ok   quantization stats record source elements, int8 payload, fp16 scales, logical zero points and zero rows
+ok   max absolute dequantization error matches literal fp16-scale reference (0.00316162)
+ok   RMS dequantization error is accumulated over all elements
+ok   squared dequantization error is exposed for independent aggregation
+
+[W8A16 quantization rejection and finite edge cases]
+ok   value count mismatch is rejected with shape diagnostic
+ok   non-2-D linear weight shape is rejected
+ok   NaN source value is rejected
+ok   per-channel scale that overflows fp16 is rejected explicitly
+ok   half-integer quotients round to nearest even and expose their dequant error
+ok   near-zero row keeps a finite non-overflowing fp16 scale
+
+[MIL constexpr_affine_dequantize and INT8 blob serialization]
+ok   dequantize op output is fp16 with quantized_data shape
+ok   serialized ML Program contains the affine dequantize op and its four attributes
+ok   parameters are op attributes (one op + three blobs), not extra const operations
+ok   weight.bin header records three blobs, version 2 and expected padded size
+ok   INT8 payload/zero-point blobs use entry version 4, FP16 scale uses version 1, all keep size/data_offset invariants
+ok   blob payload bytes hold signed INT8 payload, little-endian FP16 scales and INT8 zero points
+ok   each op appends independent quantized payload, scale and zero-point blobs
+ok   quantized_data byte count is validated against the 2-D shape
+ok   one scale per output channel is validated
+
+22 checks, 0 failures
+exit=0
+
+=== ./build/ane_quant_tests ===
+
+[ane quant parsing]
+ok   original parses to kOriginal
+ok   fp16 parses to kFp16
+ok   w8a16 parses to kW8A16 as an implemented mode
+ok   mode names are canonical lowercase strings
+ok   original, fp16 and w8a16 are implemented in this build
+ok   w8a16 is supported on Gemma Core ML and explicitly unsupported on WeMM ANE
+ok   per-backend implemented mode lists report Core ML w8a16 and WeMM original/fp16
+ok   'auto' is classified as a known but unimplemented mode
+ok   'auto' error explains the implemented original/fp16/w8a16 modes
+ok   'w8a8' is classified as a known but unimplemented mode
+ok   'w8a8' error explains the implemented original/fp16/w8a16 modes
+ok   'w4a16' is classified as a known but unimplemented mode
+ok   'w4a16' error explains the implemented original/fp16/w8a16 modes
+ok   unknown value '' is rejected as a usage error
+ok   unknown value 'ORIGINAL' is rejected as a usage error
+ok   unknown value 'Fp16' is rejected as a usage error
+ok   unknown value 'fp32' is rejected as a usage error
+ok   unknown value 'int8' is rejected as a usage error
+ok   unknown value 'original ' is rejected as a usage error
+ok   unknown value 'q4' is rejected as a usage error
+ok   unknown value '2' is rejected as a usage error
+
+[strategy metadata]
+ok   Gemma original requested_quant reports the requested mode
+ok   Gemma source_dtype names the fp16 ML Program + bf16 external embedding table
+ok   Gemma original effective_profile is fp16 (source ML Program execution)
+ok   Gemma original reports source passthrough, not an unqualified original precision
+ok   Gemma original separately reports fp16 weights, fp16 activations and no second quantization
+ok   WeMM original requested_quant reports the requested mode
+ok   WeMM original source_dtype reports the read-only bf16 safetensors source
+ok   WeMM original effective_profile reports the actual ANE FP16 + CPU FP32 execution profile
+ok   WeMM original does not pretend original stayed unconverted; required BF16->ANE FP16 is named
+ok   WeMM original separately reports fp16 weights and fp16 activations
+ok   Gemma fp16 requested_quant reports the requested mode
+ok   Gemma source_dtype names the fp16 ML Program + bf16 external embedding table
+ok   Gemma fp16 effective_profile is fp16 (source ML Program execution)
+ok   Gemma fp16 reports source passthrough, not an unqualified original precision
+ok   Gemma fp16 separately reports fp16 weights, fp16 activations and no second quantization
+ok   WeMM fp16 requested_quant reports the requested mode
+ok   WeMM fp16 source_dtype reports the read-only bf16 safetensors source
+ok   WeMM fp16 effective_profile reports the actual ANE FP16 + CPU FP32 execution profile
+ok   WeMM fp16 does not pretend original stayed unconverted; required BF16->ANE FP16 is named
+ok   WeMM fp16 separately reports fp16 weights and fp16 activations
+ok   Gemma w8a16 reports requested_quant=w8a16 and actual effective_profile=w8a16
+ok   Gemma w8a16 separately reports compressed int8 weights and fp16 activations
+ok   Gemma w8a16 names the native Core ML affine dequantize operation and granularity
+ok   Gemma w8a16 weight_conversion names int8 compressed storage and fp16 execution
+ok   Gemma w8a16 source_dtype remains the read-only official safetensors source
+ok   requested_quant distinguishes original from fp16 while effective_profile states actual execution
+
+[CLI --ane-quant]
+ok   default CLI mode is original without an explicit flag
+ok   --ane-quant original is accepted
+ok   --ane-quant fp16 is accepted and recorded
+ok   --ane-quant w8a16 is accepted and recorded for backend validation
+ok   --ane-quant without a value is a usage error (exit 2)
+ok   --ane-quant auto exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant w8a8 exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant w4a16 exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant bogus is an unknown value with exit code 2
+ok   --ane-quant FP16 is an unknown value with exit code 2
+ok   --ane-quant auto2 is an unknown value with exit code 2
+ok   --ane-quant is rejected with --self-check as serving-only
+ok   --ane-quant cannot be repeated
+ok   --help documents --ane-quant
+ok   --help documents original
+ok   --help documents fp16
+ok   --help documents auto
+ok   --help documents w8a16
+ok   --help documents w8a8
+ok   --help documents w4a16
+ok   --help documents requested_quant
+ok   --help documents source_dtype
+ok   --help documents effective_profile
+ok   --help documents 'original', 'fp16' and 'w8a16'
+ok   --help documents activation_precision
+ok   --help documents weight_precision
+ok   --help documents per-output-channel
+ok   --help documents unknown value exit code 2
+
+[IndexSignature and metadata fields]
+ok   default metadata is original request mode with fp16 weights/activations and no weight quantization
+ok   original mode keeps the exact backward-compatible v1 signature preimage (no extra suffix)
+ok   explicit fp16 signature preimage appends requested_quant=fp16
+ok   original and fp16 IndexSignatures differ at dimension 128
+ok   original and fp16 IndexSignatures differ at dimension 256
+ok   original and fp16 IndexSignatures differ at dimension 512
+ok   original and fp16 IndexSignatures differ at dimension 768
+ok   w8a16 signature preimage records actual profile=w8a16 and requested_quant=w8a16
+ok   w8a16 IndexSignature differs from original and fp16 at dimension 128
+ok   w8a16 IndexSignature differs from original and fp16 at dimension 256
+ok   w8a16 IndexSignature differs from original and fp16 at dimension 512
+ok   w8a16 IndexSignature differs from original and fp16 at dimension 768
+ok   /props reports actual w8a16 profile, compressed weight precision and fp16 activation precision separately
+ok   /v1/models data[0] carries w8a16 requested/actual profiles and separate weight/activation precision
+ok   WeMM original/fp16 signatures also differ by requested_quant
+ok   original /props document is strict JSON: 
+ok   /props reports requested_quant=original
+ok   /props reports source_dtype
+ok   /props reports effective_profile and profile
+ok   /props reports the weight conversion route
+ok   fp16 /props document is strict JSON: 
+ok   /props reports requested_quant=fp16
+ok   /props reports source_dtype=bf16-safetensors
+ok   /props reports actual WeMM ANE profile in both effective_profile and profile
+ok   /props fp16 index_signature matches the fp16 preimage hash
+ok   /props WeMM original and fp16 signatures differ
+ok   WeMM /props index_signatures covers all five bf16_prefix MRL dimensions
+ok   /v1/models data[0] carries requested_quant, source_dtype and profile
+
+[/v1/embeddings quant reporting]
+ok   original embedding response is 200 strict JSON: 
+ok   embedding response reports requested_quant, source dtype, actual profile and separate weight/activation precision
+ok   fp16 embedding response is 200 strict JSON: 
+ok   fp16 embedding response reports requested_quant=fp16 and actual profile=fp16
+ok   embedding response index_signature differs between original and fp16
+ok   w8a16 embedding response is 200 strict JSON: 
+ok   w8a16 embedding response reports actual profile and independently reports int8 weights vs fp16 activations
+ok   embedding response index_signature differs between original and w8a16
+
+[Core ML cache requested_quant separation]
+ok   default Core ML cache config requested_quant is original
+ok   original and fp16 select different content-addressed Core ML cache keys
+ok   original and fp16 Core ML cache entry directories are distinct
+ok   fp16 manifest builds successfully: 
+ok   manifest config records requested_quant=fp16 alongside actual profile=fp16
+ok   manifest roundtrip preserves requested_quant and fp16 cache key
+ok   original manifest builds successfully: 
+ok   manifest JSON contains requested_quant to tamper/verify
+ok   tampered manifest requested_quant parses as fp16 and no longer matches original config key/validation
+ok   tampered requested_quant changes the derived key, so validation rejects reuse
+ok   w8a16 selects a third independent Core ML cache key
+ok   w8a16 manifest builds successfully: 
+ok   w8a16 manifest records requested_quant=w8a16 alongside actual profile=w8a16
+ok   w8a16 manifest roundtrip preserves requested_quant, actual profile and cache key
+
+125 checks, 0 failures
+exit=0
+
+=== ./build/gemma_converter_tests ===
+
+[float32 -> float16/bfloat16 round-to-nearest-even]
+ok   f32 1.0 -> fp16 0x3c00
+ok   f32 -2.5 -> fp16 0xc100
+ok   f32 0.1 -> fp16 0x2e66 (RNE)
+ok   f32 65504 -> fp16 max finite
+ok   f32 65520 rounds to +inf
+ok   f32 -70000 rounds to -inf
+ok   f32 +0 -> fp16 +0
+ok   f32 1.0 -> bf16 0x3f80
+ok   bf16 tie rounds to even (down)
+ok   bf16 tie rounds to even (up)
+
+[safetensors tensor -> fp16 conversion, overflow and rejection]
+ok   F32 tensor converts: 
+ok   F32 bits are RNE FP16
+ok   F32 tensor stats record count/elements/dtype
+ok   F32 tensor stats record clean range
+ok   BF16 tensor widens then converts exactly
+ok   BF16 tensor stats record dtype
+ok   FP16 overflow rejected with tensor diagnostic
+ok   overflow count/stat recorded
+ok   NaN rejected with non-finite diagnostic
+ok   non-finite count recorded
+ok   BF16 infinity rejected
+ok   unsupported tensor dtype rejected with diagnostic
+ok   tensor shape mismatch rejected with diagnostic
+ok   missing tensor rejected with diagnostic
+
+[raw safetensors directory detection and fingerprint]
+ok   Gemma raw checkpoint detected
+ok   WeMM checkpoint is not mistaken for Gemma
+ok   missing directory is not detected
+ok   raw fingerprint succeeds: 
+ok   raw fingerprint covers every regular file
+ok   raw fingerprint is deterministic
+ok   changing any source file changes the raw fingerprint
+ok   missing raw tokenizer.json rejected with clear diagnostic
+ok   non-EmbeddingGemma config rejected by validation
+
+[manifest generated asset inventory]
+ok   fixture fingerprint
+ok   manifest built for fixture artifact
+ok   generated asset inventory scanned: 
+ok   generated inventory records all assets
+ok   generated inventory survives manifest JSON roundtrip
+ok   generated manifest written
+ok   entry with verified generated assets is a hit: manifest and artifact checksums verified (1 compiled files, 2 generated assets)
+ok   tampered generated asset invalidates cache entry: manifest generated asset size mismatch for 'embeddings.bf16': found 14 bytes, expected 15 bytes
+
+41 checks, 0 failures
+exit=0
+
+=== ./build/gemma_cache_tests ===
+
+[cache directory precedence]
+ok   --cache-dir overrides env and default
+ok   resolution reports the cli source
+ok   GHOST_ANE_EMBED_CACHE_DIR overrides default when --cache-dir is absent
+ok   resolution reports the env source
+ok   default is the independent user cache under HOME
+ok   resolution reports the default source
+ok   HOME with trailing slash still resolves cleanly
+ok   passwd home is the fallback when HOME is unset
+ok   last-resort default is /tmp/GhostAneEmbed
+
+[source fingerprint and cache key]
+ok   fingerprint succeeds for a source directory
+ok   fingerprint covers every regular source file (package + runtime + config)
+ok   aggregate source fingerprint is a SHA-256 hex digest
+ok   every source file records its relative path, byte size and content SHA-256
+ok   fingerprint is deterministic across repeated reads
+ok   fingerprint is path independent (same content in a temporary copy matches)
+ok   cache key is a SHA-256 hex digest
+ok   cache key is deterministic
+ok   same content yields the same key
+ok   changing source file EmbeddingGemma2Text.mlpackage/Manifest.json changes the fingerprint and cache key
+ok   changing source file EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel changes the fingerprint and cache key
+ok   changing source file EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin changes the fingerprint and cache key
+ok   changing source file embeddings.bf16 changes the fingerprint and cache key
+ok   changing source file tokenizer.json changes the fingerprint and cache key
+ok   changing source file manifest.json changes the fingerprint and cache key
+ok   restoring the source restores the original fingerprint
+ok   cache key binds config field model_name
+ok   cache key binds config field function_name
+ok   cache key binds config field bucket_tokens
+ok   cache key binds config field compute_units
+ok   cache key binds config field profile
+ok   cache key binds config field os_version
+ok   fingerprint fails cleanly when a source file is missing
+ok   fingerprint fails cleanly when the source directory is missing
+
+[manifest and artifact inventory]
+ok   paths preserve cache dir
+ok   paths place entries under coreml/
+ok   entry dir is content-addressed by cache key
+ok   manifest path lives in the entry
+ok   compiled artifact path lives in the entry
+ok   scan_coreml_artifact succeeds for a compiled directory
+ok   scan lists all nested compiled files
+ok   artifact inventory is sorted by relative path
+ok   artifact byte total matches file inventory
+ok   scan fails for a missing artifact directory
+ok   source fingerprint for manifest fixture
+ok   build_coreml_cache_manifest succeeds
+ok   manifest records its format version
+ok   manifest records the content-addressed cache key
+ok   manifest records creation time
+ok   manifest records the compiled artifact inventory
+ok   manifest records profile, compute units and bucket
+ok   manifest records every source file hash
+ok   manifest JSON parses back
+ok   manifest roundtrip preserves all metadata
+ok   manifest parser rejects non-object documents
+ok   manifest parser rejects a wrong-typed field
+
+[validation, atomic publish and corruption handling]
+ok   fixture fingerprint
+ok   cold entry is a miss
+ok   prepare_coreml_staging_path creates the entry directory
+ok   staging path is isolated inside the content-addressed entry
+ok   manifest built for staged artifact
+ok   publish_coreml_cache_entry atomically installs artifact and manifest
+ok   published entry contains artifact and manifest
+ok   no staging or backup directories remain after publish
+ok   valid entry is a cache hit
+ok   missing manifest is a miss
+ok   truncated manifest JSON is invalid
+ok   manifest config mismatch is invalid: "profile": "w8a16"
+ok   manifest config mismatch is invalid: "compute_units": "cpuOnly"
+ok   manifest config mismatch is invalid: "bucket_tokens": 128
+ok   manifest config mismatch is invalid: "function_name": "embed_128"
+ok   manifest config mismatch is invalid: "model_name": "other"
+ok   manifest config mismatch is invalid: "os_version": "TestOS 2.0"
+ok   tampered cache key is invalid
+ok   restored manifest is a hit again
+ok   artifact content corruption is invalid
+ok   artifact restored is a hit
+ok   missing recorded artifact file is invalid
+ok   second staging prepared
+ok   manifest built for replacement artifact
+ok   replacement publish succeeds
+ok   replaced entry validates
+ok   replacement artifact is installed
+ok   replacement leaves no backup directories behind
+ok   cache path under a regular file fails with a clear cache diagnostic
+ok   unwritable cache directory fails with a clear cache diagnostic
+
+85 checks, 0 failures
+exit=0
+
+=== ./build/pack_only_tests ===
+
+[CLI --pack-only]
+ok   --pack-only with model and cache dir parses
+ok   --pack-only sets pack_only
+ok   --pack-only preserves model and cache dir options
+ok   --pack-only without -m/--model is a usage error (exit 2)
+ok   --ane-quant fp16 is accepted in --pack-only mode and bound to the cache key
+ok   --ane-quant w8a16 is accepted in --pack-only mode and bound to the cache key
+ok   unimplemented --ane-quant w8a8 remains an explicit non-zero rejection in --pack-only
+ok   --pack-only and --self-check are mutually exclusive
+ok   --pack-only and --chunk-state-check are mutually exclusive
+ok   --embedding is rejected with --pack-only as serving-only
+ok   --embeddings is rejected with --pack-only as serving-only
+ok   --metrics is rejected with --pack-only as serving-only
+ok   --alias is rejected with --pack-only as serving-only
+ok   --api-key is rejected with --pack-only as serving-only
+ok   --mmproj is accepted with --pack-only so explicit media packs are validated
+ok   --port is parsed but ignored by --pack-only (no listener is created)
+ok   --help documents --pack-only offline preparation, JSON output, no listening and warm reuse
+
+[cache entry invalidation for incomplete packs]
+ok   synthetic fingerprint
+ok   sibling entry staging prepared
+ok   sibling entry published
+ok   target entry staging prepared
+ok   manifest built before invalidation
+ok   target entry published
+ok   published target entry validates as hit before invalidation
+ok   invalidate_coreml_cache_entry succeeds
+ok   invalidation removes manifest.json so the pack is no longer marked valid
+ok   invalidation removes the cached artifact directory
+ok   invalidated entry is a miss, never a hit
+ok   invalidation leaves sibling cache entries untouched
+ok   invalidation is idempotent on an absent entry
+ok   invalidation is a no-op for an absent cache root
+
+31 checks, 0 failures
+exit=0
+
+=== ./build/model_metadata_tests ===
+
+[weight source fingerprint]
+ok   weight source aggregate matches independent SHA-256 fixture
+ok   weight source aggregate is independent of component ordering
+ok   changing one weight source component changes the aggregate deterministically
+
+[index signature]
+ok   default model id is embeddinggemma-2
+ok   default context length is the 64-token short bucket
+ok   default normalization is l2
+ok   default output dimensions are 768
+ok   MRL dimensions are [128, 256, 512, 768] in ascending order
+ok   default execution profile is fp16
+ok   default compute units are cpuAndNeuralEngine
+ok   signature preimage covers model, dimension, normalization, source fingerprint and profile
+ok   768-dim index signature matches independent SHA-256 fixture
+ok   128-dim index signature matches independent SHA-256 fixture
+ok   256-dim index signature matches independent SHA-256 fixture
+ok   512-dim index signature matches independent SHA-256 fixture
+ok   index signature is deterministic for repeated calls
+ok   signature for dimension 128 is a 64-char SHA-256 hex
+ok   signature for dimension 256 is a 64-char SHA-256 hex
+ok   signature for dimension 512 is a 64-char SHA-256 hex
+ok   signature for dimension 768 is a 64-char SHA-256 hex
+ok   model change changes the index signature
+ok   dimension change changes the index signature
+ok   normalization change changes the index signature
+ok   source fingerprint change changes the index signature
+ok   execution profile change changes the index signature
+ok   compute-unit change changes the index signature
+
+[dimension validation]
+ok   dimensions=128 is accepted
+ok   is_supported_dimensions accepts 128
+ok   dimensions=256 is accepted
+ok   is_supported_dimensions accepts 256
+ok   dimensions=512 is accepted
+ok   is_supported_dimensions accepts 512
+ok   dimensions=768 is accepted
+ok   is_supported_dimensions accepts 768
+ok   dimensions=0 is rejected with an error naming dimensions
+ok   dimensions=-1 is rejected with an error naming dimensions
+ok   dimensions=-128 is rejected with an error naming dimensions
+ok   dimensions=64 is rejected with an error naming dimensions
+ok   dimensions=127 is rejected with an error naming dimensions
+ok   dimensions=257 is rejected with an error naming dimensions
+ok   dimensions=384 is rejected with an error naming dimensions
+ok   dimensions=513 is rejected with an error naming dimensions
+ok   dimensions=1024 is rejected with an error naming dimensions
+ok   dimensions=4096 is rejected with an error naming dimensions
+
+[MRL truncation and re-normalization]
+ok   truncating to 2 dimensions returns a 2-dimensional vector
+ok   leading [3, 4] truncates to [3, 4] and re-normalizes to [0.6, 0.8]
+ok   native 4 dimensions return a 4-dimensional vector
+ok   native-dimension output is L2-normalized to unit length
+ok   normalized norm is 1
+ok   zero dimensions fails normalization with a dimensions diagnostic
+ok   dimensions beyond the native vector fail normalization
+ok   zero-norm leading slice is rejected instead of emitting NaNs
+ok   non-finite leading slice is rejected
+
+[model metadata documents]
+ok   metadata document is strict JSON: 
+ok   metadata object is a model
+ok   metadata id is embeddinggemma-2
+ok   metadata model is embeddinggemma-2
+ok   metadata owned_by is ghostane
+ok   context_length is 64 tokens
+ok   output_dimensions is 768
+ok   normalization is l2
+ok   profile is fp16
+ok   compute_units is cpuAndNeuralEngine
+ok   function is embed_64
+ok   bucket_tokens is 64
+ok   modalities reports [text]
+ok   mrl_dimensions reports [128, 256, 512, 768]
+ok   weight_source_sha256 is the aggregate source fingerprint
+ok   weight_source_files lists all five read-only source files
+ok   weight_source_files records the exact SHA-256 of each source file
+ok   index_signature is the deterministic 768-dimension signature
+ok   index_signature_preimage exposes the exact signed preimage
+ok   index_signature_algorithm is sha256
+ok   index_signatures carries one signature per supported dimension
+ok   index_signatures[128] matches fixture
+ok   index_signatures[256] matches fixture
+ok   index_signatures[512] matches fixture
+ok   index_signatures[768] matches fixture
+ok   /v1/models document is strict JSON: 
+ok   /v1/models object is list
+ok   /v1/models has one model entry
+ok   /v1/models data[0].id is embeddinggemma-2
+ok   /v1/models data[0].context_length is 64
+ok   /v1/models data[0].index_signature matches /props
+ok   /v1/models data[0] carries per-dimension signatures
+
+[metadata HTTP handler]
+ok   unrelated paths are left to other handlers
+ok   POST /props is rejected with 405 and names GET
+ok   GET /props while loading returns 503 status=loading ready=false
+ok   GET /props with no model loaded returns 503 status=not_loaded
+ok   GET /props without an embedding backend never reports ready metadata
+ok   GET /props ready returns 200 (query string ignored)
+ok   GET /props ready body is strict JSON: 
+ok   /props ready returns full model capabilities and default index signature
+ok   POST /v1/models is rejected with 405 and names GET
+ok   GET /v1/models while loading returns 503 status=loading ready=false
+ok   GET /v1/models with no model loaded returns 503 status=not_loaded
+ok   GET /v1/models without an embedding backend never reports ready metadata
+ok   GET /v1/models ready returns 200 (query string ignored)
+ok   GET /v1/models ready body is strict JSON: 
+ok   /v1/models ready wraps the same capability document as a model list
+
+[WeMM MRL dimensions and per-dimension IndexSignatures]
+ok   WeMM 1024 preimage uses the canonical model id, bf16_prefix, weight source, profile and compute units
+ok   WeMM dimension 64 signature matches independent SHA-256 fixture
+ok   WeMM dimension 64 is supported
+ok   WeMM dimension 64 passes validate_dimensions
+ok   WeMM dimension 128 signature matches independent SHA-256 fixture
+ok   WeMM dimension 128 is supported
+ok   WeMM dimension 128 passes validate_dimensions
+ok   WeMM dimension 256 signature matches independent SHA-256 fixture
+ok   WeMM dimension 256 is supported
+ok   WeMM dimension 256 passes validate_dimensions
+ok   WeMM dimension 512 signature matches independent SHA-256 fixture
+ok   WeMM dimension 512 is supported
+ok   WeMM dimension 512 passes validate_dimensions
+ok   WeMM dimension 1024 signature matches independent SHA-256 fixture
+ok   WeMM dimension 1024 is supported
+ok   WeMM dimension 1024 passes validate_dimensions
+ok   WeMM invalid dimension 0 is rejected naming the supported set
+ok   WeMM invalid dimension -64 is rejected naming the supported set
+ok   WeMM invalid dimension 1 is rejected naming the supported set
+ok   WeMM invalid dimension 32 is rejected naming the supported set
+ok   WeMM invalid dimension 63 is rejected naming the supported set
+ok   WeMM invalid dimension 65 is rejected naming the supported set
+ok   WeMM invalid dimension 127 is rejected naming the supported set
+ok   WeMM invalid dimension 129 is rejected naming the supported set
+ok   WeMM invalid dimension 513 is rejected naming the supported set
+ok   WeMM invalid dimension 768 is rejected naming the supported set
+ok   WeMM invalid dimension 2048 is rejected naming the supported set
+ok   WeMM invalid dimension 4096 is rejected naming the supported set
+ok   WeMM explicit fp16 appends |requested_quant=fp16 to every dimension preimage
+ok   WeMM fp16 per-dimension signatures match independent fixtures and differ from original
+ok   WeMM /props document is strict JSON: 
+ok   WeMM /props reports output_dimensions=1024, normalization=bf16_prefix and actual ANE/CPU profile
+ok   WeMM /props mrl_dimensions is [64, 128, 256, 512, 1024]
+ok   WeMM /props default 1024 index_signature and preimage match independent fixtures
+ok   WeMM /props index_signatures carries independent fixtures for all five dimensions
+ok   WeMM /v1/models data[0] exposes the same dimensions, normalization and signatures
+
+[T07: length buckets, context limit and truncation metadata]
+ok   T07 metadata JSON parses: 
+ok   context_length reports the effective -c limit (128)
+ok   max_context_length reports the model maximum (8192)
+ok   allow_truncate reports the serving mode flag
+ok   truncation_policy reports explicit truncation when --allow-truncate is active
+ok   length_buckets lists every discovered bucket
+ok   length_buckets[0] records function/tokens/slots/schedule for embed_64
+ok   length_buckets[last] records winl8192_b512
+ok   default truncation_policy is reject-overlong when --allow-truncate is off
+ok   /v1/models data[0] carries length_buckets, max_context_length and allow_truncate
+ok   metadata without declared buckets does not emit Gemma bucket fields
+
+147 checks, 0 failures
+exit=0
+
+
+## CTest focused selection
+ctest --test-dir build --output-on-failure -R "^(coreml_w8a16|ane_quant|gemma_converter|gemma_cache|pack_only|model_metadata)$"
+
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t29a-coreml-w8a16/build
+    Start 17: model_metadata
+1/6 Test #17: model_metadata ...................   Passed    0.00 sec
+    Start 24: gemma_converter
+2/6 Test #24: gemma_converter ..................   Passed    0.02 sec
+    Start 25: coreml_w8a16
+3/6 Test #25: coreml_w8a16 .....................   Passed    0.00 sec
+    Start 32: gemma_cache
+4/6 Test #32: gemma_cache ......................   Passed    0.03 sec
+    Start 42: pack_only
+5/6 Test #42: pack_only ........................   Passed    0.01 sec
+    Start 47: ane_quant
+6/6 Test #47: ane_quant ........................   Passed    0.01 sec
+
+100% tests passed out of 6
+
+Total Test time (real) =   0.09 sec
+ctest_exit=0
+
+## Full test-target compile check
+cmake --build build -j8
+ALL_BUILD_EXIT=0 (all repository test targets link; heavy historical blackbox suites not rerun in this ticket)
+
+## ane_quant_blackbox real-CLI-only check (model dirs absent -> SKIP 77)
+HOME=... CFFIXED_USER_HOME=... TMPDIR=... ./build/ane_quant_blackbox_tests ./build/ghost-ane-embed /nonexistent /nonexistent /nonexistent /nonexistent
+
+[CLI --ane-quant on the real executable]
+ok   --help exits 0
+ok   --help documents --ane-quant
+ok   --help documents original
+ok   --help documents fp16
+ok   --help documents auto
+ok   --help documents w8a16
+ok   --help documents w8a8
+ok   --help documents w4a16
+ok   --help documents 'original', 'fp16' and 'w8a16'
+ok   --help documents requested_quant
+ok   --help documents source_dtype
+ok   --help documents effective_profile
+ok   --help documents exit code 2
+ok   --ane-quant auto exits non-zero (1) without starting a service
+ok   --ane-quant auto error names the value and the implemented original/fp16/w8a16 modes
+ok   --ane-quant w8a8 exits non-zero (1) without starting a service
+ok   --ane-quant w8a8 error names the value and the implemented original/fp16/w8a16 modes
+ok   --ane-quant w4a16 exits non-zero (1) without starting a service
+ok   --ane-quant w4a16 error names the value and the implemented original/fp16/w8a16 modes
+ok   --ane-quant bogus is an unknown value and exits with code 2
+ok   --ane-quant FP16 is an unknown value and exits with code 2
+ok   --ane-quant auto2 is an unknown value and exits with code 2
+ok   --ane-quant without a value exits with code 2 and names the missing value
+ok   --ane-quant with --self-check is rejected as serving-only (exit 2)
+ok   duplicate --ane-quant is rejected (exit 2)
+ok   --ane-quant original with --version exits 0
+SKIP  EmbeddingGemma 2 Core ML package directory not provided or missing: '/nonexistent'
+SKIP  WeMM-Embedding-Omni-0.9B model directory not provided or missing: '/nonexistent'
+exit=77 (expected SKIP: model directories absent; CLI checks above all passed)

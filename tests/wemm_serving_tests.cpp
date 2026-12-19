@@ -662,6 +662,105 @@ std::string embed_body_dim(const std::string &input, int dimensions) {
   return "{\"input\":" + ghostane::json::quote(input) + ",\"dimensions\":" +
          std::to_string(dimensions) + "}";
 }
+struct BatchEmbedEntry {
+  int64_t index = -1;
+  std::string object;
+  bool has_index = false;
+  bool has_object = false;
+  bool has_embedding = false;
+  bool numeric = false;
+  bool has_encoding_format_field = false;
+  std::vector<double> embedding;
+};
+
+struct BatchEmbedReply {
+  int status = 0;
+  std::string raw;
+  bool json_ok = false;
+  std::string error;
+  std::string model;
+  std::string object;
+  std::string normalization;
+  std::string index_signature;
+  int64_t prompt_tokens = -1;
+  int64_t total_tokens = -1;
+  int64_t dimensions = -1;
+  bool has_usage = false;
+  std::vector<BatchEmbedEntry> data;
+};
+
+// T25c: parses a string-array embedding response without assuming a fixed
+// element count; callers verify indices, widths, values and usage per item.
+BatchEmbedReply request_batch_embedding(std::uint16_t port, const std::string &body) {
+  BatchEmbedReply reply;
+  const HttpResult http = post_json(port, "/v1/embeddings", body);
+  reply.status = http.status;
+  reply.raw = http.body;
+  try {
+    const ghostane::Json root = ghostane::Json::parse(http.body);
+    reply.json_ok = true;
+    if (http.status != 200) {
+      if (const ghostane::Json *e = root.find("error"); e != nullptr && e->is_string()) reply.error = e->as_string();
+      return reply;
+    }
+    if (!root.is_object()) return reply;
+    if (const ghostane::Json *v = root.find("model"); v != nullptr && v->is_string()) reply.model = v->as_string();
+    if (const ghostane::Json *v = root.find("object"); v != nullptr && v->is_string()) reply.object = v->as_string();
+    if (const ghostane::Json *v = root.find("normalization"); v != nullptr && v->is_string()) reply.normalization = v->as_string();
+    if (const ghostane::Json *v = root.find("index_signature"); v != nullptr && v->is_string()) {
+      reply.index_signature = v->as_string();
+    }
+    if (const ghostane::Json *v = root.find("dimensions"); v != nullptr && v->is_number()) reply.dimensions = v->as_int64();
+    if (const ghostane::Json *usage = root.find("usage"); usage != nullptr && usage->is_object()) {
+      reply.has_usage = true;
+      if (const ghostane::Json *p = usage->find("prompt_tokens"); p != nullptr && p->is_number()) reply.prompt_tokens = p->as_int64();
+      if (const ghostane::Json *t = usage->find("total_tokens"); t != nullptr && t->is_number()) reply.total_tokens = t->as_int64();
+    }
+    const ghostane::Json *data = root.find("data");
+    if (data == nullptr || !data->is_array()) return reply;
+    for (const ghostane::Json &entry : data->as_array()) {
+      BatchEmbedEntry parsed;
+      if (!entry.is_object()) {
+        reply.data.push_back(parsed);
+        continue;
+      }
+      if (const ghostane::Json *index = entry.find("index"); index != nullptr && index->is_number()) {
+        parsed.index = index->as_int64();
+        parsed.has_index = true;
+      }
+      if (const ghostane::Json *object = entry.find("object"); object != nullptr && object->is_string()) {
+        parsed.object = object->as_string();
+        parsed.has_object = true;
+      }
+      const ghostane::Json *embedding = entry.find("embedding");
+      if (embedding != nullptr) {
+        parsed.has_embedding = true;
+        bool ok = false;
+        parsed.embedding = json_numbers(*embedding, &ok);
+        parsed.numeric = ok;
+      }
+      parsed.has_encoding_format_field = entry.contains("encoding_format");
+      reply.data.push_back(std::move(parsed));
+    }
+  } catch (const std::exception &) {
+    reply.json_ok = false;
+  }
+  return reply;
+}
+
+// T25c: builds {"input":[...]} with an optional MRL dimensions field.
+std::string embed_batch_body(const std::vector<std::string> &inputs, int dimensions = 0) {
+  std::string body = "{\"input\":[";
+  for (std::size_t i = 0; i < inputs.size(); ++i) {
+    if (i != 0) body += ',';
+    body += ghostane::json::quote(inputs[i]);
+  }
+  body += ']';
+  if (dimensions > 0) body += ",\"dimensions\":" + std::to_string(dimensions);
+  body += '}';
+  return body;
+}
+
 
 // T25b: independent expected WeMM IndexSignature computed from observed /props
 // fields. The formula is the v1 preimage; original keeps no suffix while
@@ -703,8 +802,8 @@ void test_cli(const std::string &exe) {
        {"-m, --model", "/v1/embeddings", "--embedding", "--embeddings", "embeddinggemma-2", "embed_64",
         "WeMM-Embedding-Omni-0.9B", "wemm-embedding-omni-0.9b", "248077", "bf16_prefix", "1024",
         "64, 128, 256, 512 and 1024", "truncated to the requested d first",
-        "64-token", "96 persistent", "24 mixed layers", "18 GDN", "never falls back", "stage diagnostics",
-        "not implemented for WeMM"}) {
+       "64-token", "96 persistent", "24 mixed layers", "18 GDN", "never falls back", "stage diagnostics",
+        "not implemented for WeMM", "array of raw strings", "fresh zero-"}) {
     check(has(help.stdout_text, needle), std::string("--help mentions ") + needle);
   }
   const RunResult bad = run_process(exe, {"--embedding=yes"}, "", 10000);
@@ -972,6 +1071,231 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
               std::to_string(max_norm_err_by_dim[dim]) + ")");
   }
 
+  // ----------------------------------------------------------------- T25c
+  // WeMM string-array batches: independent per-item evaluation with fresh
+  // 24-layer GDN/attention state, ordered indices, real summed usage, exact
+  // equality with single requests, MRL dimension cooperation, whole-batch 400
+  // rejection naming the failing index and immediate recovery.
+  const std::string overflow_text =
+      "word word word word word word word word word word word word word word word word "
+      "word word word word word word word word word word word word word word word word "
+      "word word word word word word word word word word word word word word word word "
+      "word word word word word word word word word word word word word word word word "
+      "word word word word word word word word word word word word word word word";
+  std::vector<int> overflow_ids;
+  std::string overflow_error;
+  const bool overflow_tokenized = tokenizer.encode_prompt(overflow_text, &overflow_ids, &overflow_error);
+  check(overflow_tokenized && overflow_ids.size() > 64,
+        "T25c overflow input tokenizes to more than the 64-token bucket (" + std::to_string(overflow_ids.size()) +
+            " tokens)");
+  const int64_t overflow_tokens = static_cast<int64_t>(overflow_ids.size());
+
+  auto verify_batch = [&](const std::string &label, const BatchEmbedReply &reply,
+                          const std::vector<std::vector<double>> &expected, int dim, int64_t expected_tokens,
+                          const std::string &expected_signature) {
+    check(reply.status == 200 && reply.json_ok, label + ": HTTP 200 strict JSON");
+    check(reply.data.size() == expected.size(), label + ": data length equals input count (" +
+                                                      std::to_string(expected.size()) + ")");
+    bool indices = true, fields = true, finite = true, bf16_ok = true, exact = true;
+    double worst_diff = 0.0;
+    if (reply.data.size() == expected.size()) {
+      for (std::size_t i = 0; i < reply.data.size(); ++i) {
+        const BatchEmbedEntry &entry = reply.data[i];
+        if (!entry.has_index || entry.index != static_cast<int64_t>(i)) indices = false;
+        if (!entry.has_object || entry.object != "embedding" || entry.has_encoding_format_field ||
+            !entry.has_embedding || !entry.numeric || entry.embedding.size() != static_cast<std::size_t>(dim)) {
+          fields = false;
+          exact = false;
+          continue;
+        }
+        if (!all_finite(entry.embedding)) finite = false;
+        if (!bf16_representable(entry.embedding)) bf16_ok = false;
+        const double diff = max_abs_diff(entry.embedding, expected[i]);
+        worst_diff = std::max(worst_diff, diff);
+        if (entry.embedding != expected[i]) exact = false;
+      }
+    } else {
+      indices = fields = finite = bf16_ok = exact = false;
+    }
+    check(indices, label + ": data[i].index equals input position i");
+    check(fields, label + ": every entry is an embedding object with exactly " + std::to_string(dim) +
+                       " numeric values");
+    check(finite, label + ": every value is finite");
+    check(bf16_ok, label + ": every returned value is bf16-representable (native bf16_prefix pooling)");
+    check(exact && worst_diff == 0.0, label + ": every vector equals its single-request baseline exactly (max_abs_diff=" +
+                                         std::to_string(worst_diff) + ")");
+    check(reply.model == "wemm-embedding-omni-0.9b" && reply.object == "list" && reply.dimensions == dim &&
+              reply.normalization == "bf16_prefix" && reply.index_signature == expected_signature,
+          label + ": response reports model/object/dimensions=" + std::to_string(dim) +
+                       "/bf16_prefix/dimension signature");
+    check(reply.has_usage && reply.prompt_tokens == expected_tokens && reply.total_tokens == expected_tokens,
+          label + ": usage.prompt_tokens/total_tokens sum every element's real token count (" +
+                       std::to_string(expected_tokens) + ")");
+  };
+
+  // Mixed token lengths (7/3..4/11/24/7) and a duplicate element, default 1024.
+  const std::string short_text = "hi";
+  std::vector<int> short_ids;
+  std::string short_tokenize_error;
+  const bool short_tokenized = tokenizer.encode_prompt(short_text, &short_ids, &short_tokenize_error);
+  check(short_tokenized && !short_ids.empty() && short_ids.size() <= 64,
+        "T25c short extra input tokenizes within the 64-token bucket (" + std::to_string(short_ids.size()) + " tokens)");
+  const EmbedReply short_single = request_embedding(service.port, embed_body(short_text));
+  check(short_single.status == 200 && short_single.json_ok && short_single.valid_shape,
+        "T25c short input has a 200 single-request 1024-d baseline");
+  const std::vector<std::string> mixed_inputs = {reference.cases[0].text, short_text, reference.cases[1].text,
+                                                 reference.cases[2].text, reference.cases[0].text};
+  const std::vector<std::vector<double>> mixed_baselines = {
+      native_embeddings.at(reference.cases[0].id), short_single.embedding, native_embeddings.at(reference.cases[1].id),
+      native_embeddings.at(reference.cases[2].id), native_embeddings.at(reference.cases[0].id)};
+  const int64_t mixed_tokens = static_cast<int64_t>(reference.cases[0].token_ids.size()) +
+                               static_cast<int64_t>(short_ids.size()) +
+                               static_cast<int64_t>(reference.cases[1].token_ids.size()) +
+                               static_cast<int64_t>(reference.cases[2].token_ids.size()) +
+                               static_cast<int64_t>(reference.cases[0].token_ids.size());
+  const BatchEmbedReply mixed_batch = request_batch_embedding(service.port, embed_batch_body(mixed_inputs));
+  verify_batch("T25c mixed-length/duplicate default batch", mixed_batch, mixed_baselines, 1024, mixed_tokens,
+               per_dim_signatures[1024]);
+  check(mixed_batch.status == 200 && mixed_batch.data.size() == 5 && mixed_batch.data[0].embedding == mixed_batch.data[4].embedding,
+        "T25c duplicate input at indices 0 and 4 returns identical vectors");
+
+  // The three official texts form a compact mixed-length batch (7 + 11 + 24 = 42 tokens).
+  const std::vector<std::string> official_inputs = {reference.cases[0].text, reference.cases[1].text,
+                                                    reference.cases[2].text};
+  const std::vector<std::vector<double>> official_baselines = {native_embeddings.at(reference.cases[0].id),
+                                                               native_embeddings.at(reference.cases[1].id),
+                                                               native_embeddings.at(reference.cases[2].id)};
+  const int64_t official_tokens = static_cast<int64_t>(reference.cases[0].token_ids.size()) +
+                                  static_cast<int64_t>(reference.cases[1].token_ids.size()) +
+                                  static_cast<int64_t>(reference.cases[2].token_ids.size());
+  const BatchEmbedReply official_batch = request_batch_embedding(service.port, embed_batch_body(official_inputs));
+  verify_batch("T25c official mixed-length batch", official_batch, official_baselines, 1024, official_tokens,
+               per_dim_signatures[1024]);
+
+  // Reorder / replace / remove neighbours: each target keeps its exact single vector.
+  const BatchEmbedReply neighbour_a = request_batch_embedding(
+      service.port, embed_batch_body({reference.cases[1].text, reference.cases[0].text}));
+  verify_batch("T25c target as last with replaced neighbour", neighbour_a,
+               {native_embeddings.at(reference.cases[1].id), native_embeddings.at(reference.cases[0].id)}, 1024,
+               static_cast<int64_t>(reference.cases[1].token_ids.size() + reference.cases[0].token_ids.size()),
+               per_dim_signatures[1024]);
+  const BatchEmbedReply neighbour_b = request_batch_embedding(
+      service.port, embed_batch_body({reference.cases[2].text, reference.cases[0].text, reference.cases[1].text}));
+  verify_batch("T25c target in the middle with mixed-length neighbours", neighbour_b,
+               {native_embeddings.at(reference.cases[2].id), native_embeddings.at(reference.cases[0].id),
+                native_embeddings.at(reference.cases[1].id)}, 1024,
+               static_cast<int64_t>(reference.cases[2].token_ids.size() + reference.cases[0].token_ids.size() +
+                                    reference.cases[1].token_ids.size()),
+               per_dim_signatures[1024]);
+  const BatchEmbedReply neighbour_c = request_batch_embedding(
+      service.port, embed_batch_body({reference.cases[0].text, reference.cases[2].text}));
+  verify_batch("T25c target as first with replaced long neighbour", neighbour_c,
+               {native_embeddings.at(reference.cases[0].id), native_embeddings.at(reference.cases[2].id)}, 1024,
+               static_cast<int64_t>(reference.cases[0].token_ids.size() + reference.cases[2].token_ids.size()),
+               per_dim_signatures[1024]);
+
+  // One-element string array is byte-identical to the equivalent single string.
+  const EmbedReply single_en = request_embedding(service.port, embed_body(reference.cases[0].text));
+  const BatchEmbedReply one_element = request_batch_embedding(service.port,
+      embed_batch_body({reference.cases[0].text}));
+  check(single_en.status == 200 && one_element.status == 200 && one_element.json_ok &&
+            one_element.raw == single_en.raw,
+        "T25c one-element string array response is byte-identical to the single-string request");
+
+  // T25b cooperation: every supported MRL dimension batches natively at d.
+  const int64_t dims_batch_tokens = static_cast<int64_t>(reference.cases[0].token_ids.size() * 2) +
+                                    static_cast<int64_t>(reference.cases[1].token_ids.size()) +
+                                    static_cast<int64_t>(reference.cases[2].token_ids.size());
+  BatchEmbedReply explicit_1024_batch;
+  for (const int dim : {64, 128, 256, 512, 1024}) {
+    const std::vector<std::string> inputs = {reference.cases[0].text, reference.cases[1].text,
+                                             reference.cases[2].text, reference.cases[0].text};
+    const std::vector<std::vector<double>> expected = {
+        mrl_baseline.at(reference.cases[0].id + ":" + std::to_string(dim)),
+        mrl_baseline.at(reference.cases[1].id + ":" + std::to_string(dim)),
+        mrl_baseline.at(reference.cases[2].id + ":" + std::to_string(dim)),
+        mrl_baseline.at(reference.cases[0].id + ":" + std::to_string(dim))};
+    const BatchEmbedReply reply = request_batch_embedding(service.port, embed_batch_body(inputs, dim));
+    verify_batch("T25c dimensions=" + std::to_string(dim) + " batch", reply, expected, dim, dims_batch_tokens,
+                 per_dim_signatures[dim]);
+    if (dim == 1024) explicit_1024_batch = reply;
+  }
+  const BatchEmbedReply omitted_1024_batch = request_batch_embedding(service.port,
+      embed_batch_body({reference.cases[0].text, reference.cases[1].text, reference.cases[2].text,
+                        reference.cases[0].text}));
+  check(explicit_1024_batch.status == 200 && omitted_1024_batch.status == 200 &&
+            explicit_1024_batch.raw == omitted_1024_batch.raw,
+        "T25c omitted-dimensions batch equals explicit dimensions=1024 byte-for-byte");
+
+  // Whole-batch rejection: any overlong or malformed element -> HTTP 400 with its
+  // index, no partial data, and the next valid batch recovers exactly.
+  struct BatchRejectCase {
+    std::string label;
+    std::string body;
+    std::vector<std::string> needles;
+  };
+  const std::string overflow_count = std::to_string(overflow_ids.size());
+  const std::vector<BatchRejectCase> batch_rejects = {
+      {"overlong at index 0", embed_batch_body({overflow_text}),
+       {"batch element at index 0", "too long", overflow_count, "64"}},
+      {"overlong at index 1 (default dimensions)",
+       embed_batch_body({reference.cases[0].text, overflow_text, reference.cases[1].text}),
+       {"batch element at index 1", "too long", overflow_count, "64"}},
+      {"overlong at index 2 (default dimensions)",
+       embed_batch_body({reference.cases[0].text, reference.cases[1].text, overflow_text}),
+       {"batch element at index 2", "too long", overflow_count, "64"}},
+      {"overlong at index 2 (dimensions=64)",
+       embed_batch_body({reference.cases[0].text, reference.cases[1].text, overflow_text}, 64),
+       {"batch element at index 2", "too long", overflow_count, "64"}},
+      {"non-string number at index 1", R"({"input":["hello world",42]})",
+       {"string batch element at index 1"}},
+      {"null at index 2",
+       R"({"input":["hello world","微信多模态嵌入模型",null]})",
+       {"string batch element at index 2"}},
+      {"object at index 3",
+       R"({"input":["hello world","微信多模态嵌入模型","x",{}]})",
+       {"string batch element at index 3"}},
+      {"empty array", R"({"input":[]})", {"empty array"}},
+      {"invalid batch dimensions=384",
+       R"({"input":["hello world","微信多模态嵌入模型"],"dimensions":384})",
+       {"dimensions", "[64, 128, 256, 512, 1024]"}},
+      {"invalid batch input_type=query",
+       R"({"input":["hello world","微信多模态嵌入模型"],"input_type":"query"})",
+       {"batch element at index 0", "raw"}},
+      {"invalid batch prompt_name",
+       R"({"input":["hello world","微信多模态嵌入模型"],"prompt_name":"query"})",
+       {"batch element at index 0", "prompt_name"}},
+      {"invalid batch encoding_format=base64",
+       R"({"input":["hello world"],"encoding_format":"base64"})", {"only 'float'"}},
+      {"invalid JSON batch", R"({not json)", {"invalid JSON"}},
+  };
+  for (const BatchRejectCase &rc : batch_rejects) {
+    const BatchEmbedReply reply = request_batch_embedding(service.port, rc.body);
+    bool needles_ok = reply.error.find("batch element at index") != std::string::npos ||
+                      rc.label.find("empty") != std::string::npos || rc.label.find("dimensions") != std::string::npos ||
+                      rc.label.find("encoding_format") != std::string::npos || rc.label.find("JSON") != std::string::npos;
+    for (const std::string &needle : rc.needles) {
+      if (reply.error.find(needle) == std::string::npos) needles_ok = false;
+    }
+    const bool no_partial = reply.raw.find("\"data\"") == std::string::npos;
+    check(reply.status == 400 && reply.json_ok && needles_ok && no_partial,
+          "T25c " + rc.label + " -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: " +
+              reply.error.substr(0, 160) + ")");
+  }
+  // Immediate recovery: default batch and dimensions=64 batch after the last
+  // rejected request; both must equal their pre-rejection single baselines.
+  const BatchEmbedReply recovered_default = request_batch_embedding(service.port,
+      embed_batch_body({reference.cases[0].text, reference.cases[1].text, reference.cases[2].text}));
+  verify_batch("T25c immediate recovery default batch after batch 400s", recovered_default, official_baselines, 1024,
+               official_tokens, per_dim_signatures[1024]);
+  const BatchEmbedReply recovered_dim64 = request_batch_embedding(service.port,
+      embed_batch_body({reference.cases[0].text, reference.cases[1].text}, 64));
+  verify_batch("T25c immediate recovery dimensions=64 batch after batch 400s", recovered_dim64,
+               {mrl_baseline.at(reference.cases[0].id + ":64"), mrl_baseline.at(reference.cases[1].id + ":64")},
+               64, static_cast<int64_t>(reference.cases[0].token_ids.size() + reference.cases[1].token_ids.size()),
+               per_dim_signatures[64]);
+
+
   // Request options: explicit matching model, encoding_format=float, input_type=raw (T04).
   {
     const std::string body = "{\"input\":" + ghostane::json::quote(reference.cases[0].text) +
@@ -1013,24 +1337,13 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
   }
 
   // Rejections: every one must be explicit HTTP 400 JSON error, never silent.
-  const std::string overflow_text = "word word word word word word word word word word word word word word word word "
-                                    "word word word word word word word word word word word word word word word word "
-                                    "word word word word word word word word word word word word word word word word "
-                                    "word word word word word word word word word word word word word word word word "
-                                    "word word word word word word word word word word word word";
-  std::vector<int> overflow_ids;
-  std::string overflow_error;
-  const bool overflow_tokenized = tokenizer.encode_prompt(overflow_text, &overflow_ids, &overflow_error);
-  check(overflow_tokenized && overflow_ids.size() > 64,
-        "overflow input tokenizes to more than the 64-token bucket (" + std::to_string(overflow_ids.size()) + " tokens)");
   struct RejectCase {
     std::string body;
     std::string needle;
     std::string label;
   };
   const std::vector<RejectCase> rejects = {
-      {R"({"input":["hello","world"]})", "single string", "batch string array"},
-      {R"({"input":[]})", "single string", "empty array"},
+      {R"({"input":[]})", "empty array", "empty array"},
       {R"({"input":"hi","encoding_format":"base64"})", "only 'float'", "base64 encoding_format"},
       {R"({"input":"hi","input_type":"clustering"})", "input_type", "unknown input_type"},
       {R"({"input":"hi","input_type":7})", "input_type", "non-string input_type"},
@@ -1178,6 +1491,31 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
     check(has(log, "wemm request ok: tokens=7 dim=" + std::to_string(dim) + " "),
           "T25b request log records dim=" + std::to_string(dim) + " for MRL requests on the 7-token case");
   }
+  // T25c: batch execution log evidence: each sample still executes its own
+  // 24-layer / 96-kernel forward; the summary records sample count, summed real
+  // tokens, width, and explicit fresh zero-state isolation per item.
+  check(has(log, "wemm batch ok: samples=3 total_tokens=42 dim=1024"),
+        "T25c batch log records three official samples summing 42 real tokens at dim=1024");
+  check(has(log, "wemm batch ok: samples=5 total_tokens=" + std::to_string(mixed_tokens) + " dim=1024"),
+        "T25c batch log records five mixed-length/duplicate samples summing real tokens=" + std::to_string(mixed_tokens));
+  bool dims_batch_logged = true;
+  for (const int dim : {64, 128, 256, 512, 1024}) {
+    if (!has(log, "wemm batch ok: samples=4 total_tokens=49 dim=" + std::to_string(dim) + " ")) {
+      dims_batch_logged = false;
+    }
+  }
+  check(dims_batch_logged, "T25c batch log records all five MRL dimension batches with real summed tokens 49");
+  check(has(log, "isolation=fresh_zero_state_per_item gdn_layers=18 attention_layers=6"),
+        "T25c batch log records per-item fresh zero-state isolation across 18 GDN + 6 attention layers");
+  check(has(log, "wemm request ok: tokens=7 dim=64 ane_layers=24 ane_kernels=96") &&
+            has(log, "wemm request ok: tokens=11 dim=512 ane_layers=24 ane_kernels=96") &&
+            has(log, "wemm request ok: tokens=24 dim=1024 ane_layers=24 ane_kernels=96"),
+        "T25c each batch sample logs its real token count across 24 ANE layers / 96 kernels at the requested width");
+  check(has(log, "wemm batch rejected: index=2 tokens=" + std::to_string(overflow_ids.size()) + " limit=64"),
+        "T25c rejected batch log records the failing index with its real token count and 64-token limit");
+  check(has(log, "wemm batch rejected: index=1 tokens=" + std::to_string(overflow_ids.size()) + " limit=64"),
+        "T25c rejected middle-index batch log records index 1 and the real token count");
+
   ::unlink(service.output_path.c_str());
 }
 

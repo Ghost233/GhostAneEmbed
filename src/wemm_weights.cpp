@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <fstream>
@@ -122,6 +123,14 @@ const SafetensorInfo &SafetensorsFile::info(const std::string &name) const {
   const auto it = tensors_.find(name);
   if (it == tensors_.end()) throw std::runtime_error("missing tensor '" + name + "' in weights file");
   return it->second;
+}
+
+std::vector<std::string> SafetensorsFile::tensor_names() const {
+  std::vector<std::string> names;
+  names.reserve(tensors_.size());
+  for (const auto &entry : tensors_) names.push_back(entry.first);
+  std::sort(names.begin(), names.end());
+  return names;
 }
 
 const std::uint8_t *SafetensorsFile::data_ptr(const SafetensorInfo &info) const {
