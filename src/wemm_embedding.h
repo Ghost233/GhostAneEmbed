@@ -13,14 +13,15 @@ class WemmVisionTower;
 
 struct WemmEmbeddingOptions {
   std::string model_dir;
-  // Cache root for the prepared FP16 weight blobs (<cache_dir>/wemm-ane-fp16).
+  // Cache root for prepared WeMM weight blobs: <cache_dir>/wemm-ane-fp16 for
+  // original/fp16 and <cache_dir>/wemm-ane-w8a16 for explicit w8a16.
   // Private ANE in-memory models are still compiled per process; the cache
   // removes BF16 source reads, widening/fusion and full-weight rehashing on a
   // validated warm hit.
   std::string cache_dir;
-  // T28: serving request mode (--ane-quant, default original). Both implemented
-  // modes execute ANE FP16 weights; requested_quant still separates cache keys,
-  // index entries, manifests and IndexSignatures.
+  // T28/T29b: serving request mode (--ane-quant, default original).
+  // original/fp16 execute ANE FP16 weights; w8a16 executes native private-ANE
+  // int8 weights with fp16 activations and uses an isolated cache namespace.
   AneQuantMode quant = AneQuantMode::kOriginal;
 };
 
@@ -66,6 +67,9 @@ struct WemmEmbeddingInfo {
   std::string source_dtype = "bf16-safetensors";
   std::string effective_profile = "ane-fp16+cpu-fp32";
   std::string weight_conversion = "bf16-source-to-required-ane-fp16-no-lower-bit-requant";
+  std::string weight_precision = "fp16";
+  std::string activation_precision = "fp16";
+  std::string weight_storage = "fp16-row-major-ane-weight-file";
   WemmPrepareStats prepare;
 };
 

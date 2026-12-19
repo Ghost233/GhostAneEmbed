@@ -154,6 +154,15 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
   body += ",\"effective_profile\":" +
           json::quote(metadata.effective_profile.empty() ? metadata.profile : metadata.effective_profile);
   body += ",\"weight_conversion\":" + json::quote(metadata.weight_conversion);
+  if (!metadata.weight_precision.empty()) {
+    body += ",\"weight_precision\":" + json::quote(metadata.weight_precision);
+  }
+  if (!metadata.activation_precision.empty()) {
+    body += ",\"activation_precision\":" + json::quote(metadata.activation_precision);
+  }
+  if (!metadata.weight_storage.empty()) {
+    body += ",\"weight_storage\":" + json::quote(metadata.weight_storage);
+  }
   body += ",\"function\":" + json::quote(metadata.function_name);
   body += ",\"bucket_tokens\":" + std::to_string(metadata.bucket_tokens);
   if (!metadata.length_buckets.empty()) {

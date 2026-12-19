@@ -74,6 +74,11 @@ struct ModelMetadata {
   std::string source_dtype = kGemmaSourceDtype;
   std::string effective_profile = kGemmaEffectiveProfile;
   std::string weight_conversion = "source-fp16-passthrough-no-requantization";
+  // T29b explicit W8A16 precision/storage facts; empty for modes that keep the
+  // legacy capability document unchanged.
+  std::string weight_precision;
+  std::string activation_precision;
+  std::string weight_storage;
 };
 
 inline constexpr const char *kWeightSourceAggregateScheme = "GhostAneEmbed|weight-source-v1";

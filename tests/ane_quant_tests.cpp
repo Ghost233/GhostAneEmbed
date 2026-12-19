@@ -71,26 +71,34 @@ void test_parse_modes() {
               parsed.mode == ghostane::AneQuantMode::kFp16 && parsed.error.empty(),
           "fp16 parses to kFp16");
   }
+  {
+    const auto parsed = ghostane::parse_ane_quant_mode("w8a16");
+    check(parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kOk &&
+              parsed.mode == ghostane::AneQuantMode::kW8A16 && parsed.error.empty(),
+          "w8a16 parses to kW8A16");
+  }
   check(std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kOriginal)) == "original" &&
-            std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kFp16)) == "fp16",
+            std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kFp16)) == "fp16" &&
+            std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kW8A16)) == "w8a16",
         "mode names are canonical lowercase strings");
   check(ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kOriginal) &&
-            ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kFp16),
-        "original and fp16 are implemented in this build");
-  for (const char *value : {"auto", "w8a16", "w8a8", "w4a16"}) {
+            ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kFp16) &&
+            ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kW8A16),
+        "original, fp16 and w8a16 are implemented in this build");
+  for (const char *value : {"auto", "w8a8", "w4a16"}) {
     const auto parsed = ghostane::parse_ane_quant_mode(value);
     check(!parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kUnsupported,
           std::string("'") + value + "' is classified as a known but unimplemented mode");
     check(has(parsed.error, "--ane-quant") && has(parsed.error, "'" + std::string(value) + "'") &&
-              has(parsed.error, "only 'original' and 'fp16' are implemented") &&
+              has(parsed.error, "implemented modes are 'original', 'fp16' and 'w8a16'") &&
               has(parsed.error, "not implemented in this build"),
-          std::string("'") + value + "' error explains that only original and fp16 are implemented");
+          std::string("'") + value + "' error explains the implemented modes original/fp16/w8a16");
   }
   for (const char *value : {"", "ORIGINAL", "Fp16", "fp32", "int8", "original ", "q4", "2"}) {
     const auto parsed = ghostane::parse_ane_quant_mode(value);
     check(!parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kUnknown &&
               has(parsed.error, "invalid value for '--ane-quant'") &&
-              has(parsed.error, "only 'original' and 'fp16' are implemented"),
+              has(parsed.error, "expected 'original', 'fp16' or 'w8a16'"),
           std::string("unknown value '") + value + "' is rejected as a usage error");
   }
 }
@@ -117,6 +125,9 @@ void test_policy_metadata() {
     check(has(wemm.weight_conversion, "bf16") && has(wemm.weight_conversion, "ane-fp16") &&
               has(wemm.weight_conversion, "required"),
           "WeMM " + name + " does not pretend original stayed unconverted; required BF16->ANE FP16 is named");
+    check(wemm.weight_precision == "fp16" && wemm.activation_precision == "fp16" &&
+              has(wemm.weight_storage, "fp16"),
+          "WeMM " + name + " reports fp16 weights and fp16 activations");
   }
   const auto original = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kWemmAnE,
                                                    ghostane::AneQuantMode::kOriginal);
@@ -124,6 +135,27 @@ void test_policy_metadata() {
   check(original.requested_quant == "original" && fp16.requested_quant == "fp16" &&
             original.effective_profile == fp16.effective_profile,
         "requested_quant distinguishes original from fp16 while effective_profile states actual execution");
+  check(ghostane::ane_quant_backend_supports(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW8A16) &&
+            !ghostane::ane_quant_backend_supports(ghostane::AneQuantBackend::kGemmaCoreMl,
+                                                  ghostane::AneQuantMode::kW8A16) &&
+            ghostane::ane_quant_backend_supports(ghostane::AneQuantBackend::kGemmaCoreMl,
+                                                 ghostane::AneQuantMode::kFp16),
+        "w8a16 is supported only on WeMM private ANE; Gemma Core ML supports original/fp16");
+  const auto w8 = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW8A16);
+  check(w8.requested_quant == "w8a16" && w8.source_dtype == "bf16-safetensors" &&
+            w8.effective_profile == "ane-w8a16+cpu-fp32" && w8.effective_profile != fp16.effective_profile &&
+            has(w8.weight_conversion, "w8a16") && has(w8.weight_conversion, "int8") &&
+            has(w8.weight_conversion, "fp16"),
+        "WeMM w8a16 reports actual profile ane-w8a16+cpu-fp32 and bf16->int8-weight/fp16-activation conversion");
+  check(w8.weight_precision == "int8-per-output-channel-symmetric" && w8.activation_precision == "fp16" &&
+            has(w8.weight_storage, "int8-qweight") && has(w8.weight_storage, "constexpr-affine-dequantize") &&
+            has(w8.weight_storage, "fp16-per-output-channel-scale"),
+        "WeMM w8a16 separately reports compressed int8 weights, fp16 activations and native MIL dequant route");
+  const std::string gemma_reject =
+      ghostane::ane_quant_unsupported_reason(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW8A16);
+  check(has(gemma_reject, "--ane-quant w8a16") && has(gemma_reject, "not supported") &&
+            has(gemma_reject, "EmbeddingGemma 2 Core ML") && has(gemma_reject, "only on the WeMM private ANE backend"),
+        "Gemma Core ML + w8a16 has an explicit rejection diagnostic naming the supported backend");
 }
 
 void test_cli_parsing() {
@@ -147,15 +179,22 @@ void test_cli_parsing() {
           "--ane-quant fp16 is accepted and recorded");
   }
   {
+    const auto parsed = ghostane::parse_cli({"--ane-quant", "w8a16"});
+    check(parsed.ok() && parsed.options.ane_quant == ghostane::AneQuantMode::kW8A16 &&
+              parsed.options.ane_quant_explicit,
+          "--ane-quant w8a16 is accepted and recorded");
+  }
+  {
     const auto parsed = ghostane::parse_cli({"--ane-quant"});
     check(!parsed.ok() && parsed.error_exit_code == 2 && has(parsed.error, "--ane-quant") &&
               has(parsed.error, "requires a value"),
           "--ane-quant without a value is a usage error (exit 2)");
   }
-  for (const char *value : {"auto", "w8a16", "w8a8", "w4a16"}) {
+  for (const char *value : {"auto", "w8a8", "w4a16"}) {
     const auto parsed = ghostane::parse_cli({"--ane-quant", value});
     check(!parsed.ok() && parsed.error_exit_code != 0 && parsed.error_exit_code == 1 &&
-              has(parsed.error, "--ane-quant") && has(parsed.error, "only 'original' and 'fp16' are implemented"),
+              has(parsed.error, "--ane-quant") &&
+              has(parsed.error, "implemented modes are 'original', 'fp16' and 'w8a16'"),
           std::string("--ane-quant ") + value + " exits non-zero (1) with an explicit unsupported-mode diagnostic");
   }
   for (const char *value : {"bogus", "FP16", "auto2"}) {
@@ -175,7 +214,8 @@ void test_cli_parsing() {
   }
   const std::string help = ghostane::help_text();
   for (const char *needle : {"--ane-quant", "original", "fp16", "auto", "w8a16", "w8a8", "w4a16",
-                             "requested_quant", "source_dtype", "effective_profile", "only 'original' and 'fp16'"}) {
+                             "requested_quant", "source_dtype", "effective_profile",
+                             "Implemented modes are original, fp16 and w8a16"}) {
     check(has(help, needle), std::string("--help documents ") + needle);
   }
   check(has(help, "exit code 2") || has(help, "exit 2"), "--help documents unknown value exit code 2");
@@ -213,6 +253,41 @@ void test_signature_and_metadata_reports() {
     const std::string wemm_fp16 = ghostane::index_signature_preimage(other, 1024);
     check(wemm_fp16 == wemm_original + "|requested_quant=fp16" && wemm_original != wemm_fp16,
           "WeMM original/fp16 signatures also differ by requested_quant");
+  }
+  {
+    ghostane::ModelMetadata wemm = original;
+    wemm.source_dtype = "bf16-safetensors";
+    wemm.effective_profile = "ane-w8a16+cpu-fp32";
+    wemm.profile = "ane-w8a16+cpu-fp32";
+    wemm.requested_quant = "w8a16";
+    wemm.weight_conversion = "bf16-source-to-ane-w8a16-per-output-channel-int8-weights-fp16-activations";
+    wemm.weight_precision = "int8-per-output-channel-symmetric";
+    wemm.activation_precision = "fp16";
+    wemm.weight_storage = "int8-qweight+fp16-per-output-channel-scale+int8-zero-point";
+    const std::string preimage = ghostane::index_signature_preimage(wemm, 1024);
+    check(has(preimage, "|profile=ane-w8a16+cpu-fp32|") && has(preimage, "|requested_quant=w8a16") &&
+              !has(preimage, "requested_quant=fp16"),
+          "WeMM w8a16 preimage binds actual profile ane-w8a16+cpu-fp32 and requested_quant=w8a16");
+    ghostane::ModelMetadata orig = wemm;
+    orig.requested_quant = "original";
+    orig.profile = "ane-fp16+cpu-fp32";
+    orig.effective_profile = "ane-fp16+cpu-fp32";
+    ghostane::ModelMetadata fp = orig;
+    fp.requested_quant = "fp16";
+    check(preimage != ghostane::index_signature_preimage(orig, 1024) &&
+              preimage != ghostane::index_signature_preimage(fp, 1024) &&
+              ghostane::compute_index_signature(wemm, 1024) != ghostane::compute_index_signature(orig, 1024) &&
+              ghostane::compute_index_signature(wemm, 1024) != ghostane::compute_index_signature(fp, 1024),
+          "WeMM w8a16 IndexSignature differs from both original and fp16");
+    std::string w8_error;
+    const auto root = ghostane::json::parse(ghostane::render_model_metadata_json(wemm), &w8_error);
+    check(root.has_value() && string_is(root->find("requested_quant"), "w8a16") &&
+              string_is(root->find("effective_profile"), "ane-w8a16+cpu-fp32") &&
+              string_is(root->find("profile"), "ane-w8a16+cpu-fp32") &&
+              string_is(root->find("weight_precision"), "int8-per-output-channel-symmetric") &&
+              string_is(root->find("activation_precision"), "fp16") &&
+              string_is(root->find("weight_storage"), wemm.weight_storage),
+          "WeMM w8a16 /props reports compressed weight precision, fp16 activation precision and storage route");
   }
 
   const std::string body_original = ghostane::render_model_metadata_json(original);
@@ -335,6 +410,27 @@ void test_embedding_response_reports_quant() {
               a->string != b->string,
           "embedding response index_signature differs between original and fp16");
   }
+  backend.metadata_ = fixture_metadata();
+  backend.metadata_.model = "wemm-embedding-omni-0.9b";
+  backend.metadata_.requested_quant = "w8a16";
+  backend.metadata_.source_dtype = "bf16-safetensors";
+  backend.metadata_.profile = "ane-w8a16+cpu-fp32";
+  backend.metadata_.effective_profile = "ane-w8a16+cpu-fp32";
+  backend.metadata_.weight_conversion = "bf16-source-to-ane-w8a16-per-output-channel-int8-weights-fp16-activations";
+  backend.metadata_.weight_precision = "int8-per-output-channel-symmetric";
+  backend.metadata_.activation_precision = "fp16";
+  backend.metadata_.weight_storage = "int8-qweight+fp16-per-output-channel-scale+int8-zero-point";
+  backend.metadata_.default_dimensions = 1024;
+  const auto w8_response = post(R"({"input":"hello"})");
+  const auto w8_root = ghostane::json::parse(w8_response->body, &error);
+  check(w8_response.has_value() && w8_response->status == 200 && w8_root.has_value() &&
+            string_is(w8_root->find("requested_quant"), "w8a16") &&
+            string_is(w8_root->find("profile"), "ane-w8a16+cpu-fp32") &&
+            string_is(w8_root->find("effective_profile"), "ane-w8a16+cpu-fp32") &&
+            string_is(w8_root->find("weight_precision"), "int8-per-output-channel-symmetric") &&
+            string_is(w8_root->find("activation_precision"), "fp16") &&
+            !string_is(w8_root->find("weight_storage"), ""),
+        "w8a16 embedding response reports actual profile, weight precision and fp16 activation precision");
 }
 
 void test_coreml_cache_quant_separation() {

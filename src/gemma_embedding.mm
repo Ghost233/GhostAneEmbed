@@ -698,6 +698,9 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   if (!ane_quant_is_implemented(options.quant)) {
     return fail("requested --ane-quant mode is not implemented by this build");
   }
+  if (!ane_quant_backend_supports(AneQuantBackend::kGemmaCoreMl, options.quant)) {
+    return fail(ane_quant_unsupported_reason(AneQuantBackend::kGemmaCoreMl, options.quant));
+  }
   const AneQuantPolicy quant_policy = ane_quant_policy(AneQuantBackend::kGemmaCoreMl, options.quant);
   const bool gguf_mode = looks_like_gemma_gguf_file(options.model_dir);
   const bool mlx_mode = !gguf_mode && looks_like_gemma_mlx_directory(options.model_dir);
