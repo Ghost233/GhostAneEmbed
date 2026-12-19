@@ -452,6 +452,99 @@ Value MilProgram::constexpr_affine_dequantize(WeightBlobStore &store,
   return Value{name, kDataTypeFloat16, shape};
 }
 
+
+Value MilProgram::quantize_fp16_to_int8(const Value &input, const std::vector<std::uint16_t> &scale_fp16_bits,
+                                        int axis, const std::string &name_hint) {
+  (void)name_hint;
+  if (input.data_type != kDataTypeFloat16) {
+    throw std::runtime_error("quantize activation input must be float16 for W8A8");
+  }
+  if (input.shape.empty()) throw std::runtime_error("quantize activation input must have rank >= 1");
+  const int normalized_axis = axis < 0 ? axis + static_cast<int>(input.shape.size()) : axis;
+  if (normalized_axis < 0 || normalized_axis >= static_cast<int>(input.shape.size())) {
+    throw std::runtime_error("quantize activation axis is out of range");
+  }
+  const std::size_t channels = static_cast<std::size_t>(input.shape[static_cast<std::size_t>(normalized_axis)]);
+  if (channels == 0 || scale_fp16_bits.size() != channels) {
+    throw std::runtime_error("quantize activation per-input-channel scale count " +
+                             std::to_string(scale_fp16_bits.size()) + " does not match " + std::to_string(channels) +
+                             " input channels on axis " + std::to_string(normalized_axis));
+  }
+  for (const std::uint16_t bits : scale_fp16_bits) {
+    if ((bits & 0x7c00u) == 0x7c00u || bits == 0) {
+      throw std::runtime_error("quantize activation scale must be a positive finite fp16 value");
+    }
+  }
+  const Value scale = const_f16_bits(scale_fp16_bits, {static_cast<std::int64_t>(channels)});
+  const Value output_dtype = const_string("int8");
+  const Value axis_value = const_i32({axis}, {});
+  return op("quantize", {{"input", {input}}, {"scale", {scale}}, {"output_dtype", {output_dtype}}, {"axis", {axis_value}}},
+            kDataTypeInt8, input.shape);
+}
+
+Value MilProgram::dequantize_int8_to_fp16(const Value &input, const std::vector<std::uint16_t> &scale_fp16_bits,
+                                          int axis, const std::string &name_hint) {
+  (void)name_hint;
+  if (input.data_type != kDataTypeInt8) {
+    throw std::runtime_error("dequantize activation input must be int8 for W8A8");
+  }
+  if (input.shape.empty()) throw std::runtime_error("dequantize activation input must have rank >= 1");
+  const int normalized_axis = axis < 0 ? axis + static_cast<int>(input.shape.size()) : axis;
+  if (normalized_axis < 0 || normalized_axis >= static_cast<int>(input.shape.size())) {
+    throw std::runtime_error("dequantize activation axis is out of range");
+  }
+  const std::size_t channels = static_cast<std::size_t>(input.shape[static_cast<std::size_t>(normalized_axis)]);
+  if (channels == 0 || scale_fp16_bits.size() != channels) {
+    throw std::runtime_error("dequantize activation per-input-channel scale count " +
+                             std::to_string(scale_fp16_bits.size()) + " does not match " + std::to_string(channels) +
+                             " input channels on axis " + std::to_string(normalized_axis));
+  }
+  for (const std::uint16_t bits : scale_fp16_bits) {
+    if ((bits & 0x7c00u) == 0x7c00u || bits == 0) {
+      throw std::runtime_error("dequantize activation scale must be a positive finite fp16 value");
+    }
+  }
+  const Value scale = const_f16_bits(scale_fp16_bits, {static_cast<std::int64_t>(channels)});
+  const Value axis_value = const_i32({axis}, {});
+  return op("dequantize", {{"input", {input}}, {"scale", {scale}}, {"axis", {axis_value}}}, kDataTypeFloat16,
+            input.shape);
+}
+
+
+namespace {
+void validate_scalar_scale_bits(std::uint16_t bits, const char *op) {
+  if ((bits & 0x7c00u) == 0x7c00u || bits == 0) {
+    throw std::runtime_error(std::string(op) + " activation scalar scale must be a positive finite fp16 value");
+  }
+}
+}  // namespace
+
+Value MilProgram::quantize_fp16_to_int8_scalar(const Value &input, std::uint16_t scale_fp16_bits,
+                                               const std::string &name_hint) {
+  (void)name_hint;
+  if (input.data_type != kDataTypeFloat16) {
+    throw std::runtime_error("quantize activation input must be float16 for W8A8");
+  }
+  if (input.shape.empty()) throw std::runtime_error("quantize activation input must have rank >= 1");
+  validate_scalar_scale_bits(scale_fp16_bits, "quantize");
+  const Value scale = const_f16_bits({scale_fp16_bits}, {});
+  const Value output_dtype = const_string("int8");
+  return op("quantize", {{"input", {input}}, {"scale", {scale}}, {"output_dtype", {output_dtype}}}, kDataTypeInt8,
+            input.shape);
+}
+
+Value MilProgram::dequantize_int8_to_fp16_scalar(const Value &input, std::uint16_t scale_fp16_bits,
+                                                 const std::string &name_hint) {
+  (void)name_hint;
+  if (input.data_type != kDataTypeInt8) {
+    throw std::runtime_error("dequantize activation input must be int8 for W8A8");
+  }
+  if (input.shape.empty()) throw std::runtime_error("dequantize activation input must have rank >= 1");
+  validate_scalar_scale_bits(scale_fp16_bits, "dequantize");
+  const Value scale = const_f16_bits({scale_fp16_bits}, {});
+  return op("dequantize", {{"input", {input}}, {"scale", {scale}}}, kDataTypeFloat16, input.shape);
+}
+
 Value MilProgram::constexpr_blockwise_shift_scale(WeightBlobStore &store,
                                                   const std::vector<std::uint8_t> &packed_int4_data,
                                                   const Shape &data_shape,
@@ -585,26 +678,17 @@ std::string serialize_function(const ModelSpec &spec, const std::vector<OpNode> 
 }  // namespace
 
 std::string MilProgram::serialize_model(const ModelSpec &spec) const {
-  // MILSpec.Function
   const std::string function = serialize_function(spec, impl_->operations);
-
-  // MILSpec.Program { version = 1; map<string, Function> functions = 2; }
-  // Core ML classic single-function ML Programs require the sole function key
-  // to be "main" (coremltools single-function export convention); multi-
-  // function packages keep their explicit public function name.
-  const std::string mil_function_name = spec.classic_single_function_description ? "main" : spec.function_name;
+  const bool classic = spec.classic_single_function || spec.classic_single_function_description;
+  const std::string mil_function_name = classic ? "main" : spec.function_name;
   std::string program;
   field_varint(program, 1, 1);
   std::string function_entry;
   field_message(function_entry, 1, mil_function_name);
   field_message(function_entry, 2, function);
   field_message(program, 2, function_entry);
-
-  // CoreML.Specification.ModelDescription with one FunctionDescription.
   std::string description;
-  if (spec.classic_single_function_description) {
-    // Classic single-function ML Program description: ModelDescription.input
-    // (field 1) and ModelDescription.output (field 10).
+  if (classic) {
     for (const ModelFeature &input : spec.inputs) {
       field_message(description, 1, serialize_feature_description(input));
     }
@@ -618,7 +702,7 @@ std::string MilProgram::serialize_model(const ModelSpec &spec) const {
 
   // CoreML.Specification.Model { int32 specificationVersion = 1; ModelDescription description = 2; mlProgram = 502; }
   std::string model;
-  field_varint(model, 1, 9);
+  field_varint(model, 1, spec.specification_version);
   field_message(model, 2, description);
   field_message(model, 502, program);
   return model;

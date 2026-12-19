@@ -164,6 +164,16 @@ bool read_array(Reader &reader, int depth, MetaValue *out) {
     }
     return true;
   }
+  if (element_type == kFloat32 || element_type == kFloat64) {
+    out->kind = MetaValue::Kind::Floats;
+    out->floats.reserve(static_cast<std::size_t>(count));
+    for (std::uint64_t i = 0; i < count; ++i) {
+      MetaValue value;
+      if (!read_value(reader, element_type, depth + 1, &value)) return false;
+      out->floats.push_back(value.floating);
+    }
+    return true;
+  }
   // Arrays of arrays are not used by the tokenizer; skip them.
   for (std::uint64_t i = 0; i < count; ++i) {
     MetaValue ignored;
@@ -375,6 +385,16 @@ bool read_mem_array(MemReader &reader, int depth, MetaValue *out) {
       std::int64_t value = 0;
       if (!read_mem_scalar_integer(reader, element_type, &value)) return false;
       out->integers.push_back(value);
+    }
+    return true;
+  }
+  if (element_type == kFloat32 || element_type == kFloat64) {
+    out->kind = MetaValue::Kind::Floats;
+    out->floats.reserve(static_cast<std::size_t>(count));
+    for (std::uint64_t i = 0; i < count; ++i) {
+      MetaValue value;
+      if (!read_mem_value(reader, element_type, depth + 1, &value)) return false;
+      out->floats.push_back(value.floating);
     }
     return true;
   }

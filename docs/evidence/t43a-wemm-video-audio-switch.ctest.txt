@@ -1,0 +1,13 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t43a-wemm-video-audio-switch/build
+    Start  5: wemm_video
+1/4 Test  #5: wemm_video .......................   Passed    0.03 sec
+    Start  6: wemm_video_audio
+2/4 Test  #6: wemm_video_audio .................   Passed    0.03 sec
+    Start  7: wemm_audio
+3/4 Test  #7: wemm_audio .......................   Passed    3.95 sec
+    Start 26: shared_media_http
+4/4 Test #26: shared_media_http ................   Passed    0.02 sec
+
+100% tests passed out of 4
+
+Total Test time (real) =   4.05 sec

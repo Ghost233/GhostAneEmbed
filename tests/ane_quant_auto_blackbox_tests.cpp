@@ -896,8 +896,13 @@ void test_cli_records_errors(const std::string &exe, const std::string &gemma_di
   }
   {
     const Capture r = run_capture(exe, {"--ane-quant", "w8a8", "--version"}, 15000, home, tmpdir);
+    check(WIFEXITED(r.status) && WEXITSTATUS(r.status) == 0 && has(r.output, "ghost-ane-embed"),
+          "implemented --ane-quant w8a8 parses and exits 0 with --version");
+  }
+  {
+    const Capture r = run_capture(exe, {"--ane-quant", "w4a16", "--version"}, 15000, home, tmpdir);
     check(WIFEXITED(r.status) && WEXITSTATUS(r.status) == 1 && has(r.output, "reserved but unsupported"),
-          "reserved --ane-quant w8a8 remains non-zero exit 1");
+          "reserved --ane-quant w4a16 remains non-zero exit 1");
   }
 }
 

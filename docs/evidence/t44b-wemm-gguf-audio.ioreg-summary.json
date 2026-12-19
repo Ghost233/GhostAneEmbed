@@ -1,0 +1,74 @@
+{
+  "command": [
+    "./build/ghost-ane-embed",
+    "-m",
+    "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+    "-mm",
+    "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "57881",
+    "--cache-dir",
+    "/Volumes/外挂/cache/ghostane-t44b-cache/evidence-20261219T123656Z"
+  ],
+  "pid": 48701,
+  "port": 57881,
+  "collected_at_utc": "2026-12-19T04:40:11.068912+00:00",
+  "ready_ms": 11041.992584000001,
+  "props_status": 200,
+  "modalities": [
+    "text",
+    "audio"
+  ],
+  "audio_resource": {
+    "available": true,
+    "loaded": true,
+    "format": "gguf",
+    "architecture": "wemm_audio",
+    "protocol": "wemm_embedding_whisper30_qformer_v1",
+    "source_dtype": "f16-gguf",
+    "file": "audio.gguf",
+    "sha256": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab",
+    "config_sha256": "cada0a96aaed21516ba539ffadb2b905b72ae8ff233c0f8558cfc241d5c499c1",
+    "source_config_sha256": "5964df503a1b487f9e9c184d2e7805da029578095295616f8d29de05de366c93",
+    "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+    "profile": "cpu-fp32",
+    "compute_units": "cpu",
+    "whisper_layers": 12,
+    "qformer_layers": 2,
+    "weight_tensors": 244,
+    "weight_bytes_fp32": 431389696,
+    "resource_bytes": 216005024
+  },
+  "requests": [
+    {
+      "status": 200,
+      "contains_embedding": true,
+      "wall_ms": 3534.31325
+    },
+    {
+      "status": 200,
+      "contains_embedding": true,
+      "wall_ms": 3079.4929999999995
+    },
+    {
+      "status": 200,
+      "contains_embedding": true,
+      "wall_ms": 3080.1670839999992
+    }
+  ],
+  "ioreg_returncode": 0,
+  "ioreg_ghostane_lines": 96,
+  "ioreg_pid_lines": 96,
+  "ioreg_pid_creator": "pid 48701, ghost-ane-embed",
+  "ioreg_sample_lines": [
+    "  |     \"IOUserClientCreator\" = \"pid 48701, ghost-ane-embed\"",
+    "  |     \"IOUserClientCreator\" = \"pid 48701, ghost-ane-embed\"",
+    "  |     \"IOUserClientCreator\" = \"pid 48701, ghost-ane-embed\"",
+    "  |     \"IOUserClientCreator\" = \"pid 48701, ghost-ane-embed\""
+  ],
+  "h11_returncode": 0,
+  "h11_lines": 23,
+  "service_exit_code": 0
+}

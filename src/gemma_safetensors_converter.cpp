@@ -17,6 +17,7 @@
 #include "json_dom.h"
 #include "mlprogram_writer.h"
 #include "gguf.h"
+#include "gemma_w8a8_calibration.h"
 
 namespace ghostane {
 namespace {
@@ -1383,9 +1384,17 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
 
     GemmaPackageReport report;
     GemmaGraph graph;
-    const bool w8a16 = options.quantize_linear_weights_w8a16;
-    const bool w4a16 = options.quantize_linear_weights_w4a16;
-    if (w8a16 && w4a16) throw std::runtime_error("W8A16 and W4A16 weight quantization are mutually exclusive");
+    if (options.quantize_linear_weights_w8a16 && options.quantize_linear_weights_w4a16) {
+      throw std::runtime_error("W8A16 and W4A16 weight quantization are mutually exclusive");
+    }
+    GemmaQuantProfile quant_profile = options.quant_profile;
+    if (quant_profile == GemmaQuantProfile::kFp16) {
+      if (options.quantize_linear_weights_w4a16) quant_profile = GemmaQuantProfile::kW4A16;
+      else if (options.quantize_linear_weights_w8a16) quant_profile = GemmaQuantProfile::kW8A16;
+    }
+    const bool w8a16 = quant_profile == GemmaQuantProfile::kW8A8 || quant_profile == GemmaQuantProfile::kW8A16;
+    const bool w8a8 = quant_profile == GemmaQuantProfile::kW8A8;
+    const bool w4a16 = quant_profile == GemmaQuantProfile::kW4A16;
     auto linear_weight = [&](const std::string &name, const std::vector<std::int64_t> &shape,
                              const std::string &hint) -> mlp::Value {
       if (w8a16) {
@@ -1397,6 +1406,52 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
                                         &report.blockwise_shift_scale_ops, hint);
       }
       return tensor_blob(graph, source, name, shape, &report.weights, hint);
+    };
+    // T30a: insert native MIL quantize(int8) -> dequantize(fp16) around every
+    // weight-int8 linear activation input with this tensor's calibrated
+    // per-input-channel symmetric fp16 scales (zero_point omitted => 0).
+    auto activation_pair = [&](mlp::Value x, const GemmaW8A8ScaleVector &scales, const std::string &hint) -> mlp::Value {
+      if (!w8a8) return x;
+      // Core ML ANE accepts scalar per-tensor activation quantize/dequantize
+      // (vector scale falls back the whole graph to CPU). Decompose each
+      // calibrated per-input-channel effective scale sc_j into:
+      //   fp16 per-channel pre-scale p_j = s0 / sc_j
+      //   native scalar quantize/dequantize(scale = s0)
+      //   fp16 per-channel post-scale r_j = sc_j / s0
+      // so round(x*p_j/s0) == round(x/sc_j) and dequant*r_j ~= q*sc_j.
+      float min_scale = 0.0f, max_scale = 0.0f;
+      for (std::size_t j = 0; j < scales.width; ++j) {
+        const float v = float16_bits_to_float(scales.bits[j]);
+        if (!(v > 0.0f) || !std::isfinite(v)) throw std::runtime_error("invalid activation calibration scale");
+        if (j == 0 || v < min_scale) min_scale = v;
+        if (j == 0 || v > max_scale) max_scale = v;
+      }
+      const float s0_raw = std::sqrt(min_scale * max_scale);
+      std::uint16_t s0_bits = float32_to_float16_bits(s0_raw);
+      if (s0_bits == 0 || (s0_bits & 0x7c00u) == 0x7c00u) s0_bits = float32_to_float16_bits(1.0f);
+      const float s0 = float16_bits_to_float(s0_bits);
+      std::vector<std::uint16_t> pre_bits(scales.width), post_bits(scales.width);
+      for (std::size_t j = 0; j < scales.width; ++j) {
+        const float sc = float16_bits_to_float(scales.bits[j]);
+        const std::uint16_t pre = float32_to_float16_bits(s0 / sc);
+        const std::uint16_t post = float32_to_float16_bits(sc / s0);
+        if (pre == 0 || (pre & 0x7c00u) == 0x7c00u || post == 0 || (post & 0x7c00u) == 0x7c00u) {
+          throw std::runtime_error("W8A8 activation scale split overflows or underflows fp16 for " + hint);
+        }
+        pre_bits[j] = pre;
+        post_bits[j] = post;
+      }
+      const mlp::Value pre_scale = graph.program.const_f16_bits(pre_bits, {static_cast<std::int64_t>(scales.width)});
+      const mlp::Value scaled = graph.mul(x, pre_scale);
+      const mlp::Value q = graph.program.quantize_fp16_to_int8_scalar(scaled, s0_bits, hint);
+      ++report.activation.quantize_ops;
+      const mlp::Value dq = graph.program.dequantize_int8_to_fp16_scalar(q, s0_bits, hint);
+      ++report.activation.dequantize_ops;
+      const mlp::Value post_scale = graph.program.const_f16_bits(post_bits, {static_cast<std::int64_t>(scales.width)});
+      report.activation.scale_channels += scales.width;
+      report.activation.scale_bytes += static_cast<std::uint64_t>(scales.width) * 2u;
+      report.activation.logical_zero_point_bytes += static_cast<std::uint64_t>(scales.width);
+      return graph.mul(dq, post_scale);
     };
 
     // ---------- weights -> MIL constants in weight.bin ----------
@@ -1535,6 +1590,7 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
 
     // ---------- embed_64 ML Program graph ----------
     const mlp::Value x0{"inputs_embeds", mlp::kDataTypeFloat16, {1, bucket, kHidden}};
+    const mlp::Value x0_quantized = activation_pair(x0, kGemmaW8A8X0Scales, "act_x0");
     const mlp::Value global_bias{"global_bias", mlp::kDataTypeFloat16, {1, 1, bucket, bucket}};
     const mlp::Value local_bias{"local_bias", mlp::kDataTypeFloat16, {1, 1, bucket, bucket}};
     const mlp::Value pool{"pool", mlp::kDataTypeFloat16, {slots, bucket}};
@@ -1547,16 +1603,18 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
       const int nh = arch.num_heads;
       const int gfold = nh / kvh;
       const bool sliding = layer_arch.sliding;
+      const GemmaW8A8LayerScaleSet &obe = kGemmaW8A8LayerScales[static_cast<std::size_t>(i)];
       const mlp::Value h = graph.rms(x, lv.input_layernorm);
-      mlp::Value q = graph.linear(h, lv.q_proj, hd == 256 ? z1024 : z2048);
+      const mlp::Value h_q = activation_pair(h, obe.h, "act_h");
+      mlp::Value q = graph.linear(h_q, lv.q_proj, hd == 256 ? z1024 : z2048);
       q = graph.reshape(q, {1, bucket, nh, hd});
       q = graph.transpose(q, {0, 2, 1, 3});
       q = graph.rms(q, lv.q_norm);
-      mlp::Value k = graph.linear(h, lv.k_proj, z512);
+      mlp::Value k = graph.linear(h_q, lv.k_proj, z512);
       k = graph.reshape(k, {1, bucket, kvh, hd});
       k = graph.transpose(k, {0, 2, 1, 3});
       k = graph.rms(k, lv.k_norm);
-      mlp::Value v = graph.linear(h, lv.v_proj, z512);
+      mlp::Value v = graph.linear(h_q, lv.v_proj, z512);
       v = graph.reshape(v, {1, bucket, kvh, hd});
       v = graph.transpose(v, {0, 2, 1, 3});
       v = graph.rms(v, std::nullopt);
@@ -1585,23 +1643,29 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
       att = graph.reshape(att, {1, nh, bucket, hd});
       att = graph.transpose(att, {0, 2, 1, 3});
       att = graph.reshape(att, {1, bucket, static_cast<std::int64_t>(nh) * hd});
-      const mlp::Value o = graph.linear(att, lv.o_proj, z512);
+      const mlp::Value att_q = activation_pair(att, obe.att, "act_att");
+      const mlp::Value o = graph.linear(att_q, lv.o_proj, z512);
       const mlp::Value attn_out = graph.rms(o, lv.post_attention_layernorm);
       const mlp::Value x1 = graph.add(x, attn_out);
       const mlp::Value h2 = graph.rms(x1, lv.pre_feedforward_layernorm);
-      const mlp::Value gate = graph.linear(h2, lv.gate_proj, z2048);
-      const mlp::Value up = graph.linear(h2, lv.up_proj, z2048);
+      const mlp::Value h2_q = activation_pair(h2, obe.h2, "act_h2");
+      const mlp::Value gate = graph.linear(h2_q, lv.gate_proj, z2048);
+      const mlp::Value up = graph.linear(h2_q, lv.up_proj, z2048);
       const mlp::Value gated = graph.mul(graph.gelu_exact(gate), up);
-      const mlp::Value down = graph.linear(gated, lv.down_proj, z512);
+      const mlp::Value gated_q = activation_pair(gated, obe.gated, "act_gated");
+      const mlp::Value down = graph.linear(gated_q, lv.down_proj, z512);
       const mlp::Value ff = graph.rms(down, lv.post_feedforward_layernorm);
       const mlp::Value x2 = graph.add(x1, ff);
-      mlp::Value ple = graph.linear(x0, lv.ple_w, z512);
+      mlp::Value ple = graph.linear(x0_quantized, lv.ple_w, z512);
       ple = graph.mul(ple, graph.program.const_f16_bits({0x29a8u}, {}));
       ple = graph.rms(ple, w_ple_norm);
-      mlp::Value ple_gate = graph.linear(x2, lv.ple_gate, z512);
+      const mlp::Value x2_q = activation_pair(x2, obe.x2, "act_x2");
+      mlp::Value ple_gate = graph.linear(x2_q, lv.ple_gate, z512);
       ple_gate = graph.gelu_exact(ple_gate);
       mlp::Value gte = graph.mul(ple_gate, ple);
-      mlp::Value ple_out = graph.linear(gte, lv.ple_proj, z512);
+      const mlp::Value gte_q = activation_pair(gte, obe.gte, "act_gte");
+      mlp::Value ple_out = graph.linear(gte_q, lv.ple_proj, z512);
+      if (w8a8) report.activation.quantized_linear_ops += 10;
       ple_out = graph.rms(ple_out, lv.ple_post_norm);
       const mlp::Value x3 = graph.add(x2, ple_out);
       x = graph.mul(x3, lv.scalar);
@@ -1610,7 +1674,9 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     const std::vector<bool> head_squeeze = {true, false, false};
     mlp::Value hs = graph.slice_by_index(hn, {0, 0, 0}, {1, bucket, kHidden}, {false, true, true}, &head_squeeze);
     mlp::Value pooled = graph.matmul(pool, hs, false, false);
-    mlp::Value e = graph.linear(pooled, w_proj, z768);
+    const mlp::Value pooled_q = activation_pair(pooled, kGemmaW8A8PooledScales, "act_pooled");
+    mlp::Value e = graph.linear(pooled_q, w_proj, z768);
+    if (w8a8) report.activation.quantized_linear_ops += 1;
     mlp::Value emax = graph.reduce_last("reduce_max", graph.abs(e));
     emax = graph.maximum(emax, graph.program.const_f16_bits({0x068eu}, {}));
     mlp::Value ediv = graph.real_div(e, emax);
@@ -1624,7 +1690,9 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
 
     mlp::ModelSpec spec;
     spec.function_name = function_name;
-    spec.opset = "CoreML8";
+    spec.opset = w8a8 ? "CoreML7" : "CoreML8";
+    spec.specification_version = w8a8 ? 8 : 9;
+    spec.classic_single_function = w8a8;
     spec.inputs = {{"inputs_embeds", 65552, {1, bucket, kHidden}},
                    {"global_bias", 65552, {1, 1, bucket, bucket}},
                    {"local_bias", 65552, {1, 1, bucket, bucket}},
@@ -1703,15 +1771,20 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     doc.set("model_name", Json("embeddinggemma-2"));
     doc.set("function_name", Json(function_name));
     doc.set("bucket_tokens", Json(bucket));
-    doc.set("profile", Json(w8a16 ? "w8a16" : (w4a16 ? "w4a16" : "fp16")));
+    const std::string effective_profile = w8a8 ? "w8a8" : (w8a16 ? "w8a16" : (w4a16 ? "w4a16" : "fp16"));
+    doc.set("profile", Json(effective_profile));
+    doc.set("effective_profile", Json(effective_profile));
     doc.set("target_compute_units", Json("cpuAndNeuralEngine"));
     doc.set("weight_precision",
             Json(w8a16 ? "int8-per-output-channel-affine"
-                        : (w4a16 ? "int4-per-output-channel-symmetric" : "float16")));
-    doc.set("activation_precision", Json("float16"));
+                       : (w4a16 ? "int4-per-output-channel-symmetric" : "float16")));
+    doc.set("activation_precision",
+            Json(w8a8 ? "int8-per-input-channel-affine" : "float16"));
     doc.set("weight_quantization",
             Json(w8a16 ? "constexpr_affine_dequantize-int8-symmetric-per-output-channel"
-                        : (w4a16 ? "constexpr_blockwise_shift_scale-int4-symmetric-per-output-channel" : "none")));
+                       : (w4a16 ? "constexpr_blockwise_shift_scale-int4-symmetric-per-output-channel" : "none")));
+    doc.set("activation_quantization",
+            Json(w8a8 ? "quantize-dequantize-int8-symmetric-per-input-channel" : "none"));
     doc.set("source_directory_is_read_only", Json(true));
     doc.set("source_kind", Json(options.source_kind));
     doc.set("source_dtype", Json(options.source_dtype));
@@ -1754,7 +1827,7 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     doc.set("weights", std::move(weights_doc));
     if (w8a16) {
       Json quant = Json::object();
-      quant.set("scheme", Json("w8a16"));
+      quant.set("scheme", Json(w8a8 ? "w8a8" : "w8a16"));
       quant.set("weight_precision", Json("int8"));
       quant.set("activation_precision", Json("float16"));
       quant.set("op", Json("constexpr_affine_dequantize"));
@@ -1778,6 +1851,54 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
       quant.set("clipped_values", Json(static_cast<long long>(report.quantization.clipped_values)));
       quant.set("max_abs_dequantization_error", Json(report.quantization.max_abs_error));
       quant.set("rms_dequantization_error", Json(report.quantization.rms_error()));
+      if (w8a8) {
+        quant.set("activation_precision", Json("int8"));
+        quant.set("activation_quantization", Json("quantize-dequantize"));
+        quant.set("activation_scheme", Json("linear_symmetric"));
+        quant.set("activation_granularity", Json("per-input-channel"));
+        quant.set("activation_scale_decomposition",
+                  Json("effective_per_input_channel_scale = fp16_pre_scale_mul(s0/sc_j) * scalar_mil_quantize_dequantize(scale=s0) * fp16_post_scale_mul(sc_j/s0)"));
+        quant.set("activation_mil_quantize_scale", Json("float16-scalar-per-tensor"));
+        quant.set("activation_pre_scale_ops", Json(static_cast<long long>(report.activation.quantize_ops)));
+        quant.set("activation_post_scale_ops", Json(static_cast<long long>(report.activation.dequantize_ops)));
+        quant.set("activation_inline_pre_scale_bytes",
+                  Json(static_cast<long long>(report.activation.scale_bytes)));
+        quant.set("activation_inline_post_scale_bytes",
+                  Json(static_cast<long long>(report.activation.scale_bytes)));
+        quant.set("activation_mil_scalar_scale_bytes",
+                  Json(static_cast<long long>(report.activation.quantize_ops * 2u)));
+        quant.set("activation_axis", Json(-1));
+        quant.set("activation_zero_point", Json(0));
+        quant.set("activation_zero_point_dtype", Json("int8"));
+        quant.set("activation_scale_dtype", Json("float16"));
+        quant.set("activation_rounding", Json("round-to-nearest-even"));
+        Json act_range = Json::array();
+        act_range.push(Json(-128));
+        act_range.push(Json(127));
+        quant.set("activation_int8_range", std::move(act_range));
+        quant.set("activation_quantize_ops", Json(static_cast<long long>(report.activation.quantize_ops)));
+        quant.set("activation_dequantize_ops", Json(static_cast<long long>(report.activation.dequantize_ops)));
+        quant.set("activation_quantized_linear_ops", Json(static_cast<long long>(report.activation.quantized_linear_ops)));
+        quant.set("activation_total_weight_linear_ops", Json(241));
+        quant.set("activation_scale_channels", Json(static_cast<long long>(report.activation.scale_channels)));
+        quant.set("activation_scale_bytes", Json(static_cast<long long>(report.activation.scale_bytes)));
+        quant.set("activation_logical_zero_point_bytes",
+                  Json(static_cast<long long>(report.activation.logical_zero_point_bytes)));
+        quant.set("activation_scope",
+                  Json("all 241 weight-int8 linear inputs: q,k,v,o and gate,up,down projections, per-layer PLE gate/projection "
+                       "and PLE model projection, and final embedding projection; per-input-channel scales are applied via fp16 "
+                       "pre/post multiplies around native scalar quantize/dequantize (zero_point 0); attention QK^T and softmax*V "
+                       "matmuls, norms, activation functions, residuals, elementwise ops and final L2 normalization stay fp16/fp32"));
+        Json cal = Json::object();
+        cal.set("id", Json(kGemmaW8A8CalibrationId));
+        cal.set("source", Json("official-pytorch-fp32-cpu-forward"));
+        cal.set("corpus_sha256", Json(kGemmaW8A8CalibrationCorpusSha256));
+        cal.set("samples", Json(static_cast<long long>(kGemmaW8A8CalibrationSampleCount)));
+        cal.set("default_margin", Json(kGemmaW8A8CalibrationMargin));
+        cal.set("pooled_margin", Json(kGemmaW8A8PooledMargin));
+        cal.set("scale_bits_sha256", Json(kGemmaW8A8CalibrationScaleSha256));
+        quant.set("activation_calibration", std::move(cal));
+      }
       doc.set("quantization", std::move(quant));
     } else if (w4a16) {
       Json quant = Json::object();
@@ -1875,8 +1996,7 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
 bool generate_gemma_coreml_package(const std::string &model_dir, const std::string &output_dir,
                                    const CoreMlSourceFingerprint *source_fingerprint,
                                    GemmaPackageReport *report_out, std::string *error,
-                                   bool quantize_linear_weights_w8a16,
-                                   bool quantize_linear_weights_w4a16) {
+                                   GemmaQuantProfile profile) {
   try {
     std::string read_error;
     bool arch_ok = false;
@@ -1891,8 +2011,9 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
     const SafetensorsWeightSource source(file);
     GemmaPackageOptions options;
     options.tokenizer_source_path = model_dir + "/tokenizer.json";
-    options.quantize_linear_weights_w8a16 = quantize_linear_weights_w8a16;
-    options.quantize_linear_weights_w4a16 = quantize_linear_weights_w4a16;
+    options.quant_profile = profile;
+    options.quantize_linear_weights_w8a16 = profile == GemmaQuantProfile::kW8A16;
+    options.quantize_linear_weights_w4a16 = profile == GemmaQuantProfile::kW4A16;
     return generate_gemma_package_from_source(arch.config, source, options, output_dir, source_fingerprint,
                                               report_out, error);
   } catch (const std::exception &e) {
@@ -1934,6 +2055,23 @@ bool generate_gemma_text_bucket_package(const std::string &model_dir, const std:
     if (error != nullptr) *error = std::string("Gemma safetensors conversion failed: ") + e.what();
     return false;
   }
+}
+
+
+bool generate_gemma_coreml_package(const std::string &model_dir, const std::string &output_dir,
+                                   CoreMlSourceFingerprint *source_fingerprint,
+                                   GemmaPackageReport *report_out, std::string *error,
+                                   bool quantize_linear_weights_w8a16,
+                                   bool quantize_linear_weights_w4a16) {
+  if (quantize_linear_weights_w8a16 && quantize_linear_weights_w4a16) {
+    if (error) *error = "W8A16 and W4A16 weight quantization are mutually exclusive";
+    return false;
+  }
+  const GemmaQuantProfile profile = quantize_linear_weights_w4a16
+                                        ? GemmaQuantProfile::kW4A16
+                                        : (quantize_linear_weights_w8a16 ? GemmaQuantProfile::kW8A16
+                                                                         : GemmaQuantProfile::kFp16);
+  return generate_gemma_coreml_package(model_dir, output_dir, source_fingerprint, report_out, error, profile);
 }
 
 }  // namespace ghostane

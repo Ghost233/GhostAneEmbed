@@ -13,11 +13,12 @@ namespace ghostane::gguf {
 // strings and arrays of integers are kept; other scalar kinds are kept as
 // numbers or skipped.
 struct MetaValue {
-  enum class Kind { String, Strings, Integers, Bool, Integer, Float, Skipped };
+  enum class Kind { String, Strings, Integers, Floats, Bool, Integer, Float, Skipped };
   Kind kind = Kind::Skipped;
   std::string string;
   std::vector<std::string> strings;
   std::vector<int64_t> integers;
+  std::vector<double> floats;
   bool boolean = false;
   int64_t integer = 0;
   double floating = 0.0;
