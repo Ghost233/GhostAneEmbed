@@ -116,6 +116,78 @@ void test_audio_groups() {
   check(!ghostane::wemm_joint_audio_group_tokens(150, 2, NAN, &groups, &error), "NaN fps rejected");
 }
 
+void test_joint_5b_geometry() {
+  std::printf("\n[5B joint AV geometry: 0.1 s/window, 300 audio tokens/chunk, 2560-d engine]\n");
+  ghostane::WemmJointVideoAudioPlan p;
+  std::string error;
+  bool ok = ghostane::wemm_plan_joint_video_audio(0.0, 2.0, 0.0, 2.0, 64, 360.0, 0.1, 300, &p, &error);
+  check(ok && near(p.second_per_window, 0.1) && p.tokens_per_chunk == 300 && p.frames == 2 && p.groups == 0,
+        "5B 2 s clip carries config geometry second_per_window=0.1 tokens_per_chunk=300 frames=2");
+  ok = ghostane::wemm_finalize_joint_audio_video_budget(&p, 32000, &error);
+  check(ok && p.audio_chunks == 1 && p.audio_tokens == 300 && p.visual_tokens == 7892 &&
+            p.groups == 1 && p.max_pixels == 524288 && p.total_pixels == 8081408LL,
+        "5B 2 s audio samples=32000: chunks=1 audio_tokens=300 visual=7892 groups=1 max_pixels=524288 total=8081408");
+
+  ok = ghostane::wemm_plan_joint_video_audio(0.0, 4.0, 0.0, 4.0, 64, 360.0, 0.1, 300, &p, &error);
+  check(ok && p.frames == 4, "5B 4 s clip samples 4 frames on the 1 fps grid");
+  ok = ghostane::wemm_finalize_joint_audio_video_budget(&p, 64000, &error);
+  check(ok && p.audio_chunks == 1 && p.audio_tokens == 300 && p.visual_tokens == 7892 &&
+            p.groups == 2 && p.max_pixels == 524288 && p.total_pixels == 8081408LL,
+        "5B 4 s audio samples=64000: chunks=1 audio_tokens=300 visual=7892 groups=2 max_pixels=524288 total=8081408");
+
+  ok = ghostane::wemm_plan_joint_video_audio(0.0, 66.0, 0.0, 66.0, 64, 360.0, 0.1, 300, &p, &error);
+  check(ok && near(p.fps, 64.0 / 66.0) && p.frames == 64,
+        "5B 66 s clip: official fps=min(1,64/66), frames=64");
+  ok = ghostane::wemm_finalize_joint_audio_video_budget(&p, 66 * 16000, &error);
+  check(ok && p.audio_chunks == 3 && p.audio_tokens == 900 && p.visual_tokens == 7292 &&
+            p.groups == 32 && p.max_pixels == 233344 && p.total_pixels == 7467008LL,
+        "5B 66 s: chunks=3 audio_tokens=900 visual=7292 groups=32 max_pixels=233344 total=7467008");
+
+  ok = ghostane::wemm_plan_joint_video_audio(0.0, 360.0, 0.0, 360.0, 64, 360.0, 0.1, 300, &p, &error);
+  check(ok && near(p.fps, 64.0 / 360.0) && p.frames == 64,
+        "5B max 360 s clip: fps=64/360, frames=64");
+  ok = ghostane::wemm_finalize_joint_audio_video_budget(&p, 360 * 16000, &error);
+  check(ok && p.audio_chunks == 12 && p.audio_tokens == 3600 && p.visual_tokens == 4592 &&
+            p.groups == 32 && p.max_pixels == 146944 && p.total_pixels == 4702208LL,
+        "5B max 360 s: chunks=12 audio_tokens=3600 visual=4592 groups=32 max_pixels=146944 total=4702208");
+
+  std::vector<int> groups;
+  ok = ghostane::wemm_joint_audio_group_tokens(300, 1, 1.0, 0.1, &groups, &error);
+  check(ok && groups == std::vector<int>({300}),
+        "5B 300 audio tokens, grid_t=1, fps=1, spw=0.1 -> single block [300]");
+  ok = ghostane::wemm_joint_audio_group_tokens(300, 2, 1.0, 0.1, &groups, &error);
+  check(ok && groups == std::vector<int>({20, 280}),
+        "5B 300 tokens, grid_t=2, fps=1, spw=0.1 -> second=20 -> official [20,280]");
+  ok = ghostane::wemm_joint_audio_group_tokens(900, 32, 64.0 / 66.0, 0.1, &groups, &error);
+  const std::vector<int> long_expected = {20,21,20,21,21,20,21,21,20,21,20,21,21,20,21,21,20,21,20,21,
+                                          21,20,21,21,20,21,20,21,21,20,21,261};
+  check(ok && groups == long_expected && groups.size() == 32 &&
+            [&] { int s = 0; for (int x : groups) s += x; return s; }() == 900,
+        "5B 900 tokens, grid_t=32, fps=64/66, spw=0.1 -> official float32 floor boundaries summing to 900");
+  ok = ghostane::wemm_joint_audio_group_tokens(3600, 32, 64.0 / 360.0, 0.1, &groups, &error);
+  const std::vector<int> max_expected = {112,113,112,113,112,113,112,113,112,113,112,113,112,113,112,113,
+                                         112,113,112,113,112,113,112,113,112,113,112,113,112,113,112,113};
+  check(ok && groups == max_expected &&
+            [&] { int s = 0; for (int x : groups) s += x; return s; }() == 3600,
+        "5B 3600 tokens, grid_t=32, fps=64/360, spw=0.1 -> official alternating 112/113 groups summing to 3600");
+
+  check(!ghostane::wemm_plan_joint_video_audio(0.0, 2.0, 0.0, 2.0, 64, 360.0, 0.0, 300, &p, &error) &&
+            contains(error, "second_per_window"),
+        "zero second_per_window rejected");
+  check(!ghostane::wemm_plan_joint_video_audio(0.0, 2.0, 0.0, 2.0, 64, 360.0, NAN, 300, &p, &error) &&
+            contains(error, "second_per_window"),
+        "non-finite second_per_window rejected");
+  check(!ghostane::wemm_plan_joint_video_audio(0.0, 2.0, 0.0, 2.0, 64, 360.0, 0.1, 0, &p, &error) &&
+            contains(error, "tokens_per_chunk"),
+        "zero tokens_per_chunk rejected");
+  check(!ghostane::wemm_joint_audio_group_tokens(300, 2, 1.0, 0.0, &groups, &error) &&
+            contains(error, "second_per_window"),
+        "group split rejects zero second_per_window");
+  check(!ghostane::wemm_joint_audio_group_tokens(300, 2, 1.0, NAN, &groups, &error) &&
+            contains(error, "second_per_window"),
+        "group split rejects non-finite second_per_window");
+}
+
 void test_joint_prompt_render() {
   std::printf("\n[native WeMM joint <|video|> <|audio|> prompt template]\n");
   std::string before, after, error;
@@ -265,6 +337,7 @@ void test_joint_preprocess() {
 int main() {
   test_joint_plan();
   test_audio_groups();
+  test_joint_5b_geometry();
   test_joint_prompt_render();
   test_joint_positions();
   test_joint_preprocess();

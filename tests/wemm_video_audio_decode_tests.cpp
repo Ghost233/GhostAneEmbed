@@ -221,6 +221,22 @@ int main(int argc, char **argv) {
     check(wemm_tail <= 0.002, "trimmed joint resampler tail aligns with golden: max_abs " + std::to_string(wemm_tail));
   }
 
+  ghostane::WemmDecodedVideoAudio wemm_chord_5b;
+  error.clear();
+  const bool wemm_5b_ok = ghostane::decode_wemm_video_audio_source(chord_path, 64, 360.0, 0.1, 300, &wemm_chord_5b, &error);
+  check(wemm_5b_ok, "decode_wemm_video_audio_source accepts 5B config geometry (0.1 s/window, 300 tokens/chunk): " + error);
+  if (wemm_5b_ok && wemm_ok) {
+    check(near(wemm_chord_5b.plan.second_per_window, 0.1) && wemm_chord_5b.plan.tokens_per_chunk == 300 &&
+              wemm_chord_5b.plan.audio_chunks == 1 && wemm_chord_5b.plan.audio_tokens == 300 &&
+              wemm_chord_5b.plan.visual_tokens == 7892 && wemm_chord_5b.plan.groups == 2 &&
+              wemm_chord_5b.plan.max_pixels == 524288 && wemm_chord_5b.plan.total_pixels == 8081408LL,
+          "5B chord plan: 1 chunk / 300 audio tokens / visual 7892 / groups 2 / max_pixels 524288 / total_pixels 8081408");
+    check(wemm_chord_5b.frame_indices == wemm_chord.frame_indices &&
+              wemm_chord_5b.frame_timestamps == wemm_chord.frame_timestamps &&
+              wemm_chord_5b.audio_samples == wemm_chord.audio_samples,
+          "5B geometry preserves decoded frame order, PTS timestamps and trimmed 16 kHz mono samples");
+  }
+
 
   std::printf("\n[validated stereo range: 16 kHz stereo and 48 kHz stereo PCM video tracks]\n");
   struct StereoCase {

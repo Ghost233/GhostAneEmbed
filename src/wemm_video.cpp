@@ -362,6 +362,15 @@ bool wemm_build_video_position_ids(const std::vector<int> &input_ids, int grid_t
 bool wemm_plan_joint_video_audio(double video_start, double video_end, double audio_start,
                                  double audio_end, int max_frames, double max_seconds,
                                  WemmJointVideoAudioPlan *out, std::string *error) {
+  return wemm_plan_joint_video_audio(video_start, video_end, audio_start, audio_end, max_frames,
+                                     max_seconds, kWemmAudioSecondsPerToken,
+                                     kWemmAudioTokensPerChunk, out, error);
+}
+
+bool wemm_plan_joint_video_audio(double video_start, double video_end, double audio_start,
+                                 double audio_end, int max_frames, double max_seconds,
+                                 double second_per_window, int tokens_per_chunk,
+                                 WemmJointVideoAudioPlan *out, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error != nullptr) *error = message;
     return false;
@@ -376,6 +385,10 @@ bool wemm_plan_joint_video_audio(double video_start, double video_end, double au
     return fail("joint video-audio max_frames must be an even integer >= 2");
   }
   if (max_seconds <= 0.0) return fail("joint video-audio max_seconds must be positive");
+  if (!std::isfinite(second_per_window) || second_per_window <= 0.0) {
+    return fail("joint video-audio second_per_window must be positive and finite");
+  }
+  if (tokens_per_chunk <= 0) return fail("joint video-audio tokens_per_chunk must be positive");
   if (audio_end <= audio_start) return fail("Invalid audiovisual time bounds");
   const double start = std::max(video_start, audio_start);
   const double original_common = std::min(video_end, audio_end) - start;
@@ -398,6 +411,8 @@ bool wemm_plan_joint_video_audio(double video_start, double video_end, double au
   plan.fps = fps;
   plan.max_frames = max_frames;
   plan.max_seconds = max_seconds;
+  plan.second_per_window = second_per_window;
+  plan.tokens_per_chunk = tokens_per_chunk;
   plan.original_audio_seconds = audio_end - audio_start;
   plan.audio_prefix_trimmed_seconds = start - audio_start;
   plan.original_common_seconds = original_common;
@@ -417,6 +432,10 @@ bool wemm_finalize_joint_audio_video_budget(WemmJointVideoAudioPlan *plan, int a
   if (plan->frames < 1 || plan->max_frames <= 0 || !std::isfinite(plan->max_seconds)) {
     return fail("joint video-audio plan must be computed before filling its budget");
   }
+  if (!std::isfinite(plan->second_per_window) || plan->second_per_window <= 0.0) {
+    return fail("joint video-audio plan second_per_window must be positive and finite");
+  }
+  if (plan->tokens_per_chunk <= 0) return fail("joint video-audio plan tokens_per_chunk must be positive");
   if (audio_samples <= 0) return fail("AV media budget cannot hold this audio and video window (no audio samples)");
   if (static_cast<double>(audio_samples) >
       plan->max_seconds * static_cast<double>(kWemmAudioSampleRate) + 1.0) {
@@ -424,7 +443,7 @@ bool wemm_finalize_joint_audio_video_budget(WemmJointVideoAudioPlan *plan, int a
   }
   const int chunk_samples = kWemmAudioChunkSamples;
   const int chunks = (audio_samples + chunk_samples - 1) / chunk_samples;
-  const int audio_tokens = chunks * kWemmAudioTokensPerChunk;
+  const int audio_tokens = chunks * plan->tokens_per_chunk;
   const int visual_tokens = kWemmJointVideoAudioTokenBudget - audio_tokens;
   const int groups = (plan->frames + 1) / 2;
   if (visual_tokens <= 0 || groups <= 0) {
@@ -447,6 +466,13 @@ bool wemm_finalize_joint_audio_video_budget(WemmJointVideoAudioPlan *plan, int a
 
 bool wemm_joint_audio_group_tokens(int audio_tokens, int grid_t, double fps,
                                    std::vector<int> *group_tokens, std::string *error) {
+  return wemm_joint_audio_group_tokens(audio_tokens, grid_t, fps, kWemmAudioSecondsPerToken,
+                                       group_tokens, error);
+}
+
+bool wemm_joint_audio_group_tokens(int audio_tokens, int grid_t, double fps,
+                                   double second_per_window,
+                                   std::vector<int> *group_tokens, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error != nullptr) *error = message;
     return false;
@@ -456,10 +482,13 @@ bool wemm_joint_audio_group_tokens(int audio_tokens, int grid_t, double fps,
   if (audio_tokens <= 0) return fail("joint audio token count must be positive");
   if (grid_t <= 0) return fail("joint video grid_t must be positive");
   if (!(fps > 0.0) || !std::isfinite(fps)) return fail("joint video fps must be positive and finite");
+  if (!(second_per_window > 0.0) || !std::isfinite(second_per_window)) {
+    return fail("joint video second_per_window must be positive and finite");
+  }
   // Official second_per_grid_t = temporal_patch_size (2) / fps, divided by
-  // second_per_window (0.2). torch.arange(... dtype=float32) * float(second)
-  // is evaluated in float32 before floor.
-  const double second_per_window = kWemmAudioSecondsPerToken;
+  // second_per_window (0.2 for 0.9B/3B, 0.1 for 5B).
+  // torch.arange(... dtype=float32) * float(second) is evaluated in float32
+  // before floor.
   const float second = static_cast<float>((2.0 / fps) / second_per_window);
   std::vector<long long> boundaries;
   boundaries.reserve(static_cast<std::size_t>(grid_t + 1));
