@@ -248,6 +248,29 @@ void test_wemm_config_and_naming(const fs::path &) {
   m3_gguf.source_dtype = "q8_0-gguf";
   check(ghostane::index_signature_preimage(m3_gguf, 2048).find("|source_dtype=q8_0-gguf") != std::string::npos,
         "3B GGUF IndexSignature isolates source_dtype");
+
+  // Non-audio WeMM VL (2B/4B/9B) naming and IndexSignature isolation vs Omni-3B.
+  auto vl2 = c3;
+  vl2.architectures = "Qwen3_5ForConditionalGeneration";
+  vl2.has_audio = false;
+  check(ghostane::wemm_model_name(vl2) == "wemm-embedding-2b", "non-audio 2B VL model name");
+  auto vl4 = c5;
+  vl4.architectures = "Qwen3_5ForConditionalGeneration";
+  vl4.has_audio = false;
+  check(ghostane::wemm_model_name(vl4) == "wemm-embedding-4b", "non-audio 4B VL model name");
+  auto vl9 = c9;
+  vl9.architectures = "Qwen3_5ForConditionalGeneration";
+  vl9.has_audio = false;
+  check(ghostane::wemm_model_name(vl9) == "wemm-embedding-9b", "non-audio 9B VL model name");
+
+  ghostane::ModelMetadata m2b = m09;
+  m2b.model = "wemm-embedding-2b";
+  ghostane::ModelMetadata m3o = m09;
+  m3o.model = "wemm-embedding-omni-3b";
+  check(ghostane::compute_index_signature(m2b, 2048) != ghostane::compute_index_signature(m3o, 2048),
+        "2B VL and Omni-3B IndexSignatures are strictly isolated");
+  check(ghostane::index_signature_preimage(m2b, 2048).find("model=wemm-embedding-2b|") != std::string::npos,
+        "2B VL IndexSignature preimage records wemm-embedding-2b");
 }
 
 void test_multishard_safetensors(const fs::path &root) {
@@ -487,6 +510,105 @@ void test_synthetic_multishard_wemm_model(const fs::path &root) {
   fs::remove(model_dir / "model-00002-of-00002.safetensors");
   check(!ghostane::validate_wemm_model_directory(model_dir.string(), &err),
         "validate_wemm_model_directory rejects missing shard");
+}
+
+void test_wemm_vl_config_loading(const fs::path &root) {
+  std::printf("\n[WeMM VL non-audio config loading]\n");
+  const std::string vl_text_cfg = R"(
+  "text_config": {
+    "model_type": "qwen3_5_text",
+    "hidden_size": 2048,
+    "num_hidden_layers": 24,
+    "num_attention_heads": 8,
+    "num_key_value_heads": 2,
+    "head_dim": 256,
+    "linear_num_key_heads": 16,
+    "linear_num_value_heads": 16,
+    "linear_key_head_dim": 128,
+    "linear_value_head_dim": 128,
+    "linear_conv_kernel_dim": 4,
+    "intermediate_size": 6144,
+    "rms_norm_eps": 1e-6,
+    "max_position_embeddings": 262144,
+    "vocab_size": 248078,
+    "hidden_act": "silu",
+    "attention_bias": false,
+    "attn_output_gate": true,
+    "tie_word_embeddings": false,
+    "rope_parameters": {"rope_theta": 10000000, "partial_rotary_factor": 0.25},
+    "layer_types": [
+      "linear_attention","linear_attention","linear_attention","full_attention",
+      "linear_attention","linear_attention","linear_attention","full_attention",
+      "linear_attention","linear_attention","linear_attention","full_attention",
+      "linear_attention","linear_attention","linear_attention","full_attention",
+      "linear_attention","linear_attention","linear_attention","full_attention",
+      "linear_attention","linear_attention","linear_attention","full_attention"
+    ]
+  })";
+
+  // Valid WeMM-Embedding-2B style config (no audio_config, no pooling_type/embedding_inference/embedding_dimension/embedding_token_id)
+  const fs::path vl_dir = root / "vl_2b";
+  write_text(vl_dir / "config.json",
+             std::string("{\n") +
+                 "  \"architectures\": [\"Qwen3_5ForConditionalGeneration\"],\n" +
+                 "  \"auto_map\": {\"AutoModel\": \"modeling_wemm_embedding.WeMMEmbedding\"},\n" +
+                 "  \"model_type\": \"qwen3_5\",\n" +
+                 "  \"matryoshka_dimensions\": [64, 128, 256, 512, 1024, 2048],\n" +
+                 vl_text_cfg + "\n}\n");
+  write_text(vl_dir / "tokenizer.json",
+             R"({"added_tokens":[{"id":248044,"content":"<|endoftext|>"},{"id":248077,"content":"<embedding>"}]})");
+  const ghostane::WemmConfig cfg = ghostane::load_wemm_config(vl_dir.string());
+  check(!cfg.has_audio, "VL 2B config sets has_audio=false");
+  check(ghostane::wemm_model_name(cfg) == "wemm-embedding-2b", "VL 2B loads as wemm-embedding-2b");
+  check(cfg.output_dimension == 2048, "VL 2B defaults output_dimension to hidden_size=2048");
+  check(cfg.embedding_token_id == 248077, "VL 2B reads embedding_token_id from tokenizer.json");
+  check(cfg.pooling_type == "LAST", "VL 2B defaults pooling_type to LAST");
+  check(cfg.pooling_normalization == "bf16_prefix", "VL 2B defaults pooling_normalization to bf16_prefix");
+  check(cfg.max_tokens == 32768, "VL 2B caps max_tokens to supported 32768 boundary");
+
+  // Reject Qwen3_5ForConditionalGeneration without WeMMEmbedding auto_map
+  const fs::path bad_arch = root / "vl_no_automap";
+  write_text(bad_arch / "config.json",
+             std::string("{\n") +
+                 "  \"architectures\": [\"Qwen3_5ForConditionalGeneration\"],\n" +
+                 "  \"model_type\": \"qwen3_5\",\n" +
+                 "  \"matryoshka_dimensions\": [64, 2048],\n" +
+                 vl_text_cfg + "\n}\n");
+  write_text(bad_arch / "tokenizer.json",
+             R"({"added_tokens":[{"id":248077,"content":"<embedding>"}]})");
+  bool threw = false;
+  try { (void)ghostane::load_wemm_config(bad_arch.string()); } catch (const std::exception &) { threw = true; }
+  check(threw, "rejects Qwen3_5ForConditionalGeneration without WeMMEmbedding auto_map");
+
+  // Reject VL config when tokenizer.json lacks <embedding>
+  const fs::path bad_tok = root / "vl_no_emb_tok";
+  write_text(bad_tok / "config.json",
+             std::string("{\n") +
+                 "  \"architectures\": [\"Qwen3_5ForConditionalGeneration\"],\n" +
+                 "  \"auto_map\": {\"AutoModel\": \"modeling_wemm_embedding.WeMMEmbedding\"},\n" +
+                 "  \"model_type\": \"qwen3_5\",\n" +
+                 "  \"matryoshka_dimensions\": [64, 2048],\n" +
+                 vl_text_cfg + "\n}\n");
+  write_text(bad_tok / "tokenizer.json", R"({"added_tokens":[{"id":248044,"content":"<|endoftext|>"}]})");
+  threw = false;
+  try { (void)ghostane::load_wemm_config(bad_tok.string()); } catch (const std::exception &) { threw = true; }
+  check(threw, "rejects VL config missing <embedding> in tokenizer.json");
+
+  // Omni config missing pooling_type must still be rejected (T05b contract)
+  const fs::path omni_no_pool = root / "omni_no_pool";
+  write_text(omni_no_pool / "config.json",
+             std::string("{\n") +
+                 "  \"architectures\": [\"WeMMEmbeddingOmniModel\"],\n" +
+                 "  \"model_type\": \"qwen3_5\",\n" +
+                 "  \"embedding_token_id\": 248077,\n" +
+                 "  \"embedding_dimension\": 2048,\n" +
+                 "  \"matryoshka_dimensions\": [64, 2048],\n" +
+                 "  \"embedding_inference\": {\"pooling_normalization\": \"bf16_prefix\", \"max_tokens\": 32768},\n" +
+                 vl_text_cfg + "\n}\n");
+  std::string err_msg;
+  try { (void)ghostane::load_wemm_config(omni_no_pool.string()); } catch (const std::exception &e) { err_msg = e.what(); }
+  check(err_msg.find("missing pooling_type") != std::string::npos,
+        "Omni config missing pooling_type still rejected: " + err_msg);
 }
 
 void test_omni_5b_asymmetric_gdn_and_three_shards(const fs::path &root) {
@@ -757,6 +879,7 @@ int main() {
   fs::create_directories(tmp, ec);
   try {
     test_wemm_config_and_naming(tmp);
+    test_wemm_vl_config_loading(tmp);
     test_multishard_safetensors(tmp);
     test_synthetic_multishard_wemm_model(tmp);
     test_omni_5b_asymmetric_gdn_and_three_shards(tmp);
