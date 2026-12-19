@@ -794,6 +794,38 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_audio_reference/audio")
   set_tests_properties(wemm_gguf_audio_offline PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
 
+  # T54b: pure C++ tests for WeMM GGUF dual companion mounting (CLI
+  # --mmproj + --audio-mmproj rules and read-only companion validation).
+  # No engine process or private ANE work is executed.
+  add_executable(wemm_gguf_companion_tests tests/wemm_gguf_companion_tests.cpp)
+  target_link_libraries(wemm_gguf_companion_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_gguf_companion_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_gguf_companion COMMAND wemm_gguf_companion_tests)
+
+  # T54b real-process blackbox acceptance for WeMM GGUF dual companion
+  # mounting (vision clip mmproj + audio.gguf on one text pack). External
+  # read-only GGUF inputs are supplied via cache variables or env; missing
+  # inputs skip with exit code 77. Checked-in official references/fixtures
+  # are resolved from the compile-time tools directory.
+  set(GHOSTANE_T54B_BF16_GGUF "" CACHE FILEPATH "T54b read-only WeMM GGUF language-BF16.gguf")
+  set(GHOSTANE_T54B_Q6K_GGUF "" CACHE FILEPATH "T54b read-only WeMM GGUF language-Q6_K.gguf")
+  set(GHOSTANE_T54B_VISION_GGUF "" CACHE FILEPATH "T54b read-only WeMM vision mmproj.gguf")
+  set(GHOSTANE_T54B_AUDIO_GGUF "" CACHE FILEPATH "T54b read-only WeMM audio.gguf")
+  set(GHOSTANE_T54B_BLACKBOX_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for T54b blackbox tests")
+  add_executable(wemm_gguf_companion_blackbox_tests tests/wemm_gguf_companion_blackbox_tests.cpp)
+  target_link_libraries(wemm_gguf_companion_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_gguf_companion_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_definitions(wemm_gguf_companion_blackbox_tests PRIVATE
+    GHOSTANE_T54B_TOOLS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tools")
+  add_test(NAME wemm_gguf_companion_blackbox
+    COMMAND wemm_gguf_companion_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_T54B_BF16_GGUF}>,${GHOSTANE_T54B_BF16_GGUF},$ENV{GHOSTANE_T54B_BF16_GGUF}>"
+            "$<IF:$<BOOL:${GHOSTANE_T54B_Q6K_GGUF}>,${GHOSTANE_T54B_Q6K_GGUF},$ENV{GHOSTANE_T54B_Q6K_GGUF}>"
+            "$<IF:$<BOOL:${GHOSTANE_T54B_VISION_GGUF}>,${GHOSTANE_T54B_VISION_GGUF},$ENV{GHOSTANE_T54B_VISION_GGUF}>"
+            "$<IF:$<BOOL:${GHOSTANE_T54B_AUDIO_GGUF}>,${GHOSTANE_T54B_AUDIO_GGUF},$ENV{GHOSTANE_T54B_AUDIO_GGUF}>"
+            "$<IF:$<BOOL:${GHOSTANE_T54B_BLACKBOX_CACHE_DIR}>,${GHOSTANE_T54B_BLACKBOX_CACHE_DIR},$ENV{GHOSTANE_T54B_BLACKBOX_CACHE_DIR}>")
+  set_tests_properties(wemm_gguf_companion_blackbox PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
+
   # T44b real-process blackbox acceptance for the WeMM audio GGUF resource
   # paired with a WeMM GGUF language pack. Skips (77) when inputs are absent.
   set(GHOSTANE_T44B_BLACKBOX_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for T44b blackbox tests")

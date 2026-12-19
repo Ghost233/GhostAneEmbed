@@ -1,0 +1,182 @@
+
+[CLI companion mounting rejections: exit before ANE preparation]
+ok   CLI reject duplicate-audio-mmproj-option: exit=2
+ok   CLI reject duplicate-mmproj-option-unchanged: exit=2
+ok   CLI reject audio-mmproj-without-model: exit=2
+ok   CLI reject audio-mmproj-with-self-check: exit=2
+ok   CLI reject vision-as-audio-mmproj-kind-mismatch: exit=1
+ok   CLI reject audio-as-both-companions-duplicate-audio: exit=1
+ok   CLI reject vision-with-missing-audio-mmproj: exit=1
+ok   CLI reject vision-with-non-gguf-audio-mmproj: exit=1
+ok   CLI reject vision-with-truncated-audio-mmproj: exit=1
+ok   CLI reject language-pack-as-audio-mmproj: exit=1
+ok   CLI reject language-pack-as-vision-mmproj-with-valid-audio: exit=1
+ok   CLI reject audio-mmproj-with-safetensors-directory: exit=1
+
+[real service dual companion mount bf16 (bf16-gguf): -m text -mm vision --audio-mmproj audio]
+ok   bf16: real ghost-ane-embed reached /health 200 with dual companions; log=/tmp/ghostane-t54b-tmp/ghostane-t54b-bb-MsodeR/service-dual-bf16.log
+ok   bf16: observed HTTP 503 loading state before ready
+ok   bf16: loading state rejects embeddings with HTTP 503 model is loading
+ok   bf16: startup log reports CPU FP32 vision+audio towers, modalities=[text,image,video,audio], 96-kernel private ANE trunk
+ok   bf16: GET /props HTTP 200 and repeat deterministic
+ok   bf16: /props and /v1/models declare modalities=[text,image,video,audio], all three towers loaded, source_dtype/profile/compute_units
+ok   bf16: vision_source reports gguf-mmproj clip/qwen3vl_merger sha/file/dtype/154 tensors CPU FP32
+ok   bf16: audio_resource reports wemm_audio audio.gguf sha/file/dtype/244 tensors CPU FP32
+ok   bf16: weight_source_files contain text+vision+audio SHA-256 with recomputed 3-file aggregate fingerprint
+ok   bf16: all 5 MRL IndexSignatures and default preimage fingerprint text+vision+audio plus source_dtype
+ok   bf16: dual-mount aggregate/IndexSignature differ from text-only, vision-only and audio-only fingerprints
+ok   bf16: /v1/models mirrors modalities, weight_source_sha256, index_signature, vision_source and audio_resource
+ok   bf16: text-only request with both towers loaded is HTTP 200 finite 1024-d (tokens=6)
+ok   bf16 image-square-only: HTTP 200 dim=1024 finite=true tokens=70 norm=1.000225 cosine_vs_official=0.999953 gate=0.999000
+ok   bf16 image-square-only: data:image/...;base64 URI returns byte-identical response to local path
+ok   bf16 image-wide-text-appended: HTTP 200 dim=1024 finite=true tokens=177 norm=0.999843 cosine_vs_official=0.999445 gate=0.999000
+ok   bf16: image request logs report CPU FP32 vision tower and private ANE+CPU text trunk
+ok   bf16 audio-tone-short-only: HTTP 200 dim=1024 finite=true tokens=162 norm=0.999904 cosine_vs_official=0.999588 gate=0.999000
+ok   bf16 audio-tone-short-only: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   bf16 audio-boundary-5.2s: HTTP 200 dim=1024 finite=true tokens=168 norm=1.000017 cosine_vs_official=0.999773 gate=0.999000
+ok   bf16 audio-text-then-appended: HTTP 200 dim=1024 finite=true tokens=168 norm=0.999759 cosine_vs_official=0.999458 gate=0.999000
+ok   bf16: audio request logs report GGUF CPU FP32 audio tower and private ANE+CPU text trunk
+ok   bf16 interleave-image-text-audio: HTTP 200 dim=1024 finite=true tokens=226 norm=0.999960 cosine_vs_official=0.999758 gate=0.999000
+ok   bf16 interleave-image-text-audio: data URI media in interleaved request returns byte-identical response
+ok   bf16 interleave-audio-text-image: HTTP 200 dim=1024 finite=true tokens=226 norm=1.000086 cosine_vs_official=0.999711 gate=0.999000
+ok   bf16 interleave-multi-ab: HTTP 200 dim=1024 finite=true tokens=545 norm=1.000009 cosine_vs_official=0.999752 gate=0.999000
+ok   bf16: messages single group with image+audio parts matches flat ordered-parts vector byte-identically (HTTP 200)
+ok   bf16: interleaved request logs report both media kinds on the private ANE+CPU trunk
+ok   bf16: MRL dim=64 interleaved image+audio HTTP 200 norm=0.999561 cosine_vs_official_prefix=0.999891
+ok   bf16: MRL dim=128 interleaved image+audio HTTP 200 norm=0.999482 cosine_vs_official_prefix=0.999852
+ok   bf16: MRL dim=256 interleaved image+audio HTTP 200 norm=0.999894 cosine_vs_official_prefix=0.999805
+ok   bf16: MRL dim=512 interleaved image+audio HTTP 200 norm=1.000045 cosine_vs_official_prefix=0.999779
+ok   bf16: MRL dim=1024 interleaved image+audio HTTP 200 norm=0.999960 cosine_vs_official_prefix=0.999758
+ok   bf16 video-motion-tone-joint-only use_audio_in_video=true: HTTP 200 dim=1024 finite=true tokens=168 norm=0.999611 cosine_vs_official=0.999670 gate=0.999000
+ok   bf16 video-motion-tone-joint-only use_audio_in_video=false/omitted: HTTP 200 dim=1024 finite=true tokens=18 norm=1.000009 cosine_vs_official=0.999856 gate=0.999000
+ok   bf16 video-motion-tone-joint-only: audio-track toggle yields distinct vectors (joint vs visual cosine=0.474329)
+ok   bf16 video-motion-tone-joint-only: data:video/...;base64 URI returns byte-identical joint response to local path
+ok   bf16 video-motion-tone-joint-only: explicit use_audio_in_video=false is byte-identical to omitted visual-only encoding
+ok   bf16 video-chord-gradient-joint-text-mp4 use_audio_in_video=true: HTTP 200 dim=1024 finite=true tokens=188 norm=0.999950 cosine_vs_official=0.999415 gate=0.999000
+ok   bf16 video-chord-gradient-joint-text-mp4 use_audio_in_video=false/omitted: HTTP 200 dim=1024 finite=true tokens=38 norm=0.999845 cosine_vs_official=0.999674 gate=0.999000
+ok   bf16 video-chord-gradient-joint-text-mp4: audio-track toggle yields distinct vectors (joint vs visual cosine=0.692902)
+ok   bf16 video-chord-gradient-joint-text-mp4: explicit use_audio_in_video=false is byte-identical to omitted visual-only encoding
+ok   bf16: joint video request logs report use_audio_in_video=true, CPU vision+audio towers and private ANE+CPU trunk
+
+[dual-mount request rejections and recovery]
+ok   bf16: reject remote-http-image HTTP 400 body={"error":"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI"}
+ok   bf16: reject remote-https-audio HTTP 400 body={"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"}
+ok   bf16: reject remote-http-video HTTP 400 body={"error":"remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI"}
+ok   bf16: reject missing-local-image HTTP 400 body={"error":"image input rejected: image file not found or is not a regular file: '/definitely/missing/t54b.png'"}
+ok   bf16: reject corrupt-local-audio HTTP 400 body={"error":"audio input rejected: audio decode rejected: cannot open media (ExtAudioFileOpen failed (AudioToolbox OSStatus 1954115647))"}
+ok   bf16: reject corrupt-local-video-with-audio-track HTTP 400 body={"error":"video input rejected for use_audio_in_video=true: joint video-audio file: video file has no decodable audio track (cannot open media: ExtAudioFileOpen failed (AudioToolbox OSStatus 1954115647)) (use_audio_in_vi
+ok   bf16: reject video-without-audio-track-use-audio-true HTTP 400 body={"error":"video input rejected for use_audio_in_video=true: joint video-audio file: video file has no decodable audio track (cannot open media: ExtAudioFileOpen failed (AudioToolbox OSStatus 1685348671)) (use_audio_in_vi
+ok   bf16: reject audio-only-container-as-video HTTP 400 body={"error":"video input rejected for use_audio_in_video=true: joint video-audio file: no decodable video track (audio-only, unsupported or corrupt video)"}
+ok   bf16: reject simultaneous-video-and-separate-audio HTTP 400 body={"error":"simultaneous video and separate audio inputs are not supported in this build; omit 'audio' and use use_audio_in_video=true to encode the video's own audio track"}
+ok   bf16: reject toggle-true-with-separate-audio HTTP 400 body={"error":"'use_audio_in_video': true reads the audio track from the 'video' source; omit the separate 'audio' field"}
+ok   bf16: after all rejections, first interleaved request recovers byte-identically
+ok   bf16: text-only response after media requests/rejections is byte-identical to before
+ok   bf16: dual-mount service shuts down cleanly on SIGTERM (exit 0)
+
+[real service dual companion mount q6k (q6_k-gguf): -m text -mm vision --audio-mmproj audio]
+ok   q6k: real ghost-ane-embed reached /health 200 with dual companions; log=/tmp/ghostane-t54b-tmp/ghostane-t54b-bb-MsodeR/service-dual-q6k.log
+ok   q6k: observed HTTP 503 loading state before ready
+ok   q6k: loading state rejects embeddings with HTTP 503 model is loading
+ok   q6k: startup log reports CPU FP32 vision+audio towers, modalities=[text,image,video,audio], 96-kernel private ANE trunk
+ok   q6k: GET /props HTTP 200 and repeat deterministic
+ok   q6k: /props and /v1/models declare modalities=[text,image,video,audio], all three towers loaded, source_dtype/profile/compute_units
+ok   q6k: vision_source reports gguf-mmproj clip/qwen3vl_merger sha/file/dtype/154 tensors CPU FP32
+ok   q6k: audio_resource reports wemm_audio audio.gguf sha/file/dtype/244 tensors CPU FP32
+ok   q6k: weight_source_files contain text+vision+audio SHA-256 with recomputed 3-file aggregate fingerprint
+ok   q6k: all 5 MRL IndexSignatures and default preimage fingerprint text+vision+audio plus source_dtype
+ok   q6k: dual-mount aggregate/IndexSignature differ from text-only, vision-only and audio-only fingerprints
+ok   q6k: /v1/models mirrors modalities, weight_source_sha256, index_signature, vision_source and audio_resource
+ok   q6k: text-only request with both towers loaded is HTTP 200 finite 1024-d (tokens=6)
+ok   q6k image-square-only: HTTP 200 dim=1024 finite=true tokens=70 norm=1.000075 cosine_vs_official=0.999672 gate=0.995000
+ok   q6k image-square-only: data:image/...;base64 URI returns byte-identical response to local path
+ok   q6k image-wide-text-appended: HTTP 200 dim=1024 finite=true tokens=177 norm=0.999719 cosine_vs_official=0.998716 gate=0.995000
+ok   q6k: image request logs report CPU FP32 vision tower and private ANE+CPU text trunk
+ok   q6k audio-tone-short-only: HTTP 200 dim=1024 finite=true tokens=162 norm=1.000107 cosine_vs_official=0.997396 gate=0.995000
+ok   q6k audio-tone-short-only: data:audio/wav;base64 URI returns byte-identical response to local path
+ok   q6k audio-boundary-5.2s: HTTP 200 dim=1024 finite=true tokens=168 norm=1.000051 cosine_vs_official=0.996214 gate=0.995000
+ok   q6k audio-text-then-appended: HTTP 200 dim=1024 finite=true tokens=168 norm=0.999987 cosine_vs_official=0.996990 gate=0.995000
+ok   q6k: audio request logs report GGUF CPU FP32 audio tower and private ANE+CPU text trunk
+ok   q6k interleave-image-text-audio: HTTP 200 dim=1024 finite=true tokens=226 norm=0.999901 cosine_vs_official=0.998747 gate=0.995000
+ok   q6k interleave-image-text-audio: data URI media in interleaved request returns byte-identical response
+ok   q6k interleave-audio-text-image: HTTP 200 dim=1024 finite=true tokens=226 norm=1.000205 cosine_vs_official=0.998207 gate=0.995000
+ok   q6k interleave-multi-ab: HTTP 200 dim=1024 finite=true tokens=545 norm=1.000073 cosine_vs_official=0.998992 gate=0.995000
+ok   q6k: messages single group with image+audio parts matches flat ordered-parts vector byte-identically (HTTP 200)
+ok   q6k: interleaved request logs report both media kinds on the private ANE+CPU trunk
+ok   q6k: MRL dim=64 interleaved image+audio HTTP 200 norm=0.999977 cosine_vs_official_prefix=0.999364
+ok   q6k: MRL dim=128 interleaved image+audio HTTP 200 norm=1.000072 cosine_vs_official_prefix=0.999233
+ok   q6k: MRL dim=256 interleaved image+audio HTTP 200 norm=0.999844 cosine_vs_official_prefix=0.998974
+ok   q6k: MRL dim=512 interleaved image+audio HTTP 200 norm=1.000243 cosine_vs_official_prefix=0.998888
+ok   q6k: MRL dim=1024 interleaved image+audio HTTP 200 norm=0.999901 cosine_vs_official_prefix=0.998747
+ok   q6k video-motion-tone-joint-only use_audio_in_video=true: HTTP 200 dim=1024 finite=true tokens=168 norm=0.999807 cosine_vs_official=0.997340 gate=0.995000
+ok   q6k video-motion-tone-joint-only use_audio_in_video=false/omitted: HTTP 200 dim=1024 finite=true tokens=18 norm=1.000271 cosine_vs_official=0.999377 gate=0.995000
+ok   q6k video-motion-tone-joint-only: audio-track toggle yields distinct vectors (joint vs visual cosine=0.486283)
+ok   q6k video-motion-tone-joint-only: data:video/...;base64 URI returns byte-identical joint response to local path
+ok   q6k video-motion-tone-joint-only: explicit use_audio_in_video=false is byte-identical to omitted visual-only encoding
+ok   q6k video-chord-gradient-joint-text-mp4 use_audio_in_video=true: HTTP 200 dim=1024 finite=true tokens=188 norm=0.999908 cosine_vs_official=0.997465 gate=0.995000
+ok   q6k video-chord-gradient-joint-text-mp4 use_audio_in_video=false/omitted: HTTP 200 dim=1024 finite=true tokens=38 norm=1.000053 cosine_vs_official=0.998072 gate=0.995000
+ok   q6k video-chord-gradient-joint-text-mp4: audio-track toggle yields distinct vectors (joint vs visual cosine=0.697396)
+ok   q6k video-chord-gradient-joint-text-mp4: explicit use_audio_in_video=false is byte-identical to omitted visual-only encoding
+ok   q6k: joint video request logs report use_audio_in_video=true, CPU vision+audio towers and private ANE+CPU trunk
+ok   q6k: dual-mount service shuts down cleanly on SIGTERM (exit 0)
+
+[real service missing-tower control text-only: BF16 text pack with honest 501 matrix]
+ok   single-text-only: real ghost-ane-embed reached /health 200; log=/tmp/ghostane-t54b-tmp/ghostane-t54b-bb-MsodeR/service-single-text-only.log
+ok   single-text-only: startup log reports the exact loaded/unavailable tower set
+ok   single-text-only: GET /props HTTP 200 and repeat deterministic
+ok   single-text-only: modalities/towers honest for text-only and source_dtype=bf16-gguf
+ok   single-text-only: weight_source_files, aggregate fingerprint and all 5 IndexSignatures match the loaded companion set
+ok   single-text-only: vision_source honest for text-only
+ok   single-text-only: audio_resource presence/identity honest for text-only
+ok   single-text-only: /v1/models mirrors modalities and fingerprint for text-only
+ok   single-text-only: text-only vector/usage match dual-mount exactly with isolated index_signature
+ok   single-text-only: image request returns HTTP 501 body={"error":"image input is not available: this WeMM instance has no vision tower loaded (no model.visual.* weights or --mmproj vision resource); text-only serving remains available"}
+ok   single-text-only: audio request returns HTTP 501 body={"error":"audio input is not available: no WeMM audio tower is loaded (a WeMM safetensors model directory is missing model.audio.* weights, or a WeMM GGUF text pack was started without -mm/--mmproj <a
+ok   single-text-only: interleaved image+audio request returns HTTP 501 body={"error":"image input is not available: this WeMM model directory has no vision weights (model.visual.* tensors); text-only serving remains available"}
+ok   single-text-only: visual-only video request returns HTTP 501 body={"error":"video input is not available: this WeMM instance has no vision tower loaded (no model.visual.* weights or --mmproj vision resource); text-only serving remains available"}
+ok   single-text-only: video use_audio_in_video=true request returns HTTP 501 body={"error":"video input is not available: this WeMM model directory has no vision weights (model.visual.* tensors); use_audio_in_video=true requires both vision and audio towers"}
+ok   single-text-only: text response after missing-tower rejections is byte-identical to before
+ok   single-text-only: service shuts down cleanly on SIGTERM (exit 0)
+
+[real service missing-tower control vision-only: BF16 text pack with honest 501 matrix]
+ok   single-vision-only: real ghost-ane-embed reached /health 200; log=/tmp/ghostane-t54b-tmp/ghostane-t54b-bb-MsodeR/service-single-vision-only.log
+ok   single-vision-only: startup log reports the exact loaded/unavailable tower set
+ok   single-vision-only: GET /props HTTP 200 and repeat deterministic
+ok   single-vision-only: modalities/towers honest for vision-only and source_dtype=bf16-gguf
+ok   single-vision-only: weight_source_files, aggregate fingerprint and all 5 IndexSignatures match the loaded companion set
+ok   single-vision-only: vision_source honest for vision-only
+ok   single-vision-only: audio_resource presence/identity honest for vision-only
+ok   single-vision-only: /v1/models mirrors modalities and fingerprint for vision-only
+ok   single-vision-only: text-only vector/usage match dual-mount exactly with isolated index_signature
+ok   single-vision-only image-square-only: HTTP 200 dim=1024 finite=true tokens=70 norm=1.000225 cosine_vs_official=0.999953 gate=0.999000
+ok   single-vision-only: image vector/usage match dual-mount exactly with isolated index_signature
+ok   single-vision-only visual-only video: HTTP 200 dim=1024 finite=true tokens=18 norm=1.000009 cosine_vs_official=0.999856 gate=0.999000
+ok   single-vision-only: visual-only video vector/usage match dual-mount exactly with isolated index_signature
+ok   single-vision-only: audio request returns HTTP 501 body={"error":"audio input is not available: no WeMM audio tower is loaded (a WeMM safetensors model directory is missing model.audio.* weights, or a WeMM GGUF text pack was started without -mm/--mmproj <a
+ok   single-vision-only: interleaved image+audio request returns HTTP 501 body={"error":"audio input is not available: this WeMM model directory has no audio tower weights (model.audio.* tensors); other modalities remain available"}
+ok   single-vision-only: video use_audio_in_video=true request returns HTTP 501 body={"error":"video audio track input is not available: this WeMM model directory has no audio tower weights (model.audio.* tensors); use_audio_in_video=true requires both vision and audio towers; other m
+ok   single-vision-only: text response after missing-tower rejections is byte-identical to before
+ok   single-vision-only: image request recovers exact vector/usage after 501 rejections (isolated index_signature)
+ok   single-vision-only: service shuts down cleanly on SIGTERM (exit 0)
+
+[real service missing-tower control audio-only: BF16 text pack with honest 501 matrix]
+ok   single-audio-only: real ghost-ane-embed reached /health 200; log=/tmp/ghostane-t54b-tmp/ghostane-t54b-bb-MsodeR/service-single-audio-only.log
+ok   single-audio-only: startup log reports the exact loaded/unavailable tower set
+ok   single-audio-only: GET /props HTTP 200 and repeat deterministic
+ok   single-audio-only: modalities/towers honest for audio-only and source_dtype=bf16-gguf
+ok   single-audio-only: weight_source_files, aggregate fingerprint and all 5 IndexSignatures match the loaded companion set
+ok   single-audio-only: vision_source honest for audio-only
+ok   single-audio-only: audio_resource presence/identity honest for audio-only
+ok   single-audio-only: /v1/models mirrors modalities and fingerprint for audio-only
+ok   single-audio-only: text-only vector/usage match dual-mount exactly with isolated index_signature
+ok   single-audio-only audio-tone-short-only: HTTP 200 dim=1024 finite=true tokens=162 norm=0.999904 cosine_vs_official=0.999588 gate=0.999000
+ok   single-audio-only: audio vector/usage match dual-mount exactly with isolated index_signature (--audio-mmproj alone)
+ok   single-audio-only: image request returns HTTP 501 body={"error":"image input is not available: this WeMM instance has no vision tower loaded (no model.visual.* weights or --mmproj vision resource); text-only serving remains available"}
+ok   single-audio-only: interleaved image+audio request returns HTTP 501 body={"error":"image input is not available: this WeMM model directory has no vision weights (model.visual.* tensors); text-only serving remains available"}
+ok   single-audio-only: visual-only video request returns HTTP 501 body={"error":"video input is not available: this WeMM instance has no vision tower loaded (no model.visual.* weights or --mmproj vision resource); text-only serving remains available"}
+ok   single-audio-only: video use_audio_in_video=true request returns HTTP 501 body={"error":"video input is not available: this WeMM model directory has no vision weights (model.visual.* tensors); use_audio_in_video=true requires both vision and audio towers"}
+ok   single-audio-only: text response after missing-tower rejections is byte-identical to before
+ok   single-audio-only: audio request recovers exact vector/usage after 501 rejections (isolated index_signature)
+ok   single-audio-only: service shuts down cleanly on SIGTERM (exit 0)
+ok   read-only source files (text packs, vision mmproj, audio GGUF) unchanged: size/mode/mtime/inode/SHA-256
+
+166 checks, 0 failures

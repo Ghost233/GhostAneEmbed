@@ -332,6 +332,7 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.api_key_file = value;
     } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model" ||
                argument == "-mm" || argument == "--mmproj" ||
+               argument == "--audio-mmproj" ||
                argument == "-to" || argument == "--timeout" ||
                argument == "--reference-dir" || argument == "--self-check-output" || argument == "--cache-dir" ||
                argument == "--chunk-size" || argument == "--chunk-sizes" ||
@@ -378,6 +379,12 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
           return result;
         }
         result.options.mmproj = value;
+      } else if (argument == "--audio-mmproj") {
+        if (!result.options.audio_mmproj.empty()) {
+          result.error = "option '--audio-mmproj' cannot be given more than once";
+          return result;
+        }
+        result.options.audio_mmproj = value;
       } else if (argument == "--chunk-size") {
         if (!parse_bounded_int(value, 1, 32768, &result.options.chunk_size)) {
           result.error = "invalid value for '--chunk-size': '" + value + "' (expected 1-32768)";
@@ -477,6 +484,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--mmproj' is only valid in serving mode";
       return result;
     }
+    if (!result.options.audio_mmproj.empty()) {
+      result.error = "option '--audio-mmproj' is only valid in serving mode";
+      return result;
+    }
     if (!result.options.alias.empty()) {
       result.error = "option '--alias' is only valid in serving mode";
       return result;
@@ -524,6 +535,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (!result.options.mmproj.empty()) {
       result.error = "option '--mmproj' is only valid in serving mode";
+      return result;
+    }
+    if (!result.options.audio_mmproj.empty()) {
+      result.error = "option '--audio-mmproj' is only valid in serving mode";
       return result;
     }
     if (!result.options.alias.empty()) {
@@ -616,6 +631,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--mmproj' requires '-m' / '--model' naming a text model or WeMM GGUF text pack";
       return result;
     }
+    if (!result.options.audio_mmproj.empty() && result.options.model.empty()) {
+      result.error = "option '--audio-mmproj' requires '-m' / '--model' naming a WeMM GGUF text pack";
+      return result;
+    }
   }
   return result;
 }
@@ -694,6 +713,17 @@ std::string help_text() {
          "                             source metadata are reported in vision_source and fingerprinted\n"
          "                             into weight_source_sha256 / IndexSignatures. --mmproj is rejected\n"
          "                             for WeMM safetensors directories and without a text pack.\n"
+         "      --audio-mmproj <path>  WeMM GGUF text pack only: explicit read-only WeMM audio GGUF\n"
+         "                             projection resource (audio.gguf, general.architecture=wemm_audio,\n"
+         "                             exact 244-tensor Whisper-12 + Q-Former audio tower loaded as\n"
+         "                             CPU FP32). Alone it is equivalent to -mm/--mmproj <audio.gguf>.\n"
+         "                             Paired with -mm/--mmproj <vision.gguf>, both companions mount\n"
+         "                             together on one WeMM GGUF text pack (dual companion mounting):\n"
+         "                             --mmproj must be the clip vision mmproj and --audio-mmproj\n"
+         "                             must be the wemm_audio resource; mismatched kinds, a second\n"
+         "                             audio resource, duplicates, corrupt/missing resources or\n"
+         "                             non-WeMM-GGUF sources exit 1 before ANE work (duplicate\n"
+         "                             --audio-mmproj is a usage error exit 2).\n"
          "  -a, --alias <name>         Instance-scoped model alias for serving mode (optional).\n"
          "                             The alias is this process's exposed external model id: it\n"
          "                             becomes id/model in GET /props and GET /v1/models, the\n"
@@ -1010,7 +1040,16 @@ std::string help_text() {
          "  <audio.gguf> (general.architecture=wemm_audio, 244-tensor Whisper-12 + Q-Former +\n"
          "  audio_proj), the audio tower loads as CPU FP32, declaring modalities=[text,audio]\n"
          "  with audio_resource metadata (image/video remain unavailable / 501). Companion\n"
-         "  mmproj fingerprints enter weight_source_sha256 and every IndexSignature. source_dtype\n"
+         "  mmproj fingerprints enter weight_source_sha256 and every IndexSignature.\n"
+         "  With dual companion mounting (-mm/--mmproj <vision.gguf> --audio-mmproj <audio.gguf>)\n"
+         "  both towers load together as CPU FP32 and the same WeMM GGUF text pack declares\n"
+         "  modalities=[text,image,video,audio]; image, audio, interleaved image+audio+text and\n"
+         "  video requests (use_audio_in_video=true uses both video and audio towers; false or\n"
+         "  omitted keeps the pure visual path) all run on the one process. vision_source and\n"
+         "  audio_resource each report their own file/SHA-256/source_dtype/profile; all three\n"
+         "  files (text pack, vision mmproj, audio GGUF) enter weight_source_files,\n"
+         "  weight_source_sha256 and every IndexSignature, isolating dual-mount embeddings from\n"
+         "  single-companion or text-only signatures. source_dtype\n"
          "  (f16-gguf/bf16-gguf/q8_0-gguf/q2_k..q6_k or mixed + -gguf) is recorded in cache keys,\n"
          "  manifest/index and all 5 bf16_prefix IndexSignature dimensions.\n"
          "  Tokenization uses the native WeMM tokenizer/user-turn template with the trailing\n"

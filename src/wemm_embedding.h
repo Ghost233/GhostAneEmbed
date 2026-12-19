@@ -19,12 +19,31 @@ class WemmVisionTower;
 enum class WemmGgufMmprojKind { kInvalid, kVision, kAudio };
 WemmGgufMmprojKind classify_and_validate_wemm_mmproj(const std::string &path, std::string *error);
 
+// T54b: resolves the explicit WeMM GGUF companion resources before any ANE
+// work. A single -mm/--mmproj is auto-classified exactly as before (vision
+// clip mmproj -> vision tower, wemm_audio -> audio tower). --audio-mmproj
+// names the audio resource explicitly and may be paired with -mm/--mmproj
+// naming the vision clip mmproj so both towers mount on one text pack.
+// Duplicate audio resources, a vision mmproj passed as --audio-mmproj or any
+// unreadable/mismatched/corrupt resource is rejected with a diagnostic naming
+// the offending option and file.
+struct WemmGgufCompanions {
+  std::string vision_mmproj;
+  std::string audio_mmproj;
+};
+bool resolve_wemm_gguf_companions(const std::string &mmproj, const std::string &audio_mmproj,
+                                  WemmGgufCompanions *out, std::string *error);
+
 struct WemmEmbeddingOptions {
   std::string model_dir;
   // T44a/T44b: optional read-only WeMM-0.9B GGUF vision mmproj (clip) or audio
   // projection GGUF (wemm_audio) passed via -mm/--mmproj, valid only with a WeMM
   // GGUF language text pack. Empty keeps text-only GGUF behavior (modalities=[text]).
   std::string mmproj;
+  // T54b: optional explicit WeMM audio GGUF projection resource (audio.gguf,
+  // wemm_audio) paired with a WeMM GGUF text pack. Alone it is equivalent to
+  // mmproj=<audio.gguf>; with mmproj=<vision.gguf> both towers mount together.
+  std::string audio_mmproj;
   // Cache root for prepared WeMM weight blobs: <cache_dir>/wemm-ane-fp16 for
   // original/fp16, <cache_dir>/wemm-ane-w8a16 for explicit w8a16 and
   // <cache_dir>/wemm-ane-w8a8 for explicit w8a8 and <cache_dir>/wemm-ane-w4a16 for explicit w4a16.
