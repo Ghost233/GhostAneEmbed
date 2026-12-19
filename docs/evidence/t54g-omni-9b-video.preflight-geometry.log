@@ -1,0 +1,14 @@
+[pure] pv-mp4-only: grid=[5, 4, 4] L=69 frames=[0, 5, 10, 15, 20, 25, 30, 35, 40] ts=[0.5, 2.5, 4.5, 6.5, 8.0] nfc=True multi_eq=True -> OK
+[pure] pv-mp4-text-appended: grid=[5, 4, 4] L=74 frames=[0, 5, 10, 15, 20, 25, 30, 35, 40] ts=[0.5, 2.5, 4.5, 6.5, 8.0] nfc=True multi_eq=True -> OK
+[pure] pv-mp4-array-video-first: grid=[5, 4, 4] L=74 frames=[0, 5, 10, 15, 20, 25, 30, 35, 40] ts=[0.5, 2.5, 4.5, 6.5, 8.0] nfc=True multi_eq=True -> OK
+[pure] pv-mp4-explicit-middle: grid=[5, 4, 4] L=75 frames=[0, 5, 10, 15, 20, 25, 30, 35, 40] ts=[0.5, 2.5, 4.5, 6.5, 8.0] nfc=True multi_eq=True -> OK
+[pure] pv-mov-resize-odd-frames: grid=[2, 4, 8] L=41 frames=[0, 30, 60] ts=[0.5, 2.0] nfc=True multi_eq=True -> OK
+[pure] pv-mp4-two-frames-grid-t1: grid=[1, 4, 4] L=21 frames=[0, 24] ts=[0.5] nfc=True multi_eq=True -> OK
+[pure] pv-mp4-uniform-overflow-64: grid=[32, 4, 4] L=421 frames=[0, 2, 5, 7, 9, 12, 14, 17, 19, 21, 24, 26, 28, 31, 33, 35, 38, 40, 43, 45, 47, 50, 52, 54, 57, 59, 61, 64, 66, 69, 71, 73, 76, 78, 80, 83, 85, 88, 90, 92, 95, 97, 99, 102, 104, 106, 109, 111, 114, 116, 118, 121, 123, 125, 128, 130, 132, 135, 137, 140, 142, 144, 147, 149] ts=[0.5, 3.0, 5.2, 7.8, 10.0, 14.8, 12.5, 17.0, 19.5, 22.0, 24.2, 31.2, 29.0, 26.5, 33.8, 36.0, 45.5, 40.8, 43.2, 38.5, 48.0, 50.2, 62.0, 55.0, 57.5, 59.8, 52.5, 64.5, 66.8, 69.2, 71.5, 74.0] nfc=True multi_eq=True -> OK
+[va] va-motion-tone-only: frames=2 grid=[1, 4, 4] a=1c/300t vis=7892 groups_sum=300 maxpix=524288 budget_ok=True Vgrid=[1, 4, 4] same_clip=True nfc=JTrue/VTrue L=321/21 -> OK
+[va] va-motion-tone-array-text-first: frames=2 grid=[1, 4, 4] a=1c/300t vis=7892 groups_sum=300 maxpix=524288 budget_ok=True Vgrid=[1, 4, 4] same_clip=True nfc=JTrue/VTrue L=327/27 -> OK
+[va] va-chord-gradient-mp4-text: frames=4 grid=[2, 4, 4] a=1c/300t vis=7892 groups_sum=300 maxpix=524288 budget_ok=True Vgrid=[2, 4, 4] same_clip=True nfc=JTrue/VTrue L=340/40 -> OK
+[va] va-resize-odd-explicit-middle: frames=3 grid=[2, 4, 8] a=1c/300t vis=7892 groups_sum=300 maxpix=524288 budget_ok=True Vgrid=[2, 4, 8] same_clip=True nfc=JTrue/VTrue L=347/47 -> OK
+[va] va-long-overflow-66s: frames=64 grid=[32, 4, 4] a=3c/900t vis=7292 groups_sum=900 maxpix=233344 budget_ok=True Vgrid=[32, 4, 4] same_clip=True nfc=JTrue/VTrue L=1325/425 -> OK
+Saved /Volumes/外挂/cache/ghostane-t54g-omni-9b-video-cache/logs/preflight-9b-geometry.json
+all_checked=True elapsed=9.455s

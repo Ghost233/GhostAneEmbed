@@ -1,0 +1,892 @@
+T54g Omni-9B video offline regression evidence (offline candidate)
+worktree: /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54g-omni-9b-video
+branch: issue/85-t54g-omni-9b-video
+base: fd961f9f8ca777018139b850f2dc8cb82554509ab91e597e412edbff853af8a1
+date: 2026-12-20 01:59:52 CST
+host: Darwin arm64; macOS 27.2.1 (26B131)
+scope: lightweight build, CPU-only unit tests, official AutoProcessor-only preflight and native CPU template/MRoPE probe.
+not run: full 9B PyTorch FP32 reference, ghost-ane-embed server, ane_trace, ioreg (awaiting lead memory/ANE window).
+
+===== 1. CMake configure and build targets (all exit 0) =====
+--- cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ---
+-- Configuring done (0.2s)
+-- Generating done (0.6s)
+-- Build files have been written to: /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54g-omni-9b-video/build
+--- build ghostane_core + video tests (first build) ---
+[  0%] Building CXX object CMakeFiles/ghostane_core.dir/src/ane_quant.cpp.o
+[  0%] Building OBJCXX object CMakeFiles/ghostane_core.dir/src/ane_private.mm.o
+[  0%] Building CXX object CMakeFiles/ghostane_core.dir/src/ane_w4a16.cpp.o
+[  4%] Building CXX object CMakeFiles/ghostane_core.dir/src/ane_w8a8.cpp.o
+[  4%] Building CXX object CMakeFiles/ghostane_core.dir/src/ane_w8a16.cpp.o
+[  9%] Building OBJCXX object CMakeFiles/ghostane_core.dir/src/audio_decode.mm.o
+[  9%] Building CXX object CMakeFiles/ghostane_core.dir/src/cli.cpp.o
+[  9%] Building CXX object CMakeFiles/ghostane_core.dir/src/coreml_cache.cpp.o
+[ 14%] Building CXX object CMakeFiles/ghostane_core.dir/src/embedding_http.cpp.o
+[ 14%] Building OBJCXX object CMakeFiles/ghostane_core.dir/src/gemma_audio.mm.o
+/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54g-omni-9b-video/src/audio_decode.mm:48:13: warning: unused function 'lowercase' [-Wunused-function]
+   48 | std::string lowercase(std::string s) {
+      |             ^~~~~~~~~
+1 warning generated.
+[ 14%] Building CXX object CMakeFiles/ghostane_core.dir/src/gemma_audio_converter.cpp.o
+[ 19%] Building CXX object CMakeFiles/ghostane_core.dir/src/gemma_audio_cache.cpp.o
+[ 19%] Building OBJCXX object CMakeFiles/ghostane_core.dir/src/gemma_embedding.mm.o
+[ 19%] Building CXX object CMakeFiles/ghostane_core.dir/src/gemma_media_context.cpp.o
+[ 23%] Building CXX object CMakeFiles/ghostane_core.dir/src/gemma_gguf_converter.cpp.o
+[ 23%] Building CXX object CMakeFiles/ghostane_core.dir/src/gemma_gguf_media.cpp.o
+[ 23%] Building CXX object CMakeFiles/ghostane_core.dir/src/gemma_mlx_converter.cpp.o
+[ 28%] Building CXX object CMakeFiles/ghostane_core.dir/src/gemma_mlx_media.cpp.o
+[ 28%] Building CXX object CMakeFiles/ghostane_core.dir/src/gemma_safetensors_converter.cpp.o
+/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54g-omni-9b-video/src/gemma_safetensors_converter.cpp:29:23: warning: unused variable 'kFunctionName' [-Wunused-const-variable]
+   29 | constexpr const char *kFunctionName = "embed_64";
+      |                       ^~~~~~~~~~~~~
+/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54g-omni-9b-video/src/gemma_safetensors_converter.cpp:31:15: warning: unused variable 'kBucket' [-Wunused-const-variable]
+   31 | constexpr int kBucket = 64;
+      |               ^~~~~~~
+/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54g-omni-9b-video/src/gemma_safetensors_converter.cpp:35:15: warning: unused variable 'kSlots' [-Wunused-const-variable]
+   35 | constexpr int kSlots = 8;
+      |               ^~~~~~
+[ 28%] Building CXX object CMakeFiles/ghostane_core.dir/src/gemma_task_prompt.cpp.o
+[ 33%] Building CXX object CMakeFiles/ghostane_core.dir/src/gemma_text_buckets.cpp.o
+[ 33%] Building OBJCXX object CMakeFiles/ghostane_core.dir/src/gemma_vision.mm.o
+[ 33%] Building CXX object CMakeFiles/ghostane_core.dir/src/gemma_vision_converter.cpp.o
+[ 38%] Building CXX object CMakeFiles/ghostane_core.dir/src/gguf.cpp.o
+3 warnings generated.
+[ 38%] Building CXX object CMakeFiles/ghostane_core.dir/src/health.cpp.o
+[ 38%] Building CXX object CMakeFiles/ghostane_core.dir/src/http_auth.cpp.o
+[ 42%] Building CXX object CMakeFiles/ghostane_core.dir/src/http_server.cpp.o
+[ 42%] Building OBJCXX object CMakeFiles/ghostane_core.dir/src/image_decode.mm.o
+[ 42%] Building CXX object CMakeFiles/ghostane_core.dir/src/json.cpp.o
+[ 47%] Building CXX object CMakeFiles/ghostane_core.dir/src/json_dom.cpp.o
+[ 47%] Building CXX object CMakeFiles/ghostane_core.dir/src/metrics.cpp.o
+[ 47%] Building CXX object CMakeFiles/ghostane_core.dir/src/mlprogram_writer.cpp.o
+[ 52%] Building CXX object CMakeFiles/ghostane_core.dir/src/modality_idle.cpp.o
+[ 52%] Building CXX object CMakeFiles/ghostane_core.dir/src/model_metadata.cpp.o
+[ 52%] Building CXX object CMakeFiles/ghostane_core.dir/src/pooling.cpp.o
+[ 52%] Building CXX object CMakeFiles/ghostane_core.dir/src/quant_selection.cpp.o
+[ 57%] Building CXX object CMakeFiles/ghostane_core.dir/src/readiness.cpp.o
+[ 57%] Building CXX object CMakeFiles/ghostane_core.dir/src/self_check.cpp.o
+[ 57%] Building CXX object CMakeFiles/ghostane_core.dir/src/signals.cpp.o
+[ 61%] Building CXX object CMakeFiles/ghostane_core.dir/src/tokenizer.cpp.o
+[ 61%] Building CXX object CMakeFiles/ghostane_core.dir/src/tokenizer_http.cpp.o
+[ 61%] Building OBJCXX object CMakeFiles/ghostane_core.dir/src/video_decode.mm.o
+[ 66%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_attention.cpp.o
+[ 66%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_ane_model.cpp.o
+[ 66%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_ane_cache.cpp.o
+[ 71%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_ane_segment.cpp.o
+[ 71%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_audio.cpp.o
+[ 71%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_chunk_check.cpp.o
+[ 76%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_embedding.cpp.o
+[ 76%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_gdn.cpp.o
+[ 76%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_long_context.cpp.o
+[ 80%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_gguf_audio.cpp.o
+[ 80%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_gguf_source.cpp.o
+[ 80%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_interleave.cpp.o
+[ 85%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_mlx_source.cpp.o
+[ 85%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_model.cpp.o
+[ 85%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_npz.cpp.o
+[ 90%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_task_prompt.cpp.o
+[ 90%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_tensor.cpp.o
+[ 90%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_tokenizer.cpp.o
+[ 95%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_video.cpp.o
+[ 95%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_vision.cpp.o
+[ 95%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_vision_gguf.cpp.o
+[100%] Building CXX object CMakeFiles/ghostane_core.dir/src/wemm_weights.cpp.o
+[100%] Linking CXX static library libghostane_core.a
+[100%] Built target ghostane_core
+[ 95%] Built target ghostane_core
+[100%] Building CXX object CMakeFiles/wemm_video_tests.dir/tests/wemm_video_tests.cpp.o
+[100%] Linking CXX executable wemm_video_tests
+[100%] Built target wemm_video_tests
+[ 95%] Built target ghostane_core
+[ 95%] Building CXX object CMakeFiles/wemm_video_audio_tests.dir/tests/wemm_video_audio_tests.cpp.o
+[100%] Linking CXX executable wemm_video_audio_tests
+[100%] Built target wemm_video_audio_tests
+[ 95%] Built target ghostane_core
+[100%] Building CXX object CMakeFiles/wemm_video_audio_decode_tests.dir/tests/wemm_video_audio_decode_tests.cpp.o
+[100%] Linking CXX executable wemm_video_audio_decode_tests
+[100%] Built target wemm_video_audio_decode_tests
+--- build wemm_video_9b_offline_tests ---
+[ 95%] Built target ghostane_core
+[ 95%] Building CXX object CMakeFiles/wemm_video_9b_offline_tests.dir/tests/wemm_video_9b_offline_tests.cpp.o
+[100%] Linking CXX executable wemm_video_9b_offline_tests
+[100%] Built target wemm_video_9b_offline_tests
+--- build regression targets ---
+[ 95%] Built target ghostane_core
+[100%] Built target wemm_video_tests
+[ 95%] Built target ghostane_core
+[100%] Built target wemm_video_audio_tests
+[ 95%] Built target ghostane_core
+[100%] Built target wemm_video_audio_decode_tests
+[100%] Built target ghostane_core
+[100%] Building CXX object CMakeFiles/wemm_audio_tests.dir/tests/wemm_audio_tests.cpp.o
+[100%] Linking CXX executable wemm_audio_tests
+[100%] Built target wemm_audio_tests
+[ 95%] Built target ghostane_core
+[100%] Building CXX object CMakeFiles/wemm_long_context_tests.dir/tests/wemm_long_context_tests.cpp.o
+[100%] Linking CXX executable wemm_long_context_tests
+[100%] Built target wemm_long_context_tests
+[ 95%] Built target ghostane_core
+[100%] Building CXX object CMakeFiles/wemm_omni9b_media_tests.dir/tests/wemm_omni9b_media_tests.cpp.o
+[100%] Linking CXX executable wemm_omni9b_media_tests
+[100%] Built target wemm_omni9b_media_tests
+[ 95%] Built target ghostane_core
+[ 95%] Building CXX object CMakeFiles/wemm_media_tokenizer_tests.dir/tests/wemm_media_tokenizer_tests.cpp.o
+[100%] Linking CXX executable wemm_media_tokenizer_tests
+[100%] Built target wemm_media_tokenizer_tests
+[ 95%] Built target ghostane_core
+[100%] Built target wemm_video_9b_offline_tests
+--- build shared_media_audio_decode_tests wemm_interleave_tests ---
+[ 95%] Built target ghostane_core
+[ 95%] Building CXX object CMakeFiles/shared_media_audio_decode_tests.dir/tests/shared_media_audio_decode_tests.cpp.o
+[100%] Linking CXX executable shared_media_audio_decode_tests
+[100%] Built target shared_media_audio_decode_tests
+[ 95%] Built target ghostane_core
+[ 95%] Building CXX object CMakeFiles/wemm_interleave_tests.dir/tests/wemm_interleave_tests.cpp.o
+[100%] Linking CXX executable wemm_interleave_tests
+[100%] Built target wemm_interleave_tests
+--- build ghost-ane-embed (binary built; NOT started) ---
+[ 95%] Built target ghostane_core
+[ 95%] Building CXX object CMakeFiles/ghost-ane-embed.dir/src/main.cpp.o
+[100%] Linking CXX executable ghost-ane-embed
+[100%] Built target ghost-ane-embed
+
+===== 2. T54g new offline test: wemm_video_9b_offline_tests =====
+command: ./build/wemm_video_9b_offline_tests tools/wemm_video_reference/videos tools/wemm_video_audio_reference/videos
+
+[9B joint geometry: 0.1 s/window, 300 audio tokens/chunk, 8192 budget]
+ok   9B 2 s clip carries config geometry second_per_window=0.1 tokens_per_chunk=300 frames=2
+ok   9B 2 s: 1 chunk/300 audio tokens, visual budget 7892, 1 group, max_pixels 524288, total_pixels 8081408
+ok   9B 4 s clip samples 4 frames on the 1 fps grid
+ok   9B 4 s chord: 1 chunk/300 tokens, 2 groups, audio_pad groups [20,280], visual 7892, max_pixels 524288
+ok   9B 3 s odd-frame clip: 3 sampled frames padded to grid_t=2, groups [20,280], 1 chunk/300 tokens
+ok   9B 66 s long clip: 64 frames at fps 64/66, 3 chunks/900 tokens, 32 groups (preflight list), visual 7292, max_pixels 233344, total 7467008
+ok   9B 360 s max clip: 64 frames, 12 chunks/3600 audio tokens, visual 4592, max_pixels 146944, total 4702208, group sum 3600
+ok   9B joint plan rejects non-positive tokens_per_chunk
+ok   9B joint plan rejects non-positive second_per_window
+
+[9B NFC-only 7-token video/joint template planning and MRoPE]
+ok   9B pure-video NFC prompt has [198,im_start,user,198] prefix + [im_end,198,embedding] suffix
+ok   9B NFC pure-video exact-fit accepted with 4-token prefix, 6-token vision block and 3-token suffix protected
+ok   9B NFC pure-video budget below 13 protected tokens rejected even with --allow-truncate
+ok   9B NFC video with trailing text truncates only ordinary text, preserving the 4-token prefix, vision block and 3-token suffix
+ok   9B NFC joint video+audio exact-fit accepted with video_pad*4 + audio_pad*3 inside the vision block and NFC suffix preserved
+ok   9B NFC joint prompt truncation preserves nested video/audio pads and both template boundaries
+ok   9B video prompt rejects mixed legacy prefix with NFC [im_end,198,embedding] suffix
+ok   9B NFC pure-video MRoPE positions include the 4-token prefix before the video block (grid starts at index 5, text resumes at 7)
+ok   9B NFC joint MRoPE positions start the video grid at index 12 after outer/timestamp/inner markers and keep audio pads sequential at 14..16
+
+[9B native decode: frame order/PTS timestamps and optional audio track]
+ok   9B pure video gradient 41f MP4: frames/order/timestamps match official preflight (9 sampled frames): 
+ok   9B pure video gradient 41f MP4 rejects use_audio_in_video=true when the clip has no audio track
+ok   9B pure video overflow 150f MP4: frames/order/timestamps match official preflight (64 sampled frames): 
+ok   9B pure video overflow 150f MP4 rejects use_audio_in_video=true when the clip has no audio track
+ok   9B pure video resize 3f ProRes MOV: frames/order/timestamps match official preflight (3 sampled frames): 
+ok   9B pure video resize 3f ProRes MOV rejects use_audio_in_video=true when the clip has no audio track
+ok   9B pure video short 2f MP4: frames/order/timestamps match official preflight (2 sampled frames): 
+ok   9B pure video short 2f MP4 rejects use_audio_in_video=true when the clip has no audio track
+ok   9B optional audio track: video_no_audio_2s.mp4 accepted on the visual-only path [0,5] @ [0,1] s: 
+ok   9B optional audio track: same clip rejected for use_audio_in_video=true with explicit missing-audio diagnostic
+ok   9B pure video rejects an audio-only container without producing frames: video file: no decodable video track (audio-only, unsupported or corrupt video)
+ok   9B same-clip visual-only motion tone 2s PCM MOV: native pure decode frame order/PTS matches official preflight: 
+ok   9B same-clip joint motion tone 2s PCM MOV: frames/order/PTS, 0.1 s/300-token geometry, audio samples, 8192 budget and audio groups match official preflight: 
+ok   9B same-clip visual-only chord gradient 4s AAC stereo MP4: native pure decode frame order/PTS matches official preflight: 
+ok   9B same-clip joint chord gradient 4s AAC stereo MP4: frames/order/PTS, 0.1 s/300-token geometry, audio samples, 8192 budget and audio groups match official preflight: 
+ok   9B same-clip visual-only resize odd 3s MOV: native pure decode frame order/PTS matches official preflight: 
+ok   9B same-clip joint resize odd 3s MOV: frames/order/PTS, 0.1 s/300-token geometry, audio samples, 8192 budget and audio groups match official preflight: 
+ok   9B same-clip visual-only long 66s AAC MP4: native pure decode frame order/PTS matches official preflight: 
+ok   9B same-clip joint long 66s AAC MP4: frames/order/PTS, 0.1 s/300-token geometry, audio samples, 8192 budget and audio groups match official preflight: 
+
+37 checks, 0 failures
+
+===== 3. Existing regression tests (raw exit markers) =====
+===== wemm_video_9b_offline_tests: ./build/wemm_video_9b_offline_tests tools/wemm_video_reference/videos tools/wemm_video_audio_reference/videos =====
+
+[9B joint geometry: 0.1 s/window, 300 audio tokens/chunk, 8192 budget]
+ok   9B 2 s clip carries config geometry second_per_window=0.1 tokens_per_chunk=300 frames=2
+ok   9B 2 s: 1 chunk/300 audio tokens, visual budget 7892, 1 group, max_pixels 524288, total_pixels 8081408
+ok   9B 4 s clip samples 4 frames on the 1 fps grid
+ok   9B 4 s chord: 1 chunk/300 tokens, 2 groups, audio_pad groups [20,280], visual 7892, max_pixels 524288
+ok   9B 3 s odd-frame clip: 3 sampled frames padded to grid_t=2, groups [20,280], 1 chunk/300 tokens
+ok   9B 66 s long clip: 64 frames at fps 64/66, 3 chunks/900 tokens, 32 groups (preflight list), visual 7292, max_pixels 233344, total 7467008
+ok   9B 360 s max clip: 64 frames, 12 chunks/3600 audio tokens, visual 4592, max_pixels 146944, total 4702208, group sum 3600
+ok   9B joint plan rejects non-positive tokens_per_chunk
+ok   9B joint plan rejects non-positive second_per_window
+
+[9B NFC-only 7-token video/joint template planning and MRoPE]
+ok   9B pure-video NFC prompt has [198,im_start,user,198] prefix + [im_end,198,embedding] suffix
+ok   9B NFC pure-video exact-fit accepted with 4-token prefix, 6-token vision block and 3-token suffix protected
+ok   9B NFC pure-video budget below 13 protected tokens rejected even with --allow-truncate
+ok   9B NFC video with trailing text truncates only ordinary text, preserving the 4-token prefix, vision block and 3-token suffix
+ok   9B NFC joint video+audio exact-fit accepted with video_pad*4 + audio_pad*3 inside the vision block and NFC suffix preserved
+ok   9B NFC joint prompt truncation preserves nested video/audio pads and both template boundaries
+ok   9B video prompt rejects mixed legacy prefix with NFC [im_end,198,embedding] suffix
+ok   9B NFC pure-video MRoPE positions include the 4-token prefix before the video block (grid starts at index 5, text resumes at 7)
+ok   9B NFC joint MRoPE positions start the video grid at index 12 after outer/timestamp/inner markers and keep audio pads sequential at 14..16
+
+[9B native decode: frame order/PTS timestamps and optional audio track]
+ok   9B pure video gradient 41f MP4: frames/order/timestamps match official preflight (9 sampled frames): 
+ok   9B pure video gradient 41f MP4 rejects use_audio_in_video=true when the clip has no audio track
+ok   9B pure video overflow 150f MP4: frames/order/timestamps match official preflight (64 sampled frames): 
+ok   9B pure video overflow 150f MP4 rejects use_audio_in_video=true when the clip has no audio track
+ok   9B pure video resize 3f ProRes MOV: frames/order/timestamps match official preflight (3 sampled frames): 
+ok   9B pure video resize 3f ProRes MOV rejects use_audio_in_video=true when the clip has no audio track
+ok   9B pure video short 2f MP4: frames/order/timestamps match official preflight (2 sampled frames): 
+ok   9B pure video short 2f MP4 rejects use_audio_in_video=true when the clip has no audio track
+ok   9B optional audio track: video_no_audio_2s.mp4 accepted on the visual-only path [0,5] @ [0,1] s: 
+ok   9B optional audio track: same clip rejected for use_audio_in_video=true with explicit missing-audio diagnostic
+ok   9B pure video rejects an audio-only container without producing frames: video file: no decodable video track (audio-only, unsupported or corrupt video)
+ok   9B same-clip visual-only motion tone 2s PCM MOV: native pure decode frame order/PTS matches official preflight: 
+ok   9B same-clip joint motion tone 2s PCM MOV: frames/order/PTS, 0.1 s/300-token geometry, audio samples, 8192 budget and audio groups match official preflight: 
+ok   9B same-clip visual-only chord gradient 4s AAC stereo MP4: native pure decode frame order/PTS matches official preflight: 
+ok   9B same-clip joint chord gradient 4s AAC stereo MP4: frames/order/PTS, 0.1 s/300-token geometry, audio samples, 8192 budget and audio groups match official preflight: 
+ok   9B same-clip visual-only resize odd 3s MOV: native pure decode frame order/PTS matches official preflight: 
+ok   9B same-clip joint resize odd 3s MOV: frames/order/PTS, 0.1 s/300-token geometry, audio samples, 8192 budget and audio groups match official preflight: 
+ok   9B same-clip visual-only long 66s AAC MP4: native pure decode frame order/PTS matches official preflight: 
+ok   9B same-clip joint long 66s AAC MP4: frames/order/PTS, 0.1 s/300-token geometry, audio samples, 8192 budget and audio groups match official preflight: 
+
+37 checks, 0 failures
+EXIT[wemm_video_9b_offline_tests]=0
+===== wemm_video_tests: ./build/wemm_video_tests =====
+
+[WeMM video official frame sampling]
+ok   41 frames @ 5.000000 fps max 64 -> [0,5,10,15,20,25,30,35,40]
+ok   72 frames @ 30.000000 fps max 64 -> [0,30,60]
+ok   63 frames @ 30.000000 fps max 64 -> [0,30,60]
+ok   126 frames @ 30.000000 fps max 64 -> [0,30,60,90,120]
+ok   48 frames @ 24.000000 fps max 64 -> [0,24]
+ok   1 frames @ 5.000000 fps max 64 -> [0]
+ok   3 frames @ 2.500000 fps max 64 -> [0,2]
+ok   150 frames @ 2.000000 fps max 64 -> [0,2,5,7,9,12,14,17,19,21,24,26,28,31,33,35,38,40,43,45,47,50,52,54,57,59,61,64,66,69,71,73,76,78,80,83,85,88,90,92,95,97,99,102,104,106,109,111,114,116,118,121,123,125,128,130,132,135,137,140,142,144,147,149]
+ok   fps=0.5 step=max(1,round(0.5))=1; initial [0,1,2,3,4] overflows max_frames=3 uniformly to [0,2,4]
+ok   fps=0.5 step 1 and no overflow keeps all 5 frames
+ok   max_frames=1 uniform overflow yield sole frame 0
+ok   zero total frames rejected
+ok   zero source fps rejected
+ok   NaN source fps rejected
+ok   non-positive max_frames rejected
+ok   WeMM video constants: video_pad=248057, sample fps=1, max_frames=64
+
+[video token timestamps from source frame indices]
+ok   9 frame timestamps at 1 s -> padded pair averages [0.5,2.5,4.5,6.5,8.0]
+ok   odd 3 frame timestamps average first pair and repeat last frame for pair 2
+ok   2 frames -> one temporal block timestamp 0.5 s
+ok   frame timestamp count not equal grid_t*2 or grid_t*2-1 rejected
+ok   zero grid_t rejected
+ok   decreasing frame timestamps rejected
+ok   non-finite timestamp rejected
+
+[native WeMM <|video|> prompt template]
+ok   video-only placeholder splits into empty text sides
+ok   explicit middle placeholder keeps canonical position
+ok   missing video placeholder rejected
+ok   multiple video placeholders rejected
+ok   rendered video-only template matches official decoded structure: leading vision_start, timestamp+vision block per temporal pair, trailing vision_end
+ok   text around video block is Python-stripped; block repeat = grid_h*grid_w/merge^2
+ok   missing token timestamp falls back to 0.0 seconds
+
+[video block 3-D MRoPE positions]
+ok   synthetic 2-block video prompt has 30 tokens
+ok   positions built for L=30: 
+ok   positions follow official get_rope_index: sequential text incl. timestamps/vision markers, per-block 1x2x2 grid at prefix offset, trailing text starts at previous max+1
+ok   position outputs may be partially requested
+ok   video_pad count inconsistent with grid rejected
+ok   template without video tokens rejected
+ok   mixed image/video template rejected
+ok   grid_t block count mismatch rejected
+
+[video path preprocessing, temporal patch layout and resize]
+ok   3-frame 64x64 video preprocessing succeeds: 
+ok   64x64 frame stays 64x64 under factor-64 smart_resize within [4096,262144]
+ok   3 frames pad with repeated last to 4 -> temporal pairs grid_t=2, grid 4x4, 32 patches, 8 merged tokens
+ok   pixel_values is [patches=32, 1536]
+ok   slice 0 temporal slot 0 = frame0 red, slot 1 = frame1 green, normalized (v-127.5)/127.5
+ok   slice 1 slot 0 = frame2 blue and slot 1 repeats last frame2; token order temporal slice outer
+ok   last patch of temporal slice 0 still carries the same frame pair (merged-block ordering)
+ok   pattern frame preprocesses
+ok   patch row0 merged block (br0,bc0) top-left is red+green bright
+ok   patch row4 merged block (br0,bc1) top-right is red-off green-on
+ok   patch row8 merged block (br1,bc0) bottom-left is red-on green-off
+ok   patch row12 merged block (br1,bc1) bottom-right both off
+ok   160x96 -> 128x128 grid 2x8x8
+ok   96x64 -> 128x64 grid 2x4x8
+ok   48x64 -> 64x64 grid 1x4x4
+ok   320x180 -> 320x192 grid 2x12x20
+ok   640x512 downscales to 512x448 (factor64 floor under 262144 px cap)
+ok   empty video frame list rejected
+ok   mismatched frame sizes rejected
+ok   invalid RGB buffer rejected
+
+[T54h WeMM-Embedding-2B VL video rules: qwen_vl_utils sampling / Qwen3VL prompt / resize]
+ok   VL rules: fps=2 min_frames=4 max_frames=768 factor=32 min_px=131072 max_px=786432 total_px=117964800 floor=137625 processor=[32,4096,234881024]
+ok   smart_nframes 12 frames @ 6.000000 fps -> 4 sampled [0,4,7,11]
+ok   smart_nframes 10 frames @ 5.000000 fps -> 4 sampled [0,3,6,9]
+ok   smart_nframes 96 frames @ 8.000000 fps -> 24 sampled [0,4,8,12,17,21,25,29,33,37,41,45,50,54,58,62,66,70,74,78,83,87,91,95]
+ok   smart_nframes 3 frames @ 24.000000 fps -> 2 sampled [0,2]
+ok   smart_nframes 2 frames @ 30.000000 fps -> 2 sampled [0,1]
+ok   smart_nframes 5 frames @ 2.000000 fps -> 4 sampled [0,1,3,4]
+ok   800 frames @ 1 fps requests 1600 -> even max_frames cap 768 uniform torch.linspace indices
+ok   single-frame video rejected by smart_nframes (nframes below 2)
+ok   zero source fps rejected (VL)
+ok   Qwen3VL video-only prompt: outer vision pair + one timestamped inner pair per temporal block
+ok   Qwen3VL prompt keeps trimmed text around the outer vision pair and appends <embedding> at tokenization
+ok   VL 4x64x64 preprocess -> 384x384, grid 2x24x24, 1152 patches, 288 merged video tokens
+ok   torchvision antialias bicubic preserves uniform 100 over 64x64 -> 384x384, normalized max_diff=0.000000
+ok   VL 4x96x64 ProRes frames -> 448x320, grid 2x20x28, 280 merged video tokens
+
+73 checks, 0 failures
+EXIT[wemm_video_tests]=0
+===== wemm_video_audio_tests: ./build/wemm_video_audio_tests =====
+
+[joint AV common-window policy and audio/video budget]
+ok   2 s video+audio: start=0 end=2 video_end=2 duration=2 fps=1 frames=2 untruncated
+ok   2 s audio samples=32000: chunks=1 audio_tokens=150 visual=8042 groups=1 max_pixels=524288 total=8235008
+ok   66 s clip: official fps=min(1,64/66)=0.969697, frames=64 request (budget groups filled next)
+ok   66 s audio samples=1056000: chunks=3 audio_tokens=450 visual=7742 groups=32 max_pixels=247744 total=7927808
+ok   400 s tracks truncate common window to official max_audio_seconds=360
+ok   max 360 s budget: chunks=12 tokens=1800 visual=6392 groups=32 max_pixels=204544 total=6545408
+ok   offset starts: common [1,4], prefix trim 1 s, video_end=min(5,4)=4, frames=3 (odd)
+ok   audio shorter than video bounds common window at audio_end=6
+ok   video shorter than audio: duration/frames follow video_end=2, audio window remains [0,5]
+ok   disjoint video/audio tracks rejected with official no-common-window diagnostic
+ok   odd max_frames rejected (official VideoAudioPolicy requires even >=2)
+ok   non-positive max_seconds rejected
+ok   non-finite track bounds rejected
+ok   zero audio samples rejected by official AV media budget
+ok   null plan rejected
+
+[audio_pad allocation across joint video temporal blocks]
+ok   150 audio tokens, grid_t=1, fps=1 -> [150] (all pads in single video block)
+ok   150 tokens, grid_t=2, fps=1 -> official [10,140]
+ok   300 tokens, grid_t=5, fps=1 -> [10,10,10,10,260]
+ok   150 tokens, grid_t=2, fps=0.5 -> second=20 -> [20,130]
+ok   450 tokens, grid_t=32, fps=64/66 -> official float32 floor boundaries ending [...,10,131]
+ok   long split has 32 non-negative groups summing to 450 audio tokens
+ok   zero grid_t rejected
+ok   zero audio tokens rejected
+ok   zero fps rejected
+ok   NaN fps rejected
+
+[5B joint AV geometry: 0.1 s/window, 300 audio tokens/chunk, 2560-d engine]
+ok   5B 2 s clip carries config geometry second_per_window=0.1 tokens_per_chunk=300 frames=2
+ok   5B 2 s audio samples=32000: chunks=1 audio_tokens=300 visual=7892 groups=1 max_pixels=524288 total=8081408
+ok   5B 4 s clip samples 4 frames on the 1 fps grid
+ok   5B 4 s audio samples=64000: chunks=1 audio_tokens=300 visual=7892 groups=2 max_pixels=524288 total=8081408
+ok   5B 66 s clip: official fps=min(1,64/66), frames=64
+ok   5B 66 s: chunks=3 audio_tokens=900 visual=7292 groups=32 max_pixels=233344 total=7467008
+ok   5B max 360 s clip: fps=64/360, frames=64
+ok   5B max 360 s: chunks=12 audio_tokens=3600 visual=4592 groups=32 max_pixels=146944 total=4702208
+ok   5B 300 audio tokens, grid_t=1, fps=1, spw=0.1 -> single block [300]
+ok   5B 300 tokens, grid_t=2, fps=1, spw=0.1 -> second=20 -> official [20,280]
+ok   5B 900 tokens, grid_t=32, fps=64/66, spw=0.1 -> official float32 floor boundaries summing to 900
+ok   5B 3600 tokens, grid_t=32, fps=64/360, spw=0.1 -> official alternating 112/113 groups summing to 3600
+ok   zero second_per_window rejected
+ok   non-finite second_per_window rejected
+ok   zero tokens_per_chunk rejected
+ok   group split rejects zero second_per_window
+ok   group split rejects non-finite second_per_window
+
+[native WeMM joint <|video|> <|audio|> prompt template]
+ok   joint media-only canonical pair splits into empty sides
+ok   appended auto pair after text keeps text as prefix
+ok   explicit adjacent pair preserves surrounding text positions
+ok   ASCII whitespace between the adjacent pair is accepted as one joint marker
+ok   missing video placeholder rejected
+ok   video-only prompt lacks required audio-track placeholder
+ok   reversed audio-before-video pair rejected explicitly
+ok   non-adjacent audio marker rejected explicitly
+ok   duplicate audio placeholder rejected
+ok   2 s joint rendered template matches official decoded structure: leading vision_start, one timestamp block, 4 video pads then 150 audio pads, trailing markers
+ok   two temporal blocks place [10,140] audio pads inside each block after that block's video pads; surrounding text Python-stripped
+ok   resolved source PTS timestamps format to 0.5/2.6 seconds while audio pads stay in template block order
+ok   missing later per-block token timestamp reuses the last resolved timestamp (0.5 s) like the native video renderer
+
+[joint video_pad/audio_pad 3-D MRoPE positions]
+ok   synthetic joint prompt has 36 tokens (prefix 3 + 2*15 + trailing 3)
+ok   joint positions built for L=36: 
+ok   audio_pad tokens get sequential MRoPE positions while each video block keeps its 1x2x2 grid
+ok   joint position outputs may be partially requested
+ok   audio group token count mismatch rejected
+ok   audio_pad outside the video block's video_pad..vision_end region rejected
+ok   audio group vector length differing from grid_t rejected
+
+[joint AV path preprocessing: factor32 decode resize, factor64 video resize, odd padding]
+ok   joint 3-frame 96x64 preprocessing succeeds: 
+ok   96x64 odd 3 frames -> padded 4, resized 128x64, grid 2x4x8, 64 patches, 16 merged video tokens
+ok   512x512 joint frame stages factor32 480x480 -> factor64 448x448 under max_pixels=247744 (28x28 grid), padded/patched
+ok   empty joint frame list rejected
+ok   mixed-size joint frames rejected
+ok   max_pixels below official min_frame_pixels=4096 rejected
+
+68 checks, 0 failures
+EXIT[wemm_video_audio_tests]=0
+===== wemm_video_audio_decode_tests: ./build/wemm_video_audio_decode_tests tools/wemm_video_audio_reference/videos tools/t54e_reference/golden tools/t54e_reference/fixtures tools/wemm_video_reference/videos/audio_only_2s.m4a =====
+ok   golden files load with expected sample counts (chord 64000, tone 32000, standalone 32000, 6ch 4000, stereo16k 9600, stereo48k 12000)
+
+[original AAC 44.1 kHz stereo video track: explicit equal-power downmix + mono resample]
+ok   decode_video_audio_source accepts chord AAC 44.1k stereo MP4: 
+ok   chord stereo track decodes to exactly 64000 samples at 16 kHz (4.0 s): got 64000
+ok   chord decoded samples are all finite
+     chord waveform vs PyAV golden: cos=0.9999999997 mean_abs=0.00000408 max_abs=0.000400 rms=0.225932 (golden 0.225935)
+ok   chord 16k mono waveform matches PyAV/libswresample golden (cosine >= 0.9999): got 1.000000
+ok   chord waveform mean absolute error vs golden <= 1e-3: got 0.000004
+ok   chord decoded RMS preserves equal-power downmix gain within 0.1%
+ok   chord resampler tail (last 64 samples) aligns with golden: max_abs 0.000115
+ok   chord data:video/mp4 URI decodes to identical-length 16 kHz mono samples as local path (max_abs <= 1e-5):  [equal]
+
+[decode_wemm_video_audio_source: timestamps, frame order, common window and trimming]
+ok   decode_wemm_video_audio_source accepts chord AAC stereo fixture: 
+ok   joint sampling keeps source frame ordinals [0,8,16,24]
+ok   source metadata remains 32 frames @ 8 fps / 4.0 s
+ok   sampled frame PTS and relative timestamps remain [0,1,2,3] seconds
+ok   common window remains [0,4] s with video_end=4 s
+ok   trimmed joint audio retains exactly 64000 samples (4.0 s)
+ok   trimmed joint audio samples match decode_video_audio_source output (same 16 kHz mono path within AAC ULP tolerance 1e-5) [first_diff@0 0.000841782195 vs 0.00084178301 delta=8.14907253e-10 max_abs=2.98023224e-07]
+ok   trimmed joint audio waveform matches PyAV golden (cosine >= 0.9999): got 1.000000
+ok   trimmed joint resampler tail aligns with golden: max_abs 0.000115
+ok   decode_wemm_video_audio_source accepts 5B config geometry (0.1 s/window, 300 tokens/chunk): 
+ok   5B chord plan: 1 chunk / 300 audio tokens / visual 7892 / groups 2 / max_pixels 524288 / total_pixels 8081408
+ok   5B geometry preserves decoded frame order, PTS timestamps and trimmed 16 kHz mono samples
+
+[validated stereo range: 16 kHz stereo and 48 kHz stereo PCM video tracks]
+ok   16k-stereo-pcm-no-resample: decodes stereo video track to expected 16 kHz mono sample count (9600): 
+     16k-stereo-pcm-no-resample: samples=9600 cos=1.0000000000 mean_abs=0.00000000 tail_max_abs=0.000000
+ok   16k-stereo-pcm-no-resample: stereo downmix/resample matches PyAV golden (cosine >= 0.9999, mean_abs <= 1e-3)
+ok   16k-stereo-pcm-no-resample: resampler/downmix tail (last 64 samples) aligns with golden
+ok   48k-stereo-pcm-resampled: decodes stereo video track to expected 16 kHz mono sample count (12000): 
+     48k-stereo-pcm-resampled: samples=12000 cos=0.9999998989 mean_abs=0.00000269 tail_max_abs=0.001628
+ok   48k-stereo-pcm-resampled: stereo downmix/resample matches PyAV golden (cosine >= 0.9999, mean_abs <= 1e-3)
+ok   48k-stereo-pcm-resampled: resampler/downmix tail (last 64 samples) aligns with golden
+
+[compatibility boundaries: 16 kHz mono, standalone audio, >2 channel fallback]
+ok   16 kHz mono PCM video track remains bit-identical to baseline/PyAV (32000 samples): 
+ok   standalone decode_audio_source (44.1 kHz mono AAC) remains unchanged vs baseline within AAC ULP tolerance 1e-5 (max_abs=0.000000):  [first_diff@1 0.031571351 vs 0.0315713473 delta=3.7252903e-09 max_abs=7.4505806e-08]
+ok   >2 channel video track keeps existing ExtAudioFile direct fallback bit-identical to baseline (6ch, 4000 samples): 
+
+30 checks, 0 failures
+EXIT[wemm_video_audio_decode_tests]=0
+===== wemm_audio_tests: ./build/wemm_audio_tests =====
+
+[dynamic audio config, 128-mel & multi-shard]
+ok   parse audio config omni-0.9b (mel=80, tokens=150): 
+ok   strict 0.9B GGUF audio validator accepts omni-0.9b
+ok   parse audio config omni-3b (mel=128, tokens=150): 
+ok   strict 0.9B GGUF audio validator rejects omni-3b
+ok   parse audio config omni-5b (mel=128, tokens=300): 
+ok   strict 0.9B GGUF audio validator rejects omni-5b
+ok   parse audio config omni-9b (mel=128, tokens=300): 
+ok   strict 0.9B GGUF audio validator rejects omni-9b
+ok   128-mel features produce [1,128,3000] and 150 tokens: 
+ok   128-mel silent input equals -1.5 floor
+ok   zero mel_bins rejected
+ok   0.1 s/token grouping yields {50,250} for 5.2 s audio
+ok   128-mel features with 0.1 s window produce [1,128,3000] and 300 tokens: audio num_mel_bins must be in [1, 201]
+ok   0.1 s/token grouping yields 2 chunks / 600 tokens and {50x6,300} for 30.2 s audio
+ok   multi-shard wemm_audio_weights_present succeeds: audio weights present in read-only safetensors
+ok   multi-shard audio probe reports dynamic geometry: 
+ok   multi-shard WemmAudioTower::load with encoder_width != qformer_hidden succeeds: 
+ok   multi-shard 128-mel cross-dim project produces finite [150,20] embeddings: 
+ok   mismatched mel_bins rejected by project
+
+[standalone audio grouping]
+ok   12800 samples / 1 chunks groups succeed: 
+ok   12800 samples / 1 chunks -> audio_tokens=150 groups=1
+ok   80000 samples / 1 chunks groups succeed: 
+ok   80000 samples / 1 chunks -> audio_tokens=150 groups=1
+ok   83200 samples / 1 chunks groups succeed: 
+ok   83200 samples / 1 chunks -> audio_tokens=150 groups=2
+ok   163200 samples / 1 chunks groups succeed: 
+ok   163200 samples / 1 chunks -> audio_tokens=150 groups=3
+ok   480000 samples / 1 chunks groups succeed: 
+ok   480000 samples / 1 chunks -> audio_tokens=150 groups=6
+ok   483200 samples / 2 chunks groups succeed: 
+ok   483200 samples / 2 chunks -> audio_tokens=300 groups=7
+ok   5760000 samples / 12 chunks groups succeed: 
+ok   5760000 samples / 12 chunks -> audio_tokens=1800 groups=72
+ok   zero chunks rejected
+ok   zero samples rejected
+ok   negative samples rejected
+ok   more than 360 seconds rejected
+
+[native <|audio|> prompt template]
+ok   audio-only canonical placeholder splits into empty text sides
+ok   explicit middle placeholder keeps position
+ok   missing placeholder rejected
+ok   multiple placeholders rejected
+ok   groups for template cases
+ok   5.2 s prompt block has timestamp 0.0/5.0 and 25/125 pads
+ok   rendered 5.2 s joint prompt matches official full template string
+ok   audio-only render has one 0.0 s timestamp and 150 pads
+ok   text around the audio block is Python-stripped
+
+[audio 3-D MRoPE positions]
+ok   groups for positions
+ok   audio tokens use sequential 0..L-1 positions on T/H/W like official get_rope_index
+ok   audio_pad count mismatch rejected
+ok   missing audio_start rejected
+ok   multiple audio_start rejected
+ok   template without trailing <embedding> rejected
+
+[whisper log-mel feature framing]
+ok   silent 0.2 s audio features succeed: 
+ok   features are [1,80,3000] and 150 audio tokens
+ok   silent input gives the log10(1e-10) floor scaled to (x+4)/4 = -1.5
+ok   audio longer than 360 s rejected
+ok   non-finite samples rejected
+ok   empty audio rejected
+ok   30.2 s audio produces two chunks / 300 tokens
+ok   mostly-zero second chunk reflects the floor
+
+60 checks, 0 failures
+EXIT[wemm_audio_tests]=0
+===== wemm_long_context_tests: ./build/wemm_long_context_tests =====
+
+[-c/--ctx-size resolution]
+ok   -c 0 selects the model default max_tokens 32768
+ok   -c 5 is accepted within the model maximum
+ok   -c 64 is accepted within the model maximum
+ok   -c 512 is accepted within the model maximum
+ok   -c 2048 is accepted within the model maximum
+ok   -c 8192 is accepted within the model maximum
+ok   -c 32768 is accepted within the model maximum
+ok   -c above the model max_tokens is rejected naming requested and supported maximum
+ok   -c 1 below the 5-token native template is rejected
+ok   -c 2 below the 5-token native template is rejected
+ok   -c 4 below the 5-token native template is rejected
+ok   non-positive model max_tokens is rejected
+
+[chunk boundaries and maximum context]
+ok   5 tokens: unchanged, 1 chunks of at most 64 tokens
+ok   6 tokens: unchanged, 1 chunks of at most 64 tokens
+ok   64 tokens: unchanged, 1 chunks of at most 64 tokens
+ok   65 tokens: unchanged, 2 chunks of at most 64 tokens
+ok   512 tokens: unchanged, 8 chunks of at most 64 tokens
+ok   2048 tokens: unchanged, 32 chunks of at most 64 tokens
+ok   8192 tokens: unchanged, 128 chunks of at most 64 tokens
+ok   32768 tokens: unchanged, 512 chunks of at most 64 tokens
+ok   32768 tokens over a configured 32767-token context is rejected
+ok   exact model maximum 32768 tokens is accepted without truncation in 512 chunks
+
+[overlong rejection without --allow-truncate]
+ok   65 tokens exceeds 64: rejected naming real count, limit and --allow-truncate hint (no silent truncation)
+ok   exactly 64 tokens is accepted unchanged with rejection policy
+ok   32769 tokens over the default maximum 32768 is rejected naming both counts
+
+[explicit --allow-truncate policy]
+ok   65 -> 64: keeps leading prefix/content and trailing <|im_end|>/<embedding>, drops tail content only
+ok   512 -> 64: keeps leading prefix/content and trailing <|im_end|>/<embedding>, drops tail content only
+ok   2048 -> 512: keeps leading prefix/content and trailing <|im_end|>/<embedding>, drops tail content only
+ok   2049 -> 512: keeps leading prefix/content and trailing <|im_end|>/<embedding>, drops tail content only
+ok   8192 -> 2048: keeps leading prefix/content and trailing <|im_end|>/<embedding>, drops tail content only
+ok   32769 -> 32768: keeps leading prefix/content and trailing <|im_end|>/<embedding>, drops tail content only
+ok   input already within context is unchanged (truncated=false) even when --allow-truncate is on
+ok   -c 5 --allow-truncate can drop all content while preserving template prefix and <|im_end|>/<embedding>
+ok   context below the 5 protected template tokens stays rejected even with --allow-truncate
+ok   empty token sequence is rejected
+
+[T54a2 WeMM multimodal exact fit and over-limit diagnostics]
+ok   synthetic interleaved image+audio prompt has 31 tokens
+ok   exactly full 31-token image+audio prompt is accepted unchanged in one 64-token chunk
+ok   one token over 30 is rejected with HTTP-400 budget diagnostics naming counts, media protection and --allow-truncate
+ok   --allow-truncate leaves an exactly fitting multimodal prompt unchanged
+
+[T54a2 WeMM multimodal explicit truncation keeps paired media blocks]
+ok   -c 28 --allow-truncate drops three trailing text tokens after the audio block and preserves every marker/pad
+ok   -c 26 --allow-truncate removes right-to-left text around media without splitting either media block
+ok   truncation down to protected rows keeps template prefix/suffix and complete image/audio marker pairs
+ok   budget below protected template + media blocks is rejected naming protected rows and never truncating media
+ok   truncated 65-token multimodal sequence still reports two 64-token ANE chunks
+
+[T54a2 WeMM nested video and joint video-audio protection]
+ok   synthetic nested video prompt is structurally valid for position planning
+ok   exact-fit nested video prompt (outer + per-block vision markers) is accepted unchanged
+ok   explicit truncation drops trailing text after the nested video block and the rightmost preceding text token only
+ok   video truncation down to protected rows preserves outer and per-block vision marker pairs
+ok   video budget one below template + video blocks is rejected without splitting nested markers
+ok   synthetic joint video-audio prompt is structurally valid for position planning
+ok   exact-fit joint video-audio prompt accepts audio pads nested inside vision blocks
+ok   joint video-audio -1 token drops only the trailing text token and keeps both nested audio groups
+ok   joint video-audio truncation drops ordinary text only and keeps every nested video/audio pad and marker pair
+ok   joint video-audio budget below protected template + nested blocks is rejected
+
+[T54a2 WeMM multimodal marker pairing validation]
+ok   unclosed <|vision_start|> rejected as broken media marker pairing
+ok   unmatched <|vision_end|> rejected
+ok   empty vision block without any media pad token rejected
+ok   <|image_pad|> outside a paired vision block rejected
+ok   image_pad mixed into audio block rejected
+ok   stray <|audio_pad|> outside vision/audio block rejected
+ok   cross-nested vision block inside audio block rejected
+ok   empty audio block rejected
+ok   multimodal planner rejects template with no media markers
+ok   malformed template suffix rejected
+ok   context limit below protected 5-token template rejected
+ok   empty multimodal sequence rejected
+
+[T54a2 WeMM media-only / media-first 2-token prefix]
+ok   bare nested video with 2-token <|im_start|>user prefix passes exact-fit unchanged
+ok   bare audio with 2-token <|im_start|>user prefix passes exact-fit unchanged
+ok   media-first video with trailing text truncates exactly to bare 2-token-prefix video
+ok   media-first video one below protected count is rejected even with --allow-truncate
+ok   2-token prefix followed by ordinary text (not media marker) is rejected
+
+[T52c Omni-9B NFC-only 7-token template boundaries]
+ok   9B NFC image-only prompt has 13 tokens (4 prefix + 6 image + 3 suffix)
+ok   9B NFC image-only prompt exact-fit accepted with 4-token prefix, 6-token vision block and 3-token suffix protected
+ok   9B NFC standalone audio prompt exact-fit accepted with prefix/suffix newlines protected
+ok   9B NFC interleaved image+audio prompt has 33 tokens
+ok   9B NFC interleaved image+text+audio exact-fit accepted with 4 prefix + 3 suffix protected
+ok   9B NFC interleaved prompt one token over budget rejected by default with real counts
+ok   9B NFC --allow-truncate drops only trailing unprefixed text while preserving leading/user/trailing newlines and both media blocks
+ok   9B NFC budget below 27 protected template+media tokens rejected naming protected count
+ok   9B preserved-leading-newline prefix with direct vision marker after user is accepted
+ok   NFC newline prefix with legacy [im_end, embedding] suffix missing preserved newline rejected
+ok   legacy prefix with NFC [im_end, newline, embedding] suffix rejected
+ok   NFC prefix with ordinary text after user (no newline or leading marker) rejected
+ok   NFC leading newline followed by a non-im_start token rejected
+ok   NFC template missing trailing <embedding> rejected
+
+[T52c Omni-9B NFC-only 7-token text --allow-truncate boundaries]
+ok   9B NFC text exact-fit 64 tokens [198,im_start,user,198,...,im_end,198,embedding] unchanged with or without --allow-truncate
+ok   9B NFC text 65 tokens over 64 still rejects by default with real counts and --allow-truncate hint
+ok   9B NFC text 65->64 --allow-truncate keeps 4-token prefix, 57 leading content tokens and full [im_end,198,embedding] suffix
+ok   9B NFC text --allow-truncate down to 7 protected tokens keeps exactly the 4-token prefix + [im_end,198,embedding] and drops all content
+ok   9B NFC text context limit 6 below the 7 protected template tokens rejected even with --allow-truncate
+ok   9B NFC direct-marker text prefix ([198,im_start,user,vision_start]) uses 3-token prefix + 3-token suffix on truncation
+ok   9B NFC direct-marker text template rejects context 5 below its 6 protected boundary tokens
+ok   legacy 5-token text truncation still keeps old 3-token prefix + 2-token [im_end,embedding] suffix
+ok   legacy 5-token minimum truncation behavior unchanged
+ok   legacy context 4 rejection keeps old 5-token/3-token-prefix diagnostic
+ok   after NFC/legacy rejection cases, a valid 32-token NFC prompt still passes unchanged
+
+96 checks, 0 failures
+EXIT[wemm_long_context_tests]=0
+===== wemm_omni9b_media_tests: ./build/wemm_omni9b_media_tests /Volumes/外挂/cache/wemm-embedding-omni-9B-official /Volumes/外挂/cache/ghostane-t52c-omni-9b-media-cache/references-9b-processor/manifest.json /Volumes/外挂/cache/ghostane-t52c-omni-9b-media-cache/fixtures/images-png tools/wemm_audio_reference/audio =====
+ok   manifest was collected with --processor-only (no weights loaded)
+
+[Omni 9B actual config & native geometry]
+ok   native vision config parser accepts official Omni-9B config.json: 
+ok   vision geometry 27x1152, 16 heads (head_dim 72), ffn 4304, merger 4608->4608->4096, pos 2304
+ok   vision derived geometry/header inventory: 333 tensors, 1824041920 FP32 bytes
+ok   native audio config parser accepts official Omni-9B audio_config: 
+ok   audio geometry: Whisper 32x1280, 20 heads, ffn 5120, 128 mel bins, 1500 positions, 0.1 s/token
+ok   Q-Former geometry: 2 layers, hidden 4104 (12 heads, head_dim 342), encoder width 1280, ffn 12288, out 4096
+ok   audio derived geometry/header inventory: 300 windows/chunk, 544 tensors, 4315156512 FP32 bytes
+ok   reference manifest: output_dimension 4096, MRL [64,128,256,512,1024,2048,4096]
+ok   reference manifest vision_config matches native parsed geometry
+ok   reference manifest audio_config matches native parsed geometry
+ok   reference manifest qformer_config matches native parsed geometry
+ok   header-only vision probe succeeds on read-only official model dir: 
+ok   vision probe reports 27x1152->4096, 333 tensors from shard4, cpu-fp32, lazy unloaded
+ok   header-only audio probe succeeds on read-only official model dir: 
+ok   audio probe reports 32x1280/128-mel + 2-layer 4104 Q-Former -> 4096, 544 tensors from shard1, cpu-fp32, lazy unloaded
+
+[official processor vs native image preprocessing]
+ok   image/image-square-only: native ImageIO decodes lossless PNG fixture: 
+ok   image/image-square-only: native smart_resize/bicubic/patchify succeeds: 
+ok   image/image-square-only: grid/tokens tailor 96x96 -> 256x256 grid [1,16,16] merged=64 match official
+ok   image/image-square-only: official pixel_values shape [256,1536] matches native
+ok   image/image-square-only: normalized patch values match official within 1e-4 (max_abs=0.000000, mean_abs=0.000000, rmse=0.000000)
+ok   image/image-wide-text-appended: native ImageIO decodes lossless PNG fixture: 
+ok   image/image-wide-text-appended: native smart_resize/bicubic/patchify succeeds: 
+ok   image/image-wide-text-appended: grid/tokens tailor 640x240 -> 640x256 grid [1,16,40] merged=160 match official
+ok   image/image-wide-text-appended: official pixel_values shape [640,1536] matches native
+ok   image/image-wide-text-appended: normalized patch values match official within 1e-4 (max_abs=0.000000, mean_abs=0.000000, rmse=0.000000)
+ok   image/image-portrait-array-first: native ImageIO decodes lossless PNG fixture: 
+ok   image/image-portrait-array-first: native smart_resize/bicubic/patchify succeeds: 
+ok   image/image-portrait-array-first: grid/tokens tailor 180x480 -> 192x480 grid [1,30,12] merged=90 match official
+ok   image/image-portrait-array-first: official pixel_values shape [360,1536] matches native
+ok   image/image-portrait-array-first: normalized patch values match official within 1e-4 (max_abs=0.000000, mean_abs=0.000000, rmse=0.000000)
+ok   image/image-asymmetric-explicit-middle: native ImageIO decodes lossless PNG fixture: 
+ok   image/image-asymmetric-explicit-middle: native smart_resize/bicubic/patchify succeeds: 
+ok   image/image-asymmetric-explicit-middle: grid/tokens tailor 333x197 -> 352x224 grid [1,14,22] merged=77 match official
+ok   image/image-asymmetric-explicit-middle: official pixel_values shape [308,1536] matches native
+ok   image/image-asymmetric-explicit-middle: normalized patch values match official within 1e-4 (max_abs=0.000000, mean_abs=0.000000, rmse=0.000000)
+ok   image/image-large-wide-1024x448-only: native ImageIO decodes lossless PNG fixture: 
+ok   image/image-large-wide-1024x448-only: native smart_resize/bicubic/patchify succeeds: 
+ok   image/image-large-wide-1024x448-only: grid/tokens tailor 1024x448 -> 1024x448 grid [1,28,64] merged=448 match official
+ok   image/image-large-wide-1024x448-only: official pixel_values shape [1792,1536] matches native
+ok   image/image-large-wide-1024x448-only: normalized patch values match official within 1e-4 (max_abs=0.000000, mean_abs=0.000000, rmse=0.000000)
+
+[official processor vs native 128-mel audio features]
+ok   audio/audio-tone-short-only: native AudioToolbox decodes PCM16 WAV fixture: 
+ok   audio/audio-tone-short-only: native 128-mel log-mel succeeds: 
+ok   audio/audio-tone-short-only: samples=12800 chunks=1 mel_bins=128 tokens=300 features=[1,128,3000] match official
+ok   audio/audio-tone-short-only: official audio_features [1,128,3000] matches native size
+ok   audio/audio-tone-short-only: log-mel feature values match official within 1e-4 (max_abs=0.000008, mean_abs=0.000000, rmse=0.000000)
+ok   audio/audio-speech-only: native AudioToolbox decodes PCM16 WAV fixture: 
+ok   audio/audio-speech-only: native 128-mel log-mel succeeds: 
+ok   audio/audio-speech-only: samples=42732 chunks=1 mel_bins=128 tokens=300 features=[1,128,3000] match official
+ok   audio/audio-speech-only: official audio_features [1,128,3000] matches native size
+ok   audio/audio-speech-only: log-mel feature values match official within 1e-4 (max_abs=0.000022, mean_abs=0.000000, rmse=0.000000)
+ok   audio/audio-text-then-appended: native AudioToolbox decodes PCM16 WAV fixture: 
+ok   audio/audio-text-then-appended: native 128-mel log-mel succeeds: 
+ok   audio/audio-text-then-appended: samples=25600 chunks=1 mel_bins=128 tokens=300 features=[1,128,3000] match official
+ok   audio/audio-text-then-appended: official audio_features [1,128,3000] matches native size
+ok   audio/audio-text-then-appended: log-mel feature values match official within 1e-4 (max_abs=0.000014, mean_abs=0.000000, rmse=0.000000)
+ok   audio/audio-explicit-middle: native AudioToolbox decodes PCM16 WAV fixture: 
+ok   audio/audio-explicit-middle: native 128-mel log-mel succeeds: 
+ok   audio/audio-explicit-middle: samples=12800 chunks=1 mel_bins=128 tokens=300 features=[1,128,3000] match official
+ok   audio/audio-explicit-middle: official audio_features [1,128,3000] matches native size
+ok   audio/audio-explicit-middle: log-mel feature values match official within 1e-4 (max_abs=0.000008, mean_abs=0.000000, rmse=0.000000)
+ok   audio/audio-boundary-5.2s: native AudioToolbox decodes PCM16 WAV fixture: 
+ok   audio/audio-boundary-5.2s: native 128-mel log-mel succeeds: 
+ok   audio/audio-boundary-5.2s: samples=83200 chunks=1 mel_bins=128 tokens=300 features=[1,128,3000] match official
+ok   audio/audio-boundary-5.2s: official audio_features [1,128,3000] matches native size
+ok   audio/audio-boundary-5.2s: log-mel feature values match official within 1e-4 (max_abs=0.000058, mean_abs=0.000000, rmse=0.000001)
+ok   audio/audio-two-chunk-30.2s: native AudioToolbox decodes PCM16 WAV fixture: 
+ok   audio/audio-two-chunk-30.2s: native 128-mel log-mel succeeds: 
+ok   audio/audio-two-chunk-30.2s: samples=483200 chunks=2 mel_bins=128 tokens=600 features=[2,128,3000] match official
+ok   audio/audio-two-chunk-30.2s: official audio_features [2,128,3000] matches native size
+ok   audio/audio-two-chunk-30.2s: log-mel feature values match official within 1e-4 (max_abs=0.000058, mean_abs=0.000000, rmse=0.000002)
+
+71 checks, 0 failures
+EXIT[wemm_omni9b_media_tests]=0
+===== wemm_media_tokenizer_tests: ./build/wemm_media_tokenizer_tests /Volumes/外挂/cache/wemm-embedding-omni-9B-official/tokenizer.json /Volumes/外挂/cache/ghostane-t52c-omni-9b-media-cache/references-9b-processor/manifest.json =====
+ok   image/image-square-only: canonical image placeholder splits: 
+ok   image/image-square-only: native image template tokenizes to official input_ids (73/73)
+ok   image/image-wide-text-appended: canonical image placeholder splits: 
+ok   image/image-wide-text-appended: native image template tokenizes to official input_ids (179/179)
+ok   image/image-portrait-array-first: canonical image placeholder splits: 
+ok   image/image-portrait-array-first: native image template tokenizes to official input_ids (105/105)
+ok   image/image-asymmetric-explicit-middle: canonical image placeholder splits: 
+ok   image/image-asymmetric-explicit-middle: native image template tokenizes to official input_ids (90/90)
+ok   image/image-large-wide-1024x448-only: canonical image placeholder splits: 
+ok   image/image-large-wide-1024x448-only: native image template tokenizes to official input_ids (457/457)
+ok   raw-image/raw-jpg-wide-text-appended: canonical image placeholder splits: 
+ok   raw-image/raw-jpg-wide-text-appended: native image template tokenizes to official input_ids (179/179)
+ok   raw-image/raw-webp-portrait-array-first: canonical image placeholder splits: 
+ok   raw-image/raw-webp-portrait-array-first: native image template tokenizes to official input_ids (105/105)
+ok   raw-image/raw-webp-asymmetric-explicit-middle: canonical image placeholder splits: 
+ok   raw-image/raw-webp-asymmetric-explicit-middle: native image template tokenizes to official input_ids (90/90)
+ok   audio/audio-tone-short-only: engine grouping matches official groups/timestamps/tokens: 
+ok   audio/audio-tone-short-only: canonical audio placeholder splits: 
+ok   audio/audio-tone-short-only: rendered prompt embeds the native audio block
+ok   audio/audio-tone-short-only: native audio template tokenizes to official input_ids (315/315)
+ok   audio/audio-speech-only: engine grouping matches official groups/timestamps/tokens: 
+ok   audio/audio-speech-only: canonical audio placeholder splits: 
+ok   audio/audio-speech-only: rendered prompt embeds the native audio block
+ok   audio/audio-speech-only: native audio template tokenizes to official input_ids (315/315)
+ok   audio/audio-text-then-appended: engine grouping matches official groups/timestamps/tokens: 
+ok   audio/audio-text-then-appended: canonical audio placeholder splits: 
+ok   audio/audio-text-then-appended: rendered prompt embeds the native audio block
+ok   audio/audio-text-then-appended: native audio template tokenizes to official input_ids (320/320)
+ok   audio/audio-explicit-middle: engine grouping matches official groups/timestamps/tokens: 
+ok   audio/audio-explicit-middle: canonical audio placeholder splits: 
+ok   audio/audio-explicit-middle: rendered prompt embeds the native audio block
+ok   audio/audio-explicit-middle: native audio template tokenizes to official input_ids (321/321)
+ok   audio/audio-boundary-5.2s: engine grouping matches official groups/timestamps/tokens: 
+ok   audio/audio-boundary-5.2s: canonical audio placeholder splits: 
+ok   audio/audio-boundary-5.2s: rendered prompt embeds the native audio block
+ok   audio/audio-boundary-5.2s: native audio template tokenizes to official input_ids (321/321)
+ok   audio/audio-two-chunk-30.2s: engine grouping matches official groups/timestamps/tokens: 
+ok   audio/audio-two-chunk-30.2s: canonical audio placeholder splits: 
+ok   audio/audio-two-chunk-30.2s: rendered prompt embeds the native audio block
+ok   audio/audio-two-chunk-30.2s: native audio template tokenizes to official input_ids (656/656)
+
+40 checks, 0 failures
+EXIT[wemm_media_tokenizer_tests]=0
+
+===== 4. CTest offline subset =====
+command: ctest --test-dir build -R '^(wemm_video_9b_offline|wemm_video_audio_decode|shared_media_audio_decode|wemm_video_audio|wemm_video|wemm_audio|wemm_interleave)$' --output-on-failure
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54g-omni-9b-video/build
+    Start  8: wemm_video
+1/7 Test  #8: wemm_video .......................   Passed    0.02 sec
+    Start 11: wemm_video_audio
+2/7 Test #11: wemm_video_audio .................   Passed    0.01 sec
+    Start 12: wemm_video_audio_decode
+3/7 Test #12: wemm_video_audio_decode ..........   Passed    0.34 sec
+    Start 13: wemm_audio
+4/7 Test #13: wemm_audio .......................   Passed    5.46 sec
+    Start 14: wemm_video_9b_offline
+5/7 Test #14: wemm_video_9b_offline ............   Passed    2.27 sec
+    Start 15: wemm_interleave
+6/7 Test #15: wemm_interleave ..................   Passed    0.39 sec
+    Start 41: shared_media_audio_decode
+7/7 Test #41: shared_media_audio_decode ........   Passed    0.48 sec
+
+100% tests passed out of 7
+
+Total Test time (real) =   8.97 sec
+
+===== 5. Official Omni-9B AutoProcessor-only preflight (no weights, no ANE) =====
+command: /Volumes/外挂/cache/wemm-ref-venv/bin/python -B tools/t54g_reference/preflight_geometry.py --model-dir /Volumes/外挂/cache/wemm-embedding-omni-9B-official --out /Volumes/外挂/cache/ghostane-t54g-omni-9b-video-cache/logs/preflight-9b-geometry.json
+[pure] pv-mp4-only: grid=[5, 4, 4] L=69 frames=[0, 5, 10, 15, 20, 25, 30, 35, 40] ts=[0.5, 2.5, 4.5, 6.5, 8.0] nfc=True multi_eq=True -> OK
+[pure] pv-mp4-text-appended: grid=[5, 4, 4] L=74 frames=[0, 5, 10, 15, 20, 25, 30, 35, 40] ts=[0.5, 2.5, 4.5, 6.5, 8.0] nfc=True multi_eq=True -> OK
+[pure] pv-mp4-array-video-first: grid=[5, 4, 4] L=74 frames=[0, 5, 10, 15, 20, 25, 30, 35, 40] ts=[0.5, 2.5, 4.5, 6.5, 8.0] nfc=True multi_eq=True -> OK
+[pure] pv-mp4-explicit-middle: grid=[5, 4, 4] L=75 frames=[0, 5, 10, 15, 20, 25, 30, 35, 40] ts=[0.5, 2.5, 4.5, 6.5, 8.0] nfc=True multi_eq=True -> OK
+[pure] pv-mov-resize-odd-frames: grid=[2, 4, 8] L=41 frames=[0, 30, 60] ts=[0.5, 2.0] nfc=True multi_eq=True -> OK
+[pure] pv-mp4-two-frames-grid-t1: grid=[1, 4, 4] L=21 frames=[0, 24] ts=[0.5] nfc=True multi_eq=True -> OK
+[pure] pv-mp4-uniform-overflow-64: grid=[32, 4, 4] L=421 frames=[0, 2, 5, 7, 9, 12, 14, 17, 19, 21, 24, 26, 28, 31, 33, 35, 38, 40, 43, 45, 47, 50, 52, 54, 57, 59, 61, 64, 66, 69, 71, 73, 76, 78, 80, 83, 85, 88, 90, 92, 95, 97, 99, 102, 104, 106, 109, 111, 114, 116, 118, 121, 123, 125, 128, 130, 132, 135, 137, 140, 142, 144, 147, 149] ts=[0.5, 3.0, 5.2, 7.8, 10.0, 14.8, 12.5, 17.0, 19.5, 22.0, 24.2, 31.2, 29.0, 26.5, 33.8, 36.0, 45.5, 40.8, 43.2, 38.5, 48.0, 50.2, 62.0, 55.0, 57.5, 59.8, 52.5, 64.5, 66.8, 69.2, 71.5, 74.0] nfc=True multi_eq=True -> OK
+[va] va-motion-tone-only: frames=2 grid=[1, 4, 4] a=1c/300t vis=7892 groups_sum=300 maxpix=524288 budget_ok=True Vgrid=[1, 4, 4] same_clip=True nfc=JTrue/VTrue L=321/21 -> OK
+[va] va-motion-tone-array-text-first: frames=2 grid=[1, 4, 4] a=1c/300t vis=7892 groups_sum=300 maxpix=524288 budget_ok=True Vgrid=[1, 4, 4] same_clip=True nfc=JTrue/VTrue L=327/27 -> OK
+[va] va-chord-gradient-mp4-text: frames=4 grid=[2, 4, 4] a=1c/300t vis=7892 groups_sum=300 maxpix=524288 budget_ok=True Vgrid=[2, 4, 4] same_clip=True nfc=JTrue/VTrue L=340/40 -> OK
+[va] va-resize-odd-explicit-middle: frames=3 grid=[2, 4, 8] a=1c/300t vis=7892 groups_sum=300 maxpix=524288 budget_ok=True Vgrid=[2, 4, 8] same_clip=True nfc=JTrue/VTrue L=347/47 -> OK
+[va] va-long-overflow-66s: frames=64 grid=[32, 4, 4] a=3c/900t vis=7292 groups_sum=900 maxpix=233344 budget_ok=True Vgrid=[32, 4, 4] same_clip=True nfc=JTrue/VTrue L=1325/425 -> OK
+Saved /Volumes/外挂/cache/ghostane-t54g-omni-9b-video-cache/logs/preflight-9b-geometry.json
+all_checked=True elapsed=9.455s
+
+===== 6. Native prompt/token ids/3-D MRoPE/NFC parity probe (no weights, no ANE) =====
+build: /usr/bin/c++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -I src tools/t54g_reference/native_prompt_probe.cpp -o /Volumes/外挂/cache/ghostane-t54g-omni-9b-video-cache/logs/t54g_native_prompt_probe build/libghostane_core.a <system frameworks>
+build exit: 0; warnings: none
+command: /Volumes/外挂/cache/ghostane-t54g-omni-9b-video-cache/logs/t54g_native_prompt_probe --preflight /Volumes/外挂/cache/ghostane-t54g-omni-9b-video-cache/logs/preflight-9b-geometry.json --tokenizer /Volumes/外挂/cache/wemm-embedding-omni-9B-official/tokenizer.json
+ok   pv-mp4-only                      kind=pure tokens=69 ids=equal positions=equal nfc7=ok 
+ok   pv-mp4-text-appended             kind=pure tokens=74 ids=equal positions=equal nfc7=ok 
+ok   pv-mp4-array-video-first         kind=pure tokens=74 ids=equal positions=equal nfc7=ok 
+ok   pv-mp4-explicit-middle           kind=pure tokens=75 ids=equal positions=equal nfc7=ok 
+ok   pv-mov-resize-odd-frames         kind=pure tokens=41 ids=equal positions=equal nfc7=ok 
+ok   pv-mp4-two-frames-grid-t1        kind=pure tokens=21 ids=equal positions=equal nfc7=ok 
+ok   pv-mp4-uniform-overflow-64       kind=pure tokens=421 ids=equal positions=equal nfc7=ok 
+ok   va-motion-tone-only              kind=va tokens=321 ids=equal positions=equal nfc7=ok 
+ok   va-motion-tone-array-text-first  kind=va tokens=327 ids=equal positions=equal nfc7=ok 
+ok   va-chord-gradient-mp4-text       kind=va tokens=340 ids=equal positions=equal nfc7=ok 
+ok   va-resize-odd-explicit-middle    kind=va tokens=347 ids=equal positions=equal nfc7=ok 
+ok   va-long-overflow-66s             kind=va tokens=1325 ids=equal positions=equal nfc7=ok 
+12 checks, 0 failures
+
+===== 7. External tool syntax/import/--help smoke =====
+AST_OK tools/t54g_reference/collect_official.py
+AST_OK tools/t54g_reference/preflight_geometry.py
+AST_OK tools/t54g_reference/render_evidence.py
+AST_OK tools/t54g_reference/run_acceptance.py
+AST_OK tools/t54g_reference/verify_responses.py
+HELP[preflight_geometry.py]=0
+HELP[collect_official.py]=0
+HELP[run_acceptance.py]=0
+HELP[verify_responses.py]=0
+HELP[render_evidence.py]=0
+
+===== 8. Input, output and binary hashes =====
+49d630b3ecc1d6f870d47743522bdd520d04e36d3c354f153a061d77670d1adb  /Volumes/外挂/cache/wemm-embedding-omni-9B-official/config.json
+4773b760be4a316c71d9718cc4cd5299a876b326b7ab665d1184a9aeebb8b05b  /Volumes/外挂/cache/wemm-embedding-omni-9B-official/tokenizer.json
+1fc5c245a8105b366e6bb103d448e462fda0e1177405f02678aa0c7b3f1dbeb3  /Volumes/外挂/cache/wemm-embedding-omni-9B-official/tokenizer_config.json
+27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516  /Volumes/外挂/cache/wemm-embedding-omni-9B-official/preprocessor_config.json
+d02a1468d5431efc819c7a081e1ba912eecb0edcf4d2de8897c0e79aae59b135  /Volumes/外挂/cache/wemm-embedding-omni-9B-official/processor_config.json
+7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13  /Volumes/外挂/cache/wemm-embedding-omni-9B-official/video_preprocessor_config.json
+binary: 0dc08e08bcce76ca7d40591d2f74ea3fd15fa9606eecd111f5924a8c3f15facc  build/ghost-ane-embed
+--- otool -L build/ghost-ane-embed ---
+build/ghost-ane-embed:
+	/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate (compatibility version 1.0.0, current version 4.0.0)
+	/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+	/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation (compatibility version 1.0.0, current version 2.0.0)
+	/System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia (compatibility version 1.0.0, current version 3385.14.5)
+	/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo (compatibility version 1.2.0, current version 776.2.0)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 5027.1.8)
+	/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 2050.1.6)
+	/System/Library/Frameworks/CoreML.framework/Versions/A/CoreML (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 5027.1.8)
+	/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/IOSurface.framework/Versions/A/IOSurface (compatibility version 1.0.0, current version 1.0.0)
+	/usr/lib/libicucore.A.dylib (compatibility version 1.0.0, current version 78.1.0)
+	/usr/lib/libz.1.dylib (compatibility version 1.0.0, current version 1.2.12)
+	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 2200.32.0)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+
+===== 9. Worktree hygiene =====
+git diff --check: exit 0 (no output)
+source /Volumes/ hardcodes: 0
+
+===== 10. Renderer synthetic-data smoke (tool code-path only; NOT measured vectors) =====
+command: render_evidence.py --manifest /Volumes/外挂/cache/ghostane-t54g-omni-9b-video-cache/logs/render-smoke/manifest.json --report /Volumes/外挂/cache/ghostane-t54g-omni-9b-video-cache/logs/render-smoke/report.json --compare /Volumes/外挂/cache/ghostane-t54g-omni-9b-video-cache/logs/render-smoke/compare.json --preflight /Volumes/外挂/cache/ghostane-t54g-omni-9b-video-cache/logs/preflight-9b-geometry.json --out /Volumes/外挂/cache/ghostane-t54g-omni-9b-video-cache/logs/render-smoke/out.md
+exit: 0; output: 150 lines; synthetic values only (0.9995 placeholder in smoke inputs), not real acceptance data.
+observed: NFC/7-dim MRL row renders 21/21, preflight table shows nfc7/same_clip/rendered_ts_equal fields, no exceptions.
