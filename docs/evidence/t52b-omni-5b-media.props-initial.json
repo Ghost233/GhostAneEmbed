@@ -1,0 +1,102 @@
+{
+  "object": "model",
+  "id": "wemm-embedding-omni-5b",
+  "model": "wemm-embedding-omni-5b",
+  "alias": "",
+  "underlying_model": "wemm-embedding-omni-5b",
+  "owned_by": "ghostane",
+  "context_length": 32768,
+  "max_context_length": 32768,
+  "allow_truncate": false,
+  "truncation_policy": "reject-overlong",
+  "modalities": [
+    "text",
+    "image",
+    "video",
+    "audio"
+  ],
+  "modality_towers": {
+    "text": {
+      "available": true,
+      "loaded": true,
+      "state": "loaded"
+    },
+    "vision": {
+      "available": true,
+      "loaded": false,
+      "state": "unloaded"
+    },
+    "audio": {
+      "available": true,
+      "loaded": false,
+      "state": "unloaded"
+    }
+  },
+  "output_dimensions": 2560,
+  "mrl_dimensions": [
+    64,
+    128,
+    256,
+    512,
+    1024,
+    2560
+  ],
+  "normalization": "bf16_prefix",
+  "pooling": "last",
+  "pooling_normalization": "bf16_prefix",
+  "pooling_marker": "<embedding>",
+  "pooling_marker_token_id": 248077,
+  "profile": "ane-fp16+cpu-fp32",
+  "compute_units": "privateANE+CPU",
+  "requested_quant": "original",
+  "source_dtype": "bf16-safetensors",
+  "effective_profile": "ane-fp16+cpu-fp32",
+  "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+  "weight_precision": "fp16",
+  "activation_precision": "fp16",
+  "weight_quantization": "none",
+  "function": "wemm_ane_32l_h2560_64",
+  "bucket_tokens": 64,
+  "weight_source_sha256": "1d4c803a6109544a16e8bebf0a11a85017eb683b91a59073781abc7d6fd6cdea",
+  "weight_source_files": {
+    "config.json": "deed51f57083845b5a66ded30cc2cc7d50702e9246dd2a3c92bc951c51b6ff65",
+    "model-00001-of-00003.safetensors": "c1ce19d8eaa1fc200c118e5119a23b2bb931735fcafa041d49cd6aa8221ebf3b",
+    "model-00002-of-00003.safetensors": "8b5bdfcfdd84ebc6b38a6454cf7204a02cd830c3159591e1e4ff555f4b26cbf5",
+    "model-00003-of-00003.safetensors": "d661e0478f103b8f901dad3e4e05b1ee038fd575ab16d25c218aa27d4d8fd7ca",
+    "model.safetensors.index.json": "9a95fa3849c4fb50787a8f6391c8379a48ceee32a0cc7f74a2bacb5982ed5d7c",
+    "tokenizer.json": "9f42668a40f4f3e71cbd14654cc87c86d10a22181188399bbc75bc878799fabe"
+  },
+  "vision_source": {
+    "available": true,
+    "state": "unloaded",
+    "format": "safetensors",
+    "file": "model-00003-of-00003.safetensors",
+    "sha256": "d661e0478f103b8f901dad3e4e05b1ee038fd575ab16d25c218aa27d4d8fd7ca",
+    "source_dtype": "bf16-safetensors",
+    "architecture": "qwen3_5",
+    "projector_type": "qwen3vl_merger",
+    "profile": "cpu-fp32",
+    "compute_units": "cpu",
+    "execution": "accelerate-cblas-sgemm+scalar-fp32",
+    "blocks": 24,
+    "hidden": 1024,
+    "out_hidden": 2560,
+    "source_tensors": 297,
+    "weight_tensors": 297,
+    "weight_bytes_fp32": 1334056960,
+    "tensor_type_counts": {},
+    "detail": "Qwen3.5 vision tower (24 blocks, hidden=1024) + spatial merger 4096->4096->2560 present in read-only safetensors; CPU FP32 weights load lazily"
+  },
+  "index_signature_algorithm": "sha256",
+  "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+  "index_signature": "2f6fe29e8cc19851e6ea5ebb6f85263dfff88473a2f394c7d946f745116343e9",
+  "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-5b|dimensions=2560|normalization=bf16_prefix|weight_source_sha256=1d4c803a6109544a16e8bebf0a11a85017eb683b91a59073781abc7d6fd6cdea|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+  "index_signatures": {
+    "64": "c90ef97fe56be451edccf324a6991027210843050aef686e98ddc29c7b428efa",
+    "128": "460d4636ab8a1a255cc8227ed1f249e1dd86a1083207041c2af1000daa2f90d9",
+    "256": "30c036d50287f0d621c640bb37b4843f370c6e3f4182040a3a742d9be0a008aa",
+    "512": "517d083f670b601efe35c7d88528eaf3130655f14913bc8c1a35500e070e80af",
+    "1024": "58915e774def3c6abd9660e065e590f0dc4eb280870918346c79170bf78fed76",
+    "2560": "2f6fe29e8cc19851e6ea5ebb6f85263dfff88473a2f394c7d946f745116343e9"
+  }
+}

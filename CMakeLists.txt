@@ -207,6 +207,11 @@ if(BUILD_TESTING)
   target_compile_options(wemm_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_audio COMMAND wemm_audio_tests)
 
+  # T52b: native media prompt/tokenizer parity against an external official reference manifest.
+  add_executable(wemm_media_tokenizer_tests tests/wemm_media_tokenizer_tests.cpp)
+  target_link_libraries(wemm_media_tokenizer_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_media_tokenizer_tests PRIVATE -Wall -Wextra -Wpedantic)
+
   # T43b: pure C++ interleaved prompt/position planning tests.
   add_executable(wemm_interleave_tests tests/wemm_interleave_tests.cpp)
   target_link_libraries(wemm_interleave_tests PRIVATE ghostane_core)

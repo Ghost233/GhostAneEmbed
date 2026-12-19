@@ -263,6 +263,23 @@ void test_dynamic_audio_config_mel_and_multishard() {
             g01.group_tokens == std::vector<int>({50, 250}) && g01.audio_tokens == 300 &&
             g01.timestamps.size() == 2 && g01.timestamps[0] == 0.0 && g01.timestamps[1] == 5.0,
         "0.1 s/token grouping yields {50,250} for 5.2 s audio");
+  // T52b Omni-5B: 0.1 s/token means 300 tokens per 30 s chunk; 30.2 s spans two chunks
+  // and the trailing group carries the remaining 2 tokens plus 298 padded tokens.
+  {
+    ghostane::WemmAudioFeatures f128_01;
+    const bool ok128_01 = ghostane::prepare_wemm_audio_features(zero, 128, 0.1, &f128_01, &err);
+    check(ok128_01 && f128_01.mel_bins == 128 && f128_01.chunks == 1 && f128_01.audio_tokens == 300 &&
+              f128_01.second_per_window == 0.1 &&
+              f128_01.input_features.size() == static_cast<std::size_t>(128) * 3000,
+          "128-mel features with 0.1 s window produce [1,128,3000] and 300 tokens: " + err);
+    ghostane::WemmAudioGroups g01_long;
+    const bool ok_long = ghostane::wemm_build_audio_groups(483200, 2, 0.1, 300, &g01_long, &err);
+    const std::vector<double> long_ts = {0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0};
+    check(ok_long && g01_long.audio_tokens == 600 && g01_long.chunks == 2 &&
+              g01_long.group_tokens == std::vector<int>({50, 50, 50, 50, 50, 50, 300}) &&
+              g01_long.timestamps == long_ts,
+          "0.1 s/token grouping yields 2 chunks / 600 tokens and {50x6,300} for 30.2 s audio");
+  }
 
   // Tiny synthetic multi-shard audio tower with encoder_width != qformer_hidden_size.
   const fs::path base = fs::temp_directory_path() / ("ghostane-t52a-aud-" + std::to_string(::getpid()));
