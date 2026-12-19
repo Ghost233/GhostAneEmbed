@@ -19,6 +19,7 @@
 #include "wemm_embedding.h"
 #include "wemm_model.h"
 #include "wemm_tensor.h"
+#include "wemm_vision.h"
 #include "wemm_weights.h"
 
 namespace fs = std::filesystem;
@@ -1181,6 +1182,122 @@ void test_wemm_4b_vl_config_loading(const fs::path &root) {
         "4B and Omni-5B IndexSignatures are strictly isolated");
 }
 
+// T54j: WeMM-Embedding-9B is the non-audio 4096/32 VL checkpoint with a
+// 27-block Qwen3.5 vision tower (hidden=1152, out_hidden=4096) and a
+// checkpoint-specific Qwen3VL video_processor.longest_edge=25165824. Its
+// identity must stay distinct from Omni-9B and its config must drive the
+// shared video rules and vision geometry rather than 4B constants.
+void test_wemm_9b_vl_config_loading(const fs::path &root) {
+  std::printf("\n[T54j WeMM 9B non-audio VL config loading]\n");
+  std::string layer_types;
+  for (int i = 0; i < 32; ++i) {
+    if (!layer_types.empty()) layer_types += ",";
+    layer_types += (i % 4 == 3) ? "\"full_attention\"" : "\"linear_attention\"";
+  }
+  const std::string config_9b =
+      "{\n"
+      "  \"architectures\": [\"Qwen3_5ForConditionalGeneration\"],\n"
+      "  \"auto_map\": {\"AutoModel\": \"modeling_wemm_embedding.WeMMEmbedding\",\n"
+      "                \"AutoModelForCausalLM\": \"modeling_wemm_embedding.WeMMEmbedding\"},\n"
+      "  \"model_type\": \"qwen3_5\", \"tie_word_embeddings\": false,\n"
+      "  \"image_token_id\": 248056, \"video_token_id\": 248057,\n"
+      "  \"vision_start_token_id\": 248053, \"vision_end_token_id\": 248054,\n"
+      "  \"matryoshka_dimensions\": [64, 128, 256, 512, 1024, 2048, 4096],\n"
+      "  \"text_config\": {\n"
+      "    \"model_type\": \"qwen3_5_text\",\n"
+      "    \"hidden_size\": 4096, \"num_hidden_layers\": 32,\n"
+      "    \"num_attention_heads\": 16, \"num_key_value_heads\": 4, \"head_dim\": 256,\n"
+      "    \"linear_num_key_heads\": 16, \"linear_num_value_heads\": 32,\n"
+      "    \"linear_key_head_dim\": 128, \"linear_value_head_dim\": 128,\n"
+      "    \"linear_conv_kernel_dim\": 4, \"intermediate_size\": 12288,\n"
+      "    \"rms_norm_eps\": 1e-6, \"max_position_embeddings\": 262144, \"vocab_size\": 248078,\n"
+      "    \"hidden_act\": \"silu\", \"attention_bias\": false, \"attn_output_gate\": true,\n"
+      "    \"tie_word_embeddings\": false,\n"
+      "    \"rope_parameters\": {\"rope_theta\": 10000000, \"partial_rotary_factor\": 0.25},\n"
+      "    \"layer_types\": [" + layer_types + "]\n"
+      "  },\n"
+      "  \"vision_config\": {\n"
+      "    \"model_type\": \"qwen3_5\", \"depth\": 27, \"hidden_size\": 1152, \"num_heads\": 16,\n"
+      "    \"intermediate_size\": 4304, \"out_hidden_size\": 4096, \"in_channels\": 3,\n"
+      "    \"patch_size\": 16, \"spatial_merge_size\": 2, \"temporal_patch_size\": 2,\n"
+      "    \"num_position_embeddings\": 2304, \"hidden_act\": \"gelu_pytorch_tanh\",\n"
+      "    \"deepstack_visual_indexes\": []\n"
+      "  }\n"
+      "}\n";
+  const std::string processor_9b =
+      R"({"video_processor":{"patch_size":16,"merge_size":2,"temporal_patch_size":2,)"
+      R"("do_sample_frames":true,"fps":2,"min_frames":4,"max_frames":768,)"
+      R"("resample":3,"size":{"shortest_edge":4096,"longest_edge":25165824}}})";
+
+  const fs::path dir_9b = root / "vl_9b";
+  write_text(dir_9b / "config.json", config_9b);
+  write_text(dir_9b / "processor_config.json", processor_9b);
+  write_text(dir_9b / "tokenizer.json",
+             R"({"normalizer":{"type":"Sequence","normalizers":[{"type":"Replace","pattern":{"Regex":"\n$"},"content":""},{"type":"NFC"}]},"added_tokens":[{"id":248044,"content":"<\u200b|endoftext|>"},{"id":248077,"content":"<embedding>"}]})");
+  check(ghostane::is_wemm_vl_config_json((dir_9b / "config.json").string()),
+        "9B HF-packaged config is recognized as a WeMM VL checkpoint");
+
+  std::string err;
+  const ghostane::WemmConfig cfg = ghostane::load_wemm_config(dir_9b.string());
+  check(!cfg.has_audio, "9B config sets has_audio=false");
+  check(ghostane::wemm_model_name(cfg) == "wemm-embedding-9b",
+        "9B loads as wemm-embedding-9b, distinct from wemm-embedding-omni-9b");
+  check(cfg.hidden_size == 4096 && cfg.num_hidden_layers == 32 && cfg.intermediate_size == 12288 &&
+            cfg.linear_layers() == 24 && cfg.full_attention_layers() == 8,
+        "9B text trunk geometry: 32 layers (24 GDN + 8 full attention), H=4096, I=12288");
+  check(cfg.linear_num_key_heads == 16 && cfg.linear_num_value_heads == 32 && cfg.head_dim == 256 &&
+            cfg.num_attention_heads == 16 && cfg.num_key_value_heads == 4,
+        "9B asymmetric GDN and GQA geometry preserved from config");
+  check(cfg.output_dimension == 4096, "9B defaults output_dimension to hidden_size=4096");
+  check(cfg.mrl_dimensions == std::vector<int>({64, 128, 256, 512, 1024, 2048, 4096}),
+        "9B full MRL dimension set [64,128,256,512,1024,2048,4096]");
+  check(cfg.embedding_token_id == 248077, "9B reads <embedding> id 248077 from tokenizer.json");
+  check(cfg.pooling_type == "LAST" && cfg.pooling_normalization == "bf16_prefix",
+        "9B defaults to native LAST pooling with bf16_prefix normalization");
+  check(cfg.max_tokens == 32768, "9B max_tokens caps 262144 positions to supported 32768 boundary");
+  check(ghostane::wemm_function_name(cfg, 64) == "wemm_ane_32l_h4096_64",
+        "9B function_name is wemm_ane_32l_h4096_64");
+  check(ghostane::validate_wemm_config(cfg, &err), "9B config validates: " + err);
+  const ghostane::WemmVideoRules &vr = cfg.video_rules;
+  check(vr.sampler == ghostane::WemmVideoSampler::kQwenVlSmartNframes &&
+            vr.resize_kernel == ghostane::WemmVideoResizeKernel::kTorchvisionAntialias && vr.qwen3vl_prompt &&
+            vr.sample_fps == 2.0 && vr.min_frames == 4 && vr.max_frames == 768 && vr.resize_factor == 32 &&
+            vr.min_pixels == 131072 && vr.max_pixels == 786432.0 &&
+            vr.total_pixels == 128000.0 * 1024.0 * 0.9 && vr.max_pixels_floor == 137625 &&
+            vr.processor_resize_factor == 32 && vr.processor_min_pixels == 4096 &&
+            vr.processor_max_pixels == 25165824LL,
+        "9B selects VL qwen_vl_utils rules and reads video_processor stage 4096..25165824 from checkpoint");
+
+  ghostane::WemmVisionGeometry geom;
+  check(ghostane::parse_wemm_vision_config_json(dir_9b.string(), &geom, &err) && geom.depth == 27 &&
+            geom.hidden_size == 1152 && geom.num_heads == 16 && geom.intermediate_size == 4304 &&
+            geom.out_hidden_size == 4096 && geom.num_position_embeddings == 2304 && geom.patch_size == 16 &&
+            geom.spatial_merge_size == 2 && geom.temporal_patch_size == 2 &&
+            geom.weight_tensor_count() == 333 && geom.weight_bytes_fp32() == 1824041920ULL,
+        "9B vision geometry is config-driven: 27 blocks H=1152 I=4304 out=4096, 333 tensors / 1824041920 FP32 bytes: " + err);
+
+  ghostane::WemmConfig omni9 = cfg;
+  omni9.architectures = "WeMMEmbeddingOmniModel";
+  omni9.has_audio = true;
+  check(ghostane::wemm_model_name(omni9) == "wemm-embedding-omni-9b" &&
+            ghostane::wemm_model_name(omni9) != ghostane::wemm_model_name(cfg),
+        "non-audio 9B and Omni-9B model identities are strictly distinct");
+  ghostane::ModelMetadata m9b;
+  m9b.model = ghostane::wemm_model_name(cfg);
+  m9b.normalization = cfg.pooling_normalization;
+  m9b.weight_source_sha256 = "9bdeadbeef";
+  m9b.profile = "ane-fp16+cpu-fp32";
+  m9b.compute_units = "privateANE+CPU";
+  m9b.source_dtype = "bf16-safetensors";
+  ghostane::ModelMetadata m9o = m9b;
+  m9o.model = ghostane::wemm_model_name(omni9);
+  check(ghostane::index_signature_preimage(m9b, 4096).find("model=wemm-embedding-9b|dimensions=4096") !=
+            std::string::npos,
+        "9B IndexSignature preimage names wemm-embedding-9b and 4096 dim");
+  check(ghostane::compute_index_signature(m9b, 4096) != ghostane::compute_index_signature(m9o, 4096),
+        "non-audio 9B and Omni-9B IndexSignatures are strictly isolated");
+}
+
 }  // namespace
 
 int main() {
@@ -1196,6 +1313,7 @@ int main() {
     test_omni_5b_asymmetric_gdn_and_three_shards(tmp);
     test_omni_9b_identity_and_4shard_asymmetric_gdn(tmp);
     test_wemm_4b_vl_config_loading(tmp);
+    test_wemm_9b_vl_config_loading(tmp);
   } catch (const std::exception &e) {
     ++g_failures;
     std::printf("EXCEPTION: %s\n", e.what());
