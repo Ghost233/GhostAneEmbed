@@ -243,6 +243,104 @@ struct WemmTokenizer::Impl {
   }
 };
 
+bool WemmTokenizer::from_gguf_metadata(const gguf::Metadata &metadata, WemmTokenizer *out,
+                                         std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  auto meta = [&](const char *key) -> const gguf::MetaValue * {
+    const auto it = metadata.values.find(key);
+    return it == metadata.values.end() ? nullptr : &it->second;
+  };
+  const gguf::MetaValue *model = meta("tokenizer.ggml.model");
+  if (model == nullptr || model->kind != gguf::MetaValue::Kind::String || model->string != "gpt2") {
+    return fail("WeMM GGUF tokenizer.ggml.model is missing or not 'gpt2'");
+  }
+  const gguf::MetaValue *pre = meta("tokenizer.ggml.pre");
+  if (pre == nullptr || pre->kind != gguf::MetaValue::Kind::String || pre->string != "qwen35") {
+    return fail("WeMM GGUF tokenizer.ggml.pre is missing or not 'qwen35'");
+  }
+  const gguf::MetaValue *nfc = meta("tokenizer.ggml.normalizer.nfc");
+  if (nfc == nullptr || nfc->kind != gguf::MetaValue::Kind::Bool || !nfc->boolean) {
+    return fail("WeMM GGUF tokenizer.ggml.normalizer.nfc must be true for the Qwen3.5 tokenizer");
+  }
+  const gguf::MetaValue *tokens = meta("tokenizer.ggml.tokens");
+  if (tokens == nullptr || tokens->kind != gguf::MetaValue::Kind::Strings || tokens->strings.empty()) {
+    return fail("WeMM GGUF tokenizer.ggml.tokens must be a non-empty string array");
+  }
+  const gguf::MetaValue *types = meta("tokenizer.ggml.token_type");
+  if (types == nullptr || types->kind != gguf::MetaValue::Kind::Integers ||
+      types->integers.size() != tokens->strings.size()) {
+    return fail("WeMM GGUF tokenizer.ggml.token_type must be an integer array matching tokens (" +
+                std::to_string(tokens->strings.size()) + " entries)");
+  }
+  const gguf::MetaValue *merges = meta("tokenizer.ggml.merges");
+  if (merges == nullptr || merges->kind != gguf::MetaValue::Kind::Strings || merges->strings.empty()) {
+    return fail("WeMM GGUF tokenizer.ggml.merges must be a non-empty string array");
+  }
+  auto impl = std::make_shared<Impl>();
+  impl->build_byte_table();
+  impl->vocab.resize(tokens->strings.size());
+  impl->embedding_id = -1;
+  for (std::size_t id = 0; id < tokens->strings.size(); ++id) {
+    const std::string &piece = tokens->strings[id];
+    const std::int64_t type = types->integers[id];
+    if (type != 1 && type != 3 && type != 4) {
+      return fail("WeMM GGUF tokenizer.ggml.token_type[" + std::to_string(id) + "]=" + std::to_string(type) +
+                  " is unsupported (expected 1 normal, 3 control or 4 user-defined)");
+    }
+    impl->vocab[id] = piece;
+    impl->vocab_ids.emplace(piece, static_cast<int>(id));
+    if (type != 1) impl->added.emplace_back(piece, static_cast<int>(id));
+    if (piece == "<embedding>") {
+      if (impl->embedding_id >= 0 && impl->embedding_id != static_cast<int>(id)) {
+        return fail("WeMM GGUF tokenizer.ggml.tokens contains duplicate <embedding> tokens");
+      }
+      impl->embedding_id = static_cast<int>(id);
+    }
+  }
+  if (impl->embedding_id < 0) {
+    return fail("WeMM GGUF tokenizer.ggml.tokens has no <embedding> token");
+  }
+  const gguf::MetaValue *eos = meta("tokenizer.ggml.eos_token_id");
+  if (eos == nullptr || eos->kind != gguf::MetaValue::Kind::Integer || eos->integer != impl->embedding_id) {
+    return fail("WeMM GGUF tokenizer.ggml.eos_token_id must equal the <embedding> token id " +
+                std::to_string(impl->embedding_id));
+  }
+  for (std::size_t rank = 0; rank < merges->strings.size(); ++rank) {
+    const std::string &merge = merges->strings[rank];
+    const std::size_t space = merge.find(' ');
+    if (space == std::string::npos || space == 0 || space + 1 >= merge.size() ||
+        merge.find(' ', space + 1) != std::string::npos) {
+      return fail("WeMM GGUF tokenizer.ggml.merges[" + std::to_string(rank) +
+                  "] is malformed (expected 'left right' joined by a single space)");
+    }
+    impl->merge_ranks.emplace(merge, static_cast<int>(rank));
+  }
+  std::sort(impl->added.begin(), impl->added.end(), [](const auto &a, const auto &b) {
+    if (a.first.size() != b.first.size()) return a.first.size() > b.first.size();
+    return a.second < b.second;
+  });
+  // Fixed Qwen3.5 byte-level pre-tokenizer split regex (tokenizer.ggml.pre=qwen35).
+  static const char *kQwen35PretokenizerRegex =
+      R"REGEX((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+)REGEX";
+  UParseError parse_error{};
+  UErrorCode status = U_ZERO_ERROR;
+  impl->regex = uregex_openC(kQwen35PretokenizerRegex, 0, &parse_error, &status);
+  if (U_FAILURE(status) || impl->regex == nullptr) {
+    return fail("cannot compile WeMM GGUF tokenizer qwen35 pre-tokenizer regex");
+  }
+  if (out != nullptr) {
+    WemmTokenizer tokenizer;
+    tokenizer.impl_ = impl;
+    tokenizer.embedding_token_id_ = impl->embedding_id;
+    *out = std::move(tokenizer);
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
 WemmTokenizer WemmTokenizer::load(const std::string &tokenizer_json_path) {
   WemmTokenizer tokenizer;
   auto impl = std::make_shared<Impl>();

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "gemma_mlx_converter.h"
+#include "wemm_gguf_source.h"
 #include "wemm_model.h"
 
 namespace ghostane {
@@ -347,6 +348,10 @@ WemmWeightSource::WemmWeightSource(const SafetensorsFile &file) : file_(&file), 
 WemmWeightSource::WemmWeightSource(const SafetensorsFile &file, const WemmMlxQuantizationPlan &plan)
     : file_(&file), mlx_(true), plan_(plan), source_dtype_(plan.source_dtype) {}
 
+WemmWeightSource::WemmWeightSource(const gguf::MappedModel &model) : file_(nullptr), gguf_(&model), mlx_(false) {
+  source_dtype_ = wemm_gguf_source_dtype(model);
+}
+
 std::unique_ptr<WemmWeightSource> WemmWeightSource::open(const std::string &model_dir,
                                                          const SafetensorsFile &file, std::string *error) {
   const std::string path = model_dir + "/config.json";
@@ -380,6 +385,13 @@ std::unique_ptr<WemmWeightSource> WemmWeightSource::open(const std::string &mode
   return std::make_unique<WemmWeightSource>(file, plan);
 }
 
+std::unique_ptr<WemmWeightSource> WemmWeightSource::open_gguf(const gguf::MappedModel &model, std::string *error) {
+  if (!model.valid()) return fail(error, "WeMM GGUF text pack is not a valid read-only mapping"), nullptr;
+  std::unique_ptr<WemmWeightSource> source(new WemmWeightSource(model));
+  if (error != nullptr) error->clear();
+  return source;
+}
+
 const WemmMlxModuleQuantization *WemmWeightSource::find_rule(const std::string &module) const {
   if (!mlx_) return nullptr;
   for (const WemmMlxModuleQuantization &entry : plan_.modules) {
@@ -388,10 +400,33 @@ const WemmMlxModuleQuantization *WemmWeightSource::find_rule(const std::string &
   return nullptr;
 }
 
-bool WemmWeightSource::contains(const std::string &name) const { return file_->contains(name); }
+bool WemmWeightSource::contains(const std::string &name) const {
+  if (gguf_ != nullptr) {
+    const WemmGgufTensorMapping *mapping = wemm_gguf_find_by_canonical(name);
+    return mapping != nullptr && gguf_->find_tensor(mapping->gguf) != nullptr;
+  }
+  return file_->contains(name);
+}
 
 bool WemmWeightSource::describe(const std::string &name, std::string *dtype,
                                 std::vector<std::int64_t> *shape, std::string *error) const {
+  if (gguf_ != nullptr) {
+    const WemmGgufTensorMapping *mapping = wemm_gguf_find_by_canonical(name);
+    if (mapping == nullptr) {
+      return fail(error, "WeMM GGUF text pack has no canonical tensor mapping for '" + name + "'");
+    }
+    const gguf::TensorInfo *info = gguf_->find_tensor(mapping->gguf);
+    if (info == nullptr) {
+      return fail(error, "WeMM GGUF text pack is missing tensor '" + mapping->gguf + "' (canonical '" + name + "')");
+    }
+    if (!wemm_gguf_validate_tensor(*mapping, *info, error)) return false;
+    if (dtype != nullptr) {
+      *dtype = (info->ggml_type == 8 || gguf::is_k_quant_type(info->ggml_type)) ? std::string("F32") : info->type_name;
+    }
+    if (shape != nullptr) *shape = mapping->canonical_shape;
+    if (error != nullptr) error->clear();
+    return true;
+  }
   const std::string suffix = ".weight";
   const bool is_weight = name.size() > suffix.size() &&
                          name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
@@ -574,6 +609,17 @@ bool WemmWeightSource::decode_quantized_row(const std::string &module, const Wem
 }
 
 bool WemmWeightSource::to_float32(const std::string &name, std::vector<float> *out, std::string *error) const {
+  if (gguf_ != nullptr) {
+    const WemmGgufTensorMapping *mapping = wemm_gguf_find_by_canonical(name);
+    if (mapping == nullptr) {
+      return fail(error, "WeMM GGUF text pack has no canonical tensor mapping for '" + name + "'");
+    }
+    std::vector<float> values;
+    if (!wemm_gguf_decode_tensor(*gguf_, *mapping, &values, error)) return false;
+    if (out != nullptr) *out = std::move(values);
+    if (error != nullptr) error->clear();
+    return true;
+  }
   const std::string suffix = ".weight";
   if (name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) {
     const std::string module = name.substr(0, name.size() - suffix.size());
@@ -601,6 +647,90 @@ bool WemmWeightSource::to_float32(const std::string &name, std::vector<float> *o
 
 bool WemmWeightSource::row_to_float32(const std::string &name, std::int64_t row, std::vector<float> *out,
                                       std::string *error) const {
+  if (gguf_ != nullptr) {
+    const WemmGgufTensorMapping *mapping = wemm_gguf_find_by_canonical(name);
+    if (mapping == nullptr) {
+      return fail(error, "WeMM GGUF text pack has no canonical tensor mapping for '" + name + "'");
+    }
+    if (mapping->canonical_shape.size() != 2) {
+      return fail(error, "WeMM GGUF tensor '" + mapping->gguf + "' row lookup requires a 2-D tensor");
+    }
+    const std::int64_t rows = mapping->canonical_shape[0];
+    const std::int64_t cols = mapping->canonical_shape[1];
+    if (row < 0 || row >= rows) {
+      return fail(error, "row " + std::to_string(row) + " is out of range for tensor '" + mapping->gguf + "'");
+    }
+    if (mapping->transform != WemmGgufTensorMapping::Transform::kNone) {
+      std::vector<float> values;
+      if (!wemm_gguf_decode_tensor(*gguf_, *mapping, &values, error)) return false;
+      const std::size_t cols_u = static_cast<std::size_t>(cols);
+      if (out != nullptr) {
+        out->assign(values.begin() + static_cast<std::size_t>(row) * cols_u,
+                    values.begin() + static_cast<std::size_t>(row + 1) * cols_u);
+      }
+      if (error != nullptr) error->clear();
+      return true;
+    }
+    const gguf::TensorInfo *info = gguf_->find_tensor(mapping->gguf);
+    if (info == nullptr) {
+      return fail(error, "WeMM GGUF text pack is missing tensor '" + mapping->gguf + "' (canonical '" + name + "')");
+    }
+    if (!wemm_gguf_validate_tensor(*mapping, *info, error)) return false;
+    const std::uint8_t *base = gguf_->tensor_bytes(*info);
+    std::vector<float> values;
+    if (cols <= 0) return fail(error, "WeMM GGUF tensor '" + mapping->gguf + "' has invalid row width");
+    const std::uint64_t cols_u = static_cast<std::uint64_t>(cols);
+    if (info->ggml_type == 0) {
+      const std::uint64_t stride = cols_u * 4ull;
+      values.resize(static_cast<std::size_t>(cols));
+      for (std::int64_t i = 0; i < cols; ++i) {
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, base + static_cast<std::uint64_t>(row) * stride + static_cast<std::uint64_t>(i) * 4ull, 4);
+        std::memcpy(&values[static_cast<std::size_t>(i)], &bits, 4);
+      }
+    } else if (info->ggml_type == 1 || info->ggml_type == 30) {
+      const std::uint64_t stride = cols_u * 2ull;
+      values.resize(static_cast<std::size_t>(cols));
+      for (std::int64_t i = 0; i < cols; ++i) {
+        const std::uint8_t *p = base + static_cast<std::uint64_t>(row) * stride + static_cast<std::uint64_t>(i) * 2ull;
+        const std::uint16_t bits = static_cast<std::uint16_t>(p[0] | (static_cast<std::uint16_t>(p[1]) << 8));
+        if (info->ggml_type == 1) {
+          values[static_cast<std::size_t>(i)] = float16_bits_to_float(bits);
+        } else {
+          const std::uint32_t widened = static_cast<std::uint32_t>(bits) << 16;
+          float value = 0.0f;
+          std::memcpy(&value, &widened, 4);
+          values[static_cast<std::size_t>(i)] = value;
+        }
+      }
+    } else if (info->ggml_type == 8) {
+      if (cols_u % gguf::kQ8_0BlockElements != 0) {
+        return fail(error, "WeMM GGUF tensor '" + mapping->gguf + "' Q8_0 row width is not block aligned");
+      }
+      const std::uint64_t blocks = cols_u / gguf::kQ8_0BlockElements;
+      const std::uint64_t stride = blocks * gguf::kQ8_0BlockBytes;
+      std::string decode_error;
+      if (!gguf::q8_0_dequantize(base + static_cast<std::uint64_t>(row) * stride, stride, cols_u, &values, &decode_error)) {
+        return fail(error, "tensor '" + info->name + "' row decode failed: " + decode_error);
+      }
+    } else if (gguf::is_k_quant_type(info->ggml_type)) {
+      if (cols_u % gguf::kKQuantBlockElements != 0) {
+        return fail(error, "WeMM GGUF tensor '" + mapping->gguf + "' K-quant row width is not super-block aligned");
+      }
+      const std::uint64_t blocks = cols_u / gguf::kKQuantBlockElements;
+      const std::uint64_t stride = blocks * gguf::k_quant_block_bytes(info->ggml_type);
+      std::string decode_error;
+      if (!gguf::k_quant_dequantize(info->ggml_type, base + static_cast<std::uint64_t>(row) * stride, stride, cols_u,
+                                    &values, &decode_error)) {
+        return fail(error, "tensor '" + info->name + "' row decode failed: " + decode_error);
+      }
+    } else {
+      return fail(error, "tensor '" + info->name + "' has unsupported GGML type " + info->type_name + " for row lookup");
+    }
+    if (out != nullptr) *out = std::move(values);
+    if (error != nullptr) error->clear();
+    return true;
+  }
   const std::string suffix = ".weight";
   if (name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) {
     const std::string module = name.substr(0, name.size() - suffix.size());
@@ -710,6 +840,21 @@ bool WemmWeightSource::validate_quantized_tensor(const std::string &module,
 bool WemmWeightSource::validate_tensor(const std::string &name,
                                         const std::vector<std::int64_t> &expected_shape,
                                         std::string *error) const {
+  if (gguf_ != nullptr) {
+    const WemmGgufTensorMapping *mapping = wemm_gguf_find_by_canonical(name);
+    if (mapping == nullptr) {
+      return fail(error, "WeMM GGUF text pack has no canonical tensor mapping for '" + name + "'");
+    }
+    if (mapping->canonical_shape != expected_shape) {
+      return fail(error, "WeMM GGUF tensor '" + mapping->gguf + "' has canonical shape " +
+                             shape_string(mapping->canonical_shape) + ", expected " + shape_string(expected_shape));
+    }
+    const gguf::TensorInfo *info = gguf_->find_tensor(mapping->gguf);
+    if (info == nullptr) {
+      return fail(error, "WeMM GGUF text pack is missing tensor '" + mapping->gguf + "' (canonical '" + name + "')");
+    }
+    return wemm_gguf_validate_tensor(*mapping, *info, error);
+  }
   const std::string suffix = ".weight";
   const bool is_weight = name.size() > suffix.size() &&
                          name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
@@ -849,6 +994,12 @@ bool WemmWeightSource::validate_mlx_inventory(const WemmConfig &config, std::str
 
 bool WemmWeightSource::validate_dense_inventory(const WemmConfig &config, std::string *error) const {
   return validate_inventory(config, false, error);
+}
+
+bool WemmWeightSource::validate_gguf_inventory(const WemmConfig &config, std::string *error) const {
+  (void)config;
+  if (gguf_ == nullptr) return fail(error, "WeMM GGUF inventory validation requires a GGUF-backed weight source");
+  return wemm_gguf_validate_inventory(*gguf_, error);
 }
 
 }  // namespace ghostane

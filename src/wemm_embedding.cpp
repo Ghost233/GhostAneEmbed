@@ -19,6 +19,7 @@
 #include "quant_selection.h"
 #include "wemm_tokenizer.h"
 #include "wemm_audio.h"
+#include "wemm_gguf_source.h"
 #include "wemm_mlx_source.h"
 #include "wemm_task_prompt.h"
 #include "wemm_video.h"
@@ -48,6 +49,11 @@ double peak_rss_mb() {
   if (::getrusage(RUSAGE_SELF, &usage) != 0) return 0.0;
   // macOS reports ru_maxrss in bytes.
   return static_cast<double>(usage.ru_maxrss) / (1024.0 * 1024.0);
+}
+
+std::string path_basename(const std::string &path) {
+  const std::size_t slash = path.find_last_of('/');
+  return slash == std::string::npos ? path : path.substr(slash + 1);
 }
 
 std::string read_small_file(const std::string &path) {
@@ -156,8 +162,13 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     if (error != nullptr) *error = message;
     return nullptr;
   };
+  // T26: a regular file argument selects the self-contained WeMM GGUF text-pack
+  // importer; directories keep the safetensors / MLX affine source paths.
+  const bool gguf_source = wemm_gguf_path_is_file(options.model_dir);
   std::string validation_error;
-  if (!validate_wemm_model_directory(options.model_dir, &validation_error)) {
+  if (gguf_source) {
+    if (!validate_wemm_gguf_file(options.model_dir, &validation_error)) return fail(validation_error);
+  } else if (!validate_wemm_model_directory(options.model_dir, &validation_error)) {
     return fail(validation_error);
   }
   if (!ane_quant_supported_for_backend(AneQuantBackend::kWemmAnE, options.quant)) {
@@ -173,17 +184,35 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
 
   const double tokenizer_start = now_ms();
   try {
-    s.tokenizer = WemmTokenizer::load(options.model_dir + "/tokenizer.json");
+    if (gguf_source) {
+      std::string metadata_error;
+      const std::optional<gguf::Metadata> metadata = gguf::read_metadata(options.model_dir, &metadata_error);
+      if (!metadata) throw std::runtime_error(metadata_error);
+      std::string tokenizer_error;
+      if (!WemmTokenizer::from_gguf_metadata(*metadata, &s.tokenizer, &tokenizer_error)) {
+        throw std::runtime_error(tokenizer_error);
+      }
+    } else {
+      s.tokenizer = WemmTokenizer::load(options.model_dir + "/tokenizer.json");
+    }
   } catch (const std::exception &e) {
-    return fail(std::string("failed to load WeMM tokenizer.json: ") + e.what());
+    return fail(std::string("failed to load WeMM tokenizer") +
+                (gguf_source ? " from GGUF tokenizer.ggml.* metadata: " : " from tokenizer.json: ") + e.what());
   }
   s.info.tokenizer_load_ms = now_ms() - tokenizer_start;
   s.info.vocab_size = s.tokenizer.vocab_size();
   s.info.embedding_token_id = s.tokenizer.embedding_token_id();
-  try {
-    s.task_prompts = WemmTaskPrompts::load_from_model_dir(options.model_dir);
-  } catch (const std::exception &e) {
-    return fail(std::string("failed to load WeMM config_sentence_transformers.json prompts: ") + e.what());
+  if (gguf_source) {
+    // Official WeMM GGUF language packs carry no SentenceTransformers prompts
+    // catalog; raw/query/document therefore use the native user-turn template
+    // with no fabricated prefix (the T25a empty-catalog contract).
+    s.task_prompts = WemmTaskPrompts{};
+  } else {
+    try {
+      s.task_prompts = WemmTaskPrompts::load_from_model_dir(options.model_dir);
+    } catch (const std::exception &e) {
+      return fail(std::string("failed to load WeMM config_sentence_transformers.json prompts: ") + e.what());
+    }
   }
 
   if (!ane_quant_is_implemented(options.quant)) {
@@ -202,16 +231,27 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   std::string quant_input_version;
   if (options.quant == AneQuantMode::kAuto) {
     source_identity.prehashed = true;
-    source_identity.config_sha256 = sha256_file(options.model_dir + "/config.json");
-    source_identity.tokenizer_sha256 = sha256_file(options.model_dir + "/tokenizer.json");
-    const double hash_start = now_ms();
-    source_identity.weights_sha256 = sha256_file(options.model_dir + "/model.safetensors");
-    source_identity.weights_hash_ms = now_ms() - hash_start;
-    quant_input_version = compute_weight_source_sha256({
-        {"config.json", source_identity.config_sha256},
-        {"model.safetensors", source_identity.weights_sha256},
-        {"tokenizer.json", source_identity.tokenizer_sha256},
-    });
+    if (gguf_source) {
+      const double hash_start = now_ms();
+      const std::string source_sha = sha256_file(options.model_dir);
+      source_identity.weights_hash_ms = now_ms() - hash_start;
+      // Config and tokenizer metadata are embedded in the single GGUF file.
+      source_identity.config_sha256 = source_sha;
+      source_identity.tokenizer_sha256 = source_sha;
+      source_identity.weights_sha256 = source_sha;
+      quant_input_version = compute_weight_source_sha256({{path_basename(options.model_dir), source_sha}});
+    } else {
+      source_identity.config_sha256 = sha256_file(options.model_dir + "/config.json");
+      source_identity.tokenizer_sha256 = sha256_file(options.model_dir + "/tokenizer.json");
+      const double hash_start = now_ms();
+      source_identity.weights_sha256 = sha256_file(options.model_dir + "/model.safetensors");
+      source_identity.weights_hash_ms = now_ms() - hash_start;
+      quant_input_version = compute_weight_source_sha256({
+          {"config.json", source_identity.config_sha256},
+          {"model.safetensors", source_identity.weights_sha256},
+          {"tokenizer.json", source_identity.tokenizer_sha256},
+      });
+    }
   }
   const AneQuantResolution quant_resolution = resolve_ane_quant_policy(
       AneQuantBackend::kWemmAnE, options.quant, s.info.model_name, quant_input_version,
@@ -257,7 +297,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   // Presence is detected from the header; the tower weights are loaded as CPU
   // FP32 and the declared profile honestly reports CPU execution.
   std::string vision_detail;
-  if (wemm_vision_weights_present(options.model_dir, &vision_detail)) {
+  if (!gguf_source && wemm_vision_weights_present(options.model_dir, &vision_detail)) {
     std::string vision_load_error;
     std::shared_ptr<const WemmVisionTower> vision = WemmVisionTower::load(options.model_dir, &vision_load_error);
     if (!vision) return fail(std::string("WeMM vision tower preparation failed: ") + vision_load_error);
@@ -276,14 +316,16 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   } else {
     s.info.vision_available = false;
     s.info.vision_state = "unavailable";
-    s.info.vision_detail = vision_detail;
+    s.info.vision_detail = gguf_source
+        ? "text-only WeMM GGUF language pack contains text-trunk tensors only; no vision tower is present (separate media packs are outside T26 scope)"
+        : vision_detail;
   }
 
   // T41: optional audio tower/Q-Former/projector weights in the same
   // read-only safetensors source. Loaded as CPU FP32; the text trunk stays on
   // private ANE and the declared profile reports the honest device split.
   std::string audio_detail;
-  if (wemm_audio_weights_present(options.model_dir, &audio_detail)) {
+  if (!gguf_source && wemm_audio_weights_present(options.model_dir, &audio_detail)) {
     std::string audio_load_error;
     std::shared_ptr<const WemmAudioTower> audio = WemmAudioTower::load(options.model_dir, &audio_load_error);
     if (!audio) return fail(std::string("WeMM audio tower preparation failed: ") + audio_load_error);
@@ -303,7 +345,9 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   } else {
     s.info.audio_available = false;
     s.info.audio_state = "unavailable";
-    s.info.audio_detail = audio_detail;
+    s.info.audio_detail = gguf_source
+        ? "text-only WeMM GGUF language pack contains text-trunk tensors only; no audio tower is present (separate media packs are outside T26 scope)"
+        : audio_detail;
   }
 
   s.metadata.model = s.info.model_name;
@@ -363,21 +407,29 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.quant_selection = quant_resolution.selection;
   s.metadata.function_name = "wemm_ane_24l_64";
   s.metadata.bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
-  const std::string config_sha = source_identity.prehashed
-                                     ? source_identity.config_sha256
-                                     : sha256_file(options.model_dir + "/config.json");
-  const std::string tokenizer_sha = source_identity.prehashed
-                                        ? source_identity.tokenizer_sha256
-                                        : sha256_file(options.model_dir + "/tokenizer.json");
-  const std::string weights_sha =
-      source_identity.prehashed
-          ? source_identity.weights_sha256
-          : (prepare.source_weights_sha256.empty() ? prepare.cache_key : prepare.source_weights_sha256);
-  s.metadata.weight_source_files = {
-      {"config.json", config_sha},
-      {"model.safetensors", weights_sha},
-      {"tokenizer.json", tokenizer_sha},
-  };
+  if (gguf_source) {
+    const std::string weights_sha = source_identity.prehashed
+                                        ? source_identity.weights_sha256
+                                        : (prepare.source_weights_sha256.empty() ? sha256_file(options.model_dir)
+                                                                                  : prepare.source_weights_sha256);
+    s.metadata.weight_source_files = {{path_basename(options.model_dir), weights_sha}};
+  } else {
+    const std::string config_sha = source_identity.prehashed
+                                       ? source_identity.config_sha256
+                                       : sha256_file(options.model_dir + "/config.json");
+    const std::string tokenizer_sha = source_identity.prehashed
+                                          ? source_identity.tokenizer_sha256
+                                          : sha256_file(options.model_dir + "/tokenizer.json");
+    const std::string weights_sha =
+        source_identity.prehashed
+            ? source_identity.weights_sha256
+            : (prepare.source_weights_sha256.empty() ? prepare.cache_key : prepare.source_weights_sha256);
+    s.metadata.weight_source_files = {
+        {"config.json", config_sha},
+        {"model.safetensors", weights_sha},
+        {"tokenizer.json", tokenizer_sha},
+    };
+  }
   s.metadata.weight_source_sha256 = compute_weight_source_sha256(s.metadata.weight_source_files);
   {
     std::string supported;

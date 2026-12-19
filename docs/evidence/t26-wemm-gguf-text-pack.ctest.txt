@@ -1,0 +1,17 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t26-wemm-gguf-text-pack/build
+    Start 14: embedding_http
+1/6 Test #14: embedding_http ...................   Passed    0.02 sec
+    Start 21: model_metadata
+2/6 Test #21: model_metadata ...................   Passed    0.01 sec
+    Start 50: wemm_mlx_source
+3/6 Test #50: wemm_mlx_source ..................   Passed    0.02 sec
+    Start 51: wemm_gguf_source
+4/6 Test #51: wemm_gguf_source .................   Passed    0.57 sec
+    Start 61: ane_quant
+5/6 Test #61: ane_quant ........................   Passed    0.02 sec
+    Start 63: ane_w8a16
+6/6 Test #63: ane_w8a16 ........................   Passed    0.03 sec
+
+100% tests passed out of 6
+
+Total Test time (real) =   0.67 sec
