@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t18b-tmp/rejects/override-affine-global-scale': config.quantization.language_model.layers.0.self_attn.q_proj.global_scale=true is only supported for MLX nvfp4 mode (mode is 'affine')

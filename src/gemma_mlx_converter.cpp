@@ -85,29 +85,40 @@ bool json_integer(const Json &object, const char *key, const std::string &contex
   return true;
 }
 
-// Parses one {group_size, bits, mode} rule (top-level defaults or a per-module
-// override object). mode defaults to "affine" when omitted, matching
-// mlx.nn.QuantizedLinear.to_quantized. Supports affine (2/3/4/5/6/8 bits,
-// group_size 32/64/128), mxfp4 (bits=4, group_size=32) and mxfp8 (bits=8,
-// group_size=32); nvfp4 is explicitly reserved for T18b.
+// Parses one {group_size, bits, mode[, global_scale]} rule (top-level defaults
+// or a per-module override object). mode defaults to "affine" when omitted,
+// matching mlx.nn.QuantizedLinear.to_quantized. Supports affine (2/3/4/5/6/8
+// bits, group_size 32/64/128), mxfp4 (bits=4, group_size=32), mxfp8 (bits=8,
+// group_size=32) and nvfp4 (bits=4, group_size=16, optional global_scale=true
+// for a per-module F32 scalar <module>.global_scale tensor).
 bool parse_quantization_rule(const Json &object, const std::string &context, bool allow_unknown_extra, int *bits,
-                             int *group_size, std::string *mode, std::string *error) {
+                             int *group_size, std::string *mode, bool *global_scale, std::string *error) {
   if (!object.is_object()) return fail(error, context + " must be a JSON object");
   std::string mode_value = "affine";
   if (const Json *mode_field = object.find("mode"); mode_field != nullptr) {
     if (!mode_field->is_string()) {
-      return fail(error, context + ".mode must be a string (\"affine\", \"mxfp4\" or \"mxfp8\")");
+      return fail(error, context + ".mode must be a string (\"affine\", \"mxfp4\", \"mxfp8\" or \"nvfp4\")");
     }
     mode_value = mode_field->as_string();
   }
   const bool affine_mode = mode_value == "affine";
   const bool mxfp4_mode = mode_value == "mxfp4";
   const bool mxfp8_mode = mode_value == "mxfp8";
-  if (!affine_mode && !mxfp4_mode && !mxfp8_mode) {
-    std::string supported = " (supported modes: affine, mxfp4, mxfp8";
-    if (mode_value == "nvfp4") supported += "; 'nvfp4' is reserved for T18b and not implemented";
-    supported += ")";
-    return fail(error, "unsupported MLX quantization mode '" + mode_value + "' in " + context + supported);
+  const bool nvfp4_mode = mode_value == "nvfp4";
+  if (!affine_mode && !mxfp4_mode && !mxfp8_mode && !nvfp4_mode) {
+    return fail(error, "unsupported MLX quantization mode '" + mode_value + "' in " + context +
+                           " (supported modes: affine, mxfp4, mxfp8, nvfp4)");
+  }
+  bool global_scale_value = false;
+  if (const Json *global_scale_field = object.find("global_scale"); global_scale_field != nullptr) {
+    if (!global_scale_field->is_bool()) {
+      return fail(error, context + ".global_scale must be a boolean (true only with mode nvfp4)");
+    }
+    global_scale_value = global_scale_field->as_bool();
+  }
+  if (global_scale_value && !nvfp4_mode) {
+    return fail(error, context + ".global_scale=true is only supported for MLX nvfp4 mode (mode is '" + mode_value +
+                           "')");
   }
   long long bits_value = 0;
   long long group_value = 0;
@@ -131,7 +142,7 @@ bool parse_quantization_rule(const Json &object, const std::string &context, boo
       return fail(error, "unsupported MLX mxfp4 group_size=" + std::to_string(group_value) + " in " + context +
                              " (mxfp4 requires group_size=32, got group_size=" + std::to_string(group_value) + ")");
     }
-  } else {
+  } else if (mxfp8_mode) {
     if (bits_value != 8) {
       return fail(error, "unsupported MLX mxfp8 bits=" + std::to_string(bits_value) + " in " + context +
                              " (mxfp8 requires bits=8, got bits=" + std::to_string(bits_value) + ")");
@@ -140,17 +151,29 @@ bool parse_quantization_rule(const Json &object, const std::string &context, boo
       return fail(error, "unsupported MLX mxfp8 group_size=" + std::to_string(group_value) + " in " + context +
                              " (mxfp8 requires group_size=32, got group_size=" + std::to_string(group_value) + ")");
     }
+  } else {
+    if (bits_value != 4) {
+      return fail(error, "unsupported MLX nvfp4 bits=" + std::to_string(bits_value) + " in " + context +
+                             " (nvfp4 requires bits=4, got bits=" + std::to_string(bits_value) + ")");
+    }
+    if (group_value != 16) {
+      return fail(error, "unsupported MLX nvfp4 group_size=" + std::to_string(group_value) + " in " + context +
+                             " (nvfp4 requires group_size=16, got group_size=" + std::to_string(group_value) + ")");
+    }
   }
   if (!allow_unknown_extra) {
     for (const auto &entry : object.as_object()) {
-      if (entry.first != "bits" && entry.first != "group_size" && entry.first != "mode") {
-        return fail(error, context + " has unsupported field '" + entry.first + "' (expected bits, group_size, mode)");
+      if (entry.first != "bits" && entry.first != "group_size" && entry.first != "mode" &&
+          entry.first != "global_scale") {
+        return fail(error, context + " has unsupported field '" + entry.first +
+                               "' (expected bits, group_size, mode, global_scale)");
       }
     }
   }
   *bits = static_cast<int>(bits_value);
   *group_size = static_cast<int>(group_value);
   *mode = mode_value;
+  *global_scale = global_scale_value;
   return true;
 }
 
@@ -231,12 +254,20 @@ const GemmaMlxModuleQuantization *find_module(const GemmaMlxQuantizationPlan &pl
 
 bool plan_has_mxfp(const GemmaMlxQuantizationPlan &plan) {
   for (const GemmaMlxModuleQuantization &entry : plan.modules) {
-    if (entry.quantized && entry.mode != "affine") return true;
+    if (entry.quantized && (entry.mode == "mxfp4" || entry.mode == "mxfp8")) return true;
+  }
+  return false;
+}
+
+bool plan_has_nvfp4(const GemmaMlxQuantizationPlan &plan) {
+  for (const GemmaMlxModuleQuantization &entry : plan.modules) {
+    if (entry.quantized && entry.mode == "nvfp4") return true;
   }
   return false;
 }
 
 std::string plan_label(const GemmaMlxQuantizationPlan &plan) {
+  if (plan_has_nvfp4(plan)) return "MLX NVFP4";
   return plan_has_mxfp(plan) ? "MLX MXFP" : "MLX affine";
 }
 
@@ -289,7 +320,7 @@ class MlxQuantizedWeightSource final : public GemmaWeightSource {
     }
     const std::int64_t rows = expected_shape[0];
     const std::int64_t cols = expected_shape[1];
-    if (rule->mode != "affine") {
+    if (rule->mode == "mxfp4" || rule->mode == "mxfp8") {
       try {
         (void)file_.info(module + ".weight");
         (void)file_.info(module + ".scales");
@@ -301,6 +332,39 @@ class MlxQuantizedWeightSource final : public GemmaWeightSource {
       std::vector<float> values;
       if (!gemma_mlx_decode_mxfp(module, rule->mode, rule->bits, rule->group_size, rows, cols, weight_view.data,
                                  weight_view.bytes, scales_view.data, scales_view.bytes, &values, error)) {
+        return false;
+      }
+      bytes->resize(values.size() * sizeof(float));
+      std::memcpy(bytes->data(), values.data(), bytes->size());
+      out->dtype = "F32";
+      out->shape = expected_shape;
+      return true;
+    }
+    if (rule->mode == "nvfp4") {
+      try {
+        (void)file_.info(module + ".weight");
+        (void)file_.info(module + ".scales");
+        if (rule->global_scale) (void)file_.info(module + ".global_scale");
+      } catch (const std::exception &e) {
+        return fail(error, "cannot read MLX nvfp4 module '" + module + "': " + e.what());
+      }
+      const SafetensorsFile::RawTensorView weight_view = file_.raw_view(module + ".weight");
+      const SafetensorsFile::RawTensorView scales_view = file_.raw_view(module + ".scales");
+      float global_scale_value = 0.0f;
+      const float *global_scale = nullptr;
+      if (rule->global_scale) {
+        const SafetensorsFile::RawTensorView global_scale_view = file_.raw_view(module + ".global_scale");
+        if (global_scale_view.bytes != sizeof(float)) {
+          return fail(error, "MLX nvfp4 tensor '" + module + ".global_scale' byte size mismatch: expected 4, got " +
+                                 std::to_string(global_scale_view.bytes));
+        }
+        std::memcpy(&global_scale_value, global_scale_view.data, sizeof(float));
+        global_scale = &global_scale_value;
+      }
+      std::vector<float> values;
+      if (!gemma_mlx_decode_nvfp4(module, rule->bits, rule->group_size, rows, cols, weight_view.data,
+                                  weight_view.bytes, scales_view.data, scales_view.bytes, global_scale, &values,
+                                  error)) {
         return false;
       }
       bytes->resize(values.size() * sizeof(float));
@@ -344,6 +408,9 @@ class MlxQuantizedWeightSource final : public GemmaWeightSource {
   bool describe_quantized(const GemmaMlxModuleQuantization &rule, const std::string &name,
                           const std::vector<std::int64_t> &expected_shape, GemmaTensorDescriptor *out,
                           std::string *error) const {
+    if (rule.mode == "nvfp4") {
+      return describe_nvfp4_quantized(rule, name, expected_shape, out, error);
+    }
     if (rule.mode != "affine") {
       return describe_mxfp_quantized(rule, name, expected_shape, out, error);
     }
@@ -421,6 +488,10 @@ class MlxQuantizedWeightSource final : public GemmaWeightSource {
       return fail(error, "MLX affine scales/biases byte size does not match expected " +
                              std::to_string(expected_stats_bytes) + " for module '" + module + "' (" + settings + ")");
     }
+    if (file_.contains(module + ".global_scale")) {
+      return fail(error, "MLX affine module '" + module + "' has unexpected tensor '" + module +
+                             ".global_scale' (global_scale is only supported for nvfp4 mode)");
+    }
     out->dtype = "F32";
     out->shape = expected_shape;
     return true;
@@ -490,6 +561,10 @@ class MlxQuantizedWeightSource final : public GemmaWeightSource {
       return fail(error, "MLX " + mode + " module '" + module + "' has unexpected tensor '" + module +
                              ".biases' (MXFP modes carry no biases)");
     }
+    if (file_.contains(module + ".global_scale")) {
+      return fail(error, "MLX " + mode + " module '" + module + "' has unexpected tensor '" + module +
+                             ".global_scale' (global_scale is only supported for nvfp4 mode)");
+    }
     const std::uint64_t expected_weight_bytes = static_cast<std::uint64_t>(rows) * packed_cols * 4ull;
     const std::uint64_t expected_scales_bytes = static_cast<std::uint64_t>(rows) * groups;
     if (weight->nbytes != expected_weight_bytes) {
@@ -507,12 +582,123 @@ class MlxQuantizedWeightSource final : public GemmaWeightSource {
     return true;
   }
 
+  bool describe_nvfp4_quantized(const GemmaMlxModuleQuantization &rule, const std::string &name,
+                                const std::vector<std::int64_t> &expected_shape, GemmaTensorDescriptor *out,
+                                std::string *error) const {
+    const std::string &module = rule.module;
+    const std::string context = "MLX nvfp4 module '" + module + "'";
+    const std::string settings = "bits=" + std::to_string(rule.bits) + ", group_size=" +
+                                 std::to_string(rule.group_size) + ", FP8 E4M3FN group scales, no biases";
+    if (expected_shape.size() != 2) {
+      return fail(error, context + " quantized weight '" + name + "' must be 2-D, canonical shape is " +
+                             shape_string(expected_shape));
+    }
+    const std::int64_t rows = expected_shape[0];
+    const std::int64_t cols = expected_shape[1];
+    if (rows <= 0 || cols <= 0) {
+      return fail(error, context + " has invalid canonical shape " + shape_string(expected_shape));
+    }
+    if (cols % rule.group_size != 0) {
+      return fail(error, context + " input dimension " + std::to_string(cols) +
+                             " is not divisible by group_size=" + std::to_string(rule.group_size) + " (" + settings +
+                             ")");
+    }
+    if ((cols * rule.bits) % 32 != 0) {
+      return fail(error, context + " packed width is not a whole number of U32 words (" + settings + ")");
+    }
+    const std::int64_t groups = cols / rule.group_size;
+    const std::int64_t packed_cols = cols * rule.bits / 32;
+    const std::vector<std::int64_t> weight_shape = {rows, packed_cols};
+    const std::vector<std::int64_t> scales_shape = {rows, groups};
+
+    const std::string weight_name = module + ".weight";
+    if (!file_.contains(weight_name)) {
+      return fail(error, context + " is missing tensor '" + weight_name +
+                             "' (packed U32 weight required for " + settings + ")");
+    }
+    const SafetensorInfo &weight = file_.info(weight_name);
+    if (weight.dtype != "U32") {
+      return fail(error, "MLX nvfp4 tensor '" + weight_name + "' has dtype '" + weight.dtype +
+                             "' (expected U32 packed uint32 for " + settings + ")");
+    }
+    if (weight.shape != weight_shape) {
+      return fail(error, "MLX nvfp4 tensor '" + weight_name + "' has shape " + shape_string(weight.shape) +
+                             ", expected " + shape_string(weight_shape) + " for " + settings);
+    }
+
+    const std::string scales_name = module + ".scales";
+    if (!file_.contains(scales_name)) {
+      return fail(error, context + " is missing tensor '" + scales_name +
+                             "' (U8 FP8 E4M3FN group scale bytes required for " + settings + ")");
+    }
+    const SafetensorInfo &scales = file_.info(scales_name);
+    if (scales.dtype != "U8") {
+      return fail(error, "MLX nvfp4 tensor '" + scales_name + "' has dtype '" + scales.dtype +
+                             "' (expected U8 FP8 E4M3FN group scale bytes for " + settings + ")");
+    }
+    if (scales.shape != scales_shape) {
+      return fail(error, "MLX nvfp4 tensor '" + scales_name + "' has shape " + shape_string(scales.shape) +
+                             ", expected " + shape_string(scales_shape) + " for " + settings);
+    }
+
+    if (file_.contains(module + ".biases")) {
+      return fail(error, "MLX nvfp4 module '" + module + "' has unexpected tensor '" + module +
+                             ".biases' (nvfp4 mode carries no biases)");
+    }
+    const std::string global_scale_name = module + ".global_scale";
+    if (rule.global_scale) {
+      if (!file_.contains(global_scale_name)) {
+        return fail(error, context + " is missing tensor '" + global_scale_name +
+                               "' (F32 scalar global_scale required for " + settings + " with global_scale=true)");
+      }
+      const SafetensorInfo &global_scale = file_.info(global_scale_name);
+      if (global_scale.dtype != "F32") {
+        return fail(error, "MLX nvfp4 tensor '" + global_scale_name + "' has dtype '" + global_scale.dtype +
+                               "' (expected F32 scalar global_scale for " + settings + ")");
+      }
+      if (!global_scale.shape.empty() || global_scale.nbytes != sizeof(float)) {
+        return fail(error, "MLX nvfp4 tensor '" + global_scale_name + "' has shape " +
+                               shape_string(global_scale.shape) + " and byte size " +
+                               std::to_string(global_scale.nbytes) +
+                               ", expected [] scalar F32 (4 bytes) for global_scale (" + settings + ")");
+      }
+      const SafetensorsFile::RawTensorView view = file_.raw_view(global_scale_name);
+      float value = 0.0f;
+      std::memcpy(&value, view.data, sizeof(float));
+      if (!std::isfinite(value) || value <= 0.0f) {
+        char text[32];
+        std::snprintf(text, sizeof(text), "%.9g", static_cast<double>(value));
+        return fail(error, "MLX nvfp4 tensor '" + global_scale_name +
+                               "' must be a finite positive float32 scalar (got " + text + ")");
+      }
+    } else if (file_.contains(global_scale_name)) {
+      return fail(error, "MLX nvfp4 module '" + module + "' has unexpected tensor '" + global_scale_name +
+                             "' (config.quantization does not enable global_scale for this module)");
+    }
+
+    const std::uint64_t expected_weight_bytes = static_cast<std::uint64_t>(rows) * packed_cols * 4ull;
+    const std::uint64_t expected_scales_bytes = static_cast<std::uint64_t>(rows) * groups;
+    if (weight.nbytes != expected_weight_bytes) {
+      return fail(error, "MLX nvfp4 tensor '" + weight_name + "' byte size " + std::to_string(weight.nbytes) +
+                             " does not match expected " + std::to_string(expected_weight_bytes) + " (" + settings +
+                             ")");
+    }
+    if (scales.nbytes != expected_scales_bytes) {
+      return fail(error, "MLX nvfp4 tensor '" + scales_name + "' byte size " + std::to_string(scales.nbytes) +
+                             " does not match expected " + std::to_string(expected_scales_bytes) + " (" + settings +
+                             ")");
+    }
+    out->dtype = "F32";
+    out->shape = expected_shape;
+    return true;
+  }
+
   bool describe_high_precision(const GemmaMlxModuleQuantization *rule, const std::string &module,
                                const std::string &name, const std::vector<std::int64_t> &expected_shape,
                                GemmaTensorDescriptor *out, std::string *error) const {
     const std::string label = plan_label(plan_);
     if (rule != nullptr) {
-      for (const char *suffix : {".scales", ".biases"}) {
+      for (const char *suffix : {".scales", ".biases", ".global_scale"}) {
         const std::string stray = module + suffix;
         if (file_.contains(stray)) {
           return fail(error, module_context(rule, module) +
@@ -549,14 +735,16 @@ class MlxQuantizedWeightSource final : public GemmaWeightSource {
 
 Json build_source_details(const GemmaMlxQuantizationPlan &plan, const SafetensorsFile &file) {
   const bool has_mxfp = plan_has_mxfp(plan);
+  const bool has_nvfp4 = plan_has_nvfp4(plan);
   Json details = Json::object();
-  details.set("format", Json(has_mxfp ? "mlx-mxfp" : "mlx-affine"));
+  details.set("format", Json(has_nvfp4 ? "mlx-nvfp4" : (has_mxfp ? "mlx-mxfp" : "mlx-affine")));
   details.set("mode", Json(plan.mode));
   details.set("source_dtype", Json(plan.source_dtype));
   Json default_rule = Json::object();
   default_rule.set("bits", Json(plan.default_bits));
   default_rule.set("group_size", Json(plan.default_group_size));
   default_rule.set("mode", Json(plan.mode));
+  if (plan.mode == "nvfp4") default_rule.set("global_scale", Json(plan.default_global_scale));
   details.set("default_rule", std::move(default_rule));
   std::map<std::string, int> scheme_counts;
   Json modules = Json::array();
@@ -564,6 +752,8 @@ Json build_source_details(const GemmaMlxQuantizationPlan &plan, const Safetensor
   int quantized_count = 0;
   int affine_quantized = 0;
   int mxfp_quantized = 0;
+  int nvfp4_quantized = 0;
+  int nvfp4_global_scale_modules = 0;
   for (const GemmaMlxModuleQuantization &entry : plan.modules) {
     if (!entry.quantized) {
       Json item = Json::object();
@@ -580,8 +770,12 @@ Json build_source_details(const GemmaMlxQuantizationPlan &plan, const Safetensor
     ++quantized_count;
     ++scheme_counts[scheme_key(entry)];
     const bool affine = entry.mode == "affine";
+    const bool nvfp4 = entry.mode == "nvfp4";
     if (affine) {
       ++affine_quantized;
+    } else if (nvfp4) {
+      ++nvfp4_quantized;
+      if (entry.global_scale) ++nvfp4_global_scale_modules;
     } else {
       ++mxfp_quantized;
     }
@@ -601,6 +795,15 @@ Json build_source_details(const GemmaMlxQuantizationPlan &plan, const Safetensor
       const SafetensorInfo &biases = file.info(entry.module + ".biases");
       item.set("biases_dtype", Json(biases.dtype));
       item.set("biases_shape", shape_json(biases.shape));
+    } else if (nvfp4) {
+      item.set("scale_encoding", Json("e4m3fn"));
+      item.set("has_biases", Json(false));
+      item.set("has_global_scale", Json(entry.global_scale));
+      if (entry.global_scale) {
+        const SafetensorInfo &global_scale = file.info(entry.module + ".global_scale");
+        item.set("global_scale_dtype", Json(global_scale.dtype));
+        item.set("global_scale_shape", shape_json(global_scale.shape));
+      }
     } else {
       item.set("scale_encoding", Json("ue8m0"));
       item.set("has_biases", Json(false));
@@ -613,15 +816,56 @@ Json build_source_details(const GemmaMlxQuantizationPlan &plan, const Safetensor
   details.set("quantized_modules", Json(quantized_count));
   details.set("affine_quantized_modules", Json(affine_quantized));
   details.set("mxfp_quantized_modules", Json(mxfp_quantized));
+  details.set("nvfp4_quantized_modules", Json(nvfp4_quantized));
+  details.set("nvfp4_global_scale_modules", Json(nvfp4_global_scale_modules));
   details.set("unquantized_quantizable_modules", Json(static_cast<long long>(high_precision.as_array().size())));
   details.set("canonical_text_tensors", Json(413));
-  details.set("model_tensors", Json(413 + 2 * affine_quantized + mxfp_quantized));
+  details.set("model_tensors", Json(413 + 2 * affine_quantized + mxfp_quantized + nvfp4_quantized +
+                                    nvfp4_global_scale_modules));
   details.set("modules", std::move(modules));
   details.set("high_precision_modules", std::move(high_precision));
-  details.set("note", Json(has_mxfp
-                               ? "MXFP weights are decoded on the CPU in FP32 (OCP E2M1/E4M3 elements times one UE8M0 shared exponent scale per group_size=32 columns, no biases); affine weights use q*scale+bias; the shared T14/T15 Core ML writer encodes them without linking or invoking Python/MLX"
-                               : "dequantized affine weights are decoded on the CPU in FP32 then encoded by the shared T14/T15 Core ML writer; no Python/MLX runtime is linked or invoked"));
+  const std::string note =
+      has_nvfp4
+          ? (has_mxfp || affine_quantized > 0
+                 ? "NVFP4 weights are decoded on the CPU in FP32 (FP4 E2M1 elements times one FP8 E4M3FN group scale per group_size=16 columns, optionally times an F32 global_scale/(448*6), no biases); MXFP weights use OCP E2M1/E4M3 elements times one UE8M0 shared exponent per group_size=32 columns; affine weights use q*scale+bias; the shared T14/T15 Core ML writer encodes them without linking or invoking Python/MLX"
+                 : "NVFP4 weights are decoded on the CPU in FP32 (FP4 E2M1 elements times one FP8 E4M3FN group scale per group_size=16 columns, optionally times an F32 global_scale/(448*6), no biases); the shared T14/T15 Core ML writer encodes them without linking or invoking Python/MLX")
+          : (has_mxfp
+                 ? "MXFP weights are decoded on the CPU in FP32 (OCP E2M1/E4M3 elements times one UE8M0 shared exponent scale per group_size=32 columns, no biases); affine weights use q*scale+bias; the shared T14/T15 Core ML writer encodes them without linking or invoking Python/MLX"
+                 : "dequantized affine weights are decoded on the CPU in FP32 then encoded by the shared T14/T15 Core ML writer; no Python/MLX runtime is linked or invoked");
+  details.set("note", Json(note));
   return details;
+}
+
+// OCP E2M1: sign bit 3, exponent bits 2..1, mantissa bit 0. All 16 codes
+// are finite; code 0x8 is -0.0 and code 0x0 is +0.0.
+constexpr float kE2M1Values[16] = {0.0f,  0.5f,  1.0f,  1.5f,  2.0f,  3.0f,  4.0f,  6.0f,
+                                   -0.0f, -0.5f, -1.0f, -1.5f, -2.0f, -3.0f, -4.0f, -6.0f};
+
+// OCP E4M3FN: sign bit 7, exponent bits 6..3, mantissa bits 2..0, bias 7,
+// no infinities, 0x7F and 0xFF are NaN. Shared by MXFP E4M3 element weights
+// and NVFP4 E4M3FN group scales.
+const std::array<float, 256> &e4m3fn_values() {
+  static const std::array<float, 256> table = [] {
+    std::array<float, 256> values{};
+    for (int code = 0; code < 256; ++code) {
+      const bool negative = (code & 0x80) != 0;
+      const int exponent = (code >> 3) & 0x0F;
+      const int mantissa = code & 0x07;
+      if (exponent == 0x0F && mantissa == 0x07) {
+        values[static_cast<std::size_t>(code)] = std::numeric_limits<float>::quiet_NaN();
+        continue;
+      }
+      double magnitude = 0.0;
+      if (exponent == 0) {
+        magnitude = (static_cast<double>(mantissa) / 8.0) * (1.0 / 64.0);
+      } else {
+        magnitude = (1.0 + static_cast<double>(mantissa) / 8.0) * std::ldexp(1.0, exponent - 7);
+      }
+      values[static_cast<std::size_t>(code)] = static_cast<float>(negative ? -magnitude : magnitude);
+    }
+    return values;
+  }();
+  return table;
 }
 
 bool load_quantization_plan(const std::string &model_dir, Json *config_out, GemmaMlxQuantizationPlan *plan,
@@ -673,7 +917,7 @@ bool gemma_mlx_parse_quantization(const Json &config, GemmaMlxQuantizationPlan *
 
   GemmaMlxQuantizationPlan plan;
   if (!parse_quantization_rule(*quantization, "config.quantization", true, &plan.default_bits,
-                               &plan.default_group_size, &plan.mode, error)) {
+                               &plan.default_group_size, &plan.mode, &plan.default_global_scale, error)) {
     return false;
   }
   for (const std::string &module : quantizable_modules()) {
@@ -683,11 +927,12 @@ bool gemma_mlx_parse_quantization(const Json &config, GemmaMlxQuantizationPlan *
     entry.bits = plan.default_bits;
     entry.group_size = plan.default_group_size;
     entry.mode = plan.mode;
+    entry.global_scale = plan.default_global_scale;
     plan.modules.push_back(std::move(entry));
   }
   for (const auto &item : quantization->as_object()) {
     const std::string &key = item.first;
-    if (key == "group_size" || key == "bits" || key == "mode") continue;
+    if (key == "group_size" || key == "bits" || key == "mode" || key == "global_scale") continue;
     if (key == "quant_method") {
       if (!item.second.is_string() || (item.second.as_string() != "mlx" && item.second.as_string() != "affine")) {
         return fail(error, "config.quantization.quant_method must be \"mlx\" or \"affine\"");
@@ -705,16 +950,21 @@ bool gemma_mlx_parse_quantization(const Json &config, GemmaMlxQuantizationPlan *
           entry.quantized = false;
           entry.bits = 0;
           entry.group_size = 0;
+          entry.global_scale = false;
         }
       } else if (item.second.is_object()) {
         int bits = 0;
         int group_size = 0;
         std::string mode;
-        if (!parse_quantization_rule(item.second, context, false, &bits, &group_size, &mode, error)) return false;
+        bool global_scale = false;
+        if (!parse_quantization_rule(item.second, context, false, &bits, &group_size, &mode, &global_scale, error)) {
+          return false;
+        }
         entry.quantized = true;
         entry.bits = bits;
         entry.group_size = group_size;
         entry.mode = mode;
+        entry.global_scale = global_scale;
       } else {
         return fail(error, context + " must be false, true, or an object with group_size, bits and mode");
       }
@@ -730,10 +980,12 @@ bool gemma_mlx_parse_quantization(const Json &config, GemmaMlxQuantizationPlan *
   }
   std::set<std::tuple<std::string, int, int>> schemes;
   bool any_mxfp = false;
+  bool any_nvfp4 = false;
   for (const GemmaMlxModuleQuantization &entry : plan.modules) {
     if (!entry.quantized) continue;
     schemes.insert({entry.mode, entry.bits, entry.group_size});
-    if (entry.mode != "affine") any_mxfp = true;
+    if (entry.mode == "mxfp4" || entry.mode == "mxfp8") any_mxfp = true;
+    if (entry.mode == "nvfp4") any_nvfp4 = true;
   }
   if (schemes.size() == 1) {
     const auto &scheme = *schemes.begin();
@@ -745,6 +997,8 @@ bool gemma_mlx_parse_quantization(const Json &config, GemmaMlxQuantizationPlan *
     } else {
       plan.source_dtype = "mlx-" + mode + "-g" + std::to_string(group_size);
     }
+  } else if (any_nvfp4) {
+    plan.source_dtype = "mlx-nvfp4-mixed";
   } else {
     plan.source_dtype = any_mxfp ? "mlx-mxfp-mixed" : "mlx-affine-mixed";
   }
@@ -889,32 +1143,6 @@ bool gemma_mlx_decode_mxfp(const std::string &module, const std::string &mode, i
                            std::to_string(scale_elements) + ", got " + std::to_string(scales_bytes));
   }
 
-  // OCP E2M1: sign bit 3, exponent bits 2..1, mantissa bit 0. All 16 codes
-  // are finite; code 0x8 is -0.0 and code 0x0 is +0.0.
-  static constexpr float kE2M1[16] = {0.0f,  0.5f,  1.0f,  1.5f,  2.0f,  3.0f,  4.0f,  6.0f,
-                                      -0.0f, -0.5f, -1.0f, -1.5f, -2.0f, -3.0f, -4.0f, -6.0f};
-  // OCP E4M3FN: sign bit 7, exponent bits 6..3, mantissa bits 2..0, bias 7,
-  // no infinities, 0x7F and 0xFF are NaN.
-  static const std::array<float, 256> kE4M3 = [] {
-    std::array<float, 256> table{};
-    for (int code = 0; code < 256; ++code) {
-      const bool negative = (code & 0x80) != 0;
-      const int exponent = (code >> 3) & 0x0F;
-      const int mantissa = code & 0x07;
-      if (exponent == 0x0F && mantissa == 0x07) {
-        table[static_cast<std::size_t>(code)] = std::numeric_limits<float>::quiet_NaN();
-        continue;
-      }
-      double magnitude = 0.0;
-      if (exponent == 0) {
-        magnitude = (static_cast<double>(mantissa) / 8.0) * (1.0 / 64.0);
-      } else {
-        magnitude = (1.0 + static_cast<double>(mantissa) / 8.0) * std::ldexp(1.0, exponent - 7);
-      }
-      table[static_cast<std::size_t>(code)] = static_cast<float>(negative ? -magnitude : magnitude);
-    }
-    return table;
-  }();
 
   auto scale_from_e8m0 = [](std::uint8_t code) -> float {
     // UE8M0 biased exponent: byte s means 2^(s-127) for s in [0,254]. s=0 is
@@ -945,7 +1173,7 @@ bool gemma_mlx_decode_mxfp(const std::string &module, const std::string &mode, i
         if (mxfp4) {
           const std::uint8_t packed = row_weight[col / 2u];
           code = (col % 2u == 0) ? (packed & 0x0Fu) : (packed >> 4);
-          element = kE2M1[code];
+          element = kE2M1Values[code];
         } else {
           code = row_weight[col];
           if (code == 0x7F || code == 0xFF) {
@@ -955,7 +1183,7 @@ bool gemma_mlx_decode_mxfp(const std::string &module, const std::string &mode, i
                                    "' contains invalid E4M3 NaN code " + code_text + " at row " +
                                    std::to_string(row) + " col " + std::to_string(col));
           }
-          element = kE4M3[code];
+          element = e4m3fn_values()[code];
         }
         const float value = element * scale;
         if (!std::isfinite(value)) {
@@ -969,6 +1197,94 @@ bool gemma_mlx_decode_mxfp(const std::string &module, const std::string &mode, i
                                  scale_text + ")");
         }
         row_out[col] = value;
+      }
+    }
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
+bool gemma_mlx_decode_nvfp4(const std::string &module, int bits, int group_size, std::int64_t rows,
+                            std::int64_t cols, const std::uint8_t *packed_weight,
+                            std::size_t packed_weight_bytes, const std::uint8_t *scales,
+                            std::size_t scales_bytes, const float *global_scale,
+                            std::vector<float> *out, std::string *error) {
+  if (bits != 4) {
+    return fail(error, "MLX nvfp4 module '" + module + "' requires bits=4 (got bits=" + std::to_string(bits) + ")");
+  }
+  if (group_size != 16) {
+    return fail(error, "MLX nvfp4 module '" + module + "' requires group_size=16 (got group_size=" +
+                           std::to_string(group_size) + ")");
+  }
+  if (rows <= 0 || cols <= 0 || cols % 16 != 0) {
+    return fail(error, "MLX nvfp4 module '" + module + "' has invalid shape " + shape_string({rows, cols}) +
+                           ": input dimension " + std::to_string(cols) +
+                           " is not divisible by group_size=16");
+  }
+  const std::string weight_tensor = module + ".weight";
+  const std::string scales_tensor = module + ".scales";
+  const std::size_t row_count = static_cast<std::size_t>(rows);
+  const std::size_t col_count = static_cast<std::size_t>(cols);
+  const std::size_t groups = col_count / 16u;
+  const std::size_t row_bytes = col_count / 2u;
+  const std::size_t expected_weight_bytes = row_count * row_bytes;
+  if (packed_weight == nullptr || packed_weight_bytes != expected_weight_bytes) {
+    return fail(error, "MLX nvfp4 tensor '" + weight_tensor + "' packed byte size mismatch: expected " +
+                           std::to_string(expected_weight_bytes) + ", got " +
+                           std::to_string(packed_weight_bytes));
+  }
+  const std::size_t scale_elements = row_count * groups;
+  if (scales == nullptr || scales_bytes != scale_elements) {
+    return fail(error, "MLX nvfp4 tensor '" + scales_tensor + "' byte size mismatch: expected " +
+                           std::to_string(scale_elements) + ", got " + std::to_string(scales_bytes));
+  }
+  double global_factor = 1.0;
+  if (global_scale != nullptr) {
+    const float value = *global_scale;
+    if (!std::isfinite(value) || value <= 0.0f) {
+      char text[32];
+      std::snprintf(text, sizeof(text), "%.9g", static_cast<double>(value));
+      return fail(error, "MLX nvfp4 tensor '" + module + ".global_scale' must be a finite positive float32 scalar (got " +
+                             text + ")");
+    }
+    // MLX NVFP4 global_scale convention (mlx-lm quantize_model/global_scale):
+    // the per-tensor amax scales the FP8 E4M3FN group scales relative to
+    // F8E4M3_MAX (448) * F4E2M1_MAX (6).
+    global_factor = static_cast<double>(value) / (448.0 * 6.0);
+  }
+
+
+  out->assign(row_count * col_count, 0.0f);
+  for (std::size_t row = 0; row < row_count; ++row) {
+    const std::uint8_t *row_weight = packed_weight + row * row_bytes;
+    const std::uint8_t *row_scales = scales + row * groups;
+    float *row_out = out->data() + row * col_count;
+    for (std::size_t group = 0; group < groups; ++group) {
+      const std::uint8_t scale_code = row_scales[group];
+      if (scale_code == 0x7F || scale_code == 0xFF) {
+        char code_text[8];
+        std::snprintf(code_text, sizeof(code_text), "0x%02X", static_cast<unsigned>(scale_code));
+        return fail(error, "MLX nvfp4 tensor '" + scales_tensor + "' contains invalid E4M3FN NaN scale code " +
+                               code_text + " at row " + std::to_string(row) + " group " + std::to_string(group));
+      }
+      const double scale = static_cast<double>(e4m3fn_values()[scale_code]);
+      for (std::size_t within = 0; within < 16u; ++within) {
+        const std::size_t col = group * 16u + within;
+        const std::uint8_t packed = row_weight[col / 2u];
+        const unsigned code = (col % 2u == 0) ? (packed & 0x0Fu) : (packed >> 4);
+        const double value = static_cast<double>(kE2M1Values[code]) * scale * global_factor;
+        const float decoded = static_cast<float>(value);
+        if (!std::isfinite(decoded)) {
+          char code_text[8];
+          char scale_text[8];
+          std::snprintf(code_text, sizeof(code_text), "0x%02X", code);
+          std::snprintf(scale_text, sizeof(scale_text), "0x%02X", static_cast<unsigned>(scale_code));
+          return fail(error, "MLX nvfp4 tensor '" + weight_tensor +
+                                 "' decodes to non-finite float32 at row " + std::to_string(row) + " col " +
+                                 std::to_string(col) + " (element code " + code_text + ", E4M3FN scale " +
+                                 scale_text + (global_scale != nullptr ? ", with global_scale" : "") + ")");
+        }
+        row_out[col] = decoded;
       }
     }
   }
@@ -1074,7 +1390,9 @@ bool generate_gemma_mlx_coreml_package(const std::string &model_dir, const std::
       throw std::runtime_error(validation_error);
     }
     GemmaPackageOptions options;
-    options.source_kind = plan_has_mxfp(plan) ? "mlx-mxfp-directory" : "mlx-affine-directory";
+    options.source_kind = plan_has_nvfp4(plan)
+                              ? "mlx-nvfp4-directory"
+                              : (plan_has_mxfp(plan) ? "mlx-mxfp-directory" : "mlx-affine-directory");
     options.source_dtype = plan.source_dtype;
     options.tokenizer_source_path = model_dir + "/tokenizer.json";
     options.source_details = build_source_details(plan, file);

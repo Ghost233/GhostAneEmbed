@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t18b-tmp/rejects/unexpected-global-scale/model.safetensors': MLX nvfp4 module 'language_model.layers.0.mlp.down_proj' has unexpected tensor 'language_model.layers.0.mlp.down_proj.global_scale' (config.quantization does not enable global_scale for this module)

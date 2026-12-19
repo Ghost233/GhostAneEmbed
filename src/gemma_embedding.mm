@@ -869,8 +869,9 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     return fail(cache_error);
   }
   const bool mlx_mxfp_mode = mlx_mode && mlx_source_dtype.rfind("mlx-mxfp", 0) == 0;
-  const std::string mlx_label = mlx_mxfp_mode ? "MLX MXFP" : "MLX affine";
-  // T13a/T14/T17/T18a/T32: fingerprint the read-only input before quant selection. The
+  const bool mlx_nvfp4_mode = mlx_mode && mlx_source_dtype.rfind("mlx-nvfp4", 0) == 0;
+  const std::string mlx_label = mlx_nvfp4_mode ? "MLX NVFP4" : (mlx_mxfp_mode ? "MLX MXFP" : "MLX affine");
+  // T13a/T14/T17/T18a/T18b/T32: fingerprint the read-only input before quant selection. The
   // Gemma input_version is the source fingerprint (also persisted in the Core
   // ML cache manifest source.sha256 and printed in the cache decision log).
   CoreMlSourceFingerprint source_fingerprint;
