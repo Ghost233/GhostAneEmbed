@@ -9,6 +9,11 @@
 #include <string>
 #include <vector>
 
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>
+
 #include "wemm_vision.h"
 
 namespace {
@@ -157,9 +162,214 @@ void test_image_positions() {
         "image pad count inconsistent with grid rejected");
 }
 
+
+namespace fs = std::filesystem;
+
+void write_text(const fs::path &p, const std::string &content) {
+  std::ofstream out(p, std::ios::binary);
+  out.write(content.data(), static_cast<std::streamsize>(content.size()));
+}
+
+void write_safetensors_f32(const fs::path &p,
+                           const std::vector<std::pair<std::string, std::vector<long long>>> &specs,
+                           float fill_value = 0.01f) {
+  std::string header = "{";
+  std::size_t offset = 0;
+  std::vector<float> payload;
+  for (std::size_t i = 0; i < specs.size(); ++i) {
+    if (i > 0) header += ",";
+    std::size_t elems = 1;
+    std::string shape = "[";
+    for (std::size_t d = 0; d < specs[i].second.size(); ++d) {
+      if (d > 0) shape += ",";
+      shape += std::to_string(specs[i].second[d]);
+      elems *= static_cast<std::size_t>(specs[i].second[d]);
+    }
+    shape += "]";
+    const std::size_t bytes = elems * sizeof(float);
+    header += "\"" + specs[i].first + "\":{\"dtype\":\"F32\",\"shape\":" + shape +
+              ",\"data_offsets\":[" + std::to_string(offset) + "," + std::to_string(offset + bytes) + "]}";
+    offset += bytes;
+    for (std::size_t k = 0; k < elems; ++k) {
+      payload.push_back(fill_value * static_cast<float>(static_cast<int>(k % 7) - 3));
+    }
+  }
+  header += "}";
+  const std::uint64_t hlen = header.size();
+  std::ofstream out(p, std::ios::binary);
+  out.write(reinterpret_cast<const char *>(&hlen), sizeof(hlen));
+  out.write(header.data(), static_cast<std::streamsize>(header.size()));
+  out.write(reinterpret_cast<const char *>(payload.data()),
+            static_cast<std::streamsize>(payload.size() * sizeof(float)));
+}
+
+std::string make_vision_config(int depth, int hidden, int heads, int inter, int out_hidden,
+                               int pos_rows = 2304, int text_hidden = -1,
+                               const std::string &act = "gelu_pytorch_tanh",
+                               const std::string &deepstack = "[]") {
+  if (text_hidden < 0) text_hidden = out_hidden;
+  return "{\"vision_config\":{\"model_type\":\"qwen3_5\",\"depth\":" + std::to_string(depth) +
+         ",\"hidden_size\":" + std::to_string(hidden) + ",\"in_channels\":3,\"intermediate_size\":" +
+         std::to_string(inter) + ",\"num_heads\":" + std::to_string(heads) + ",\"out_hidden_size\":" +
+         std::to_string(out_hidden) + ",\"patch_size\":16,\"spatial_merge_size\":2,\"temporal_patch_size\":2," +
+         "\"num_position_embeddings\":" + std::to_string(pos_rows) + ",\"hidden_act\":\"" + act +
+         "\",\"deepstack_visual_indexes\":" + deepstack + "},\"text_config\":{\"hidden_size\":" +
+         std::to_string(text_hidden) + "},\"embedding_dimension\":" + std::to_string(text_hidden) +
+         ",\"image_token_id\":248056,\"vision_start_token_id\":248053,\"vision_end_token_id\":248054,\"embedding_token_id\":248077}";
+}
+
+void test_dynamic_vision_config_and_multishard() {
+  std::printf("\n[dynamic vision config & multi-shard]\n");
+  const fs::path base = fs::temp_directory_path() / ("ghostane-t52a-vis-" + std::to_string(::getpid()));
+  fs::remove_all(base);
+  fs::create_directories(base);
+
+  // Valid Omni-0.9B, Omni-3B, Omni-5B, Omni-9B configs.
+  struct CfgCase { const char *name; int depth, h, heads, inter, out_h; std::size_t tensors; };
+  const CfgCase cases[] = {
+      {"omni-0.9b", 12, 768, 12, 3072, 1024, 153},
+      {"omni-3b", 24, 1024, 16, 4096, 2048, 297},
+      {"omni-5b", 24, 1024, 16, 4096, 2560, 297},
+      {"omni-9b", 27, 1152, 16, 4304, 4096, 333},
+  };
+  for (const CfgCase &c : cases) {
+    const fs::path d = base / c.name;
+    fs::create_directories(d);
+    write_text(d / "config.json", make_vision_config(c.depth, c.h, c.heads, c.inter, c.out_h));
+    ghostane::WemmVisionGeometry g;
+    std::string err;
+    const bool ok = ghostane::parse_wemm_vision_config_json(d.string(), &g, &err);
+    check(ok && g.depth == c.depth && g.hidden_size == c.h && g.num_heads == c.heads &&
+              g.intermediate_size == c.inter && g.out_hidden_size == c.out_h &&
+              g.weight_tensor_count() == c.tensors && g.head_dim() == c.h / c.heads,
+          std::string("parse vision config ") + c.name + " (tensors=" + std::to_string(c.tensors) + "): " + err);
+  }
+
+  // Invalid config rejections.
+  {
+    const fs::path d = base / "bad-act";
+    fs::create_directories(d);
+    write_text(d / "config.json", make_vision_config(24, 1024, 16, 4096, 2048, 2304, 2048, "gelu"));
+    ghostane::WemmVisionGeometry g; std::string err;
+    check(!ghostane::parse_wemm_vision_config_json(d.string(), &g, &err), "wrong hidden_act rejected");
+  }
+  {
+    const fs::path d = base / "bad-deepstack";
+    fs::create_directories(d);
+    write_text(d / "config.json", make_vision_config(24, 1024, 16, 4096, 2048, 2304, 2048, "gelu_pytorch_tanh", "[8]"));
+    ghostane::WemmVisionGeometry g; std::string err;
+    check(!ghostane::parse_wemm_vision_config_json(d.string(), &g, &err), "non-empty deepstack rejected");
+  }
+  {
+    const fs::path d = base / "bad-out-mismatch";
+    fs::create_directories(d);
+    write_text(d / "config.json", make_vision_config(24, 1024, 16, 4096, 2048, 2304, 1024));
+    ghostane::WemmVisionGeometry g; std::string err;
+    check(!ghostane::parse_wemm_vision_config_json(d.string(), &g, &err), "out_hidden != text hidden rejected");
+  }
+  {
+    const fs::path d = base / "bad-head-dim";
+    fs::create_directories(d);
+    write_text(d / "config.json", make_vision_config(2, 18, 3, 32, 24, 16));
+    ghostane::WemmVisionGeometry g; std::string err;
+    check(!ghostane::parse_wemm_vision_config_json(d.string(), &g, &err), "head_dim not divisible by 4 rejected");
+  }
+
+  // Tiny synthetic 2-shard vision tower load + probe + project.
+  {
+    const fs::path d = base / "sharded-tiny";
+    fs::create_directories(d);
+    const int D = 2, H = 16, Heads = 4, I = 32, O = 24, P = 16;
+    write_text(d / "config.json", make_vision_config(D, H, Heads, I, O, P));
+    std::vector<std::pair<std::string, std::vector<long long>>> s1 = {
+        {"model.visual.patch_embed.proj.weight", {H, 3, 2, 16, 16}},
+        {"model.visual.patch_embed.proj.bias", {H}},
+        {"model.visual.pos_embed.weight", {P, H}},
+    };
+    std::vector<std::pair<std::string, std::vector<long long>>> s2;
+    auto add_blk = [&](std::vector<std::pair<std::string, std::vector<long long>>> &v, int li) {
+      const std::string b = "model.visual.blocks." + std::to_string(li) + ".";
+      v.push_back({b + "norm1.weight", {H}});
+      v.push_back({b + "norm1.bias", {H}});
+      v.push_back({b + "attn.qkv.weight", {3 * H, H}});
+      v.push_back({b + "attn.qkv.bias", {3 * H}});
+      v.push_back({b + "attn.proj.weight", {H, H}});
+      v.push_back({b + "attn.proj.bias", {H}});
+      v.push_back({b + "norm2.weight", {H}});
+      v.push_back({b + "norm2.bias", {H}});
+      v.push_back({b + "mlp.linear_fc1.weight", {I, H}});
+      v.push_back({b + "mlp.linear_fc1.bias", {I}});
+      v.push_back({b + "mlp.linear_fc2.weight", {H, I}});
+      v.push_back({b + "mlp.linear_fc2.bias", {H}});
+    };
+    add_blk(s1, 0);
+    add_blk(s2, 1);
+    s2.push_back({"model.visual.merger.norm.weight", {H}});
+    s2.push_back({"model.visual.merger.norm.bias", {H}});
+    s2.push_back({"model.visual.merger.linear_fc1.weight", {4 * H, 4 * H}});
+    s2.push_back({"model.visual.merger.linear_fc1.bias", {4 * H}});
+    s2.push_back({"model.visual.merger.linear_fc2.weight", {O, 4 * H}});
+    s2.push_back({"model.visual.merger.linear_fc2.bias", {O}});
+    write_safetensors_f32(d / "model-00001-of-00002.safetensors", s1);
+    write_safetensors_f32(d / "model-00002-of-00002.safetensors", s2);
+    std::string wm = "{\"metadata\":{},\"weight_map\":{";
+    bool first = true;
+    for (const auto &kv : s1) {
+      if (!first) wm += ","; first = false;
+      wm += "\"" + kv.first + "\":\"model-00001-of-00002.safetensors\"";
+    }
+    for (const auto &kv : s2) {
+      wm += ",\"" + kv.first + "\":\"model-00002-of-00002.safetensors\"";
+    }
+    wm += "}}";
+    write_text(d / "model.safetensors.index.json", wm);
+
+    std::string detail, err;
+    check(ghostane::wemm_vision_weights_present(d.string(), &detail),
+          "multi-shard wemm_vision_weights_present succeeds: " + detail);
+    ghostane::WemmVisionLoadInfo info;
+    check(ghostane::WemmVisionTower::probe(d.string(), &info, &err) &&
+              info.blocks == D && info.hidden == H && info.out_hidden == O &&
+              info.weight_tensors == s1.size() + s2.size(),
+          "multi-shard probe reports dynamic geometry: " + err);
+    auto tower = ghostane::WemmVisionTower::load(d.string(), &err);
+    check(tower != nullptr && tower->geometry().hidden_size == H && tower->geometry().out_hidden_size == O,
+          "multi-shard WemmVisionTower::load succeeds: " + err);
+    if (tower) {
+      ghostane::WemmImagePreprocessInfo prep;
+      prep.grid_t = 1; prep.grid_h = 4; prep.grid_w = 4; prep.patches = 16; prep.merged_tokens = 4;
+      prep.pixel_values.assign(16 * 1536, 0.25f);
+      std::vector<float> embeds;
+      ghostane::WemmVisionStats stats;
+      const bool pok = tower->project(prep, &embeds, &stats, &err);
+      bool finite = pok && embeds.size() == static_cast<std::size_t>(4 * O);
+      for (float v : embeds) finite = finite && std::isfinite(v);
+      check(finite, "multi-shard custom-geometry project produces finite [4,24] embeddings: " + err);
+    }
+
+    // Missing last block rejected by wemm_vision_weights_present.
+    const fs::path d_miss = base / "sharded-missing-last";
+    fs::create_directories(d_miss);
+    write_text(d_miss / "config.json", make_vision_config(D, H, Heads, I, O, P));
+    s2.erase(s2.begin() + 10);  // drop blocks.1.mlp.linear_fc2.weight
+    write_safetensors_f32(d_miss / "model-00001-of-00002.safetensors", s1);
+    write_safetensors_f32(d_miss / "model-00002-of-00002.safetensors", s2);
+    std::string wm2 = "{\"metadata\":{},\"weight_map\":{";
+    first = true;
+    for (const auto &kv : s1) { if (!first) wm2 += ","; first = false; wm2 += "\"" + kv.first + "\":\"model-00001-of-00002.safetensors\""; }
+    for (const auto &kv : s2) { wm2 += ",\"" + kv.first + "\":\"model-00002-of-00002.safetensors\""; }
+    wm2 += "}}";
+    write_text(d_miss / "model.safetensors.index.json", wm2);
+    check(!ghostane::wemm_vision_weights_present(d_miss.string(), &detail),
+          "missing last block tensor detected by wemm_vision_weights_present");
+  }
+  fs::remove_all(base);
+}
+
 }  // namespace
 
 int main() {
+  test_dynamic_vision_config_and_multishard();
   test_smart_resize();
   test_patch_layout_and_normalization();
   test_native_image_prompt();

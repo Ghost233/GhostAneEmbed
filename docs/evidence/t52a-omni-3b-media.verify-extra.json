@@ -1,0 +1,57 @@
+{
+  "pid": 81191,
+  "port": 55694,
+  "wide_pillow_png_mrl": [
+    {
+      "dim": 64,
+      "tokens": 177,
+      "cosine": 0.9999580828519519,
+      "l2_norm": 0.9999300566128586,
+      "latency_ms": 1977.1422499907203,
+      "pass": true
+    },
+    {
+      "dim": 128,
+      "tokens": 177,
+      "cosine": 0.9999331293898437,
+      "l2_norm": 0.9997604947193199,
+      "latency_ms": 1716.129832988372,
+      "pass": true
+    },
+    {
+      "dim": 256,
+      "tokens": 177,
+      "cosine": 0.9998970450292558,
+      "l2_norm": 1.000026783248597,
+      "latency_ms": 1670.120541995857,
+      "pass": true
+    },
+    {
+      "dim": 512,
+      "tokens": 177,
+      "cosine": 0.9998718008824223,
+      "l2_norm": 1.0001098618565114,
+      "latency_ms": 1666.7660830134992,
+      "pass": true
+    },
+    {
+      "dim": 1024,
+      "tokens": 177,
+      "cosine": 0.9998586210604392,
+      "l2_norm": 1.0000514919525387,
+      "latency_ms": 1669.0415420162026,
+      "pass": true
+    },
+    {
+      "dim": 2048,
+      "tokens": 177,
+      "cosine": 0.9998542580542107,
+      "l2_norm": 0.9999428144343587,
+      "latency_ms": 1661.63200000301,
+      "pass": true
+    }
+  ],
+  "ioreg_during_pid_clients": 96,
+  "ioreg_after_pid_clients": 0,
+  "all_pass": true
+}

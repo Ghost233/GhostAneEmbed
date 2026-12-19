@@ -229,6 +229,30 @@ struct WemmEmbeddingEngine::Impl {
 WemmEmbeddingEngine::WemmEmbeddingEngine() : impl_(std::make_unique<Impl>()) {}
 WemmEmbeddingEngine::~WemmEmbeddingEngine() = default;
 
+namespace {
+
+// T54a2: every WeMM multimodal path plans its rendered native token sequence
+// against the same effective context_length and explicit --allow-truncate
+// policy as text, protecting the native template and paired media markers.
+EmbedResultKind plan_wemm_multimodal_locked(const WemmEmbeddingInfo &info, const char *label,
+                                            std::vector<int> *token_ids, WemmMediaRunPlan *plan,
+                                            double request_start, std::string *error) {
+  *plan = plan_wemm_media_run(*token_ids, info.context_length, info.allow_truncate);
+  if (!plan->ok) {
+    std::fprintf(stderr,
+                 "%s: wemm %s request rejected: tokens=%zu limit=%zu allow_truncate=%s total_ms=%.3f "
+                 "reason=\"%s\"\n",
+                 kProgramName, label, plan->original_tokens, info.context_length,
+                 info.allow_truncate ? "true" : "false", now_ms() - request_start, plan->error.c_str());
+    if (error != nullptr) *error = plan->error;
+    return EmbedResultKind::kRejected;
+  }
+  *token_ids = plan->token_ids;
+  return EmbedResultKind::kOk;
+}
+
+}  // namespace
+
 void WemmEmbeddingEngine::Impl::sync_tower_state() {
   std::lock_guard<std::mutex> lock(state_mutex);
   const bool vision_loaded = vision != nullptr;
@@ -292,6 +316,8 @@ bool WemmEmbeddingEngine::Impl::ensure_vision_loaded(std::string *error, bool pr
     info.vision_profile = v.profile;
     info.vision_compute_units = v.compute_units;
     info.vision_blocks = v.blocks;
+    info.vision_hidden = v.hidden;
+    info.vision_out_hidden = v.out_hidden;
     info.vision_weight_tensors = v.weight_tensors;
     info.vision_weight_bytes_fp32 = v.weight_bytes_fp32;
     info.vision_load_ms = v.load_ms;
@@ -357,6 +383,9 @@ bool WemmEmbeddingEngine::Impl::ensure_audio_loaded(std::string *error, bool pre
     info.audio_resource_bytes = a.resource_bytes;
     info.audio_whisper_layers = a.whisper_layers;
     info.audio_qformer_layers = a.qformer_layers;
+    info.audio_hidden = a.hidden;
+    info.audio_out_hidden = a.out_hidden;
+    info.audio_mel_bins = a.mel_bins;
     info.audio_weight_tensors = a.weight_tensors;
     info.audio_weight_bytes_fp32 = a.weight_bytes_fp32;
     info.audio_load_ms = a.load_ms;
@@ -736,29 +765,15 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     s.info.vision_source_tensors = v.source_tensors;
     s.info.vision_tensor_type_counts = v.tensor_type_counts;
     s.info.vision_blocks = v.blocks;
+    s.info.vision_hidden = v.hidden;
+    s.info.vision_out_hidden = v.out_hidden;
     s.info.vision_weight_tensors = v.weight_tensors;
     s.info.vision_weight_bytes_fp32 = v.weight_bytes_fp32;
     s.info.vision_peak_rss_bytes = v.peak_rss_bytes;
     s.info.vision_load_ms = v.load_ms;
     s.vision = std::move(vision);
   };
-  const bool vision_tower_supported = cfg.hidden_size == kWemmVisionOutHidden;
-  if (!gguf_source && !vision_tower_supported) {
-    s.info.vision_available = false;
-    s.info.vision_state = "unavailable";
-    s.info.vision_detail = "vision tower geometry is not yet adapted for hidden_size=" +
-                           std::to_string(cfg.hidden_size) + " (implemented: " +
-                           std::to_string(kWemmVisionOutHidden) +
-                           "); text-only serving active, image/video requests return HTTP 501";
-    s.info.vision_source_format = "none";
-    s.info.vision_source_file.clear();
-    s.info.vision_source_sha256.clear();
-    s.info.vision_source_dtype.clear();
-    s.info.vision_architecture.clear();
-    s.info.vision_projector_type.clear();
-    s.info.vision_source_tensors = 0;
-    s.info.vision_tensor_type_counts.clear();
-  } else if (!gguf_source) {
+  if (!gguf_source) {
     WemmVisionLoadInfo probe_info;
     std::string probe_error;
     if (WemmVisionTower::probe(options.model_dir, &probe_info, &probe_error)) {
@@ -768,6 +783,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       s.info.vision_profile = probe_info.profile;
       s.info.vision_compute_units = probe_info.compute_units;
       s.info.vision_source_format = probe_info.source_format.empty() ? "safetensors" : probe_info.source_format;
+      s.info.vision_source_path = probe_info.source_path;
       s.info.vision_source_file = probe_info.source_file.empty() ? "model.safetensors" : probe_info.source_file;
       s.info.vision_source_dtype = probe_info.source_dtype;
       s.info.vision_architecture = probe_info.architecture;
@@ -775,6 +791,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       s.info.vision_source_tensors = probe_info.source_tensors;
       s.info.vision_tensor_type_counts = probe_info.tensor_type_counts;
       s.info.vision_blocks = probe_info.blocks;
+      s.info.vision_hidden = probe_info.hidden;
+      s.info.vision_out_hidden = probe_info.out_hidden;
       s.info.vision_weight_tensors = probe_info.weight_tensors;
       s.info.vision_weight_bytes_fp32 = probe_info.weight_bytes_fp32;
     } else if (wemm_vision_weights_present(options.model_dir, &vision_detail)) {
@@ -784,6 +802,13 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       s.info.vision_state = "unavailable";
       s.info.vision_detail = vision_detail;
       s.info.vision_source_format = "none";
+      s.info.vision_source_file.clear();
+      s.info.vision_source_sha256.clear();
+      s.info.vision_source_dtype.clear();
+      s.info.vision_architecture.clear();
+      s.info.vision_projector_type.clear();
+      s.info.vision_source_tensors = 0;
+      s.info.vision_tensor_type_counts.clear();
     }
   } else if (gguf_source && !companions.vision_mmproj.empty()) {
     std::string vision_load_error;
@@ -829,6 +854,9 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     s.info.audio_resource_bytes = a.resource_bytes;
     s.info.audio_whisper_layers = a.whisper_layers;
     s.info.audio_qformer_layers = a.qformer_layers;
+    s.info.audio_hidden = a.hidden;
+    s.info.audio_out_hidden = a.out_hidden;
+    s.info.audio_mel_bins = a.mel_bins;
     s.info.audio_weight_tensors = a.weight_tensors;
     s.info.audio_weight_bytes_fp32 = a.weight_bytes_fp32;
     s.info.audio_peak_rss_bytes = a.peak_rss_bytes;
@@ -850,13 +878,6 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     }
     copy_audio_info(probe_info);
     audio_resource_sha256 = sha256_file(companions.audio_mmproj);
-  } else if (!gguf_source && cfg.hidden_size != kWemmAudioOutputHidden) {
-    s.info.audio_available = false;
-    s.info.audio_state = "unavailable";
-    s.info.audio_detail = "audio tower geometry is not yet adapted for hidden_size=" +
-                          std::to_string(cfg.hidden_size) + " (implemented: " +
-                          std::to_string(kWemmAudioOutputHidden) +
-                          "); text-only serving active, audio requests return HTTP 501";
   } else if (!gguf_source && wemm_audio_weights_present(options.model_dir, &audio_detail)) {
     WemmAudioLoadInfo probe_info;
     std::string probe_error;
@@ -1029,8 +1050,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       vision.profile = s.info.vision_profile;
       vision.compute_units = s.info.vision_compute_units;
       vision.blocks = s.info.vision_blocks;
-      vision.hidden = kWemmVisionHidden;
-      vision.out_hidden = kWemmVisionOutHidden;
+      vision.hidden = s.info.vision_hidden;
+      vision.out_hidden = s.info.vision_out_hidden;
       vision.source_tensors = s.info.vision_source_tensors;
       vision.weight_tensors = s.info.vision_weight_tensors;
       vision.weight_bytes_fp32 = s.info.vision_weight_bytes_fp32;
@@ -1042,8 +1063,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       vision.format = "none";
       vision.profile = s.info.vision_profile;
       vision.compute_units = s.info.vision_compute_units;
-      vision.hidden = vision_tower_supported ? kWemmVisionHidden : 0;
-      vision.out_hidden = vision_tower_supported ? kWemmVisionOutHidden : 0;
+      vision.hidden = 0;
+      vision.out_hidden = 0;
       vision.detail = s.info.vision_detail;
     }
     s.metadata.vision_source = std::move(vision);
@@ -1180,7 +1201,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                  s.info.vision_source_path.c_str(), s.info.vision_source_sha256.c_str(),
                  s.info.vision_source_dtype.c_str(), s.info.vision_architecture.c_str(),
                  s.info.vision_projector_type.c_str(), s.info.vision_source_tensors,
-                 s.info.vision_blocks, kWemmVisionHidden, kWemmVisionOutHidden,
+                 s.info.vision_blocks, s.info.vision_hidden, s.info.vision_out_hidden,
                  s.info.vision_weight_tensors, s.info.vision_weight_bytes_fp32, s.info.vision_load_ms,
                  static_cast<double>(s.info.vision_peak_rss_bytes) / (1024.0 * 1024.0),
                  serving_modalities.c_str(),
@@ -1193,7 +1214,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                  "modalities=[%s] text_trunk=device=privateANE+CPU profile=%s "
                  "note=lazy-load-on-first-image-video-request-or-preload-before-readiness\n",
                  kProgramName, s.info.vision_profile.c_str(), s.info.vision_compute_units.c_str(),
-                 s.info.vision_blocks, kWemmVisionHidden, kWemmVisionOutHidden,
+                 s.info.vision_blocks, s.info.vision_hidden, s.info.vision_out_hidden,
                  s.info.vision_weight_tensors, s.info.vision_weight_bytes_fp32,
                  serving_modalities.c_str(), s.info.effective_profile.c_str());
   } else {
@@ -1214,8 +1235,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                  kProgramName, s.info.audio_profile.c_str(), s.info.audio_compute_units.c_str(),
                  s.info.audio_format.c_str(), s.info.audio_source_dtype.c_str(),
                  s.info.audio_weight_source.c_str(), s.info.audio_resource_path.c_str(),
-                 s.info.audio_whisper_layers, s.info.audio_qformer_layers, kWemmAudioWhisperHidden,
-                 kWemmAudioOutputHidden, s.info.audio_weight_tensors, s.info.audio_weight_bytes_fp32,
+                 s.info.audio_whisper_layers, s.info.audio_qformer_layers, s.info.audio_hidden,
+                 s.info.audio_out_hidden, s.info.audio_weight_tensors, s.info.audio_weight_bytes_fp32,
                  s.info.audio_resource_bytes,
                  s.info.audio_load_ms,
                  static_cast<double>(s.info.audio_peak_rss_bytes) / (1024.0 * 1024.0),
@@ -1233,8 +1254,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                  kProgramName, s.info.audio_profile.c_str(), s.info.audio_compute_units.c_str(),
                  s.info.audio_format.c_str(), s.info.audio_source_dtype.c_str(),
                  s.info.audio_weight_source.c_str(), s.info.audio_resource_path.c_str(),
-                 s.info.audio_whisper_layers, s.info.audio_qformer_layers, kWemmAudioWhisperHidden,
-                 kWemmAudioOutputHidden, s.info.audio_weight_tensors, s.info.audio_weight_bytes_fp32,
+                 s.info.audio_whisper_layers, s.info.audio_qformer_layers, s.info.audio_hidden,
+                 s.info.audio_out_hidden, s.info.audio_weight_tensors, s.info.audio_weight_bytes_fp32,
                  s.info.audio_resource_bytes,
                  serving_modalities.c_str(),
                  s.info.effective_profile.c_str());
@@ -1726,16 +1747,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
     }
     return EmbedResultKind::kInternalError;
   }
-  const int token_count = static_cast<int>(token_ids.size());
-  const int max_tokens = s.model->config().max_tokens;
-  if (token_count > max_tokens) {
-    if (error) {
-      *error = "multimodal input is too long: " + std::to_string(token_count) +
-               " tokens (native WeMM image template plus trailing <embedding>) exceeds model max_tokens " +
-               std::to_string(max_tokens) + " (no silent truncation)";
-    }
-    return EmbedResultKind::kRejected;
+  WemmMediaRunPlan media_plan;
+  {
+    const EmbedResultKind planned = plan_wemm_multimodal_locked(s.info, "image", &token_ids, &media_plan,
+                                                               request_start, error);
+    if (planned != EmbedResultKind::kOk) return planned;
   }
+  const int token_count = static_cast<int>(media_plan.evaluated_tokens);
   std::vector<int> pos_t, pos_h, pos_w;
   std::string position_error;
   if (!wemm_build_image_position_ids(token_ids, prepared.grid_t, prepared.grid_h, prepared.grid_w,
@@ -1789,7 +1807,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
     }
   }
   out->values = std::move(values);
-  out->token_count = static_cast<std::size_t>(token_count);
+  out->token_count = media_plan.evaluated_tokens;
+  out->original_token_count = media_plan.original_tokens;
+  out->truncated = media_plan.truncated;
+  out->function_name = s.metadata.function_name;
+  out->bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
+  out->chunk_count = stats.sequence_chunks > 0 ? static_cast<std::size_t>(stats.sequence_chunks)
+                                               : media_plan.chunks;
   const double total_ms = now_ms() - request_start;
   const double vision_forward_ms = vision_stats.patch_embed_ms + vision_stats.position_embed_ms +
                                    vision_stats.blocks_ms + vision_stats.merger_ms;
@@ -1812,13 +1836,16 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
                "vision_profile=cpu-fp32 tokenize_ms=%.3f vision_ms=%.3f ane_forward_ms=%.3f "
                "total_ms=%.3f ane_layers=%d ane_kernels=%d ane_eval_ms=%.3f ane_pack_ms=%.3f "
                "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
-               "other_ms=%.3f peak_rss_mb=%.1f\n",
+               "other_ms=%.3f peak_rss_mb=%.1f truncated=%s original_tokens=%zu context_limit=%zu "
+               "text_tokens_dropped=%zu media_blocks=%zu\n",
                kProgramName, token_count, stats.sequence_chunks, stats.image_tokens,
                static_cast<int>(requested_dimension), s.info.effective_profile.c_str(), tokenize_ms, vision_ms,
                stats.forward_ms, total_ms,
                stats.ane_layers, stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms,
                stats.ane_unpack_ms, stats.cpu_aux_ms, stats.embedding_lookup_ms,
-               stats.final_norm_pool_ms, stats.forward_ms - accounted, peak_rss_mb());
+               stats.final_norm_pool_ms, stats.forward_ms - accounted, peak_rss_mb(),
+               media_plan.truncated ? "true" : "false", media_plan.original_tokens, s.info.context_length,
+               media_plan.text_tokens_dropped, media_plan.media_blocks);
   return EmbedResultKind::kOk;
 }
 
@@ -1880,6 +1907,10 @@ EmbedResultKind WemmEmbeddingEngine::embed_interleaved_request(
   std::vector<int> audio_token_counts;
   std::vector<std::string> audio_blocks;
   WemmAudioFeatures combined_audio;
+  if (audio_tower) {
+    combined_audio.mel_bins = audio_tower->geometry().num_mel_bins;
+    combined_audio.second_per_window = audio_tower->geometry().second_per_window;
+  }
   double image_decode_ms = 0.0, image_preprocess_ms = 0.0, vision_forward_ms = 0.0;
   double audio_decode_ms = 0.0, audio_features_ms = 0.0, audio_forward_ms = 0.0;
   std::size_t image_seen = 0, audio_seen = 0;
@@ -1958,7 +1989,9 @@ EmbedResultKind WemmEmbeddingEngine::embed_interleaved_request(
     const double features_start = now_ms();
     WemmAudioFeatures features;
     std::string feature_error;
-    if (!prepare_wemm_audio_features(decoded, &features, &feature_error)) {
+    const auto &audio_geom = audio_tower->geometry();
+    if (!prepare_wemm_audio_features(decoded, audio_geom.num_mel_bins, audio_geom.second_per_window,
+                                     &features, &feature_error)) {
       if (error) {
         *error = "audio input rejected (audio at index " + std::to_string(audio_seen) +
                  " of " + std::to_string(audio_count) + "): " + feature_error;
@@ -1971,7 +2004,9 @@ EmbedResultKind WemmEmbeddingEngine::embed_interleaved_request(
     if (standalone_audio) {
       WemmAudioGroups groups;
       std::string group_error;
-      if (!wemm_build_audio_groups(features.sample_count, features.chunks, &groups, &group_error)) {
+      if (!wemm_build_audio_groups(features.sample_count, features.chunks,
+                                   audio_geom.second_per_window, audio_geom.tokens_per_chunk(),
+                                   &groups, &group_error)) {
         if (error) *error = "WeMM audio grouping failed: " + group_error;
         return EmbedResultKind::kInternalError;
       }
@@ -2032,16 +2067,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_interleaved_request(
     }
     return EmbedResultKind::kInternalError;
   }
-  const int token_count = static_cast<int>(token_ids.size());
-  const int max_tokens = s.model->config().max_tokens;
-  if (token_count > max_tokens) {
-    if (error) {
-      *error = "interleaved multimodal input is too long: " + std::to_string(token_count) +
-               " tokens (native WeMM image/audio interleaved template plus trailing <embedding>) exceeds model "
-               "max_tokens " + std::to_string(max_tokens) + " (no silent truncation)";
-    }
-    return EmbedResultKind::kRejected;
+  WemmMediaRunPlan media_plan;
+  {
+    const EmbedResultKind planned = plan_wemm_multimodal_locked(s.info, "interleaved multimodal", &token_ids,
+                                                               &media_plan, request_start, error);
+    if (planned != EmbedResultKind::kOk) return planned;
   }
+  const int token_count = static_cast<int>(media_plan.evaluated_tokens);
   int image_pads = 0, audio_pads = 0;
   for (const int id : token_ids) {
     if (id == kWemmImageTokenId) ++image_pads;
@@ -2100,7 +2132,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_interleaved_request(
     }
   }
   out->values = std::move(values);
-  out->token_count = static_cast<std::size_t>(token_count);
+  out->token_count = media_plan.evaluated_tokens;
+  out->original_token_count = media_plan.original_tokens;
+  out->truncated = media_plan.truncated;
+  out->function_name = s.metadata.function_name;
+  out->bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
+  out->chunk_count = stats.sequence_chunks > 0 ? static_cast<std::size_t>(stats.sequence_chunks)
+                                               : media_plan.chunks;
   const double total_ms = now_ms() - request_start;
   const double accounted = stats.ane_eval_ms + stats.ane_pack_ms + stats.ane_unpack_ms +
                            stats.cpu_aux_ms + stats.embedding_lookup_ms +
@@ -2113,7 +2151,8 @@ EmbedResultKind WemmEmbeddingEngine::embed_interleaved_request(
                "audio_decode_ms=%.3f audio_features_ms=%.3f audio_forward_ms=%.3f ane_forward_ms=%.3f "
                "total_ms=%.3f ane_layers=%d ane_kernels=%d ane_eval_ms=%.3f ane_pack_ms=%.3f "
                "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
-               "other_ms=%.3f peak_rss_mb=%.1f\n",
+               "other_ms=%.3f peak_rss_mb=%.1f truncated=%s original_tokens=%zu context_limit=%zu "
+               "text_tokens_dropped=%zu media_blocks=%zu\n",
                kProgramName, token_count, stats.sequence_chunks, image_count, audio_count,
                stats.image_tokens, stats.audio_tokens, standalone_audio ? "true" : "false",
                static_cast<int>(requested_dimension), s.info.effective_profile.c_str(), tokenize_ms,
@@ -2121,7 +2160,9 @@ EmbedResultKind WemmEmbeddingEngine::embed_interleaved_request(
                audio_features_ms, audio_forward_ms, stats.forward_ms, total_ms, stats.ane_layers,
                stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms, stats.ane_unpack_ms,
                stats.cpu_aux_ms, stats.embedding_lookup_ms, stats.final_norm_pool_ms,
-               stats.forward_ms - accounted, peak_rss_mb());
+               stats.forward_ms - accounted, peak_rss_mb(),
+               media_plan.truncated ? "true" : "false", media_plan.original_tokens, s.info.context_length,
+               media_plan.text_tokens_dropped, media_plan.media_blocks);
   return EmbedResultKind::kOk;
 }
 
@@ -2197,16 +2238,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_request(const MultimodalRequest
     }
     return EmbedResultKind::kInternalError;
   }
-  const int token_count = static_cast<int>(token_ids.size());
-  const int max_tokens = s.model->config().max_tokens;
-  if (token_count > max_tokens) {
-    if (error) {
-      *error = "video input is too long: " + std::to_string(token_count) +
-               " tokens (native WeMM video template plus trailing <embedding>) exceeds model max_tokens " +
-               std::to_string(max_tokens) + " (no silent truncation)";
-    }
-    return EmbedResultKind::kRejected;
+  WemmMediaRunPlan media_plan;
+  {
+    const EmbedResultKind planned = plan_wemm_multimodal_locked(s.info, "video", &token_ids, &media_plan,
+                                                               request_start, error);
+    if (planned != EmbedResultKind::kOk) return planned;
   }
+  const int token_count = static_cast<int>(media_plan.evaluated_tokens);
   std::vector<int> pos_t, pos_h, pos_w;
   std::string position_error;
   if (!wemm_build_video_position_ids(token_ids, prepared.grid_t, prepared.grid_h, prepared.grid_w,
@@ -2260,7 +2298,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_request(const MultimodalRequest
     }
   }
   out->values = std::move(values);
-  out->token_count = static_cast<std::size_t>(token_count);
+  out->token_count = media_plan.evaluated_tokens;
+  out->original_token_count = media_plan.original_tokens;
+  out->truncated = media_plan.truncated;
+  out->function_name = s.metadata.function_name;
+  out->bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
+  out->chunk_count = stats.sequence_chunks > 0 ? static_cast<std::size_t>(stats.sequence_chunks)
+                                               : media_plan.chunks;
   const double total_ms = now_ms() - request_start;
   const double vision_forward_ms = vision_stats.patch_embed_ms + vision_stats.position_embed_ms +
                                    vision_stats.blocks_ms + vision_stats.merger_ms;
@@ -2319,13 +2363,15 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_request(const MultimodalRequest
                "vision_profile=cpu-fp32 tokenize_ms=%.3f decode_ms=%.3f preprocess_ms=%.3f vision_ms=%.3f "
                "ane_forward_ms=%.3f total_ms=%.3f ane_layers=%d ane_kernels=%d ane_eval_ms=%.3f ane_pack_ms=%.3f "
                "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
-               "other_ms=%.3f peak_rss_mb=%.1f\n",
+               "other_ms=%.3f peak_rss_mb=%.1f truncated=%s original_tokens=%zu context_limit=%zu "
+               "text_tokens_dropped=%zu media_blocks=%zu\n",
                kProgramName, token_count, stats.sequence_chunks, stats.video_tokens,
                static_cast<int>(requested_dimension), tokenize_ms, decode_ms, preprocess_ms, vision_ms,
                stats.forward_ms, total_ms, stats.ane_layers, stats.ane_kernel_evaluations,
                stats.ane_eval_ms, stats.ane_pack_ms, stats.ane_unpack_ms, stats.cpu_aux_ms,
                stats.embedding_lookup_ms, stats.final_norm_pool_ms, stats.forward_ms - accounted,
-               peak_rss_mb());
+               peak_rss_mb(), media_plan.truncated ? "true" : "false", media_plan.original_tokens,
+               s.info.context_length, media_plan.text_tokens_dropped, media_plan.media_blocks);
   return EmbedResultKind::kOk;
 }
 
@@ -2372,14 +2418,18 @@ EmbedResultKind WemmEmbeddingEngine::embed_audio_request(const MultimodalRequest
   const double audio_start = now_ms();
   WemmAudioFeatures features;
   std::string feature_error;
-  if (!prepare_wemm_audio_features(decoded, &features, &feature_error)) {
+  const auto &audio_geom = audio_tower->geometry();
+  if (!prepare_wemm_audio_features(decoded, audio_geom.num_mel_bins, audio_geom.second_per_window,
+                                   &features, &feature_error)) {
     if (error) *error = "audio input rejected: " + feature_error;
     return EmbedResultKind::kRejected;
   }
   const double features_ms = now_ms() - audio_start;
   WemmAudioGroups groups;
   std::string group_error;
-  if (!wemm_build_audio_groups(features.sample_count, features.chunks, &groups, &group_error)) {
+  if (!wemm_build_audio_groups(features.sample_count, features.chunks,
+                               audio_geom.second_per_window, audio_geom.tokens_per_chunk(),
+                               &groups, &group_error)) {
     if (error) *error = "WeMM audio grouping failed: " + group_error;
     return EmbedResultKind::kInternalError;
   }
@@ -2399,16 +2449,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_audio_request(const MultimodalRequest
     }
     return EmbedResultKind::kInternalError;
   }
-  const int token_count = static_cast<int>(token_ids.size());
-  const int max_tokens = s.model->config().max_tokens;
-  if (token_count > max_tokens) {
-    if (error) {
-      *error = "audio input is too long: " + std::to_string(token_count) +
-               " tokens (native WeMM audio template plus trailing <embedding>) exceeds model max_tokens " +
-               std::to_string(max_tokens) + " (no silent truncation)";
-    }
-    return EmbedResultKind::kRejected;
+  WemmMediaRunPlan media_plan;
+  {
+    const EmbedResultKind planned = plan_wemm_multimodal_locked(s.info, "audio", &token_ids, &media_plan,
+                                                               request_start, error);
+    if (planned != EmbedResultKind::kOk) return planned;
   }
+  const int token_count = static_cast<int>(media_plan.evaluated_tokens);
   std::vector<int> pos_t, pos_h, pos_w;
   std::string position_error;
   if (!wemm_build_audio_position_ids(token_ids, features.audio_tokens, &pos_t, &pos_h, &pos_w,
@@ -2461,7 +2508,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_audio_request(const MultimodalRequest
     }
   }
   out->values = std::move(values);
-  out->token_count = static_cast<std::size_t>(token_count);
+  out->token_count = media_plan.evaluated_tokens;
+  out->original_token_count = media_plan.original_tokens;
+  out->truncated = media_plan.truncated;
+  out->function_name = s.metadata.function_name;
+  out->bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
+  out->chunk_count = stats.sequence_chunks > 0 ? static_cast<std::size_t>(stats.sequence_chunks)
+                                               : media_plan.chunks;
   const double total_ms = now_ms() - request_start;
   const double audio_forward_ms = audio_stats.conv_ms + audio_stats.whisper_ms +
                                   audio_stats.qformer_ms + audio_stats.project_ms;
@@ -2485,14 +2538,17 @@ EmbedResultKind WemmEmbeddingEngine::embed_audio_request(const MultimodalRequest
                "audio_profile=cpu-fp32 tokenize_ms=%.3f decode_ms=%.3f audio_ms=%.3f ane_forward_ms=%.3f "
                "total_ms=%.3f ane_layers=%d ane_kernels=%d ane_eval_ms=%.3f ane_pack_ms=%.3f "
                "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
-               "other_ms=%.3f peak_rss_mb=%.1f\n",
+               "other_ms=%.3f peak_rss_mb=%.1f truncated=%s original_tokens=%zu context_limit=%zu "
+               "text_tokens_dropped=%zu media_blocks=%zu\n",
                kProgramName, token_count, stats.sequence_chunks, stats.audio_tokens,
                static_cast<int>(groups.group_tokens.size()), s.info.output_dimension,
                s.info.effective_profile.c_str(), tokenize_ms,
                decode_ms, audio_ms, stats.forward_ms, total_ms, stats.ane_layers,
                stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms,
                stats.ane_unpack_ms, stats.cpu_aux_ms, stats.embedding_lookup_ms,
-               stats.final_norm_pool_ms, stats.forward_ms - accounted, peak_rss_mb());
+               stats.final_norm_pool_ms, stats.forward_ms - accounted, peak_rss_mb(),
+               media_plan.truncated ? "true" : "false", media_plan.original_tokens, s.info.context_length,
+               media_plan.text_tokens_dropped, media_plan.media_blocks);
   return EmbedResultKind::kOk;
 }
 
@@ -2574,7 +2630,9 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_audio_request(const MultimodalR
   audio_source.source_kind = "video-audio-track";
   WemmAudioFeatures features;
   std::string feature_error;
-  if (!prepare_wemm_audio_features(audio_source, &features, &feature_error)) {
+  const auto &audio_geom = audio_tower->geometry();
+  if (!prepare_wemm_audio_features(audio_source, audio_geom.num_mel_bins, audio_geom.second_per_window,
+                                   &features, &feature_error)) {
     if (error) *error = "video audio track rejected: " + feature_error;
     return EmbedResultKind::kRejected;
   }
@@ -2612,16 +2670,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_audio_request(const MultimodalR
     }
     return EmbedResultKind::kInternalError;
   }
-  const int token_count = static_cast<int>(token_ids.size());
-  const int max_tokens = s.model->config().max_tokens;
-  if (token_count > max_tokens) {
-    if (error) {
-      *error = "video input is too long: " + std::to_string(token_count) +
-               " tokens (native WeMM joint video-audio template plus trailing <embedding>) exceeds model max_tokens " +
-               std::to_string(max_tokens) + " (no silent truncation)";
-    }
-    return EmbedResultKind::kRejected;
+  WemmMediaRunPlan media_plan;
+  {
+    const EmbedResultKind planned = plan_wemm_multimodal_locked(s.info, "joint video-audio", &token_ids,
+                                                               &media_plan, request_start, error);
+    if (planned != EmbedResultKind::kOk) return planned;
   }
+  const int token_count = static_cast<int>(media_plan.evaluated_tokens);
   std::vector<int> pos_t, pos_h, pos_w;
   std::string position_error;
   if (!wemm_build_video_audio_position_ids(token_ids, prepared.grid_t, prepared.grid_h, prepared.grid_w,
@@ -2693,7 +2748,13 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_audio_request(const MultimodalR
     }
   }
   out->values = std::move(values);
-  out->token_count = static_cast<std::size_t>(token_count);
+  out->token_count = media_plan.evaluated_tokens;
+  out->original_token_count = media_plan.original_tokens;
+  out->truncated = media_plan.truncated;
+  out->function_name = s.metadata.function_name;
+  out->bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
+  out->chunk_count = stats.sequence_chunks > 0 ? static_cast<std::size_t>(stats.sequence_chunks)
+                                               : media_plan.chunks;
   const double total_ms = now_ms() - request_start;
 
   auto join_ints = [](const std::vector<int> &items) {
@@ -2772,14 +2833,17 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_audio_request(const MultimodalR
                "audio_profile=cpu-fp32 tokenize_ms=%.3f decode_ms=%.3f preprocess_ms=%.3f features_ms=%.3f "
                "vision_ms=%.3f audio_ms=%.3f ane_forward_ms=%.3f total_ms=%.3f ane_layers=%d "
                "ane_kernels=%d ane_eval_ms=%.3f ane_pack_ms=%.3f ane_unpack_ms=%.3f cpu_aux_ms=%.3f "
-               "embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f other_ms=%.3f peak_rss_mb=%.1f\n",
+               "embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f other_ms=%.3f peak_rss_mb=%.1f "
+               "truncated=%s original_tokens=%zu context_limit=%zu text_tokens_dropped=%zu media_blocks=%zu\n",
                kProgramName, token_count, stats.sequence_chunks, stats.video_tokens, stats.audio_tokens,
                static_cast<int>(audio_group_tokens.size()), static_cast<int>(requested_dimension),
                s.info.effective_profile.c_str(), tokenize_ms, decode_ms, preprocess_ms, features_ms,
                vision_ms, audio_ms, stats.forward_ms, total_ms, stats.ane_layers,
                stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms, stats.ane_unpack_ms,
                stats.cpu_aux_ms, stats.embedding_lookup_ms, stats.final_norm_pool_ms,
-               stats.forward_ms - accounted, peak_rss_mb());
+               stats.forward_ms - accounted, peak_rss_mb(),
+               media_plan.truncated ? "true" : "false", media_plan.original_tokens, s.info.context_length,
+               media_plan.text_tokens_dropped, media_plan.media_blocks);
   return EmbedResultKind::kOk;
 }
 

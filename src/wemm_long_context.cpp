@@ -1,5 +1,9 @@
 #include "wemm_long_context.h"
 
+#include "wemm_audio.h"
+#include "wemm_video.h"
+#include "wemm_vision.h"
+
 namespace ghostane {
 namespace {
 
@@ -92,6 +96,193 @@ WemmTextRunPlan plan_wemm_text_run(const std::vector<int> &token_ids,
   plan.truncated = true;
   plan.evaluated_tokens = context_limit;
   plan.chunks = chunk_count_for(context_limit);
+  return plan;
+}
+
+WemmMediaRunPlan plan_wemm_media_run(const std::vector<int> &token_ids,
+                                     std::size_t context_limit, bool allow_truncate) {
+  WemmMediaRunPlan plan;
+  plan.original_tokens = token_ids.size();
+  plan.context_limit = context_limit;
+  auto fail = [&](const std::string &message) {
+    plan.ok = false;
+    plan.token_ids.clear();
+    plan.error = message;
+    return plan;
+  };
+  if (context_limit < kWemmProtectedTemplateTokens) {
+    return fail("context limit " + std::to_string(context_limit) + " is below the " +
+                std::to_string(kWemmProtectedTemplateTokens) +
+                " protected native WeMM template tokens (3-token user-turn prefix plus <|im_end|> and "
+                "trailing <embedding>); it cannot evaluate any multimodal input");
+  }
+  if (token_ids.empty()) return fail("tokenizer produced no tokens for the multimodal input");
+  if (token_ids.size() < kWemmProtectedTemplateTokens) {
+    return fail("native WeMM multimodal template is shorter than the 5 protected template tokens");
+  }
+  const std::size_t n = token_ids.size();
+  constexpr int kImStart = 248045;
+  constexpr int kUser = 846;
+  constexpr int kNewline = 198;
+  constexpr int kImEnd = 248046;
+  if (token_ids[0] != kImStart || token_ids[1] != kUser ||
+      token_ids[n - 2] != kImEnd || token_ids[n - 1] != kWemmEmbeddingTokenId) {
+    return fail("native WeMM multimodal template boundary tokens are malformed: expected the "
+                "<|im_start|>user prefix and the trailing <|im_end|><embedding> suffix");
+  }
+  // Qwen added_tokens lstrip=true absorbs the newline between user and a leading
+  // <|vision_start|> or <|audio_start|> marker on media-only / media-first prompts.
+  std::size_t prefix_len = 0;
+  if (token_ids[2] == kNewline) {
+    prefix_len = kWemmTemplatePrefixTokens;
+  } else if (token_ids[2] == kWemmVisionStartTokenId || token_ids[2] == kWemmAudioStartTokenId) {
+    prefix_len = 2;
+  } else {
+    return fail("native WeMM multimodal template boundary tokens are malformed: expected newline or a "
+                "leading <|vision_start|>/<|audio_start|> marker after <|im_start|>user");
+  }
+
+  // Protected spans: template prefix/suffix and every balanced media marker
+  // block inclusive of its markers, pads and timestamp/text tokens inside.
+  std::vector<bool> is_protected(n, false);
+  for (std::size_t i = 0; i < prefix_len && i < n; ++i) is_protected[i] = true;
+  for (std::size_t i = 0; i < kWemmTemplateSuffixTokens && i < n; ++i) is_protected[n - 1 - i] = true;
+  std::vector<bool> vision_stack;  // per open vision block: has media pad content
+  bool audio_open = false;
+  bool audio_has_pad = false;
+  std::size_t media_blocks = 0;
+  std::size_t protected_media_tokens = 0;
+  for (std::size_t i = prefix_len; i + kWemmTemplateSuffixTokens < n; ++i) {
+    const int id = token_ids[i];
+    const bool in_vision = !vision_stack.empty();
+    const bool in_audio = audio_open;
+    if (id == kWemmVisionStartTokenId) {
+      if (in_audio) {
+        return fail("native WeMM multimodal template has a nested vision block inside an audio block: media marker "
+                    "pairing is invalid");
+      }
+      vision_stack.push_back(false);
+      is_protected[i] = true;
+    } else if (id == kWemmVisionEndTokenId) {
+      if (vision_stack.empty()) {
+        return fail("native WeMM multimodal template has an unmatched <|vision_end|> marker: media marker "
+                    "pairing is invalid");
+      }
+      const bool had_pad = vision_stack.back();
+      vision_stack.pop_back();
+      if (!had_pad) {
+        return fail("native WeMM multimodal template contains an empty vision block with no media pad token");
+      }
+      if (!vision_stack.empty()) vision_stack.back() = true;
+      ++media_blocks;
+      is_protected[i] = true;
+    } else if (id == kWemmAudioStartTokenId) {
+      if (in_vision || in_audio) {
+        return fail("native WeMM multimodal template nests audio markers inside another media block: media marker "
+                    "pairing is invalid");
+      }
+      audio_open = true;
+      audio_has_pad = false;
+      is_protected[i] = true;
+    } else if (id == kWemmAudioEndTokenId) {
+      if (!audio_open) {
+        return fail("native WeMM multimodal template has an unmatched <|audio_end|> marker: media marker "
+                    "pairing is invalid");
+      }
+      if (!audio_has_pad) {
+        return fail("native WeMM multimodal template contains an empty audio block with no audio pad token");
+      }
+      audio_open = false;
+      ++media_blocks;
+      is_protected[i] = true;
+    } else if (id == kWemmImageTokenId) {
+      if (!in_vision || in_audio) {
+        return fail("native WeMM multimodal template places <|image_pad|> outside a paired vision block");
+      }
+      vision_stack.back() = true;
+      is_protected[i] = true;
+    } else if (id == kWemmVideoTokenId) {
+      if (!in_vision || in_audio) {
+        return fail("native WeMM multimodal template places <|video_pad|> outside a paired vision block");
+      }
+      vision_stack.back() = true;
+      is_protected[i] = true;
+    } else if (id == kWemmAudioTokenId) {
+      if (in_vision) {
+        // Joint video+audio prompt: audio pads of each temporal block sit
+        // inside that block's paired <|vision_start|>..<|vision_end|> span.
+        vision_stack.back() = true;
+        is_protected[i] = true;
+      } else if (in_audio) {
+        audio_has_pad = true;
+        is_protected[i] = true;
+      } else {
+        return fail("native WeMM multimodal template places <|audio_pad|> outside a paired vision/audio block");
+      }
+    } else if (in_vision || in_audio) {
+      // Timestamp tokens and any text inside a media span are atomic media
+      // content: truncation never enters a marker block.
+      is_protected[i] = true;
+    }
+  }
+  if (!vision_stack.empty()) {
+    return fail("native WeMM multimodal template has an unclosed <|vision_start|> marker: media marker pairing is "
+                "incomplete (missing <|vision_end|>)");
+  }
+  if (audio_open) {
+    return fail("native WeMM multimodal template has an unclosed <|audio_start|> marker: media marker pairing is "
+                "incomplete (missing <|audio_end|>)");
+  }
+  if (media_blocks == 0) {
+    return fail("native WeMM multimodal template contains no paired media marker blocks");
+  }
+  plan.media_blocks = media_blocks;
+  std::size_t protected_count = 0;
+  for (std::size_t i = 0; i < n; ++i) {
+    if (!is_protected[i]) continue;
+    ++protected_count;
+    if (i >= prefix_len && i + kWemmTemplateSuffixTokens < n) ++protected_media_tokens;
+  }
+  plan.protected_tokens = protected_count;
+  plan.protected_media_tokens = protected_media_tokens;
+
+  if (n <= context_limit) {
+    plan.ok = true;
+    plan.evaluated_tokens = n;
+    plan.chunks = chunk_count_for(n);
+    plan.token_ids = token_ids;
+    return plan;
+  }
+  if (!allow_truncate) {
+    return fail("multimodal input is too long: " + std::to_string(n) +
+                " tokens (native WeMM user-turn template, text, special markers and media tokens) exceeds the "
+                "configured " + std::to_string(context_limit) +
+                "-token context limit; start the service with --allow-truncate to explicitly truncate text tokens "
+                "(the native template, media soft tokens and their paired media markers are never truncated)");
+  }
+  std::size_t needed = n - context_limit;
+  std::vector<bool> remove(n, false);
+  for (std::size_t i = n; i-- > prefix_len && needed > 0;) {
+    if (is_protected[i]) continue;
+    remove[i] = true;
+    --needed;
+  }
+  if (needed > 0) {
+    return fail("multimodal input of " + std::to_string(n) +
+                " tokens exceeds the configured " + std::to_string(context_limit) +
+                "-token context limit even after truncating every text token: the native WeMM template and paired "
+                "media marker blocks require at least " + std::to_string(protected_count) +
+                " protected tokens and are never truncated");
+  }
+  plan.ok = true;
+  plan.truncated = true;
+  plan.text_tokens_dropped = n - context_limit;
+  plan.evaluated_tokens = context_limit;
+  plan.chunks = chunk_count_for(context_limit);
+  plan.token_ids.reserve(context_limit);
+  for (std::size_t i = 0; i < n; ++i) {
+    if (!remove[i]) plan.token_ids.push_back(token_ids[i]);
+  }
   return plan;
 }
 

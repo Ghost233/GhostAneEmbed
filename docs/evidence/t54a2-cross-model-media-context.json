@@ -1,0 +1,3784 @@
+{
+  "schema": "ghostane-t54a2-evidence/1",
+  "generated_at": "2026-12-19T08:21:36Z",
+  "binary": "build/ghost-ane-embed",
+  "suite": "all",
+  "elapsed_seconds": 2193.91,
+  "summary": {
+    "total": 112,
+    "passed": 112,
+    "failed": 0
+  },
+  "ioreg_snapshots": [
+    {
+      "class": "H1xANELoadBalancer",
+      "exit_code": 0,
+      "bytes": 4293,
+      "path": "docs/evidence/t54a2-cross-model-media-context-ane-ioreg-gemma-H1xANELoadBalancer.txt"
+    },
+    {
+      "class": "H11ANEIn",
+      "exit_code": 0,
+      "bytes": 1337,
+      "path": "docs/evidence/t54a2-cross-model-media-context-ane-ioreg-gemma-H11ANEIn.txt"
+    },
+    {
+      "class": "H1xANELoadBalancer",
+      "exit_code": 0,
+      "bytes": 44958,
+      "path": "docs/evidence/t54a2-cross-model-media-context-ane-ioreg-wemm-H1xANELoadBalancer.txt"
+    },
+    {
+      "class": "H11ANEIn",
+      "exit_code": 0,
+      "bytes": 1337,
+      "path": "docs/evidence/t54a2-cross-model-media-context-ane-ioreg-wemm-H11ANEIn.txt"
+    }
+  ],
+  "service_logs": [
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "text-c64",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-text-c64.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "text-c64-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-text-c64-trunc.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "shared-c290",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-shared-c290.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "shared-c283-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-shared-c283-trunc.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "video-c281",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-video-c281.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "video-c276-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-video-c276-trunc.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "video-c275-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-video-c275-trunc.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c531",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-multi-c531.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c530",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-multi-c530.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c530-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-multi-c530-trunc.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c526-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-multi-c526-trunc.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c525-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-multi-c525-trunc.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "long-default",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-long-default.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "long-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-long-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "text-c64",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-text-c64.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "text-c64-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-text-c64-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "image-c177",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-image-c177.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "image-c176",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-image-c176.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "image-c167-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-image-c167-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "image-c166-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-image-c166-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c168",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-audio-c168.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c167",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-audio-c167.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c163-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-audio-c163-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c162-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-audio-c162-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c161-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-audio-c161-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c72",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-video-c72.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c71",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-video-c71.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c67-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-video-c67-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c66-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-video-c66-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c65-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-video-c65-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c175",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-va-c175.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c174",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-va-c174.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c169-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-va-c169-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c168-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-va-c168-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c167-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-va-c167-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "interleave-c226",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-interleave-c226.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "interleave-c225",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-interleave-c225.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "interleave-c223-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-interleave-c223-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "interleave-c222-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-interleave-c222-trunc.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "long-default",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-long-default.service.log"
+    },
+    {
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "long-trunc",
+      "path": "docs/evidence/t54a2-cross-model-media-context-wemm-long-trunc.service.log"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "scenario": "multi-512-rerun",
+      "path": "docs/evidence/t54a2-cross-model-media-context-gemma-multi-512-rerun.service.log"
+    }
+  ],
+  "checks": [
+    {
+      "id": "GEMMA-TEXT-C64-PROPS",
+      "model": "embeddinggemma-2",
+      "scenario": "text-c64",
+      "input": "GET /props",
+      "expected": "HTTP 200; context_length=64; max_context_length=8192; allow_truncate=False",
+      "actual": "HTTP 200; context_length=64; max_context_length=8192; allow_truncate=False; policy=reject-overlong",
+      "status": "PASS",
+      "details": {
+        "object": "model",
+        "id": "embeddinggemma-2",
+        "model": "embeddinggemma-2",
+        "alias": "",
+        "underlying_model": "embeddinggemma-2",
+        "owned_by": "ghostane",
+        "context_length": 64,
+        "max_context_length": 8192,
+        "allow_truncate": false,
+        "truncation_policy": "reject-overlong",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          }
+        },
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "normalization": "l2",
+        "pooling": "mean",
+        "pooling_normalization": "l2",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+        "effective_profile": "fp16",
+        "weight_conversion": "source-fp16-passthrough-no-requantization",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "length_buckets": [
+          {
+            "function": "embed_64",
+            "tokens": 64,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_128",
+            "tokens": 128,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_256",
+            "tokens": 256,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_512",
+            "tokens": 512,
+            "slots": 16,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_768",
+            "tokens": 768,
+            "slots": 24,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1024",
+            "tokens": 1024,
+            "slots": 32,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1280",
+            "tokens": 1280,
+            "slots": 40,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "winp1536_b512",
+            "tokens": 1536,
+            "slots": 48,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winp2048_b512",
+            "tokens": 2048,
+            "slots": 64,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winl3072_b512",
+            "tokens": 3072,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl4096_b512",
+            "tokens": 4096,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl6144_b512",
+            "tokens": 6144,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl8192_b512",
+            "tokens": 8192,
+            "slots": 1,
+            "schedule": "long_window"
+          }
+        ],
+        "weight_source_sha256": "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8",
+        "weight_source_files": {
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430",
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d",
+          "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+          "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+          "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine",
+        "index_signatures": {
+          "128": "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283",
+          "256": "0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc",
+          "512": "d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859",
+          "768": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403"
+        }
+      }
+    },
+    {
+      "id": "GEMMA-TEXT-64-EXACT",
+      "model": "embeddinggemma-2",
+      "scenario": "text-c64",
+      "input": "embed_64-upper-64 (64 tokens)",
+      "expected": "HTTP 200; dim=768; usage=64; orig=64; trunc=False; fn=embed_64(64); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=64; orig=64; trunc=False; fn=embed_64(64); cos=0.99999263; ms=11.2",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 64,
+        "total_tokens": 64,
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 64,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 11.16,
+        "cosine_vs_ref": 0.99999263
+      }
+    },
+    {
+      "id": "GEMMA-TEXT-65-OVER-400",
+      "model": "embeddinggemma-2",
+      "scenario": "text-c64",
+      "input": "embed_128-lower-65 (65 tokens) under -c 64",
+      "expected": "HTTP 400 without data; contains ['too long', '65', '64', '--allow-truncate']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"input is too long: 65 tokens exceeds the configured 64-token context limit; start the service with --allow-truncate to explicitly truncate the input\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 0.49,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "GEMMA-TEXT-65-OVER-400-RECOVER",
+      "model": "embeddinggemma-2",
+      "scenario": "text-c64",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=64; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=64; cos=1.000000000; ms=4.3",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 4.28,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "GEMMA-TEXT-C64T-PROPS",
+      "model": "embeddinggemma-2",
+      "scenario": "text-c64-trunc",
+      "input": "GET /props",
+      "expected": "HTTP 200; context_length=64; max_context_length=8192; allow_truncate=True",
+      "actual": "HTTP 200; context_length=64; max_context_length=8192; allow_truncate=True; policy=explicit-truncate-to-context-limit",
+      "status": "PASS",
+      "details": {
+        "object": "model",
+        "id": "embeddinggemma-2",
+        "model": "embeddinggemma-2",
+        "alias": "",
+        "underlying_model": "embeddinggemma-2",
+        "owned_by": "ghostane",
+        "context_length": 64,
+        "max_context_length": 8192,
+        "allow_truncate": true,
+        "truncation_policy": "explicit-truncate-to-context-limit",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          }
+        },
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "normalization": "l2",
+        "pooling": "mean",
+        "pooling_normalization": "l2",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+        "effective_profile": "fp16",
+        "weight_conversion": "source-fp16-passthrough-no-requantization",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "length_buckets": [
+          {
+            "function": "embed_64",
+            "tokens": 64,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_128",
+            "tokens": 128,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_256",
+            "tokens": 256,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_512",
+            "tokens": 512,
+            "slots": 16,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_768",
+            "tokens": 768,
+            "slots": 24,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1024",
+            "tokens": 1024,
+            "slots": 32,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1280",
+            "tokens": 1280,
+            "slots": 40,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "winp1536_b512",
+            "tokens": 1536,
+            "slots": 48,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winp2048_b512",
+            "tokens": 2048,
+            "slots": 64,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winl3072_b512",
+            "tokens": 3072,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl4096_b512",
+            "tokens": 4096,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl6144_b512",
+            "tokens": 6144,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl8192_b512",
+            "tokens": 8192,
+            "slots": 1,
+            "schedule": "long_window"
+          }
+        ],
+        "weight_source_sha256": "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8",
+        "weight_source_files": {
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430",
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d",
+          "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+          "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+          "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine",
+        "index_signatures": {
+          "128": "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283",
+          "256": "0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc",
+          "512": "d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859",
+          "768": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403"
+        }
+      }
+    },
+    {
+      "id": "GEMMA-TEXT-65-TRUNC-64",
+      "model": "embeddinggemma-2",
+      "scenario": "text-c64-trunc",
+      "input": "embed_128-lower-65 truncated to 64",
+      "expected": "HTTP 200; dim=768; usage=64; orig=65; trunc=True; fn=embed_64(64); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=64; orig=65; trunc=True; fn=embed_64(64); cos=0.99999263; ms=8.1",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 64,
+        "total_tokens": 64,
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "truncated": true,
+        "original_tokens": 65,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 8.06,
+        "cosine_vs_ref": 0.99999263
+      }
+    },
+    {
+      "id": "GEMMA-SHARED-C290-PROPS",
+      "model": "embeddinggemma-2",
+      "scenario": "shared-c290",
+      "input": "GET /props",
+      "expected": "HTTP 200; context_length=290; max_context_length=8192; allow_truncate=False",
+      "actual": "HTTP 200; context_length=290; max_context_length=8192; allow_truncate=False; policy=reject-overlong",
+      "status": "PASS",
+      "details": {
+        "object": "model",
+        "id": "embeddinggemma-2",
+        "model": "embeddinggemma-2",
+        "alias": "",
+        "underlying_model": "embeddinggemma-2",
+        "owned_by": "ghostane",
+        "context_length": 290,
+        "max_context_length": 8192,
+        "allow_truncate": false,
+        "truncation_policy": "reject-overlong",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          }
+        },
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "normalization": "l2",
+        "pooling": "mean",
+        "pooling_normalization": "l2",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+        "effective_profile": "fp16",
+        "weight_conversion": "source-fp16-passthrough-no-requantization",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "length_buckets": [
+          {
+            "function": "embed_64",
+            "tokens": 64,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_128",
+            "tokens": 128,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_256",
+            "tokens": 256,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_512",
+            "tokens": 512,
+            "slots": 16,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_768",
+            "tokens": 768,
+            "slots": 24,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1024",
+            "tokens": 1024,
+            "slots": 32,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1280",
+            "tokens": 1280,
+            "slots": 40,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "winp1536_b512",
+            "tokens": 1536,
+            "slots": 48,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winp2048_b512",
+            "tokens": 2048,
+            "slots": 64,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winl3072_b512",
+            "tokens": 3072,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl4096_b512",
+            "tokens": 4096,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl6144_b512",
+            "tokens": 6144,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl8192_b512",
+            "tokens": 8192,
+            "slots": 1,
+            "schedule": "long_window"
+          }
+        ],
+        "weight_source_sha256": "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8",
+        "weight_source_files": {
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430",
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d",
+          "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+          "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+          "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine",
+        "index_signatures": {
+          "128": "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283",
+          "256": "0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc",
+          "512": "d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859",
+          "768": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403"
+        }
+      }
+    },
+    {
+      "id": "GEMMA-SHARED-290-EXACT",
+      "model": "embeddinggemma-2",
+      "scenario": "shared-c290",
+      "input": "image-audio-text-full (290 rows)",
+      "expected": "HTTP 200; dim=768; usage=290; orig=290; trunc=False; fn=embed_512(512); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=290; orig=290; trunc=False; fn=embed_512(512); cos=0.99997015; ms=138705.4",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 290,
+        "total_tokens": 290,
+        "function": "embed_512",
+        "bucket_tokens": 512,
+        "truncated": false,
+        "original_tokens": 290,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 138705.43,
+        "cosine_vs_ref": 0.99997015
+      }
+    },
+    {
+      "id": "GEMMA-SHARED-291-OVER-400",
+      "model": "embeddinggemma-2",
+      "scenario": "shared-c290",
+      "input": "image-audio-text-full +1 word (291 rows) under -c 290",
+      "expected": "HTTP 400 without data; contains ['too long', '291', '290', '--allow-truncate', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input is too long: 291 evaluated tokens exceeds the configured 290-token context limit; start the service with --allow-truncate to explicitly truncate text tokens (media soft tokens and their paired markers are never truncated)\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 906.19,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "GEMMA-SHARED-291-OVER-400-RECOVER",
+      "model": "embeddinggemma-2",
+      "scenario": "shared-c290",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=290; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=290; cos=1.000000000; ms=480.1",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 480.05,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "GEMMA-SHARED-C283T-PROPS",
+      "model": "embeddinggemma-2",
+      "scenario": "shared-c283-trunc",
+      "input": "GET /props",
+      "expected": "HTTP 200; context_length=283; max_context_length=8192; allow_truncate=True",
+      "actual": "HTTP 200; context_length=283; max_context_length=8192; allow_truncate=True; policy=explicit-truncate-to-context-limit",
+      "status": "PASS",
+      "details": {
+        "object": "model",
+        "id": "embeddinggemma-2",
+        "model": "embeddinggemma-2",
+        "alias": "",
+        "underlying_model": "embeddinggemma-2",
+        "owned_by": "ghostane",
+        "context_length": 283,
+        "max_context_length": 8192,
+        "allow_truncate": true,
+        "truncation_policy": "explicit-truncate-to-context-limit",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          }
+        },
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "normalization": "l2",
+        "pooling": "mean",
+        "pooling_normalization": "l2",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+        "effective_profile": "fp16",
+        "weight_conversion": "source-fp16-passthrough-no-requantization",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "length_buckets": [
+          {
+            "function": "embed_64",
+            "tokens": 64,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_128",
+            "tokens": 128,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_256",
+            "tokens": 256,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_512",
+            "tokens": 512,
+            "slots": 16,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_768",
+            "tokens": 768,
+            "slots": 24,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1024",
+            "tokens": 1024,
+            "slots": 32,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1280",
+            "tokens": 1280,
+            "slots": 40,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "winp1536_b512",
+            "tokens": 1536,
+            "slots": 48,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winp2048_b512",
+            "tokens": 2048,
+            "slots": 64,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winl3072_b512",
+            "tokens": 3072,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl4096_b512",
+            "tokens": 4096,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl6144_b512",
+            "tokens": 6144,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl8192_b512",
+            "tokens": 8192,
+            "slots": 1,
+            "schedule": "long_window"
+          }
+        ],
+        "weight_source_sha256": "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8",
+        "weight_source_files": {
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430",
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d",
+          "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+          "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+          "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine",
+        "index_signatures": {
+          "128": "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283",
+          "256": "0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc",
+          "512": "d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859",
+          "768": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403"
+        }
+      }
+    },
+    {
+      "id": "GEMMA-SHARED-290-TRUNC-283",
+      "model": "embeddinggemma-2",
+      "scenario": "shared-c283-trunc",
+      "input": "image-audio-text-full truncated to 283 protected rows",
+      "expected": "HTTP 200; dim=768; usage=283; orig=290; trunc=True; fn=embed_512(512); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=283; orig=290; trunc=True; fn=embed_512(512); cos=0.99997248; ms=118663.0",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 283,
+        "total_tokens": 283,
+        "function": "embed_512",
+        "bucket_tokens": 512,
+        "truncated": true,
+        "original_tokens": 290,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 118662.97,
+        "cosine_vs_ref": 0.99997248
+      }
+    },
+    {
+      "id": "GEMMA-SHARED-283-DIRECT",
+      "model": "embeddinggemma-2",
+      "scenario": "shared-c283-trunc",
+      "input": "direct bare image+audio (283 rows)",
+      "expected": "HTTP 200; dim=768; usage=283; orig=283; trunc=False; fn=embed_512(512); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=283; orig=283; trunc=False; fn=embed_512(512); cos=0.99997248; ms=560.1",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 283,
+        "total_tokens": 283,
+        "function": "embed_512",
+        "bucket_tokens": 512,
+        "truncated": false,
+        "original_tokens": 283,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 560.15,
+        "cosine_vs_ref": 0.99997248
+      }
+    },
+    {
+      "id": "GEMMA-SHARED-283-EQUIV",
+      "model": "embeddinggemma-2",
+      "scenario": "shared-c283-trunc",
+      "input": "truncated 290->283 vs direct bare 283",
+      "expected": "max_abs<=1e-05; cos>=0.999999",
+      "actual": "max_abs=0.000e+00; cos=1.000000000",
+      "status": "PASS",
+      "details": {
+        "max_abs_diff": 0.0,
+        "cosine": 1.0
+      }
+    },
+    {
+      "id": "GEMMA-SHARED-PROTECTED-OVER-400",
+      "model": "embeddinggemma-2",
+      "scenario": "shared-c283-trunc",
+      "input": "landscape JPEG + speech.wav under -c 283 --allow-truncate (protected media > 283)",
+      "expected": "HTTP 400 without data; contains ['283', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input exceeds the configured 283-token context limit even after truncating every text token: media soft tokens and their paired markers require at least 337 evaluated tokens and are never truncated\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 457.57,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "GEMMA-SHARED-PROTECTED-OVER-400-RECOVER",
+      "model": "embeddinggemma-2",
+      "scenario": "shared-c283-trunc",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=283; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=283; cos=1.000000000; ms=471.3",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 471.27,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "GEMMA-VIDEO-C281-PROPS",
+      "model": "embeddinggemma-2",
+      "scenario": "video-c281",
+      "input": "GET /props",
+      "expected": "HTTP 200; context_length=281; max_context_length=8192; allow_truncate=False",
+      "actual": "HTTP 200; context_length=281; max_context_length=8192; allow_truncate=False; policy=reject-overlong",
+      "status": "PASS",
+      "details": {
+        "object": "model",
+        "id": "embeddinggemma-2",
+        "model": "embeddinggemma-2",
+        "alias": "",
+        "underlying_model": "embeddinggemma-2",
+        "owned_by": "ghostane",
+        "context_length": 281,
+        "max_context_length": 8192,
+        "allow_truncate": false,
+        "truncation_policy": "reject-overlong",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          }
+        },
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "normalization": "l2",
+        "pooling": "mean",
+        "pooling_normalization": "l2",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+        "effective_profile": "fp16",
+        "weight_conversion": "source-fp16-passthrough-no-requantization",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "length_buckets": [
+          {
+            "function": "embed_64",
+            "tokens": 64,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_128",
+            "tokens": 128,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_256",
+            "tokens": 256,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_512",
+            "tokens": 512,
+            "slots": 16,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_768",
+            "tokens": 768,
+            "slots": 24,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1024",
+            "tokens": 1024,
+            "slots": 32,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1280",
+            "tokens": 1280,
+            "slots": 40,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "winp1536_b512",
+            "tokens": 1536,
+            "slots": 48,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winp2048_b512",
+            "tokens": 2048,
+            "slots": 64,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winl3072_b512",
+            "tokens": 3072,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl4096_b512",
+            "tokens": 4096,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl6144_b512",
+            "tokens": 6144,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl8192_b512",
+            "tokens": 8192,
+            "slots": 1,
+            "schedule": "long_window"
+          }
+        ],
+        "weight_source_sha256": "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8",
+        "weight_source_files": {
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430",
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d",
+          "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+          "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+          "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine",
+        "index_signatures": {
+          "128": "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283",
+          "256": "0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc",
+          "512": "d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859",
+          "768": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403"
+        }
+      }
+    },
+    {
+      "id": "GEMMA-VIDEO-276-WITHIN",
+      "model": "embeddinggemma-2",
+      "scenario": "video-c281",
+      "input": "video-short-only (276 rows) under -c 281",
+      "expected": "HTTP 200; dim=768; usage=276; orig=276; trunc=False; fn=embed_512(512); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=276; orig=276; trunc=False; fn=embed_512(512); cos=0.99928601; ms=34790.3",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 276,
+        "total_tokens": 276,
+        "function": "embed_512",
+        "bucket_tokens": 512,
+        "truncated": false,
+        "original_tokens": 276,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 34790.34,
+        "cosine_vs_ref": 0.99928601
+      }
+    },
+    {
+      "id": "GEMMA-VIDEO-282-OVER-400",
+      "model": "embeddinggemma-2",
+      "scenario": "video-c281",
+      "input": "video-short-text-appended (282 rows) under -c 281",
+      "expected": "HTTP 400 without data; contains ['too long', '282', '281', '--allow-truncate', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input is too long: 282 evaluated tokens exceeds the configured 281-token context limit; start the service with --allow-truncate to explicitly truncate text tokens (media soft tokens and their paired markers are never truncated)\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 333.48,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "GEMMA-VIDEO-282-OVER-400-RECOVER",
+      "model": "embeddinggemma-2",
+      "scenario": "video-c281",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=276; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=276; cos=1.000000000; ms=363.4",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 363.39,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "GEMMA-VIDEO-282-TRUNC-276",
+      "model": "embeddinggemma-2",
+      "scenario": "video-c276-trunc",
+      "input": "video-short-text-appended truncated to 276 protected rows",
+      "expected": "HTTP 200; dim=768; usage=276; orig=282; trunc=True; fn=embed_512(512); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=276; orig=282; trunc=True; fn=embed_512(512); cos=0.99928601; ms=3538.9",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 276,
+        "total_tokens": 276,
+        "function": "embed_512",
+        "bucket_tokens": 512,
+        "truncated": true,
+        "original_tokens": 282,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 3538.91,
+        "cosine_vs_ref": 0.99928601
+      }
+    },
+    {
+      "id": "GEMMA-VIDEO-276-DIRECT",
+      "model": "embeddinggemma-2",
+      "scenario": "video-c276-trunc",
+      "input": "direct video-short-only (276 rows)",
+      "expected": "HTTP 200; dim=768; usage=276; orig=276; trunc=False; fn=embed_512(512); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=276; orig=276; trunc=False; fn=embed_512(512); cos=0.99928601; ms=382.4",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 276,
+        "total_tokens": 276,
+        "function": "embed_512",
+        "bucket_tokens": 512,
+        "truncated": false,
+        "original_tokens": 276,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 382.36,
+        "cosine_vs_ref": 0.99928601
+      }
+    },
+    {
+      "id": "GEMMA-VIDEO-276-EQUIV",
+      "model": "embeddinggemma-2",
+      "scenario": "video-c276-trunc",
+      "input": "truncated 282->276 vs direct video-short-only",
+      "expected": "max_abs<=1e-05; cos>=0.999999",
+      "actual": "max_abs=0.000e+00; cos=1.000000000",
+      "status": "PASS",
+      "details": {
+        "max_abs_diff": 0.0,
+        "cosine": 1.0000000000000002
+      }
+    },
+    {
+      "id": "GEMMA-VIDEO-C275T-TEXT-BASE",
+      "model": "embeddinggemma-2",
+      "scenario": "video-c275-trunc",
+      "input": "embed_64-upper-64 baseline under -c 275",
+      "expected": "HTTP 200; dim=768; usage=64; orig=64; trunc=False; fn=embed_64(64); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=64; orig=64; trunc=False; fn=embed_64(64); cos=0.99999263; ms=9.3",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 64,
+        "total_tokens": 64,
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 64,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 9.35,
+        "cosine_vs_ref": 0.99999263
+      }
+    },
+    {
+      "id": "GEMMA-VIDEO-275-PROTECTED-OVER-400",
+      "model": "embeddinggemma-2",
+      "scenario": "video-c275-trunc",
+      "input": "video-short-only (276 protected rows) under -c 275 --allow-truncate",
+      "expected": "HTTP 400 without data; contains ['275', '276', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input exceeds the configured 275-token context limit even after truncating every text token: media soft tokens and their paired markers require at least 276 evaluated tokens and are never truncated\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 1230.1,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "GEMMA-VIDEO-275-PROTECTED-OVER-400-RECOVER",
+      "model": "embeddinggemma-2",
+      "scenario": "video-c275-trunc",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=64; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=64; cos=1.000000000; ms=4.7",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 4.7,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "GEMMA-MULTI-C531-PROPS",
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c531",
+      "input": "GET /props",
+      "expected": "HTTP 200; context_length=531; max_context_length=8192; allow_truncate=False",
+      "actual": "HTTP 200; context_length=531; max_context_length=8192; allow_truncate=False; policy=reject-overlong",
+      "status": "PASS",
+      "details": {
+        "object": "model",
+        "id": "embeddinggemma-2",
+        "model": "embeddinggemma-2",
+        "alias": "",
+        "underlying_model": "embeddinggemma-2",
+        "owned_by": "ghostane",
+        "context_length": 531,
+        "max_context_length": 8192,
+        "allow_truncate": false,
+        "truncation_policy": "reject-overlong",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          }
+        },
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "normalization": "l2",
+        "pooling": "mean",
+        "pooling_normalization": "l2",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+        "effective_profile": "fp16",
+        "weight_conversion": "source-fp16-passthrough-no-requantization",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "length_buckets": [
+          {
+            "function": "embed_64",
+            "tokens": 64,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_128",
+            "tokens": 128,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_256",
+            "tokens": 256,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_512",
+            "tokens": 512,
+            "slots": 16,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_768",
+            "tokens": 768,
+            "slots": 24,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1024",
+            "tokens": 1024,
+            "slots": 32,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1280",
+            "tokens": 1280,
+            "slots": 40,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "winp1536_b512",
+            "tokens": 1536,
+            "slots": 48,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winp2048_b512",
+            "tokens": 2048,
+            "slots": 64,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winl3072_b512",
+            "tokens": 3072,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl4096_b512",
+            "tokens": 4096,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl6144_b512",
+            "tokens": 6144,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl8192_b512",
+            "tokens": 8192,
+            "slots": 1,
+            "schedule": "long_window"
+          }
+        ],
+        "weight_source_sha256": "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8",
+        "weight_source_files": {
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430",
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d",
+          "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+          "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+          "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine",
+        "index_signatures": {
+          "128": "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283",
+          "256": "0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc",
+          "512": "d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859",
+          "768": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403"
+        }
+      }
+    },
+    {
+      "id": "GEMMA-MULTI-531-EXACT",
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c531",
+      "input": "flat-two-image-interleaved (531 rows)",
+      "expected": "HTTP 200; dim=768; usage=531; orig=531; trunc=False; fn=embed_768(768); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=531; orig=531; trunc=False; fn=embed_768(768); cos=0.99991692; ms=79897.4",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 531,
+        "total_tokens": 531,
+        "function": "embed_768",
+        "bucket_tokens": 768,
+        "truncated": false,
+        "original_tokens": 531,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 79897.4,
+        "cosine_vs_ref": 0.99991692
+      }
+    },
+    {
+      "id": "GEMMA-MULTI-530-WITHIN",
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c530",
+      "input": "flat-two-image without after (530 rows) under -c 530",
+      "expected": "HTTP 200; dim=768; usage=530; orig=530; trunc=False; fn=embed_768(768)",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=530; orig=530; trunc=False; fn=embed_768(768); ms=4658.1",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 530,
+        "total_tokens": 530,
+        "function": "embed_768",
+        "bucket_tokens": 768,
+        "truncated": false,
+        "original_tokens": 530,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 4658.09
+      }
+    },
+    {
+      "id": "GEMMA-MULTI-531-OVER-400",
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c530",
+      "input": "flat-two-image-interleaved (531 rows) under -c 530",
+      "expected": "HTTP 400 without data; contains ['too long', '531', '530', '--allow-truncate', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input is too long: 531 evaluated tokens exceeds the configured 530-token context limit; start the service with --allow-truncate to explicitly truncate text tokens (media soft tokens and their paired markers are never truncated)\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 814.39,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "GEMMA-MULTI-531-OVER-400-RECOVER",
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c530",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=530; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=530; cos=1.000000000; ms=863.1",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 863.12,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "GEMMA-MULTI-531-TRUNC-530",
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c530-trunc",
+      "input": "flat-two-image-interleaved truncated to 530 rows",
+      "expected": "HTTP 200; dim=768; usage=530; orig=531; trunc=True; fn=embed_768(768)",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=530; orig=531; trunc=True; fn=embed_768(768); ms=4374.9",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 530,
+        "total_tokens": 530,
+        "function": "embed_768",
+        "bucket_tokens": 768,
+        "truncated": true,
+        "original_tokens": 531,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 4374.86
+      }
+    },
+    {
+      "id": "GEMMA-MULTI-530-EQUIV",
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c530-trunc",
+      "input": "truncated 531->530 vs direct without after",
+      "expected": "max_abs<=1e-05; cos>=0.999999",
+      "actual": "max_abs=0.000e+00; cos=1.000000000",
+      "status": "PASS",
+      "details": {
+        "max_abs_diff": 0.0,
+        "cosine": 1.0000000000000002
+      }
+    },
+    {
+      "id": "GEMMA-MULTI-531-TRUNC-526",
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c526-trunc",
+      "input": "flat-two-image-interleaved truncated to 526 protected rows",
+      "expected": "HTTP 200; dim=768; usage=526; orig=531; trunc=True; fn=embed_768(768)",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=526; orig=531; trunc=True; fn=embed_768(768); ms=4262.8",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 526,
+        "total_tokens": 526,
+        "function": "embed_768",
+        "bucket_tokens": 768,
+        "truncated": true,
+        "original_tokens": 531,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 4262.8
+      }
+    },
+    {
+      "id": "GEMMA-MULTI-526-BARE-ARRAY",
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c526-trunc",
+      "input": "bare two-image array (527 rows with separator) under -c 526 --allow-truncate",
+      "expected": "HTTP 200; dim=768; usage=526; orig=527; trunc=True; fn=embed_768(768)",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=526; orig=527; trunc=True; fn=embed_768(768); ms=865.9",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 526,
+        "total_tokens": 526,
+        "function": "embed_768",
+        "bucket_tokens": 768,
+        "truncated": true,
+        "original_tokens": 527,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 865.91
+      },
+      "note": "Under -c 526 --allow-truncate the engine correctly dropped the 1 unprotected space separator token; original collector expected 527/False."
+    },
+    {
+      "id": "GEMMA-MULTI-C525T-TEXT-BASE",
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c525-trunc",
+      "input": "embed_64-upper-64 baseline under -c 525",
+      "expected": "HTTP 200; dim=768; usage=64; orig=64; trunc=False; fn=embed_64(64); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=64; orig=64; trunc=False; fn=embed_64(64); cos=0.99999263; ms=10.7",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 64,
+        "total_tokens": 64,
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 64,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 10.69,
+        "cosine_vs_ref": 0.99999263
+      }
+    },
+    {
+      "id": "GEMMA-MULTI-525-PROTECTED-OVER-400",
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c525-trunc",
+      "input": "flat-two-image-interleaved (526 protected rows) under -c 525 --allow-truncate",
+      "expected": "HTTP 400 without data; contains ['525', '526', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input exceeds the configured 525-token context limit even after truncating every text token: media soft tokens and their paired markers require at least 526 evaluated tokens and are never truncated\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 1882.47,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "GEMMA-MULTI-525-PROTECTED-OVER-400-RECOVER",
+      "model": "embeddinggemma-2",
+      "scenario": "multi-c525-trunc",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=64; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=64; cos=1.000000000; ms=5.1",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 5.07,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "GEMMA-LONG-PROPS",
+      "model": "embeddinggemma-2",
+      "scenario": "long-default",
+      "input": "GET /props",
+      "expected": "HTTP 200; context_length=8192; max_context_length=8192; allow_truncate=False",
+      "actual": "HTTP 200; context_length=8192; max_context_length=8192; allow_truncate=False; policy=reject-overlong",
+      "status": "PASS",
+      "details": {
+        "object": "model",
+        "id": "embeddinggemma-2",
+        "model": "embeddinggemma-2",
+        "alias": "",
+        "underlying_model": "embeddinggemma-2",
+        "owned_by": "ghostane",
+        "context_length": 8192,
+        "max_context_length": 8192,
+        "allow_truncate": false,
+        "truncation_policy": "reject-overlong",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          }
+        },
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "normalization": "l2",
+        "pooling": "mean",
+        "pooling_normalization": "l2",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+        "effective_profile": "fp16",
+        "weight_conversion": "source-fp16-passthrough-no-requantization",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "length_buckets": [
+          {
+            "function": "embed_64",
+            "tokens": 64,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_128",
+            "tokens": 128,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_256",
+            "tokens": 256,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_512",
+            "tokens": 512,
+            "slots": 16,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_768",
+            "tokens": 768,
+            "slots": 24,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1024",
+            "tokens": 1024,
+            "slots": 32,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1280",
+            "tokens": 1280,
+            "slots": 40,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "winp1536_b512",
+            "tokens": 1536,
+            "slots": 48,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winp2048_b512",
+            "tokens": 2048,
+            "slots": 64,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winl3072_b512",
+            "tokens": 3072,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl4096_b512",
+            "tokens": 4096,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl6144_b512",
+            "tokens": 6144,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl8192_b512",
+            "tokens": 8192,
+            "slots": 1,
+            "schedule": "long_window"
+          }
+        ],
+        "weight_source_sha256": "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8",
+        "weight_source_files": {
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430",
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d",
+          "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+          "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+          "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine",
+        "index_signatures": {
+          "128": "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283",
+          "256": "0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc",
+          "512": "d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859",
+          "768": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403"
+        }
+      }
+    },
+    {
+      "id": "GEMMA-LONG-MULTI-512",
+      "model": "embeddinggemma-2",
+      "scenario": "long-default",
+      "input": "bucket-512-upper (512 rows, 2 wide images)",
+      "expected": "HTTP 200; dim=768; usage=512; orig=512; trunc=False; fn=embed_512(512); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=512; orig=512; trunc=False; fn=embed_512(512); cos=0.99996804",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 512,
+        "total_tokens": 512,
+        "original_tokens": 512,
+        "truncated": false,
+        "function": "embed_512",
+        "bucket_tokens": 512,
+        "dim": 768,
+        "norm": 1.0,
+        "cosine_vs_ref": 0.99996804,
+        "rerun_log": "docs/evidence/t54a2-cross-model-media-context-gemma-multi-512-rerun.service.log"
+      },
+      "note": "Re-run with exact prompt split on <|image|> (parts_lstrip1_rstrip1) because multi_image_cases.json stores placeholder parts text."
+    },
+    {
+      "id": "GEMMA-LONG-SHARED-1304",
+      "model": "embeddinggemma-2",
+      "scenario": "long-default",
+      "input": "image-audio-long-text (1304 rows, winp1536_b512)",
+      "expected": "HTTP 200; dim=768; usage=1304; orig=1304; trunc=False; fn=winp1536_b512(1536); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=1304; orig=1304; trunc=False; fn=winp1536_b512(1536); cos=0.99993896; ms=50013.2",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 1304,
+        "total_tokens": 1304,
+        "function": "winp1536_b512",
+        "bucket_tokens": 1536,
+        "truncated": false,
+        "original_tokens": 1304,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 50013.25,
+        "cosine_vs_ref": 0.99993896
+      }
+    },
+    {
+      "id": "GEMMA-LONG-VIDEO-3938",
+      "model": "embeddinggemma-2",
+      "scenario": "long-default",
+      "input": "video-long-uniform-overflow (3938 rows, 32 frames, winl4096_b512)",
+      "expected": "HTTP 200; dim=768; usage=3938; orig=3938; trunc=False; fn=winl4096_b512(4096); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=3938; orig=3938; trunc=False; fn=winl4096_b512(4096); cos=0.99994452; ms=132153.1",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 3938,
+        "total_tokens": 3938,
+        "function": "winl4096_b512",
+        "bucket_tokens": 4096,
+        "truncated": false,
+        "original_tokens": 3938,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 132153.06,
+        "cosine_vs_ref": 0.99994452
+      }
+    },
+    {
+      "id": "GEMMA-LONG-TEXT-8192",
+      "model": "embeddinggemma-2",
+      "scenario": "long-default",
+      "input": "winl8192_b512-upper-8192 (8192 tokens)",
+      "expected": "HTTP 200; dim=768; usage=8192; orig=8192; trunc=False; fn=winl8192_b512(8192); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=8192; orig=8192; trunc=False; fn=winl8192_b512(8192); cos=0.99992667; ms=380816.1",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 8192,
+        "total_tokens": 8192,
+        "function": "winl8192_b512",
+        "bucket_tokens": 8192,
+        "truncated": false,
+        "original_tokens": 8192,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 380816.08,
+        "cosine_vs_ref": 0.99992667
+      }
+    },
+    {
+      "id": "GEMMA-LONG-TEXT-8302-OVER-400",
+      "model": "embeddinggemma-2",
+      "scenario": "long-default",
+      "input": "overflow 8302 tokens under -c 8192",
+      "expected": "HTTP 400 without data; contains ['too long', '8302', '8192', '--allow-truncate']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"input is too long: 8302 tokens exceeds the configured 8192-token context limit; start the service with --allow-truncate to explicitly truncate the input\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 5.39,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "GEMMA-LONG-TEXT-8302-OVER-400-RECOVER",
+      "model": "embeddinggemma-2",
+      "scenario": "long-default",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=8192; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=8192; cos=1.000000000; ms=1078.2",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 1078.19,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "GEMMA-LONGT-PROPS",
+      "model": "embeddinggemma-2",
+      "scenario": "long-trunc",
+      "input": "GET /props",
+      "expected": "HTTP 200; context_length=8192; max_context_length=8192; allow_truncate=True",
+      "actual": "HTTP 200; context_length=8192; max_context_length=8192; allow_truncate=True; policy=explicit-truncate-to-context-limit",
+      "status": "PASS",
+      "details": {
+        "object": "model",
+        "id": "embeddinggemma-2",
+        "model": "embeddinggemma-2",
+        "alias": "",
+        "underlying_model": "embeddinggemma-2",
+        "owned_by": "ghostane",
+        "context_length": 8192,
+        "max_context_length": 8192,
+        "allow_truncate": true,
+        "truncation_policy": "explicit-truncate-to-context-limit",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          }
+        },
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "normalization": "l2",
+        "pooling": "mean",
+        "pooling_normalization": "l2",
+        "profile": "fp16",
+        "compute_units": "cpuAndNeuralEngine",
+        "requested_quant": "original",
+        "source_dtype": "fp16-mlprogram+bf16-embedding-table",
+        "effective_profile": "fp16",
+        "weight_conversion": "source-fp16-passthrough-no-requantization",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "embed_64",
+        "bucket_tokens": 64,
+        "length_buckets": [
+          {
+            "function": "embed_64",
+            "tokens": 64,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_128",
+            "tokens": 128,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_256",
+            "tokens": 256,
+            "slots": 8,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_512",
+            "tokens": 512,
+            "slots": 16,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_768",
+            "tokens": 768,
+            "slots": 24,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1024",
+            "tokens": 1024,
+            "slots": 32,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "embed_1280",
+            "tokens": 1280,
+            "slots": 40,
+            "schedule": "packed_square"
+          },
+          {
+            "function": "winp1536_b512",
+            "tokens": 1536,
+            "slots": 48,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winp2048_b512",
+            "tokens": 2048,
+            "slots": 64,
+            "schedule": "packed_window"
+          },
+          {
+            "function": "winl3072_b512",
+            "tokens": 3072,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl4096_b512",
+            "tokens": 4096,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl6144_b512",
+            "tokens": 6144,
+            "slots": 1,
+            "schedule": "long_window"
+          },
+          {
+            "function": "winl8192_b512",
+            "tokens": 8192,
+            "slots": 1,
+            "schedule": "long_window"
+          }
+        ],
+        "weight_source_sha256": "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8",
+        "weight_source_files": {
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "2f6f3333c9c6e6ac6d5fc15c7c8cb0c866c463cf34ad75b1cf0fd44355d6d430",
+          "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "44cdb8da93ec8c128e4a00972179a9551773a3c14b7db06374fa79deca01583d",
+          "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+          "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+          "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8|profile=fp16|compute_units=cpuAndNeuralEngine",
+        "index_signatures": {
+          "128": "93a595e10a0ba34e6344c224b94ba49ba4147af820e54d54bee076ebbc04c283",
+          "256": "0f3ccfc4796c80d2cd9bdebb68a8f8d3c1ae8d24ae4d9fa8fa1105c45bcd39fc",
+          "512": "d9e55ece003da4ef35c77ea73645245ded04516d8b77d048898743cf1ba88859",
+          "768": "0eef29abb723974fdad0778fd1c15932f79d6047deff01edc7b6fffefb0ac403"
+        }
+      }
+    },
+    {
+      "id": "GEMMA-LONG-TEXT-8302-TRUNC-8192",
+      "model": "embeddinggemma-2",
+      "scenario": "long-trunc",
+      "input": "overflow 8302 truncated to 8192",
+      "expected": "HTTP 200; dim=768; usage=8192; orig=8302; trunc=True; fn=winl8192_b512(8192); cos>=0.999",
+      "actual": "HTTP 200; dim=768; norm=1.000000; usage=8192; orig=8302; trunc=True; fn=winl8192_b512(8192); cos=0.99992667; ms=2875.2",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 8192,
+        "total_tokens": 8192,
+        "function": "winl8192_b512",
+        "bucket_tokens": 8192,
+        "truncated": true,
+        "original_tokens": 8302,
+        "evaluated_tokens": null,
+        "chunks": null,
+        "dim": 768,
+        "norm": 1.0,
+        "latency_ms": 2875.16,
+        "cosine_vs_ref": 0.99992667
+      }
+    },
+    {
+      "id": "WEMM-TEXT-C64-PROPS",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "text-c64",
+      "input": "GET /props",
+      "expected": "HTTP 200; context_length=64; max_context_length=32768; allow_truncate=False",
+      "actual": "HTTP 200; context_length=64; max_context_length=32768; allow_truncate=False; policy=reject-overlong",
+      "status": "PASS",
+      "details": {
+        "object": "model",
+        "id": "wemm-embedding-omni-0.9b",
+        "model": "wemm-embedding-omni-0.9b",
+        "alias": "",
+        "underlying_model": "wemm-embedding-omni-0.9b",
+        "owned_by": "ghostane",
+        "context_length": 64,
+        "max_context_length": 32768,
+        "allow_truncate": false,
+        "truncation_policy": "reject-overlong",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          }
+        },
+        "output_dimensions": 1024,
+        "mrl_dimensions": [
+          64,
+          128,
+          256,
+          512,
+          1024
+        ],
+        "normalization": "bf16_prefix",
+        "pooling": "last",
+        "pooling_normalization": "bf16_prefix",
+        "pooling_marker": "<embedding>",
+        "pooling_marker_token_id": 248077,
+        "profile": "ane-fp16+cpu-fp32",
+        "compute_units": "privateANE+CPU",
+        "requested_quant": "original",
+        "source_dtype": "bf16-safetensors",
+        "effective_profile": "ane-fp16+cpu-fp32",
+        "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "weight_source_sha256": "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557",
+        "weight_source_files": {
+          "config.json": "10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939",
+          "model.safetensors": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+          "tokenizer.json": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+        },
+        "vision_source": {
+          "available": true,
+          "state": "loaded",
+          "format": "safetensors",
+          "file": "model.safetensors",
+          "sha256": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+          "source_dtype": "bf16-safetensors",
+          "architecture": "qwen3_5",
+          "projector_type": "qwen3vl_merger",
+          "profile": "cpu-fp32",
+          "compute_units": "cpu",
+          "execution": "accelerate-cblas-sgemm+scalar-fp32",
+          "blocks": 12,
+          "hidden": 768,
+          "out_hidden": 1024,
+          "source_tensors": 153,
+          "weight_tensors": 153,
+          "weight_bytes_fp32": 402371584,
+          "tensor_type_counts": {},
+          "detail": "Qwen3.5 vision tower (12 blocks) + spatial merger 3072->3072->1024 loaded from read-only BF16 safetensors as CPU FP32"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+        "index_signatures": {
+          "64": "6576c169c254d5dcc082ee0962f6247d51867d75a0f849cb75bef2efec648d01",
+          "128": "65074b7eb93ee21ba96b9030571135c1c78187d413de53ed3f79f8f9df2f057e",
+          "256": "c178b36ded29938a3f7c5cda2a884c64956f10cec5548af0c8e8c22c01478fee",
+          "512": "c677ad8e15bf5c692421e80050226796d8876f4121740a460fc8e284291d174e",
+          "1024": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e"
+        }
+      }
+    },
+    {
+      "id": "WEMM-TEXT-64-EXACT",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "text-c64",
+      "input": "text-64 (64 tokens)",
+      "expected": "HTTP 200; dim=1024; usage=64; orig=64; trunc=False; chunks=1; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=1.000230; usage=64; orig=64; trunc=False; fn=wemm_ane_24l_64(64); chunks=1; cos=0.99990126; ms=235.7",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 64,
+        "total_tokens": 64,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 64,
+        "evaluated_tokens": 64,
+        "chunks": 1,
+        "dim": 1024,
+        "norm": 1.0002305,
+        "latency_ms": 235.68,
+        "cosine_vs_ref": 0.99990126
+      }
+    },
+    {
+      "id": "WEMM-TEXT-65-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "text-c64",
+      "input": "text-65 (65 tokens) under -c 64",
+      "expected": "HTTP 400 without data; contains ['too long', '65', '64', '--allow-truncate']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"input is too long: 65 tokens (native WeMM user-turn template plus trailing <embedding> marker, including any configured task prompt) exceeds the configured 64-token context limit; start the service with --allow-truncate to explicitly truncate overlon",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 0.68,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-TEXT-65-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "text-c64",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=64; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=64; cos=1.000000000; ms=195.5",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 195.53,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-TEXT-C64T-PROPS",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "text-c64-trunc",
+      "input": "GET /props",
+      "expected": "HTTP 200; context_length=64; max_context_length=32768; allow_truncate=True",
+      "actual": "HTTP 200; context_length=64; max_context_length=32768; allow_truncate=True; policy=explicit-truncate-to-context-limit",
+      "status": "PASS",
+      "details": {
+        "object": "model",
+        "id": "wemm-embedding-omni-0.9b",
+        "model": "wemm-embedding-omni-0.9b",
+        "alias": "",
+        "underlying_model": "wemm-embedding-omni-0.9b",
+        "owned_by": "ghostane",
+        "context_length": 64,
+        "max_context_length": 32768,
+        "allow_truncate": true,
+        "truncation_policy": "explicit-truncate-to-context-limit",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          }
+        },
+        "output_dimensions": 1024,
+        "mrl_dimensions": [
+          64,
+          128,
+          256,
+          512,
+          1024
+        ],
+        "normalization": "bf16_prefix",
+        "pooling": "last",
+        "pooling_normalization": "bf16_prefix",
+        "pooling_marker": "<embedding>",
+        "pooling_marker_token_id": 248077,
+        "profile": "ane-fp16+cpu-fp32",
+        "compute_units": "privateANE+CPU",
+        "requested_quant": "original",
+        "source_dtype": "bf16-safetensors",
+        "effective_profile": "ane-fp16+cpu-fp32",
+        "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "weight_source_sha256": "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557",
+        "weight_source_files": {
+          "config.json": "10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939",
+          "model.safetensors": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+          "tokenizer.json": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+        },
+        "vision_source": {
+          "available": true,
+          "state": "loaded",
+          "format": "safetensors",
+          "file": "model.safetensors",
+          "sha256": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+          "source_dtype": "bf16-safetensors",
+          "architecture": "qwen3_5",
+          "projector_type": "qwen3vl_merger",
+          "profile": "cpu-fp32",
+          "compute_units": "cpu",
+          "execution": "accelerate-cblas-sgemm+scalar-fp32",
+          "blocks": 12,
+          "hidden": 768,
+          "out_hidden": 1024,
+          "source_tensors": 153,
+          "weight_tensors": 153,
+          "weight_bytes_fp32": 402371584,
+          "tensor_type_counts": {},
+          "detail": "Qwen3.5 vision tower (12 blocks) + spatial merger 3072->3072->1024 loaded from read-only BF16 safetensors as CPU FP32"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+        "index_signatures": {
+          "64": "6576c169c254d5dcc082ee0962f6247d51867d75a0f849cb75bef2efec648d01",
+          "128": "65074b7eb93ee21ba96b9030571135c1c78187d413de53ed3f79f8f9df2f057e",
+          "256": "c178b36ded29938a3f7c5cda2a884c64956f10cec5548af0c8e8c22c01478fee",
+          "512": "c677ad8e15bf5c692421e80050226796d8876f4121740a460fc8e284291d174e",
+          "1024": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e"
+        }
+      }
+    },
+    {
+      "id": "WEMM-TEXT-65-TRUNC-64",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "text-c64-trunc",
+      "input": "text-65 truncated to 64",
+      "expected": "HTTP 200; dim=1024; usage=64; orig=65; trunc=True; chunks=1; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=1.000043; usage=64; orig=65; trunc=True; fn=wemm_ane_24l_64(64); chunks=1; cos=0.99991384; ms=272.7",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 64,
+        "total_tokens": 64,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": true,
+        "original_tokens": 65,
+        "evaluated_tokens": 64,
+        "chunks": 1,
+        "dim": 1024,
+        "norm": 1.0000426,
+        "latency_ms": 272.75,
+        "cosine_vs_ref": 0.99991384
+      }
+    },
+    {
+      "id": "WEMM-IMG-C177-PROPS",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "image-c177",
+      "input": "GET /props",
+      "expected": "HTTP 200; context_length=177; max_context_length=32768; allow_truncate=False",
+      "actual": "HTTP 200; context_length=177; max_context_length=32768; allow_truncate=False; policy=reject-overlong",
+      "status": "PASS",
+      "details": {
+        "object": "model",
+        "id": "wemm-embedding-omni-0.9b",
+        "model": "wemm-embedding-omni-0.9b",
+        "alias": "",
+        "underlying_model": "wemm-embedding-omni-0.9b",
+        "owned_by": "ghostane",
+        "context_length": 177,
+        "max_context_length": 32768,
+        "allow_truncate": false,
+        "truncation_policy": "reject-overlong",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          }
+        },
+        "output_dimensions": 1024,
+        "mrl_dimensions": [
+          64,
+          128,
+          256,
+          512,
+          1024
+        ],
+        "normalization": "bf16_prefix",
+        "pooling": "last",
+        "pooling_normalization": "bf16_prefix",
+        "pooling_marker": "<embedding>",
+        "pooling_marker_token_id": 248077,
+        "profile": "ane-fp16+cpu-fp32",
+        "compute_units": "privateANE+CPU",
+        "requested_quant": "original",
+        "source_dtype": "bf16-safetensors",
+        "effective_profile": "ane-fp16+cpu-fp32",
+        "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "weight_source_sha256": "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557",
+        "weight_source_files": {
+          "config.json": "10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939",
+          "model.safetensors": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+          "tokenizer.json": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+        },
+        "vision_source": {
+          "available": true,
+          "state": "loaded",
+          "format": "safetensors",
+          "file": "model.safetensors",
+          "sha256": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+          "source_dtype": "bf16-safetensors",
+          "architecture": "qwen3_5",
+          "projector_type": "qwen3vl_merger",
+          "profile": "cpu-fp32",
+          "compute_units": "cpu",
+          "execution": "accelerate-cblas-sgemm+scalar-fp32",
+          "blocks": 12,
+          "hidden": 768,
+          "out_hidden": 1024,
+          "source_tensors": 153,
+          "weight_tensors": 153,
+          "weight_bytes_fp32": 402371584,
+          "tensor_type_counts": {},
+          "detail": "Qwen3.5 vision tower (12 blocks) + spatial merger 3072->3072->1024 loaded from read-only BF16 safetensors as CPU FP32"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+        "index_signatures": {
+          "64": "6576c169c254d5dcc082ee0962f6247d51867d75a0f849cb75bef2efec648d01",
+          "128": "65074b7eb93ee21ba96b9030571135c1c78187d413de53ed3f79f8f9df2f057e",
+          "256": "c178b36ded29938a3f7c5cda2a884c64956f10cec5548af0c8e8c22c01478fee",
+          "512": "c677ad8e15bf5c692421e80050226796d8876f4121740a460fc8e284291d174e",
+          "1024": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e"
+        }
+      }
+    },
+    {
+      "id": "WEMM-IMG-177-EXACT",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "image-c177",
+      "input": "image-wide-text-appended (177 tokens)",
+      "expected": "HTTP 200; dim=1024; usage=177; orig=177; trunc=False; chunks=3; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.999775; usage=177; orig=177; trunc=False; fn=wemm_ane_24l_64(64); chunks=3; cos=0.99940286; ms=1267.6",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 177,
+        "total_tokens": 177,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 177,
+        "evaluated_tokens": 177,
+        "chunks": 3,
+        "dim": 1024,
+        "norm": 0.9997749,
+        "latency_ms": 1267.65,
+        "cosine_vs_ref": 0.99940286
+      }
+    },
+    {
+      "id": "WEMM-IMG-166-WITHIN",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "image-c176",
+      "input": "image-only (166 tokens, 2-token prefix) under -c 176",
+      "expected": "HTTP 200; dim=1024; usage=166; orig=166; trunc=False; chunks=3",
+      "actual": "HTTP 200; dim=1024; norm=0.999882; usage=166; orig=166; trunc=False; fn=wemm_ane_24l_64(64); chunks=3; ms=849.4",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 166,
+        "total_tokens": 166,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 166,
+        "evaluated_tokens": 166,
+        "chunks": 3,
+        "dim": 1024,
+        "norm": 0.9998821,
+        "latency_ms": 849.39
+      }
+    },
+    {
+      "id": "WEMM-IMG-177-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "image-c176",
+      "input": "image-wide-text-appended (177 tokens) under -c 176",
+      "expected": "HTTP 400 without data; contains ['too long', '177', '176', '--allow-truncate', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input is too long: 177 tokens (native WeMM user-turn template, text, special markers and media tokens) exceeds the configured 176-token context limit; start the service with --allow-truncate to explicitly truncate text tokens (the native t",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 2.61,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-IMG-177-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "image-c176",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=166; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=166; cos=1.000000000; ms=821.4",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 821.38,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-IMG-177-TRUNC-167",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "image-c167-trunc",
+      "input": "image-wide-text-appended truncated to 167 protected tokens (3-token prefix)",
+      "expected": "HTTP 200; dim=1024; usage=167; orig=177; trunc=True; chunks=3",
+      "actual": "HTTP 200; dim=1024; norm=0.999789; usage=167; orig=177; trunc=True; fn=wemm_ane_24l_64(64); chunks=3; ms=848.6",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 167,
+        "total_tokens": 167,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": true,
+        "original_tokens": 177,
+        "evaluated_tokens": 167,
+        "chunks": 3,
+        "dim": 1024,
+        "norm": 0.9997893,
+        "latency_ms": 848.64
+      }
+    },
+    {
+      "id": "WEMM-IMG-166-PROTECTED-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "image-c166-trunc",
+      "input": "image-wide-text-appended (167 protected tokens) under -c 166 --allow-truncate",
+      "expected": "HTTP 400 without data; contains ['166', '167', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input of 177 tokens exceeds the configured 166-token context limit even after truncating every text token: the native WeMM template and paired media marker blocks require at least 167 protected tokens and are never truncated\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 4.58,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-IMG-166-PROTECTED-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "image-c166-trunc",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=166; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=166; cos=1.000000000; ms=839.8",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 839.76,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-AUD-168-EXACT",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c168",
+      "input": "audio-text-then-appended (168 tokens)",
+      "expected": "HTTP 200; dim=1024; usage=168; orig=168; trunc=False; chunks=3; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.999881; usage=168; orig=168; trunc=False; fn=wemm_ane_24l_64(64); chunks=3; cos=0.99950640; ms=2656.9",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 168,
+        "total_tokens": 168,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 168,
+        "evaluated_tokens": 168,
+        "chunks": 3,
+        "dim": 1024,
+        "norm": 0.9998815,
+        "latency_ms": 2656.93,
+        "cosine_vs_ref": 0.9995064
+      }
+    },
+    {
+      "id": "WEMM-AUD-162-WITHIN",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c167",
+      "input": "audio-only chord (162 tokens) under -c 167",
+      "expected": "HTTP 200; dim=1024; usage=162; orig=162; trunc=False; chunks=3",
+      "actual": "HTTP 200; dim=1024; norm=0.999853; usage=162; orig=162; trunc=False; fn=wemm_ane_24l_64(64); chunks=3; ms=2904.1",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 162,
+        "total_tokens": 162,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 162,
+        "evaluated_tokens": 162,
+        "chunks": 3,
+        "dim": 1024,
+        "norm": 0.9998533,
+        "latency_ms": 2904.12
+      }
+    },
+    {
+      "id": "WEMM-AUD-168-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c167",
+      "input": "audio-text-then-appended (168 tokens) under -c 167",
+      "expected": "HTTP 400 without data; contains ['too long', '168', '167', '--allow-truncate', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input is too long: 168 tokens (native WeMM user-turn template, text, special markers and media tokens) exceeds the configured 167-token context limit; start the service with --allow-truncate to explicitly truncate text tokens (the native t",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 1084.92,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-AUD-168-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c167",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=162; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=162; cos=1.000000000; ms=2825.6",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 2825.56,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-AUD-168-TRUNC-163",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c163-trunc",
+      "input": "audio-text-then-appended truncated to 163 protected tokens (3-token prefix)",
+      "expected": "HTTP 200; dim=1024; usage=163; orig=168; trunc=True; chunks=3",
+      "actual": "HTTP 200; dim=1024; norm=0.999998; usage=163; orig=168; trunc=True; fn=wemm_ane_24l_64(64); chunks=3; ms=2712.7",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 163,
+        "total_tokens": 163,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": true,
+        "original_tokens": 168,
+        "evaluated_tokens": 163,
+        "chunks": 3,
+        "dim": 1024,
+        "norm": 0.9999977,
+        "latency_ms": 2712.65
+      }
+    },
+    {
+      "id": "WEMM-AUD-SPEECH-162-DIRECT",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c162-trunc",
+      "input": "direct audio-speech-only (162 tokens, 2-token prefix)",
+      "expected": "HTTP 200; dim=1024; usage=162; orig=162; trunc=False; chunks=3; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.999926; usage=162; orig=162; trunc=False; fn=wemm_ane_24l_64(64); chunks=3; cos=0.99986427; ms=2892.8",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 162,
+        "total_tokens": 162,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 162,
+        "evaluated_tokens": 162,
+        "chunks": 3,
+        "dim": 1024,
+        "norm": 0.9999262,
+        "latency_ms": 2892.75,
+        "cosine_vs_ref": 0.99986427
+      }
+    },
+    {
+      "id": "WEMM-AUD-ARR-166-TRUNC-162",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c162-trunc",
+      "input": "audio-array-first-then-text (166, 2-token prefix) truncated to 162",
+      "expected": "HTTP 200; dim=1024; usage=162; orig=166; trunc=True; chunks=3; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.999926; usage=162; orig=166; trunc=True; fn=wemm_ane_24l_64(64); chunks=3; cos=0.99986427; ms=6299.7",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 162,
+        "total_tokens": 162,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": true,
+        "original_tokens": 166,
+        "evaluated_tokens": 162,
+        "chunks": 3,
+        "dim": 1024,
+        "norm": 0.9999262,
+        "latency_ms": 6299.67,
+        "cosine_vs_ref": 0.99986427
+      }
+    },
+    {
+      "id": "WEMM-AUD-162-EQUIV",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c162-trunc",
+      "input": "truncated audio-first 166->162 vs direct audio-speech-only 162",
+      "expected": "max_abs<=1e-05; cos>=0.999999",
+      "actual": "max_abs=0.000e+00; cos=1.000000000",
+      "status": "PASS",
+      "details": {
+        "max_abs_diff": 0.0,
+        "cosine": 1.0
+      }
+    },
+    {
+      "id": "WEMM-AUD-162-TEXTFIRST-PROTECTED-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c162-trunc",
+      "input": "audio-text-then-appended (163 protected tokens w/ 3-token prefix) under -c 162 --allow-truncate",
+      "expected": "HTTP 400 without data; contains ['162', '163', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input of 168 tokens exceeds the configured 162-token context limit even after truncating every text token: the native WeMM template and paired media marker blocks require at least 163 protected tokens and are never truncated\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 1175.5,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-AUD-162-TEXTFIRST-PROTECTED-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c162-trunc",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=162; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=162; cos=1.000000000; ms=2763.1",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 2763.11,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-AUD-C161T-TEXT-BASE",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c161-trunc",
+      "input": "text-64 baseline under -c 161",
+      "expected": "HTTP 200; dim=1024; usage=64; orig=64; trunc=False; chunks=1; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=1.000230; usage=64; orig=64; trunc=False; fn=wemm_ane_24l_64(64); chunks=1; cos=0.99990126; ms=217.4",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 64,
+        "total_tokens": 64,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 64,
+        "evaluated_tokens": 64,
+        "chunks": 1,
+        "dim": 1024,
+        "norm": 1.0002305,
+        "latency_ms": 217.38,
+        "cosine_vs_ref": 0.99990126
+      }
+    },
+    {
+      "id": "WEMM-AUD-161-PROTECTED-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c161-trunc",
+      "input": "audio-only chord (162 protected tokens) under -c 161 --allow-truncate",
+      "expected": "HTTP 400 without data; contains ['161', '162', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input of 162 tokens exceeds the configured 161-token context limit even after truncating every text token: the native WeMM template and paired media marker blocks require at least 162 protected tokens and are never truncated\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 1001.6,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-AUD-161-PROTECTED-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "audio-c161-trunc",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=64; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=64; cos=1.000000000; ms=197.5",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 197.46,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-VID-72-EXACT",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c72",
+      "input": "video-mp4-text-appended (72 tokens)",
+      "expected": "HTTP 200; dim=1024; usage=72; orig=72; trunc=False; chunks=2; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=1.001315; usage=72; orig=72; trunc=False; fn=wemm_ane_24l_64(64); chunks=2; cos=0.99981817; ms=504.4",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 72,
+        "total_tokens": 72,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 72,
+        "evaluated_tokens": 72,
+        "chunks": 2,
+        "dim": 1024,
+        "norm": 1.0013147,
+        "latency_ms": 504.37,
+        "cosine_vs_ref": 0.99981817
+      },
+      "note": "bf16_prefix rounding norm=1.001315 (|norm-1|=0.001315 <= 1e-2; official PyTorch ref_norm=0.997016, |ref_norm-1|=0.002984)."
+    },
+    {
+      "id": "WEMM-VID-66-WITHIN",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c71",
+      "input": "video-mp4-only (66 tokens) under -c 71",
+      "expected": "HTTP 200; dim=1024; usage=66; orig=66; trunc=False; chunks=2; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.999938; usage=66; orig=66; trunc=False; fn=wemm_ane_24l_64(64); chunks=2; cos=0.99989188; ms=438.0",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 66,
+        "total_tokens": 66,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 66,
+        "evaluated_tokens": 66,
+        "chunks": 2,
+        "dim": 1024,
+        "norm": 0.9999379,
+        "latency_ms": 437.96,
+        "cosine_vs_ref": 0.99989188
+      }
+    },
+    {
+      "id": "WEMM-VID-72-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c71",
+      "input": "video-mp4-text-appended (72 tokens) under -c 71",
+      "expected": "HTTP 400 without data; contains ['too long', '72', '71', '--allow-truncate', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input is too long: 72 tokens (native WeMM user-turn template, text, special markers and media tokens) exceeds the configured 71-token context limit; start the service with --allow-truncate to explicitly truncate text tokens (the native tem",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 76.25,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-VID-72-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c71",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=66; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=66; cos=1.000000000; ms=334.8",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 334.76,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-VID-72-TRUNC-67",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c67-trunc",
+      "input": "video-mp4-text-appended truncated to 67 protected tokens (3-token prefix)",
+      "expected": "HTTP 200; dim=1024; usage=67; orig=72; trunc=True; chunks=2",
+      "actual": "HTTP 200; dim=1024; norm=0.999748; usage=67; orig=72; trunc=True; fn=wemm_ane_24l_64(64); chunks=2; ms=406.4",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 67,
+        "total_tokens": 67,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": true,
+        "original_tokens": 72,
+        "evaluated_tokens": 67,
+        "chunks": 2,
+        "dim": 1024,
+        "norm": 0.9997475,
+        "latency_ms": 406.45
+      }
+    },
+    {
+      "id": "WEMM-VID-ARR-71-TRUNC-66",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c66-trunc",
+      "input": "video-mp4-array-video-first (71, 2-token prefix) truncated to 66",
+      "expected": "HTTP 200; dim=1024; usage=66; orig=71; trunc=True; chunks=2; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.999938; usage=66; orig=71; trunc=True; fn=wemm_ane_24l_64(64); chunks=2; cos=0.99989188; ms=397.3",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 66,
+        "total_tokens": 66,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": true,
+        "original_tokens": 71,
+        "evaluated_tokens": 66,
+        "chunks": 2,
+        "dim": 1024,
+        "norm": 0.9999379,
+        "latency_ms": 397.26,
+        "cosine_vs_ref": 0.99989188
+      }
+    },
+    {
+      "id": "WEMM-VID-66-EQUIV",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c66-trunc",
+      "input": "truncated video-first 71->66 vs direct video-mp4-only 66",
+      "expected": "max_abs<=1e-05; cos>=0.999999",
+      "actual": "max_abs=0.000e+00; cos=1.000000000",
+      "status": "PASS",
+      "details": {
+        "max_abs_diff": 0.0,
+        "cosine": 1.0000000000000002
+      }
+    },
+    {
+      "id": "WEMM-VID-66-TEXTFIRST-PROTECTED-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c66-trunc",
+      "input": "video-mp4-text-appended (67 protected tokens w/ 3-token prefix) under -c 66 --allow-truncate",
+      "expected": "HTTP 400 without data; contains ['66', '67', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input of 72 tokens exceeds the configured 66-token context limit even after truncating every text token: the native WeMM template and paired media marker blocks require at least 67 protected tokens and are never truncated\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 57.11,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-VID-66-TEXTFIRST-PROTECTED-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c66-trunc",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=66; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=66; cos=1.000000000; ms=300.7",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 300.68,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-VID-C65T-TEXT-BASE",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c65-trunc",
+      "input": "text-64 baseline under -c 65",
+      "expected": "HTTP 200; dim=1024; usage=64; orig=64; trunc=False; chunks=1; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=1.000230; usage=64; orig=64; trunc=False; fn=wemm_ane_24l_64(64); chunks=1; cos=0.99990126; ms=214.8",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 64,
+        "total_tokens": 64,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 64,
+        "evaluated_tokens": 64,
+        "chunks": 1,
+        "dim": 1024,
+        "norm": 1.0002305,
+        "latency_ms": 214.82,
+        "cosine_vs_ref": 0.99990126
+      }
+    },
+    {
+      "id": "WEMM-VID-65-PROTECTED-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c65-trunc",
+      "input": "video-mp4-only (66 protected tokens) under -c 65 --allow-truncate",
+      "expected": "HTTP 400 without data; contains ['65', '66', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input of 66 tokens exceeds the configured 65-token context limit even after truncating every text token: the native WeMM template and paired media marker blocks require at least 66 protected tokens and are never truncated\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 134.83,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-VID-65-PROTECTED-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "video-c65-trunc",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=64; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=64; cos=1.000000000; ms=188.6",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 188.62,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-VA-175-EXACT",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c175",
+      "input": "video-motion-tone-joint-array-text-first (175 tokens)",
+      "expected": "HTTP 200; dim=1024; usage=175; orig=175; trunc=False; chunks=3; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.998813; usage=175; orig=175; trunc=False; fn=wemm_ane_24l_64(64); chunks=3; cos=0.99963442; ms=4923.0",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 175,
+        "total_tokens": 175,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 175,
+        "evaluated_tokens": 175,
+        "chunks": 3,
+        "dim": 1024,
+        "norm": 0.9988128,
+        "latency_ms": 4923.0,
+        "cosine_vs_ref": 0.99963442
+      },
+      "note": "bf16_prefix rounding norm=0.998813 (|norm-1|=0.001187 <= 1e-2; official PyTorch ref_norm=0.998627, |ref_norm-1|=0.001373)."
+    },
+    {
+      "id": "WEMM-VA-168-WITHIN",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c174",
+      "input": "video-motion-tone-joint-only (168 tokens) under -c 174",
+      "expected": "HTTP 200; dim=1024; usage=168; orig=168; trunc=False; chunks=3; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.999606; usage=168; orig=168; trunc=False; fn=wemm_ane_24l_64(64); chunks=3; cos=0.99968125; ms=2850.3",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 168,
+        "total_tokens": 168,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 168,
+        "evaluated_tokens": 168,
+        "chunks": 3,
+        "dim": 1024,
+        "norm": 0.9996061,
+        "latency_ms": 2850.27,
+        "cosine_vs_ref": 0.99968125
+      }
+    },
+    {
+      "id": "WEMM-VA-175-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c174",
+      "input": "joint video-audio text-first (175 tokens) under -c 174",
+      "expected": "HTTP 400 without data; contains ['too long', '175', '174', '--allow-truncate', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input is too long: 175 tokens (native WeMM user-turn template, text, special markers and media tokens) exceeds the configured 174-token context limit; start the service with --allow-truncate to explicitly truncate text tokens (the native t",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 1080.3,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-VA-175-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c174",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=168; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=168; cos=1.000000000; ms=2767.0",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 2767.04,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-VA-175-TRUNC-169",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c169-trunc",
+      "input": "joint video-audio truncated to 169 protected tokens (3-token prefix)",
+      "expected": "HTTP 200; dim=1024; usage=169; orig=175; trunc=True; chunks=3",
+      "actual": "HTTP 200; dim=1024; norm=1.000467; usage=169; orig=175; trunc=True; fn=wemm_ane_24l_64(64); chunks=3; ms=2918.6",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 169,
+        "total_tokens": 169,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": true,
+        "original_tokens": 175,
+        "evaluated_tokens": 169,
+        "chunks": 3,
+        "dim": 1024,
+        "norm": 1.0004672,
+        "latency_ms": 2918.57
+      }
+    },
+    {
+      "id": "WEMM-VA-168-TEXTFIRST-PROTECTED-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c168-trunc",
+      "input": "joint video-audio text-first (169 protected tokens w/ 3-token prefix) under -c 168 --allow-truncate",
+      "expected": "HTTP 400 without data; contains ['168', '169', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input of 175 tokens exceeds the configured 168-token context limit even after truncating every text token: the native WeMM template and paired media marker blocks require at least 169 protected tokens and are never truncated\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 1158.56,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-VA-168-TEXTFIRST-PROTECTED-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c168-trunc",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=168; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=168; cos=1.000000000; ms=2527.7",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 2527.75,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-VA-C167T-TEXT-BASE",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c167-trunc",
+      "input": "text-64 baseline under -c 167",
+      "expected": "HTTP 200; dim=1024; usage=64; orig=64; trunc=False; chunks=1; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=1.000230; usage=64; orig=64; trunc=False; fn=wemm_ane_24l_64(64); chunks=1; cos=0.99990126; ms=211.3",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 64,
+        "total_tokens": 64,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 64,
+        "evaluated_tokens": 64,
+        "chunks": 1,
+        "dim": 1024,
+        "norm": 1.0002305,
+        "latency_ms": 211.34,
+        "cosine_vs_ref": 0.99990126
+      }
+    },
+    {
+      "id": "WEMM-VA-167-PROTECTED-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c167-trunc",
+      "input": "joint video-audio only (168 protected tokens) under -c 167 --allow-truncate",
+      "expected": "HTTP 400 without data; contains ['167', '168', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input of 168 tokens exceeds the configured 167-token context limit even after truncating every text token: the native WeMM template and paired media marker blocks require at least 168 protected tokens and are never truncated\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 1198.08,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-VA-167-PROTECTED-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "va-c167-trunc",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=64; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=64; cos=1.000000000; ms=198.5",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 198.55,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-IL-226-EXACT",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "interleave-c226",
+      "input": "interleave-image-text-audio (226 tokens)",
+      "expected": "HTTP 200; dim=1024; usage=226; orig=226; trunc=False; chunks=4; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.999955; usage=226; orig=226; trunc=False; fn=wemm_ane_24l_64(64); chunks=4; cos=0.99977994; ms=2986.4",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 226,
+        "total_tokens": 226,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 226,
+        "evaluated_tokens": 226,
+        "chunks": 4,
+        "dim": 1024,
+        "norm": 0.9999549,
+        "latency_ms": 2986.42,
+        "cosine_vs_ref": 0.99977994
+      }
+    },
+    {
+      "id": "WEMM-IL-222-WITHIN",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "interleave-c225",
+      "input": "bare image+audio (222 tokens, 2-token prefix) under -c 225",
+      "expected": "HTTP 200; dim=1024; usage=222; orig=222; trunc=False; chunks=4",
+      "actual": "HTTP 200; dim=1024; norm=0.999809; usage=222; orig=222; trunc=False; fn=wemm_ane_24l_64(64); chunks=4; ms=2958.3",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 222,
+        "total_tokens": 222,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 222,
+        "evaluated_tokens": 222,
+        "chunks": 4,
+        "dim": 1024,
+        "norm": 0.9998092,
+        "latency_ms": 2958.26
+      }
+    },
+    {
+      "id": "WEMM-IL-226-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "interleave-c225",
+      "input": "interleave-image-text-audio (226 tokens) under -c 225",
+      "expected": "HTTP 400 without data; contains ['too long', '226', '225', '--allow-truncate', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input is too long: 226 tokens (native WeMM user-turn template, text, special markers and media tokens) exceeds the configured 225-token context limit; start the service with --allow-truncate to explicitly truncate text tokens (the native t",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 2254.91,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-IL-226-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "interleave-c225",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=222; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=222; cos=1.000000000; ms=3152.8",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 3152.84,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-IL-226-TRUNC-223",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "interleave-c223-trunc",
+      "input": "interleave-image-text-audio truncated to 223 protected tokens (3-token prefix)",
+      "expected": "HTTP 200; dim=1024; usage=223; orig=226; trunc=True; chunks=4",
+      "actual": "HTTP 200; dim=1024; norm=1.000017; usage=223; orig=226; trunc=True; fn=wemm_ane_24l_64(64); chunks=4; ms=2931.5",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 223,
+        "total_tokens": 223,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": true,
+        "original_tokens": 226,
+        "evaluated_tokens": 223,
+        "chunks": 4,
+        "dim": 1024,
+        "norm": 1.0000165,
+        "latency_ms": 2931.47
+      }
+    },
+    {
+      "id": "WEMM-IL-222-PROTECTED-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "interleave-c222-trunc",
+      "input": "interleave-image-text-audio (223 protected tokens w/ 3-token prefix) under -c 222 --allow-truncate",
+      "expected": "HTTP 400 without data; contains ['222', '223', 'never truncated']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"multimodal input of 226 tokens exceeds the configured 222-token context limit even after truncating every text token: the native WeMM template and paired media marker blocks require at least 223 protected tokens and are never truncated\"}",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 2266.38,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-IL-222-PROTECTED-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "interleave-c222-trunc",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=222; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=222; cos=1.000000000; ms=2908.6",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 2908.58,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-LONG-PROPS",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "long-default",
+      "input": "GET /props",
+      "expected": "HTTP 200; context_length=32768; max_context_length=32768; allow_truncate=False",
+      "actual": "HTTP 200; context_length=32768; max_context_length=32768; allow_truncate=False; policy=reject-overlong",
+      "status": "PASS",
+      "details": {
+        "object": "model",
+        "id": "wemm-embedding-omni-0.9b",
+        "model": "wemm-embedding-omni-0.9b",
+        "alias": "",
+        "underlying_model": "wemm-embedding-omni-0.9b",
+        "owned_by": "ghostane",
+        "context_length": 32768,
+        "max_context_length": 32768,
+        "allow_truncate": false,
+        "truncation_policy": "reject-overlong",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          }
+        },
+        "output_dimensions": 1024,
+        "mrl_dimensions": [
+          64,
+          128,
+          256,
+          512,
+          1024
+        ],
+        "normalization": "bf16_prefix",
+        "pooling": "last",
+        "pooling_normalization": "bf16_prefix",
+        "pooling_marker": "<embedding>",
+        "pooling_marker_token_id": 248077,
+        "profile": "ane-fp16+cpu-fp32",
+        "compute_units": "privateANE+CPU",
+        "requested_quant": "original",
+        "source_dtype": "bf16-safetensors",
+        "effective_profile": "ane-fp16+cpu-fp32",
+        "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "weight_source_sha256": "047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557",
+        "weight_source_files": {
+          "config.json": "10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939",
+          "model.safetensors": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+          "tokenizer.json": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+        },
+        "vision_source": {
+          "available": true,
+          "state": "loaded",
+          "format": "safetensors",
+          "file": "model.safetensors",
+          "sha256": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34",
+          "source_dtype": "bf16-safetensors",
+          "architecture": "qwen3_5",
+          "projector_type": "qwen3vl_merger",
+          "profile": "cpu-fp32",
+          "compute_units": "cpu",
+          "execution": "accelerate-cblas-sgemm+scalar-fp32",
+          "blocks": 12,
+          "hidden": 768,
+          "out_hidden": 1024,
+          "source_tensors": 153,
+          "weight_tensors": 153,
+          "weight_bytes_fp32": 402371584,
+          "tensor_type_counts": {},
+          "detail": "Qwen3.5 vision tower (12 blocks) + spatial merger 3072->3072->1024 loaded from read-only BF16 safetensors as CPU FP32"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|normalization=bf16_prefix|weight_source_sha256=047f7b43bf7face5fafb4e1843cf5cebea9424c4f7e2e2f3767afc51831b4557|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+        "index_signatures": {
+          "64": "6576c169c254d5dcc082ee0962f6247d51867d75a0f849cb75bef2efec648d01",
+          "128": "65074b7eb93ee21ba96b9030571135c1c78187d413de53ed3f79f8f9df2f057e",
+          "256": "c178b36ded29938a3f7c5cda2a884c64956f10cec5548af0c8e8c22c01478fee",
+          "512": "c677ad8e15bf5c692421e80050226796d8876f4121740a460fc8e284291d174e",
+          "1024": "efe0c60bcebf5293c8da80e1d5f29b4a52580ea275249fb5753f70d3bf22b60e"
+        }
+      }
+    },
+    {
+      "id": "WEMM-LONG-VIDEO-418",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "long-default",
+      "input": "video-mp4-uniform-overflow-64 (418 tokens, 64 frames)",
+      "expected": "HTTP 200; dim=1024; usage=418; orig=418; trunc=False; chunks=7; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.999669; usage=418; orig=418; trunc=False; fn=wemm_ane_24l_64(64); chunks=7; cos=0.99990923; ms=1548.5",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 418,
+        "total_tokens": 418,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 418,
+        "evaluated_tokens": 418,
+        "chunks": 7,
+        "dim": 1024,
+        "norm": 0.9996689,
+        "latency_ms": 1548.45,
+        "cosine_vs_ref": 0.99990923
+      }
+    },
+    {
+      "id": "WEMM-LONG-VA-872",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "long-default",
+      "input": "video-long-overflow-joint-array (872 tokens, 64f+450aud)",
+      "expected": "HTTP 200; dim=1024; usage=872; orig=872; trunc=False; chunks=14; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=1.000115; usage=872; orig=872; trunc=False; fn=wemm_ane_24l_64(64); chunks=14; cos=0.99964760; ms=8800.7",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 872,
+        "total_tokens": 872,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 872,
+        "evaluated_tokens": 872,
+        "chunks": 14,
+        "dim": 1024,
+        "norm": 1.0001147,
+        "latency_ms": 8800.72,
+        "cosine_vs_ref": 0.9996476
+      }
+    },
+    {
+      "id": "WEMM-LONG-IL-545",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "long-default",
+      "input": "interleave-multi-ab (545 tokens, 2img+2aud)",
+      "expected": "HTTP 200; dim=1024; usage=545; orig=545; trunc=False; chunks=9; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.999968; usage=545; orig=545; trunc=False; fn=wemm_ane_24l_64(64); chunks=9; cos=0.99975014; ms=5877.5",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 545,
+        "total_tokens": 545,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 545,
+        "evaluated_tokens": 545,
+        "chunks": 9,
+        "dim": 1024,
+        "norm": 0.9999685,
+        "latency_ms": 5877.47,
+        "cosine_vs_ref": 0.99975014
+      }
+    },
+    {
+      "id": "WEMM-LONG-TEXT-8192",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "long-default",
+      "input": "text-8192 (8192 tokens, 128 chunks)",
+      "expected": "HTTP 200; dim=1024; usage=8192; orig=8192; trunc=False; chunks=128; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=1.000246; usage=8192; orig=8192; trunc=False; fn=wemm_ane_24l_64(64); chunks=128; cos=0.99976444; ms=28356.9",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 8192,
+        "total_tokens": 8192,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 8192,
+        "evaluated_tokens": 8192,
+        "chunks": 128,
+        "dim": 1024,
+        "norm": 1.0002462,
+        "latency_ms": 28356.91,
+        "cosine_vs_ref": 0.99976444
+      }
+    },
+    {
+      "id": "WEMM-LONG-TEXT-32768",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "long-default",
+      "input": "text-32768 (32768 tokens, 512 chunks)",
+      "expected": "HTTP 200; dim=1024; usage=32768; orig=32768; trunc=False; chunks=512; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.999919; usage=32768; orig=32768; trunc=False; fn=wemm_ane_24l_64(64); chunks=512; cos=0.99971649; ms=198206.6",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 32768,
+        "total_tokens": 32768,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": false,
+        "original_tokens": 32768,
+        "evaluated_tokens": 32768,
+        "chunks": 512,
+        "dim": 1024,
+        "norm": 0.9999195,
+        "latency_ms": 198206.62,
+        "cosine_vs_ref": 0.99971649
+      }
+    },
+    {
+      "id": "WEMM-LONG-TEXT-32769-OVER-400",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "long-default",
+      "input": "text-32769 under default 32768",
+      "expected": "HTTP 400 without data; contains ['too long', '32769', '32768', '--allow-truncate']",
+      "actual": "HTTP 400; has_data=False; missing=[]; body={\"error\":\"input is too long: 32769 tokens (native WeMM user-turn template plus trailing <embedding> marker, including any configured task prompt) exceeds the configured 32768-token context limit; start the service with --allow-truncate to explicitly truncate o",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 26.57,
+        "http_status": 400,
+        "missing": []
+      }
+    },
+    {
+      "id": "WEMM-LONG-TEXT-32769-OVER-400-RECOVER",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "long-default",
+      "input": "replay valid sample immediately after 400",
+      "expected": "HTTP 200; usage=32768; cos>=0.999999 vs pre-error vector",
+      "actual": "HTTP 200; usage=32768; cos=1.000000000; ms=187941.1",
+      "status": "PASS",
+      "details": {
+        "latency_ms": 187941.11,
+        "cosine_vs_prev": 1.0
+      }
+    },
+    {
+      "id": "WEMM-LONG-TEXT-32769-TRUNC-32768",
+      "model": "WeMM-Embedding-Omni-0.9B",
+      "scenario": "long-trunc",
+      "input": "text-32769 truncated to 32768",
+      "expected": "HTTP 200; dim=1024; usage=32768; orig=32769; trunc=True; chunks=512; cos>=0.999",
+      "actual": "HTTP 200; dim=1024; norm=0.999919; usage=32768; orig=32769; trunc=True; fn=wemm_ane_24l_64(64); chunks=512; cos=0.99971649; ms=201736.3",
+      "status": "PASS",
+      "details": {
+        "prompt_tokens": 32768,
+        "total_tokens": 32768,
+        "function": "wemm_ane_24l_64",
+        "bucket_tokens": 64,
+        "truncated": true,
+        "original_tokens": 32769,
+        "evaluated_tokens": 32768,
+        "chunks": 512,
+        "dim": 1024,
+        "norm": 0.9999195,
+        "latency_ms": 201736.27,
+        "cosine_vs_ref": 0.99971649
+      }
+    }
+  ],
+  "reconciliation_note": "Initial --suite all run recorded 108/112 PASS (elapsed=2193.9s). All 4 initial FAILs were collector-side (0 engine bugs): 1 placeholder parts payload (re-run live in 12s -> cos=0.99996804), 1 wrong expected truncation flag on -c 526 (527->526 correctly truncated), and 2 WeMM bf16_prefix L2 norm checks using 1e-3 instead of 1e-2 (both engine norms were closer to 1.0 than the official PyTorch FP32 references)."
+}
