@@ -47,6 +47,7 @@ add_library(ghostane_core STATIC
   src/gemma_embedding.mm
   src/gemma_media_context.cpp
   src/gemma_gguf_converter.cpp
+  src/gemma_gguf_media.cpp
   src/gemma_mlx_converter.cpp
   src/gemma_safetensors_converter.cpp
   src/gemma_task_prompt.cpp
@@ -474,6 +475,11 @@ if(BUILD_TESTING)
   target_compile_options(gemma_gguf_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME gemma_gguf_converter COMMAND gemma_gguf_converter_tests)
 
+  add_executable(gemma_gguf_media_tests tests/gemma_gguf_media_tests.cpp)
+  target_link_libraries(gemma_gguf_media_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_gguf_media_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_gguf_media COMMAND gemma_gguf_media_tests)
+
   add_executable(gemma_mlx_converter_tests tests/gemma_mlx_converter_tests.cpp)
   target_link_libraries(gemma_mlx_converter_tests PRIVATE ghostane_core)
   target_compile_options(gemma_mlx_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -649,6 +655,23 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_K_QUANT_REFERENCE_ROOT}/q4_k_m_mix_q8_0")
   set_tests_properties(gemma_k_quant_blackbox PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
 
+  # T54c1: EmbeddingGemma 2 GGUF text pack paired with companion vision/audio
+  # media packages (read-only external media source, real process CLI/HTTP).
+  set(GHOSTANE_T54C1_MEDIA_DIR "" CACHE PATH "Read-only EmbeddingGemma 2 GGUF companion media source dir for T54c1")
+  add_executable(gemma_gguf_media_blackbox_tests tests/gemma_gguf_media_blackbox_tests.cpp)
+  target_link_libraries(gemma_gguf_media_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_gguf_media_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_gguf_media_blackbox
+    COMMAND gemma_gguf_media_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_BF16}>,${GHOSTANE_GEMMA_GGUF_BF16},$ENV{GHOSTANE_GEMMA_GGUF_BF16}>"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_Q8_0}>,${GHOSTANE_GEMMA_GGUF_Q8_0},$ENV{GHOSTANE_GEMMA_GGUF_Q8_0}>"
+            "$<IF:$<BOOL:${GHOSTANE_T54C1_MEDIA_DIR}>,${GHOSTANE_T54C1_MEDIA_DIR},$ENV{GHOSTANE_T54C1_MEDIA_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/t54c1_reference/references"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio")
+  set_tests_properties(gemma_gguf_media_blackbox PROPERTIES TIMEOUT 7200 SKIP_RETURN_CODE 77)
   # T17: read-only MLX affine quantized EmbeddingGemma 2 sources manifest generated
   # by tools/t17_reference/build_mlx_sources.py; override with
   # -DGHOSTANE_GEMMA_MLX_SOURCES_MANIFEST or the matching environment variable.

@@ -8,8 +8,11 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -22,6 +25,7 @@
 #include "metrics.h"
 #include "gemma_audio_converter.h"
 #include "gemma_audio_cache.h"
+#include "json_dom.h"
 #include "wemm_weights.h"
 
 @interface GAEGemmaAudioCoreMlHolder : NSObject
@@ -77,6 +81,26 @@ bool validate_package(const fs::path &package, std::string *reason) {
     if (!regular_nonempty(package / relative)) {
       return fail("audio package '" + package.string() + "' is missing or has empty '" + relative + "'");
     }
+  }
+  // T54c1: identify the actual tower from the ML Program function marker so a
+  // vision/text package cannot be misread as compatible audio media.
+  auto read_text = [](const fs::path &path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  try {
+    const Json manifest = Json::parse(read_text(package / "Manifest.json"));
+    if (!manifest.is_object()) {
+      return fail("audio package '" + package.string() + "' has a non-object Manifest.json");
+    }
+  } catch (const std::exception &exception) {
+    return fail("audio package '" + package.string() + "' has invalid Manifest.json: " + exception.what());
+  }
+  const std::string model_bytes = read_text(package / "Data/com.apple.CoreML/model.mlmodel");
+  if (model_bytes.find("audio_512") == std::string::npos) {
+    return fail("audio package '" + package.string() +
+                "' model.mlmodel does not declare the audio_512 function (wrong or corrupted companion media "
+                "package; expected EmbeddingGemma2Audio.mlpackage)");
   }
   return true;
 }
@@ -237,7 +261,10 @@ bool resolve_gemma_audio_resources(const GemmaAudioOptions &options, GemmaAudioR
   out->source = "unavailable";
   std::error_code ec;
   const fs::path model_dir(options.model_dir);
-  const fs::path auto_package = model_dir / kAudioPackageName;
+  // T54c1: GGUF text packs are regular files; companion audio packages are
+  // auto-discovered in the containing directory. Directory sources unchanged.
+  const fs::path search_dir = fs::is_regular_file(model_dir, ec) ? model_dir.parent_path() : model_dir;
+  const fs::path auto_package = search_dir / kAudioPackageName;
   fs::path explicit_package;
   if (!options.mmproj.empty()) {
     const fs::path input(options.mmproj);

@@ -163,6 +163,21 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
     body += "}";
   }
   body += "}";
+  if (!metadata.media_sources.empty()) {
+    body += ",\"media_sources\":{";
+    for (std::size_t i = 0; i < metadata.media_sources.size(); ++i) {
+      const MediaSourceStatus &source = metadata.media_sources[i];
+      if (i != 0) body += ",";
+      body += json::quote(source.name) + ":{";
+      body += "\"available\":" + std::string(source.available ? "true" : "false");
+      body += ",\"source\":" + json::quote(source.source);
+      body += ",\"package\":" + json::quote(source.package_path);
+      body += ",\"function\":" + json::quote(source.function_name);
+      body += ",\"detail\":" + json::quote(source.detail);
+      body += "}";
+    }
+    body += "}";
+  }
   body += ",\"output_dimensions\":" + std::to_string(metadata.default_dimensions);
   body += ",\"mrl_dimensions\":[";
   for (std::size_t i = 0; i < metadata.mrl_dimensions.size(); ++i) {

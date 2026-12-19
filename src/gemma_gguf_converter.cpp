@@ -1152,4 +1152,39 @@ bool generate_gemma_gguf_coreml_package(const std::string &gguf_path, const std:
 
 
 
+bool generate_gemma_gguf_text_bucket_package(const std::string &gguf_path, const std::string &output_dir,
+                                             int bucket_tokens, int slots, const std::string &function_name,
+                                             const std::string &package_dir_name,
+                                             const CoreMlSourceFingerprint *source_fingerprint,
+                                             GemmaPackageReport *report, std::string *error) {
+  if (bucket_tokens <= 0 || slots <= 0 || function_name.empty() || package_dir_name.empty()) {
+    if (error != nullptr) *error = "invalid GGUF text bucket package parameters";
+    return false;
+  }
+  gguf::MappedModel model;
+  std::string parse_error;
+  if (!gguf::read_model(gguf_path, &model, &parse_error)) {
+    if (error != nullptr) *error = "Gemma GGUF text bucket conversion failed: " + parse_error;
+    return false;
+  }
+  GgufArchitecture architecture;
+  std::string arch_error;
+  if (!build_gguf_architecture(model, &architecture, &arch_error)) {
+    if (error != nullptr) *error = "Gemma GGUF text bucket conversion failed: " + arch_error;
+    return false;
+  }
+  const GgufWeightSource source(model, architecture);
+  GemmaPackageOptions options;
+  options.source_kind = "gguf-file";
+  options.source_dtype = architecture.source_dtype;
+  options.tokenizer_source_path.clear();
+  options.source_details = build_source_details(model, architecture);
+  options.bucket_tokens = bucket_tokens;
+  options.slots = slots;
+  options.function_name = function_name;
+  options.package_dir_name = package_dir_name;
+  return generate_gemma_package_from_source(architecture.config, source, options, output_dir,
+                                            source_fingerprint, report, error);
+}
+
 }  // namespace ghostane

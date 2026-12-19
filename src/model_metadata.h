@@ -27,6 +27,19 @@ struct ModalityTowerStatus {
   std::string state = "unavailable";
 };
 
+// T54c1: companion media source provenance for GGUF text packs paired with
+// vision/audio media packages. Reports where each tower came from (explicit
+// --mmproj, auto-discovered beside the GGUF file, or honestly unavailable)
+// without inventing loaded state.
+struct MediaSourceStatus {
+  std::string name;  // vision | audio
+  bool available = false;
+  std::string source;  // explicit | auto | unavailable
+  std::string package_path;
+  std::string function_name;
+  std::string detail;
+};
+
 // Capability description of the single loaded embedding model. It is also the
 // input to the deterministic IndexSignature: model id, output dimensions,
 // normalization protocol, read-only weight source fingerprint, execution
@@ -52,6 +65,10 @@ struct ModelMetadata {
   std::vector<std::string> modalities = {"text"};
   // T39a lifecycle observation only; never part of IndexSignature preimages.
   std::vector<ModalityTowerStatus> modality_towers;
+  // T54c1 paired GGUF media provenance (empty unless a GGUF source has at
+  // least one companion media tower available). Observation only; source
+  // bytes are bound into weight_source_files/IndexSignature separately.
+  std::vector<MediaSourceStatus> media_sources;
   std::size_t default_dimensions = 768;
   std::vector<std::size_t> mrl_dimensions = {128, 256, 512, 768};
   std::string normalization = "l2";

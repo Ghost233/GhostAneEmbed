@@ -40,4 +40,15 @@ bool generate_gemma_gguf_coreml_package(const std::string &gguf_path, const std:
                                         const CoreMlSourceFingerprint *source_fingerprint,
                                         GemmaPackageReport *report, std::string *error);
 
+// T54c1: generates one additional fixed-bucket text function package (for
+// example embed_512, 16 slots for paired multimodal rows) from the same
+// read-only GGUF source, using the shared graph builder. output_dir receives
+// <package_dir_name>/, conversion_report.json; embeddings.bf16 is not needed
+// by the text engine (the primary trunck table remains authoritative).
+bool generate_gemma_gguf_text_bucket_package(const std::string &gguf_path, const std::string &output_dir,
+                                             int bucket_tokens, int slots, const std::string &function_name,
+                                             const std::string &package_dir_name,
+                                             const CoreMlSourceFingerprint *source_fingerprint,
+                                             GemmaPackageReport *report, std::string *error);
+
 }  // namespace ghostane

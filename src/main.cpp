@@ -191,6 +191,20 @@ ghostane::Json gemma_pack_report(const ghostane::CacheDirResolution &cache_resol
   ghostane::Json modalities = ghostane::Json::array();
   for (const std::string &modality : md.modalities) modalities.push(ghostane::Json(modality));
   report.set("modalities", std::move(modalities));
+  report.set("weight_source_sha256", ghostane::Json(md.weight_source_sha256));
+  if (!md.media_sources.empty()) {
+    ghostane::Json media_sources = ghostane::Json::object();
+    for (const ghostane::MediaSourceStatus &source : md.media_sources) {
+      ghostane::Json entry = ghostane::Json::object();
+      entry.set("available", ghostane::Json(source.available));
+      entry.set("source", ghostane::Json(source.source));
+      entry.set("package", ghostane::Json(source.package_path));
+      entry.set("function", ghostane::Json(source.function_name));
+      entry.set("detail", ghostane::Json(source.detail));
+      media_sources.set(source.name, std::move(entry));
+    }
+    report.set("media_sources", std::move(media_sources));
+  }
   ghostane::Json prepared = ghostane::Json::array();
   prepared.push(ghostane::Json("text"));
   report.set("prepared_towers", std::move(prepared));
@@ -1162,7 +1176,7 @@ int main(int argc, char **argv) {
                  wemm_model_directory_mode
                      ? "WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux)"
                       : (gguf_model_file_mode
-                             ? "EmbeddingGemma 2 GGUF native conversion (F16/BF16 high-precision or Q8_0 -> Core ML embed_64)"
+                              ? "EmbeddingGemma 2 GGUF native conversion (F16/BF16/Q8_0/K-quant text trunk -> Core ML embed_64; optional paired vision/audio towers)"
                              : "EmbeddingGemma 2 Core ML model"),
                   server.timeout_seconds(), server.parallelism());
   } else {
