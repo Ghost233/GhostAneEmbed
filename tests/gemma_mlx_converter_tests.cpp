@@ -1,7 +1,9 @@
 // Unit tests for T17 MLX affine quantization parsing, raw dequantization
-// against MLX reference fixtures, T18a MLX MXFP4/MXFP8 parsing and raw
-// dequantization against MLX fixtures, source detection/fingerprint and cache
-// source_dtype/requested_quant isolation. Synthetic inputs only; no model.
+// against MLX reference fixtures, T18a MLX MXFP4/MXFP8 parsing and mixed-mode
+// overrides, T18b MLX NVFP4 (FP4 E2M1, group_size=16, FP8 E4M3FN group scales,
+// optional F32 global_scale) parsing and raw dequantization against MLX
+// fixtures, source detection/fingerprint and cache source_dtype/requested_quant
+// isolation. Synthetic inputs only; no model.
 
 #include <unistd.h>
 
@@ -14,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -26,6 +29,9 @@
 #endif
 #ifndef GHOSTANE_T18A_FIXTURE
 #define GHOSTANE_T18A_FIXTURE "tests/fixtures/gemma_mlx_mxfp_reference.json"
+#endif
+#ifndef GHOSTANE_T18B_FIXTURE
+#define GHOSTANE_T18B_FIXTURE "tests/fixtures/gemma_mlx_nvfp4_reference.json"
 #endif
 
 namespace fs = std::filesystem;
@@ -308,10 +314,19 @@ void test_quantization_config() {
        {"group_size", "missing"}},
       {"unknown mode mxfp3 rejected",
        "{\"quantization\":{\"group_size\":32,\"bits\":4,\"mode\":\"mxfp3\"}}",
-       {"mode 'mxfp3'", "supported modes: affine, mxfp4, mxfp8"}},
-      {"mode nvfp4 rejected",
-       "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\"}}",
-       {"mode 'nvfp4'", "supported modes: affine, mxfp4, mxfp8", "reserved for T18b"}},
+       {"mode 'mxfp3'", "supported modes: affine, mxfp4, mxfp8, nvfp4"}},
+      {"nvfp4 bits=8 rejected naming mode and required bits",
+       "{\"quantization\":{\"group_size\":16,\"bits\":8,\"mode\":\"nvfp4\"}}",
+       {"nvfp4", "bits=4", "got bits=8"}},
+      {"nvfp4 group_size=32 rejected naming mode and required group_size",
+       "{\"quantization\":{\"group_size\":32,\"bits\":4,\"mode\":\"nvfp4\"}}",
+       {"nvfp4", "group_size=16", "got group_size=32"}},
+      {"global_scale=true on affine rejected naming field",
+       "{\"quantization\":{\"group_size\":64,\"bits\":4,\"mode\":\"affine\",\"global_scale\":true}}",
+       {"global_scale", "only supported for MLX nvfp4"}},
+      {"non-boolean global_scale rejected naming field",
+       "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\",\"global_scale\":\"yes\"}}",
+       {"config.quantization.global_scale", "boolean"}},
       {"unknown module override rejected",
        "{\"quantization\":{\"group_size\":64,\"bits\":4,\"mode\":\"affine\","
        "\"language_model.layers.0.self_attn.typo_proj\":false}}",
@@ -324,10 +339,10 @@ void test_quantization_config() {
        "{\"quantization\":{\"group_size\":64,\"bits\":4,\"mode\":\"affine\","
        "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":16,\"bits\":6,\"mode\":\"affine\"}}}",
        {"layers.0.self_attn.q_proj", "group_size=16"}},
-      {"override nvfp4 mode rejected",
+      {"override nvfp4 wrong group_size rejected naming module",
        "{\"quantization\":{\"group_size\":64,\"bits\":4,\"mode\":\"affine\","
-       "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\"}}}",
-       {"layers.0.self_attn.q_proj", "mode 'nvfp4'", "supported modes: affine, mxfp4, mxfp8"}},
+       "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":32,\"bits\":4,\"mode\":\"nvfp4\"}}}",
+       {"layers.0.self_attn.q_proj", "nvfp4", "group_size=16", "got group_size=32"}},
       {"override invalid type rejected",
        "{\"quantization\":{\"group_size\":64,\"bits\":4,\"mode\":\"affine\","
        "\"language_model.layers.0.self_attn.q_proj\":\"yes\"}}",
@@ -487,9 +502,6 @@ void test_mxfp_quantization_config() {
       {"missing group_size with mxfp8 rejected",
        "{\"quantization\":{\"bits\":8,\"mode\":\"mxfp8\"}}",
        {"group_size", "missing"}},
-      {"nvfp4 default mode rejected and reserved for T18b",
-       "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\"}}",
-       {"mode 'nvfp4'", "supported modes: affine, mxfp4, mxfp8", "reserved for T18b"}},
       {"mxfp4 override with bits=8 rejected naming module",
        "{\"quantization\":{\"group_size\":32,\"bits\":4,\"mode\":\"mxfp4\","
        "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":32,\"bits\":8,\"mode\":\"mxfp4\"}}}",
@@ -498,10 +510,10 @@ void test_mxfp_quantization_config() {
        "{\"quantization\":{\"group_size\":32,\"bits\":4,\"mode\":\"mxfp4\","
        "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":64,\"bits\":8,\"mode\":\"mxfp8\"}}}",
        {"layers.0.self_attn.q_proj", "mxfp8", "group_size=32", "got group_size=64"}},
-      {"nvfp4 override rejected naming module",
+      {"nvfp4 override with bits=8 rejected naming module",
        "{\"quantization\":{\"group_size\":32,\"bits\":4,\"mode\":\"mxfp4\","
-       "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\"}}}",
-       {"layers.0.self_attn.q_proj", "mode 'nvfp4'", "reserved for T18b"}},
+       "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":16,\"bits\":8,\"mode\":\"nvfp4\"}}}",
+       {"layers.0.self_attn.q_proj", "nvfp4", "bits=4", "got bits=8"}},
       {"mxfp override with unknown extra field rejected",
        "{\"quantization\":{\"group_size\":32,\"bits\":4,\"mode\":\"mxfp4\","
        "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":32,\"bits\":8,\"mode\":\"mxfp8\",\"scale_dtype\":\"F32\"}}}",
@@ -646,6 +658,247 @@ void test_mxfp_decode_fixture() {
          {"weight", "non-finite", "row 0 col 0", module});
 }
 
+void test_nvfp4_quantization_config() {
+  std::printf("\n[T18b MLX NVFP4 quantization config parsing: group_size=16/bits=4, optional global_scale, mixed overrides]\n");
+  {
+    const std::string text = "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\"}}";
+    ghostane::GemmaMlxQuantizationPlan plan;
+    std::string error;
+    const bool ok = ghostane::gemma_mlx_parse_quantization(parse_or_throw(text), &plan, &error);
+    bool modules_ok = plan.modules.size() == 219 && plan.quantized_modules() == 219;
+    for (const auto &entry : plan.modules) {
+      modules_ok = modules_ok && entry.quantized && entry.mode == "nvfp4" && entry.bits == 4 &&
+                   entry.group_size == 16 && !entry.global_scale;
+    }
+    check(ok && plan.source_dtype == "mlx-nvfp4-g16" && plan.mode == "nvfp4" && plan.default_bits == 4 &&
+              plan.default_group_size == 16 && !plan.default_global_scale && modules_ok,
+          "nvfp4 group_size=16 bits=4 accepted: source_dtype=mlx-nvfp4-g16, 219 modules, no global_scale: " + error);
+  }
+  {
+    const std::string text =
+        "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\",\"global_scale\":true,"
+        "\"language_model.embed_tokens\":true,"
+        "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\"}}}";
+    ghostane::GemmaMlxQuantizationPlan plan;
+    std::string error;
+    const bool ok = ghostane::gemma_mlx_parse_quantization(parse_or_throw(text), &plan, &error);
+    auto find = [&](const std::string &module) -> const ghostane::GemmaMlxModuleQuantization * {
+      for (const auto &entry : plan.modules) if (entry.module == module) return &entry;
+      return nullptr;
+    };
+    const auto *embed = find("language_model.embed_tokens");
+    const auto *q = find("language_model.layers.0.self_attn.q_proj");
+    const auto *other = find("language_model.layers.1.self_attn.q_proj");
+    const bool valid = ok && plan.source_dtype == "mlx-nvfp4-g16" && plan.default_global_scale &&
+                       plan.quantized_modules() == 219 && embed && embed->listed && embed->global_scale &&
+                       q && q->listed && q->quantized && !q->global_scale && other && !other->listed &&
+                       other->global_scale;
+    check(valid, "nvfp4 global_scale=true default inherited by true/unlisted modules; object without global_scale opts out: " + error);
+  }
+  {
+    const std::string text =
+        "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\","
+        "\"language_model.embed_tokens\":false,"
+        "\"language_model.embedding_projection\":{\"group_size\":32,\"bits\":8,\"mode\":\"mxfp8\"},"
+        "\"language_model.ple.per_layer_model_projection\":{\"group_size\":64,\"bits\":6,\"mode\":\"affine\"},"
+        "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\",\"global_scale\":true},"
+        "\"language_model.layers.0.self_attn.k_proj\":{\"group_size\":32,\"bits\":4,\"mode\":\"mxfp4\"},"
+        "\"language_model.layers.0.self_attn.v_proj\":false,"
+        "\"language_model.layers.0.self_attn.o_proj\":{\"group_size\":32,\"bits\":4,\"mode\":\"affine\"},"
+        "\"language_model.layers.0.mlp.down_proj\":{\"group_size\":128,\"bits\":8,\"mode\":\"affine\"},"
+        "\"language_model.layers.2.mlp.up_proj\":true,"
+        "\"language_model.layers.5.self_attn.q_proj\":{\"group_size\":64,\"bits\":4,\"mode\":\"affine\"},"
+        "\"language_model.layers.5.self_attn.k_proj\":{\"group_size\":32,\"bits\":4,\"mode\":\"mxfp4\"},"
+        "\"language_model.layers.7.self_attn.q_proj\":{\"group_size\":32,\"bits\":8,\"mode\":\"mxfp8\"},"
+        "\"language_model.layers.23.self_attn.o_proj\":false,"
+        "\"language_model.layers.23.mlp.down_proj\":{\"group_size\":128,\"bits\":4,\"mode\":\"affine\"}}}";
+    ghostane::GemmaMlxQuantizationPlan plan;
+    std::string error;
+    const bool ok = ghostane::gemma_mlx_parse_quantization(parse_or_throw(text), &plan, &error);
+    auto find = [&](const std::string &module) -> const ghostane::GemmaMlxModuleQuantization * {
+      for (const auto &entry : plan.modules) if (entry.module == module) return &entry;
+      return nullptr;
+    };
+    const auto *embed = find("language_model.embed_tokens");
+    const auto *proj = find("language_model.embedding_projection");
+    const auto *ple = find("language_model.ple.per_layer_model_projection");
+    const auto *q = find("language_model.layers.0.self_attn.q_proj");
+    const auto *k = find("language_model.layers.0.self_attn.k_proj");
+    const auto *v = find("language_model.layers.0.self_attn.v_proj");
+    const auto *o = find("language_model.layers.0.self_attn.o_proj");
+    const auto *up = find("language_model.layers.2.mlp.up_proj");
+    const auto *other = find("language_model.layers.1.mlp.gate_proj");
+    const bool valid = ok && plan.source_dtype == "mlx-nvfp4-mixed" && !plan.default_global_scale &&
+                       plan.quantized_modules() == 216 &&
+                       embed && embed->listed && !embed->quantized &&
+                       proj && proj->mode == "mxfp8" && proj->bits == 8 && proj->group_size == 32 &&
+                       ple && ple->mode == "affine" && ple->bits == 6 && ple->group_size == 64 &&
+                       q && q->listed && q->quantized && q->mode == "nvfp4" && q->bits == 4 &&
+                       q->group_size == 16 && q->global_scale &&
+                       k && k->mode == "mxfp4" && k->bits == 4 && k->group_size == 32 && !k->global_scale &&
+                       v && v->listed && !v->quantized &&
+                       o && o->mode == "affine" && o->bits == 4 && o->group_size == 32 &&
+                       up && up->listed && up->quantized && up->mode == "nvfp4" && !up->global_scale &&
+                       other && !other->listed && other->quantized && other->mode == "nvfp4" &&
+                       other->bits == 4 && other->group_size == 16;
+    check(valid, "nvfp4 default with false/mxfp4/mxfp8/affine/nvfp4+global_scale/true overrides yields source_dtype=mlx-nvfp4-mixed: " + error);
+  }
+  {
+    const std::string text =
+        "{\"quantization\":{\"group_size\":32,\"bits\":4,\"mode\":\"mxfp4\","
+        "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\"}}}";
+    ghostane::GemmaMlxQuantizationPlan plan;
+    std::string error;
+    const bool ok = ghostane::gemma_mlx_parse_quantization(parse_or_throw(text), &plan, &error);
+    check(ok && plan.source_dtype == "mlx-nvfp4-mixed" && plan.quantized_modules() == 219,
+          "mxfp4 default with one nvfp4 per-module override yields mlx-nvfp4-mixed: " + error);
+  }
+  {
+    const std::string text =
+        "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\","
+        "\"language_model.embed_tokens\":false}}";
+    ghostane::GemmaMlxQuantizationPlan plan;
+    std::string error;
+    const bool ok = ghostane::gemma_mlx_parse_quantization(parse_or_throw(text), &plan, &error);
+    check(ok && plan.source_dtype == "mlx-nvfp4-g16" && plan.quantized_modules() == 218,
+          "uniform nvfp4 with one false high-precision override stays mlx-nvfp4-g16: " + error);
+  }
+
+  struct BadCase { const char *label; std::string text; std::vector<std::string> needles; };
+  const std::vector<BadCase> bad = {
+      {"nvfp4 override with unknown extra field rejected",
+       "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\","
+       "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\",\"scale_dtype\":\"F8\"}}}",
+       {"layers.0.self_attn.q_proj", "unsupported field 'scale_dtype'"}},
+      {"nvfp4 override with bits=8 rejected",
+       "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\","
+       "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":16,\"bits\":8,\"mode\":\"nvfp4\"}}}",
+       {"layers.0.self_attn.q_proj", "nvfp4", "bits=4", "got bits=8"}},
+      {"nvfp4 override with group_size=32 rejected",
+       "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\","
+       "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":32,\"bits\":4,\"mode\":\"nvfp4\"}}}",
+       {"layers.0.self_attn.q_proj", "nvfp4", "group_size=16", "got group_size=32"}},
+      {"global_scale=true on affine override rejected",
+       "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\","
+       "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":64,\"bits\":4,\"mode\":\"affine\",\"global_scale\":true}}}",
+       {"layers.0.self_attn.q_proj.global_scale", "only supported for MLX nvfp4"}},
+      {"nvfp4 override missing bits rejected",
+       "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\","
+       "\"language_model.layers.0.self_attn.q_proj\":{\"group_size\":16,\"mode\":\"nvfp4\"}}}",
+       {"layers.0.self_attn.q_proj", "bits", "missing"}},
+      {"nvfp4 override invalid type rejected",
+       "{\"quantization\":{\"group_size\":16,\"bits\":4,\"mode\":\"nvfp4\","
+       "\"language_model.layers.0.self_attn.q_proj\":\"yes\"}}",
+       {"layers.0.self_attn.q_proj", "false, true, or an object"}},
+  };
+  for (const BadCase &item : bad) {
+    ghostane::GemmaMlxQuantizationPlan plan;
+    std::string error;
+    const bool rejected = !ghostane::gemma_mlx_parse_quantization(parse_or_throw(item.text), &plan, &error);
+    bool named = rejected;
+    for (const std::string &needle : item.needles) named = named && has(error, needle);
+    check(named, std::string(item.label) + ": " + error);
+  }
+}
+
+void test_nvfp4_decode_fixture() {
+  std::printf("\n[T18b MLX NVFP4 raw decode vs MLX fixture: E2M1 codes, E4M3FN group scales, optional global_scale]\n");
+  ghostane::Json fixture;
+  try {
+    fixture = ghostane::Json::parse(read_file(GHOSTANE_T18B_FIXTURE));
+  } catch (const std::exception &e) {
+    check(false, std::string("cannot parse NVFP4 unit fixture: ") + e.what());
+    return;
+  }
+  const ghostane::Json *cases = fixture.find("cases");
+  check(cases != nullptr && cases->is_array() && cases->as_array().size() == 9,
+        "NVFP4 fixture contains 9 cases (plain/global quantized, raw E2M1 all codes, raw E4M3FN all finite scale codes)");
+  if (cases == nullptr || !cases->is_array()) return;
+  int decoded = 0;
+  for (const ghostane::Json &item : cases->as_array()) {
+    const std::string name = str(item, "name");
+    const int bits = static_cast<int>(integer(item, "bits"));
+    const int group_size = static_cast<int>(integer(item, "group_size"));
+    const std::int64_t rows = integer(item, "rows");
+    const std::int64_t cols = integer(item, "cols");
+    const std::vector<std::uint8_t> packed = hex_decode(str(item, "weight_words_hex"));
+    const std::vector<std::uint8_t> scales = hex_decode(str(item, "scales_hex"));
+    const ghostane::Json *gs_json = item.find("global_scale");
+    float global_scale = 0.0f;
+    const bool has_global_scale = gs_json != nullptr && gs_json->is_number();
+    if (has_global_scale) global_scale = static_cast<float>(gs_json->as_number());
+    const ghostane::Json *expected_json = item.find("expected");
+    std::vector<float> values;
+    std::string error;
+    const bool ok = ghostane::gemma_mlx_decode_nvfp4(
+        "language_model.layers.0.self_attn.q_proj", bits, group_size, rows, cols, packed.data(), packed.size(),
+        scales.data(), scales.size(), has_global_scale ? &global_scale : nullptr, &values, &error);
+    bool match = ok && expected_json != nullptr && expected_json->is_array() &&
+                 values.size() == expected_json->as_array().size() &&
+                 values.size() == static_cast<std::size_t>(rows * cols);
+    double max_rel = 0.0;
+    if (match) {
+      for (std::size_t i = 0; i < values.size(); ++i) {
+        const double want = expected_json->as_array()[i].as_number();
+        const double got = static_cast<double>(values[i]);
+        if (!std::isfinite(got)) {
+          match = false;
+          break;
+        }
+        max_rel = std::max(max_rel, std::fabs(got - want) / std::max(1.0, std::fabs(want)));
+      }
+      match = match && max_rel <= 1e-6;
+    }
+    if (!match) std::printf("  mismatch %s: ok=%d error=%s max_rel=%.3g\n", name.c_str(), ok, error.c_str(), max_rel);
+    if (match) ++decoded;
+  }
+  check(decoded == 9, "all 9 MLX NVFP4 fixture cases decode to the MLX FP32 reference values (tolerance 1e-6)");
+
+  const std::string module = "language_model.layers.0.self_attn.q_proj";
+  const std::vector<std::uint8_t> good_weight(8, 0);
+  const std::vector<std::uint8_t> good_scale(1, 0x38);
+  auto reject = [&](const std::string &label, int bits, int group_size, std::int64_t rows, std::int64_t cols,
+                    const std::vector<std::uint8_t> &weight, const std::vector<std::uint8_t> &scales,
+                    const float *global_scale, const std::vector<std::string> &needles) {
+    std::vector<float> values;
+    std::string decode_error;
+    const bool ok = ghostane::gemma_mlx_decode_nvfp4(module, bits, group_size, rows, cols, weight.data(),
+                                                      weight.size(), scales.data(), scales.size(), global_scale,
+                                                      &values, &decode_error);
+    bool matched = !ok;
+    for (const std::string &needle : needles) matched = matched && has(decode_error, needle);
+    check(matched, label + ": " + decode_error);
+  };
+  reject("nvfp4 decoder rejects bits=8 naming module and required bits", 8, 16, 1, 16, good_weight, good_scale,
+         nullptr, {"nvfp4", "bits=4", "got bits=8", module});
+  reject("nvfp4 decoder rejects group_size=32 naming module and required group_size", 4, 32, 1, 16, good_weight,
+         good_scale, nullptr, {"nvfp4", "group_size=16", "got group_size=32", module});
+  reject("nvfp4 decoder rejects input dimension not divisible by group_size=16", 4, 16, 1, 24, good_weight,
+         good_scale, nullptr, {"invalid shape", "24", "not divisible by group_size=16", module});
+  reject("nvfp4 decoder rejects truncated packed U32 weight bytes", 4, 16, 1, 16, std::vector<std::uint8_t>(7, 0),
+         good_scale, nullptr, {"weight", "byte size mismatch", "expected 8", "got 7", module});
+  reject("nvfp4 decoder rejects truncated U8 scales bytes", 4, 16, 1, 16, good_weight,
+         std::vector<std::uint8_t>(), nullptr, {"scales", "byte size mismatch", "expected 1", "got 0", module});
+  reject("nvfp4 decoder rejects E4M3FN NaN scale 0x7F naming row/group", 4, 16, 2, 32,
+         std::vector<std::uint8_t>(32, 0), std::vector<std::uint8_t>{0x38, 0x38, 0x38, 0x7F}, nullptr,
+         {"scales", "E4M3FN NaN scale code 0x7F", "row 1 group 1", module});
+  reject("nvfp4 decoder rejects E4M3FN NaN scale 0xFF naming row/group", 4, 16, 1, 32,
+         std::vector<std::uint8_t>(16, 0), std::vector<std::uint8_t>{0xFF, 0x38}, nullptr,
+         {"scales", "E4M3FN NaN scale code 0xFF", "row 0 group 0", module});
+  const float nan_global = std::numeric_limits<float>::quiet_NaN();
+  reject("nvfp4 decoder rejects non-finite NaN global_scale", 4, 16, 1, 16, good_weight, good_scale, &nan_global,
+         {"global_scale", "finite positive", "nan", module});
+  const float inf_global = std::numeric_limits<float>::infinity();
+  reject("nvfp4 decoder rejects infinite global_scale", 4, 16, 1, 16, good_weight, good_scale, &inf_global,
+         {"global_scale", "finite positive", "inf", module});
+  const float zero_global = 0.0f;
+  reject("nvfp4 decoder rejects zero global_scale", 4, 16, 1, 16, good_weight, good_scale, &zero_global,
+         {"global_scale", "finite positive", "0", module});
+  const float negative_global = -1.0f;
+  reject("nvfp4 decoder rejects negative global_scale", 4, 16, 1, 16, good_weight, good_scale, &negative_global,
+         {"global_scale", "finite positive", "-1", module});
+}
+
 void test_detection_fingerprint_cache(const fs::path &temp) {
   std::printf("\n[MLX directory detection, fingerprint and cache source_dtype/requested_quant isolation]\n");
   const fs::path dir = temp / "mlx-gemma";
@@ -723,6 +976,19 @@ void test_detection_fingerprint_cache(const fs::path &temp) {
             km8 != kmmx && km4 != k4 && km4 != km && km8 != k8 && km8 != km && kmmx != k4 && kmmx != km &&
             km4 != km8f && km8 != km8f && km4 != kf && !ghostane::compute_coreml_cache_key(source, mxfp4).empty(),
         "cache keys isolate MLX MXFP source_dtype (mxfp4-g32/mxfp8-g32/mxfp-mixed), affine dtypes and requested_quant");
+  ghostane::CoreMlCacheConfig nvfp4 = config;
+  nvfp4.source_dtype = "mlx-nvfp4-g16";
+  ghostane::CoreMlCacheConfig nvfp4_mixed = config;
+  nvfp4_mixed.source_dtype = "mlx-nvfp4-mixed";
+  ghostane::CoreMlCacheConfig nvfp4_fp16 = nvfp4;
+  nvfp4_fp16.requested_quant = "fp16";
+  const std::string knv = ghostane::compute_coreml_cache_key(source, nvfp4);
+  const std::string knm = ghostane::compute_coreml_cache_key(source, nvfp4_mixed);
+  const std::string knf = ghostane::compute_coreml_cache_key(source, nvfp4_fp16);
+  check(knv.size() == 64 && knm.size() == 64 && knf.size() == 64 && knv != knm && knv != knf &&
+            knm != knf && knv != km4 && knv != km8 && knv != kmmx && knm != km4 && knv != k4 && knv != k8 &&
+            knv != km && knm != k4 && knm != km && !ghostane::compute_coreml_cache_key(source, nvfp4).empty(),
+        "cache keys isolate MLX NVFP4 source_dtype (nvfp4-g16/nvfp4-mixed), other MLX dtypes and requested_quant");
   auto config_document = ghostane::coreml_manifest_to_json(ghostane::CoreMlCacheManifest{});
   (void)config_document;
 }
@@ -743,6 +1009,8 @@ int main() {
   test_quantization_config();
   test_mxfp_decode_fixture();
   test_mxfp_quantization_config();
+  test_nvfp4_quantization_config();
+  test_nvfp4_decode_fixture();
   test_detection_fingerprint_cache(temp);
   std::error_code ec;
   fs::remove_all(temp, ec);

@@ -1,0 +1,69 @@
+{
+  "mode": "pack-only",
+  "status": "ok",
+  "valid": true,
+  "pack_complete": true,
+  "integrity_verified": true,
+  "integrity_reason": "manifest and artifact checksums verified (4 compiled files, 6 generated assets)",
+  "listened": false,
+  "backend": "coreml-gemma",
+  "model": "embeddinggemma-2",
+  "model_source": "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+  "source_kind": "safetensors",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t31a-cache/evidence/auto",
+  "cache_root_source": "cli:--cache-dir",
+  "cache_key": "a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e",
+  "source_fingerprint": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+  "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t31a-cache/evidence/auto/coreml/a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e",
+  "manifest_path": "/Volumes/外挂/cache/ghostane-t31a-cache/evidence/auto/coreml/a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e/manifest.json",
+  "artifact_path": "/Volumes/外挂/cache/ghostane-t31a-cache/evidence/auto/coreml/a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e/EmbeddingGemma2Text.mlmodelc",
+  "cache_decision": "miss",
+  "cache_action": "compile",
+  "cache_reason": "cache manifest missing: no cache entry at '/Volumes/外挂/cache/ghostane-t31a-cache/evidence/auto/coreml/a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e'",
+  "compile_calls": 1,
+  "conversion_calls": 1,
+  "reused": false,
+  "function_name": "embed_64",
+  "bucket_tokens": 64,
+  "compute_units": "cpuAndNeuralEngine",
+  "profile": "fp16",
+  "requested_quant": "auto",
+  "effective_profile": "fp16",
+  "source_dtype": "bf16-safetensors",
+  "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+  "weight_precision": "fp16",
+  "activation_precision": "fp16",
+  "weight_quantization": "none",
+  "output_dimensions": 768,
+  "mrl_dimensions": [128, 256, 512, 768],
+  "modalities": [
+    "text",
+    "audio"
+  ],
+  "prepared_towers": [
+    "text"
+  ],
+  "lazy_media_towers": [
+    "audio"
+  ],
+  "vision_available": false,
+  "audio_available": true,
+  "os_version": "Version 27.2.1 (Build 26B131)",
+  "compute_plan": {
+    "summary": "compute plan: function=embed_64 ops=4784; neural_engine ops=4322 weight=1.000000; unassigned ops=462 weight=0.000000",
+    "ops": 4784,
+    "neural_engine_ops": 4322,
+    "neural_engine_weight": 1,
+    "unassigned_ops": 462,
+    "unassigned_weight": 0
+  },
+  "timings_ms": {
+    "validate": 0.018333,
+    "conversion": 1915.184708,
+    "compile": 469.0705,
+    "load": 9988.610375,
+    "total": 25716.283208,
+    "process": 26887.776792
+  }
+}
+

@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t18b-tmp/rejects/wrong-weight-dtype/model.safetensors': MLX nvfp4 tensor 'language_model.layers.0.mlp.down_proj.weight' has dtype 'U16' (expected U32 packed uint32 for bits=4, group_size=16, FP8 E4M3FN group scales, no biases)

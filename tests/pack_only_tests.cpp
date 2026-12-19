@@ -98,6 +98,12 @@ void test_cli_pack_only() {
           "--ane-quant w8a16 is accepted in --pack-only mode and bound to the isolated cache key");
   }
   {
+    const auto parsed = ghostane::parse_cli({"--pack-only", "-m", "/model", "--ane-quant", "w4a16"});
+    check(parsed.ok() && parsed.options.ane_quant_explicit &&
+              parsed.options.ane_quant == ghostane::AneQuantMode::kW4A16,
+          "--ane-quant w4a16 is accepted in --pack-only mode and bound to the isolated cache key");
+  }
+  {
     const auto parsed = ghostane::parse_cli({"--pack-only", "-m", "/model", "--ane-quant", "w8a8"});
     check(!parsed.ok() && parsed.error_exit_code == 1,
           "unimplemented --ane-quant w8a8 remains an explicit non-zero rejection in --pack-only");

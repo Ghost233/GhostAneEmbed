@@ -1,0 +1,13 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t42-wemm-omni-video/build
+    Start  4: wemm_vision
+1/4 Test  #4: wemm_vision ......................   Passed    0.57 sec
+    Start  5: wemm_video
+2/4 Test  #5: wemm_video .......................   Passed    0.01 sec
+    Start  6: wemm_audio
+3/4 Test  #6: wemm_audio .......................   Passed    3.43 sec
+    Start 16: embedding_http
+4/4 Test #16: embedding_http ...................   Passed    0.34 sec
+
+100% tests passed out of 4
+
+Total Test time (real) =   4.35 sec

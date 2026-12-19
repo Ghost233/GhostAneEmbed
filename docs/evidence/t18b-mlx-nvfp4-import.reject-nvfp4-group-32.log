@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t18b-tmp/rejects/nvfp4-group-32': unsupported MLX nvfp4 group_size=32 in config.quantization (nvfp4 requires group_size=16, got group_size=32)

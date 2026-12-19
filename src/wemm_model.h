@@ -34,6 +34,7 @@ struct WemmConfig {
   std::string pooling_type;
   std::vector<std::string> layer_types;
   int max_tokens = 0;
+  int max_frames = 64;  // embedding_inference.max_frames (video frames sampled at 1 fps)
   bool attention_bias = false;
   bool attn_output_gate = false;
   bool tie_word_embeddings = false;

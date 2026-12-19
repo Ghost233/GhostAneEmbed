@@ -16,14 +16,16 @@ class WemmVisionTower;
 struct WemmEmbeddingOptions {
   std::string model_dir;
   // Cache root for prepared WeMM weight blobs: <cache_dir>/wemm-ane-fp16 for
-  // original/fp16 and <cache_dir>/wemm-ane-w8a16 for explicit w8a16.
+  // original/fp16, <cache_dir>/wemm-ane-w8a16 for explicit w8a16 and
+  // <cache_dir>/wemm-ane-w4a16 for explicit w4a16.
   // Private ANE in-memory models are still compiled per process; the cache
   // removes BF16 source reads, widening/fusion and full-weight rehashing on a
   // validated warm hit.
   std::string cache_dir;
   // T28/T29b: serving request mode (--ane-quant, default original).
   // original/fp16 execute ANE FP16 weights; w8a16 executes native private-ANE
-  // int8 weights with fp16 activations and uses an isolated cache namespace.
+  // int8 per-output-channel weights and w4a16 native private-ANE grouped
+  // signed-int4 weights, both with fp16 activations and isolated cache namespaces.
   AneQuantMode quant = AneQuantMode::kOriginal;
   // T32 replayable measurement records consulted only by explicit auto; explicit
   // original/fp16 ignore them.
@@ -148,6 +150,10 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
                                        EmbeddingVector *out, std::string *error) const;
   // T41: one flat audio-only or audio+text sample. Caller holds inference_mutex.
   EmbedResultKind embed_audio_request(const MultimodalRequest &request, std::size_t requested_dimension,
+                                      EmbeddingVector *out, std::string *error) const;
+  // T42: one flat video-only or video+text sample (audio-less video frames;
+  // audio track joint encoding remains T43a). Caller holds inference_mutex.
+  EmbedResultKind embed_video_request(const MultimodalRequest &request, std::size_t requested_dimension,
                                       EmbeddingVector *out, std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
