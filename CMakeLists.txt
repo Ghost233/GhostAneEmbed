@@ -359,6 +359,11 @@ if(BUILD_TESTING)
   target_compile_options(coreml_w8a16_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME coreml_w8a16 COMMAND coreml_w8a16_tests)
 
+  add_executable(coreml_w8a8_tests tests/coreml_w8a8_tests.cpp)
+  target_link_libraries(coreml_w8a8_tests PRIVATE ghostane_core)
+  target_compile_options(coreml_w8a8_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME coreml_w8a8 COMMAND coreml_w8a8_tests)
+
   add_executable(gemma_gguf_converter_tests tests/gemma_gguf_converter_tests.cpp)
   target_link_libraries(gemma_gguf_converter_tests PRIVATE ghostane_core)
   target_compile_options(gemma_gguf_converter_tests PRIVATE -Wall -Wextra -Wpedantic)

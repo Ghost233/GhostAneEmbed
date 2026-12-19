@@ -1,0 +1,1210 @@
+{
+  "format": "ghostane-t30a-w8a8-calibration/1",
+  "calibration_id": "t30a-w8a8-calibration-v1",
+  "model_dir": "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+  "input_hashes": {
+    "model.safetensors": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79",
+    "config.json": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3",
+    "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+  },
+  "reference": {
+    "profile": "official-pytorch-fp32-cpu",
+    "torch": "2.14.1",
+    "transformers": "5.22.2",
+    "precision": "FP32 compute over official BF16 checkpoint weights",
+    "forward": "EmbeddingGemma2TextModel with bos/eos wrapped raw text token ids, no padding"
+  },
+  "scheme": {
+    "activation": "signed int8 symmetric linear quantize/dequantize, zero_point 0",
+    "granularity": "per-input-channel (last activation axis)",
+    "scale": "fp16 round-nearest then round upward to next fp16 of max_abs*margin/127",
+    "default_margin": 1.0,
+    "pooled_margin": 1.25,
+    "zero_channel_scale": "fp16_up(1e-6/127)",
+    "quantized_tensors": 146,
+    "covered_weight_linear_ops": 241,
+    "quantize_dequantize_pairs": 146,
+    "calibrated_channels": 128000,
+    "zero_channels": 0,
+    "scale_bytes": 256000
+  },
+  "corpus": {
+    "sha256": "34a866e9a24fd6b197d5f4e437600b1ea9a09901b67a8b6875a92d833ba7aaf4",
+    "total_texts": 57,
+    "used_texts": 57,
+    "dropped_over_64_tokens": [],
+    "note": "Padding rows beyond each text's token count are zeros in the native 64-token bucket and masked out; calibration records real-token activations."
+  },
+  "scale_bits_sha256": "d5c3981565d8bf103780db22f5779e1a1cef8d4e97977fb83b6a5100d91fe486",
+  "header_sha256": "3421afc2e10d8c2265e46943f8406a5bc9e5ebcb7f0986240d5932e8169ae94e",
+  "activations": {
+    "x0": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 11.844038009643555,
+      "min_scale": 0.0207061767578125,
+      "max_scale": 0.09326171875,
+      "scale_bits_sha256": "7cfdf01243cfbca2786326aadc56715fe879d87789d10cb0043c152f3084da4d"
+    },
+    "pooled": {
+      "width": 512,
+      "margin": 1.25,
+      "calibration_max_abs": 12.96304702758789,
+      "min_scale": 0.0017757415771484375,
+      "max_scale": 0.127685546875,
+      "scale_bits_sha256": "584284d747484cbdcb8cc3a08ed659c90698f440c2b5ef0a19b59dec07033fd0"
+    },
+    "L0.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 168.76004028320312,
+      "min_scale": 0.10491943359375,
+      "max_scale": 1.3291015625,
+      "scale_bits_sha256": "9a63b6b3d89bda6bb29ceeefe4ecba19944370edc3cd3baae0acc1bceb55042e"
+    },
+    "L0.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 15.850997924804688,
+      "min_scale": 0.004241943359375,
+      "max_scale": 0.12481689453125,
+      "scale_bits_sha256": "609733abfd3b7fe8320327df2727ec24bb9db5e523967fa97dd01d0a87570fb3"
+    },
+    "L0.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 10.236329078674316,
+      "min_scale": 0.01534271240234375,
+      "max_scale": 0.08062744140625,
+      "scale_bits_sha256": "ab211d33d5a41295f49f3af4dc5b8d33977188984412b7b02e17b77fe88bab03"
+    },
+    "L0.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 23.532012939453125,
+      "min_scale": 0.0035037994384765625,
+      "max_scale": 0.185302734375,
+      "scale_bits_sha256": "d0f3209856e9bed7c27a03c34b260df39163a3c8e79c5ec57695cefb70f11b58"
+    },
+    "L0.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 23.770050048828125,
+      "min_scale": 0.02325439453125,
+      "max_scale": 0.187255859375,
+      "scale_bits_sha256": "02e6708fce6fcd40525331fbbc0a33c1107a0f542e9e17d10c2622267e290e55"
+    },
+    "L0.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 515.3261108398438,
+      "min_scale": 0.0953369140625,
+      "max_scale": 4.05859375,
+      "scale_bits_sha256": "726be1e37dbf4c497c6dde9c78400d67566be3cdd4888deda37790fa38ef4515"
+    },
+    "L1.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 99.2724380493164,
+      "min_scale": 0.064208984375,
+      "max_scale": 0.78173828125,
+      "scale_bits_sha256": "c7ee09cdc410bf9f2cc20c98d01b725c530db441024707eb957035bc9b872fde"
+    },
+    "L1.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 15.987422943115234,
+      "min_scale": 0.004970550537109375,
+      "max_scale": 0.1259765625,
+      "scale_bits_sha256": "f0caf9a970ca1ddafcc5e11bff3ecfafe009dccb4e9fe62515c90c5208cf1a50"
+    },
+    "L1.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 7.593722820281982,
+      "min_scale": 0.0079345703125,
+      "max_scale": 0.059814453125,
+      "scale_bits_sha256": "292fa4557b8f489b9deb31022054dc7b67ef57bb0acb09115e98aa17c551c727"
+    },
+    "L1.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 26.02825927734375,
+      "min_scale": 0.00374603271484375,
+      "max_scale": 0.2049560546875,
+      "scale_bits_sha256": "80f4a29686e15b3770ceba41ee102c76dc1c944199a1c4974817025ff70688b6"
+    },
+    "L1.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 31.244022369384766,
+      "min_scale": 0.0167694091796875,
+      "max_scale": 0.24609375,
+      "scale_bits_sha256": "3f053710ebe4621821a50260006790c68a44e383d27a63d069121a238003317a"
+    },
+    "L1.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 197.07943725585938,
+      "min_scale": 0.03155517578125,
+      "max_scale": 1.552734375,
+      "scale_bits_sha256": "57e38fd0d76af844ad4ccfaad8c8bfacc3f54b005738338d46682ce9d23378c9"
+    },
+    "L2.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 93.93968200683594,
+      "min_scale": 0.10406494140625,
+      "max_scale": 0.73974609375,
+      "scale_bits_sha256": "f96dbf5170a9c1f4516078ff1fafdfdd255451dc28302436631813aa18f02965"
+    },
+    "L2.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 15.921491622924805,
+      "min_scale": 0.005786895751953125,
+      "max_scale": 0.1253662109375,
+      "scale_bits_sha256": "9d48726ca591d29beb7c8087fdae6fb09f6c38aa42817246b802d6faf41ee491"
+    },
+    "L2.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 6.851868152618408,
+      "min_scale": 0.00908660888671875,
+      "max_scale": 0.053955078125,
+      "scale_bits_sha256": "97ca453a2a28505156b03a433c8caed22abe789fa65417b688302974c277e6ff"
+    },
+    "L2.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 16.977514266967773,
+      "min_scale": 0.002384185791015625,
+      "max_scale": 0.1337890625,
+      "scale_bits_sha256": "b40ecd84fcbd79dd2f7c3bf9d8523f1c63c7b84ff9c3e8fc8010a067c0bea4a0"
+    },
+    "L2.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 6.351004600524902,
+      "min_scale": 0.004024505615234375,
+      "max_scale": 0.050018310546875,
+      "scale_bits_sha256": "8096c8f2503855189e389f13d973472c13b696eaede00e28893e6813f90bff45"
+    },
+    "L2.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 201.3721923828125,
+      "min_scale": 0.054412841796875,
+      "max_scale": 1.5859375,
+      "scale_bits_sha256": "e9247961f291ba430c0fb3fa3fd3e91c4df9fae71be29adc77badfd24ba39f6e"
+    },
+    "L3.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 128.94366455078125,
+      "min_scale": 0.0897216796875,
+      "max_scale": 1.015625,
+      "scale_bits_sha256": "af0df577ba47f61679919dfb408d78fecb591a0f050024a084977456f3358e1e"
+    },
+    "L3.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 15.661746978759766,
+      "min_scale": 0.004955291748046875,
+      "max_scale": 0.12335205078125,
+      "scale_bits_sha256": "70d16bc4ee80c746fd888c9c3dcb0e087b34f62fb6cc54402e69610dc34c46d6"
+    },
+    "L3.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 7.945013523101807,
+      "min_scale": 0.0117950439453125,
+      "max_scale": 0.06256103515625,
+      "scale_bits_sha256": "4d60c0eedbc5c0c314601afde59d668920d26ce87a951ec6265661797dd8f322"
+    },
+    "L3.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 15.624231338500977,
+      "min_scale": 0.0031452178955078125,
+      "max_scale": 0.123046875,
+      "scale_bits_sha256": "80e4ef8ca51d66d30e93f4463d9e383bd78e77a810478b29ab1f945d90759381"
+    },
+    "L3.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 9.261034965515137,
+      "min_scale": 0.00608062744140625,
+      "max_scale": 0.07293701171875,
+      "scale_bits_sha256": "cc4d2d508d95682a9dca07ae537fe050938e001c40bd66ff663798a06a4624bb"
+    },
+    "L3.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 412.85919189453125,
+      "min_scale": 0.08294677734375,
+      "max_scale": 3.251953125,
+      "scale_bits_sha256": "7e9db15610e1b7b9e20c1e6296e206de5be97788a39feec568b305939db4c2d6"
+    },
+    "L4.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 95.87057495117188,
+      "min_scale": 0.07427978515625,
+      "max_scale": 0.75537109375,
+      "scale_bits_sha256": "6d8bda89367eedd1c18b8c9808dffe4bfaaaa9f3b43338dd2ea018a876faed7d"
+    },
+    "L4.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 15.773062705993652,
+      "min_scale": 0.007080078125,
+      "max_scale": 0.12420654296875,
+      "scale_bits_sha256": "904a9bf98aaf36c4fa258d099a3e8f14608a3fed39bdaff0e5898d37f9a7f95d"
+    },
+    "L4.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 16.46965980529785,
+      "min_scale": 0.01074981689453125,
+      "max_scale": 0.1297607421875,
+      "scale_bits_sha256": "714829953b1c9de5d1997e0d4dfbbfd033b30883db773879a417b8480bac9e78"
+    },
+    "L4.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 16.94184684753418,
+      "min_scale": 0.0019083023071289062,
+      "max_scale": 0.1334228515625,
+      "scale_bits_sha256": "b363582ad3ed7223ff971d660539b246c5bcd8e0066975e48400266932c131d0"
+    },
+    "L4.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 23.113615036010742,
+      "min_scale": 0.00482940673828125,
+      "max_scale": 0.1820068359375,
+      "scale_bits_sha256": "a352a316837fecd254a63ff4c8a9b9add96be533fb8e623bb3c6585be57b098a"
+    },
+    "L4.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 964.1024780273438,
+      "min_scale": 0.080810546875,
+      "max_scale": 7.59375,
+      "scale_bits_sha256": "ed67f534ab68d702066faf7528d875af4db584ea26f7937533d4f4af04d7bbf9"
+    },
+    "L5.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 61.49016571044922,
+      "min_scale": 0.0556640625,
+      "max_scale": 0.484375,
+      "scale_bits_sha256": "5a1c99c497b4cf3653efbdcff2c75d85a337c74d45200d713539bf9b8175dfcd"
+    },
+    "L5.att": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 21.27862548828125,
+      "min_scale": 0.004993438720703125,
+      "max_scale": 0.1676025390625,
+      "scale_bits_sha256": "a6f48484f18b2540d2005255319d895ade024e573f03c5723a6cc885172270bc"
+    },
+    "L5.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 10.150718688964844,
+      "min_scale": 8.96453857421875e-05,
+      "max_scale": 0.0799560546875,
+      "scale_bits_sha256": "2e9751394a43d1ba1992be8ffe17612b9b03e2577956704cd6de7c65381a30c2"
+    },
+    "L5.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 34.673866271972656,
+      "min_scale": 0.002597808837890625,
+      "max_scale": 0.273193359375,
+      "scale_bits_sha256": "b817f60ad3d95421f600ec0d7078ac45b106c45db6290b83582414674be3ff7d"
+    },
+    "L5.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 42.560546875,
+      "min_scale": 0.005359649658203125,
+      "max_scale": 0.335205078125,
+      "scale_bits_sha256": "2d01f4ad37607f706f792fd6e20f97084e6efcdd5115e36abaa61d6cadab3638"
+    },
+    "L5.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 573.0403442382812,
+      "min_scale": 0.0943603515625,
+      "max_scale": 4.515625,
+      "scale_bits_sha256": "d49f7460c1b315b50be9a06a927021936085e2a443c863067d77b6e25c3c798d"
+    },
+    "L6.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 95.38155364990234,
+      "min_scale": 0.04705810546875,
+      "max_scale": 0.75146484375,
+      "scale_bits_sha256": "3c7c1e8bd8fc8fa5fa79c1accff9698dbba27e7902bf7a20e6907277899cc9f0"
+    },
+    "L6.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 14.744744300842285,
+      "min_scale": 0.0052642822265625,
+      "max_scale": 0.11614990234375,
+      "scale_bits_sha256": "5eedbf6034c3edb46b80fbe7bdb3c6c247a7c2c35e6dc51d5b9b86a7484f530a"
+    },
+    "L6.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 5.924582004547119,
+      "min_scale": 0.00010150671005249023,
+      "max_scale": 0.046661376953125,
+      "scale_bits_sha256": "74d50d858c22c40a47d674d9c3de1c2afc0340c00ac738bb795643de98ddc194"
+    },
+    "L6.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 13.90156364440918,
+      "min_scale": 0.00193023681640625,
+      "max_scale": 0.1094970703125,
+      "scale_bits_sha256": "46193941ac663b4c54e57f4078299f11df6fe4aa1a370425ddd31dc02fc03399"
+    },
+    "L6.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 194.59779357910156,
+      "min_scale": 0.0036869049072265625,
+      "max_scale": 1.533203125,
+      "scale_bits_sha256": "fa7571191aade1597b9838ee5eea592b993107eff03e5a4a0736f5ae29e29dde"
+    },
+    "L6.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 169.17263793945312,
+      "min_scale": 0.029815673828125,
+      "max_scale": 1.3330078125,
+      "scale_bits_sha256": "eed98a6ebb0d6b3a37d0f897c5ab58cf3ff33e7ecf1e026c132f43efa810726f"
+    },
+    "L7.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 24.532852172851562,
+      "min_scale": 0.0333251953125,
+      "max_scale": 0.1932373046875,
+      "scale_bits_sha256": "c10339eee2b916364b746d6cbea0e003da927c37152ffbebc76ee6184afd608c"
+    },
+    "L7.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 14.337450981140137,
+      "min_scale": 0.00814056396484375,
+      "max_scale": 0.1129150390625,
+      "scale_bits_sha256": "9bd4c2e83633395d7c3d8fe0eea5592f3797235bde388ce3a7fa9d565c699220"
+    },
+    "L7.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 5.790620803833008,
+      "min_scale": 0.0003876686096191406,
+      "max_scale": 0.045623779296875,
+      "scale_bits_sha256": "30b9522189280c2bf0bec3e93a75c755a44212875bd08b6674085923650ee180"
+    },
+    "L7.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 12.484230995178223,
+      "min_scale": 0.0017576217651367188,
+      "max_scale": 0.09832763671875,
+      "scale_bits_sha256": "5933cc621d284c44175cf6d7bd5d3b055b85e25e6c6e5abf4422047cb7bad3e4"
+    },
+    "L7.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 53.512508392333984,
+      "min_scale": 0.0014638900756835938,
+      "max_scale": 0.42138671875,
+      "scale_bits_sha256": "4e736266a0ff7d57e094a8f2795e7c9ae1d5c250160dc6eec3d05766db4e9a4c"
+    },
+    "L7.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 525.9285888671875,
+      "min_scale": 0.02850341796875,
+      "max_scale": 4.14453125,
+      "scale_bits_sha256": "3d7d1919dd54e1e963283ca9c4fe007b21a3454fc98084ace76309b675abeafd"
+    },
+    "L8.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 28.847280502319336,
+      "min_scale": 0.03680419921875,
+      "max_scale": 0.2271728515625,
+      "scale_bits_sha256": "ad93b6589af376d23566f0b146815806f8cff9c68e9e0bb8ff89c4f0e195ce7c"
+    },
+    "L8.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 15.513569831848145,
+      "min_scale": 0.005889892578125,
+      "max_scale": 0.1221923828125,
+      "scale_bits_sha256": "4ccba09333b7de07e63e0c2a1e03e2aebff0921edbe8653ccb5caa1bde4789eb"
+    },
+    "L8.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 6.901267051696777,
+      "min_scale": 0.0006680488586425781,
+      "max_scale": 0.054351806640625,
+      "scale_bits_sha256": "4902fa17bf8ede28e4d98b7a43ee2ab0fd4a0700d9acd246fd86b5f8e48102a6"
+    },
+    "L8.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 9.343459129333496,
+      "min_scale": 0.0019063949584960938,
+      "max_scale": 0.0736083984375,
+      "scale_bits_sha256": "f03d0d84376ba702acc1b2a8a9b511bdb7db22f062a85ea4f198eb3a1342dfda"
+    },
+    "L8.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 58.39786148071289,
+      "min_scale": 0.0036754608154296875,
+      "max_scale": 0.4599609375,
+      "scale_bits_sha256": "cbd0f5cf7b510d9db07efb8437be4f5d106cb0b88d3d85afc85417080f63b7db"
+    },
+    "L8.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 173.72789001464844,
+      "min_scale": 0.0273895263671875,
+      "max_scale": 1.3681640625,
+      "scale_bits_sha256": "a2b6bf3662559a0987c104d57abed1538cb5b81b9734fe2dec1a7c5971cc33aa"
+    },
+    "L9.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 61.15087127685547,
+      "min_scale": 0.05615234375,
+      "max_scale": 0.481689453125,
+      "scale_bits_sha256": "de819bbefb9a56ad69b2925de50381236c5a8f8b35679adb8e1c0511a9f43ec3"
+    },
+    "L9.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 13.632829666137695,
+      "min_scale": 0.0070953369140625,
+      "max_scale": 0.10736083984375,
+      "scale_bits_sha256": "452fd8b15032c2d3ebdf9dc8c1dbb37ec8caec0eecce1534603489d62b1f2f91"
+    },
+    "L9.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 4.099167346954346,
+      "min_scale": 0.00033664703369140625,
+      "max_scale": 0.03228759765625,
+      "scale_bits_sha256": "e16eb4ed6440769612d6c623789cdaf34468517a532896b0825bfee433f4b28a"
+    },
+    "L9.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 6.22080135345459,
+      "min_scale": 0.0014581680297851562,
+      "max_scale": 0.04901123046875,
+      "scale_bits_sha256": "59ff235569b6b03a5b01c012a3466662306fcd72e69eecaefd1e4522ab47b839"
+    },
+    "L9.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 54.29537582397461,
+      "min_scale": 0.009918212890625,
+      "max_scale": 0.427734375,
+      "scale_bits_sha256": "f081f9426435d65e7fa476355782f118dfcb625fc5950f211a199a66ea9bb3a9"
+    },
+    "L9.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 392.9435119628906,
+      "min_scale": 0.06103515625,
+      "max_scale": 3.095703125,
+      "scale_bits_sha256": "1cf955f6361a9f209614f2ae39161b018afe5bf6572c896ef047e928a6990b21"
+    },
+    "L10.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 74.63519287109375,
+      "min_scale": 0.0556640625,
+      "max_scale": 0.587890625,
+      "scale_bits_sha256": "9e866581d136341744f81dd4cf35fc72c9f005e40a5311e58543c5290592c91f"
+    },
+    "L10.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 13.257970809936523,
+      "min_scale": 0.005565643310546875,
+      "max_scale": 0.10443115234375,
+      "scale_bits_sha256": "7848a7339fe0cdd1c122aed8a5819ea17935eb07e4bc3a8278b8d05382718009"
+    },
+    "L10.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 4.515548229217529,
+      "min_scale": 0.00737762451171875,
+      "max_scale": 0.03558349609375,
+      "scale_bits_sha256": "c3078962885ab35668670852870a1958048c1857e2e9164eb1cb7843235423e6"
+    },
+    "L10.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 5.168069362640381,
+      "min_scale": 0.0016832351684570312,
+      "max_scale": 0.04071044921875,
+      "scale_bits_sha256": "ce98373d0cfb5522433911f1d3cf0cfdaa46aa00767e0dac0b348dbde3891dfc"
+    },
+    "L10.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 53.34405517578125,
+      "min_scale": 0.0200042724609375,
+      "max_scale": 0.420166015625,
+      "scale_bits_sha256": "f7c85d7db67a2c0e0fcb399734dbefe5db6ce11e119e9144352a7920032b1ef4"
+    },
+    "L10.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 423.62847900390625,
+      "min_scale": 0.074951171875,
+      "max_scale": 3.3359375,
+      "scale_bits_sha256": "df3d5bad3ec055d86bada6bb20af8efc8e8e32b65c7e002b3443c9c56152ab30"
+    },
+    "L11.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 48.942527770996094,
+      "min_scale": 0.0284881591796875,
+      "max_scale": 0.385498046875,
+      "scale_bits_sha256": "59a129dd735970d4af97ec1bbbca52be7ea47942985359870f0a5f1d2c31dc5a"
+    },
+    "L11.att": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 20.403799057006836,
+      "min_scale": 0.00656890869140625,
+      "max_scale": 0.1607666015625,
+      "scale_bits_sha256": "819b98db78d8f32be7e031a9c60439295b1fcb26b94b83edea14bdae80e129f6"
+    },
+    "L11.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 5.527681827545166,
+      "min_scale": 8.177757263183594e-05,
+      "max_scale": 0.043548583984375,
+      "scale_bits_sha256": "6325534d9cb17558053f925bb1363a5937a462f627bb23f8e03c1af943c1f7b8"
+    },
+    "L11.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 9.239930152893066,
+      "min_scale": 0.0017375946044921875,
+      "max_scale": 0.07281494140625,
+      "scale_bits_sha256": "28ee31fb5401846a15b60ec46f467ca652bf904e57ebbd8a18e73c57d3dbb153"
+    },
+    "L11.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 121.38761901855469,
+      "min_scale": 0.01189422607421875,
+      "max_scale": 0.9560546875,
+      "scale_bits_sha256": "85491d4aa193f30d59105a543d6b886244777bc549727d7361d2aa144d52edd9"
+    },
+    "L11.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 242.62173461914062,
+      "min_scale": 0.04266357421875,
+      "max_scale": 1.9111328125,
+      "scale_bits_sha256": "b8f97a76112c59e05456903a854531f14b60a560acc2e53d8ce7421f6be5fb89"
+    },
+    "L12.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 40.78857421875,
+      "min_scale": 0.03387451171875,
+      "max_scale": 0.3212890625,
+      "scale_bits_sha256": "34386110c15b6d5d7aa6b8c14c54182c4b59209a25a466ccb68d634da9abbb33"
+    },
+    "L12.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 6.825047016143799,
+      "min_scale": 0.006290435791015625,
+      "max_scale": 0.053741455078125,
+      "scale_bits_sha256": "56efa71cda98c99608592bac824a2798f467d2465bb4bf5f4937863051d14644"
+    },
+    "L12.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 3.692866086959839,
+      "min_scale": 0.00013267993927001953,
+      "max_scale": 0.029083251953125,
+      "scale_bits_sha256": "29ba8f27a326c30459fa9bdc63a15c7f497d0bf97e8c9d99ecc1d1703ee23b4b"
+    },
+    "L12.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 6.040599346160889,
+      "min_scale": 0.0015439987182617188,
+      "max_scale": 0.047576904296875,
+      "scale_bits_sha256": "6c3364bfdcaa78b713ef7cfcbcc217a615f33bc0c8b3859e76ff00e194c3c574"
+    },
+    "L12.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 68.22463989257812,
+      "min_scale": 0.0044097900390625,
+      "max_scale": 0.53759765625,
+      "scale_bits_sha256": "60ab99b1cffce134edab692f09ae5b41e229c14d34bcd8a532c26cce305b8ce9"
+    },
+    "L12.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 245.772705078125,
+      "min_scale": 0.0306396484375,
+      "max_scale": 1.935546875,
+      "scale_bits_sha256": "05bb7a960a7781b0eaf89819b35f6a8df9ac93f257f53bb7b728da15d2fa4dfa"
+    },
+    "L13.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 26.203771591186523,
+      "min_scale": 0.0360107421875,
+      "max_scale": 0.2064208984375,
+      "scale_bits_sha256": "3dffe2809b26ab03bf5033d956aac7a535018afd44212c69b2dc53aedfec017c"
+    },
+    "L13.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 12.35866641998291,
+      "min_scale": 0.00769805908203125,
+      "max_scale": 0.09735107421875,
+      "scale_bits_sha256": "231c5c747380e48bc301cf86b5f84706bba28e6b79adae07cc2516f234184b54"
+    },
+    "L13.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 6.4604597091674805,
+      "min_scale": 0.00028705596923828125,
+      "max_scale": 0.050872802734375,
+      "scale_bits_sha256": "1479ce501cab630f92a7001f28d3c70a9430dc3e81981e8be50837434e7a22df"
+    },
+    "L13.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 7.48935604095459,
+      "min_scale": 0.0015401840209960938,
+      "max_scale": 0.058990478515625,
+      "scale_bits_sha256": "06582411eb238c1ea3d01c2489d8d7dd4c1c3936001ea461b9a8e014e0d427a3"
+    },
+    "L13.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 69.86158752441406,
+      "min_scale": 0.004863739013671875,
+      "max_scale": 0.55029296875,
+      "scale_bits_sha256": "1364e3602cdc4b13e12259067ae4f3665c08a67d1ac16801d5cc8f1656995910"
+    },
+    "L13.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 659.0685424804688,
+      "min_scale": 0.046661376953125,
+      "max_scale": 5.19140625,
+      "scale_bits_sha256": "a7e7a65af155abdf053120ddcff169bbdf25707ae5f060a4648043737a9c159e"
+    },
+    "L14.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 35.33469009399414,
+      "min_scale": 0.028045654296875,
+      "max_scale": 0.2783203125,
+      "scale_bits_sha256": "737fa5597d896c81af4aea3a924f1661b90dd93581e4a4bc1a243350828bb13a"
+    },
+    "L14.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 14.417205810546875,
+      "min_scale": 0.007099151611328125,
+      "max_scale": 0.113525390625,
+      "scale_bits_sha256": "45f0200b68b1cf924433e21655e7cbe9e8ae9bf36e6c68e3cba734a6a2bfea2f"
+    },
+    "L14.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 5.530918598175049,
+      "min_scale": 0.0006875991821289062,
+      "max_scale": 0.0435791015625,
+      "scale_bits_sha256": "e6c27c154ea94d154e91b732e17409c0fe4318b0ff05d63ad13e613e55b50218"
+    },
+    "L14.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 6.6202239990234375,
+      "min_scale": 0.001251220703125,
+      "max_scale": 0.052154541015625,
+      "scale_bits_sha256": "08bd0e2a61da80efd4003aaea6d2d185d19f024b0f5bdb61d983e70ae3e21d06"
+    },
+    "L14.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 96.24671173095703,
+      "min_scale": 0.00501251220703125,
+      "max_scale": 0.75830078125,
+      "scale_bits_sha256": "db31980f6c67da24c5c39baa0719b9bd626bc7c63c065849937dee724d5077df"
+    },
+    "L14.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 418.7891540527344,
+      "min_scale": 0.048614501953125,
+      "max_scale": 3.298828125,
+      "scale_bits_sha256": "241049adaf802edfd1dab066ec5d072a4f4eacd95290646ee6bc61da9a5a1544"
+    },
+    "L15.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 21.27101707458496,
+      "min_scale": 0.02301025390625,
+      "max_scale": 0.1676025390625,
+      "scale_bits_sha256": "0fb6eed1daf7c366b4771502d98f95e28dbe43b438987eff3f87b101120fa8cc"
+    },
+    "L15.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 14.795909881591797,
+      "min_scale": 0.0079193115234375,
+      "max_scale": 0.11651611328125,
+      "scale_bits_sha256": "225f9e1ba98e43e86dbc3fd898249469c6222693a95b71509e4666515c257e41"
+    },
+    "L15.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 10.308916091918945,
+      "min_scale": 0.00013840198516845703,
+      "max_scale": 0.0811767578125,
+      "scale_bits_sha256": "bddacc80654fc27dd9ce2e59ac996135a5066649282cf620aa5e25b8d76e6360"
+    },
+    "L15.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 18.37081527709961,
+      "min_scale": 0.002307891845703125,
+      "max_scale": 0.1446533203125,
+      "scale_bits_sha256": "243685178034b4d77ddd04e813372c24660ac9d3fde90a20fc1ab639de34cb1e"
+    },
+    "L15.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 66.89895629882812,
+      "min_scale": 0.0063018798828125,
+      "max_scale": 0.52685546875,
+      "scale_bits_sha256": "6f115112a913ba3427f4e260b665dc8a9467cb8a41116295a001cd80b7173237"
+    },
+    "L15.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 440.1395568847656,
+      "min_scale": 0.0504150390625,
+      "max_scale": 3.466796875,
+      "scale_bits_sha256": "4ee32086c38f9fa99fac85fe3ef87f03eeafb33508d07d4838845a7371e712cf"
+    },
+    "L16.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 60.51375961303711,
+      "min_scale": 0.057952880859375,
+      "max_scale": 0.4765625,
+      "scale_bits_sha256": "c3fed377f84d0657b1a19032c64ee0bc3dc0acfea56666db55fa8f14d5e8fb6c"
+    },
+    "L16.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 13.446440696716309,
+      "min_scale": 0.008270263671875,
+      "max_scale": 0.10589599609375,
+      "scale_bits_sha256": "58e67fc645035f1b56b1e4be9a2bc34ca476cc14f8968ff9b712159446f7e842"
+    },
+    "L16.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 12.382346153259277,
+      "min_scale": 0.0008101463317871094,
+      "max_scale": 0.0975341796875,
+      "scale_bits_sha256": "41417a0ca0bb8168678f563f55ae821d31d6f5be3f36a39cb10220d4f1ed247b"
+    },
+    "L16.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 32.51227951049805,
+      "min_scale": 0.0028705596923828125,
+      "max_scale": 0.256103515625,
+      "scale_bits_sha256": "2f23b27a316b29f4436019ea209865677fdd823382ab79f56751e7b1188a15e0"
+    },
+    "L16.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 176.9757080078125,
+      "min_scale": 0.00690460205078125,
+      "max_scale": 1.3935546875,
+      "scale_bits_sha256": "ed33e815be29a6d36c6cab065686a6ccbbaf3eaad520ac47a00091d29a71cc4c"
+    },
+    "L16.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 425.6719970703125,
+      "min_scale": 0.0369873046875,
+      "max_scale": 3.353515625,
+      "scale_bits_sha256": "43f1617b4d98cc518700cae8dd23753e77f9c9d1490052a44492d26b43a2875a"
+    },
+    "L17.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 32.76731491088867,
+      "min_scale": 0.017913818359375,
+      "max_scale": 0.258056640625,
+      "scale_bits_sha256": "7cd800b8a83496bdc298a01d2245c5622510c369a60c6357afa4d8a4114b8730"
+    },
+    "L17.att": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 17.44467544555664,
+      "min_scale": 0.00579071044921875,
+      "max_scale": 0.137451171875,
+      "scale_bits_sha256": "c0dfa05d337d2e2ccff90b70723547098c5dc4dfd8f13c7c0e262026d1d2256f"
+    },
+    "L17.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 8.945022583007812,
+      "min_scale": 5.811452865600586e-05,
+      "max_scale": 0.0704345703125,
+      "scale_bits_sha256": "b36209fb3638be6f53579d8b00954d09b52f98cfe4b18c216b5b34338755cb7e"
+    },
+    "L17.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 15.445422172546387,
+      "min_scale": 0.0022258758544921875,
+      "max_scale": 0.12164306640625,
+      "scale_bits_sha256": "5498d788e3ea6c50acea35e975bc0c46c8f19d06cc65e58f0b17d582ed433d49"
+    },
+    "L17.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 74.44038391113281,
+      "min_scale": 0.007350921630859375,
+      "max_scale": 0.58642578125,
+      "scale_bits_sha256": "ea5bffc1f08df06fd295c1196d7c86d1abcfbb9b9473d9c3eb0c4bc364474339"
+    },
+    "L17.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 401.1314392089844,
+      "min_scale": 0.08203125,
+      "max_scale": 3.16015625,
+      "scale_bits_sha256": "6597973d5eba9ca3a5173c1fe55dcfe4953d4563b364b561557c50f4b6f9db18"
+    },
+    "L18.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 68.10464477539062,
+      "min_scale": 0.0249786376953125,
+      "max_scale": 0.53662109375,
+      "scale_bits_sha256": "103add33cc86fd040f9fd03face8f864e103202bba8e7bc9fe92bd257fb733e3"
+    },
+    "L18.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 15.363890647888184,
+      "min_scale": 0.00640106201171875,
+      "max_scale": 0.12103271484375,
+      "scale_bits_sha256": "1b95cb0c331ec62c3e195a29525c841d083124e88e04b87dd29f87991ae1a005"
+    },
+    "L18.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 9.614383697509766,
+      "min_scale": 0.0002300739288330078,
+      "max_scale": 0.07574462890625,
+      "scale_bits_sha256": "5d5dc7a8b7ae243780d73828c8260926f4bdb5648eac02ebd0dd243bb05fa65c"
+    },
+    "L18.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 12.460306167602539,
+      "min_scale": 0.001617431640625,
+      "max_scale": 0.09814453125,
+      "scale_bits_sha256": "e41e433c98cee95a17097a92d223bd916fc0f35af4f92046fc3884d0f9280c89"
+    },
+    "L18.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 107.24468994140625,
+      "min_scale": 0.00899505615234375,
+      "max_scale": 0.8447265625,
+      "scale_bits_sha256": "e0d8c9a309cb65341dc35145d846d1b6ee52c93ba4ac9ca3521d6587c933d27c"
+    },
+    "L18.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 709.3925170898438,
+      "min_scale": 0.06268310546875,
+      "max_scale": 5.5859375,
+      "scale_bits_sha256": "19c6eea3e58df8f66056f9b0ebf7ddf8cb731b5f258dbc3a7163d9202697d6de"
+    },
+    "L19.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 39.06205368041992,
+      "min_scale": 0.0256195068359375,
+      "max_scale": 0.3076171875,
+      "scale_bits_sha256": "4ebcdfe11462106941dba4e928d563e69679c70f600ff0e71c224ff60e7bfad2"
+    },
+    "L19.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 15.360737800598145,
+      "min_scale": 0.0085906982421875,
+      "max_scale": 0.1209716796875,
+      "scale_bits_sha256": "2194cffc2170ad6e5cc73ea322668a12959f13e6a5dbbee42cd6115f1cd1758a"
+    },
+    "L19.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 5.9213995933532715,
+      "min_scale": 0.0003237724304199219,
+      "max_scale": 0.046630859375,
+      "scale_bits_sha256": "894c4664037f5fe04cf37ad7237019bb2779e511062dd311e4341f6945f88fcd"
+    },
+    "L19.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 36.69098663330078,
+      "min_scale": 0.0011014938354492188,
+      "max_scale": 0.2890625,
+      "scale_bits_sha256": "6cbbdb9b6b4e67c982151cdacce8c80da79a2c6cf32e8ecd2dfc0e5f0b16953c"
+    },
+    "L19.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 79.49243927001953,
+      "min_scale": 0.009307861328125,
+      "max_scale": 0.6259765625,
+      "scale_bits_sha256": "6345fb3e3d855131095f587cd498dfdcb1ec19b1c3ef7074b07d0eba8a5e399f"
+    },
+    "L19.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 364.5948791503906,
+      "min_scale": 0.06988525390625,
+      "max_scale": 2.87109375,
+      "scale_bits_sha256": "df29df25c02cfcde05550ed3c8c78098ea1e5bf0cd35abb4c5426af66b2e1e49"
+    },
+    "L20.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 107.40186309814453,
+      "min_scale": 0.057342529296875,
+      "max_scale": 0.845703125,
+      "scale_bits_sha256": "da7b919cfc81485159328ef772fd0f76d3c967a6d4760885f6205a0d53c86d78"
+    },
+    "L20.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 15.77645492553711,
+      "min_scale": 0.01149749755859375,
+      "max_scale": 0.124267578125,
+      "scale_bits_sha256": "aff2ee9c72b02918953571388659fe79c2b01ab00d18bc7edf3fcb4833891a24"
+    },
+    "L20.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 5.197887897491455,
+      "min_scale": 0.0007853507995605469,
+      "max_scale": 0.04095458984375,
+      "scale_bits_sha256": "24e324aa2c1bf7d120a08f41e420f533a5dae31f8bf66aea98a95e4e956ac0ab"
+    },
+    "L20.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 16.229690551757812,
+      "min_scale": 0.0015134811401367188,
+      "max_scale": 0.1278076171875,
+      "scale_bits_sha256": "bca78a7b95cfb751ad39941a195d439f438a915b9ae89fd2dc8baa3aeb917d29"
+    },
+    "L20.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 82.19111633300781,
+      "min_scale": 0.00909423828125,
+      "max_scale": 0.6474609375,
+      "scale_bits_sha256": "c25444e79114d963e3ca783ff850952a63ba2b7712833447a195a7cd8b15a6bc"
+    },
+    "L20.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 495.8919372558594,
+      "min_scale": 0.06268310546875,
+      "max_scale": 3.90625,
+      "scale_bits_sha256": "3f2d8045517d66c2c6482a85fd4c6426b3d44526b72cd5a14acb4f90786109b0"
+    },
+    "L21.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 110.46249389648438,
+      "min_scale": 0.05377197265625,
+      "max_scale": 0.8701171875,
+      "scale_bits_sha256": "1c5b3e5c4e52a6b82040fda5f06fe55bf31bece74641e999891c6f637cd04e4e"
+    },
+    "L21.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 15.058184623718262,
+      "min_scale": 0.005611419677734375,
+      "max_scale": 0.11859130859375,
+      "scale_bits_sha256": "b14193a19808d27adb2dcc76e423d5b91a668ab0f333ad3e9124bff53e60cfbf"
+    },
+    "L21.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 3.20369553565979,
+      "min_scale": 0.0007033348083496094,
+      "max_scale": 0.025238037109375,
+      "scale_bits_sha256": "dde548d82290e6b63fbd1e42657663dd6830f69c5b1d19df54934577cafe2b45"
+    },
+    "L21.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 12.980859756469727,
+      "min_scale": 0.0009708404541015625,
+      "max_scale": 0.10223388671875,
+      "scale_bits_sha256": "108f0c52612aec9c624e2b305450614113c4eccbdab75241ff58e7843ecc52f0"
+    },
+    "L21.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 81.47734069824219,
+      "min_scale": 0.0116424560546875,
+      "max_scale": 0.6416015625,
+      "scale_bits_sha256": "3dc7bcdf78e02d464137f1fa3faae6e441d776a511dac159f665e559ddc21e74"
+    },
+    "L21.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 694.7537841796875,
+      "min_scale": 0.06378173828125,
+      "max_scale": 5.47265625,
+      "scale_bits_sha256": "caf5e043115b223d6a1f4552fbd9e8fb13a02029a69d383f842a8ffb275bb969"
+    },
+    "L22.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 85.70795440673828,
+      "min_scale": 0.041717529296875,
+      "max_scale": 0.67529296875,
+      "scale_bits_sha256": "380bf235320749a41ae3f37fcddd3d84b3ef453fa91e8b2ccdef205c0bca035f"
+    },
+    "L22.att": {
+      "width": 1024,
+      "margin": 1.0,
+      "calibration_max_abs": 15.467907905578613,
+      "min_scale": 0.00887298583984375,
+      "max_scale": 0.121826171875,
+      "scale_bits_sha256": "ac97b494862bc3f9a7b8f94bb6b546648474ab00b5fc1acb28318cc113c5d150"
+    },
+    "L22.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 4.196660041809082,
+      "min_scale": 0.0018463134765625,
+      "max_scale": 0.033050537109375,
+      "scale_bits_sha256": "ae601fb81f5dceaa0056138a0312aeae320686a3168d4b43ac4c38fc531efb7d"
+    },
+    "L22.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 10.9533109664917,
+      "min_scale": 0.0009226799011230469,
+      "max_scale": 0.0863037109375,
+      "scale_bits_sha256": "ea4db231b4d2545115d6879c50e93ce68f5da53654020498a4b02da6bc096640"
+    },
+    "L22.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 85.44269561767578,
+      "min_scale": 0.0129241943359375,
+      "max_scale": 0.6728515625,
+      "scale_bits_sha256": "e02c3d71af5610dd6a0ea7aecadd4b6872471dfcd437311bef539d7566fda54d"
+    },
+    "L22.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 611.3804321289062,
+      "min_scale": 0.052978515625,
+      "max_scale": 4.81640625,
+      "scale_bits_sha256": "e29596ddaff2cfc0f7a9cc24712b200ae489b582f76aa0838225f778e3479e99"
+    },
+    "L23.h": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 79.84229278564453,
+      "min_scale": 0.0283203125,
+      "max_scale": 0.62890625,
+      "scale_bits_sha256": "3ee0c748981dd60d2c7c5a6d3c014ec71d17252961aab7b5b97fa60ef65f995b"
+    },
+    "L23.att": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 21.682592391967773,
+      "min_scale": 0.004459381103515625,
+      "max_scale": 0.1707763671875,
+      "scale_bits_sha256": "53185c033f920e88ee7a4c298ca0b0ec544aa6cc76a25e04343ac5a151e6ba01"
+    },
+    "L23.h2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 10.187687873840332,
+      "min_scale": 0.00350189208984375,
+      "max_scale": 0.08026123046875,
+      "scale_bits_sha256": "d921465e337f0ce2ae6146def19089352c3b9d11295ef03124ea45977baafa39"
+    },
+    "L23.gated": {
+      "width": 2048,
+      "margin": 1.0,
+      "calibration_max_abs": 17.907163619995117,
+      "min_scale": 0.0008869171142578125,
+      "max_scale": 0.14111328125,
+      "scale_bits_sha256": "0e580d9d70a5dc7a7df290eee9a10ad13767c819d3bd45b4295efe6731ee2dd4"
+    },
+    "L23.x2": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 464.4983825683594,
+      "min_scale": 0.012298583984375,
+      "max_scale": 3.658203125,
+      "scale_bits_sha256": "7160daa9e56acd1f012c9f80a80b9d8199dee1db304fdcaeb2296f9b3a13344f"
+    },
+    "L23.gte": {
+      "width": 512,
+      "margin": 1.0,
+      "calibration_max_abs": 71.80792236328125,
+      "min_scale": 0.01153564453125,
+      "max_scale": 0.5654296875,
+      "scale_bits_sha256": "270d842d8d92d14b2ee3aba29f8e921d2e008fd7488a9b5650a653ac1add46a3"
+    }
+  }
+}

@@ -126,6 +126,13 @@ ghostane::Json gemma_pack_report(const ghostane::CacheDirResolution &cache_resol
   report.set("weight_precision", ghostane::Json(md.weight_precision));
   report.set("activation_precision", ghostane::Json(md.activation_precision));
   report.set("weight_quantization", ghostane::Json(md.weight_quantization));
+  if (!md.activation_quantization.empty() && md.activation_quantization != "none") {
+    report.set("activation_quantization", ghostane::Json(md.activation_quantization));
+  }
+  if (!md.activation_scope.empty()) report.set("activation_scope", ghostane::Json(md.activation_scope));
+  if (!md.activation_calibration.empty()) {
+    report.set("activation_calibration", ghostane::Json(md.activation_calibration));
+  }
   if (info.affine_dequantize_ops != 0) {
     ghostane::Json quant = ghostane::Json::object();
     quant.set("source_tensors", ghostane::Json(static_cast<long long>(info.quantized_source_tensors)));
@@ -138,6 +145,18 @@ ghostane::Json gemma_pack_report(const ghostane::CacheDirResolution &cache_resol
     quant.set("clipped_values", ghostane::Json(static_cast<long long>(info.clipped_weight_values)));
     quant.set("max_abs_dequantization_error", ghostane::Json(info.max_abs_quantization_error));
     quant.set("rms_dequantization_error", ghostane::Json(info.rms_quantization_error));
+    if (info.activation_quantize_ops != 0) {
+      quant.set("activation_quantize_ops", ghostane::Json(static_cast<long long>(info.activation_quantize_ops)));
+      quant.set("activation_dequantize_ops", ghostane::Json(static_cast<long long>(info.activation_dequantize_ops)));
+      quant.set("activation_quantized_linear_ops",
+                ghostane::Json(static_cast<long long>(info.activation_quantized_linear_ops)));
+      quant.set("activation_total_weight_linear_ops",
+                ghostane::Json(static_cast<long long>(info.activation_total_weight_linear_ops)));
+      quant.set("activation_scale_channels", ghostane::Json(static_cast<long long>(info.activation_scale_channels)));
+      quant.set("activation_scale_bytes", ghostane::Json(static_cast<long long>(info.activation_scale_bytes)));
+      quant.set("activation_logical_zero_point_bytes",
+                ghostane::Json(static_cast<long long>(info.activation_logical_zero_point_bytes)));
+    }
     report.set("quantization", std::move(quant));
   }
   report.set("output_dimensions", ghostane::Json(static_cast<long long>(md.default_dimensions)));
@@ -936,6 +955,23 @@ int main(int argc, char **argv) {
                      static_cast<unsigned long long>(info.zero_weight_rows),
                      static_cast<unsigned long long>(info.clipped_weight_values),
                      info.max_abs_quantization_error, info.rms_quantization_error);
+      }
+      if (info.activation_quantize_ops != 0) {
+        std::fprintf(stderr,
+                     "%s: gemma w8a8 activation quantization profile=%s activation_precision=%s "
+                     "op=quantize+dequantize output_dtype=int8 activation_granularity=per-input-channel axis=-1 "
+                     "zero_point=0 scale_dtype=float16 quantize_ops=%llu dequantize_ops=%llu "
+                     "quantized_linear_ops=%llu/%llu scale_channels=%llu scale_bytes=%llu "
+                     "logical_zero_point_bytes=%llu calibration=%s scope=\"%s\"\n",
+                     ghostane::kProgramName, info.cache_profile.c_str(), info.activation_precision.c_str(),
+                     static_cast<unsigned long long>(info.activation_quantize_ops),
+                     static_cast<unsigned long long>(info.activation_dequantize_ops),
+                     static_cast<unsigned long long>(info.activation_quantized_linear_ops),
+                     static_cast<unsigned long long>(info.activation_total_weight_linear_ops),
+                     static_cast<unsigned long long>(info.activation_scale_channels),
+                     static_cast<unsigned long long>(info.activation_scale_bytes),
+                     static_cast<unsigned long long>(info.activation_logical_zero_point_bytes),
+                     info.activation_calibration.c_str(), info.activation_scope.c_str());
       }
       if (info.gguf_mode) {
         std::fprintf(stderr,

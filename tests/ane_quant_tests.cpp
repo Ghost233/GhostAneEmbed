@@ -83,40 +83,50 @@ void test_parse_modes() {
               parsed.mode == ghostane::AneQuantMode::kW8A16 && parsed.error.empty(),
           "w8a16 parses to kW8A16 as an implemented mode");
   }
+  {
+    const auto parsed = ghostane::parse_ane_quant_mode("w8a8");
+    check(parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kOk &&
+              parsed.mode == ghostane::AneQuantMode::kW8A8 && parsed.error.empty(),
+          "w8a8 parses to kW8A8 as an implemented mode (T30a)");
+  }
   check(std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kOriginal)) == "original" &&
             std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kFp16)) == "fp16" &&
             std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kAuto)) == "auto" &&
-            std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kW8A16)) == "w8a16",
+            std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kW8A16)) == "w8a16" &&
+            std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kW8A8)) == "w8a8",
         "mode names are canonical lowercase strings");
   check(ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kOriginal) &&
             ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kFp16) &&
             ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kAuto) &&
-            ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kW8A16),
-        "original, fp16, auto and w8a16 are implemented in this build");
-  check(std::string(ghostane::ane_quant_implemented_values()) == "original, fp16, auto, w8a16",
-        "implemented values list includes auto and w8a16");
+            ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kW8A16) &&
+            ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kW8A8),
+        "original, fp16, auto, w8a16 and w8a8 are implemented in this build");
+  check(std::string(ghostane::ane_quant_implemented_values()) == "original, fp16, auto, w8a16, w8a8",
+        "implemented values list includes auto, w8a16 and w8a8");
   check(ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW8A16) &&
-            !ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW8A16),
-        "w8a16 is supported on Gemma Core ML and explicitly unsupported on WeMM ANE");
+            ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW8A8) &&
+            !ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW8A16) &&
+            !ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW8A8),
+        "w8a16/w8a8 are supported on Gemma Core ML and explicitly unsupported on WeMM ANE");
   check(std::string(ghostane::ane_quant_backend_implemented_values(ghostane::AneQuantBackend::kGemmaCoreMl)) ==
-                "original, fp16, auto, w8a16" &&
+                "original, fp16, auto, w8a16, w8a8" &&
             std::string(ghostane::ane_quant_backend_implemented_values(ghostane::AneQuantBackend::kWemmAnE)) ==
                 "original, fp16, auto",
-        "per-backend implemented mode lists report Core ML w8a16 and WeMM original/fp16/auto");
-  for (const char *value : {"w8a8", "w4a16"}) {
+        "per-backend implemented mode lists report Core ML w8a16/w8a8 and WeMM original/fp16/auto");
+  for (const char *value : {"w4a16"}) {
     const auto parsed = ghostane::parse_ane_quant_mode(value);
     check(!parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kUnsupported,
           std::string("'") + value + "' is classified as a known but unimplemented mode");
     check(has(parsed.error, "--ane-quant") && has(parsed.error, "'" + std::string(value) + "'") &&
-              has(parsed.error, "'original', 'fp16', 'auto' and 'w8a16'") &&
+              has(parsed.error, "'original', 'fp16', 'auto', 'w8a16' and 'w8a8'") &&
               has(parsed.error, "not implemented in this build") && has(parsed.error, "reserved but unsupported"),
-          std::string("'") + value + "' error explains the implemented original/fp16/auto/w8a16 modes");
+          std::string("'") + value + "' error explains the implemented original/fp16/auto/w8a16/w8a8 modes");
   }
   for (const char *value : {"", "ORIGINAL", "Fp16", "fp32", "int8", "original ", "q4", "2"}) {
     const auto parsed = ghostane::parse_ane_quant_mode(value);
     check(!parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kUnknown &&
               has(parsed.error, "invalid value for '--ane-quant'") &&
-              has(parsed.error, "'original', 'fp16', 'auto' or 'w8a16'") && has(parsed.error, "w8a8 and w4a16"),
+              has(parsed.error, "'original', 'fp16', 'auto', 'w8a16' or 'w8a8'") && has(parsed.error, "w4a16 is not implemented"),
           std::string("unknown value '") + value + "' is rejected as a usage error");
   }
 }
@@ -163,6 +173,18 @@ void test_policy_metadata() {
     check(has(w8.source_dtype, "bf16") && has(w8.source_dtype, "fp16"),
           "Gemma w8a16 source_dtype remains the read-only official safetensors source");
   }
+  {
+    const auto w8a8 = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW8A8);
+    check(w8a8.requested_quant == "w8a8" && w8a8.effective_profile == "w8a8",
+          "Gemma w8a8 reports requested_quant=w8a8 and actual effective_profile=w8a8");
+    check(w8a8.weight_precision == "int8-per-output-channel-affine" &&
+              w8a8.activation_precision == "int8-per-input-channel-affine" &&
+              w8a8.activation_quantization == "quantize-dequantize-int8-symmetric-per-input-channel",
+          "Gemma w8a8 separately reports int8 per-output-channel weights and int8 per-input-channel quantized activations");
+    check(has(w8a8.weight_quantization, "constexpr_affine_dequantize") &&
+              has(w8a8.weight_conversion, "quantize-dequantize") && has(w8a8.weight_conversion, "w8a8"),
+          "Gemma w8a8 names native weight dequantize and activation quantize/dequantize route");
+  }
   const auto original = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kWemmAnE,
                                                    ghostane::AneQuantMode::kOriginal);
   const auto fp16 = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kFp16);
@@ -202,6 +224,12 @@ void test_cli_parsing() {
           "--ane-quant w8a16 is accepted and recorded for backend validation");
   }
   {
+    const auto parsed = ghostane::parse_cli({"--ane-quant", "w8a8"});
+    check(parsed.ok() && parsed.options.ane_quant == ghostane::AneQuantMode::kW8A8 &&
+              parsed.options.ane_quant_explicit,
+          "--ane-quant w8a8 is accepted and recorded for backend validation");
+  }
+  {
     const auto parsed = ghostane::parse_cli({"--ane-quant", "auto"});
     check(parsed.ok() && parsed.options.ane_quant == ghostane::AneQuantMode::kAuto &&
               parsed.options.ane_quant_explicit,
@@ -213,10 +241,10 @@ void test_cli_parsing() {
               has(parsed.error, "requires a value"),
           "--ane-quant without a value is a usage error (exit 2)");
   }
-  for (const char *value : {"w8a8", "w4a16"}) {
+  for (const char *value : {"w4a16"}) {
     const auto parsed = ghostane::parse_cli({"--ane-quant", value});
     check(!parsed.ok() && parsed.error_exit_code != 0 && parsed.error_exit_code == 1 &&
-              has(parsed.error, "--ane-quant") && has(parsed.error, "'original', 'fp16', 'auto' and 'w8a16'"),
+              has(parsed.error, "--ane-quant") && has(parsed.error, "'original', 'fp16', 'auto', 'w8a16' and 'w8a8'"),
           std::string("--ane-quant ") + value + " exits non-zero (1) with an explicit unsupported-mode diagnostic");
   }
   for (const char *value : {"bogus", "FP16", "auto2"}) {
@@ -237,8 +265,9 @@ void test_cli_parsing() {
   const std::string help = ghostane::help_text();
   for (const char *needle : {"--ane-quant", "original", "fp16", "auto", "w8a16", "w8a8", "w4a16",
                              "requested_quant", "source_dtype", "effective_profile", "--ane-quant-records",
-                             "'original', 'fp16', 'auto' and 'w8a16'",
-                             "activation_precision", "weight_precision", "per-output-channel"}) {
+                             "'original', 'fp16', 'auto', 'w8a16' and 'w8a8'",
+                             "activation_precision", "weight_precision", "per-output-channel",
+                             "activation_quantization", "per-input-channel", "quantize(int8)"}) {
     check(has(help, needle), std::string("--help documents ") + needle);
   }
   check(has(help, "exit code 2") || has(help, "exit 2"), "--help documents unknown value exit code 2");
@@ -301,6 +330,47 @@ void test_signature_and_metadata_reports() {
               string_is(data->array[0].find("activation_precision"), "fp16") &&
               string_is(data->array[0].find("profile"), "w8a16"),
           "/v1/models data[0] carries w8a16 requested/actual profiles and separate weight/activation precision");
+  }
+  ghostane::ModelMetadata w8a8 = w8;
+  w8a8.requested_quant = "w8a8";
+  w8a8.profile = "w8a8";
+  w8a8.effective_profile = "w8a8";
+  w8a8.activation_precision = "int8-per-input-channel-affine";
+  w8a8.activation_quantization = "quantize-dequantize-int8-symmetric-per-input-channel";
+  w8a8.activation_scope = "all 241 weight-int8 linear inputs";
+  w8a8.activation_calibration = "id=t30a-w8a8-calibration-v1;samples=57";
+  const std::string w8a8_preimage = ghostane::index_signature_preimage(w8a8, 768);
+  check(w8a8_preimage == "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|"
+                            "weight_source_sha256=" + w8a8.weight_source_sha256 +
+                            "|profile=w8a8|compute_units=cpuAndNeuralEngine|requested_quant=w8a8",
+        "w8a8 signature preimage records actual profile=w8a8 and requested_quant=w8a8");
+  for (const std::size_t dim : {std::size_t{128}, std::size_t{256}, std::size_t{512}, std::size_t{768}}) {
+    check(ghostane::compute_index_signature(original, dim) != ghostane::compute_index_signature(w8a8, dim) &&
+              ghostane::compute_index_signature(fp16, dim) != ghostane::compute_index_signature(w8a8, dim) &&
+              ghostane::compute_index_signature(w8, dim) != ghostane::compute_index_signature(w8a8, dim),
+          "w8a8 IndexSignature differs from original, fp16 and w8a16 at dimension " + std::to_string(dim));
+  }
+  {
+    const auto root_w8a8 = ghostane::json::parse(ghostane::render_model_metadata_json(w8a8), &error);
+    check(root_w8a8.has_value() && string_is(root_w8a8->find("requested_quant"), "w8a8") &&
+              string_is(root_w8a8->find("effective_profile"), "w8a8") && string_is(root_w8a8->find("profile"), "w8a8") &&
+              string_is(root_w8a8->find("weight_precision"), "int8-per-output-channel-affine") &&
+              string_is(root_w8a8->find("activation_precision"), "int8-per-input-channel-affine") &&
+              string_is(root_w8a8->find("weight_quantization"), w8a8.weight_quantization) &&
+              string_is(root_w8a8->find("activation_quantization"), w8a8.activation_quantization) &&
+              string_is(root_w8a8->find("activation_scope"), w8a8.activation_scope) &&
+              string_is(root_w8a8->find("activation_calibration"), w8a8.activation_calibration),
+          "/props reports w8a8 profile, separate int8 weight/activation precision and activation quantization/calibration/scope");
+    const auto list_w8a8 = ghostane::json::parse(ghostane::render_model_list_json(w8a8), &error);
+    const ghostane::json::Value *d8 = list_w8a8 ? list_w8a8->find("data") : nullptr;
+    check(list_w8a8.has_value() && d8 && d8->type == ghostane::json::Value::Type::Array && d8->array.size() == 1 &&
+              string_is(d8->array[0].find("effective_profile"), "w8a8") &&
+              string_is(d8->array[0].find("activation_precision"), "int8-per-input-channel-affine") &&
+              string_is(d8->array[0].find("activation_quantization"), w8a8.activation_quantization),
+          "/v1/models data[0] carries w8a8 actual profile and activation quantization metadata");
+    const auto root_orig_check = ghostane::json::parse(ghostane::render_model_metadata_json(original), &error);
+    check(root_orig_check.has_value() && root_orig_check->find("activation_quantization") == nullptr,
+          "legacy original /props omits activation quantization fields to remain backward-compatible");
   }
   {
     ghostane::ModelMetadata other = original;
@@ -461,6 +531,35 @@ void test_embedding_response_reports_quant() {
     check(a && c && a->string != c->string,
           "embedding response index_signature differs between original and w8a16");
   }
+  backend.metadata_ = fixture_metadata();
+  backend.metadata_.requested_quant = "w8a8";
+  backend.metadata_.profile = "w8a8";
+  backend.metadata_.effective_profile = "w8a8";
+  backend.metadata_.weight_precision = "int8-per-output-channel-affine";
+  backend.metadata_.activation_precision = "int8-per-input-channel-affine";
+  backend.metadata_.weight_quantization = "constexpr_affine_dequantize-int8-symmetric-per-output-channel";
+  backend.metadata_.activation_quantization = "quantize-dequantize-int8-symmetric-per-input-channel";
+  backend.metadata_.activation_scope = "all 241 weight-int8 linear inputs";
+  backend.metadata_.activation_calibration = "id=t30a-w8a8-calibration-v1;samples=57";
+  const auto w8a8_response = post(R"({"input":"hello"})");
+  const auto w8a8_root = ghostane::json::parse(w8a8_response->body, &error);
+  check(w8a8_response.has_value() && w8a8_response->status == 200 && w8a8_root.has_value(),
+        "w8a8 embedding response is 200 strict JSON: " + error);
+  if (original_root.has_value() && w8_root.has_value() && w8a8_root.has_value()) {
+    check(string_is(w8a8_root->find("requested_quant"), "w8a8") &&
+              string_is(w8a8_root->find("effective_profile"), "w8a8") &&
+              string_is(w8a8_root->find("weight_precision"), "int8-per-output-channel-affine") &&
+              string_is(w8a8_root->find("activation_precision"), "int8-per-input-channel-affine") &&
+              string_is(w8a8_root->find("weight_quantization"), backend.metadata_.weight_quantization) &&
+              string_is(w8a8_root->find("activation_quantization"), backend.metadata_.activation_quantization) &&
+              string_is(w8a8_root->find("activation_scope"), backend.metadata_.activation_scope),
+          "w8a8 embedding response reports actual profile and separate weight/activation quantization fields");
+    const auto *a = original_root->find("index_signature");
+    const auto *d = w8_root->find("index_signature");
+    const auto *e = w8a8_root->find("index_signature");
+    check(a && d && e && a->string != e->string && d->string != e->string,
+          "embedding response index_signature differs between w8a8 and original/w8a16");
+  }
 }
 
 void test_coreml_cache_quant_separation() {
@@ -546,6 +645,32 @@ void test_coreml_cache_quant_separation() {
             w8_roundtrip.config.requested_quant == "w8a16" && w8_roundtrip.config.profile == "w8a16" &&
             w8_roundtrip.cache_key == w8_key,
         "w8a16 manifest roundtrip preserves requested_quant, actual profile and cache key");
+  ghostane::CoreMlCacheConfig a8 = config;
+  a8.requested_quant = "w8a8";
+  a8.profile = "w8a8";
+  const std::string a8_key = ghostane::compute_coreml_cache_key(source, a8);
+  ghostane::CoreMlCacheConfig auto_cfg = config;
+  auto_cfg.requested_quant = "auto";
+  const std::string auto_key = ghostane::compute_coreml_cache_key(source, auto_cfg);
+  check(a8_key.size() == 64 && a8_key != original_key && a8_key != fp16_key && a8_key != w8_key && a8_key != auto_key &&
+            auto_key != original_key && auto_key != fp16_key && auto_key != w8_key,
+        "w8a8 cache key is independent of original, fp16, w8a16 and auto (auto remains its own fp16-profile key)");
+  ghostane::CoreMlCacheManifest a8_manifest;
+  error.clear();
+  check(ghostane::build_coreml_cache_manifest(source, a8, artifact.string(), &a8_manifest, &error),
+        "w8a8 manifest builds successfully: " + error);
+  const ghostane::Json a8_json = ghostane::coreml_manifest_to_json(a8_manifest);
+  const ghostane::Json *a8_config = a8_json.find("config");
+  check(a8_config != nullptr && a8_config->find("requested_quant") != nullptr &&
+            a8_config->find("requested_quant")->as_string() == "w8a8" &&
+            a8_config->find("profile") != nullptr && a8_config->find("profile")->as_string() == "w8a8",
+        "w8a8 manifest records requested_quant=w8a8 alongside actual profile=w8a8");
+  ghostane::CoreMlCacheManifest a8_roundtrip;
+  error.clear();
+  check(ghostane::coreml_manifest_from_json(a8_json, &a8_roundtrip, &error) &&
+            a8_roundtrip.config.requested_quant == "w8a8" && a8_roundtrip.config.profile == "w8a8" &&
+            a8_roundtrip.cache_key == a8_key,
+        "w8a8 manifest roundtrip preserves requested_quant, actual profile and cache key");
   fs::remove_all(temp, ec);
 }
 
