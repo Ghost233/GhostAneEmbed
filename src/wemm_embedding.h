@@ -16,8 +16,10 @@ class WemmVisionTower;
 struct WemmEmbeddingOptions {
   std::string model_dir;
   // Cache root for prepared WeMM weight blobs: <cache_dir>/wemm-ane-fp16 for
-  // original/fp16, <cache_dir>/wemm-ane-w8a16 for explicit w8a16 and
-  // <cache_dir>/wemm-ane-w8a8 for explicit w8a8 and <cache_dir>/wemm-ane-w4a16 for explicit w4a16.
+  // original/fp16/auto-fp16, <cache_dir>/wemm-ane-w8a16 for w8a16,
+  // <cache_dir>/wemm-ane-w8a8 for w8a8 and <cache_dir>/wemm-ane-w4a16 for w4a16
+  // (including T53d auto-selected profiles; auto has its own key/index under the
+  // actual mode root with requested_quant=auto).
   // Private ANE in-memory models are still compiled per process; the cache
   // removes BF16 source reads, widening/fusion and full-weight rehashing on a
   // validated warm hit.

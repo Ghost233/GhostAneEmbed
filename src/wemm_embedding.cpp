@@ -2,6 +2,7 @@
 
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/sysctl.h>
 
 #include <algorithm>
 #include <chrono>
@@ -55,6 +56,26 @@ double peak_rss_mb() {
 std::string path_basename(const std::string &path) {
   const std::size_t slash = path.find_last_of('/');
   return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+std::string sysctl_string(const char *name) {
+  char buffer[256];
+  std::size_t size = sizeof(buffer);
+  if (::sysctlbyname(name, buffer, &size, nullptr, 0) != 0) return {};
+  if (size > 0 && buffer[size - 1] == '\0') --size;
+  return std::string(buffer, size);
+}
+
+// Stable runtime device identity recorded by quant-selection records. Keeps
+// WeMM auto from accepting measurements taken on a different architecture,
+// machine model or chip.
+std::string wemm_runtime_device_identity() {
+  const std::string arch = sysctl_string("hw.machine");
+  const std::string model = sysctl_string("hw.model");
+  const std::string chip = sysctl_string("machdep.cpu.brand_string");
+  return (arch.empty() ? std::string("unknown-arch") : arch) + "/" +
+         (model.empty() ? std::string("unknown-model") : model) + "/" +
+         (chip.empty() ? std::string("unknown-chip") : chip);
 }
 
 std::string read_small_file(const std::string &path) {
@@ -268,13 +289,16 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       });
     }
   }
+  const std::string quant_device =
+      options.quant == AneQuantMode::kAuto ? wemm_runtime_device_identity() : std::string();
   const AneQuantResolution quant_resolution = resolve_ane_quant_policy(
       AneQuantBackend::kWemmAnE, options.quant, s.info.model_name, quant_input_version,
-      options.quant_records);
+      options.quant_records, quant_device);
   const AneQuantPolicy &quant_policy = quant_resolution.policy;
+  const AneQuantMode execution_quant = quant_resolution.execution_mode;
   std::unique_ptr<WemmAneModel> model;
   try {
-    model = std::make_unique<WemmAneModel>(options.model_dir, options.cache_dir, options.quant,
+    model = std::make_unique<WemmAneModel>(options.model_dir, options.cache_dir, execution_quant,
                                            &quant_resolution.policy,
                                            source_identity.prehashed ? &source_identity : nullptr);
   } catch (const std::exception &e) {
@@ -425,7 +449,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.activation_precision =
       !prepare.activation_precision.empty() ? prepare.activation_precision : quant_policy.activation_precision;
   s.metadata.weight_quantization = quant_policy.weight_quantization;
-  if (options.quant == AneQuantMode::kW8A16 || options.quant == AneQuantMode::kW8A8 || options.quant == AneQuantMode::kW4A16) {
+  if (execution_quant == AneQuantMode::kW8A16 || execution_quant == AneQuantMode::kW8A8 ||
+      execution_quant == AneQuantMode::kW4A16) {
     s.metadata.weight_storage = prepare.weight_storage;
   }
   s.metadata.quant_selection = quant_resolution.selection;

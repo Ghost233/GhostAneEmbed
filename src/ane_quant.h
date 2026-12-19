@@ -50,8 +50,9 @@ const char *ane_quant_backend_implemented_values(AneQuantBackend backend);
 const char *ane_quant_backend_name(AneQuantBackend backend);
 
 // Actual execution profiles eligible for --ane-quant auto selection in this build.
-// Explicit --ane-quant w8a16 (T29a/T29b), w8a8 (T30a) and w4a16 (T31a/T31b)
-// are implemented; multi-profile auto switching extends this set in T53c/T53d.
+// T53d: WeMM private ANE covers ane-fp16+cpu-fp32, ane-w8a16+cpu-fp32,
+// ane-w8a8+cpu-fp32 and ane-w4a16+cpu-fp32. Core ML stays {fp16} here;
+// multi-profile Core ML auto is handled by T53c without changing its baseline.
 const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend backend);
 
 struct AneQuantPolicy {

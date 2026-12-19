@@ -65,6 +65,10 @@ struct QuantSelectionReport {
   std::string reason;
   std::string detail;
   std::string input_version;
+  // Runtime device identity requested by the backend (empty for legacy/Core ML
+  // callers, which preserves the T32 JSON contract). WeMM sets it so records
+  // measured on a different host/device cannot be borrowed.
+  std::string device;
   std::string records_source;
   bool records_provided = false;
   std::size_t total_records = 0;
@@ -82,6 +86,7 @@ struct QuantSelectionRequest {
   AneQuantBackend backend = AneQuantBackend::kGemmaCoreMl;
   std::string model;
   std::string input_version;
+  std::string device;  // optional: when non-empty, records must match this device
   std::vector<std::string> implemented_profiles;
 };
 
@@ -95,6 +100,10 @@ QuantSelectionReport select_quant_profile(const QuantSelectionRequest &request,
 struct AneQuantResolution {
   AneQuantPolicy policy;
   QuantSelectionReport selection;
+  // Actual mode the selected backend driver must prepare/execute. Explicit
+  // modes keep the requested mode; WeMM auto selects the profile's real mode
+  // or falls back to original fidelity. Core ML does not consume this field.
+  AneQuantMode execution_mode = AneQuantMode::kOriginal;
 };
 
 // Explicit original/fp16 resolve directly (records ignored: explicit selection
@@ -104,7 +113,8 @@ struct AneQuantResolution {
 AneQuantResolution resolve_ane_quant_policy(AneQuantBackend backend, AneQuantMode mode,
                                             const std::string &model,
                                             const std::string &input_version,
-                                            const QuantRecordSet &records);
+                                            const QuantRecordSet &records,
+                                            const std::string &device = {});
 
 std::string format_quant_selection_log(const QuantSelectionReport &report);
 

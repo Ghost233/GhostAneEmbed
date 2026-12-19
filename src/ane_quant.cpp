@@ -116,10 +116,13 @@ const char *ane_quant_backend_name(AneQuantBackend backend) {
 }
 
 const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend backend) {
-  // Explicit w8a16/w8a8 are implemented, but auto multi-profile switching over
-  // them is not part of T30a; auto retains the verified fidelity profile only.
+  // T53d: WeMM private ANE auto may choose among all four actual profiles that
+  // this build can prepare and execute. Core ML keeps the T32 fidelity-only
+  // implemented set; its multi-profile auto contract is owned by T53c.
   static const std::vector<std::string> gemma = {kGemmaEffectiveProfile};
-  static const std::vector<std::string> wemm = {kWemmEffectiveProfile};
+  static const std::vector<std::string> wemm = {
+      kWemmEffectiveProfile, kWemmW8A16EffectiveProfile,
+      kWemmW8A8EffectiveProfile, kWemmW4A16EffectiveProfile};
   return backend == AneQuantBackend::kGemmaCoreMl ? gemma : wemm;
 }
 

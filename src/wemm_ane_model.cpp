@@ -499,7 +499,8 @@ struct WemmAneModel::Impl {
     // Request mode is part of the index file name, cache key and manifest: the
     // original and explicit fp16 entries are independent even when a cache root
     // is shared.
-    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode, source_dtype);
+    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode,
+                                                       source_dtype, cache_spec.requested_quant);
     std::string index_text;
     if (read_text_file(index_path, &index_text)) {
       try {
@@ -734,7 +735,8 @@ struct WemmAneModel::Impl {
     index.set("kernel_count", Json(prepare.kernel_count));
     if (source != nullptr && source->is_gguf()) index.set("source_kind", Json("gguf"));
     const std::string index_text = index.dump(2);
-    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode, source_dtype);
+    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode,
+                                                       source_dtype, cache_spec.requested_quant);
     if (!write_bytes_atomic(index_path, index_text.data(), index_text.size())) {
       cache_enabled = false;
       cache_status = "write_index_failed";
@@ -1109,9 +1111,11 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
                              "'");
   }
   s.quant_mode = quant;
-  s.cache_spec = wemm_ane_cache_spec(quant);
   s.quant_policy = resolved_policy != nullptr ? *resolved_policy
                                               : ane_quant_policy(AneQuantBackend::kWemmAnE, quant);
+  // T53d: auto executes the resolved actual mode while requested_quant=auto
+  // remains part of the cache spec, index filename, manifest and IndexSignature.
+  s.cache_spec = wemm_ane_cache_spec(quant, s.quant_policy.requested_quant);
   s.requested_quant = s.quant_policy.requested_quant;
   s.prepare.requested_quant = s.quant_policy.requested_quant;
   s.prepare.effective_profile = s.quant_policy.effective_profile;
