@@ -176,7 +176,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     return fail(std::string("option '--ane-quant ") + ane_quant_mode_name(options.quant) +
                 "' is not supported by the WeMM ANE backend; implemented modes for WeMM are '" +
                 ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) +
-                "' (w8a8 is reserved and unsupported)");
+                "' (w8a8 is currently Core ML EmbeddingGemma 2 only)");
   }
   const double total_start = now_ms();
   std::shared_ptr<WemmEmbeddingEngine> engine(new WemmEmbeddingEngine());

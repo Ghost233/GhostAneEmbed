@@ -59,6 +59,23 @@ bool quantize_gemma_linear_weight_w8a16(const std::vector<float> &values,
                                         std::vector<std::uint16_t> *scales_fp16,
                                         GemmaW8A16QuantStats *stats, std::string *error);
 
+// T30a explicit quantization profile for the native Gemma Core ML converter.
+// kFp16 is the original fp16 graph; kW8A16 compresses the 218 linear source
+// weights to per-output-channel int8 with fp16 activations; kW8A8 additionally
+// quantizes/dequantizes all weight-int8 linear inputs with calibrated
+// per-input-channel int8 activation scales.
+enum class GemmaQuantProfile { kFp16, kW8A16, kW8A8, kW4A16 };
+
+struct GemmaW8A8ActivationStats {
+  std::uint64_t quantize_ops = 0;
+  std::uint64_t dequantize_ops = 0;
+  std::uint64_t quantized_linear_ops = 0;
+  std::uint64_t scale_channels = 0;
+  std::uint64_t scale_bytes = 0;
+  std::uint64_t logical_zero_point_bytes = 0;
+};
+
+
 // T31a native W4A16 linear-weight quantization. Production uses one block per
 // output channel (block_size = all input features, scale shape [out, 1]); the
 // optional block_size argument also supports grouped blocks for tuning tests
@@ -94,8 +111,10 @@ bool quantize_gemma_linear_weight_w4a16(const std::vector<float> &values,
 
 struct GemmaPackageReport {
   GemmaWeightStats weights;
-  // T29a W8A16 linear-weight compression diagnostics (zero for fp16 output).
+  // T29a W8A16/T30a W8A8 linear-weight compression diagnostics (zero for fp16 output).
   GemmaW8A16QuantStats quantization;
+  // T30a W8A8 activation quantize/dequantize diagnostics (zero for fp16/W8A16).
+  GemmaW8A8ActivationStats activation;
   // T31a W4A16 linear-weight compression diagnostics (zero for fp16/W8A16 output).
   GemmaW4A16QuantStats quantization_w4;
   std::uint64_t affine_dequantize_ops = 0;
@@ -149,6 +168,8 @@ struct GemmaPackageOptions {
   int slots = 8;
   std::string function_name = "embed_64";
   std::string package_dir_name = "EmbeddingGemma2Text.mlpackage";
+  // Explicit conversion profile: fp16, W8A16 or W8A8 (T29a/T30a).
+  GemmaQuantProfile quant_profile = GemmaQuantProfile::kFp16;
   // T29a: compress every linear/matmul weight with per-output-channel int8
   // constexpr_affine_dequantize while keeping fp16 activations.
   bool quantize_linear_weights_w8a16 = false;
@@ -199,7 +220,11 @@ bool convert_safetensors_tensor_to_fp16(const SafetensorsFile &file, const std::
 bool generate_gemma_coreml_package(const std::string &model_dir, const std::string &output_dir,
                                    const CoreMlSourceFingerprint *source_fingerprint,
                                    GemmaPackageReport *report, std::string *error,
-                                   bool quantize_linear_weights_w8a16 = false,
+                                   GemmaQuantProfile profile = GemmaQuantProfile::kFp16);
+bool generate_gemma_coreml_package(const std::string &model_dir, const std::string &output_dir,
+                                   CoreMlSourceFingerprint *source_fingerprint,
+                                   GemmaPackageReport *report, std::string *error,
+                                   bool quantize_linear_weights_w8a16,
                                    bool quantize_linear_weights_w4a16 = false);
 
 // T36 raw-mode multimodal helper: generates a separate text package for an

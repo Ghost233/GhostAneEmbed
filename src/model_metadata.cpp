@@ -184,6 +184,18 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
           json::quote(metadata.activation_precision.empty() ? "fp16" : metadata.activation_precision);
   body += ",\"weight_quantization\":" +
           json::quote(metadata.weight_quantization.empty() ? "none" : metadata.weight_quantization);
+  if (!metadata.activation_quantization.empty() && metadata.activation_quantization != "none") {
+    body += ",\"activation_quantization\":" + json::quote(metadata.activation_quantization);
+  }
+  if (!metadata.activation_scope.empty()) {
+    body += ",\"activation_scope\":" + json::quote(metadata.activation_scope);
+  }
+  if (!metadata.activation_calibration.empty()) {
+    body += ",\"activation_calibration\":" + json::quote(metadata.activation_calibration);
+  }
+  if (!metadata.activation_scale_decomposition.empty()) {
+    body += ",\"activation_scale_decomposition\":" + json::quote(metadata.activation_scale_decomposition);
+  }
   const std::string quant_selection_json = render_quant_selection_json(metadata);
   if (!quant_selection_json.empty()) body += ",\"quant_selection\":" + quant_selection_json;
   if (!metadata.weight_storage.empty()) {

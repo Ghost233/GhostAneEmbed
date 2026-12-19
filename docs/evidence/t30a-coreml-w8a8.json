@@ -1,0 +1,3348 @@
+{
+  "format": "ghostane-t30a-coreml-w8a8-evidence/1",
+  "collected_utc": "2026-12-19T02:35:07Z",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "python": "3.12.14",
+  "environment": {
+    "exe": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t30a-coreml-w8a8/build/ghost-ane-embed",
+    "exe_sha256": "b843c06e695e96db53e4baceb48c07d667a5e94547d2475f56e6a6ab0b87b4ce",
+    "model_dir": "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+    "cache_root": "/Volumes/外挂/cache/ghostane-t30a-cache/fix-probe-tight",
+    "home": "/tmp/ghostane-t30a-home",
+    "tmpdir": "/tmp/ghostane-t30a-tmp",
+    "comparison_baseline_note": "w8a8 tight-margin evidence collected with this binary SHA; fp16/w8a16 same-source baselines were collected in the preceding full run with earlier binary SHA 6af4b7dcd29128de41c2d01342badbbeddbf16e3ccbc23fd27de47e04c736153 (only W8A8 calibration constants/code changed; source model and fp16/w8a16 compiled caches unchanged)"
+  },
+  "threshold": 0.995,
+  "cli": {
+    "help": {
+      "exit_code": 0,
+      "has_w8a8": true,
+      "has_activation_quantization": true,
+      "has_per_input_channel": true,
+      "has_quantize_dequantize": true,
+      "has_reserved_w4a16": true
+    },
+    "checks": [
+      {
+        "name": "w4a16",
+        "args": [
+          "--ane-quant",
+          "w4a16",
+          "--version"
+        ],
+        "expected_exit": 1,
+        "actual_exit": 1,
+        "passed": true,
+        "diagnostic": "ghost-ane-embed: option '--ane-quant' value 'w4a16' is not implemented in this build; implemented modes are 'original', 'fp16', 'auto', 'w8a16' and 'w8a8' (w8a16 and w8a8 are Core ML EmbeddingGemma 2 only; w4a16 is reserved but unsupported)\nTry 'ghost-ane-embed --help' for more information.\n"
+      },
+      {
+        "name": "bogus",
+        "args": [
+          "--ane-quant",
+          "bogus",
+          "--version"
+        ],
+        "expected_exit": 2,
+        "actual_exit": 2,
+        "passed": true,
+        "diagnostic": "ghost-ane-embed: invalid value for '--ane-quant': 'bogus' (expected 'original', 'fp16', 'auto', 'w8a16' or 'w8a8'; implemented modes are 'original', 'fp16', 'auto', 'w8a16' and 'w8a8'; w4a16 is not implemented in this build)\nTry 'ghost-ane-embed --help' for more information.\n"
+      },
+      {
+        "name": "w8a8_plus_mmproj",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "--ane-quant",
+          "w8a8",
+          "--mmproj",
+          "/tmp/nonexistent-mmproj"
+        ],
+        "expected_exit": 1,
+        "actual_exit": 1,
+        "passed": true,
+        "diagnostic": "ghost-ane-embed: pooling constraint: model=embeddinggemma-2 native=mean normalization=l2 requested=omitted action=accepted-native\nghost-ane-embed: Core ML cache root: /tmp/ghostane-t30a-home/Library/Caches/GhostAneEmbed (source=default:$HOME/Library/Caches/GhostAneEmbed)\nghost-ane-embed listening on http://127.0.0.1:8080 (loading EmbeddingGemma 2 Core ML model; /health returns 503; read/write timeout=600s; parallelism=1)\nghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2': option '--mmproj' is not supported with '--ane-quant w8a8': W8A8 currently serves the text trunk only\n"
+      },
+      {
+        "name": "w8a8_prebuilt_package",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+          "--ane-quant",
+          "w8a8"
+        ],
+        "expected_exit": 1,
+        "actual_exit": 1,
+        "passed": true,
+        "diagnostic": "ghost-ane-embed: pooling constraint: model=embeddinggemma-2 native=mean normalization=l2 requested=omitted action=accepted-native\nghost-ane-embed: Core ML cache root: /tmp/ghostane-t30a-home/Library/Caches/GhostAneEmbed (source=default:$HOME/Library/Caches/GhostAneEmbed)\nghost-ane-embed listening on http://127.0.0.1:8080 (loading EmbeddingGemma 2 Core ML model; /health returns 503; read/write timeout=600s; parallelism=1)\nghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane': option '--ane-quant w8a8' is not supported for prebuilt Core ML package source; W8A8 requires the read-only official high-precision EmbeddingGemma 2 safetensors directory (prebuilt/pre-quantized sources are rejected explicitly, never silently reported as w8a8"
+      },
+      {
+        "name": "w8a8_wemm",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official",
+          "--ane-quant",
+          "w8a8"
+        ],
+        "expected_exit": 1,
+        "actual_exit": 1,
+        "passed": true,
+        "diagnostic": "ghost-ane-embed: pooling constraint: model=wemm-embedding-omni-0.9b native=last normalization=bf16_prefix requested=omitted action=accepted-native marker=<embedding> marker_token_id=248077\nghost-ane-embed: Core ML cache root: /tmp/ghostane-t30a-home/Library/Caches/GhostAneEmbed (source=default:$HOME/Library/Caches/GhostAneEmbed)\nghost-ane-embed listening on http://127.0.0.1:8080 (loading WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux); /health returns 503; read/write timeout=600s; parallelism=1)\nghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official': option '--ane-quant w8a8' is not supported by the WeMM ANE backend; implemented modes for WeMM are 'original, fp16, auto' (w8a16 and w8a8 are Core ML Embedd"
+      },
+      {
+        "name": "w8a8_already_quantized_gguf",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf",
+          "--ane-quant",
+          "w8a8"
+        ],
+        "expected_exit": 1,
+        "actual_exit": 1,
+        "passed": true,
+        "diagnostic": "ghost-ane-embed: tokenizer loaded from '/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf' (gemma4, vocab=262144, merges=514906, added=24)\nghost-ane-embed: Core ML cache root: /tmp/ghostane-t30a-home/Library/Caches/GhostAneEmbed (source=default:$HOME/Library/Caches/GhostAneEmbed)\nghost-ane-embed listening on http://127.0.0.1:8080 (loading EmbeddingGemma 2 GGUF native conversion (F16/BF16 high-precision or Q8_0 -> Core ML embed_64); /health returns 503; read/write timeout=600s; parallelism=1)\nghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf': option '--ane-quant w8a8' is not supported for GGUF source; W8A8 requires the read-only official high-precision EmbeddingGemma 2 safetensors directory (prebuilt/pre-quantized sources ar"
+      }
+    ]
+  },
+  "modes": {
+    "w8a8": {
+      "pack": {
+        "mode": "w8a8",
+        "args": [
+          "--pack-only",
+          "-m",
+          "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "--ane-quant",
+          "w8a8",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t30a-cache/fix-probe-tight"
+        ],
+        "exit_code": 0,
+        "timed_out": false,
+        "elapsed_ms": 2357.763708,
+        "report": {
+          "mode": "pack-only",
+          "status": "ok",
+          "valid": true,
+          "pack_complete": true,
+          "integrity_verified": true,
+          "integrity_reason": "manifest and artifact checksums verified (4 compiled files, 6 generated assets)",
+          "listened": false,
+          "backend": "coreml-gemma",
+          "model": "embeddinggemma-2",
+          "model_source": "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "source_kind": "safetensors",
+          "cache_root": "/Volumes/外挂/cache/ghostane-t30a-cache/fix-probe-tight",
+          "cache_root_source": "cli:--cache-dir",
+          "cache_key": "fddb3d77c0825acf855911d95d74fc40810a4d6a7396ca9aaa35d2cd98cc47a5",
+          "source_fingerprint": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+          "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t30a-cache/fix-probe-tight/coreml/fddb3d77c0825acf855911d95d74fc40810a4d6a7396ca9aaa35d2cd98cc47a5",
+          "manifest_path": "/Volumes/外挂/cache/ghostane-t30a-cache/fix-probe-tight/coreml/fddb3d77c0825acf855911d95d74fc40810a4d6a7396ca9aaa35d2cd98cc47a5/manifest.json",
+          "artifact_path": "/Volumes/外挂/cache/ghostane-t30a-cache/fix-probe-tight/coreml/fddb3d77c0825acf855911d95d74fc40810a4d6a7396ca9aaa35d2cd98cc47a5/EmbeddingGemma2Text.mlmodelc",
+          "cache_decision": "hit",
+          "cache_action": "load",
+          "cache_reason": "manifest and artifact checksums verified (4 compiled files, 6 generated assets)",
+          "compile_calls": 0,
+          "conversion_calls": 0,
+          "reused": true,
+          "function_name": "embed_64",
+          "bucket_tokens": 64,
+          "compute_units": "cpuAndNeuralEngine",
+          "profile": "w8a8",
+          "requested_quant": "w8a8",
+          "effective_profile": "w8a8",
+          "source_dtype": "bf16-safetensors",
+          "weight_conversion": "read-only-official-safetensors-to-coreml-w8a8-int8-per-output-channel-constexpr_affine_dequantize-int8-per-input-channel-quantize-dequantize-fp16-io",
+          "weight_precision": "int8-per-output-channel-affine",
+          "activation_precision": "int8-per-input-channel-affine",
+          "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+          "activation_quantization": "quantize-dequantize-int8-symmetric-per-input-channel",
+          "activation_scope": "all 241 weight-int8 linear inputs: q,k,v,o and gate,up,down projections, per-layer PLE gate/projection and PLE model projection, and final embedding projection; per-input-channel scales are applied via fp16 pre/post multiplies around native scalar quantize/dequantize (zero_point 0); attention QK^T and softmax*V matmuls, norms, activation functions, residuals, elementwise ops and final L2 normalization stay fp16/fp32",
+          "activation_calibration": "id=t30a-w8a8-calibration-v1;source=official-pytorch-fp32-cpu-forward;corpus_sha256=34a866e9a24fd6b197d5f4e437600b1ea9a09901b67a8b6875a92d833ba7aaf4;samples=57\n;default_margin=1\n;pooled_margin=1.25\n;scale_bits_sha256=d5c3981565d8bf103780db22f5779e1a1cef8d4e97977fb83b6a5100d91fe486",
+          "quantization": {
+            "source_tensors": 218,
+            "source_elements": 136708096,
+            "affine_dequantize_ops": 241,
+            "int8_payload_bytes": 136708096,
+            "scale_bytes": 427520,
+            "logical_zero_point_bytes": 213760,
+            "zero_rows": 0,
+            "clipped_values": 0,
+            "max_abs_dequantization_error": 0.0425415039062,
+            "rms_dequantization_error": 0.000553471259329,
+            "activation_quantize_ops": 146,
+            "activation_dequantize_ops": 146,
+            "activation_quantized_linear_ops": 241,
+            "activation_total_weight_linear_ops": 241,
+            "activation_scale_channels": 128000,
+            "activation_scale_bytes": 256000,
+            "activation_logical_zero_point_bytes": 128000
+          },
+          "output_dimensions": 768,
+          "mrl_dimensions": [
+            128,
+            256,
+            512,
+            768
+          ],
+          "modalities": [
+            "text"
+          ],
+          "prepared_towers": [
+            "text"
+          ],
+          "lazy_media_towers": [],
+          "vision_available": false,
+          "audio_available": false,
+          "os_version": "Version 27.2.1 (Build 26B131)",
+          "compute_plan": {
+            "summary": "compute plan: function=embed_64 ops=5804; neural_engine ops=4906 weight=1.000000; unassigned ops=898 weight=0.000000",
+            "ops": 5804,
+            "neural_engine_ops": 4906,
+            "neural_engine_weight": 1,
+            "unassigned_ops": 898,
+            "unassigned_weight": 0
+          },
+          "timings_ms": {
+            "validate": 282.180625,
+            "conversion": 0,
+            "compile": 0,
+            "load": 166.925041,
+            "total": 1327.201916,
+            "process": 2357.763708
+          }
+        },
+        "log": "docs/evidence/t30a-coreml-w8a8.w8a8.pack-only.log",
+        "entry_dir": "/Volumes/外挂/cache/ghostane-t30a-cache/fix-probe-tight/coreml/fddb3d77c0825acf855911d95d74fc40810a4d6a7396ca9aaa35d2cd98cc47a5",
+        "entry_bytes": 581249892,
+        "conversion_report": {
+          "format": "ghostane-embed-gemma-conversion-report/1",
+          "model_name": "embeddinggemma-2",
+          "function_name": "embed_64",
+          "bucket_tokens": 64,
+          "profile": "w8a8",
+          "effective_profile": "w8a8",
+          "target_compute_units": "cpuAndNeuralEngine",
+          "weight_precision": "int8-per-output-channel-affine",
+          "activation_precision": "int8-per-input-channel-affine",
+          "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+          "activation_quantization": "quantize-dequantize-int8-symmetric-per-input-channel",
+          "source_directory_is_read_only": true,
+          "source_kind": "safetensors-directory",
+          "source_dtype": "bf16-safetensors",
+          "config": {
+            "architectures": [
+              "EmbeddingGemma2Model"
+            ],
+            "audio_config": {
+              "_name_or_path": "",
+              "architectures": null,
+              "attention_chunk_size": 12,
+              "attention_context_left": 13,
+              "attention_context_right": 0,
+              "attention_invalid_logits_value": -1000000000,
+              "attention_logit_cap": 50,
+              "chunk_size_feed_forward": 0,
+              "conv_kernel_size": 5,
+              "dtype": "bfloat16",
+              "gradient_clipping": 10000000000,
+              "hidden_act": "silu",
+              "hidden_size": 1024,
+              "id2label": {
+                "0": "LABEL_0",
+                "1": "LABEL_1"
+              },
+              "initializer_range": 0.02,
+              "is_encoder_decoder": false,
+              "label2id": {
+                "LABEL_0": 0,
+                "LABEL_1": 1
+              },
+              "model_type": "gemma4_audio",
+              "num_attention_heads": 8,
+              "num_hidden_layers": 12,
+              "output_attentions": false,
+              "output_hidden_states": false,
+              "output_proj_dims": 1536,
+              "problem_type": null,
+              "residual_weight": 0.5,
+              "return_dict": true,
+              "rms_norm_eps": 1e-06,
+              "subsampling_conv_channels": [
+                128,
+                32
+              ],
+              "use_clipped_linears": true
+            },
+            "audio_token_id": 258881,
+            "boa_token_id": 256000,
+            "boi_token_id": 255999,
+            "dtype": "bfloat16",
+            "eoa_token_index": 258883,
+            "eoi_token_id": 258882,
+            "image_token_id": 258880,
+            "initializer_range": 0.02,
+            "model_type": "embedding_gemma2",
+            "text_config": {
+              "attention_bias": false,
+              "attention_dropout": 0,
+              "bos_token_id": 2,
+              "dtype": "bfloat16",
+              "embedding_dim": 768,
+              "eos_token_id": 1,
+              "head_dim": 256,
+              "hidden_activation": "gelu_pytorch_tanh",
+              "hidden_size": 512,
+              "hidden_size_per_layer_input": 512,
+              "initializer_range": 0.02,
+              "intermediate_size": 2048,
+              "layer_types": [
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "full_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "full_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "full_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "full_attention"
+              ],
+              "max_position_embeddings": 262144,
+              "model_type": "embedding_gemma2_text",
+              "num_attention_heads": 4,
+              "num_hidden_layers": 24,
+              "num_key_value_heads": 2,
+              "pad_token_id": 0,
+              "per_layer_config": {
+                "05": {
+                  "head_dim": 512,
+                  "num_key_value_heads": 1
+                },
+                "11": {
+                  "head_dim": 512,
+                  "num_key_value_heads": 1
+                },
+                "17": {
+                  "head_dim": 512,
+                  "num_key_value_heads": 1
+                },
+                "23": {
+                  "head_dim": 512,
+                  "num_key_value_heads": 1
+                }
+              },
+              "rms_norm_eps": 1e-06,
+              "rope_parameters": {
+                "full_attention": {
+                  "rope_theta": 1000000,
+                  "rope_type": "default"
+                },
+                "sliding_attention": {
+                  "rope_theta": 10000,
+                  "rope_type": "default"
+                }
+              },
+              "sliding_window": 512,
+              "vocab_size": 262144
+            },
+            "transformers_version": "5.18.0.dev0",
+            "video_token_id": 258884,
+            "vision_config": {
+              "_name_or_path": "",
+              "architectures": null,
+              "attention_bias": false,
+              "attention_dropout": 0,
+              "chunk_size_feed_forward": 0,
+              "default_output_length": 280,
+              "dtype": "bfloat16",
+              "global_head_dim": 64,
+              "head_dim": 64,
+              "hidden_activation": "gelu_pytorch_tanh",
+              "hidden_size": 768,
+              "id2label": {
+                "0": "LABEL_0",
+                "1": "LABEL_1"
+              },
+              "initializer_range": 0.02,
+              "intermediate_size": 3072,
+              "is_encoder_decoder": false,
+              "label2id": {
+                "LABEL_0": 0,
+                "LABEL_1": 1
+              },
+              "max_position_embeddings": 131072,
+              "model_type": "gemma4_vision",
+              "num_attention_heads": 12,
+              "num_hidden_layers": 16,
+              "num_key_value_heads": 12,
+              "output_attentions": false,
+              "output_hidden_states": false,
+              "patch_size": 16,
+              "pooling_kernel_size": 3,
+              "position_embedding_size": 10240,
+              "problem_type": null,
+              "return_dict": true,
+              "rms_norm_eps": 1e-06,
+              "rope_parameters": {
+                "rope_theta": 100,
+                "rope_type": "axial"
+              },
+              "standardize": false,
+              "use_clipped_linears": false
+            },
+            "vision_soft_tokens_per_image": 280
+          },
+          "source": {
+            "fingerprint_sha256": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+            "files": [
+              {
+                "path": "1_Pooling/config.json",
+                "bytes": 90,
+                "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+              },
+              {
+                "path": "2_Normalize/config.json",
+                "bytes": 97,
+                "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+              },
+              {
+                "path": "README.md",
+                "bytes": 22234,
+                "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+              },
+              {
+                "path": "config.json",
+                "bytes": 4455,
+                "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+              },
+              {
+                "path": "config_sentence_transformers.json",
+                "bytes": 1565,
+                "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+              },
+              {
+                "path": "model.safetensors",
+                "bytes": 1488915288,
+                "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+              },
+              {
+                "path": "modules.json",
+                "bytes": 413,
+                "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+              },
+              {
+                "path": "tokenizer.json",
+                "bytes": 32170510,
+                "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+              },
+              {
+                "path": "tokenizer_config.json",
+                "bytes": 1599,
+                "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+              }
+            ]
+          },
+          "weights": {
+            "tensors": 412,
+            "elements": 136784920,
+            "bf16_tensors": 412,
+            "f16_tensors": 0,
+            "f32_tensors": 0,
+            "q8_0_tensors": 0,
+            "q2_k_tensors": 0,
+            "q3_k_tensors": 0,
+            "q4_k_tensors": 0,
+            "q5_k_tensors": 0,
+            "q6_k_tensors": 0,
+            "overflow_count": 0,
+            "nonfinite_count": 0,
+            "max_abs": 87.5,
+            "fp16_max_finite": 65504
+          },
+          "quantization": {
+            "scheme": "w8a8",
+            "weight_precision": "int8",
+            "activation_precision": "int8",
+            "op": "constexpr_affine_dequantize",
+            "granularity": "per-output-channel",
+            "axis": 0,
+            "quantization_mode": "linear_symmetric",
+            "rounding": "round-to-nearest-even",
+            "int8_range": [
+              -127,
+              127
+            ],
+            "zero_point_dtype": "int8",
+            "scale_dtype": "float16",
+            "source_tensors": 218,
+            "source_elements": 136708096,
+            "affine_dequantize_ops": 241,
+            "int8_payload_bytes": 136708096,
+            "scale_bytes": 427520,
+            "logical_zero_point_bytes": 213760,
+            "zero_rows": 0,
+            "clipped_values": 0,
+            "max_abs_dequantization_error": 0.0425415039062,
+            "rms_dequantization_error": 0.000553471259329,
+            "activation_quantization": "quantize-dequantize",
+            "activation_scheme": "linear_symmetric",
+            "activation_granularity": "per-input-channel",
+            "activation_scale_decomposition": "effective_per_input_channel_scale = fp16_pre_scale_mul(s0/sc_j) * scalar_mil_quantize_dequantize(scale=s0) * fp16_post_scale_mul(sc_j/s0)",
+            "activation_mil_quantize_scale": "float16-scalar-per-tensor",
+            "activation_pre_scale_ops": 146,
+            "activation_post_scale_ops": 146,
+            "activation_inline_pre_scale_bytes": 256000,
+            "activation_inline_post_scale_bytes": 256000,
+            "activation_mil_scalar_scale_bytes": 292,
+            "activation_axis": -1,
+            "activation_zero_point": 0,
+            "activation_zero_point_dtype": "int8",
+            "activation_scale_dtype": "float16",
+            "activation_rounding": "round-to-nearest-even",
+            "activation_int8_range": [
+              -128,
+              127
+            ],
+            "activation_quantize_ops": 146,
+            "activation_dequantize_ops": 146,
+            "activation_quantized_linear_ops": 241,
+            "activation_total_weight_linear_ops": 241,
+            "activation_scale_channels": 128000,
+            "activation_scale_bytes": 256000,
+            "activation_logical_zero_point_bytes": 128000,
+            "activation_scope": "all 241 weight-int8 linear inputs: q,k,v,o and gate,up,down projections, per-layer PLE gate/projection and PLE model projection, and final embedding projection; per-input-channel scales are applied via fp16 pre/post multiplies around native scalar quantize/dequantize (zero_point 0); attention QK^T and softmax*V matmuls, norms, activation functions, residuals, elementwise ops and final L2 normalization stay fp16/fp32",
+            "activation_calibration": {
+              "id": "t30a-w8a8-calibration-v1",
+              "source": "official-pytorch-fp32-cpu-forward",
+              "corpus_sha256": "34a866e9a24fd6b197d5f4e437600b1ea9a09901b67a8b6875a92d833ba7aaf4",
+              "samples": 57,
+              "default_margin": 1,
+              "pooled_margin": 1.25,
+              "scale_bits_sha256": "d5c3981565d8bf103780db22f5779e1a1cef8d4e97977fb83b6a5100d91fe486"
+            }
+          },
+          "embedding_table": {
+            "file": "embeddings.bf16",
+            "source_dtype": "BF16",
+            "dtype": "bfloat16",
+            "shape": [
+              262144,
+              512
+            ],
+            "elements": 134217728,
+            "bytes": 268435456,
+            "nonfinite_count": 0,
+            "overflow_count": 0,
+            "max_abs": 0.5234375,
+            "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+          },
+          "package": {
+            "operations": 5804,
+            "weight_blobs": 883,
+            "model_mlmodel_bytes": 1260142,
+            "model_mlmodel_sha256": "2048a71832080a80e43b7c4e56fdc0ecf7c9626b972aa45f7e022b9fd0cf6ad4",
+            "weight_bin_bytes": 137755648,
+            "weight_bin_sha256": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587"
+          },
+          "outputs": [
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Manifest.json",
+              "bytes": 617,
+              "sha256": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"
+            },
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+              "bytes": 1260142,
+              "sha256": "2048a71832080a80e43b7c4e56fdc0ecf7c9626b972aa45f7e022b9fd0cf6ad4"
+            },
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+              "bytes": 137755648,
+              "sha256": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587"
+            },
+            {
+              "path": "embeddings.bf16",
+              "bytes": 268435456,
+              "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 32170510,
+              "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+            }
+          ]
+        },
+        "manifest": {
+          "format": "ghostane-embed-coreml-cache-manifest/1",
+          "cache_key": "fddb3d77c0825acf855911d95d74fc40810a4d6a7396ca9aaa35d2cd98cc47a5",
+          "created_at": "2026-12-19T02:54:06Z",
+          "source": {
+            "sha256": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+            "files": [
+              {
+                "path": "1_Pooling/config.json",
+                "bytes": 90,
+                "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+              },
+              {
+                "path": "2_Normalize/config.json",
+                "bytes": 97,
+                "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+              },
+              {
+                "path": "README.md",
+                "bytes": 22234,
+                "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+              },
+              {
+                "path": "config.json",
+                "bytes": 4455,
+                "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+              },
+              {
+                "path": "config_sentence_transformers.json",
+                "bytes": 1565,
+                "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+              },
+              {
+                "path": "model.safetensors",
+                "bytes": 1488915288,
+                "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+              },
+              {
+                "path": "modules.json",
+                "bytes": 413,
+                "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+              },
+              {
+                "path": "tokenizer.json",
+                "bytes": 32170510,
+                "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+              },
+              {
+                "path": "tokenizer_config.json",
+                "bytes": 1599,
+                "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+              }
+            ]
+          },
+          "config": {
+            "model_name": "embeddinggemma-2",
+            "function_name": "embed_64",
+            "bucket_tokens": 64,
+            "compute_units": "cpuAndNeuralEngine",
+            "profile": "w8a8",
+            "requested_quant": "w8a8",
+            "os_version": "Version 27.2.1 (Build 26B131)"
+          },
+          "artifact": {
+            "directory": "EmbeddingGemma2Text.mlmodelc",
+            "file_count": 4,
+            "bytes": 141611835,
+            "files": [
+              {
+                "path": "analytics/coremldata.bin",
+                "bytes": 243,
+                "sha256": "f366d841b98ae783047461a5dee47350fdcc4dbfa1d5601e866901e914fa9d6a"
+              },
+              {
+                "path": "coremldata.bin",
+                "bytes": 236,
+                "sha256": "ae3615555e6b14962074274f7649abe4632b9188b1768363589c437f2788dc91"
+              },
+              {
+                "path": "model.mil",
+                "bytes": 3855708,
+                "sha256": "e9366db9b9ea89bc9038e6e99fe4836ed86d769da2cb8542b1c45b2c15cf7521"
+              },
+              {
+                "path": "weights/weight.bin",
+                "bytes": 137755648,
+                "sha256": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587"
+              }
+            ]
+          },
+          "generated_files": [
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+              "bytes": 1260142,
+              "sha256": "2048a71832080a80e43b7c4e56fdc0ecf7c9626b972aa45f7e022b9fd0cf6ad4"
+            },
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+              "bytes": 137755648,
+              "sha256": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587"
+            },
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Manifest.json",
+              "bytes": 617,
+              "sha256": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"
+            },
+            {
+              "path": "conversion_report.json",
+              "bytes": 11780,
+              "sha256": "adfcc25c9975af422cc88faf10b5f643a2564766466ee713e658d6ef20293285"
+            },
+            {
+              "path": "embeddings.bf16",
+              "bytes": 268435456,
+              "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 32170510,
+              "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+            }
+          ]
+        },
+        "observed_cold_service_preparation": {
+          "decision": "miss",
+          "action": "compile",
+          "key": "fddb3d77c0825acf855911d95d74fc40810a4d6a7396ca9aaa35d2cd98cc47a5",
+          "validate_ms": 0.014,
+          "compile_ms": 395.216,
+          "load_ms": 11424.442,
+          "total_ms": 37044.515,
+          "compile_calls": 1
+        },
+        "warm_pack_only_reuse": {
+          "decision": "hit",
+          "validate_ms": 282.180625,
+          "load_ms": 166.925041,
+          "total_ms": 1327.201916,
+          "compile_calls": 0,
+          "conversion_calls": 0,
+          "note": "pack-only warm hit on same content-addressed cache root; service run observed cold compile separately in collector subdir"
+        }
+      },
+      "service": {
+        "mode": "w8a8",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "57876",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t30a-cache/fix-probe-tight/w8a8",
+          "--ane-quant",
+          "w8a8",
+          "--metrics"
+        ],
+        "port": 57876,
+        "ready": true,
+        "saw_loading_503": true,
+        "loading_health_samples": 1436,
+        "loading_embedding_status": 503,
+        "first_health_status": 503,
+        "ready_wall_ms": 37826.98633399559,
+        "prop_responses": null,
+        "props_status": 200,
+        "models_status": 200,
+        "overflow": {
+          "overlong_status": 400,
+          "overlong_body": {
+            "error": "input is too long: 77 tokens exceeds the configured 64-token context limit; start the service with --allow-truncate to explicitly truncate the input"
+          },
+          "recovery_status": 200,
+          "recovery_ok": true
+        },
+        "ane_ioreg_matching_lines": 1,
+        "ane_ioreg_excerpt": [
+          "\"IOUserClientCreator\" = \"pid 24587, ghost-ane-embed\""
+        ],
+        "latency_ms": {
+          "n": 10,
+          "p50": 4.490145991439931,
+          "p95": 4.671770360437222,
+          "min": 4.341291991295293,
+          "max": 4.674208001233637
+        },
+        "batch": {
+          "size": 8,
+          "repeats": [
+            {
+              "elapsed_ms": 32.47966698836535,
+              "items_per_s": 246.30794407053824,
+              "prompt_tokens": 149
+            },
+            {
+              "elapsed_ms": 31.885459000477567,
+              "items_per_s": 250.89806610217465,
+              "prompt_tokens": 149
+            },
+            {
+              "elapsed_ms": 32.025499996962026,
+              "items_per_s": 249.80093989973267,
+              "prompt_tokens": 149
+            },
+            {
+              "elapsed_ms": 32.27479199995287,
+              "items_per_s": 247.87146575605144,
+              "prompt_tokens": 149
+            },
+            {
+              "elapsed_ms": 33.10800000326708,
+              "items_per_s": 241.63344204453801,
+              "prompt_tokens": 149
+            }
+          ],
+          "items_per_s_median": 247.87146575605144
+        },
+        "exit_code": 0,
+        "peak_rss_kib": 1307456,
+        "peak_phys_footprint_kib": 793825,
+        "memory_sample_count": 832,
+        "props_summary": {
+          "object": "model",
+          "id": "embeddinggemma-2",
+          "model": "embeddinggemma-2",
+          "alias": "",
+          "underlying_model": "embeddinggemma-2",
+          "owned_by": "ghostane",
+          "context_length": 64,
+          "modalities": [
+            "text"
+          ],
+          "modality_towers": {
+            "text": {
+              "available": true,
+              "loaded": true,
+              "state": "loaded"
+            },
+            "vision": {
+              "available": false,
+              "loaded": false,
+              "state": "unavailable"
+            },
+            "audio": {
+              "available": false,
+              "loaded": false,
+              "state": "unavailable"
+            }
+          },
+          "output_dimensions": 768,
+          "mrl_dimensions": [
+            128,
+            256,
+            512,
+            768
+          ],
+          "normalization": "l2",
+          "pooling": "mean",
+          "pooling_normalization": "l2",
+          "profile": "w8a8",
+          "compute_units": "cpuAndNeuralEngine",
+          "requested_quant": "w8a8",
+          "source_dtype": "bf16-safetensors",
+          "effective_profile": "w8a8",
+          "weight_conversion": "read-only-official-safetensors-to-coreml-w8a8-int8-per-output-channel-constexpr_affine_dequantize-int8-per-input-channel-quantize-dequantize-fp16-io",
+          "weight_precision": "int8-per-output-channel-affine",
+          "activation_precision": "int8-per-input-channel-affine",
+          "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+          "activation_quantization": "quantize-dequantize-int8-symmetric-per-input-channel",
+          "activation_scope": "all 241 weight-int8 linear inputs: q,k,v,o and gate,up,down projections, per-layer PLE gate/projection and PLE model projection, and final embedding projection; per-input-channel scales are applied via fp16 pre/post multiplies around native scalar quantize/dequantize (zero_point 0); attention QK^T and softmax*V matmuls, norms, activation functions, residuals, elementwise ops and final L2 normalization stay fp16/fp32",
+          "activation_calibration": "id=t30a-w8a8-calibration-v1;source=official-pytorch-fp32-cpu-forward;corpus_sha256=34a866e9a24fd6b197d5f4e437600b1ea9a09901b67a8b6875a92d833ba7aaf4;samples=57\n;default_margin=1\n;pooled_margin=1.25\n;scale_bits_sha256=d5c3981565d8bf103780db22f5779e1a1cef8d4e97977fb83b6a5100d91fe486",
+          "activation_scale_decomposition": "effective_per_input_channel_scale = fp16_pre_scale_mul(s0/sc_j) * scalar_mil_quantize_dequantize(scale=s0) * fp16_post_scale_mul(sc_j/s0)",
+          "function": "embed_64",
+          "bucket_tokens": 64,
+          "max_context_length": 64,
+          "length_buckets": [
+            {
+              "function": "embed_64",
+              "tokens": 64,
+              "slots": 8,
+              "schedule": "packed_square"
+            }
+          ],
+          "allow_truncate": false,
+          "truncation_policy": "reject-overlong",
+          "weight_source_sha256": "45353c5f6dfddd655fea0b9b7af51530f6905b3ee394d9efb99b2ad282392017",
+          "weight_source_files": {
+            "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "2048a71832080a80e43b7c4e56fdc0ecf7c9626b972aa45f7e022b9fd0cf6ad4",
+            "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587",
+            "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+            "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+            "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+          },
+          "index_signature_algorithm": "sha256",
+          "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+          "index_signature": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+          "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=45353c5f6dfddd655fea0b9b7af51530f6905b3ee394d9efb99b2ad282392017|profile=w8a8|compute_units=cpuAndNeuralEngine|requested_quant=w8a8",
+          "index_signatures": {
+            "128": "5be3cea5b35047f78c0282e7dfe392fe74fc53cf769b1c5326a749765378076d",
+            "256": "01ed73bf681ec4021349727fc98d2d443eb72f5f4ed1ff6472b2c7b1f66b1ea4",
+            "512": "0ef69b48d031bbe3f0d6c5cee87b9552ba7cc33ac05eb3b270f83eb29a8abf73",
+            "768": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186"
+          }
+        },
+        "models_summary": {
+          "object": "list",
+          "data": [
+            {
+              "object": "model",
+              "id": "embeddinggemma-2",
+              "model": "embeddinggemma-2",
+              "alias": "",
+              "underlying_model": "embeddinggemma-2",
+              "owned_by": "ghostane",
+              "context_length": 64,
+              "modalities": [
+                "text"
+              ],
+              "modality_towers": {
+                "text": {
+                  "available": true,
+                  "loaded": true,
+                  "state": "loaded"
+                },
+                "vision": {
+                  "available": false,
+                  "loaded": false,
+                  "state": "unavailable"
+                },
+                "audio": {
+                  "available": false,
+                  "loaded": false,
+                  "state": "unavailable"
+                }
+              },
+              "output_dimensions": 768,
+              "mrl_dimensions": [
+                128,
+                256,
+                512,
+                768
+              ],
+              "normalization": "l2",
+              "pooling": "mean",
+              "pooling_normalization": "l2",
+              "profile": "w8a8",
+              "compute_units": "cpuAndNeuralEngine",
+              "requested_quant": "w8a8",
+              "source_dtype": "bf16-safetensors",
+              "effective_profile": "w8a8",
+              "weight_conversion": "read-only-official-safetensors-to-coreml-w8a8-int8-per-output-channel-constexpr_affine_dequantize-int8-per-input-channel-quantize-dequantize-fp16-io",
+              "weight_precision": "int8-per-output-channel-affine",
+              "activation_precision": "int8-per-input-channel-affine",
+              "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+              "activation_quantization": "quantize-dequantize-int8-symmetric-per-input-channel",
+              "activation_scope": "all 241 weight-int8 linear inputs: q,k,v,o and gate,up,down projections, per-layer PLE gate/projection and PLE model projection, and final embedding projection; per-input-channel scales are applied via fp16 pre/post multiplies around native scalar quantize/dequantize (zero_point 0); attention QK^T and softmax*V matmuls, norms, activation functions, residuals, elementwise ops and final L2 normalization stay fp16/fp32",
+              "activation_calibration": "id=t30a-w8a8-calibration-v1;source=official-pytorch-fp32-cpu-forward;corpus_sha256=34a866e9a24fd6b197d5f4e437600b1ea9a09901b67a8b6875a92d833ba7aaf4;samples=57\n;default_margin=1\n;pooled_margin=1.25\n;scale_bits_sha256=d5c3981565d8bf103780db22f5779e1a1cef8d4e97977fb83b6a5100d91fe486",
+              "activation_scale_decomposition": "effective_per_input_channel_scale = fp16_pre_scale_mul(s0/sc_j) * scalar_mil_quantize_dequantize(scale=s0) * fp16_post_scale_mul(sc_j/s0)",
+              "function": "embed_64",
+              "bucket_tokens": 64,
+              "max_context_length": 64,
+              "length_buckets": [
+                {
+                  "function": "embed_64",
+                  "tokens": 64,
+                  "slots": 8,
+                  "schedule": "packed_square"
+                }
+              ],
+              "allow_truncate": false,
+              "truncation_policy": "reject-overlong",
+              "weight_source_sha256": "45353c5f6dfddd655fea0b9b7af51530f6905b3ee394d9efb99b2ad282392017",
+              "weight_source_files": {
+                "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "2048a71832080a80e43b7c4e56fdc0ecf7c9626b972aa45f7e022b9fd0cf6ad4",
+                "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587",
+                "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+                "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+                "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+              },
+              "index_signature_algorithm": "sha256",
+              "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+              "index_signature": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+              "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=45353c5f6dfddd655fea0b9b7af51530f6905b3ee394d9efb99b2ad282392017|profile=w8a8|compute_units=cpuAndNeuralEngine|requested_quant=w8a8",
+              "index_signatures": {
+                "128": "5be3cea5b35047f78c0282e7dfe392fe74fc53cf769b1c5326a749765378076d",
+                "256": "01ed73bf681ec4021349727fc98d2d443eb72f5f4ed1ff6472b2c7b1f66b1ea4",
+                "512": "0ef69b48d031bbe3f0d6c5cee87b9552ba7cc33ac05eb3b270f83eb29a8abf73",
+                "768": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186"
+              }
+            }
+          ]
+        }
+      },
+      "native_eval": [
+        {
+          "id": "text-en-short",
+          "status": 200,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 0.9999999920817567,
+          "official_cosine": 0.999709306880983,
+          "max_abs_diff_vs_official": 0.0029364374163970974,
+          "passed": true
+        },
+        {
+          "id": "text-en-sentence",
+          "status": 200,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.0000000020628754,
+          "official_cosine": 0.9982401733196425,
+          "max_abs_diff_vs_official": 0.008059471805021284,
+          "passed": true
+        },
+        {
+          "id": "text-zh-basic",
+          "status": 200,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 0.9999999978526813,
+          "official_cosine": 0.9997337781394146,
+          "max_abs_diff_vs_official": 0.0029790141092548364,
+          "passed": true
+        },
+        {
+          "id": "text-code",
+          "status": 200,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.0000000005954157,
+          "official_cosine": 0.9989314564863662,
+          "max_abs_diff_vs_official": 0.00570632984970398,
+          "passed": true
+        },
+        {
+          "id": "text-multilingual",
+          "status": 200,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 0.9999999964505657,
+          "official_cosine": 0.9995587639025193,
+          "max_abs_diff_vs_official": 0.004158675414276114,
+          "passed": true
+        },
+        {
+          "id": "text-raw-literal",
+          "status": 200,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.0000000044683048,
+          "official_cosine": 0.9997716740422403,
+          "max_abs_diff_vs_official": 0.0025265067938587196,
+          "passed": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "status": 200,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.000000001969413,
+          "official_cosine": 0.9994211417506231,
+          "max_abs_diff_vs_official": 0.005032591507879644,
+          "passed": true
+        },
+        {
+          "id": "text-near-bucket",
+          "status": 200,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 1.0000000059716911,
+          "official_cosine": 0.9978784769819927,
+          "max_abs_diff_vs_official": 0.007819881646060945,
+          "passed": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "status": 200,
+          "dimensions": 768,
+          "finite": true,
+          "l2_norm": 0.9999999981755546,
+          "official_cosine": 0.9966060410090057,
+          "max_abs_diff_vs_official": 0.009811628653749467,
+          "passed": true
+        }
+      ],
+      "mrl_eval": [
+        {
+          "id": "text-en-short",
+          "dimensions": 128,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999821443503,
+          "official_cosine": 0.9998315451816846,
+          "index_signature": "5be3cea5b35047f78c0282e7dfe392fe74fc53cf769b1c5326a749765378076d",
+          "passed": true
+        },
+        {
+          "id": "text-en-short",
+          "dimensions": 256,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000008644803,
+          "official_cosine": 0.9997711196228201,
+          "index_signature": "01ed73bf681ec4021349727fc98d2d443eb72f5f4ed1ff6472b2c7b1f66b1ea4",
+          "passed": true
+        },
+        {
+          "id": "text-en-short",
+          "dimensions": 512,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000142302636,
+          "official_cosine": 0.9997235540066403,
+          "index_signature": "0ef69b48d031bbe3f0d6c5cee87b9552ba7cc33ac05eb3b270f83eb29a8abf73",
+          "passed": true
+        },
+        {
+          "id": "text-en-short",
+          "dimensions": 768,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999920817567,
+          "official_cosine": 0.999709306880983,
+          "index_signature": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+          "passed": true
+        },
+        {
+          "id": "text-en-sentence",
+          "dimensions": 128,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000129715731,
+          "official_cosine": 0.9991433371433283,
+          "index_signature": "5be3cea5b35047f78c0282e7dfe392fe74fc53cf769b1c5326a749765378076d",
+          "passed": true
+        },
+        {
+          "id": "text-en-sentence",
+          "dimensions": 256,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999863569694,
+          "official_cosine": 0.9985217225679255,
+          "index_signature": "01ed73bf681ec4021349727fc98d2d443eb72f5f4ed1ff6472b2c7b1f66b1ea4",
+          "passed": true
+        },
+        {
+          "id": "text-en-sentence",
+          "dimensions": 512,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999893920178,
+          "official_cosine": 0.9983557664057557,
+          "index_signature": "0ef69b48d031bbe3f0d6c5cee87b9552ba7cc33ac05eb3b270f83eb29a8abf73",
+          "passed": true
+        },
+        {
+          "id": "text-en-sentence",
+          "dimensions": 768,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000020628754,
+          "official_cosine": 0.9982401733196425,
+          "index_signature": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+          "passed": true
+        },
+        {
+          "id": "text-zh-basic",
+          "dimensions": 128,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000020722453,
+          "official_cosine": 0.9998298563261632,
+          "index_signature": "5be3cea5b35047f78c0282e7dfe392fe74fc53cf769b1c5326a749765378076d",
+          "passed": true
+        },
+        {
+          "id": "text-zh-basic",
+          "dimensions": 256,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999969338583,
+          "official_cosine": 0.9997692157638013,
+          "index_signature": "01ed73bf681ec4021349727fc98d2d443eb72f5f4ed1ff6472b2c7b1f66b1ea4",
+          "passed": true
+        },
+        {
+          "id": "text-zh-basic",
+          "dimensions": 512,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999924276172,
+          "official_cosine": 0.9997419094307908,
+          "index_signature": "0ef69b48d031bbe3f0d6c5cee87b9552ba7cc33ac05eb3b270f83eb29a8abf73",
+          "passed": true
+        },
+        {
+          "id": "text-zh-basic",
+          "dimensions": 768,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999978526813,
+          "official_cosine": 0.9997337781394146,
+          "index_signature": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+          "passed": true
+        },
+        {
+          "id": "text-code",
+          "dimensions": 128,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999893210473,
+          "official_cosine": 0.999224793744393,
+          "index_signature": "5be3cea5b35047f78c0282e7dfe392fe74fc53cf769b1c5326a749765378076d",
+          "passed": true
+        },
+        {
+          "id": "text-code",
+          "dimensions": 256,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999858673824,
+          "official_cosine": 0.9990541212404099,
+          "index_signature": "01ed73bf681ec4021349727fc98d2d443eb72f5f4ed1ff6472b2c7b1f66b1ea4",
+          "passed": true
+        },
+        {
+          "id": "text-code",
+          "dimensions": 512,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000003051848,
+          "official_cosine": 0.9989456609874731,
+          "index_signature": "0ef69b48d031bbe3f0d6c5cee87b9552ba7cc33ac05eb3b270f83eb29a8abf73",
+          "passed": true
+        },
+        {
+          "id": "text-code",
+          "dimensions": 768,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000005954157,
+          "official_cosine": 0.9989314564863662,
+          "index_signature": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+          "passed": true
+        },
+        {
+          "id": "text-multilingual",
+          "dimensions": 128,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000166015146,
+          "official_cosine": 0.9997094685944874,
+          "index_signature": "5be3cea5b35047f78c0282e7dfe392fe74fc53cf769b1c5326a749765378076d",
+          "passed": true
+        },
+        {
+          "id": "text-multilingual",
+          "dimensions": 256,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000011595624,
+          "official_cosine": 0.9996712004207188,
+          "index_signature": "01ed73bf681ec4021349727fc98d2d443eb72f5f4ed1ff6472b2c7b1f66b1ea4",
+          "passed": true
+        },
+        {
+          "id": "text-multilingual",
+          "dimensions": 512,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999952171881,
+          "official_cosine": 0.9995891069320049,
+          "index_signature": "0ef69b48d031bbe3f0d6c5cee87b9552ba7cc33ac05eb3b270f83eb29a8abf73",
+          "passed": true
+        },
+        {
+          "id": "text-multilingual",
+          "dimensions": 768,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999964505657,
+          "official_cosine": 0.9995587639025193,
+          "index_signature": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+          "passed": true
+        },
+        {
+          "id": "text-raw-literal",
+          "dimensions": 128,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999923611098,
+          "official_cosine": 0.9998282884237379,
+          "index_signature": "5be3cea5b35047f78c0282e7dfe392fe74fc53cf769b1c5326a749765378076d",
+          "passed": true
+        },
+        {
+          "id": "text-raw-literal",
+          "dimensions": 256,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999984510942,
+          "official_cosine": 0.9998053700806956,
+          "index_signature": "01ed73bf681ec4021349727fc98d2d443eb72f5f4ed1ff6472b2c7b1f66b1ea4",
+          "passed": true
+        },
+        {
+          "id": "text-raw-literal",
+          "dimensions": 512,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999931821741,
+          "official_cosine": 0.9997720707876175,
+          "index_signature": "0ef69b48d031bbe3f0d6c5cee87b9552ba7cc33ac05eb3b270f83eb29a8abf73",
+          "passed": true
+        },
+        {
+          "id": "text-raw-literal",
+          "dimensions": 768,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000044683048,
+          "official_cosine": 0.9997716740422403,
+          "index_signature": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+          "passed": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "dimensions": 128,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999943314635,
+          "official_cosine": 0.9996299290425297,
+          "index_signature": "5be3cea5b35047f78c0282e7dfe392fe74fc53cf769b1c5326a749765378076d",
+          "passed": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "dimensions": 256,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999995025896,
+          "official_cosine": 0.9994768223716496,
+          "index_signature": "01ed73bf681ec4021349727fc98d2d443eb72f5f4ed1ff6472b2c7b1f66b1ea4",
+          "passed": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "dimensions": 512,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999988376848,
+          "official_cosine": 0.9994432665519835,
+          "index_signature": "0ef69b48d031bbe3f0d6c5cee87b9552ba7cc33ac05eb3b270f83eb29a8abf73",
+          "passed": true
+        },
+        {
+          "id": "text-punctuation-whitespace",
+          "dimensions": 768,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.000000001969413,
+          "official_cosine": 0.9994211417506231,
+          "index_signature": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+          "passed": true
+        },
+        {
+          "id": "text-near-bucket",
+          "dimensions": 128,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000181879372,
+          "official_cosine": 0.9989962751095808,
+          "index_signature": "5be3cea5b35047f78c0282e7dfe392fe74fc53cf769b1c5326a749765378076d",
+          "passed": true
+        },
+        {
+          "id": "text-near-bucket",
+          "dimensions": 256,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999908118364,
+          "official_cosine": 0.9984222299711938,
+          "index_signature": "01ed73bf681ec4021349727fc98d2d443eb72f5f4ed1ff6472b2c7b1f66b1ea4",
+          "passed": true
+        },
+        {
+          "id": "text-near-bucket",
+          "dimensions": 512,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000019501674,
+          "official_cosine": 0.9980000346402568,
+          "index_signature": "0ef69b48d031bbe3f0d6c5cee87b9552ba7cc33ac05eb3b270f83eb29a8abf73",
+          "passed": true
+        },
+        {
+          "id": "text-near-bucket",
+          "dimensions": 768,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000059716911,
+          "official_cosine": 0.9978784769819927,
+          "index_signature": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+          "passed": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "dimensions": 128,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999847035094,
+          "official_cosine": 0.9980447891932592,
+          "index_signature": "5be3cea5b35047f78c0282e7dfe392fe74fc53cf769b1c5326a749765378076d",
+          "passed": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "dimensions": 256,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999995492629,
+          "official_cosine": 0.9968076147498622,
+          "index_signature": "01ed73bf681ec4021349727fc98d2d443eb72f5f4ed1ff6472b2c7b1f66b1ea4",
+          "passed": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "dimensions": 512,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 1.0000000045250288,
+          "official_cosine": 0.996722138117158,
+          "index_signature": "0ef69b48d031bbe3f0d6c5cee87b9552ba7cc33ac05eb3b270f83eb29a8abf73",
+          "passed": true
+        },
+        {
+          "id": "text-at-bucket-64",
+          "dimensions": 768,
+          "status": 200,
+          "finite": true,
+          "l2_norm": 0.9999999981755546,
+          "official_cosine": 0.9966060410090057,
+          "index_signature": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+          "passed": true
+        }
+      ],
+      "mrl_summary": {
+        "128": {
+          "count": 9,
+          "min_cosine": 0.9980447891932592,
+          "max_norm_deviation": 1.818793715635536e-08,
+          "finite": true,
+          "signature_values": [
+            "5be3cea5b35047f78c0282e7dfe392fe74fc53cf769b1c5326a749765378076d"
+          ],
+          "passed": true
+        },
+        "256": {
+          "count": 9,
+          "min_cosine": 0.9968076147498622,
+          "max_norm_deviation": 1.4132617631723576e-08,
+          "finite": true,
+          "signature_values": [
+            "01ed73bf681ec4021349727fc98d2d443eb72f5f4ed1ff6472b2c7b1f66b1ea4"
+          ],
+          "passed": true
+        },
+        "512": {
+          "count": 9,
+          "min_cosine": 0.996722138117158,
+          "max_norm_deviation": 1.42302636341185e-08,
+          "finite": true,
+          "signature_values": [
+            "0ef69b48d031bbe3f0d6c5cee87b9552ba7cc33ac05eb3b270f83eb29a8abf73"
+          ],
+          "passed": true
+        },
+        "768": {
+          "count": 9,
+          "min_cosine": 0.9966060410090057,
+          "max_norm_deviation": 7.918243283278059e-09,
+          "finite": true,
+          "signature_values": [
+            "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186"
+          ],
+          "passed": true
+        }
+      },
+      "overflow": {
+        "overlong_status": 400,
+        "overlong_body": {
+          "error": "input is too long: 77 tokens exceeds the configured 64-token context limit; start the service with --allow-truncate to explicitly truncate the input"
+        },
+        "recovery_status": 200,
+        "recovery_ok": true
+      }
+    },
+    "fp16": {
+      "pack": {
+        "mode": "fp16",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "--ane-quant",
+          "fp16",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/fp16"
+        ],
+        "exit_code": 0,
+        "timed_out": false,
+        "elapsed_ms": 35810.39774999954,
+        "report": {
+          "mode": "pack-only",
+          "status": "ok",
+          "valid": true,
+          "pack_complete": true,
+          "integrity_verified": true,
+          "integrity_reason": "manifest and artifact checksums verified (4 compiled files, 6 generated assets)",
+          "listened": false,
+          "backend": "coreml-gemma",
+          "model": "embeddinggemma-2",
+          "model_source": "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "source_kind": "safetensors",
+          "cache_root": "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/fp16",
+          "cache_root_source": "cli:--cache-dir",
+          "cache_key": "2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c",
+          "source_fingerprint": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+          "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/fp16/coreml/2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c",
+          "manifest_path": "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/fp16/coreml/2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c/manifest.json",
+          "artifact_path": "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/fp16/coreml/2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c/EmbeddingGemma2Text.mlmodelc",
+          "cache_decision": "miss",
+          "cache_action": "compile",
+          "cache_reason": "cache manifest missing: no cache entry at '/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/fp16/coreml/2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c'",
+          "compile_calls": 1,
+          "conversion_calls": 1,
+          "reused": false,
+          "function_name": "embed_64",
+          "bucket_tokens": 64,
+          "compute_units": "cpuAndNeuralEngine",
+          "profile": "fp16",
+          "requested_quant": "fp16",
+          "effective_profile": "fp16",
+          "source_dtype": "bf16-safetensors",
+          "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+          "weight_precision": "fp16",
+          "activation_precision": "fp16",
+          "weight_quantization": "none",
+          "output_dimensions": 768,
+          "mrl_dimensions": [
+            128,
+            256,
+            512,
+            768
+          ],
+          "modalities": [
+            "text",
+            "audio"
+          ],
+          "prepared_towers": [
+            "text"
+          ],
+          "lazy_media_towers": [
+            "audio"
+          ],
+          "vision_available": false,
+          "audio_available": true,
+          "os_version": "Version 27.2.1 (Build 26B131)",
+          "compute_plan": {
+            "summary": "compute plan: function=embed_64 ops=4784; neural_engine ops=4322 weight=1.000000; unassigned ops=462 weight=0.000000",
+            "ops": 4784,
+            "neural_engine_ops": 4322,
+            "neural_engine_weight": 1,
+            "unassigned_ops": 462,
+            "unassigned_weight": 0
+          },
+          "timings_ms": {
+            "validate": 0.009458,
+            "conversion": 2124.526375,
+            "compile": 479.980625,
+            "load": 10885.680208,
+            "total": 33868.717625,
+            "process": 35568.1105
+          }
+        },
+        "entry_dir": "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/fp16/coreml/2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c",
+        "entry_bytes": 849362037,
+        "conversion_report": {
+          "format": "ghostane-embed-gemma-conversion-report/1",
+          "model_name": "embeddinggemma-2",
+          "function_name": "embed_64",
+          "bucket_tokens": 64,
+          "profile": "fp16",
+          "effective_profile": "fp16",
+          "target_compute_units": "cpuAndNeuralEngine",
+          "weight_precision": "float16",
+          "activation_precision": "float16",
+          "weight_quantization": "none",
+          "activation_quantization": "none",
+          "source_directory_is_read_only": true,
+          "source_kind": "safetensors-directory",
+          "source_dtype": "bf16-safetensors",
+          "config": {
+            "architectures": [
+              "EmbeddingGemma2Model"
+            ],
+            "audio_config": {
+              "_name_or_path": "",
+              "architectures": null,
+              "attention_chunk_size": 12,
+              "attention_context_left": 13,
+              "attention_context_right": 0,
+              "attention_invalid_logits_value": -1000000000,
+              "attention_logit_cap": 50,
+              "chunk_size_feed_forward": 0,
+              "conv_kernel_size": 5,
+              "dtype": "bfloat16",
+              "gradient_clipping": 10000000000,
+              "hidden_act": "silu",
+              "hidden_size": 1024,
+              "id2label": {
+                "0": "LABEL_0",
+                "1": "LABEL_1"
+              },
+              "initializer_range": 0.02,
+              "is_encoder_decoder": false,
+              "label2id": {
+                "LABEL_0": 0,
+                "LABEL_1": 1
+              },
+              "model_type": "gemma4_audio",
+              "num_attention_heads": 8,
+              "num_hidden_layers": 12,
+              "output_attentions": false,
+              "output_hidden_states": false,
+              "output_proj_dims": 1536,
+              "problem_type": null,
+              "residual_weight": 0.5,
+              "return_dict": true,
+              "rms_norm_eps": 1e-06,
+              "subsampling_conv_channels": [
+                128,
+                32
+              ],
+              "use_clipped_linears": true
+            },
+            "audio_token_id": 258881,
+            "boa_token_id": 256000,
+            "boi_token_id": 255999,
+            "dtype": "bfloat16",
+            "eoa_token_index": 258883,
+            "eoi_token_id": 258882,
+            "image_token_id": 258880,
+            "initializer_range": 0.02,
+            "model_type": "embedding_gemma2",
+            "text_config": {
+              "attention_bias": false,
+              "attention_dropout": 0,
+              "bos_token_id": 2,
+              "dtype": "bfloat16",
+              "embedding_dim": 768,
+              "eos_token_id": 1,
+              "head_dim": 256,
+              "hidden_activation": "gelu_pytorch_tanh",
+              "hidden_size": 512,
+              "hidden_size_per_layer_input": 512,
+              "initializer_range": 0.02,
+              "intermediate_size": 2048,
+              "layer_types": [
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "full_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "full_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "full_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "full_attention"
+              ],
+              "max_position_embeddings": 262144,
+              "model_type": "embedding_gemma2_text",
+              "num_attention_heads": 4,
+              "num_hidden_layers": 24,
+              "num_key_value_heads": 2,
+              "pad_token_id": 0,
+              "per_layer_config": {
+                "05": {
+                  "head_dim": 512,
+                  "num_key_value_heads": 1
+                },
+                "11": {
+                  "head_dim": 512,
+                  "num_key_value_heads": 1
+                },
+                "17": {
+                  "head_dim": 512,
+                  "num_key_value_heads": 1
+                },
+                "23": {
+                  "head_dim": 512,
+                  "num_key_value_heads": 1
+                }
+              },
+              "rms_norm_eps": 1e-06,
+              "rope_parameters": {
+                "full_attention": {
+                  "rope_theta": 1000000,
+                  "rope_type": "default"
+                },
+                "sliding_attention": {
+                  "rope_theta": 10000,
+                  "rope_type": "default"
+                }
+              },
+              "sliding_window": 512,
+              "vocab_size": 262144
+            },
+            "transformers_version": "5.18.0.dev0",
+            "video_token_id": 258884,
+            "vision_config": {
+              "_name_or_path": "",
+              "architectures": null,
+              "attention_bias": false,
+              "attention_dropout": 0,
+              "chunk_size_feed_forward": 0,
+              "default_output_length": 280,
+              "dtype": "bfloat16",
+              "global_head_dim": 64,
+              "head_dim": 64,
+              "hidden_activation": "gelu_pytorch_tanh",
+              "hidden_size": 768,
+              "id2label": {
+                "0": "LABEL_0",
+                "1": "LABEL_1"
+              },
+              "initializer_range": 0.02,
+              "intermediate_size": 3072,
+              "is_encoder_decoder": false,
+              "label2id": {
+                "LABEL_0": 0,
+                "LABEL_1": 1
+              },
+              "max_position_embeddings": 131072,
+              "model_type": "gemma4_vision",
+              "num_attention_heads": 12,
+              "num_hidden_layers": 16,
+              "num_key_value_heads": 12,
+              "output_attentions": false,
+              "output_hidden_states": false,
+              "patch_size": 16,
+              "pooling_kernel_size": 3,
+              "position_embedding_size": 10240,
+              "problem_type": null,
+              "return_dict": true,
+              "rms_norm_eps": 1e-06,
+              "rope_parameters": {
+                "rope_theta": 100,
+                "rope_type": "axial"
+              },
+              "standardize": false,
+              "use_clipped_linears": false
+            },
+            "vision_soft_tokens_per_image": 280
+          },
+          "source": {
+            "fingerprint_sha256": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+            "files": [
+              {
+                "path": "1_Pooling/config.json",
+                "bytes": 90,
+                "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+              },
+              {
+                "path": "2_Normalize/config.json",
+                "bytes": 97,
+                "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+              },
+              {
+                "path": "README.md",
+                "bytes": 22234,
+                "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+              },
+              {
+                "path": "config.json",
+                "bytes": 4455,
+                "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+              },
+              {
+                "path": "config_sentence_transformers.json",
+                "bytes": 1565,
+                "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+              },
+              {
+                "path": "model.safetensors",
+                "bytes": 1488915288,
+                "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+              },
+              {
+                "path": "modules.json",
+                "bytes": 413,
+                "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+              },
+              {
+                "path": "tokenizer.json",
+                "bytes": 32170510,
+                "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+              },
+              {
+                "path": "tokenizer_config.json",
+                "bytes": 1599,
+                "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+              }
+            ]
+          },
+          "weights": {
+            "tensors": 412,
+            "elements": 136784920,
+            "bf16_tensors": 412,
+            "f16_tensors": 0,
+            "f32_tensors": 0,
+            "q8_0_tensors": 0,
+            "q2_k_tensors": 0,
+            "q3_k_tensors": 0,
+            "q4_k_tensors": 0,
+            "q5_k_tensors": 0,
+            "q6_k_tensors": 0,
+            "overflow_count": 0,
+            "nonfinite_count": 0,
+            "max_abs": 87.5,
+            "fp16_max_finite": 65504
+          },
+          "embedding_table": {
+            "file": "embeddings.bf16",
+            "source_dtype": "BF16",
+            "dtype": "bfloat16",
+            "shape": [
+              262144,
+              512
+            ],
+            "elements": 134217728,
+            "bytes": 268435456,
+            "nonfinite_count": 0,
+            "overflow_count": 0,
+            "max_abs": 0.5234375,
+            "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+          },
+          "package": {
+            "operations": 4784,
+            "weight_blobs": 401,
+            "model_mlmodel_bytes": 585647,
+            "model_mlmodel_sha256": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee",
+            "weight_bin_bytes": 273791616,
+            "weight_bin_sha256": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592"
+          },
+          "outputs": [
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Manifest.json",
+              "bytes": 617,
+              "sha256": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"
+            },
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+              "bytes": 585647,
+              "sha256": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee"
+            },
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+              "bytes": 273791616,
+              "sha256": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592"
+            },
+            {
+              "path": "embeddings.bf16",
+              "bytes": 268435456,
+              "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 32170510,
+              "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+            }
+          ]
+        },
+        "manifest": {
+          "format": "ghostane-embed-coreml-cache-manifest/1",
+          "cache_key": "2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c",
+          "created_at": "2026-12-19T02:36:10Z",
+          "source": {
+            "sha256": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+            "files": [
+              {
+                "path": "1_Pooling/config.json",
+                "bytes": 90,
+                "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+              },
+              {
+                "path": "2_Normalize/config.json",
+                "bytes": 97,
+                "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+              },
+              {
+                "path": "README.md",
+                "bytes": 22234,
+                "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+              },
+              {
+                "path": "config.json",
+                "bytes": 4455,
+                "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+              },
+              {
+                "path": "config_sentence_transformers.json",
+                "bytes": 1565,
+                "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+              },
+              {
+                "path": "model.safetensors",
+                "bytes": 1488915288,
+                "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+              },
+              {
+                "path": "modules.json",
+                "bytes": 413,
+                "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+              },
+              {
+                "path": "tokenizer.json",
+                "bytes": 32170510,
+                "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+              },
+              {
+                "path": "tokenizer_config.json",
+                "bytes": 1599,
+                "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+              }
+            ]
+          },
+          "config": {
+            "model_name": "embeddinggemma-2",
+            "function_name": "embed_64",
+            "bucket_tokens": 64,
+            "compute_units": "cpuAndNeuralEngine",
+            "profile": "fp16",
+            "requested_quant": "fp16",
+            "os_version": "Version 27.2.1 (Build 26B131)"
+          },
+          "artifact": {
+            "directory": "EmbeddingGemma2Text.mlmodelc",
+            "file_count": 4,
+            "bytes": 274365427,
+            "files": [
+              {
+                "path": "analytics/coremldata.bin",
+                "bytes": 243,
+                "sha256": "58d121de8a8d079bda10ca6dd4fdad033bdb3b4df728195f9ebef1819bbe15b8"
+              },
+              {
+                "path": "coremldata.bin",
+                "bytes": 261,
+                "sha256": "18b07441b0bc1c8cfcde870df78c2897b092d417354e9ad96928d7bc2622aa6e"
+              },
+              {
+                "path": "model.mil",
+                "bytes": 573307,
+                "sha256": "ce009f16e8019cf3a0f7ddab35e8c09901d147ab32f8bee0a3f99d1ffbe2bd80"
+              },
+              {
+                "path": "weights/weight.bin",
+                "bytes": 273791616,
+                "sha256": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592"
+              }
+            ]
+          },
+          "generated_files": [
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+              "bytes": 585647,
+              "sha256": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee"
+            },
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+              "bytes": 273791616,
+              "sha256": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592"
+            },
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Manifest.json",
+              "bytes": 617,
+              "sha256": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"
+            },
+            {
+              "path": "conversion_report.json",
+              "bytes": 8863,
+              "sha256": "83538876ee74f5cb2e16fb4bbb9b0b81e6fafbc4f941312a016f1fc34df296dd"
+            },
+            {
+              "path": "embeddings.bf16",
+              "bytes": 268435456,
+              "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 32170510,
+              "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+            }
+          ]
+        }
+      },
+      "service": {
+        "mode": "fp16",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "63023",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/fp16",
+          "--ane-quant",
+          "fp16",
+          "--metrics"
+        ],
+        "port": 63023,
+        "ready": true,
+        "saw_loading_503": true,
+        "loading_health_samples": 264,
+        "loading_embedding_status": 503,
+        "first_health_status": 503,
+        "ready_wall_ms": 6402.962416992523,
+        "prop_responses": null,
+        "props_status": 200,
+        "models_status": 200,
+        "overflow": {
+          "overlong_status": 400,
+          "overlong_body": {
+            "error": "input is too long: 77 tokens exceeds the configured 64-token context limit; start the service with --allow-truncate to explicitly truncate the input"
+          },
+          "recovery_status": 200,
+          "recovery_ok": true
+        },
+        "ane_ioreg_matching_lines": 1,
+        "ane_ioreg_excerpt": [
+          "\"IOUserClientCreator\" = \"pid 8091, ghost-ane-embed\""
+        ],
+        "latency_ms": {
+          "n": 10,
+          "p50": 4.962250008247793,
+          "p95": 5.233770652557723,
+          "min": 4.464708006707951,
+          "max": 5.2437080012168735
+        },
+        "batch": {
+          "size": 8,
+          "repeats": [
+            {
+              "elapsed_ms": 33.74299997813068,
+              "items_per_s": 237.0862106269423,
+              "prompt_tokens": 149
+            },
+            {
+              "elapsed_ms": 31.53033397393301,
+              "items_per_s": 253.7239220686282,
+              "prompt_tokens": 149
+            },
+            {
+              "elapsed_ms": 33.96295799757354,
+              "items_per_s": 235.55074327069966,
+              "prompt_tokens": 149
+            },
+            {
+              "elapsed_ms": 33.66645899950527,
+              "items_per_s": 237.62522812742384,
+              "prompt_tokens": 149
+            },
+            {
+              "elapsed_ms": 33.355999999912456,
+              "items_per_s": 239.83691090121707,
+              "prompt_tokens": 149
+            }
+          ],
+          "items_per_s_median": 237.62522812742384
+        },
+        "exit_code": 0,
+        "peak_rss_kib": 305120,
+        "peak_phys_footprint_kib": 310112,
+        "memory_sample_count": 161,
+        "props_summary": {
+          "object": "model",
+          "id": "embeddinggemma-2",
+          "model": "embeddinggemma-2",
+          "alias": "",
+          "underlying_model": "embeddinggemma-2",
+          "owned_by": "ghostane",
+          "context_length": 64,
+          "modalities": [
+            "text",
+            "audio"
+          ],
+          "modality_towers": {
+            "text": {
+              "available": true,
+              "loaded": true,
+              "state": "loaded"
+            },
+            "vision": {
+              "available": false,
+              "loaded": false,
+              "state": "unavailable"
+            },
+            "audio": {
+              "available": true,
+              "loaded": false,
+              "state": "unloaded"
+            }
+          },
+          "output_dimensions": 768,
+          "mrl_dimensions": [
+            128,
+            256,
+            512,
+            768
+          ],
+          "normalization": "l2",
+          "pooling": "mean",
+          "pooling_normalization": "l2",
+          "profile": "fp16",
+          "compute_units": "cpuAndNeuralEngine",
+          "requested_quant": "fp16",
+          "source_dtype": "bf16-safetensors",
+          "effective_profile": "fp16",
+          "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+          "weight_precision": "fp16",
+          "activation_precision": "fp16",
+          "weight_quantization": "none",
+          "function": "embed_64",
+          "bucket_tokens": 64,
+          "max_context_length": 64,
+          "length_buckets": [
+            {
+              "function": "embed_64",
+              "tokens": 64,
+              "slots": 8,
+              "schedule": "packed_square"
+            }
+          ],
+          "allow_truncate": false,
+          "truncation_policy": "reject-overlong",
+          "weight_source_sha256": "48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87",
+          "weight_source_files": {
+            "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee",
+            "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592",
+            "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+            "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+            "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+          },
+          "index_signature_algorithm": "sha256",
+          "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+          "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+          "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87|profile=fp16|compute_units=cpuAndNeuralEngine|requested_quant=fp16",
+          "index_signatures": {
+            "128": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+            "256": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+            "512": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+            "768": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b"
+          }
+        },
+        "models_summary": {
+          "object": "list",
+          "data": [
+            {
+              "object": "model",
+              "id": "embeddinggemma-2",
+              "model": "embeddinggemma-2",
+              "alias": "",
+              "underlying_model": "embeddinggemma-2",
+              "owned_by": "ghostane",
+              "context_length": 64,
+              "modalities": [
+                "text",
+                "audio"
+              ],
+              "modality_towers": {
+                "text": {
+                  "available": true,
+                  "loaded": true,
+                  "state": "loaded"
+                },
+                "vision": {
+                  "available": false,
+                  "loaded": false,
+                  "state": "unavailable"
+                },
+                "audio": {
+                  "available": true,
+                  "loaded": false,
+                  "state": "unloaded"
+                }
+              },
+              "output_dimensions": 768,
+              "mrl_dimensions": [
+                128,
+                256,
+                512,
+                768
+              ],
+              "normalization": "l2",
+              "pooling": "mean",
+              "pooling_normalization": "l2",
+              "profile": "fp16",
+              "compute_units": "cpuAndNeuralEngine",
+              "requested_quant": "fp16",
+              "source_dtype": "bf16-safetensors",
+              "effective_profile": "fp16",
+              "weight_conversion": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+              "weight_precision": "fp16",
+              "activation_precision": "fp16",
+              "weight_quantization": "none",
+              "function": "embed_64",
+              "bucket_tokens": 64,
+              "max_context_length": 64,
+              "length_buckets": [
+                {
+                  "function": "embed_64",
+                  "tokens": 64,
+                  "slots": 8,
+                  "schedule": "packed_square"
+                }
+              ],
+              "allow_truncate": false,
+              "truncation_policy": "reject-overlong",
+              "weight_source_sha256": "48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87",
+              "weight_source_files": {
+                "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "a546ba1724b0b5e95d7ef51603814dbc7701f98399391c2f68157219e29638ee",
+                "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "149527b68910b5ff9787f3ece3cf7979f95333849ff235274b49eded7daec592",
+                "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+                "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+                "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+              },
+              "index_signature_algorithm": "sha256",
+              "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+              "index_signature": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+              "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87|profile=fp16|compute_units=cpuAndNeuralEngine|requested_quant=fp16",
+              "index_signatures": {
+                "128": "a789e30541d51c206711765e7ddf8228516fcc4c115f77463e6d48c0951a8d6d",
+                "256": "a4d8e7565cd03c302b661c88c04d7053c028557c1bf41a102cb5bbb0fb9aca28",
+                "512": "da7317f040fc7d9532513befa4eb659195b7a351a2a5a8037fb97f87c85305b3",
+                "768": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "w8a16": {
+      "pack": {
+        "mode": "w8a16",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "--ane-quant",
+          "w8a16",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/w8a16"
+        ],
+        "exit_code": 0,
+        "timed_out": false,
+        "elapsed_ms": 34421.60833301023,
+        "report": {
+          "mode": "pack-only",
+          "status": "ok",
+          "valid": true,
+          "pack_complete": true,
+          "integrity_verified": true,
+          "integrity_reason": "manifest and artifact checksums verified (4 compiled files, 6 generated assets)",
+          "listened": false,
+          "backend": "coreml-gemma",
+          "model": "embeddinggemma-2",
+          "model_source": "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "source_kind": "safetensors",
+          "cache_root": "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/w8a16",
+          "cache_root_source": "cli:--cache-dir",
+          "cache_key": "ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c",
+          "source_fingerprint": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+          "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c",
+          "manifest_path": "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c/manifest.json",
+          "artifact_path": "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c/EmbeddingGemma2Text.mlmodelc",
+          "cache_decision": "miss",
+          "cache_action": "compile",
+          "cache_reason": "cache manifest missing: no cache entry at '/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c'",
+          "compile_calls": 1,
+          "conversion_calls": 1,
+          "reused": false,
+          "function_name": "embed_64",
+          "bucket_tokens": 64,
+          "compute_units": "cpuAndNeuralEngine",
+          "profile": "w8a16",
+          "requested_quant": "w8a16",
+          "effective_profile": "w8a16",
+          "source_dtype": "bf16-safetensors",
+          "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+          "weight_precision": "int8-per-output-channel-affine",
+          "activation_precision": "fp16",
+          "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+          "quantization": {
+            "source_tensors": 218,
+            "source_elements": 136708096,
+            "affine_dequantize_ops": 241,
+            "int8_payload_bytes": 136708096,
+            "scale_bytes": 427520,
+            "logical_zero_point_bytes": 213760,
+            "zero_rows": 0,
+            "clipped_values": 0,
+            "max_abs_dequantization_error": 0.0425415039062,
+            "rms_dequantization_error": 0.000553471259329
+          },
+          "output_dimensions": 768,
+          "mrl_dimensions": [
+            128,
+            256,
+            512,
+            768
+          ],
+          "modalities": [
+            "text"
+          ],
+          "prepared_towers": [
+            "text"
+          ],
+          "lazy_media_towers": [],
+          "vision_available": false,
+          "audio_available": false,
+          "os_version": "Version 27.2.1 (Build 26B131)",
+          "compute_plan": {
+            "summary": "compute plan: function=embed_64 ops=4784; neural_engine ops=4322 weight=1.000000; unassigned ops=462 weight=0.000000",
+            "ops": 4784,
+            "neural_engine_ops": 4322,
+            "neural_engine_weight": 1,
+            "unassigned_ops": 462,
+            "unassigned_weight": 0
+          },
+          "timings_ms": {
+            "validate": 0.009542,
+            "conversion": 2704.3405,
+            "compile": 490.917667,
+            "load": 13489.093125,
+            "total": 32844.12475,
+            "process": 34367.264292
+          }
+        },
+        "entry_dir": "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c",
+        "entry_bytes": 577406172,
+        "conversion_report": {
+          "format": "ghostane-embed-gemma-conversion-report/1",
+          "model_name": "embeddinggemma-2",
+          "function_name": "embed_64",
+          "bucket_tokens": 64,
+          "profile": "w8a16",
+          "effective_profile": "w8a16",
+          "target_compute_units": "cpuAndNeuralEngine",
+          "weight_precision": "int8-per-output-channel-affine",
+          "activation_precision": "float16",
+          "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+          "activation_quantization": "none",
+          "source_directory_is_read_only": true,
+          "source_kind": "safetensors-directory",
+          "source_dtype": "bf16-safetensors",
+          "config": {
+            "architectures": [
+              "EmbeddingGemma2Model"
+            ],
+            "audio_config": {
+              "_name_or_path": "",
+              "architectures": null,
+              "attention_chunk_size": 12,
+              "attention_context_left": 13,
+              "attention_context_right": 0,
+              "attention_invalid_logits_value": -1000000000,
+              "attention_logit_cap": 50,
+              "chunk_size_feed_forward": 0,
+              "conv_kernel_size": 5,
+              "dtype": "bfloat16",
+              "gradient_clipping": 10000000000,
+              "hidden_act": "silu",
+              "hidden_size": 1024,
+              "id2label": {
+                "0": "LABEL_0",
+                "1": "LABEL_1"
+              },
+              "initializer_range": 0.02,
+              "is_encoder_decoder": false,
+              "label2id": {
+                "LABEL_0": 0,
+                "LABEL_1": 1
+              },
+              "model_type": "gemma4_audio",
+              "num_attention_heads": 8,
+              "num_hidden_layers": 12,
+              "output_attentions": false,
+              "output_hidden_states": false,
+              "output_proj_dims": 1536,
+              "problem_type": null,
+              "residual_weight": 0.5,
+              "return_dict": true,
+              "rms_norm_eps": 1e-06,
+              "subsampling_conv_channels": [
+                128,
+                32
+              ],
+              "use_clipped_linears": true
+            },
+            "audio_token_id": 258881,
+            "boa_token_id": 256000,
+            "boi_token_id": 255999,
+            "dtype": "bfloat16",
+            "eoa_token_index": 258883,
+            "eoi_token_id": 258882,
+            "image_token_id": 258880,
+            "initializer_range": 0.02,
+            "model_type": "embedding_gemma2",
+            "text_config": {
+              "attention_bias": false,
+              "attention_dropout": 0,
+              "bos_token_id": 2,
+              "dtype": "bfloat16",
+              "embedding_dim": 768,
+              "eos_token_id": 1,
+              "head_dim": 256,
+              "hidden_activation": "gelu_pytorch_tanh",
+              "hidden_size": 512,
+              "hidden_size_per_layer_input": 512,
+              "initializer_range": 0.02,
+              "intermediate_size": 2048,
+              "layer_types": [
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "full_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "full_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "full_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "sliding_attention",
+                "full_attention"
+              ],
+              "max_position_embeddings": 262144,
+              "model_type": "embedding_gemma2_text",
+              "num_attention_heads": 4,
+              "num_hidden_layers": 24,
+              "num_key_value_heads": 2,
+              "pad_token_id": 0,
+              "per_layer_config": {
+                "05": {
+                  "head_dim": 512,
+                  "num_key_value_heads": 1
+                },
+                "11": {
+                  "head_dim": 512,
+                  "num_key_value_heads": 1
+                },
+                "17": {
+                  "head_dim": 512,
+                  "num_key_value_heads": 1
+                },
+                "23": {
+                  "head_dim": 512,
+                  "num_key_value_heads": 1
+                }
+              },
+              "rms_norm_eps": 1e-06,
+              "rope_parameters": {
+                "full_attention": {
+                  "rope_theta": 1000000,
+                  "rope_type": "default"
+                },
+                "sliding_attention": {
+                  "rope_theta": 10000,
+                  "rope_type": "default"
+                }
+              },
+              "sliding_window": 512,
+              "vocab_size": 262144
+            },
+            "transformers_version": "5.18.0.dev0",
+            "video_token_id": 258884,
+            "vision_config": {
+              "_name_or_path": "",
+              "architectures": null,
+              "attention_bias": false,
+              "attention_dropout": 0,
+              "chunk_size_feed_forward": 0,
+              "default_output_length": 280,
+              "dtype": "bfloat16",
+              "global_head_dim": 64,
+              "head_dim": 64,
+              "hidden_activation": "gelu_pytorch_tanh",
+              "hidden_size": 768,
+              "id2label": {
+                "0": "LABEL_0",
+                "1": "LABEL_1"
+              },
+              "initializer_range": 0.02,
+              "intermediate_size": 3072,
+              "is_encoder_decoder": false,
+              "label2id": {
+                "LABEL_0": 0,
+                "LABEL_1": 1
+              },
+              "max_position_embeddings": 131072,
+              "model_type": "gemma4_vision",
+              "num_attention_heads": 12,
+              "num_hidden_layers": 16,
+              "num_key_value_heads": 12,
+              "output_attentions": false,
+              "output_hidden_states": false,
+              "patch_size": 16,
+              "pooling_kernel_size": 3,
+              "position_embedding_size": 10240,
+              "problem_type": null,
+              "return_dict": true,
+              "rms_norm_eps": 1e-06,
+              "rope_parameters": {
+                "rope_theta": 100,
+                "rope_type": "axial"
+              },
+              "standardize": false,
+              "use_clipped_linears": false
+            },
+            "vision_soft_tokens_per_image": 280
+          },
+          "source": {
+            "fingerprint_sha256": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+            "files": [
+              {
+                "path": "1_Pooling/config.json",
+                "bytes": 90,
+                "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+              },
+              {
+                "path": "2_Normalize/config.json",
+                "bytes": 97,
+                "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+              },
+              {
+                "path": "README.md",
+                "bytes": 22234,
+                "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+              },
+              {
+                "path": "config.json",
+                "bytes": 4455,
+                "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+              },
+              {
+                "path": "config_sentence_transformers.json",
+                "bytes": 1565,
+                "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+              },
+              {
+                "path": "model.safetensors",
+                "bytes": 1488915288,
+                "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+              },
+              {
+                "path": "modules.json",
+                "bytes": 413,
+                "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+              },
+              {
+                "path": "tokenizer.json",
+                "bytes": 32170510,
+                "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+              },
+              {
+                "path": "tokenizer_config.json",
+                "bytes": 1599,
+                "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+              }
+            ]
+          },
+          "weights": {
+            "tensors": 412,
+            "elements": 136784920,
+            "bf16_tensors": 412,
+            "f16_tensors": 0,
+            "f32_tensors": 0,
+            "q8_0_tensors": 0,
+            "q2_k_tensors": 0,
+            "q3_k_tensors": 0,
+            "q4_k_tensors": 0,
+            "q5_k_tensors": 0,
+            "q6_k_tensors": 0,
+            "overflow_count": 0,
+            "nonfinite_count": 0,
+            "max_abs": 87.5,
+            "fp16_max_finite": 65504
+          },
+          "quantization": {
+            "scheme": "w8a16",
+            "weight_precision": "int8",
+            "activation_precision": "float16",
+            "op": "constexpr_affine_dequantize",
+            "granularity": "per-output-channel",
+            "axis": 0,
+            "quantization_mode": "linear_symmetric",
+            "rounding": "round-to-nearest-even",
+            "int8_range": [
+              -127,
+              127
+            ],
+            "zero_point_dtype": "int8",
+            "scale_dtype": "float16",
+            "source_tensors": 218,
+            "source_elements": 136708096,
+            "affine_dequantize_ops": 241,
+            "int8_payload_bytes": 136708096,
+            "scale_bytes": 427520,
+            "logical_zero_point_bytes": 213760,
+            "zero_rows": 0,
+            "clipped_values": 0,
+            "max_abs_dequantization_error": 0.0425415039062,
+            "rms_dequantization_error": 0.000553471259329
+          },
+          "embedding_table": {
+            "file": "embeddings.bf16",
+            "source_dtype": "BF16",
+            "dtype": "bfloat16",
+            "shape": [
+              262144,
+              512
+            ],
+            "elements": 134217728,
+            "bytes": 268435456,
+            "nonfinite_count": 0,
+            "overflow_count": 0,
+            "max_abs": 0.5234375,
+            "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+          },
+          "package": {
+            "operations": 4784,
+            "weight_blobs": 883,
+            "model_mlmodel_bytes": 632133,
+            "model_mlmodel_sha256": "76ff8928fdb53cac0f72531cbabca65310534d1157aaa977cad0930487a228e0",
+            "weight_bin_bytes": 137755648,
+            "weight_bin_sha256": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587"
+          },
+          "outputs": [
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Manifest.json",
+              "bytes": 617,
+              "sha256": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"
+            },
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+              "bytes": 632133,
+              "sha256": "76ff8928fdb53cac0f72531cbabca65310534d1157aaa977cad0930487a228e0"
+            },
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+              "bytes": 137755648,
+              "sha256": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587"
+            },
+            {
+              "path": "embeddings.bf16",
+              "bytes": 268435456,
+              "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 32170510,
+              "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+            }
+          ]
+        },
+        "manifest": {
+          "format": "ghostane-embed-coreml-cache-manifest/1",
+          "cache_key": "ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c",
+          "created_at": "2026-12-19T02:36:53Z",
+          "source": {
+            "sha256": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+            "files": [
+              {
+                "path": "1_Pooling/config.json",
+                "bytes": 90,
+                "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+              },
+              {
+                "path": "2_Normalize/config.json",
+                "bytes": 97,
+                "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+              },
+              {
+                "path": "README.md",
+                "bytes": 22234,
+                "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+              },
+              {
+                "path": "config.json",
+                "bytes": 4455,
+                "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+              },
+              {
+                "path": "config_sentence_transformers.json",
+                "bytes": 1565,
+                "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+              },
+              {
+                "path": "model.safetensors",
+                "bytes": 1488915288,
+                "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+              },
+              {
+                "path": "modules.json",
+                "bytes": 413,
+                "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+              },
+              {
+                "path": "tokenizer.json",
+                "bytes": 32170510,
+                "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+              },
+              {
+                "path": "tokenizer_config.json",
+                "bytes": 1599,
+                "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+              }
+            ]
+          },
+          "config": {
+            "model_name": "embeddinggemma-2",
+            "function_name": "embed_64",
+            "bucket_tokens": 64,
+            "compute_units": "cpuAndNeuralEngine",
+            "profile": "w8a16",
+            "requested_quant": "w8a16",
+            "os_version": "Version 27.2.1 (Build 26B131)"
+          },
+          "artifact": {
+            "directory": "EmbeddingGemma2Text.mlmodelc",
+            "file_count": 4,
+            "bytes": 138398218,
+            "files": [
+              {
+                "path": "analytics/coremldata.bin",
+                "bytes": 243,
+                "sha256": "439283a0d513a7aa7aeb2df557dc96f3dfcccb422786897140d17de34d1dd2c2"
+              },
+              {
+                "path": "coremldata.bin",
+                "bytes": 261,
+                "sha256": "18b07441b0bc1c8cfcde870df78c2897b092d417354e9ad96928d7bc2622aa6e"
+              },
+              {
+                "path": "model.mil",
+                "bytes": 642066,
+                "sha256": "dbc2661f9ef0445fabdd6d5e5386cce8ae35b7276690b3d3cc9b9c08307edc14"
+              },
+              {
+                "path": "weights/weight.bin",
+                "bytes": 137755648,
+                "sha256": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587"
+              }
+            ]
+          },
+          "generated_files": [
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+              "bytes": 632133,
+              "sha256": "76ff8928fdb53cac0f72531cbabca65310534d1157aaa977cad0930487a228e0"
+            },
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+              "bytes": 137755648,
+              "sha256": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587"
+            },
+            {
+              "path": "EmbeddingGemma2Text.mlpackage/Manifest.json",
+              "bytes": 617,
+              "sha256": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"
+            },
+            {
+              "path": "conversion_report.json",
+              "bytes": 9687,
+              "sha256": "7e8539399375d9b96ee9dddb4e26606344edb84153ab2ae1ca41710552add516"
+            },
+            {
+              "path": "embeddings.bf16",
+              "bytes": 268435456,
+              "sha256": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 32170510,
+              "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+            }
+          ]
+        }
+      },
+      "service": {
+        "mode": "w8a16",
+        "args": [
+          "-m",
+          "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "63857",
+          "--cache-dir",
+          "/Volumes/外挂/cache/ghostane-t30a-cache/evidence-final/w8a16",
+          "--ane-quant",
+          "w8a16",
+          "--metrics"
+        ],
+        "port": 63857,
+        "ready": true,
+        "saw_loading_503": true,
+        "loading_health_samples": 110,
+        "loading_embedding_status": 503,
+        "first_health_status": 503,
+        "ready_wall_ms": 2587.2182919993065,
+        "prop_responses": null,
+        "props_status": 200,
+        "models_status": 200,
+        "ane_ioreg_matching_lines": 1,
+        "ane_ioreg_excerpt": [
+          "\"IOUserClientCreator\" = \"pid 8837, ghost-ane-embed\""
+        ],
+        "latency_ms": {
+          "n": 10,
+          "p50": 4.206437501125038,
+          "p95": 7.048260598094197,
+          "min": 3.949874982936308,
+          "max": 9.060791984666139
+        },
+        "batch": {
+          "size": 8,
+          "repeats": [
+            {
+              "elapsed_ms": 29.79258299455978,
+              "items_per_s": 268.5232093323639,
+              "prompt_tokens": 149
+            },
+            {
+              "elapsed_ms": 29.871042002923787,
+              "items_per_s": 267.8179087029156,
+              "prompt_tokens": 149
+            },
+            {
+              "elapsed_ms": 29.916208004578948,
+              "items_per_s": 267.41357055598513,
+              "prompt_tokens": 149
+            },
+            {
+              "elapsed_ms": 30.23220898467116,
+              "items_per_s": 264.61844068543894,
+              "prompt_tokens": 149
+            },
+            {
+              "elapsed_ms": 29.794500005664304,
+              "items_per_s": 268.5059322518955,
+              "prompt_tokens": 149
+            }
+          ],
+          "items_per_s_median": 267.8179087029156
+        },
+        "exit_code": 0,
+        "peak_rss_kib": 312896,
+        "peak_phys_footprint_kib": 308240,
+        "memory_sample_count": 65,
+        "props_summary": {
+          "object": "model",
+          "id": "embeddinggemma-2",
+          "model": "embeddinggemma-2",
+          "alias": "",
+          "underlying_model": "embeddinggemma-2",
+          "owned_by": "ghostane",
+          "context_length": 64,
+          "modalities": [
+            "text"
+          ],
+          "modality_towers": {
+            "text": {
+              "available": true,
+              "loaded": true,
+              "state": "loaded"
+            },
+            "vision": {
+              "available": false,
+              "loaded": false,
+              "state": "unavailable"
+            },
+            "audio": {
+              "available": false,
+              "loaded": false,
+              "state": "unavailable"
+            }
+          },
+          "output_dimensions": 768,
+          "mrl_dimensions": [
+            128,
+            256,
+            512,
+            768
+          ],
+          "normalization": "l2",
+          "pooling": "mean",
+          "pooling_normalization": "l2",
+          "profile": "w8a16",
+          "compute_units": "cpuAndNeuralEngine",
+          "requested_quant": "w8a16",
+          "source_dtype": "bf16-safetensors",
+          "effective_profile": "w8a16",
+          "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+          "weight_precision": "int8-per-output-channel-affine",
+          "activation_precision": "fp16",
+          "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+          "function": "embed_64",
+          "bucket_tokens": 64,
+          "max_context_length": 64,
+          "length_buckets": [
+            {
+              "function": "embed_64",
+              "tokens": 64,
+              "slots": 8,
+              "schedule": "packed_square"
+            }
+          ],
+          "allow_truncate": false,
+          "truncation_policy": "reject-overlong",
+          "weight_source_sha256": "778e421540e3ac164618a1b5b6a829c4323ea68b4f6cb298545241ed1beac4e7",
+          "weight_source_files": {
+            "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "76ff8928fdb53cac0f72531cbabca65310534d1157aaa977cad0930487a228e0",
+            "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587",
+            "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+            "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+            "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+          },
+          "index_signature_algorithm": "sha256",
+          "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+          "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+          "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=778e421540e3ac164618a1b5b6a829c4323ea68b4f6cb298545241ed1beac4e7|profile=w8a16|compute_units=cpuAndNeuralEngine|requested_quant=w8a16",
+          "index_signatures": {
+            "128": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+            "256": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+            "512": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+            "768": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9"
+          }
+        },
+        "models_summary": {
+          "object": "list",
+          "data": [
+            {
+              "object": "model",
+              "id": "embeddinggemma-2",
+              "model": "embeddinggemma-2",
+              "alias": "",
+              "underlying_model": "embeddinggemma-2",
+              "owned_by": "ghostane",
+              "context_length": 64,
+              "modalities": [
+                "text"
+              ],
+              "modality_towers": {
+                "text": {
+                  "available": true,
+                  "loaded": true,
+                  "state": "loaded"
+                },
+                "vision": {
+                  "available": false,
+                  "loaded": false,
+                  "state": "unavailable"
+                },
+                "audio": {
+                  "available": false,
+                  "loaded": false,
+                  "state": "unavailable"
+                }
+              },
+              "output_dimensions": 768,
+              "mrl_dimensions": [
+                128,
+                256,
+                512,
+                768
+              ],
+              "normalization": "l2",
+              "pooling": "mean",
+              "pooling_normalization": "l2",
+              "profile": "w8a16",
+              "compute_units": "cpuAndNeuralEngine",
+              "requested_quant": "w8a16",
+              "source_dtype": "bf16-safetensors",
+              "effective_profile": "w8a16",
+              "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+              "weight_precision": "int8-per-output-channel-affine",
+              "activation_precision": "fp16",
+              "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+              "function": "embed_64",
+              "bucket_tokens": 64,
+              "max_context_length": 64,
+              "length_buckets": [
+                {
+                  "function": "embed_64",
+                  "tokens": 64,
+                  "slots": 8,
+                  "schedule": "packed_square"
+                }
+              ],
+              "allow_truncate": false,
+              "truncation_policy": "reject-overlong",
+              "weight_source_sha256": "778e421540e3ac164618a1b5b6a829c4323ea68b4f6cb298545241ed1beac4e7",
+              "weight_source_files": {
+                "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel": "76ff8928fdb53cac0f72531cbabca65310534d1157aaa977cad0930487a228e0",
+                "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "651ba50c780ac2048dca84d8d126d1a88a8cd4ce687e92b4107dc999889bb587",
+                "EmbeddingGemma2Text.mlpackage/Manifest.json": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3",
+                "embeddings.bf16": "56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877",
+                "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+              },
+              "index_signature_algorithm": "sha256",
+              "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+              "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+              "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=778e421540e3ac164618a1b5b6a829c4323ea68b4f6cb298545241ed1beac4e7|profile=w8a16|compute_units=cpuAndNeuralEngine|requested_quant=w8a16",
+              "index_signatures": {
+                "128": "69d21c8b2ceb9f4987d228ca93e75c9a97696952bdf6762b6e277f4fcf8c6be5",
+                "256": "74ac1e07d5813769514cc1893000234b685f75cc594a2b65b283518a42d891b8",
+                "512": "eec6ad73920d204cb08d0c03665f8542330e88b6b6240080e72d1f00bfff3ae8",
+                "768": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "calibration": {
+    "reference_file": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t30a-coreml-w8a8/tools/t30a_reference/reference_calibration.json",
+    "reference_scheme": {
+      "activation": "signed int8 symmetric linear quantize/dequantize, zero_point 0",
+      "granularity": "per-input-channel (last activation axis)",
+      "scale": "fp16 round-nearest then round upward to next fp16 of max_abs*margin/127",
+      "default_margin": 1.0,
+      "pooled_margin": 1.25,
+      "zero_channel_scale": "fp16_up(1e-6/127)",
+      "quantized_tensors": 146,
+      "covered_weight_linear_ops": 241,
+      "quantize_dequantize_pairs": 146,
+      "calibrated_channels": 128000,
+      "zero_channels": 0,
+      "scale_bytes": 256000
+    },
+    "reference_corpus_sha256": "34a866e9a24fd6b197d5f4e437600b1ea9a09901b67a8b6875a92d833ba7aaf4",
+    "reference_scale_bits_sha256": "d5c3981565d8bf103780db22f5779e1a1cef8d4e97977fb83b6a5100d91fe486",
+    "conversion_report_profile": "w8a8",
+    "conversion_report_effective_profile": "w8a8",
+    "conversion_report_weight_precision": "int8-per-output-channel-affine",
+    "conversion_report_activation_precision": "int8-per-input-channel-affine",
+    "conversion_report_weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+    "conversion_report_activation_quantization": "quantize-dequantize-int8-symmetric-per-input-channel",
+    "report_activation_calibration": {
+      "id": "t30a-w8a8-calibration-v1",
+      "source": "official-pytorch-fp32-cpu-forward",
+      "corpus_sha256": "34a866e9a24fd6b197d5f4e437600b1ea9a09901b67a8b6875a92d833ba7aaf4",
+      "samples": 57,
+      "default_margin": 1,
+      "pooled_margin": 1.25,
+      "scale_bits_sha256": "d5c3981565d8bf103780db22f5779e1a1cef8d4e97977fb83b6a5100d91fe486"
+    },
+    "report_activation_ops": {
+      "activation_quantize_ops": 146,
+      "activation_dequantize_ops": 146,
+      "activation_quantized_linear_ops": 241,
+      "activation_total_weight_linear_ops": 241,
+      "activation_scale_channels": 128000,
+      "activation_scale_bytes": 256000,
+      "activation_logical_zero_point_bytes": 128000,
+      "activation_pre_scale_ops": 146,
+      "activation_post_scale_ops": 146,
+      "activation_inline_pre_scale_bytes": 256000,
+      "activation_inline_post_scale_bytes": 256000,
+      "activation_mil_scalar_scale_bytes": 292
+    },
+    "report_activation_scale_decomposition": "effective_per_input_channel_scale = fp16_pre_scale_mul(s0/sc_j) * scalar_mil_quantize_dequantize(scale=s0) * fp16_post_scale_mul(sc_j/s0)",
+    "report_activation_mil_quantize_scale": "float16-scalar-per-tensor",
+    "report_activation_scope": "all 241 weight-int8 linear inputs: q,k,v,o and gate,up,down projections, per-layer PLE gate/projection and PLE model projection, and final embedding projection; per-input-channel scales are applied via fp16 pre/post multiplies around native scalar quantize/dequantize (zero_point 0); attention QK^T and softmax*V matmuls, norms, activation functions, residuals, elementwise ops and final L2 normalization stay fp16/fp32",
+    "weight_scheme": {
+      "scheme": "w8a8",
+      "weight_precision": "int8",
+      "activation_precision": "int8",
+      "op": "constexpr_affine_dequantize",
+      "granularity": "per-output-channel",
+      "axis": 0,
+      "quantization_mode": "linear_symmetric",
+      "source_tensors": 218,
+      "source_elements": 136708096,
+      "affine_dequantize_ops": 241,
+      "int8_payload_bytes": 136708096,
+      "scale_bytes": 427520,
+      "max_abs_dequantization_error": 0.0425415039062,
+      "rms_dequantization_error": 0.000553471259329
+    },
+    "manifest_config": {
+      "model_name": "embeddinggemma-2",
+      "function_name": "embed_64",
+      "bucket_tokens": 64,
+      "compute_units": "cpuAndNeuralEngine",
+      "profile": "w8a8",
+      "requested_quant": "w8a8",
+      "os_version": "Version 27.2.1 (Build 26B131)"
+    },
+    "checks": {
+      "corpus_sha256_matches": true,
+      "scale_bits_sha256_matches": true,
+      "samples_match": true,
+      "activation_ops_146_146_241": true,
+      "activation_scale_channels_128000": true,
+      "weights_int8_218_tensors": true,
+      "scalar_decomposed_scaling": true
+    }
+  },
+  "source_before": {
+    "1_Pooling/config.json": {
+      "bytes": 90,
+      "mtime_ns": 1797596782584679910,
+      "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+    },
+    "2_Normalize/config.json": {
+      "bytes": 97,
+      "mtime_ns": 1797596783701825026,
+      "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+    },
+    "README.md": {
+      "bytes": 22234,
+      "mtime_ns": 1797596786005125933,
+      "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+    },
+    "config.json": {
+      "bytes": 4455,
+      "mtime_ns": 1797596742347918638,
+      "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+    },
+    "config_sentence_transformers.json": {
+      "bytes": 1565,
+      "mtime_ns": 1797596784822563735,
+      "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+    },
+    "model.safetensors": {
+      "bytes": 1488915288,
+      "mtime_ns": 1797598270168288815,
+      "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+    },
+    "modules.json": {
+      "bytes": 413,
+      "mtime_ns": 1797596781467050707,
+      "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+    },
+    "tokenizer.json": {
+      "bytes": 32170510,
+      "mtime_ns": 1797596779292881458,
+      "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+    },
+    "tokenizer_config.json": {
+      "bytes": 1599,
+      "mtime_ns": 1797596780352393276,
+      "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+    }
+  },
+  "comparisons": {
+    "w8a8_vs_fp16": {
+      "cache_key_w8a8": "fddb3d77c0825acf855911d95d74fc40810a4d6a7396ca9aaa35d2cd98cc47a5",
+      "cache_key_fp16": "2cb5dfdb00b35dd0025c49e62e45c1fac1501b8b6d28596d47393b9334b1ba2c",
+      "index_signature_w8a8_768": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+      "index_signature_fp16_768": "4bcff2cc86a378c366768691a72d6d0ce171cf523e1db2400240403b8de80f6b",
+      "weight_precision_w8a8": "int8-per-output-channel-affine",
+      "activation_precision_w8a8": "int8-per-input-channel-affine",
+      "weight_quantization_w8a8": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+      "activation_quantization_w8a8": "quantize-dequantize-int8-symmetric-per-input-channel",
+      "activation_scale_decomposition_w8a8": "effective_per_input_channel_scale = fp16_pre_scale_mul(s0/sc_j) * scalar_mil_quantize_dequantize(scale=s0) * fp16_post_scale_mul(sc_j/s0)",
+      "profile_w8a8": "w8a8",
+      "effective_profile_w8a8": "w8a8",
+      "weight_precision_fp16": "fp16",
+      "activation_precision_fp16": "fp16",
+      "weight_conversion_fp16": "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant",
+      "generated_w8a8": {
+        "files": 11,
+        "bytes": 581249892,
+        "by_suffix": {
+          "coremldata.bin": 479,
+          "model.mil": 3855708,
+          "weight.bin": 275511296,
+          "model.mlmodel": 1260142,
+          "Manifest.json": 617,
+          "conversion_report.json": 11780,
+          "embeddings.bf16": 268435456,
+          "manifest.json": 3904,
+          "tokenizer.json": 32170510
+        },
+        "weight_bin_bytes": 275511296,
+        "model_mil_bytes": 3855708,
+        "model_mlmodel_bytes": 1260142,
+        "manifest_bytes": 3904
+      },
+      "generated_fp16": {
+        "files": 11,
+        "bytes": 849362037,
+        "by_suffix": {
+          "coremldata.bin": 504,
+          "model.mil": 573307,
+          "weight.bin": 547583232,
+          "model.mlmodel": 585647,
+          "Manifest.json": 617,
+          "conversion_report.json": 8863,
+          "embeddings.bf16": 268435456,
+          "manifest.json": 3901,
+          "tokenizer.json": 32170510
+        },
+        "weight_bin_bytes": 547583232,
+        "model_mil_bytes": 573307,
+        "model_mlmodel_bytes": 585647,
+        "manifest_bytes": 3901
+      }
+    },
+    "w8a8_vs_w8a16": {
+      "cache_key_w8a8": "fddb3d77c0825acf855911d95d74fc40810a4d6a7396ca9aaa35d2cd98cc47a5",
+      "cache_key_w8a16": "ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c",
+      "index_signature_w8a8_768": "82f3f730da3049869966e8964f23372768710d79f4b4664fc6e8fa2b3ed9c186",
+      "index_signature_w8a16_768": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+      "activation_precision_w8a16": "fp16",
+      "activation_quantization_w8a16": null,
+      "effective_profile_w8a16": "w8a16",
+      "generated_w8a8": {
+        "files": 11,
+        "bytes": 581249892,
+        "by_suffix": {
+          "coremldata.bin": 479,
+          "model.mil": 3855708,
+          "weight.bin": 275511296,
+          "model.mlmodel": 1260142,
+          "Manifest.json": 617,
+          "conversion_report.json": 11780,
+          "embeddings.bf16": 268435456,
+          "manifest.json": 3904,
+          "tokenizer.json": 32170510
+        },
+        "weight_bin_bytes": 275511296,
+        "model_mil_bytes": 3855708,
+        "model_mlmodel_bytes": 1260142,
+        "manifest_bytes": 3904
+      },
+      "generated_w8a16": {
+        "files": 11,
+        "bytes": 577406172,
+        "by_suffix": {
+          "coremldata.bin": 504,
+          "model.mil": 642066,
+          "weight.bin": 275511296,
+          "model.mlmodel": 632133,
+          "Manifest.json": 617,
+          "conversion_report.json": 9687,
+          "embeddings.bf16": 268435456,
+          "manifest.json": 3903,
+          "tokenizer.json": 32170510
+        },
+        "weight_bin_bytes": 275511296,
+        "model_mil_bytes": 642066,
+        "model_mlmodel_bytes": 632133,
+        "manifest_bytes": 3903
+      }
+    }
+  },
+  "source_after": {
+    "1_Pooling/config.json": {
+      "bytes": 90,
+      "mtime_ns": 1797596782584679910,
+      "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+    },
+    "2_Normalize/config.json": {
+      "bytes": 97,
+      "mtime_ns": 1797596783701825026,
+      "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+    },
+    "README.md": {
+      "bytes": 22234,
+      "mtime_ns": 1797596786005125933,
+      "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+    },
+    "config.json": {
+      "bytes": 4455,
+      "mtime_ns": 1797596742347918638,
+      "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+    },
+    "config_sentence_transformers.json": {
+      "bytes": 1565,
+      "mtime_ns": 1797596784822563735,
+      "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+    },
+    "model.safetensors": {
+      "bytes": 1488915288,
+      "mtime_ns": 1797598270168288815,
+      "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+    },
+    "modules.json": {
+      "bytes": 413,
+      "mtime_ns": 1797596781467050707,
+      "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+    },
+    "tokenizer.json": {
+      "bytes": 32170510,
+      "mtime_ns": 1797596779292881458,
+      "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+    },
+    "tokenizer_config.json": {
+      "bytes": 1599,
+      "mtime_ns": 1797596780352393276,
+      "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+    }
+  },
+  "source_unchanged": true,
+  "checks": {
+    "cli_help": true,
+    "cli_checks": true,
+    "source_unchanged": true,
+    "w8a8_ready": true,
+    "w8a8_native_9": true,
+    "w8a8_mrl_36": true,
+    "w8a8_overflow_recovery": true,
+    "w8a8_calibration_audit": true,
+    "w8a8_ane_ioreg": true
+  },
+  "all_passed": true
+}
