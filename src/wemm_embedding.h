@@ -113,6 +113,8 @@ struct WemmEmbeddingInfo {
   std::size_t vision_source_tensors = 0;
   std::vector<std::pair<std::string, std::size_t>> vision_tensor_type_counts;
   int vision_blocks = 0;
+  int vision_hidden = 0;
+  int vision_out_hidden = 0;
   std::size_t vision_weight_tensors = 0;
   std::size_t vision_weight_bytes_fp32 = 0;
   std::size_t vision_peak_rss_bytes = 0;
@@ -133,6 +135,9 @@ struct WemmEmbeddingInfo {
   std::size_t audio_resource_bytes = 0;
   int audio_whisper_layers = 0;
   int audio_qformer_layers = 0;
+  int audio_hidden = 0;
+  int audio_out_hidden = 0;
+  int audio_mel_bins = 0;
   std::size_t audio_weight_tensors = 0;
   std::size_t audio_weight_bytes_fp32 = 0;
   std::size_t audio_peak_rss_bytes = 0;
