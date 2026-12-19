@@ -279,6 +279,19 @@ if(BUILD_TESTING)
       "${WEMM_REFERENCE_DIR}" "${T25A_REFERENCE_DIR}" "$ENV{GHOSTANE_T25A_CACHE_DIR}")
   set_tests_properties(wemm_task_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # T25d: real WeMM process batch retrieval cross-validation across task
+  # prefixes, MRL dimensions, isolation, retrieval ranking and rejection recovery.
+  set(T25D_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/t25d_reference/references/WeMM-Embedding-Omni-0.9B-t25d")
+  add_executable(wemm_retrieval_blackbox_tests tests/wemm_retrieval_blackbox_tests.cpp)
+  target_link_libraries(wemm_retrieval_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_retrieval_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_retrieval_blackbox
+    COMMAND wemm_retrieval_blackbox_tests
+      $<TARGET_FILE:ghost-ane-embed>
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+      "${T25D_REFERENCE_DIR}" "$ENV{GHOSTANE_T25D_CACHE_DIR}")
+  set_tests_properties(wemm_retrieval_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   add_executable(embedding_http_tests tests/embedding_http_tests.cpp)
   target_link_libraries(embedding_http_tests PRIVATE ghostane_core)
   target_compile_options(embedding_http_tests PRIVATE -Wall -Wextra -Wpedantic)

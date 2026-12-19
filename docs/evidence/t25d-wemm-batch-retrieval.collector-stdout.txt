@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "error": null,
+  "official": {
+    "singles": 81,
+    "batches": 17,
+    "retrieval": 10,
+    "rejections": 3
+  },
+  "configured": {
+    "singles": 99,
+    "batches": 34,
+    "retrieval": 10,
+    "rejections": 10,
+    "boundary": 1,
+    "task_distinctness": 5
+  },
+  "source_unchanged": true,
+  "config_unchanged": true
+}

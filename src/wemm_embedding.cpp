@@ -691,55 +691,96 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text_at_dimension(const std::stri
   return forward_short_locked(token_ids, tokenize_ms, request_start, requested_dimension, out, error);
 }
 
-EmbedResultKind WemmEmbeddingEngine::embed_raw_text_batch(const std::vector<std::string> &texts,
-                                                          std::vector<EmbeddingVector> *out,
-                                                          std::string *error,
-                                                          std::size_t dimensions) const {
+EmbedResultKind WemmEmbeddingEngine::embed_text_batch(const std::vector<TextRequest> &requests,
+                                                     std::vector<EmbeddingVector> *out,
+                                                     std::string *error) const {
   if (out == nullptr) {
     if (error != nullptr) *error = "null WeMM batch embedding output";
     return EmbedResultKind::kInternalError;
   }
   out->clear();
+  if (!impl_) {
+    if (error != nullptr) *error = "WeMM embedding engine is not loaded";
+    return EmbedResultKind::kInternalError;
+  }
   Impl &s = *impl_;
+  if (requests.empty()) return EmbedResultKind::kOk;
+  // The HTTP layer sends one validated MRL width for the whole batch; direct
+  // callers must keep the same homogeneous width (mixed per-item dims are not
+  // part of the batch contract).
   std::size_t requested_dimension = 0;
-  if (!resolve_wemm_dimension(s.metadata, dimensions, &requested_dimension, error)) {
+  if (!resolve_wemm_dimension(s.metadata, requests.front().dimensions, &requested_dimension, error)) {
     return EmbedResultKind::kRejected;
   }
-  if (texts.empty()) return EmbedResultKind::kOk;
-  // One inference lock covers preparation and every forward in the batch:
-  // concurrent HTTP lanes cannot interleave with an in-progress batch and each
-  // item's forward uses only fresh per-call state (no shared layer state).
+  for (std::size_t i = 1; i < requests.size(); ++i) {
+    std::size_t other_dimension = 0;
+    std::string dimension_error;
+    if (!resolve_wemm_dimension(s.metadata, requests[i].dimensions, &other_dimension, &dimension_error)) {
+      if (error != nullptr) *error = "batch element at index " + std::to_string(i) + ": " + dimension_error;
+      return EmbedResultKind::kRejected;
+    }
+    if (other_dimension != requested_dimension) {
+      if (error != nullptr) {
+        *error = "batch requests must all use one MRL dimension (" + std::to_string(requested_dimension) +
+                 " vs " + std::to_string(other_dimension) + " at index " + std::to_string(i) +
+                 "); mixed dimensions inside one batch are not supported";
+      }
+      return EmbedResultKind::kRejected;
+    }
+  }
+  // One inference lock covers task routing, preparation and every forward in
+  // the batch: concurrent HTTP lanes cannot interleave with an in-progress batch
+  // and each item's forward uses only fresh per-call state (no shared layer state).
   std::lock_guard<std::mutex> inference_lock(s.inference_mutex);
   const double batch_start = now_ms();
   struct PreparedItem {
     std::vector<int> token_ids;
     int token_count = 0;
     double tokenize_ms = 0.0;
+    std::string task_label;
   };
   std::vector<PreparedItem> prepared;
-  prepared.reserve(texts.size());
+  prepared.reserve(requests.size());
   std::size_t total_tokens = 0;
   double tokenize_total_ms = 0.0;
-  // Phase 1: tokenize and validate every element before touching the model, so
-  // one overlong/rejected item rejects the whole batch with its index and no
-  // earlier element is evaluated or returned as a partial vector.
-  for (std::size_t i = 0; i < texts.size(); ++i) {
+  // Phase 1: apply task routing (raw/query/document/prompt_name) and tokenize
+  // every element before touching the model. One rejected item rejects the
+  // whole batch with its index and no earlier element is evaluated or returned.
+  for (std::size_t i = 0; i < requests.size(); ++i) {
     PreparedItem item;
     const double tokenize_start = now_ms();
+    WemmPromptResult routed;
+    std::string routing_error;
+    if (!apply_wemm_task_prompt(s.task_prompts, requests[i].text, requests[i].input_type,
+                                requests[i].prompt_name, &routed, &routing_error)) {
+      const double elapsed_ms = now_ms() - tokenize_start;
+      std::fprintf(stderr,
+                   "%s: wemm batch rejected: index=%zu reason=task_routing input_type=%s prompt_name=%s "
+                   "tokenize_ms=%.3f total_ms=%.3f\n",
+                   kProgramName, i, text_input_type_name(requests[i].input_type),
+                   requests[i].prompt_name.empty() ? "-" : requests[i].prompt_name.c_str(), elapsed_ms,
+                   now_ms() - batch_start);
+      if (error != nullptr) *error = "batch element at index " + std::to_string(i) + ": " + routing_error;
+      out->clear();
+      return EmbedResultKind::kRejected;
+    }
+    item.task_label = text_input_type_name(requests[i].input_type);
+    if (!routed.prompt_name.empty()) item.task_label += "+" + routed.prompt_name;
     std::string item_error;
     const EmbedResultKind kind =
-        tokenize_raw_text_locked(texts[i], &item.token_ids, &item.token_count, &item_error);
+        tokenize_raw_text_locked(routed.effective_text, &item.token_ids, &item.token_count, &item_error);
     item.tokenize_ms = now_ms() - tokenize_start;
     tokenize_total_ms += item.tokenize_ms;
     if (kind != EmbedResultKind::kOk) {
       if (kind == EmbedResultKind::kRejected) {
         std::fprintf(stderr,
-                     "%s: wemm batch rejected: index=%zu tokens=%d limit=%d tokenize_ms=%.3f total_ms=%.3f\n",
-                     kProgramName, i, item.token_count, s.info.bucket_tokens, item.tokenize_ms,
-                     now_ms() - tokenize_start);
+                     "%s: wemm batch rejected: index=%zu tokens=%d limit=%d task=%s tokenize_ms=%.3f "
+                     "total_ms=%.3f\n",
+                     kProgramName, i, item.token_count, s.info.bucket_tokens, item.task_label.c_str(),
+                     item.tokenize_ms, now_ms() - batch_start);
       } else {
-        std::fprintf(stderr, "%s: wemm batch element error: index=%zu tokenize_ms=%.3f\n",
-                     kProgramName, i, item.tokenize_ms);
+        std::fprintf(stderr, "%s: wemm batch element error: index=%zu tokenize_ms=%.3f\n", kProgramName, i,
+                     item.tokenize_ms);
       }
       if (error != nullptr) {
         *error = "batch element at index " + std::to_string(i) + ": " + item_error;
@@ -772,15 +813,20 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text_batch(const std::vector<std:
     }
     out->push_back(std::move(item_out));
   }
+  std::string task_summary;
+  for (const PreparedItem &item : prepared) {
+    if (!task_summary.empty()) task_summary.push_back(',');
+    task_summary += item.task_label;
+  }
   std::fprintf(stderr,
                "%s: wemm batch ok: samples=%zu total_tokens=%zu dim=%zu "
                "isolation=fresh_zero_state_per_item gdn_layers=%d attention_layers=%d "
-               "tokenize_ms=%.3f total_ms=%.3f peak_rss_mb=%.1f\n",
+               "tokenize_ms=%.3f total_ms=%.3f peak_rss_mb=%.1f tasks=%s\n",
                kProgramName, prepared.size(), total_tokens, requested_dimension, s.info.gdn_layers,
-               s.info.full_attention_layers, tokenize_total_ms, now_ms() - batch_start, peak_rss_mb());
+               s.info.full_attention_layers, tokenize_total_ms, now_ms() - batch_start, peak_rss_mb(),
+               task_summary.c_str());
   return EmbedResultKind::kOk;
 }
-
 
 EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &request,
                                                       EmbeddingVector *out,
