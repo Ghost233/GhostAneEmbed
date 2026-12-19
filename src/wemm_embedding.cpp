@@ -2601,8 +2601,10 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_audio_request(const MultimodalR
   const double decode_start = now_ms();
   WemmDecodedVideoAudio decoded;
   std::string decode_error;
+  const auto &audio_geom = audio_tower->geometry();
   if (!decode_wemm_video_audio_source(request.video, s.model->config().max_frames,
-                                      kWemmJointVideoAudioMaxSeconds, &decoded, &decode_error)) {
+                                      kWemmJointVideoAudioMaxSeconds, audio_geom.second_per_window,
+                                      audio_geom.tokens_per_chunk(), &decoded, &decode_error)) {
     if (error) *error = "video input rejected for use_audio_in_video=true: " + decode_error;
     return EmbedResultKind::kRejected;
   }
@@ -2636,7 +2638,6 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_audio_request(const MultimodalR
   audio_source.source_kind = "video-audio-track";
   WemmAudioFeatures features;
   std::string feature_error;
-  const auto &audio_geom = audio_tower->geometry();
   if (!prepare_wemm_audio_features(audio_source, audio_geom.num_mel_bins, audio_geom.second_per_window,
                                    &features, &feature_error)) {
     if (error) *error = "video audio track rejected: " + feature_error;
@@ -2652,8 +2653,8 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_audio_request(const MultimodalR
   // Official path video_audio (ReadVideoAudio) uses the regular
   // split_into_groups_3vl allocation across temporal blocks.
   const bool grouped = wemm_joint_audio_group_tokens(features.audio_tokens, prepared.grid_t,
-                                                     decoded.plan.fps, &audio_group_tokens,
-                                                     &group_error);
+                                                     decoded.plan.fps, audio_geom.second_per_window,
+                                                     &audio_group_tokens, &group_error);
   if (!grouped) {
     if (error) *error = "WeMM joint audio grouping failed: " + group_error;
     return EmbedResultKind::kInternalError;

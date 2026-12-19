@@ -765,6 +765,13 @@ bool decode_wemm_video_source(const std::string &source, const WemmVideoRules &r
 
 bool decode_wemm_video_audio_source(const std::string &source, int max_frames, double max_seconds,
                                     WemmDecodedVideoAudio *out, std::string *error) {
+  return decode_wemm_video_audio_source(source, max_frames, max_seconds, kWemmAudioSecondsPerToken,
+                                        kWemmAudioTokensPerChunk, out, error);
+}
+
+bool decode_wemm_video_audio_source(const std::string &source, int max_frames, double max_seconds,
+                                    double second_per_window, int tokens_per_chunk,
+                                    WemmDecodedVideoAudio *out, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error != nullptr) *error = message;
     return false;
@@ -898,7 +905,8 @@ bool decode_wemm_video_audio_source(const std::string &source, int max_frames, d
     WemmJointVideoAudioPlan plan;
     std::string plan_error;
     if (!wemm_plan_joint_video_audio(video_start, video_end, audio_start, audio_end, max_frames,
-                                     max_seconds, &plan, &plan_error)) {
+                                     max_seconds, second_per_window, tokens_per_chunk, &plan,
+                                     &plan_error)) {
       return fail(context + ": " + plan_error);
     }
 

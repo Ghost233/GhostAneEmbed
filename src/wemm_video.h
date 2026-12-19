@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "image_decode.h"
+#include "wemm_audio.h"
 
 namespace ghostane {
 
@@ -180,6 +181,11 @@ struct WemmJointVideoAudioPlan {
   double original_common_seconds = 0.0;
   bool truncated = false;
   int frames = 0;  // sampled frame count before temporal-pair padding
+  // Audio geometry from the loaded checkpoint's audio tower. Defaults keep
+  // the 0.9B/3B contract (0.2 s per token, 150 tokens per 30 s chunk); 5B
+  // overrides them with second_per_window=0.1 and 300 tokens per chunk.
+  double second_per_window = kWemmAudioSecondsPerToken;
+  int tokens_per_chunk = kWemmAudioTokensPerChunk;
   // Filled by wemm_finalize_joint_audio_video_budget after audio decode.
   int groups = 0;
   int audio_chunks = 0;
@@ -192,6 +198,10 @@ struct WemmJointVideoAudioPlan {
 bool wemm_plan_joint_video_audio(double video_start, double video_end, double audio_start,
                                  double audio_end, int max_frames, double max_seconds,
                                  WemmJointVideoAudioPlan *out, std::string *error);
+bool wemm_plan_joint_video_audio(double video_start, double video_end, double audio_start,
+                                 double audio_end, int max_frames, double max_seconds,
+                                 double second_per_window, int tokens_per_chunk,
+                                 WemmJointVideoAudioPlan *out, std::string *error);
 bool wemm_finalize_joint_audio_video_budget(WemmJointVideoAudioPlan *plan, int audio_samples,
                                             std::string *error);
 
@@ -199,6 +209,9 @@ bool wemm_finalize_joint_audio_video_budget(WemmJointVideoAudioPlan *plan, int a
 // of audio_pad tokens across the timestamped video blocks for the path/data-URI
 // video_audio decoder (ReadVideoAudio leaves group_audio_by_pts false).
 bool wemm_joint_audio_group_tokens(int audio_tokens, int grid_t, double fps,
+                                   std::vector<int> *group_tokens, std::string *error);
+bool wemm_joint_audio_group_tokens(int audio_tokens, int grid_t, double fps,
+                                   double second_per_window,
                                    std::vector<int> *group_tokens, std::string *error);
 
 // T43a native joint template. HTTP/T38 canonical text contains one adjacent
@@ -251,6 +264,9 @@ struct WemmDecodedVideoAudio {
   std::vector<float> audio_samples;     // 16 kHz mono float32 common window
 };
 bool decode_wemm_video_audio_source(const std::string &source, int max_frames, double max_seconds,
+                                    WemmDecodedVideoAudio *out, std::string *error);
+bool decode_wemm_video_audio_source(const std::string &source, int max_frames, double max_seconds,
+                                    double second_per_window, int tokens_per_chunk,
                                     WemmDecodedVideoAudio *out, std::string *error);
 
 }  // namespace ghostane
