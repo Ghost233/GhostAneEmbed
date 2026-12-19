@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t53a-tmp/t53a-rejects/wemm_official_q6_k-k-nonfinite-d.gguf",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t53a-cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "WeMM GGUF text pack rejected: '/private/tmp/ghostane-t53a-tmp/t53a-rejects/wemm_official_q6_k-k-nonfinite-d.gguf': GGUF tensor 'blk.0.ffn_down.weight' non-finite Q6_K scale d at block 0 (raw fp16 0x7c00)",
+  "timings_ms": {
+    "process": 38.697875
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t53a-cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: WeMM GGUF text pack rejected: '/private/tmp/ghostane-t53a-tmp/t53a-rejects/wemm_official_q6_k-k-nonfinite-d.gguf': GGUF tensor 'blk.0.ffn_down.weight' non-finite Q6_K scale d at block 0 (raw fp16 0x7c00)

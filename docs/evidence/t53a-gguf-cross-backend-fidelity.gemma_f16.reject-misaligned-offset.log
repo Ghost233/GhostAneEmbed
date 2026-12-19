@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "coreml-gemma",
+  "model_source": "/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-misaligned-offset.gguf",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t53a-cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "'/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-misaligned-offset.gguf': GGUF tensor 'blk.0.attn_k.weight' data offset 276573217 is not aligned to 32 bytes",
+  "timings_ms": {
+    "process": 62.8245
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t53a-cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: '/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-misaligned-offset.gguf': GGUF tensor 'blk.0.attn_k.weight' data offset 276573217 is not aligned to 32 bytes

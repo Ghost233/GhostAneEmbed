@@ -1,0 +1,23 @@
++-o H11ANE  <class H11ANEIn, id 0x1000005b2, registered, matched, active, busy 0 (0 ms), retain 14>
+    {
+      "IOClass" = "H11ANEIn"
+      "CFBundleIdentifier" = "com.apple.driver.AppleH16ANEInterface"
+      "IOProviderClass" = "AppleARMIODevice"
+      "IOPowerManagement" = {"DevicePowerState"=0,"CurrentPowerState"=0,"CapabilityFlags"=0,"MaxPowerState"=1}
+      "IOExclaveProxy" = Yes
+      "IOProbeScore" = 10000
+      "IONameMatch" = "ane,t8132exclave"
+      "IOMatchedAtBoot" = Yes
+      "IOMatchCategory" = "IODefaultMatchCategory"
+      "SurfaceSharedEventAgentMask" = 128
+      "IOGeneralInterest" = "IOCommand is not serializable"
+      "IONameMatched" = "ane,t8132exclave"
+      "IOPersonalityPublisher" = "com.apple.driver.AppleH16ANEInterface"
+      "DeviceProperties" = {"ANEDevicePropertyANECPUSubType"=9,"ANEDevicePropertyIsInternalBuild"=No,"ANEDevicePropertyANEVersion"=256,"ANEDevicePropertyANEMinorVersion"=17,"ANEDevicePropertyANEHWBoardType"=544,"ANEDevicePropertyANEHWBoardSubType"=0,"ANEDevicePropertyNumANECores"=16,"ANEDevicePropertyTypeANEArchitectureTypeStr"="h17","ANEDevicePropertyBondedModeSupported"=0}
+      "CFBundleIdentifierKernel" = "com.apple.driver.AppleH16ANEInterface"
+      "SharedEventAgentSignalEnabled" = No
+      "IOFunctionParent00000356" = <>
+      "FirmwareLoaded" = Yes
+    }
+    
+
