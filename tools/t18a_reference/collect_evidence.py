@@ -360,12 +360,12 @@ def run_rejections(exe, sources, home, tmp_root, out_dir, prefix):
         ('mxfp4-group-16', 4, 16, 'mxfp4', None, ['mxfp4', 'group_size=16', 'mxfp4 requires group_size=32']),
         ('mxfp8-bits-4', 4, 32, 'mxfp8', None, ['mxfp8', 'bits=4', 'mxfp8 requires bits=8', 'got bits=4']),
         ('mxfp8-group-64', 8, 64, 'mxfp8', None, ['mxfp8', 'group_size=64', 'mxfp8 requires group_size=32', 'got group_size=64']),
-        ('mode-nvfp4', 4, 16, 'nvfp4', None, ["mode 'nvfp4'", 'supported modes: affine, mxfp4, mxfp8', 'reserved for T18b']),
-        ('mode-mxfp3', 4, 32, 'mxfp3', None, ["mode 'mxfp3'", 'supported modes: affine, mxfp4, mxfp8']),
+        ('mode-nvfp4', 4, 16, 'nvfp4', None, ['MLX nvfp4 tensor', '.scales', 'has shape', 'expected', 'group_size=16']),
+        ('mode-mxfp3', 4, 32, 'mxfp3', None, ["mode 'mxfp3'", 'supported modes: affine, mxfp4, mxfp8, nvfp4']),
         ('unknown-module-override', 4, 32, 'mxfp4', {'language_model.layers.0.self_attn.typo_proj': False}, ['typo_proj', 'not an EmbeddingGemma 2 text-trunk quantizable module']),
         ('override-mxfp8-bits-4', 4, 32, 'mxfp4', {'language_model.layers.0.self_attn.q_proj': override(32, 4, 'mxfp8')}, ['layers.0.self_attn.q_proj', 'mxfp8', 'bits=4', 'mxfp8 requires bits=8', 'got bits=4']),
         ('override-mxfp4-group-64', 4, 32, 'mxfp4', {'language_model.layers.0.self_attn.q_proj': override(64, 4, 'mxfp4')}, ['layers.0.self_attn.q_proj', 'mxfp4', 'group_size=64', 'mxfp4 requires group_size=32', 'got group_size=64']),
-        ('override-nvfp4', 4, 32, 'mxfp4', {'language_model.layers.0.self_attn.q_proj': override(16, 4, 'nvfp4')}, ['layers.0.self_attn.q_proj', "mode 'nvfp4'", 'reserved for T18b']),
+        ('override-nvfp4', 4, 32, 'mxfp4', {'language_model.layers.0.self_attn.q_proj': override(16, 4, 'nvfp4')}, ['layers.0.self_attn.q_proj', 'MLX nvfp4 tensor', '.scales', 'has shape', 'expected', 'group_size=16']),
     ]
     for label, bits, group_size, mode, extra, needles in config_cases:
         dirpath = make_dir(label)

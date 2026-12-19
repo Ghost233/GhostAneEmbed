@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t18b-tmp/rejects/unknown-module-override': unsupported config.quantization module key 'language_model.layers.0.self_attn.typo_proj': not an EmbeddingGemma 2 text-trunk quantizable module

@@ -1090,12 +1090,13 @@ void verify_rejection(const std::string &exe, const std::vector<SourceSpec> &spe
   {
     const std::string dir = make_dir("mode-nvfp4");
     check(write_config_with_rule(base_config, dir + "/config.json", 4, 16, "nvfp4", "", nullptr), "mode=nvfp4 derived config written");
-    run_reject(dir, {"mode 'nvfp4'", "supported modes: affine, mxfp4, mxfp8", "reserved for T18b"}, "mode=nvfp4 rejected clearly as reserved for T18b");
+    run_reject(dir, {"MLX nvfp4 tensor", ".scales", "has shape", "expected", "group_size=16"},
+               "nvfp4 mode is supported since T18b; MXFP-derived [rows, cols/32] scales rejected as wrong NVFP4 group_size=16 shape");
   }
   {
     const std::string dir = make_dir("mode-mxfp3");
     check(write_config_with_rule(base_config, dir + "/config.json", 4, 32, "mxfp3", "", nullptr), "mode=mxfp3 derived config written");
-    run_reject(dir, {"mode 'mxfp3'", "supported modes: affine, mxfp4, mxfp8"}, "unknown mode mxfp3 rejected with supported modes");
+    run_reject(dir, {"mode 'mxfp3'", "supported modes: affine, mxfp4, mxfp8, nvfp4"}, "unknown mode mxfp3 rejected with supported modes");
   }
   {
     const std::string dir = make_dir("unknown-module-override");
@@ -1130,8 +1131,8 @@ void verify_rejection(const std::string &exe, const std::vector<SourceSpec> &spe
     check(write_config_with_rule(base_config, dir + "/config.json", 4, 32, "mxfp4",
                                  "language_model.layers.0.self_attn.q_proj", &value),
           "override nvfp4 derived config written");
-    run_reject(dir, {"layers.0.self_attn.q_proj", "mode 'nvfp4'", "reserved for T18b"},
-               "per-module nvfp4 override rejected as reserved for T18b");
+    run_reject(dir, {"layers.0.self_attn.q_proj", "MLX nvfp4 tensor", ".scales", "has shape", "expected", "group_size=16"},
+               "per-module nvfp4 override is supported since T18b; MXFP-derived scales rejected as wrong NVFP4 group_size=16 shape");
   }
   {
     const std::string dir = make_dir("missing-tokenizer");
