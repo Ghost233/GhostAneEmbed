@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t53b2-tmp/t53b2-rejects/wrong-global-scale-shape",
+  "cache_root": "/private/tmp/ghostane-t53b2-tmp/t53b2-rejects/cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "invalid MLX NVFP4 WeMM source: MLX nvfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.global_scale' has shape [1] and byte size 4, expected [] scalar F32 (4 bytes) for global_scale (mode=nvfp4, bits=4, group_size=16)",
+  "timings_ms": {
+    "process": 11.621834
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /private/tmp/ghostane-t53b2-tmp/t53b2-rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: invalid MLX NVFP4 WeMM source: MLX nvfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.global_scale' has shape [1] and byte size 4, expected [] scalar F32 (4 bytes) for global_scale (mode=nvfp4, bits=4, group_size=16)
