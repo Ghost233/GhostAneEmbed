@@ -100,6 +100,7 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   EmbedResultKind embed_text(const TextRequest &request, EmbeddingVector *out,
                              std::string *error) const override;
   // One flat single-image/image+text or single-audio/audio+text sample.
+  // T35: ordered multi-image documents remain explicitly rejected here.
   // Image: CPU FP32 WeMM vision tower + merger/projector, native WeMM
   // <|vision_start|><|image_pad|>*N<|vision_end|> template. Audio: CPU FP32
   // Whisper encoder + Q-Former + audio_proj, native <|audio|> template with

@@ -36,6 +36,11 @@ void check(bool condition, const std::string &what) {
   }
 }
 
+bool integer_is(const ghostane::json::Value *value, int64_t expected) {
+  return value != nullptr && value->type == ghostane::json::Value::Type::Number && value->number_is_integer &&
+         value->integer == expected;
+}
+
 bool contains(const std::string &text, const std::string &needle) {
   return text.find(needle) != std::string::npos;
 }
@@ -286,6 +291,7 @@ class FakeVisionBackend final : public ghostane::EmbeddingBackend {
                                            std::string *error) const override {
     ++text_calls;
     last_text = text;
+    seen_text_order.push_back(text);
     if (text_kind != ghostane::EmbedResultKind::kOk) {
       if (error) *error = text_error;
       return text_kind;
@@ -315,6 +321,7 @@ class FakeVisionBackend final : public ghostane::EmbeddingBackend {
   mutable int text_calls = 0;
   mutable int multimodal_calls = 0;
   mutable std::string last_text;
+  mutable std::vector<std::string> seen_text_order;
   mutable ghostane::MultimodalRequest last_request;
   std::size_t token_count = 268;
   ghostane::EmbedResultKind text_kind = ghostane::EmbedResultKind::kOk;
@@ -392,10 +399,11 @@ void test_http_multimodal_contract() {
   check(response.status == 400, "non-string image field rejected");
   response = post(R"({"input":{"image":["/tmp/a.png","/tmp/b.png"]}})", &backend);
   check(response.status == 400 && contains(response.body, "multiple images"),
-        "multiple images in one flat object are explicitly rejected in this build");
+        "multiple images in one flat image field are explicitly rejected; ordered parts carry multi-image documents");
   response = post(R"({"input":[{"image":"/tmp/a.png"},{"image":"/tmp/b.png"}]})", &backend);
-  check(response.status == 400 && contains(response.body, "multiple images"),
-        "multiple images across ordered parts are explicitly rejected in this build");
+  check(response.status == 200 && backend.last_request.images == std::vector<std::string>({"/tmp/a.png", "/tmp/b.png"}) &&
+            backend.last_request.text == "<|image|> <|image|>",
+        "multiple images across ordered flat parts are forwarded in order as one multi-image sample");
   response = post(R"({"input":{"audio":["/tmp/a.wav","/tmp/b.wav"]}})", &backend);
   check(response.status == 400 && contains(response.body, "multiple audio"),
         "multiple audio values are explicitly rejected (single audio is T36-supported)");
@@ -439,6 +447,193 @@ void test_http_multimodal_contract() {
         "batch string array rejects with single string diagnostic");
   response = post(R"({"input":[]})", &backend);
   check(response.status == 400 && contains(response.body, "single string"), "empty input array rejected");
+}
+
+void test_interleaved_multi_image_and_messages() {
+  std::printf("\n[interleaved multi-image flat documents, mixed batch and messages]\n");
+  FakeVisionBackend backend;
+  backend.metadata_.modalities = {"text", "image"};
+  backend.token_count = 531;
+
+  // Interleaved two-image flat document: one vector, exact part order and prompt.
+  auto response = post(
+      R"({"input":[{"text":"before"},{"image":"/tmp/a.png"},{"text":"middle"},{"image":"/tmp/b.png"},{"text":"after"}]})",
+      &backend);
+  check(response.status == 200 && backend.multimodal_calls == 1 && backend.text_calls == 0,
+        "interleaved two-image flat document calls multimodal backend once and returns one vector");
+  check(backend.last_request.text == "before <|image|> middle <|image|> after" &&
+            backend.last_request.images == std::vector<std::string>({"/tmp/a.png", "/tmp/b.png"}),
+        "interleaved flat document keeps both image positions and image sources in order");
+  {
+    std::string parse_error;
+    const auto root = ghostane::json::parse(response.body, &parse_error);
+    const auto *data = root ? root->find("data") : nullptr;
+    check(root && data && data->array.size() == 1 && integer_is(data->array[0].find("index"), 0) &&
+              integer_is(root->find("usage")->find("prompt_tokens"), 531),
+          "interleaved flat document returns exactly one data[0] sample with summed sequence token usage");
+  }
+  // Swapping image sources keeps the prompt but swaps the backend image order.
+  response = post(
+      R"({"input":[{"text":"before"},{"image":"/tmp/b.png"},{"text":"middle"},{"image":"/tmp/a.png"},{"text":"after"}]})",
+      &backend);
+  check(response.status == 200 && backend.last_request.images == std::vector<std::string>({"/tmp/b.png", "/tmp/a.png"}) &&
+            backend.last_request.text == "before <|image|> middle <|image|> after",
+        "swapped images keep placeholder positions and reorder the ordered image vector");
+  // Explicit placeholders map to images in placeholder occurrence order.
+  response = post(
+      R"({"input":[{"text":"x <|image|> y <|image|> z"},{"image":"/tmp/a.png"},{"image":"data:image/png;base64,AAAA"}]})",
+      &backend);
+  check(response.status == 200 && backend.last_request.text == "x <|image|> y <|image|> z" &&
+            backend.last_request.images == std::vector<std::string>({"/tmp/a.png", "data:image/png;base64,AAAA"}),
+        "explicit multi-image placeholders keep text position and accept a following data URI");
+  int calls_before = backend.multimodal_calls;
+  response = post(R"({"input":[{"text":"only one placeholder <|image|>"},{"image":"/tmp/a.png"},{"image":"/tmp/b.png"}]})", &backend);
+  check(response.status == 400 && contains(response.body, "placeholder") && backend.multimodal_calls == calls_before,
+        "explicit placeholder count mismatch is rejected 400 before the backend");
+
+  // Single messages group: content order defines image placeholder positions.
+  backend.last_request = {};
+  backend.text_calls = 0;
+  backend.multimodal_calls = 0;
+  backend.token_count = 531;
+  response = post(
+      R"({"messages":[{"role":"user","content":[{"type":"text","text":"before"},{"type":"image","image":"/tmp/a.png"},{"type":"text","text":"middle"},{"type":"image_url","image_url":{"url":"/tmp/b.png"}},{"type":"text","text":"after"}]}]})",
+      &backend);
+  check(response.status == 200 && backend.multimodal_calls == 1 && backend.text_calls == 0,
+        "messages content image+text interleaving forms one multimodal sample");
+  check(backend.last_request.text == "before <|image|> middle <|image|> after" &&
+            backend.last_request.images == std::vector<std::string>({"/tmp/a.png", "/tmp/b.png"}),
+        "messages content order maps text and both image sources to the canonical prompt");
+  {
+    std::string parse_error;
+    const auto root = ghostane::json::parse(response.body, &parse_error);
+    const auto *data = root ? root->find("data") : nullptr;
+    check(root && data && data->array.size() == 1 && integer_is(data->array[0].find("index"), 0),
+          "single messages image group returns one vector");
+  }
+
+  // Multiple messages groups: each group is one independent sample in order;
+  // groups mix text-only and interleaved image documents.
+  backend.text_calls = 0;
+  backend.multimodal_calls = 0;
+  backend.last_text.clear();
+  backend.last_request = {};
+  backend.token_count = 531;
+  response = post(
+      R"({"messages":[[{"role":"user","content":[{"type":"text","text":"before"},{"type":"image","image":"/tmp/a.png"},{"type":"text","text":"middle"},{"type":"image","image":"/tmp/b.png"},{"type":"text","text":"after"}]}],[{"role":"user","content":"plain text group"}],[{"role":"user","content":[{"type":"image","image":"/tmp/b.png"}]}]],"dimensions":128})",
+      &backend);
+  check(response.status == 200 && backend.multimodal_calls == 2 && backend.text_calls == 1,
+        "multi-group messages evaluates three groups with two interleaved image samples and one text sample");
+  {
+    std::string parse_error;
+    const auto root = ghostane::json::parse(response.body, &parse_error);
+    const auto *data = root ? root->find("data") : nullptr;
+    const auto *usage = root ? root->find("usage") : nullptr;
+    check(root && data && data->array.size() == 3 && integer_is(data->array[0].find("index"), 0) &&
+              integer_is(data->array[1].find("index"), 1) && integer_is(data->array[2].find("index"), 2) &&
+              data->array[0].find("embedding")->array.size() == 128 && data->array[1].find("embedding")->array.size() == 128 &&
+              data->array[2].find("embedding")->array.size() == 128 && usage &&
+              integer_is(usage->find("prompt_tokens"), 531 * 3),
+          "multi-group messages returns one indexed vector per group with summed token usage");
+  }
+
+  // Flat mixed batch: plain text strings and flat image-text objects in one ordered batch.
+  backend.text_calls = 0;
+  backend.multimodal_calls = 0;
+  backend.seen_text_order.clear();
+  backend.token_count = 9;
+  response = post(
+      R"({"input":["first plain", {"image":"/tmp/a.png",{"text":"caption"}},"last plain"]})", &backend);
+  check(response.status == 400, "malformed object inside a mixed flat batch is rejected 400");
+  response = post(
+      R"({"input":["first plain",{"image":"/tmp/a.png","text":"caption"},"last plain"]})", &backend);
+  check(response.status == 200 && backend.multimodal_calls == 1 && backend.text_calls == 2 &&
+            backend.last_request.text == "caption <|image|>" &&
+            backend.last_request.images == std::vector<std::string>({"/tmp/a.png"}),
+        "flat mixed batch evaluates plain-text and flat image-text entries as independent samples in order");
+  {
+    std::string parse_error;
+    const auto root = ghostane::json::parse(response.body, &parse_error);
+    const auto *data = root ? root->find("data") : nullptr;
+    check(root && data && data->array.size() == 3 && integer_is(data->array[0].find("index"), 0) &&
+              integer_is(data->array[1].find("index"), 1) && integer_is(data->array[2].find("index"), 2) &&
+              integer_is(root->find("usage")->find("prompt_tokens"), 27),
+          "mixed flat batch returns one indexed vector per entry and usage sums all three evaluations");
+  }
+
+  // All-text flat objects form a text sample batch; media arrays remain one document.
+  backend.text_calls = 0;
+  backend.multimodal_calls = 0;
+  response = post(R"({"input":[{"text":"alpha"},{"text":"beta"}]})", &backend);
+  check(response.status == 200 && backend.text_calls == 2 && backend.multimodal_calls == 0,
+        "array of text-only flat objects is an ordered text sample batch");
+  // Text-only general batches keep the shared prompt_name / non-raw conflict rule.
+  const int conflict_text_calls = backend.text_calls;
+  for (const char *body : {R"({"input":["a plain text group",{"text":"another"}],"input_type":"query","prompt_name":"STS"})",
+                           R"({"input":[{"text":"a plain text group","input_type":"query"}],"prompt_name":"STS"})"}) {
+    response = post(body, &backend);
+    check(response.status == 400 && contains(response.body, "cannot be combined") &&
+              contains(response.body, "prompt_name") && backend.text_calls == conflict_text_calls,
+          "general text batch rejects prompt_name combined with non-raw input_type before backend");
+  }
+
+  // Remote media never reaches the backend in any interleaved form.
+  calls_before = backend.multimodal_calls;
+  const int text_before = backend.text_calls;
+  response = post(R"({"input":[{"text":"x"},{"image":"https://example.com/a.png"},{"image":"/tmp/b.png"}]})", &backend);
+  check(response.status == 400 && contains(response.body, "remote") && contains(response.body, "never downloads") &&
+            backend.multimodal_calls == calls_before && backend.text_calls == text_before,
+        "remote URL in ordered multi-image parts is rejected 400 before evaluation");
+  response = post(R"({"messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"image","image":"http://example.com/a.png"}]}]})",
+                  &backend);
+  check(response.status == 400 && contains(response.body, "remote") && contains(response.body, "never downloads") &&
+            backend.multimodal_calls == calls_before && backend.text_calls == text_before,
+        "remote URL in messages image part is rejected 400 before evaluation");
+  response = post(R"({"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}]})",
+                  &backend);
+  check(response.status == 400 && contains(response.body, "remote") && backend.multimodal_calls == calls_before,
+        "remote image_url content part is rejected 400 before evaluation");
+
+  // Unsupported messages part types and invalid shapes stay explicit 400.
+  response = post(R"({"messages":[{"role":"user","content":[{"type":"audio","audio":"/tmp/a.wav"}]}]})", &backend);
+  check(response.status == 400 && contains(response.body, "unsupported content part type 'audio'"),
+        "messages audio part remains explicitly rejected");
+  response = post(R"({"messages":[{"role":"user","content":[{"type":"image"}]}]})", &backend);
+  check(response.status == 400 && contains(response.body, "image"), "messages image part missing source is rejected");
+  response = post(R"({"messages":[{"role":"user","content":[{"type":"image","image":42}]}]})", &backend);
+  check(response.status == 400 && contains(response.body, "image"), "messages image part non-string source is rejected");
+  response = post(R"({"messages":[{"role":"user","content":[{"type":"image","image":"/tmp/a.png","extra":1}]}]})", &backend);
+  check(response.status == 400 && contains(response.body, "unknown field"), "messages image part unknown field is rejected");
+  response = post(R"({"messages":[{"role":"user","content":[{"type":"image_url","image_url":42}]}]})", &backend);
+  check(response.status == 400 && contains(response.body, "image_url"), "messages image_url malformed shape is rejected");
+
+  // Task prefixes and configured prompts stay text-only for interleaved images.
+  response = post(
+      R"({"input":[{"text":"before"},{"image":"/tmp/a.png"},{"image":"/tmp/b.png"}],"input_type":"query"})", &backend);
+  check(response.status == 400 && contains(response.body, "text-only"),
+        "interleaved multi-image request with non-raw input_type is rejected");
+  response = post(
+      R"({"messages":[{"role":"user","content":[{"type":"image","image":"/tmp/a.png"}]}],"prompt_name":"STS"})", &backend);
+  check(response.status == 400 && contains(response.body, "text-only"),
+        "messages image group with prompt_name is rejected as text-only option");
+
+  // Missing vision tower maps to 501 for multi-image/messages paths as well.
+  backend.multimodal_kind = ghostane::EmbedResultKind::kNotImplemented;
+  backend.multimodal_error = "image input is not available: no vision resources; text-only requests remain fully available";
+  response = post(R"({"input":[{"image":"/tmp/a.png"},{"image":"/tmp/b.png"}]})", &backend);
+  check(response.status == 501 && contains(response.body, "vision resources"),
+        "missing vision tower maps multi-image requests to explicit HTTP 501");
+  response = post(R"({"messages":[{"role":"user","content":[{"type":"image","image":"/tmp/a.png"}]}]})", &backend);
+  check(response.status == 501 && contains(response.body, "vision resources"),
+        "missing vision tower maps messages image requests to explicit HTTP 501");
+  backend.multimodal_kind = ghostane::EmbedResultKind::kOk;
+  backend.multimodal_error.clear();
+
+  // Recovery after rejections.
+  backend.multimodal_calls = 0;
+  response = post(R"({"input":[{"image":"/tmp/a.png"},{"image":"/tmp/b.png"}]})", &backend);
+  check(response.status == 200 && backend.multimodal_calls == 1,
+        "valid multi-image request recovers after rejected requests");
 }
 
 void test_cli_mmproj() {
@@ -518,6 +713,7 @@ int main(int argc, char **argv) {
   test_decode_fixtures(images_dir);
   test_target_size_and_preprocessing(images_dir);
   test_http_multimodal_contract();
+  test_interleaved_multi_image_and_messages();
   test_cli_mmproj();
   test_resource_resolution();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
