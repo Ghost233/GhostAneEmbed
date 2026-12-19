@@ -38,6 +38,36 @@ inline constexpr int kWemmVisionStartTokenId = 248053;
 inline constexpr int kWemmVisionEndTokenId = 248054;
 inline constexpr int kWemmEmbeddingTokenId = 248077;
 
+// Config-driven Qwen3.5 vision tower geometry (defaults match Omni-0.9B).
+// Parsed from model config.json by parse_wemm_vision_config_json so 0.9B, 2B,
+// 3B, 4B, 5B, and 9B checkpoints share the same tower implementation.
+struct WemmVisionGeometry {
+  int depth = kWemmVisionDepth;
+  int hidden_size = kWemmVisionHidden;
+  int num_heads = kWemmVisionHeads;
+  int intermediate_size = kWemmVisionIntermediate;
+  int out_hidden_size = kWemmVisionOutHidden;
+  int in_channels = kWemmImageChannels;
+  int patch_size = kWemmImagePatchSize;
+  int temporal_patch_size = kWemmImageTemporalPatchSize;
+  int spatial_merge_size = kWemmImageSpatialMergeSize;
+  int num_position_embeddings = kWemmVisionPosRows;
+
+  int head_dim() const { return num_heads > 0 ? hidden_size / num_heads : 0; }
+  int pos_grid_side() const;
+  int merge_unit() const { return spatial_merge_size * spatial_merge_size; }
+  int merged_dim() const { return merge_unit() * hidden_size; }
+  int patch_channels() const { return in_channels * temporal_patch_size * patch_size * patch_size; }
+  std::size_t weight_tensor_count() const {
+    return static_cast<std::size_t>(3 + depth * 12 + 6);
+  }
+  std::size_t weight_bytes_fp32() const;
+};
+
+// Parses and validates vision_config + special token ids from model_dir/config.json.
+bool parse_wemm_vision_config_json(const std::string &model_dir, WemmVisionGeometry *out,
+                                   std::string *error);
+
 // Output of official Qwen2VLFast-style image preprocessing.
 struct WemmImagePreprocessInfo {
   int original_width = 0;
@@ -158,6 +188,7 @@ class WemmVisionTower {
   ~WemmVisionTower();
 
   const WemmVisionLoadInfo &load_info() const;
+  const WemmVisionGeometry &geometry() const;
 
   // Runs patch embed -> 12 blocks -> merger/projector on prepared inputs.
   // image_embeds is [merged_tokens, 1024] FP32.

@@ -292,6 +292,8 @@ bool WemmEmbeddingEngine::Impl::ensure_vision_loaded(std::string *error, bool pr
     info.vision_profile = v.profile;
     info.vision_compute_units = v.compute_units;
     info.vision_blocks = v.blocks;
+    info.vision_hidden = v.hidden;
+    info.vision_out_hidden = v.out_hidden;
     info.vision_weight_tensors = v.weight_tensors;
     info.vision_weight_bytes_fp32 = v.weight_bytes_fp32;
     info.vision_load_ms = v.load_ms;
@@ -357,6 +359,9 @@ bool WemmEmbeddingEngine::Impl::ensure_audio_loaded(std::string *error, bool pre
     info.audio_resource_bytes = a.resource_bytes;
     info.audio_whisper_layers = a.whisper_layers;
     info.audio_qformer_layers = a.qformer_layers;
+    info.audio_hidden = a.hidden;
+    info.audio_out_hidden = a.out_hidden;
+    info.audio_mel_bins = a.mel_bins;
     info.audio_weight_tensors = a.weight_tensors;
     info.audio_weight_bytes_fp32 = a.weight_bytes_fp32;
     info.audio_load_ms = a.load_ms;
@@ -735,29 +740,15 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     s.info.vision_source_tensors = v.source_tensors;
     s.info.vision_tensor_type_counts = v.tensor_type_counts;
     s.info.vision_blocks = v.blocks;
+    s.info.vision_hidden = v.hidden;
+    s.info.vision_out_hidden = v.out_hidden;
     s.info.vision_weight_tensors = v.weight_tensors;
     s.info.vision_weight_bytes_fp32 = v.weight_bytes_fp32;
     s.info.vision_peak_rss_bytes = v.peak_rss_bytes;
     s.info.vision_load_ms = v.load_ms;
     s.vision = std::move(vision);
   };
-  const bool vision_tower_supported = cfg.hidden_size == kWemmVisionOutHidden;
-  if (!gguf_source && !vision_tower_supported) {
-    s.info.vision_available = false;
-    s.info.vision_state = "unavailable";
-    s.info.vision_detail = "vision tower geometry is not yet adapted for hidden_size=" +
-                           std::to_string(cfg.hidden_size) + " (implemented: " +
-                           std::to_string(kWemmVisionOutHidden) +
-                           "); text-only serving active, image/video requests return HTTP 501";
-    s.info.vision_source_format = "none";
-    s.info.vision_source_file.clear();
-    s.info.vision_source_sha256.clear();
-    s.info.vision_source_dtype.clear();
-    s.info.vision_architecture.clear();
-    s.info.vision_projector_type.clear();
-    s.info.vision_source_tensors = 0;
-    s.info.vision_tensor_type_counts.clear();
-  } else if (!gguf_source) {
+  if (!gguf_source) {
     WemmVisionLoadInfo probe_info;
     std::string probe_error;
     if (WemmVisionTower::probe(options.model_dir, &probe_info, &probe_error)) {
@@ -767,6 +758,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       s.info.vision_profile = probe_info.profile;
       s.info.vision_compute_units = probe_info.compute_units;
       s.info.vision_source_format = probe_info.source_format.empty() ? "safetensors" : probe_info.source_format;
+      s.info.vision_source_path = probe_info.source_path;
       s.info.vision_source_file = probe_info.source_file.empty() ? "model.safetensors" : probe_info.source_file;
       s.info.vision_source_dtype = probe_info.source_dtype;
       s.info.vision_architecture = probe_info.architecture;
@@ -774,6 +766,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       s.info.vision_source_tensors = probe_info.source_tensors;
       s.info.vision_tensor_type_counts = probe_info.tensor_type_counts;
       s.info.vision_blocks = probe_info.blocks;
+      s.info.vision_hidden = probe_info.hidden;
+      s.info.vision_out_hidden = probe_info.out_hidden;
       s.info.vision_weight_tensors = probe_info.weight_tensors;
       s.info.vision_weight_bytes_fp32 = probe_info.weight_bytes_fp32;
     } else if (wemm_vision_weights_present(options.model_dir, &vision_detail)) {
@@ -783,6 +777,13 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       s.info.vision_state = "unavailable";
       s.info.vision_detail = vision_detail;
       s.info.vision_source_format = "none";
+      s.info.vision_source_file.clear();
+      s.info.vision_source_sha256.clear();
+      s.info.vision_source_dtype.clear();
+      s.info.vision_architecture.clear();
+      s.info.vision_projector_type.clear();
+      s.info.vision_source_tensors = 0;
+      s.info.vision_tensor_type_counts.clear();
     }
   } else if (gguf_source && !companions.vision_mmproj.empty()) {
     std::string vision_load_error;
@@ -828,6 +829,9 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     s.info.audio_resource_bytes = a.resource_bytes;
     s.info.audio_whisper_layers = a.whisper_layers;
     s.info.audio_qformer_layers = a.qformer_layers;
+    s.info.audio_hidden = a.hidden;
+    s.info.audio_out_hidden = a.out_hidden;
+    s.info.audio_mel_bins = a.mel_bins;
     s.info.audio_weight_tensors = a.weight_tensors;
     s.info.audio_weight_bytes_fp32 = a.weight_bytes_fp32;
     s.info.audio_peak_rss_bytes = a.peak_rss_bytes;
@@ -849,13 +853,6 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     }
     copy_audio_info(probe_info);
     audio_resource_sha256 = sha256_file(companions.audio_mmproj);
-  } else if (!gguf_source && cfg.hidden_size != kWemmAudioOutputHidden) {
-    s.info.audio_available = false;
-    s.info.audio_state = "unavailable";
-    s.info.audio_detail = "audio tower geometry is not yet adapted for hidden_size=" +
-                          std::to_string(cfg.hidden_size) + " (implemented: " +
-                          std::to_string(kWemmAudioOutputHidden) +
-                          "); text-only serving active, audio requests return HTTP 501";
   } else if (!gguf_source && wemm_audio_weights_present(options.model_dir, &audio_detail)) {
     WemmAudioLoadInfo probe_info;
     std::string probe_error;
@@ -1028,8 +1025,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       vision.profile = s.info.vision_profile;
       vision.compute_units = s.info.vision_compute_units;
       vision.blocks = s.info.vision_blocks;
-      vision.hidden = kWemmVisionHidden;
-      vision.out_hidden = kWemmVisionOutHidden;
+      vision.hidden = s.info.vision_hidden;
+      vision.out_hidden = s.info.vision_out_hidden;
       vision.source_tensors = s.info.vision_source_tensors;
       vision.weight_tensors = s.info.vision_weight_tensors;
       vision.weight_bytes_fp32 = s.info.vision_weight_bytes_fp32;
@@ -1041,8 +1038,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       vision.format = "none";
       vision.profile = s.info.vision_profile;
       vision.compute_units = s.info.vision_compute_units;
-      vision.hidden = vision_tower_supported ? kWemmVisionHidden : 0;
-      vision.out_hidden = vision_tower_supported ? kWemmVisionOutHidden : 0;
+      vision.hidden = 0;
+      vision.out_hidden = 0;
       vision.detail = s.info.vision_detail;
     }
     s.metadata.vision_source = std::move(vision);
@@ -1179,7 +1176,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                  s.info.vision_source_path.c_str(), s.info.vision_source_sha256.c_str(),
                  s.info.vision_source_dtype.c_str(), s.info.vision_architecture.c_str(),
                  s.info.vision_projector_type.c_str(), s.info.vision_source_tensors,
-                 s.info.vision_blocks, kWemmVisionHidden, kWemmVisionOutHidden,
+                 s.info.vision_blocks, s.info.vision_hidden, s.info.vision_out_hidden,
                  s.info.vision_weight_tensors, s.info.vision_weight_bytes_fp32, s.info.vision_load_ms,
                  static_cast<double>(s.info.vision_peak_rss_bytes) / (1024.0 * 1024.0),
                  serving_modalities.c_str(),
@@ -1192,7 +1189,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                  "modalities=[%s] text_trunk=device=privateANE+CPU profile=%s "
                  "note=lazy-load-on-first-image-video-request-or-preload-before-readiness\n",
                  kProgramName, s.info.vision_profile.c_str(), s.info.vision_compute_units.c_str(),
-                 s.info.vision_blocks, kWemmVisionHidden, kWemmVisionOutHidden,
+                 s.info.vision_blocks, s.info.vision_hidden, s.info.vision_out_hidden,
                  s.info.vision_weight_tensors, s.info.vision_weight_bytes_fp32,
                  serving_modalities.c_str(), s.info.effective_profile.c_str());
   } else {
@@ -1213,8 +1210,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                  kProgramName, s.info.audio_profile.c_str(), s.info.audio_compute_units.c_str(),
                  s.info.audio_format.c_str(), s.info.audio_source_dtype.c_str(),
                  s.info.audio_weight_source.c_str(), s.info.audio_resource_path.c_str(),
-                 s.info.audio_whisper_layers, s.info.audio_qformer_layers, kWemmAudioWhisperHidden,
-                 kWemmAudioOutputHidden, s.info.audio_weight_tensors, s.info.audio_weight_bytes_fp32,
+                 s.info.audio_whisper_layers, s.info.audio_qformer_layers, s.info.audio_hidden,
+                 s.info.audio_out_hidden, s.info.audio_weight_tensors, s.info.audio_weight_bytes_fp32,
                  s.info.audio_resource_bytes,
                  s.info.audio_load_ms,
                  static_cast<double>(s.info.audio_peak_rss_bytes) / (1024.0 * 1024.0),
@@ -1232,8 +1229,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                  kProgramName, s.info.audio_profile.c_str(), s.info.audio_compute_units.c_str(),
                  s.info.audio_format.c_str(), s.info.audio_source_dtype.c_str(),
                  s.info.audio_weight_source.c_str(), s.info.audio_resource_path.c_str(),
-                 s.info.audio_whisper_layers, s.info.audio_qformer_layers, kWemmAudioWhisperHidden,
-                 kWemmAudioOutputHidden, s.info.audio_weight_tensors, s.info.audio_weight_bytes_fp32,
+                 s.info.audio_whisper_layers, s.info.audio_qformer_layers, s.info.audio_hidden,
+                 s.info.audio_out_hidden, s.info.audio_weight_tensors, s.info.audio_weight_bytes_fp32,
                  s.info.audio_resource_bytes,
                  serving_modalities.c_str(),
                  s.info.effective_profile.c_str());
@@ -1879,6 +1876,10 @@ EmbedResultKind WemmEmbeddingEngine::embed_interleaved_request(
   std::vector<int> audio_token_counts;
   std::vector<std::string> audio_blocks;
   WemmAudioFeatures combined_audio;
+  if (audio_tower) {
+    combined_audio.mel_bins = audio_tower->geometry().num_mel_bins;
+    combined_audio.second_per_window = audio_tower->geometry().second_per_window;
+  }
   double image_decode_ms = 0.0, image_preprocess_ms = 0.0, vision_forward_ms = 0.0;
   double audio_decode_ms = 0.0, audio_features_ms = 0.0, audio_forward_ms = 0.0;
   std::size_t image_seen = 0, audio_seen = 0;
@@ -1957,7 +1958,9 @@ EmbedResultKind WemmEmbeddingEngine::embed_interleaved_request(
     const double features_start = now_ms();
     WemmAudioFeatures features;
     std::string feature_error;
-    if (!prepare_wemm_audio_features(decoded, &features, &feature_error)) {
+    const auto &audio_geom = audio_tower->geometry();
+    if (!prepare_wemm_audio_features(decoded, audio_geom.num_mel_bins, audio_geom.second_per_window,
+                                     &features, &feature_error)) {
       if (error) {
         *error = "audio input rejected (audio at index " + std::to_string(audio_seen) +
                  " of " + std::to_string(audio_count) + "): " + feature_error;
@@ -1970,7 +1973,9 @@ EmbedResultKind WemmEmbeddingEngine::embed_interleaved_request(
     if (standalone_audio) {
       WemmAudioGroups groups;
       std::string group_error;
-      if (!wemm_build_audio_groups(features.sample_count, features.chunks, &groups, &group_error)) {
+      if (!wemm_build_audio_groups(features.sample_count, features.chunks,
+                                   audio_geom.second_per_window, audio_geom.tokens_per_chunk(),
+                                   &groups, &group_error)) {
         if (error) *error = "WeMM audio grouping failed: " + group_error;
         return EmbedResultKind::kInternalError;
       }
@@ -2371,14 +2376,18 @@ EmbedResultKind WemmEmbeddingEngine::embed_audio_request(const MultimodalRequest
   const double audio_start = now_ms();
   WemmAudioFeatures features;
   std::string feature_error;
-  if (!prepare_wemm_audio_features(decoded, &features, &feature_error)) {
+  const auto &audio_geom = audio_tower->geometry();
+  if (!prepare_wemm_audio_features(decoded, audio_geom.num_mel_bins, audio_geom.second_per_window,
+                                   &features, &feature_error)) {
     if (error) *error = "audio input rejected: " + feature_error;
     return EmbedResultKind::kRejected;
   }
   const double features_ms = now_ms() - audio_start;
   WemmAudioGroups groups;
   std::string group_error;
-  if (!wemm_build_audio_groups(features.sample_count, features.chunks, &groups, &group_error)) {
+  if (!wemm_build_audio_groups(features.sample_count, features.chunks,
+                               audio_geom.second_per_window, audio_geom.tokens_per_chunk(),
+                               &groups, &group_error)) {
     if (error) *error = "WeMM audio grouping failed: " + group_error;
     return EmbedResultKind::kInternalError;
   }
@@ -2573,7 +2582,9 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_audio_request(const MultimodalR
   audio_source.source_kind = "video-audio-track";
   WemmAudioFeatures features;
   std::string feature_error;
-  if (!prepare_wemm_audio_features(audio_source, &features, &feature_error)) {
+  const auto &audio_geom = audio_tower->geometry();
+  if (!prepare_wemm_audio_features(audio_source, audio_geom.num_mel_bins, audio_geom.second_per_window,
+                                   &features, &feature_error)) {
     if (error) *error = "video audio track rejected: " + feature_error;
     return EmbedResultKind::kRejected;
   }
