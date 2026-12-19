@@ -543,6 +543,7 @@ Value MilProgram::dequantize_int8_to_fp16_scalar(const Value &input, std::uint16
   validate_scalar_scale_bits(scale_fp16_bits, "dequantize");
   const Value scale = const_f16_bits({scale_fp16_bits}, {});
   return op("dequantize", {{"input", {input}}, {"scale", {scale}}}, kDataTypeFloat16, input.shape);
+}
 
 Value MilProgram::constexpr_blockwise_shift_scale(WeightBlobStore &store,
                                                   const std::vector<std::uint8_t> &packed_int4_data,
