@@ -88,6 +88,7 @@ add_library(ghostane_core STATIC
   src/wemm_tokenizer.cpp
   src/wemm_video.cpp
   src/wemm_vision.cpp
+  src/wemm_vision_gguf.cpp
   src/wemm_weights.cpp)
 set_source_files_properties(src/gemma_embedding.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties(src/gemma_vision.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
@@ -159,6 +160,26 @@ if(BUILD_TESTING)
   target_link_libraries(wemm_vision_tests PRIVATE ghostane_core)
   target_compile_options(wemm_vision_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_vision COMMAND wemm_vision_tests)
+
+  add_executable(wemm_vision_gguf_tests tests/wemm_vision_gguf_tests.cpp)
+  target_link_libraries(wemm_vision_gguf_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_vision_gguf_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_vision_gguf COMMAND wemm_vision_gguf_tests)
+
+  # T44a: real WeMM GGUF language pack + independent read-only clip mmproj
+  # vision resource acceptance. Skips (77) when external read-only inputs are
+  # absent; optional writable prepared-weight cache stays outside the repo.
+  set(GHOSTANE_T44A_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/t44a_reference/references/WeMM-Embedding-Omni-0.9B-mmproj" CACHE PATH "T44a same-source vision references for blackbox tests")
+  set(GHOSTANE_T44A_TEST_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for WeMM GGUF vision blackbox tests")
+  add_executable(wemm_vision_gguf_blackbox_tests tests/wemm_vision_gguf_blackbox_tests.cpp)
+  target_link_libraries(wemm_vision_gguf_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_vision_gguf_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_vision_gguf_blackbox
+    COMMAND wemm_vision_gguf_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "${GHOSTANE_T44A_REFERENCE_DIR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_vision_reference/images"
+            "$<IF:$<BOOL:${GHOSTANE_T44A_TEST_CACHE_DIR}>,${GHOSTANE_T44A_TEST_CACHE_DIR},$ENV{GHOSTANE_T44A_TEST_CACHE_DIR}>")
+  set_tests_properties(wemm_vision_gguf_blackbox PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
 
   add_executable(wemm_video_tests tests/wemm_video_tests.cpp)
   target_link_libraries(wemm_video_tests PRIVATE ghostane_core)

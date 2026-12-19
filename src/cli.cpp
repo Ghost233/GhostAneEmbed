@@ -612,6 +612,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "options '--chunk-sizes' / '--chunk-reference-dir' are only valid with '--chunk-state-check'";
       return result;
     }
+    if (!result.options.mmproj.empty() && result.options.model.empty()) {
+      result.error = "option '--mmproj' requires '-m' / '--model' naming a text model or WeMM GGUF text pack";
+      return result;
+    }
   }
   return result;
 }
@@ -668,6 +672,22 @@ std::string help_text() {
          "                             (image/video requests return explicit HTTP 501).\n"
          "                             The vision tower stays unloaded at startup and is compiled,\n"
          "                             cached and loaded lazily on the first image/video request.\n"
+         "                             For a WeMM GGUF text pack (-m language-*.gguf), --mmproj\n"
+         "                             instead names a separate read-only WeMM-0.9B clip vision\n"
+         "                             projection GGUF (general.architecture=clip, general.type=\n"
+         "                             mmproj, clip.has_vision_encoder=true, clip.projector_type=\n"
+         "                             qwen3vl_merger; official F16/F32 or per-tensor Q8_0/K-quant).\n"
+         "                             It is mmap-read O_RDONLY, validates the 12-block 768-d vision\n"
+         "                             geometry, [0.5,0.5,0.5] normalization and exact 154-GGUF /\n"
+         "                             153-canonical tensor inventory; mismatched architecture,\n"
+         "                             missing/extra/duplicate/corrupt/wrong-type tensors exit 1\n"
+         "                             before ANE work. The vision tower runs CPU FP32 (never\n"
+         "                             claimed on ANE/GPU); the text trunk stays on private ANE.\n"
+         "                             Enables image and video encoding and declares modalities\n"
+         "                             [text,image,video] (audio is never claimed); its SHA-256 and\n"
+         "                             source metadata are reported in vision_source and fingerprinted\n"
+         "                             into weight_source_sha256 / IndexSignatures. --mmproj is rejected\n"
+         "                             for WeMM safetensors directories and without a text pack.\n"
          "  -a, --alias <name>         Instance-scoped model alias for serving mode (optional).\n"
          "                             The alias is this process's exposed external model id: it\n"
          "                             becomes id/model in GET /props and GET /v1/models, the\n"
@@ -960,8 +980,17 @@ std::string help_text() {
          "  tensor is handled per its actual type (BF16/F16/F32) with llama.cpp qwen35\n"
          "  transforms restored (Qwen3_5RMSNorm 1+w -> w, ssm_a=-exp(A_log) -> A_log). Missing,\n"
          "  extra/non-text (vision/audio/media), wrong-shape/type or malformed GGUFs exit 1\n"
-         "  before any ANE work. GGUF text packs declare modalities=[text] only; vision and\n"
-         "  audio towers are unavailable and media requests return explicit 501. source_dtype\n"
+         "  before any ANE work. Without --mmproj, GGUF text packs declare modalities=[text]\n"
+         "  only; vision and audio towers are unavailable and media requests return explicit 501.\n"
+         "  With -mm/--mmproj <vision.gguf> (a separate read-only llama.cpp clip/qwen3vl_merger\n"
+         "  WeMM-0.9B vision mmproj: official f16+f32 or quantized Q8_0/K-quant per-tensor),\n"
+         "  the 12-block vision tower + spatial merger load as CPU FP32 from the read-only mmap,\n"
+         "  /props and /v1/models declare modalities=[text,image,video] with vision_source\n"
+         "  metadata (format, file, sha256, source_dtype, tensor counts, cpu-fp32), and image\n"
+         "  or video requests encode through the vision tower into the 96-kernel private ANE\n"
+         "  text trunk. Audio is never claimed (modality_towers.audio unavailable, audio\n"
+         "  requests return explicit 501); mmproj fingerprints enter weight_source_sha256\n"
+         "  and every IndexSignature. source_dtype\n"
          "  (f16-gguf/bf16-gguf/q8_0-gguf/q2_k..q6_k or mixed + -gguf) is recorded in cache keys,\n"
          "  manifest/index and all 5 bf16_prefix IndexSignature dimensions.\n"
          "  Tokenization uses the native WeMM tokenizer/user-turn template with the trailing\n"

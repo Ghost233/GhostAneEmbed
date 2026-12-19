@@ -215,6 +215,37 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
     body += json::quote(sorted[i].first) + ":" + json::quote(sorted[i].second);
   }
   body += "}";
+  if (metadata.vision_source.has_value()) {
+    const VisionSourceMetadata &vision = *metadata.vision_source;
+    body += ",\"vision_source\":{";
+    body += "\"available\":" + std::string(vision.available ? "true" : "false");
+    body += ",\"state\":" + json::quote(vision.state);
+    body += ",\"format\":" + json::quote(vision.format);
+    body += ",\"file\":" + json::quote(vision.file);
+    body += ",\"sha256\":" + json::quote(vision.sha256);
+    body += ",\"source_dtype\":" + json::quote(vision.source_dtype);
+    body += ",\"architecture\":" + json::quote(vision.architecture);
+    body += ",\"projector_type\":" + json::quote(vision.projector_type);
+    body += ",\"profile\":" + json::quote(vision.profile);
+    body += ",\"compute_units\":" + json::quote(vision.compute_units);
+    body += ",\"execution\":" + json::quote(vision.execution);
+    body += ",\"blocks\":" + std::to_string(vision.blocks);
+    body += ",\"hidden\":" + std::to_string(vision.hidden);
+    body += ",\"out_hidden\":" + std::to_string(vision.out_hidden);
+    body += ",\"source_tensors\":" + std::to_string(vision.source_tensors);
+    body += ",\"weight_tensors\":" + std::to_string(vision.weight_tensors);
+    body += ",\"weight_bytes_fp32\":" + std::to_string(vision.weight_bytes_fp32);
+    std::vector<std::pair<std::string, std::size_t>> counts = vision.tensor_type_counts;
+    std::sort(counts.begin(), counts.end());
+    body += ",\"tensor_type_counts\":{";
+    for (std::size_t i = 0; i < counts.size(); ++i) {
+      if (i != 0) body += ",";
+      body += json::quote(counts[i].first) + ":" + std::to_string(counts[i].second);
+    }
+    body += "}";
+    body += ",\"detail\":" + json::quote(vision.detail);
+    body += "}";
+  }
   body += ",\"index_signature_algorithm\":\"sha256\"";
   body += ",\"index_signature_scheme\":" + json::quote(kIndexSignatureScheme);
   body += ",\"index_signature\":";

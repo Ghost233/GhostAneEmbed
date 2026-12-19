@@ -24,6 +24,7 @@
 #include "wemm_task_prompt.h"
 #include "wemm_video.h"
 #include "wemm_vision.h"
+#include "wemm_vision_gguf.h"
 #include "wemm_weights.h"
 
 namespace ghostane {
@@ -165,9 +166,16 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   // T26: a regular file argument selects the self-contained WeMM GGUF text-pack
   // importer; directories keep the safetensors / MLX affine source paths.
   const bool gguf_source = wemm_gguf_path_is_file(options.model_dir);
+  if (!gguf_source && !options.mmproj.empty()) {
+    return fail("option '--mmproj' is only supported for EmbeddingGemma 2 models and WeMM GGUF text packs; "
+                "a WeMM safetensors model directory already carries its model.visual.* weights");
+  }
   std::string validation_error;
   if (gguf_source) {
     if (!validate_wemm_gguf_file(options.model_dir, &validation_error)) return fail(validation_error);
+    if (!options.mmproj.empty() && !validate_wemm_vision_gguf_file(options.mmproj, &validation_error)) {
+      return fail("WeMM GGUF vision mmproj '" + options.mmproj + "' rejected: " + validation_error);
+    }
   } else if (!validate_wemm_model_directory(options.model_dir, &validation_error)) {
     return fail(validation_error);
   }
@@ -294,31 +302,58 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.model = std::move(model);
 
   // T40: optional vision weights in the same read-only safetensors source.
-  // Presence is detected from the header; the tower weights are loaded as CPU
-  // FP32 and the declared profile honestly reports CPU execution.
+  // T44a: or a separate read-only GGUF clip mmproj paired with a WeMM GGUF
+  // language text pack. Presence/metadata is validated before ANE preparation;
+  // the tower weights are loaded as CPU FP32 and the declared profile honestly
+  // reports CPU execution.
   std::string vision_detail;
-  if (!gguf_source && wemm_vision_weights_present(options.model_dir, &vision_detail)) {
-    std::string vision_load_error;
-    std::shared_ptr<const WemmVisionTower> vision = WemmVisionTower::load(options.model_dir, &vision_load_error);
-    if (!vision) return fail(std::string("WeMM vision tower preparation failed: ") + vision_load_error);
+  auto adopt_vision = [&](std::shared_ptr<const WemmVisionTower> vision) {
     const WemmVisionLoadInfo &v = vision->load_info();
     s.info.vision_available = v.available;
     s.info.vision_state = v.state;
     s.info.vision_detail = v.detail;
     s.info.vision_profile = v.profile;
     s.info.vision_compute_units = v.compute_units;
+    s.info.vision_source_format = v.source_format;
+    s.info.vision_source_path = v.source_path;
+    s.info.vision_source_file = v.source_file;
+    s.info.vision_source_sha256 = v.source_sha256;
+    s.info.vision_source_dtype = v.source_dtype;
+    s.info.vision_architecture = v.architecture;
+    s.info.vision_projector_type = v.projector_type;
+    s.info.vision_source_tensors = v.source_tensors;
+    s.info.vision_tensor_type_counts = v.tensor_type_counts;
     s.info.vision_blocks = v.blocks;
     s.info.vision_weight_tensors = v.weight_tensors;
     s.info.vision_weight_bytes_fp32 = v.weight_bytes_fp32;
     s.info.vision_peak_rss_bytes = v.peak_rss_bytes;
     s.info.vision_load_ms = v.load_ms;
     s.vision = std::move(vision);
+  };
+  if (!gguf_source && wemm_vision_weights_present(options.model_dir, &vision_detail)) {
+    std::string vision_load_error;
+    std::shared_ptr<const WemmVisionTower> vision = WemmVisionTower::load(options.model_dir, &vision_load_error);
+    if (!vision) return fail(std::string("WeMM vision tower preparation failed: ") + vision_load_error);
+    adopt_vision(std::move(vision));
+  } else if (gguf_source && !options.mmproj.empty()) {
+    std::string vision_load_error;
+    std::shared_ptr<const WemmVisionTower> vision = WemmVisionTower::load_from_gguf(options.mmproj, &vision_load_error);
+    if (!vision) return fail("WeMM GGUF vision mmproj preparation failed: " + vision_load_error);
+    adopt_vision(std::move(vision));
   } else {
     s.info.vision_available = false;
     s.info.vision_state = "unavailable";
     s.info.vision_detail = gguf_source
-        ? "text-only WeMM GGUF language pack contains text-trunk tensors only; no vision tower is present (separate media packs are outside T26 scope)"
-        : vision_detail;
+        ? "text-only WeMM GGUF language pack contains text-trunk tensors only and no --mmproj vision resource was supplied; no vision tower is present (image/video requests return HTTP 501)"
+        : (vision_detail.empty() ? "no vision weights are present (model.visual.* tensors missing)" : vision_detail);
+    s.info.vision_source_format = "none";
+    s.info.vision_source_file.clear();
+    s.info.vision_source_sha256.clear();
+    s.info.vision_source_dtype.clear();
+    s.info.vision_architecture.clear();
+    s.info.vision_projector_type.clear();
+    s.info.vision_source_tensors = 0;
+    s.info.vision_tensor_type_counts.clear();
   }
 
   // T41: optional audio tower/Q-Former/projector weights in the same
@@ -346,7 +381,9 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     s.info.audio_available = false;
     s.info.audio_state = "unavailable";
     s.info.audio_detail = gguf_source
-        ? "text-only WeMM GGUF language pack contains text-trunk tensors only; no audio tower is present (separate media packs are outside T26 scope)"
+        ? (s.info.vision_available
+               ? "WeMM GGUF vision mmproj contains clip visual projection tensors only; no audio tower weights are present (audio resources are outside T44a scope)"
+               : "text-only WeMM GGUF language pack contains text-trunk tensors only; no vision or audio media resource was supplied and no audio tower is present")
         : audio_detail;
   }
 
@@ -413,6 +450,12 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                                         : (prepare.source_weights_sha256.empty() ? sha256_file(options.model_dir)
                                                                                   : prepare.source_weights_sha256);
     s.metadata.weight_source_files = {{path_basename(options.model_dir), weights_sha}};
+    if (s.vision) {
+      const WemmVisionLoadInfo &v = s.vision->load_info();
+      std::string mmproj_key = v.source_file.empty() ? path_basename(options.mmproj) : v.source_file;
+      if (mmproj_key == path_basename(options.model_dir)) mmproj_key = "mmproj/" + mmproj_key;
+      s.metadata.weight_source_files.emplace_back(mmproj_key, v.source_sha256);
+    }
   } else {
     const std::string config_sha = source_identity.prehashed
                                        ? source_identity.config_sha256
@@ -431,6 +474,44 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     };
   }
   s.metadata.weight_source_sha256 = compute_weight_source_sha256(s.metadata.weight_source_files);
+  {
+    VisionSourceMetadata vision;
+    if (s.info.vision_available) {
+      vision.available = true;
+      vision.state = s.info.vision_state;
+      vision.format = s.info.vision_source_format;
+      vision.file = s.info.vision_source_file;
+      vision.sha256 = s.info.vision_source_sha256;
+      if (vision.sha256.empty()) {
+        for (const auto &entry : s.metadata.weight_source_files) {
+          if (entry.first == vision.file) vision.sha256 = entry.second;
+        }
+      }
+      vision.source_dtype = s.info.vision_source_dtype;
+      vision.architecture = s.info.vision_architecture;
+      vision.projector_type = s.info.vision_projector_type;
+      vision.profile = s.info.vision_profile;
+      vision.compute_units = s.info.vision_compute_units;
+      vision.blocks = s.info.vision_blocks;
+      vision.hidden = kWemmVisionHidden;
+      vision.out_hidden = kWemmVisionOutHidden;
+      vision.source_tensors = s.info.vision_source_tensors;
+      vision.weight_tensors = s.info.vision_weight_tensors;
+      vision.weight_bytes_fp32 = s.info.vision_weight_bytes_fp32;
+      vision.tensor_type_counts = s.info.vision_tensor_type_counts;
+      vision.detail = s.info.vision_detail;
+    } else {
+      vision.available = false;
+      vision.state = "unavailable";
+      vision.format = "none";
+      vision.profile = s.info.vision_profile;
+      vision.compute_units = s.info.vision_compute_units;
+      vision.hidden = kWemmVisionHidden;
+      vision.out_hidden = kWemmVisionOutHidden;
+      vision.detail = s.info.vision_detail;
+    }
+    s.metadata.vision_source = std::move(vision);
+  }
   {
     std::string supported;
     for (const std::size_t dim : s.metadata.mrl_dimensions) {
@@ -486,11 +567,17 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   if (s.info.vision_available) {
     std::fprintf(stderr,
                  "%s: wemm vision tower: state=loaded available=yes profile=%s compute_units=%s "
+                 "source_format=%s source_file=%s source_path=%s source_sha256=%s source_dtype=%s "
+                 "architecture=%s projector_type=%s source_tensors=%zu "
                  "device_scope=vision_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 "
                  "blocks=%d hidden=%d out_hidden=%d weight_tensors=%zu weight_bytes_fp32=%zu "
                  "load_ms=%.1f peak_rss_mb=%.1f modalities=[%s] "
                  "text_trunk=device=privateANE+CPU profile=%s\n",
                  kProgramName, s.info.vision_profile.c_str(), s.info.vision_compute_units.c_str(),
+                 s.info.vision_source_format.c_str(), s.info.vision_source_file.c_str(),
+                 s.info.vision_source_path.c_str(), s.info.vision_source_sha256.c_str(),
+                 s.info.vision_source_dtype.c_str(), s.info.vision_architecture.c_str(),
+                 s.info.vision_projector_type.c_str(), s.info.vision_source_tensors,
                  s.info.vision_blocks, kWemmVisionHidden, kWemmVisionOutHidden,
                  s.info.vision_weight_tensors, s.info.vision_weight_bytes_fp32, s.info.vision_load_ms,
                  static_cast<double>(s.info.vision_peak_rss_bytes) / (1024.0 * 1024.0),
@@ -819,8 +906,8 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
   const std::string &image_source = !request.images.empty() ? request.images.front() : request.image;
   if (!s.vision || !s.info.vision_available) {
     if (error) {
-      *error = "image input is not available: this WeMM model directory has no vision weights "
-               "(model.visual.* tensors); text-only serving remains available";
+      *error = "image input is not available: this WeMM instance has no vision tower loaded "
+               "(no model.visual.* weights or --mmproj vision resource); text-only serving remains available";
     }
     return EmbedResultKind::kNotImplemented;
   }
@@ -968,8 +1055,8 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_request(const MultimodalRequest
   Impl &s = *impl_;
   if (!s.vision || !s.info.vision_available) {
     if (error) {
-      *error = "video input is not available: this WeMM model directory has no vision weights "
-               "(model.visual.* tensors); text-only serving remains available";
+      *error = "video input is not available: this WeMM instance has no vision tower loaded "
+               "(no model.visual.* weights or --mmproj vision resource); text-only serving remains available";
     }
     return EmbedResultKind::kNotImplemented;
   }
@@ -1167,8 +1254,8 @@ EmbedResultKind WemmEmbeddingEngine::embed_audio_request(const MultimodalRequest
   Impl &s = *impl_;
   if (!s.audio || !s.info.audio_available) {
     if (error) {
-      *error = "audio input is not available: this WeMM model directory has no audio tower weights "
-               "(model.audio.* tensors); other modalities remain available";
+      *error = "audio input is not available: this WeMM instance has no audio tower loaded "
+               "(no audio resources supplied); other loaded modalities remain available";
     }
     return EmbedResultKind::kNotImplemented;
   }

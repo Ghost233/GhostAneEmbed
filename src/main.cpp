@@ -39,6 +39,7 @@
 #include "wemm_embedding.h"
 #include "wemm_gguf_source.h"
 #include "wemm_model.h"
+#include "wemm_vision_gguf.h"
 
 namespace {
 
@@ -235,15 +236,22 @@ int run_pack_only(const ghostane::CliOptions &options) {
   std::string backend = "coreml-gemma";
   auto run_wemm_pack_only = [&](bool gguf_source) -> int {
     backend = "wemm-ane";
-    if (!options.mmproj.empty()) {
-      return fail_report("wemm-ane", "option '--mmproj' is only supported for EmbeddingGemma 2 models");
+    if (!options.mmproj.empty() && !gguf_source) {
+      return fail_report("wemm-ane", "option '--mmproj' is only supported for EmbeddingGemma 2 models and "
+                                     "WeMM GGUF text packs; a WeMM safetensors model directory already carries "
+                                     "model.visual.* weights");
     }
     std::string error;
     const bool valid = gguf_source ? ghostane::validate_wemm_gguf_file(model_source, &error)
                                    : ghostane::validate_wemm_model_directory(model_source, &error);
     if (!valid) return fail_report("wemm-ane", error);
+    if (gguf_source && !options.mmproj.empty() &&
+        !ghostane::validate_wemm_vision_gguf_file(options.mmproj, &error)) {
+      return fail_report("wemm-ane", "WeMM GGUF vision mmproj '" + options.mmproj + "' rejected: " + error);
+    }
     ghostane::WemmEmbeddingOptions wemm_options;
     wemm_options.model_dir = model_source;
+    wemm_options.mmproj = options.mmproj;
     wemm_options.cache_dir = cache_resolution.path;
     wemm_options.quant = options.ane_quant;
     std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
@@ -315,6 +323,31 @@ int run_pack_only(const ghostane::CliOptions &options) {
     prepared.push(ghostane::Json("text"));
     if (info.vision_available) prepared.push(ghostane::Json("vision"));
     report.set("prepared_towers", std::move(prepared));
+    if (md.vision_source.has_value()) {
+      const ghostane::VisionSourceMetadata &vision = *md.vision_source;
+      ghostane::Json vs = ghostane::Json::object();
+      vs.set("available", ghostane::Json(vision.available));
+      vs.set("state", ghostane::Json(vision.state));
+      vs.set("format", ghostane::Json(vision.format));
+      vs.set("file", ghostane::Json(vision.file));
+      vs.set("sha256", ghostane::Json(vision.sha256));
+      vs.set("source_dtype", ghostane::Json(vision.source_dtype));
+      vs.set("architecture", ghostane::Json(vision.architecture));
+      vs.set("projector_type", ghostane::Json(vision.projector_type));
+      vs.set("profile", ghostane::Json(vision.profile));
+      vs.set("compute_units", ghostane::Json(vision.compute_units));
+      vs.set("execution", ghostane::Json(vision.execution));
+      vs.set("blocks", ghostane::Json(static_cast<long long>(vision.blocks)));
+      vs.set("source_tensors", ghostane::Json(static_cast<long long>(vision.source_tensors)));
+      vs.set("weight_tensors", ghostane::Json(static_cast<long long>(vision.weight_tensors)));
+      vs.set("weight_bytes_fp32", ghostane::Json(static_cast<long long>(vision.weight_bytes_fp32)));
+      ghostane::Json counts = ghostane::Json::object();
+      for (const auto &entry : vision.tensor_type_counts) {
+        counts.set(entry.first, ghostane::Json(static_cast<long long>(entry.second)));
+      }
+      vs.set("tensor_type_counts", std::move(counts));
+      report.set("vision_source", std::move(vs));
+    }
     ghostane::Json timings = ghostane::Json::object();
     timings.set("tokenizer_load", ghostane::Json(info.tokenizer_load_ms));
     timings.set("weight_prepare", ghostane::Json(info.weight_prepare_ms));
@@ -394,6 +427,12 @@ int run_pack_only(const ghostane::CliOptions &options) {
     if (metadata->tensor_count == 0) {
       return fail_report("coreml-gemma", "option '--pack-only' requires a full model source; '" + model_source +
                                          "' is a tokenizer-only GGUF file without model tensors");
+    }
+    if (ghostane::wemm_vision_gguf_metadata_is_candidate(*metadata)) {
+      return fail_report("wemm-ane", "'" + model_source +
+                                         "' is a WeMM vision mmproj GGUF (clip/mmproj), not a language text pack; "
+                                         "pass a qwen35 WeMM GGUF text pack as -m/--model and pair the vision "
+                                         "resource via -mm/--mmproj");
     }
     if (ghostane::wemm_gguf_metadata_is_candidate(*metadata)) {
       return run_wemm_pack_only(true);
@@ -537,7 +576,8 @@ int main(int argc, char **argv) {
           return 1;
         }
         if (!parsed.options.mmproj.empty()) {
-          std::fprintf(stderr, "%s: option '--mmproj' is only supported for EmbeddingGemma 2 models\n",
+          std::fprintf(stderr, "%s: option '--mmproj' is only supported for EmbeddingGemma 2 models and "
+                       "WeMM GGUF text packs; a WeMM safetensors model directory already carries model.visual.* weights\n",
                        ghostane::kProgramName);
           return 1;
         }
@@ -589,6 +629,14 @@ int main(int argc, char **argv) {
       std::string error;
       const std::optional<ghostane::gguf::Metadata> metadata =
           ghostane::gguf::read_metadata(parsed.options.model, &error);
+      if (metadata.has_value() && ghostane::wemm_vision_gguf_metadata_is_candidate(*metadata)) {
+        std::fprintf(stderr,
+                     "%s: '%s' is a WeMM vision mmproj GGUF (clip/mmproj), not a language text pack; "
+                     "pass a qwen35 WeMM GGUF text pack as -m/--model and pair the vision resource via "
+                     "-mm/--mmproj\n",
+                     ghostane::kProgramName, parsed.options.model.c_str());
+        return 1;
+      }
       const bool wemm_gguf_mode = metadata.has_value() && metadata->tensor_count != 0 &&
                                   ghostane::wemm_gguf_metadata_is_candidate(*metadata);
       if (wemm_gguf_mode) {
@@ -609,9 +657,10 @@ int main(int argc, char **argv) {
                        ghostane::kProgramName, parsed.options.ctx_size);
           return 1;
         }
-        if (!parsed.options.mmproj.empty()) {
-          std::fprintf(stderr, "%s: option '--mmproj' is only supported for EmbeddingGemma 2 models\n",
-                       ghostane::kProgramName);
+        if (!parsed.options.mmproj.empty() &&
+            !ghostane::validate_wemm_vision_gguf_file(parsed.options.mmproj, &error)) {
+          std::fprintf(stderr, "%s: WeMM GGUF vision mmproj '%s' rejected: %s\n", ghostane::kProgramName,
+                       parsed.options.mmproj.c_str(), error.c_str());
           return 1;
         }
         if (!ghostane::validate_wemm_gguf_file(parsed.options.model, &error)) {
@@ -661,6 +710,13 @@ int main(int argc, char **argv) {
         if (!metadata) {
           std::fprintf(stderr, "%s: failed to load tokenizer from '%s': %s\n", ghostane::kProgramName,
                        parsed.options.model.c_str(), error.c_str());
+          return 1;
+        }
+        if (metadata->tensor_count == 0 && !parsed.options.mmproj.empty()) {
+          std::fprintf(stderr,
+                       "%s: option '--mmproj' requires a full text model source; '%s' is a tokenizer-only "
+                       "GGUF file without model tensors\n",
+                       ghostane::kProgramName, parsed.options.model.c_str());
           return 1;
         }
         if (metadata->tensor_count != 0 && !ghostane::validate_gemma_gguf_file(parsed.options.model, &error)) {
@@ -824,6 +880,7 @@ int main(int argc, char **argv) {
       if (wemm_model_directory_mode) {
         ghostane::WemmEmbeddingOptions options;
         options.model_dir = model_dir;
+        options.mmproj = mmproj;
         options.cache_dir = cache_dir;
         options.quant = quant_mode;
         options.quant_records = quant_records;

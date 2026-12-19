@@ -15,6 +15,10 @@ class WemmVisionTower;
 
 struct WemmEmbeddingOptions {
   std::string model_dir;
+  // T44a: optional read-only WeMM-0.9B GGUF vision mmproj (--mmproj), valid
+  // only with a WeMM GGUF language text pack (model_dir is a qwen35 GGUF file).
+  // Empty keeps the text-trunk-only GGUF behavior (modalities=[text]).
+  std::string mmproj;
   // Cache root for prepared WeMM weight blobs: <cache_dir>/wemm-ane-fp16 for
   // original/fp16, <cache_dir>/wemm-ane-w8a16 for explicit w8a16 and
   // <cache_dir>/wemm-ane-w4a16 for explicit w4a16.
@@ -50,6 +54,15 @@ struct WemmEmbeddingInfo {
   std::string vision_detail;
   std::string vision_profile = "cpu-fp32";
   std::string vision_compute_units = "cpu";
+  std::string vision_source_format = "safetensors";
+  std::string vision_source_path;
+  std::string vision_source_file = "model.safetensors";
+  std::string vision_source_sha256;
+  std::string vision_source_dtype = "bf16-safetensors";
+  std::string vision_architecture;
+  std::string vision_projector_type;
+  std::size_t vision_source_tensors = 0;
+  std::vector<std::pair<std::string, std::size_t>> vision_tensor_type_counts;
   int vision_blocks = 0;
   std::size_t vision_weight_tensors = 0;
   std::size_t vision_weight_bytes_fp32 = 0;
