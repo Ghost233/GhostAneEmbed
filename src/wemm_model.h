@@ -34,6 +34,7 @@ struct WemmConfig {
   std::string pooling_type;
   std::vector<std::string> layer_types;
   int max_tokens = 0;
+  int max_frames = 64;  // embedding_inference.max_frames (video frames sampled at 1 fps)
   bool attention_bias = false;
   bool attn_output_gate = false;
   bool tie_word_embeddings = false;
@@ -46,6 +47,11 @@ struct WemmConfig {
 // Parses config.json from model_dir and validates it describes the supported
 // WeMM-Embedding-Omni-0.9B text tower. Throws std::runtime_error on mismatch.
 WemmConfig load_wemm_config(const std::string &model_dir);
+
+// Validates the fixed WeMM-Embedding-Omni-0.9B text-trunk geometry, layer
+// pattern, native pooling contract and MRL/embedding limits. Used both by the
+// safetensors config.json loader and by the T26 GGUF qwen35 metadata importer.
+bool validate_wemm_config(const WemmConfig &config, std::string *error);
 
 struct WemmLayerTrace {
   std::string type;  // "linear_attention" or "full_attention"

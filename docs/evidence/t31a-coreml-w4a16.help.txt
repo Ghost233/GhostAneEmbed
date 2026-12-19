@@ -1,0 +1,453 @@
+ghost-ane-embed 0.1.0 - ANE-first native multimodal embedding service
+
+Usage: ghost-ane-embed [options]
+
+Options:
+  -m, --model <path>         Model path (read-only): EmbeddingGemma 2 GGUF file in serving
+                             mode (tokenizer endpoints only; /health stays 503 not_loaded),
+                             a compatible Core ML package directory (EmbeddingGemma2Text.mlpackage,
+                             embeddings.bf16, tokenizer.json) for real EmbeddingGemma 2 text
+                             embeddings up to 8192 tokens (lazy length buckets, -c/--ctx-size),
+                             or an official read-only EmbeddingGemma 2 safetensors directory
+                             (config.json, model.safetensors, tokenizer.json; auto-detected):
+                             or an MLX quantized EmbeddingGemma 2 directory (config.json with
+                             quantization: affine bits 2/3/4/5/6/8 group_size 32/64/128 with
+                             scales/biases, or mxfp4/mxfp8 group_size 32 with UE8M0 U8 shared
+                             scales and no biases; per-module false/true/mode overrides;
+                             packed U32 model.safetensors, tokenizer.json; auto-detected):
+                             native C++/ObjC++ conversion emits EmbeddingGemma2Text.mlpackage
+                             + external embeddings.bf16 into the content-addressed cache and
+                             checks FP16 overflow/non-finite weights (no Python required);
+                             complete F16/BF16/Q8_0 GGUF files load the native text trunk
+                             via read-only mmap and Q8_0 block dequantization (no Python),
+                             a WeMM-Embedding-Omni-0.9B directory (config.json, model.safetensors,
+                             tokenizer.json; auto-detected) for the native 24-layer ANE text
+                             service (wemm-embedding-omni-0.9b, 64-token short bucket, 1024-d),
+                             or official model directory when combined with --self-check.
+      --embedding             Compatibility flag (llama-server); embeddings are always enabled
+      --embeddings            Compatibility flag; equivalent to --embedding and omitting it.
+  -mm, --mmproj <path>       Explicit EmbeddingGemma 2 vision Core ML package path
+                             (EmbeddingGemma2Vision.mlpackage, or its containing directory).
+                             When omitted, a package and position_embeddings.f16 already
+                             present in the -m model directory are auto-discovered.
+                             The vision tower stays unloaded at startup and is compiled,
+                             cached and loaded lazily on the first image request.
+  -a, --alias <name>         Instance-scoped model alias for serving mode (optional).
+                             The alias is this process's exposed external model id: it
+                             becomes id/model in GET /props and GET /v1/models, the
+                             model in POST /v1/embeddings responses, and the only
+                             model name accepted by POST /v1/embeddings. The canonical
+                             underlying model id stays visible as underlying_model in
+                             /props and /v1/models (alias is then set to <name>, or to
+                             "" when no alias was given); IndexSignatures always use
+                             the underlying model id and never change with an alias.
+                             A request naming any other model is rejected with HTTP 400:
+                             each process binds one model at startup and never hot-switches
+                             or loads another model. Empty/whitespace-only values, control
+                             characters or line breaks, malformed UTF-8 and duplicate
+                             -a/--alias are usage errors (exit code 2); alias is rejected
+                             outside serving mode (--self-check / --chunk-state-check).
+      --cache-dir <dir>       Cache root for compiled Core ML models and WeMM prepared FP16
+                             weights (<dir>/wemm-ane-fp16). Precedence: --cache-dir >
+                             GHOST_ANE_EMBED_CACHE_DIR > $HOME/Library/Caches/GhostAneEmbed
+                             (default independent user cache; source model stays read-only)
+                             Accepted in serving mode and with Gemma Core ML --self-check
+                             (the offline self-check compiles/loads the same Core ML cache);
+                             rejected with exit code 2 for --chunk-state-check and WeMM
+                             CPU --self-check, which do not use a compiled cache.
+      --ane-quant <mode>      Serving quantization request mode (default: original).
+                             Implemented modes are 'original', 'fp16', 'auto', 'w8a16' and 'w4a16': original (preserve source values; required
+                             dequantization/layout/compile conversions only, no proactive
+                             second quantization), explicit fp16, and explicit auto.
+                             w8a16 (T29a, Core ML EmbeddingGemma 2 official safetensors only: int8 per-output-channel symmetric affine constexpr_affine_dequantize with fp16 activation).
+                             w4a16 (T31a, Core ML EmbeddingGemma 2 official safetensors only: int4 nibble-packed per-output-channel symmetric weights via constexpr_blockwise_shift_scale, scales fp16, fp16 activation; single-function classic description/main keeps ANE execution; separate weight_precision/activation_precision/weight_quantization; WeMM/prebuilt/GGUF/MLX/mmproj rejected with exit code 1). Reserved mode w8a8 is rejected in this
+                             build (exit code 1) naming the implemented modes; w8a8 is
+                             rejected with a non-zero diagnostic naming the
+                             implemented values; any unknown value, missing value or
+                             duplicate option exits with exit code 2. Serving mode only
+                             (rejected with --self-check / --chunk-state-check).
+                             auto (T32) selects only among actual execution profiles
+                             backed by replayable accuracy/performance measurement
+                             records for this backend, model and read-only input
+                             version; without verified records it stably falls back
+                             to the fidelity original path and reports the reason.
+                             Records are grouped by actual effective_profile, so
+                             original and fp16 names for the same actual fp16 profile
+                             count once (one candidate, conservative worst measured
+                             latency/lowest throughput). Accuracy failures are
+                             rejected by the common thresholds: FP16 against official
+                             PyTorch >= 0.999; W8A16/W8A8 against official >= 0.995;
+                             W4A16 or quantized source against same-source CPU FP32
+                             dequantized reference >= 0.995. Profiles not implemented
+                             by this build are excluded. Selection is fastest by
+                             highest measured throughput, ties broken by lower p50
+                             latency then effective_profile name.
+                             requested_quant stays auto and effective_profile reports
+                             the actual execution profile. Startup log, GET /props,
+                             GET /v1/models and POST /v1/embeddings report
+                             quant_selection {decision, reason, detail, input_version,
+                             records_source, records_total, matching_records,
+                             unique_profiles, selected_profile, qualified_candidates,
+                             rejected}; fallback reasons include no-records-source,
+                             no-records, no-matching-records, no-qualified-profiles
+                             and no-implemented-profiles. The mode is part of Core ML
+                             cache keys/manifests (requested_quant) and WeMM cache
+                             keys/index entries; auto IndexSignatures append
+                             |requested_quant=auto, isolated from original and fp16.
+      --ane-quant-records <path>  Serving-mode replayable JSON measurement records
+                             (format GhostAneEmbed|quant-selection-records-v1) consulted
+                             only by --ane-quant auto; explicit original/fp16 always
+                             take precedence and ignore records. Missing, unreadable
+                             or malformed record files fail startup (exit 1); valid
+                             empty or non-matching records fall back to original and
+                             report the fallback reason.
+      --pooling <mode>         Serving mode only (rejected with --self-check /
+                             --chunk-state-check, exit code 2). Native pooling constraint:
+                             preserves each model's real pooling semantics and accepts
+                             only omitted or the model's native llama-server strategy
+                             name (known vocabulary: none, mean, cls, last, rank).
+                             EmbeddingGemma 2 (Core ML): native 'mean' pooling
+                             over all real sequence tokens (<bos>, raw input tokens,
+                             <eos>), then projection + L2. WeMM-Embedding-Omni-0.9B:
+                             native 'last' pooling over the final valid token, which
+                             must be the trailing <embedding> marker (id 248077),
+                             followed by bf16_prefix normalization. Other known
+                             strategies (none, cls, rank, or the other model family's
+                             strategy) change pooling semantics and are rejected
+                             before model preparation or listening with exit code 1.
+                             Unknown, missing, empty or duplicate values exit with
+                             exit code 2. Pooling can never be overridden at
+                             request time: POST /v1/embeddings accepts omitted or the
+                             same native 'pooling' value and rejects any other value
+                             with HTTP 400.
+      --metrics              Enable Prometheus runtime metrics at GET /metrics (default: disabled).
+                             Disabled: GET /metrics returns HTTP 404 explicitly noting that
+                             --metrics is required, and inference endpoints behave identically.
+                             Enabled: GET /metrics returns Prometheus text exposition format 0.0.4
+                             (Content-Type: text/plain; version=0.0.4; charset=utf-8) with request
+                             counts by normalized endpoint/method/status, actual encoded embedding
+                             prompt/total token counters from successful responses, request
+                             processing duration histogram (count/sum/cumulative buckets), current
+                             in-flight and in-process queue depth gauges, live process RSS from
+                             mach_task_basic_info and physical footprint from task_vm_info, and
+                             modality-tower loaded/info/memory/RSS observation fields reserved for
+                             T39a/T39b load and release verification. /metrics scrapes are
+                             excluded from request counters. Serving mode only (rejected with
+                             --self-check / --chunk-state-check).
+      --preload-all          Serving mode only (rejected with --self-check / --chunk-state-check,
+                             exit code 2). Explicitly preload every available media modality tower
+                             (EmbeddingGemma 2 vision/audio) and the shared multimodal text bucket
+                             before /health becomes ready, so the first media request performs no
+                             tower compile/load. Default is disabled: media towers stay unloaded and
+                             compile/load lazily on first use. Unavailable towers (for example a
+                             text-only package or missing audio/vision resources) stay explicitly
+                             reported as unavailable/no and are never claimed loaded or preloaded;
+                             a failure preparing an available tower fails startup rather than
+                             reporting ready. /props, /v1/models modality_towers and --metrics
+                             loaded/info fields report the real lifecycle state.
+      --idle-unload-seconds <seconds>
+                             Serving mode only (rejected with --self-check / --chunk-state-check /
+                             --pack-only, exit code 2). Idle-unload EmbeddingGemma 2 media towers:
+                             positive integer seconds 1-86400 enable automatic release; 0, off,
+                             disabled or none disable it (default: disabled, no automatic release).
+                             --modality-idle-timeout is accepted as a compatibility alias; the
+                             option may be given at most once. After a full window without any
+                             media request and with no media request in flight, loaded vision/audio
+                             towers and the shared multimodal text bucket are released; /props and
+                             /metrics report loaded=false/state=unloaded (unloading while releasing).
+                             The text trunk stays online. The next media request reloads lazily from
+                             the validated compiled cache (compile_calls=0) and returns the same
+                             vectors; unavailable towers are never claimed loaded or released.
+                             Missing, empty, non-integer, negative, out-of-range or duplicate values
+                             exit with code 2.
+      --api-key <key>         Serving mode only. Require HTTP API key authentication:
+                             every request except the public GET/HEAD /health probe
+                             must send 'Authorization: Bearer <key>'. May be repeated
+                             to configure multiple keys and combined with
+                             --api-key-file. Keys must be non-empty single tokens without
+                             whitespace or control characters. Missing/empty/invalid
+                             values exit with code 2. Key values are never echoed in logs
+                             or errors; prefer --api-key-file to keep keys out of argv.
+      --api-key-file <path>   Serving mode only. Load additional API keys from a file, one
+                             per line; surrounding whitespace/CR/LF is trimmed and empty
+                             lines or lines starting with '#' are ignored. Missing,
+                             unreadable, non-regular, empty or invalid-key files fail
+                             startup with exit code 1 and a diagnostic that never echoes
+                             key material. When any key is configured, GET/HEAD /health
+                             stays public (llama-server compatibility) and every other
+                             request without exactly one valid Authorization: Bearer
+                             credential receives HTTP 401 with 'WWW-Authenticate: Bearer'
+                             and JSON body {"error":"missing or invalid API key"}.
+      --pack-only            Offline pre-packaging: prepare (convert/compile/publish) the
+                             reusable model artifacts in the selected cache root, verify
+                             source and cache-entry integrity, print a structured JSON
+                             report to stdout and exit without binding or listening on
+                             any service port. Accepts -m/--model, --cache-dir,
+                             GHOST_ANE_EMBED_CACHE_DIR, --ane-quant (original/fp16/w8a16/w4a16),
+                             -mm/--mmproj and ignores --host/--port. A complete pack
+                             is reused directly by a later serving process
+                             (cache decision=hit action=load compile_calls=0); an
+                             incomplete or failed source/cache pack exits 1 with a
+                             status=error valid=false report and leaves no valid
+                             manifest.json. Media towers stay lazy in serving mode.
+                             Exit codes: 0 = pack prepared/reused and integrity-verified;
+                             1 = source validation, conversion, compilation or cache
+                             verification failed; 2 = usage error.
+      --self-check           Run offline golden-vector self-check and exit (does not listen):
+                             WeMM-Embedding-Omni-0.9B CPU FP32 reference, or EmbeddingGemma 2
+                             Core ML fp16 ML Program (embed_64) on the cpuAndNeuralEngine path
+      --ane-segment          With --self-check, run the T22 WeMM layer-0 GDN ANE compute
+                             segment: private AppleNeuralEngine.framework dynamic load,
+                             MIL 1x1 projections over IOSurface, T20 CPU FP32 GDN
+                             recurrence reused, output projection on ANE
+      --reference-dir <dir>  Golden reference directory (default: repo tools/wemm_reference/references
+                             for WeMM, tools/gemma_embedding_reference/references for Gemma; auto-detected)
+      --self-check-output <path>  Write the JSON self-check report to <path> (default: stdout)
+      --chunk-size <tokens>  Run WeMM --self-check cases through chunked stateful execution (1-32768)
+      --chunk-state-check <cases.json>  Run long-sequence chunk-state continuity check on explicit cases
+      --chunk-sizes <n[,n...]>  Chunk sizes to exercise with --chunk-state-check (1-32768)
+      --chunk-reference-dir <dir>  Optional saved official long-sequence vectors for --chunk-state-check
+      --host <addr>          Listen address (default: 127.0.0.1)
+      --port <port>          Listen port (default: 8080)
+  -to, --timeout <seconds>  Per-connection HTTP read/write timeout in seconds
+                             (positive integer 1-86400, default: 600). Bounds how long
+                             one accepted client may hold the server while sending
+                             request headers/body or receiving the response. A slow
+                             connection that reaches the deadline is closed and logged
+                             (http_server: connection timeout phase=...) so the next
+                             request is served; timeout never truncates a normal response.
+                             Zero, negative, non-integer, out-of-range, missing or
+                             duplicate values are usage errors and exit code 2.
+  -c, --ctx-size <n>         EmbeddingGemma 2 serving context size in tokens. 0 (default)
+                             selects the model default: the largest text length bucket present
+                             in the package (8192 for the full multi-function package; 64 for
+                             an embed_64-only generated package). Explicit values are
+                             integers 0-8192 and may not exceed the package maximum.
+                             Inputs longer than the effective context (real evaluated tokens
+                             including <bos>/<eos>) are rejected with HTTP 400 reporting the
+                             real token count; they are never silently truncated.
+                             Missing/negative/non-integer/out-of-range/duplicate values or
+                             use outside serving mode exit with code 2.
+      --allow-truncate       EmbeddingGemma 2 serving only: explicitly allow truncating an
+                             overlong input token sequence to the effective context limit.
+                             Keeps <bos> and <eos> and the leading prefix content tokens;
+                             usage.prompt_tokens/total_tokens report the actual evaluated
+                             count and the response marks truncated=true with original_tokens.
+                             Inputs already within context are unchanged (truncated=false).
+                             Without this flag overlong inputs stay HTTP 400.
+  -np, --parallel <n>        Maximum number of concurrent POST /v1/embeddings requests
+                             executed by dispatch worker threads (integer 1-64, default: 1).
+                             Connections are read/written concurrently on bounded I/O
+                             threads; fully parsed embedding requests wait in-process for
+                             one of n dispatch workers, which runs the handler and writes
+                             the response. With 1 embedding inference is serial; with n>1
+                             up to n embedding handler lanes execute concurrently (WeMM
+                             serializes its stateful shared ANE kernels internally).
+                             /health, /props,
+                             /v1/models, /tokenize, /detokenize and /metrics run directly
+                             on connection threads so slow readers and saturated embedding
+                             lanes never block them. In-flight counts requests currently
+                             executing in any handler; queue-depth counts only parsed
+                             requests waiting for one of the n dispatch workers. Slow
+                             response writes remain bounded by -to/--timeout. Zero,
+                             negative, non-integer, out-of-range, missing or duplicate
+                             values are usage errors and exit code 2. Serving mode only
+                             (rejected with --self-check / --chunk-state-check).
+  -h, --help                 Show this help and exit
+      --version              Show version and exit
+
+Self-check semantics (shared with offline T12 self-checks; no listening socket):
+  Runs <model-dir> through the model-appropriate offline path and validates
+  finite values, L2 normalization, tokenization and per-bucket golden vectors,
+  then exits without listening on any port. The report is structured JSON with
+  model/case/bucket/profile/deviation fields, checks/failures and
+  results:[{case,dimension,embedding}]. Exit codes: 0 = self-check passed;
+  1 = validation failed (finite/L2/tokenization/cosine mismatch);
+  2 = usage, missing input or malformed config/reference.
+  WeMM CPU reference path: WeMM-Embedding-Omni-0.9B runs GDN FP32 recurrence,
+  full attention, last <embedding> token and bf16_prefix MRL pooling; states
+  device=cpu, profile=cpu-fp32-reference, ane_used=false,
+  formal_ane_success=false. CPU reference path only: passing is not a formal
+  ANE acceleration result.
+
+Gemma Core ML self-check (EmbeddingGemma 2 package, --self-check):
+  Runs the real Core ML fp16 ML Program function embed_64 (64-token bucket)
+  with MLComputeUnitsCPUAndNeuralEngine through the same native engine as the
+  service, then checks raw finite/unit-norm outputs, tokenization and every
+  official golden vector at native 768 and MRL 128/256/512/768 buckets.
+  Thresholds: cosine >= 0.999 against official PyTorch BF16/FP32 references
+  (high-precision source FP16), normalized |L2-1| <= 1e-5, raw |L2-1| <= 0.005.
+  Report states device=coreml-cpuAndNeuralEngine, profile=fp16,
+  requested_quant=original, ane_used=true, formal_ane_success=false,
+  offline_self_check=true, reference_only=false, plus the Core ML compute plan
+  and cache details. coreml offline self-check only: no runtime hardware
+  trace is collected and passing does not establish formal service or runtime
+  ANE occupancy. --ane-segment and --chunk-size are WeMM-only.
+
+ANE segment self-check (--self-check --ane-segment, T22):
+  Runs WeMM layer 0 in_proj_qkv on the private AppleNeuralEngine.framework backend
+  (dynamically loaded _ANEClient/_ANEInMemoryModel, MIL 1x1 conv, IOSurface I/O),
+  reuses T20 CPU FP32 GDN recurrence, then runs out_proj on the same ANE backend.
+  Checks finite values, cosine >= 0.999 against CPU FP32 and official T19 layer_00
+  mixer checkpoints, and records device/timing evidence. Unavailable private
+  interface exits non-zero with stage=dlopen/resolve_classes/resolve_selectors
+  diagnostics. Report: device=ane+cpu, profile=wemm-ane-fp16-segment-l0-gdn,
+  ane_used=true, formal_ane_success=false (offline single-layer segment only).
+  Gemma Core ML serving and T20 CPU reference paths never load the private framework;
+  the WeMM serving mode below dynamically loads it for its 24-layer ANE trunk.
+
+WeMM-Embedding-Omni-0.9B text serving mode (auto-detected model directory):
+  -m <dir> selects the single WeMM model per process (same --embedding / --embeddings
+  compatibility flags and omitted flag behave identically).
+  Tokenization uses the native WeMM tokenizer/user-turn template with the trailing
+  <embedding> marker (id 248077); inputs already rendered as one native user turn
+  (optional trailing <embedding>) are unwrapped once by the official _plain_text
+  rules and re-rendered without a duplicate wrapper or marker; a malformed wrapper
+  (missing <|im_end|> close) returns 400. The native bf16_prefix output is 1024-d
+  by default and supports the config-declared MRL dimensions 64, 128, 256, 512
+  and 1024 (truncated first, then L2-normalized in bf16).
+  All 24 mixed layers (18 GDN + 6 gated full attention) execute heavy linear
+  projections and MLP on the private AppleNeuralEngine backend as 96 persistent
+  FP16 MIL/IOSurface kernels; GDN FP32 recurrence state, full-attention softmax,
+  RoPE/RMSNorm/gating, residual adds, embedding lookup and pooling stay CPU FP32.
+  Preparation caches the two fused FP16 weight blobs per layer under
+  <cache-dir>/wemm-ane-fp16 keyed by config/weights SHA-256, requested_quant
+  (original or fp16), actual fp16 profile and bucket; warm startup verifies source
+  stat and all 96 blob sizes before reuse. original (default) and explicit fp16
+  use distinct keys, index files and manifests and never reuse each other's blobs.
+  Only the 64-token short-text bucket is served per sample (single string or isolated string-array batch, T25c). Task semantics
+  (T25a): prompts are read from the model's config_sentence_transformers.json
+  'prompts' map (missing file = empty map); input_type defaults to raw and adds no
+  task prompt. query/document apply the configured 'query'/'document' prompt when
+  present and otherwise keep the official empty-catalog behavior (native template
+  only; the official 0.9B config declares prompts={}). prompt_name selects any
+  configured non-empty key when input_type is raw/omitted; unknown/unconfigured
+  names and non-raw input_type + prompt_name conflicts return 400. A selected
+  instruction is injected once as instruction + newline + content and is not
+  stacked when already present. All instruction, user-turn and <embedding> tokens
+  count toward the 64-token budget; longer inputs return HTTP 400 with the real
+  token count and are never silently truncated. Ordered text-only messages (T33: one
+  message-list group or a nested batch of independent groups) and raw string-array
+  batches (T25c: every element validated first, evaluated with fresh zero-initialized
+  24-layer state; overlong/non-string items reject the whole batch with HTTP 400
+  naming the failing index) are supported; media parts inside messages, input/messages
+  mixing and non-text inputs with task semantics remain 400; unsupported dimensions values
+  return 400 naming the supported [64, 128, 256, 512, 1024] set.
+  POST /v1/embeddings returns 503 while loading and 200 with a 1024-d vector by
+  default (or the requested supported MRL dimension) once ready; GET /health is
+  503 {"status":"loading"} then 200 {"status":"ok"}.
+  /tokenize and /detokenize are not implemented for WeMM serving in this build
+  (HTTP 501 with an explicit diagnostic).
+  If the private ANE backend is unavailable (e.g. dlopen/resolve_classes failure)
+  the service exits non-zero with stage diagnostics and never falls back to CPU to
+  masquerade as formal ANE success. Core ML Gemma and T20/T22 paths are unaffected.
+
+EmbeddingGemma 2 serving mode (Core ML package directory):
+  Loads tokenizer.json, the external BF16 embedding table and the fp16 ML Program
+  with MLComputeUnitsCPUAndNeuralEngine. embed_64 is loaded at startup; longer text
+  length buckets discovered in the same multi-function package (embed_128/256/512/768/
+  1024/1280, winp1536/2048_b512, winl3072/4096/6144/8192_b512) are loaded lazily on
+  first use. Each request picks the smallest available bucket covering its evaluated
+  token count. -c/--ctx-size caps the evaluated context (0 = model default, up to
+  8192); overlong inputs return HTTP 400 with the real token count unless
+  --allow-truncate is given, in which case the explicit truncation policy above applies
+  and usage reports the actual evaluated token count. /props lists every available
+  length bucket, the effective context_length, max_context_length and allow_truncate.
+  Startup compiles/caches the package under the selected cache root; /health answers 503
+  loading during that time and 200 {"status":"ok"} once the ANE plan is loaded.
+  Cache entries are content-addressed by the read-only source file SHA-256 fingerprint,
+  model/function, bucket, compute units, requested_quant (original/fp16), actual fp16
+  profile and OS version, and carry a
+  validated manifest.json. A verified entry loads on the next start without calling
+  compileModelAtURL again. Source or config changes select/rebuild a new entry; corrupt
+  cache state is safely rebuilt; an unwritable cache path fails with a clear diagnostic.
+  Optional image input (T34): with a vision pack, /props and /v1/models declare
+  modalities=["text","image"]; without one they declare ["text"] and text serving
+  remains fully available. POST /v1/embeddings accepts flat image or image+text input as
+  input:{"image":<source>,"text":<optional>} or an ordered array of flat objects;
+  <source> is a local image file path or data:image/{png,jpeg,webp};base64,... URI.
+  Remote http(s) image URLs are rejected with HTTP 400 and never downloaded. Image
+  requests use a 512-token bucket and require a vision pack; without one they return
+  HTTP 501 with an explicit diagnostic. /props reports modalities and the text contract.
+  Task prefixes (T05a): input_type defaults to raw (exact text, no task template);
+  query prepends the official SearchQuery template 'task: search result | query: '
+  and document prepends 'title: none | text: '. Inputs already beginning with an
+  official query-family or titled-document template are preserved unchanged so no
+  prefix is duplicated. Optional prompt_name selects any official EmbeddingGemma 2
+  config prompt key (e.g. SearchQuery, Document, Clustering, Classification, STS)
+  and cannot be combined with non-raw input_type. Task prefixes apply to text-only
+  inputs; image inputs with a task prefix return HTTP 400.
+  Optional video input (T37): with a vision pack, /props and /v1/models declare
+  modalities=["text","image","video"]; POST /v1/embeddings accepts flat video or
+  video+text input as input:{"video":<source>,"text":<optional>} or ordered flat
+  objects. <source> is a local MP4/MOV/M4V file path or data:video/{mp4,mov,quicktime,m4v};base64,
+  URI decoded offline with AVFoundation/CoreMedia (no ffmpeg subprocess, remote URLs 400).
+  Official EmbeddingGemma2VideoProcessor rules: fps=1, max_frames=32, uniform overflow,
+  140 soft tokens per frame via vision_140; frames are inserted in order into one sequence
+  [<image> + frame soft tokens + <image|>] per frame and mean-pooled to one L2 vector.
+  Text token rows select the smallest available fp16 bucket embed_64..1280, winp1536/2048
+  or winl3072..8192 up to 8192 rows; longer video requests return HTTP 400.
+  use_audio_in_video=false (or omitted) is visual-only; true, audio and image+video mixes
+  return HTTP 400; without a vision pack video requests return HTTP 501.
+
+Endpoints (serving mode):
+  GET  /props, /v1/models and POST /v1/embeddings report requested_quant
+  (original/fp16), source_dtype (actual read-only source dtype: fp16 ML Program +
+  bf16 embedding table for Gemma; bf16 safetensors for WeMM), effective_profile /
+  profile (actual execution profile: fp16 for Gemma; ane-fp16+cpu-fp32 for WeMM)
+  and weight_conversion. original never claims an unconverted source: WeMM's
+  bf16 source is encoded to the FP16 weights its private ANE kernels require in
+  both modes, with no lower-bit re-quantization. IndexSignature preimages append
+  |requested_quant=fp16 for explicit fp16, so original and fp16 signatures never
+  collide (the default original signature remains the v1 preimage unchanged).
+  GET  /health        Readiness probe: 200 {"status":"ok"} once the model is
+                      loaded, 503 while it is not loaded or still loading
+  POST /v1/embeddings {"input": "text", "model": "embeddinggemma-2",
+                       "encoding_format": "float", "input_type":
+                       "raw|query|document"} -> 768-d L2-normalized embedding
+                      for one input string (mean pooling + projection + L2 norm
+                      natively in the Core ML graph). input_type defaults to raw;
+                      query/document apply the official task templates as above and
+                      never duplicate an existing official template. Optional
+                      prompt_name selects an official EmbeddingGemma 2 prompt key.
+                      The served model id is the instance alias from -a/--alias when
+                      given, otherwise the canonical model id (embeddinggemma-2 for
+                      Gemma; wemm-embedding-omni-0.9b for WeMM). Omitting "model"
+                      embeds normally and reports that served id; supplying "model"
+                      is accepted only when it equals that id. Any other model name
+                      (including the underlying canonical id on an aliased instance,
+                      or another instance's alias) returns HTTP 400 stating that this
+                      instance only serves its bound model; it never hot-switches
+                      models or reaches the embedding backend. Only
+                      encoding_format=float is supported (base64 is rejected with 400).
+                      Response: model, object=list, usage.prompt_tokens/total_tokens
+                      (real evaluated token count including <bos>/<eos> and any
+                      applied template), data[0] with object=embedding, index=0 and
+                      embedding[768]. Batch string arrays are supported for raw
+                      text batches (T08). Ordered text-only messages (T33) are also
+                      accepted via "messages": one message-list group
+                      [{"role","content"}] forms one embedding sample and a nested
+                      array of message-list groups forms an ordered batch of
+                      independent samples; content is a string or ordered
+                      [{"type":"text","text":...}] parts joined in order.
+                      "messages" and "input" are mutually exclusive (400 otherwise);
+                      media parts inside messages, unsupported modal combinations and
+                      malformed structures return 400. Media inputs with task prefixes
+                      are rejected with 400 in this build; /v1/embeddings returns 503
+                      while loading or unloaded.
+  POST /tokenize      {"content": "text", "add_special": true, "parse_special": true,
+                       "with_pieces": false} -> {"tokens": [ids]}
+                      Defaults match the official EmbeddingGemma 2 tokenizer:
+                      add_special=true adds <bos>/<eos>, parse_special=true
+                      recognizes added tokens. with_pieces=true returns
+                      {"id", "piece"} objects with raw vocabulary pieces.
+                      Returns 503 when the service was started without -m.
+  POST /detokenize    {"tokens": [ids], "skip_special_tokens": true} -> {"content": "text"}
+                      skip_special_tokens defaults to true (official default),
+                      so a default round trip restores the original text.
+                      Returns 503 when the service was started without -m.
+
+Notes:
+  /tokenize add_special defaults to true, unlike llama-server (false), to match
+  the official EmbeddingGemma 2 tokenizer defaults. Pass add_special=false to
+  omit the automatic <bos>/<eos>.

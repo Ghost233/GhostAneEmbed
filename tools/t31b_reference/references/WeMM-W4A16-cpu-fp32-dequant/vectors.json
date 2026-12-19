@@ -1,0 +1,23 @@
+{
+  "text-en-basic": {
+    "1024": "text-en-basic__1024",
+    "128": "text-en-basic__128",
+    "256": "text-en-basic__256",
+    "512": "text-en-basic__512",
+    "64": "text-en-basic__64"
+  },
+  "text-mixed-short": {
+    "1024": "text-mixed-short__1024",
+    "128": "text-mixed-short__128",
+    "256": "text-mixed-short__256",
+    "512": "text-mixed-short__512",
+    "64": "text-mixed-short__64"
+  },
+  "text-zh-basic": {
+    "1024": "text-zh-basic__1024",
+    "128": "text-zh-basic__128",
+    "256": "text-zh-basic__256",
+    "512": "text-zh-basic__512",
+    "64": "text-zh-basic__64"
+  }
+}

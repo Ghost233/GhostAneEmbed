@@ -1,0 +1,47 @@
+{
+  "1_Pooling/config.json": {
+    "bytes": 90,
+    "mtime_ns": 1797596782584679910,
+    "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+  },
+  "2_Normalize/config.json": {
+    "bytes": 97,
+    "mtime_ns": 1797596783701825026,
+    "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+  },
+  "README.md": {
+    "bytes": 22234,
+    "mtime_ns": 1797596786005125933,
+    "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+  },
+  "config.json": {
+    "bytes": 4455,
+    "mtime_ns": 1797596742347918638,
+    "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+  },
+  "config_sentence_transformers.json": {
+    "bytes": 1565,
+    "mtime_ns": 1797596784822563735,
+    "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+  },
+  "model.safetensors": {
+    "bytes": 1488915288,
+    "mtime_ns": 1797598270168288815,
+    "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+  },
+  "modules.json": {
+    "bytes": 413,
+    "mtime_ns": 1797596781467050707,
+    "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+  },
+  "tokenizer.json": {
+    "bytes": 32170510,
+    "mtime_ns": 1797596779292881458,
+    "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+  },
+  "tokenizer_config.json": {
+    "bytes": 1599,
+    "mtime_ns": 1797596780352393276,
+    "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+  }
+}

@@ -1,0 +1,160 @@
+
+[offline: AVFoundation decode, path preprocessing, template, positions, vision tower vs official]
+ok   decode rejects remote http URL without downloading
+ok   decode rejects remote https URL without downloading
+ok   decode rejects file:// scheme
+ok   decode rejects missing local video file
+ok   decode rejects corrupt video data URI
+ok   decode rejects audio-only container with no video track
+ok   native local MP4 decode succeeds for data URI comparison
+ok   data:video/mp4;base64 URI stages offline and decodes byte-identical sampled RGB frames
+ok   video_resize_3f_96x64.mov: data:video/quicktime;base64 MOV decode matches local MOV frames
+ok   MOV/ProRes fixture present for data:video/quicktime comparison
+ok   native CPU FP32 vision tower loaded: 
+ok   honest cpu-fp32 vision profile, 12 blocks
+ok   video-mp4-only: native AVFoundation video decode succeeds
+ok   video-mp4-only: source_frames/fps, sampled frame indices and frame timestamps match official PyAV trace (41 frames @ 5.000000 fps, 9 sampled)
+ok   video-mp4-only: preprocessing grid 5x4x4 resized 64x64 patches=80 merged_tokens=20
+ok   video-mp4-only: pixel_values vs official path-video max_abs=0.015686 differing=80350/122880 cos=0.999946 slice_min_cos=0.999946
+ok   video-mp4-only: native rendered video template tokenizes to official input_ids exactly (66 tokens, official order, trailing <embedding>=248077)
+ok   video-mp4-only: T/H/W 3-D MRoPE position ids match official processor [3,1,66]
+ok   video-mp4-only: CPU FP32 vision tower video grid output shape matches official
+ok   video-mp4-only: native AVFoundation pixels -> video_embeds vs official FP32 flat cosine=0.999977 token_min=0.999895 max_abs=0.017684 temporal_slices=5
+ok   video-mp4-only: CPU FP32 compute segment on official pixel_values flat cosine=1.000000 token_min=1.000000
+ok   video-mp4-only: official multi-frame input equals path-video reference (pixels/input_ids/positions/token_count=66)
+     video-mp4-only: grid=5x4x4 patches=80 tokens=66 video_tokens=20 pixel_cos=0.999945680 slice_min=0.999945526 tower_flat=0.999976871 tower_token_min=0.999894968
+ok   video-mp4-text-appended: native AVFoundation video decode succeeds
+ok   video-mp4-text-appended: source_frames/fps, sampled frame indices and frame timestamps match official PyAV trace (41 frames @ 5.000000 fps, 9 sampled)
+ok   video-mp4-text-appended: preprocessing grid 5x4x4 resized 64x64 patches=80 merged_tokens=20
+ok   video-mp4-text-appended: pixel_values vs official path-video max_abs=0.015686 differing=80350/122880 cos=0.999946 slice_min_cos=0.999946
+ok   video-mp4-text-appended: native rendered video template tokenizes to official input_ids exactly (72 tokens, official order, trailing <embedding>=248077)
+ok   video-mp4-text-appended: T/H/W 3-D MRoPE position ids match official processor [3,1,72]
+ok   video-mp4-text-appended: CPU FP32 vision tower video grid output shape matches official
+ok   video-mp4-text-appended: native AVFoundation pixels -> video_embeds vs official FP32 flat cosine=0.999977 token_min=0.999895 max_abs=0.017684 temporal_slices=5
+ok   video-mp4-text-appended: CPU FP32 compute segment on official pixel_values flat cosine=1.000000 token_min=1.000000
+ok   video-mp4-text-appended: official multi-frame input equals path-video reference (pixels/input_ids/positions/token_count=72)
+     video-mp4-text-appended: grid=5x4x4 patches=80 tokens=72 video_tokens=20 pixel_cos=0.999945680 slice_min=0.999945526 tower_flat=0.999976871 tower_token_min=0.999894968
+ok   video-mp4-array-video-first: native AVFoundation video decode succeeds
+ok   video-mp4-array-video-first: source_frames/fps, sampled frame indices and frame timestamps match official PyAV trace (41 frames @ 5.000000 fps, 9 sampled)
+ok   video-mp4-array-video-first: preprocessing grid 5x4x4 resized 64x64 patches=80 merged_tokens=20
+ok   video-mp4-array-video-first: pixel_values vs official path-video max_abs=0.015686 differing=80350/122880 cos=0.999946 slice_min_cos=0.999946
+ok   video-mp4-array-video-first: native rendered video template tokenizes to official input_ids exactly (71 tokens, official order, trailing <embedding>=248077)
+ok   video-mp4-array-video-first: T/H/W 3-D MRoPE position ids match official processor [3,1,71]
+ok   video-mp4-array-video-first: CPU FP32 vision tower video grid output shape matches official
+ok   video-mp4-array-video-first: native AVFoundation pixels -> video_embeds vs official FP32 flat cosine=0.999977 token_min=0.999895 max_abs=0.017684 temporal_slices=5
+ok   video-mp4-array-video-first: CPU FP32 compute segment on official pixel_values flat cosine=1.000000 token_min=1.000000
+ok   video-mp4-array-video-first: official multi-frame input equals path-video reference (pixels/input_ids/positions/token_count=71)
+     video-mp4-array-video-first: grid=5x4x4 patches=80 tokens=71 video_tokens=20 pixel_cos=0.999945680 slice_min=0.999945526 tower_flat=0.999976871 tower_token_min=0.999894968
+ok   video-mp4-explicit-middle: native AVFoundation video decode succeeds
+ok   video-mp4-explicit-middle: source_frames/fps, sampled frame indices and frame timestamps match official PyAV trace (41 frames @ 5.000000 fps, 9 sampled)
+ok   video-mp4-explicit-middle: preprocessing grid 5x4x4 resized 64x64 patches=80 merged_tokens=20
+ok   video-mp4-explicit-middle: pixel_values vs official path-video max_abs=0.015686 differing=80350/122880 cos=0.999946 slice_min_cos=0.999946
+ok   video-mp4-explicit-middle: native rendered video template tokenizes to official input_ids exactly (73 tokens, official order, trailing <embedding>=248077)
+ok   video-mp4-explicit-middle: T/H/W 3-D MRoPE position ids match official processor [3,1,73]
+ok   video-mp4-explicit-middle: CPU FP32 vision tower video grid output shape matches official
+ok   video-mp4-explicit-middle: native AVFoundation pixels -> video_embeds vs official FP32 flat cosine=0.999977 token_min=0.999895 max_abs=0.017684 temporal_slices=5
+ok   video-mp4-explicit-middle: CPU FP32 compute segment on official pixel_values flat cosine=1.000000 token_min=1.000000
+ok   video-mp4-explicit-middle: official multi-frame input equals path-video reference (pixels/input_ids/positions/token_count=73)
+     video-mp4-explicit-middle: grid=5x4x4 patches=80 tokens=73 video_tokens=20 pixel_cos=0.999945680 slice_min=0.999945526 tower_flat=0.999976871 tower_token_min=0.999894968
+ok   video-mov-resize-odd-frames: native AVFoundation video decode succeeds
+ok   video-mov-resize-odd-frames: source_frames/fps, sampled frame indices and frame timestamps match official PyAV trace (63 frames @ 30.000000 fps, 3 sampled)
+ok   video-mov-resize-odd-frames: preprocessing grid 2x4x8 resized 128x64 patches=64 merged_tokens=16
+ok   video-mov-resize-odd-frames: pixel_values vs official path-video max_abs=0.007843 differing=1054/98304 cos=0.999999 slice_min_cos=0.999999
+ok   video-mov-resize-odd-frames: native rendered video template tokenizes to official input_ids exactly (38 tokens, official order, trailing <embedding>=248077)
+ok   video-mov-resize-odd-frames: T/H/W 3-D MRoPE position ids match official processor [3,1,38]
+ok   video-mov-resize-odd-frames: CPU FP32 vision tower video grid output shape matches official
+ok   video-mov-resize-odd-frames: native AVFoundation pixels -> video_embeds vs official FP32 flat cosine=0.999997 token_min=0.999968 max_abs=0.005268 temporal_slices=2
+ok   video-mov-resize-odd-frames: CPU FP32 compute segment on official pixel_values flat cosine=1.000000 token_min=1.000000
+ok   video-mov-resize-odd-frames: official multi-frame input equals path-video reference (pixels/input_ids/positions/token_count=38)
+     video-mov-resize-odd-frames: grid=2x4x8 patches=64 tokens=38 video_tokens=16 pixel_cos=0.999999119 slice_min=0.999998990 tower_flat=0.999997185 tower_token_min=0.999968296
+ok   video-mp4-two-frames-grid-t1: native AVFoundation video decode succeeds
+ok   video-mp4-two-frames-grid-t1: source_frames/fps, sampled frame indices and frame timestamps match official PyAV trace (48 frames @ 24.000000 fps, 2 sampled)
+ok   video-mp4-two-frames-grid-t1: preprocessing grid 1x4x4 resized 64x64 patches=16 merged_tokens=4
+ok   video-mp4-two-frames-grid-t1: pixel_values vs official path-video max_abs=0.015686 differing=16084/24576 cos=0.999946 slice_min_cos=0.999946
+ok   video-mp4-two-frames-grid-t1: native rendered video template tokenizes to official input_ids exactly (18 tokens, official order, trailing <embedding>=248077)
+ok   video-mp4-two-frames-grid-t1: T/H/W 3-D MRoPE position ids match official processor [3,1,18]
+ok   video-mp4-two-frames-grid-t1: CPU FP32 vision tower video grid output shape matches official
+ok   video-mp4-two-frames-grid-t1: native AVFoundation pixels -> video_embeds vs official FP32 flat cosine=0.999961 token_min=0.999937 max_abs=0.016241 temporal_slices=1
+ok   video-mp4-two-frames-grid-t1: CPU FP32 compute segment on official pixel_values flat cosine=1.000000 token_min=1.000000
+ok   video-mp4-two-frames-grid-t1: official multi-frame input equals path-video reference (pixels/input_ids/positions/token_count=18)
+     video-mp4-two-frames-grid-t1: grid=1x4x4 patches=16 tokens=18 video_tokens=4 pixel_cos=0.999946377 slice_min=0.999946377 tower_flat=0.999960884 tower_token_min=0.999937225
+ok   video-mp4-uniform-overflow-64: native AVFoundation video decode succeeds
+ok   video-mp4-uniform-overflow-64: source_frames/fps, sampled frame indices and frame timestamps match official PyAV trace (150 frames @ 2.000000 fps, 64 sampled)
+ok   video-mp4-uniform-overflow-64: preprocessing grid 32x4x4 resized 64x64 patches=512 merged_tokens=128
+ok   video-mp4-uniform-overflow-64: pixel_values vs official path-video max_abs=0.015686 differing=511392/786432 cos=0.999945 slice_min_cos=0.999944
+ok   video-mp4-uniform-overflow-64: native rendered video template tokenizes to official input_ids exactly (418 tokens, official order, trailing <embedding>=248077)
+ok   video-mp4-uniform-overflow-64: T/H/W 3-D MRoPE position ids match official processor [3,1,418]
+ok   video-mp4-uniform-overflow-64: CPU FP32 vision tower video grid output shape matches official
+ok   video-mp4-uniform-overflow-64: native AVFoundation pixels -> video_embeds vs official FP32 flat cosine=0.999956 token_min=0.999336 max_abs=0.113906 temporal_slices=32
+ok   video-mp4-uniform-overflow-64: CPU FP32 compute segment on official pixel_values flat cosine=1.000000 token_min=1.000000
+ok   video-mp4-uniform-overflow-64: official multi-frame input equals path-video reference (pixels/input_ids/positions/token_count=418)
+     video-mp4-uniform-overflow-64: grid=32x4x4 patches=512 tokens=418 video_tokens=128 pixel_cos=0.999945321 slice_min=0.999943791 tower_flat=0.999956444 tower_token_min=0.999336477
+ok   video-mov-resize-text-appended: native AVFoundation video decode succeeds
+ok   video-mov-resize-text-appended: source_frames/fps, sampled frame indices and frame timestamps match official PyAV trace (63 frames @ 30.000000 fps, 3 sampled)
+ok   video-mov-resize-text-appended: preprocessing grid 2x4x8 resized 128x64 patches=64 merged_tokens=16
+ok   video-mov-resize-text-appended: pixel_values vs official path-video max_abs=0.007843 differing=1054/98304 cos=0.999999 slice_min_cos=0.999999
+ok   video-mov-resize-text-appended: native rendered video template tokenizes to official input_ids exactly (44 tokens, official order, trailing <embedding>=248077)
+ok   video-mov-resize-text-appended: T/H/W 3-D MRoPE position ids match official processor [3,1,44]
+ok   video-mov-resize-text-appended: CPU FP32 vision tower video grid output shape matches official
+ok   video-mov-resize-text-appended: native AVFoundation pixels -> video_embeds vs official FP32 flat cosine=0.999997 token_min=0.999968 max_abs=0.005268 temporal_slices=2
+ok   video-mov-resize-text-appended: CPU FP32 compute segment on official pixel_values flat cosine=1.000000 token_min=1.000000
+ok   video-mov-resize-text-appended: official multi-frame input equals path-video reference (pixels/input_ids/positions/token_count=44)
+     video-mov-resize-text-appended: grid=2x4x8 patches=64 tokens=44 video_tokens=16 pixel_cos=0.999999119 slice_min=0.999998990 tower_flat=0.999997185 tower_token_min=0.999968296
+
+[real service: video modalities, path/data URI, order/tokens, cosine, MRL, rejections, recovery]
+ok   loading state rejects embeddings with HTTP 503 "model is loading"
+ok   real ghost-ane-embed process reached /health 200; log=/tmp/ghostane-t42-tmp/ghostane-t42-bb-x8gmgO/service-1.log
+ok   observed HTTP 503 loading state before ready
+ok   startup log honestly reports CPU FP32 vision tower, video modality and private ANE+CPU text trunk
+ok   GET /props 200 and repeat deterministic
+ok   /props declares modalities [text,image,video,audio] for vision+audio checkpoint
+ok   /v1/models declares modalities [text,image,video,audio]
+ok   T23 text-only request remains HTTP 200
+ok   video-mp4-only: local path HTTP 200, tokens=66 (official path+multiframe token_count=66), dim=1024 finite, L2 norm=0.999938, cosine_vs_official_path=0.999892, cosine_vs_official_multiframe=0.999892, max_abs_multi=0.001953
+ok   video-mp4-only: data:video/...;base64 URI returns byte-identical response to local path
+ok   video-mp4-text-appended: local path HTTP 200, tokens=72 (official path+multiframe token_count=72), dim=1024 finite, L2 norm=1.001315, cosine_vs_official_path=0.999818, cosine_vs_official_multiframe=0.999818, max_abs_multi=0.001953
+ok   video-mp4-text-appended: data:video/...;base64 URI returns byte-identical response to local path
+ok   video-mp4-array-video-first: local path HTTP 200, tokens=71 (official path+multiframe token_count=71), dim=1024 finite, L2 norm=1.000104, cosine_vs_official_path=0.999826, cosine_vs_official_multiframe=0.999826, max_abs_multi=0.002075
+ok   video-mp4-array-video-first: data:video/...;base64 URI returns byte-identical response to local path
+ok   video-mp4-explicit-middle: local path HTTP 200, tokens=73 (official path+multiframe token_count=73), dim=1024 finite, L2 norm=0.999839, cosine_vs_official_path=0.999660, cosine_vs_official_multiframe=0.999660, max_abs_multi=0.002808
+ok   video-mp4-explicit-middle: data:video/...;base64 URI returns byte-identical response to local path
+ok   video-mov-resize-odd-frames: local path HTTP 200, tokens=38 (official path+multiframe token_count=38), dim=1024 finite, L2 norm=0.999670, cosine_vs_official_path=0.999909, cosine_vs_official_multiframe=0.999909, max_abs_multi=0.001465
+ok   video-mov-resize-odd-frames: data:video/...;base64 URI returns byte-identical response to local path
+ok   video-mp4-two-frames-grid-t1: local path HTTP 200, tokens=18 (official path+multiframe token_count=18), dim=1024 finite, L2 norm=0.999800, cosine_vs_official_path=0.999867, cosine_vs_official_multiframe=0.999867, max_abs_multi=0.002258
+ok   video-mp4-two-frames-grid-t1: data:video/...;base64 URI returns byte-identical response to local path
+ok   video-mp4-uniform-overflow-64: local path HTTP 200, tokens=418 (official path+multiframe token_count=418), dim=1024 finite, L2 norm=0.999669, cosine_vs_official_path=0.999909, cosine_vs_official_multiframe=0.999909, max_abs_multi=0.001465
+ok   video-mp4-uniform-overflow-64: data:video/...;base64 URI returns byte-identical response to local path
+ok   video-mov-resize-text-appended: local path HTTP 200, tokens=44 (official path+multiframe token_count=44), dim=1024 finite, L2 norm=0.999650, cosine_vs_official_path=0.999712, cosine_vs_official_multiframe=0.999712, max_abs_multi=0.002441
+ok   video-mov-resize-text-appended: data:video/...;base64 URI returns byte-identical response to local path
+ok   T25b video video-mp4-only dimensions=64: HTTP 200 norm=1.000800 cosine_vs_official_leading_d=0.999967
+ok   T25b video video-mp4-only dimensions=128: HTTP 200 norm=0.999624 cosine_vs_official_leading_d=0.999948
+ok   T25b video video-mp4-only dimensions=256: HTTP 200 norm=1.000233 cosine_vs_official_leading_d=0.999917
+ok   T25b video video-mp4-only dimensions=512: HTTP 200 norm=0.999981 cosine_vs_official_leading_d=0.999899
+ok   T25b video video-mp4-only dimensions=1024: HTTP 200 norm=0.999938 cosine_vs_official_leading_d=0.999892
+ok   reject remote-http: HTTP 400 body={"error":"remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI"}
+ok   reject remote-https: HTTP 400 body={"error":"remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI"}
+ok   reject missing-local-file: HTTP 400 body={"error":"video input rejected: video file not found: /definitely/missing/t42-video.mp4"}
+ok   reject corrupt-local-file: HTTP 400 body={"error":"video input rejected: video file: cannot load video track: Cannot Open (AVFoundationErrorDomain code -11829)"}
+ok   reject corrupt-data-uri: HTTP 400 body={"error":"video input rejected: video data URI: cannot load video track: Cannot Open (AVFoundationErrorDomain code -11829)"}
+ok   reject unsupported-uri-scheme: HTTP 400 body={"error":"unsupported video URI scheme: only local file paths and data:video/...;base64,... data URIs are supported (HTTP 400)"}
+ok   reject audio-only-container-no-video-track: HTTP 400 body={"error":"video input rejected: video file: no decodable video track (audio-only, unsupported or corrupt video)"}
+ok   reject invalid-data-uri-base64: HTTP 400 body={"error":"invalid video data URI base64 payload: base64 payload length must be a multiple of 4"}
+ok   reject unsupported-data-media-type: HTTP 400 body={"error":"unsupported video media type 'video/webm' in data URI; supported types are video/mp4, video/quicktime, video/mov and video/m4v"}
+ok   reject empty-video-reference: HTTP 400 body={"error":"video reference is empty: provide a local video file path or data:video/...;base64,... URI"}
+ok   reject non-string-video: HTTP 400 body={"error":"'video' must be a string containing a local video file path or data:video/...;base64,... URI"}
+ok   reject array-valued-video: HTTP 400 body={"error":"multiple videos are not supported in this build; 'video' must be a single local video file path or data:video/...;base64,... URI string"}
+ok   reject multiple-videos-array: HTTP 400 body={"error":"'input' contains multiple videos; only one video per flat request is supported in this build (interleaved multi-video inputs are not implemented)"}
+ok   reject image-and-video-object: HTTP 400 body={"error":"cannot mix 'image' and 'video' in one flat input in this build; send one media item per embedding sample"}
+ok   reject audio-and-video-object: HTTP 400 body={"error":"cannot mix 'audio' and 'video' in one flat input in this build; send one media item per embedding sample"}
+ok   reject use-audio-in-video-true: HTTP 400 body={"error":"'use_audio_in_video': true is not supported in this build; audio+video joint encoding is not implemented yet (video requests encode sampled video frames only)"}
+ok   reject use-audio-in-video-nonboolean: HTTP 400 body={"error":"'use_audio_in_video' must be a boolean"}
+ok   reject use-audio-in-video-without-video: HTTP 400 body={"error":"input object must contain 'text', 'image', 'audio' and/or 'video'"}
+ok   reject non-raw-input-type-video: HTTP 400 body={"error":"'input_type' task prefixes are only supported for text-only inputs in this build; image inputs must be sent with raw/omitted 'input_type'"}
+ok   reject prompt-name-video: HTTP 400 body={"error":"'prompt_name' task prefixes are only supported for text-only inputs in this build; image inputs must be sent without a task prefix"}
+ok   use_audio_in_video=false encodes visual-only video and matches prior first response (T43a boundary)
+ok   after all rejections, valid first video request returns HTTP 200 byte-identical vector (recovery: video-mp4-only)
+ok   text-only request after video requests and rejections is byte-identical to before
+ok   service logs report CPU FP32 vision tower timings, private ANE text trunk and per-case video grid/indices/video_tokens
+ok   real service shuts down cleanly on SIGTERM (exit 0)
+
+146 checks, 0 failures

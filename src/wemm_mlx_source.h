@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "json_dom.h"
+#include "gguf.h"
 #include "wemm_weights.h"
 
 namespace ghostane {
@@ -86,9 +87,15 @@ class WemmWeightSource {
   static std::unique_ptr<WemmWeightSource> open(const std::string &model_dir, const SafetensorsFile &file,
                                                 std::string *error);
 
+  // T26: wraps a read-only gguf::MappedModel WeMM qwen35 language pack as the
+  // same logical canonical-name view used by the private-ANE trunk and its
+  // FP16 cache preparation. `model` must outlive this source.
+  static std::unique_ptr<WemmWeightSource> open_gguf(const gguf::MappedModel &model, std::string *error);
+
   // True for any MLX quantized text package (affine, MXFP or mixed). Kept under
   // the T27 name for existing callers; use uses_mxfp() to distinguish MXFP.
   bool is_mlx_affine() const { return mlx_; }
+  bool is_gguf() const { return gguf_ != nullptr; }
   bool uses_mxfp() const;
   // Concrete source -> private ANE conversion route recorded in /props and
   // manifest/index. Pure affine packages keep the exact T27 route string;
@@ -122,8 +129,12 @@ class WemmWeightSource {
   // Validates the complete canonical WeMM text-trunk inventory for a dense
   // source without rejecting media tower tensors (kept for official BF16).
   bool validate_dense_inventory(const WemmConfig &config, std::string *error) const;
+  // T26: validates the exact 320-tensor GGUF text-trunk inventory, rejecting
+  // extra/non-text tensors, missing tensors, wrong shapes or unsupported types.
+  bool validate_gguf_inventory(const WemmConfig &config, std::string *error) const;
 
  private:
+  explicit WemmWeightSource(const gguf::MappedModel &model);
   std::string family_label() const;
   const WemmMlxModuleQuantization *find_rule(const std::string &module) const;
   bool decode_quantized(const std::string &module, const WemmMlxModuleQuantization &rule,
@@ -135,6 +146,7 @@ class WemmWeightSource {
   bool validate_inventory(const WemmConfig &config, bool reject_non_text, std::string *error) const;
 
   const SafetensorsFile *file_ = nullptr;
+  const gguf::MappedModel *gguf_ = nullptr;
   bool mlx_ = false;
   WemmMlxQuantizationPlan plan_;
   std::string source_dtype_;

@@ -44,11 +44,15 @@ std::string index_signature_preimage(const ModelMetadata &metadata, std::size_t 
                           "|normalization=" + metadata.normalization +
                           "|weight_source_sha256=" + metadata.weight_source_sha256 +
                           "|profile=" + metadata.profile + "|compute_units=" + metadata.compute_units;
-  // T27/T53b1: legacy default sources (Gemma fp16 ML Program / WeMM BF16) keep
-  // the exact v1 preimage. Non-default sources such as MLX affine, MXFP4,
-  // MXFP8 and mixed MLX packages append source_dtype so BF16 and every MLX
-  // source_dtype never share an IndexSignature.
-  if (metadata.model == "wemm-embedding-omni-0.9b" && metadata.source_dtype.rfind("mlx-", 0) == 0) {
+  // T27/T53b1/T26: legacy default sources (Gemma fp16 ML Program / WeMM BF16)
+  // keep the exact v1 preimage. Non-default sources such as MLX affine/MXFP4/
+  // MXFP8/mixed packages (mlx-*) and WeMM GGUF text packs (*-gguf) append
+  // source_dtype so each source dtype is isolated across every MRL dimension.
+  const bool wemm_gguf_source =
+      metadata.source_dtype.size() > 5 &&
+      metadata.source_dtype.compare(metadata.source_dtype.size() - 5, 5, "-gguf") == 0;
+  if (metadata.model == "wemm-embedding-omni-0.9b" &&
+      (metadata.source_dtype.rfind("mlx-", 0) == 0 || wemm_gguf_source)) {
     preimage += "|source_dtype=" + metadata.source_dtype;
   }
   // T28: original (the default) keeps the exact v1 preimage for compatibility.

@@ -19,11 +19,13 @@
 
 #include "ane_private.h"
 #include "ane_quant.h"
+#include "ane_w4a16.h"
 #include "ane_w8a16.h"
 #include "json_dom.h"
 #include "wemm_attention.h"
 #include "wemm_ane_cache.h"
 #include "wemm_gdn.h"
+#include "wemm_gguf_source.h"
 #include "wemm_mlx_source.h"
 #include "wemm_tensor.h"
 #include "wemm_weights.h"
@@ -205,6 +207,14 @@ bool manifest_matches(const Json &manifest, const std::string &cache_key, const 
        !str_is("activation_precision", cache_spec.activation_precision))) {
     return false;
   }
+  if (cache_spec.mode == AneQuantMode::kW4A16 &&
+      (!str_is("weight_precision", cache_spec.weight_precision) ||
+       !str_is("activation_precision", cache_spec.activation_precision) ||
+       !str_is("weight_quantization", cache_spec.weight_quantization) ||
+       !str_is("weight_storage", cache_spec.weight_storage) ||
+       !str_is("effective_profile", cache_spec.manifest_profile))) {
+    return false;
+  }
   if (!int_is("bucket_tokens", kWemmShortBucketTokens) || !int_is("weights_bytes", static_cast<long long>(weights_bytes)) ||
       !int_is("weights_mtime_sec", weights_mtime_sec) ||
       !int_is("weights_mtime_nsec", weights_mtime_nsec) ||
@@ -287,6 +297,7 @@ struct WemmAneModel::Impl {
   double prehashed_weights_hash_ms = 0.0;
 
   SafetensorsFile weights;
+  std::unique_ptr<gguf::MappedModel> gguf_weights;
   std::unique_ptr<WemmWeightSource> source;
   std::string embed_name = "model.language_model.embed_tokens.weight";
   std::vector<Layer> layers;
@@ -347,11 +358,15 @@ struct WemmAneModel::Impl {
     }
     const double lookup_start = now_ms();
     cache_root = wemm_ane_cache_root(cache_dir_option, quant_mode);
+    const bool gguf_source = source != nullptr && source->is_gguf();
+    const std::string weights_path = gguf_source ? model_dir : model_dir + "/model.safetensors";
+    // A GGUF text pack embeds its config metadata in the single read-only file,
+    // so config_sha256 is the same content hash as weights_sha256 for that source.
     config_sha = (identity_prehashed && !prehashed_config_sha.empty())
                      ? prehashed_config_sha
-                     : sha256_file(model_dir + "/config.json");
+                     : (gguf_source ? sha256_file(weights_path) : sha256_file(model_dir + "/config.json"));
     model_real = canonical_path(model_dir);
-    if (!stat_regular(model_dir + "/model.safetensors", &weights_bytes, &weights_mtime_ns)) {
+    if (!stat_regular(weights_path, &weights_bytes, &weights_mtime_ns)) {
       cache_status = "disabled_unreadable_source";
       cache_lookup_ms = now_ms() - lookup_start;
       return;
@@ -426,7 +441,7 @@ struct WemmAneModel::Impl {
       weights_sha = prehashed_weights_sha;
       weights_hash_ms = 0.0;
     } else {
-      weights_sha = sha256_file(model_dir + "/model.safetensors");
+      weights_sha = sha256_file(weights_path);
       weights_hash_ms = now_ms() - hash_start;
     }
     cache_key = wemm_ane_cache_key(cache_spec, config_sha, weights_sha, kWemmShortBucketTokens, source_dtype);
@@ -449,8 +464,11 @@ struct WemmAneModel::Impl {
     manifest.set("profile", Json(cache_spec.manifest_profile));
     manifest.set("requested_quant", Json(cache_spec.requested_quant));
     manifest.set("source_dtype", Json(source_dtype.empty() ? kWemmSourceDtype : source_dtype));
+    manifest.set("effective_profile", Json(quant_policy.effective_profile));
+    manifest.set("weight_conversion", Json(quant_policy.weight_conversion));
     manifest.set("weight_precision", Json(cache_spec.weight_precision));
     manifest.set("activation_precision", Json(cache_spec.activation_precision));
+    manifest.set("weight_quantization", Json(cache_spec.weight_quantization));
     manifest.set("weight_storage", Json(cache_spec.weight_storage));
     manifest.set("bucket_tokens", Json(kWemmShortBucketTokens));
     manifest.set("cache_key", Json(cache_key));
@@ -489,6 +507,10 @@ struct WemmAneModel::Impl {
       quantization.set("modules", std::move(modules));
       quantization.set("high_precision_modules", std::move(high_precision));
       manifest.set("quantization", std::move(quantization));
+    }
+    if (source != nullptr && source->is_gguf() && gguf_weights != nullptr) {
+      manifest.set("source_kind", Json("gguf"));
+      manifest.set("gguf_source", wemm_gguf_manifest_details(*gguf_weights));
     }
     Json kernels_json = Json::array();
     for (const KernelSpec &spec : specs) {
@@ -532,6 +554,7 @@ struct WemmAneModel::Impl {
     index.set("weights_mtime_nsec", Json(weights_mtime_nsec()));
     index.set("cache_key", Json(cache_key));
     index.set("kernel_count", Json(prepare.kernel_count));
+    if (source != nullptr && source->is_gguf()) index.set("source_kind", Json("gguf"));
     const std::string index_text = index.dump(2);
     const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode, source_dtype);
     if (!write_bytes_atomic(index_path, index_text.data(), index_text.size())) {
@@ -601,6 +624,13 @@ struct WemmAneModel::Impl {
     register_kernel(index, std::move(kernel), input_features, output_features, tag);
   }
 
+  void load_kernel_w4a16(int index, const ane_w4a16::GroupedWeight &weight, int input_features,
+                         int output_features, const std::string &tag) {
+    auto kernel = std::make_unique<ane_private::LinearKernel>();
+    kernel->load_w4a16(weight, kWemmShortBucketTokens, tag);
+    register_kernel(index, std::move(kernel), input_features, output_features, tag);
+  }
+
   // Loads one ANE projection. sources lists the read-only safetensors weight
   // matrices concatenated row-wise into the fused [out_rows, in_cols] weight.
   void load_linear(int index, const std::string &tag, int in_cols, int out_rows,
@@ -619,6 +649,20 @@ struct WemmAneModel::Impl {
               weight.input_features == in_cols && weight.output_features == out_rows) {
             cache_read_ms += now_ms() - read_start;
             load_kernel_w8a16(index, weight, in_cols, out_rows, tag);
+            return;
+          }
+        }
+      } else if (quant_mode == AneQuantMode::kW4A16) {
+        std::vector<std::uint8_t> bytes;
+        const std::size_t expected = wemm_ane_cached_weight_bytes(quant_mode, in_cols, out_rows);
+        if (read_bytes_file(blob_path, expected, &bytes)) {
+          ane_w4a16::GroupedWeight weight;
+          std::string decode_error;
+          if (ane_w4a16::decode_cache_blob(bytes, &weight, &decode_error) &&
+              weight.input_features == in_cols && weight.output_features == out_rows &&
+              weight.group_size == in_cols) {
+            cache_read_ms += now_ms() - read_start;
+            load_kernel_w4a16(index, weight, in_cols, out_rows, tag);
             return;
           }
         }
@@ -649,6 +693,27 @@ struct WemmAneModel::Impl {
     }
     if (fused.size() != elements) {
       throw std::runtime_error("fused weight '" + tag + "' has unexpected element count");
+    }
+    if (quant_mode == AneQuantMode::kW4A16) {
+      ane_w4a16::GroupedWeight quantized;
+      try {
+        quantized = ane_w4a16::quantize_group_symmetric(fused, in_cols, out_rows, in_cols);
+      } catch (const std::invalid_argument &error) {
+        throw std::runtime_error("W4A16 quantization failed for '" + tag + "': " + error.what());
+      }
+      std::vector<float>().swap(fused);
+      const std::vector<std::uint8_t> blob = ane_w4a16::encode_cache_blob(quantized);
+      if (cache_enabled) {
+        const double write_start = now_ms();
+        const bool ok = write_bytes_atomic(blob_path, blob.data(), blob.size());
+        cache_write_ms += now_ms() - write_start;
+        if (!ok) {
+          cache_enabled = false;
+          cache_status = "write_failed_disabled";
+        }
+      }
+      load_kernel_w4a16(index, quantized, in_cols, out_rows, tag);
+      return;
     }
     if (quant_mode == AneQuantMode::kW8A16) {
       ane_w8a16::QuantizedWeight quantized;
@@ -751,7 +816,7 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
     throw std::runtime_error(std::string("option '--ane-quant ") + ane_quant_mode_name(quant) +
                              "' is not supported by the WeMM ANE backend; implemented modes for WeMM are '" +
                              ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) +
-                             "' (w8a16 is Core ML EmbeddingGemma 2 only)");
+                             "' (w8a8 is reserved and unsupported)");
   }
   s.quant_mode = quant;
   s.cache_spec = wemm_ane_cache_spec(quant);
@@ -770,7 +835,21 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
     s.prehashed_weights_sha = source_identity->weights_sha256;
     s.prehashed_weights_hash_ms = source_identity->weights_hash_ms;
   }
-  s.config = load_wemm_config(model_dir);
+  // T26: a regular file argument is a self-contained WeMM GGUF text pack
+  // (qwen35 language file); directories keep the safetensors/MLX path.
+  const bool gguf_source = wemm_gguf_path_is_file(model_dir);
+  if (gguf_source) {
+    s.gguf_weights = std::make_unique<gguf::MappedModel>();
+    std::string gguf_error;
+    if (!gguf::read_model(model_dir, s.gguf_weights.get(), &gguf_error)) {
+      throw std::runtime_error("WeMM GGUF text pack rejected: " + gguf_error);
+    }
+    if (!wemm_gguf_parse_config(s.gguf_weights->metadata(), &s.config, &gguf_error)) {
+      throw std::runtime_error("WeMM GGUF text pack rejected: " + gguf_error);
+    }
+  } else {
+    s.config = load_wemm_config(model_dir);
+  }
   s.configure_dimensions();
   s.prepare.layers = s.config.num_hidden_layers;
   s.prepare.gdn_layers = s.config.linear_layers();
@@ -789,17 +868,28 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
           : 1.0 - static_cast<double>(s.prepare.cached_weight_bytes) /
                       static_cast<double>(s.prepare.fp16_equivalent_weight_bytes);
 
-  // T27: open the read-only source and resolve its logical weight view before
+  // T27/T26: open the read-only source and resolve its logical weight view before
   // any cache lookup so cache keys can be isolated by the actual source_dtype.
-  s.weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
-  std::string source_error;
-  s.source = WemmWeightSource::open(model_dir, s.weights, &source_error);
-  if (!s.source) throw std::runtime_error("WeMM weight source rejected: " + source_error);
-  s.source_dtype = s.source->source_dtype();
-  if (s.source->is_mlx_affine()) {
+  if (gguf_source) {
+    std::string source_error;
+    s.source = WemmWeightSource::open_gguf(*s.gguf_weights, &source_error);
+    if (!s.source) throw std::runtime_error("WeMM GGUF weight source rejected: " + source_error);
+    s.source_dtype = s.source->source_dtype();
     std::string inventory_error;
-    if (!s.source->validate_mlx_inventory(s.config, &inventory_error)) {
-      throw std::runtime_error("WeMM MLX affine source rejected: " + inventory_error);
+    if (!s.source->validate_gguf_inventory(s.config, &inventory_error)) {
+      throw std::runtime_error("WeMM GGUF text pack rejected: " + inventory_error);
+    }
+  } else {
+    s.weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    std::string source_error;
+    s.source = WemmWeightSource::open(model_dir, s.weights, &source_error);
+    if (!s.source) throw std::runtime_error("WeMM weight source rejected: " + source_error);
+    s.source_dtype = s.source->source_dtype();
+    if (s.source->is_mlx_affine()) {
+      std::string inventory_error;
+      if (!s.source->validate_mlx_inventory(s.config, &inventory_error)) {
+        throw std::runtime_error("WeMM MLX affine source rejected: " + inventory_error);
+      }
     }
   }
   s.lookup_cache(specs);
@@ -835,9 +925,18 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   s.prepare.requested_quant = s.requested_quant;
   s.prepare.source_dtype = s.source_dtype;
   s.prepare.effective_profile = s.quant_policy.effective_profile;
-  s.prepare.weight_conversion = s.source->is_mlx_affine()
-                                    ? s.source->weight_conversion(quant == AneQuantMode::kW8A16)
-                                    : s.quant_policy.weight_conversion;
+  s.prepare.weight_conversion = s.source->is_gguf()
+                                    ? (quant == AneQuantMode::kW4A16
+                                           ? "gguf-per-tensor-source-dequant-to-cpu-fp32-then-ane-w4a16"
+                                           : (quant == AneQuantMode::kW8A16
+                                                  ? "gguf-per-tensor-source-dequant-to-cpu-fp32-then-ane-w8a16"
+                                                  : "gguf-per-tensor-source-dequant-to-cpu-fp32-then-ane-fp16"))
+                                    : (s.source->is_mlx_affine()
+                                           ? (quant == AneQuantMode::kW4A16
+                                                  ? ((s.source->uses_mxfp() ? s.source->source_dtype() : std::string("mlx-affine")) +
+                                                     "-dequant-to-cpu-fp32-then-ane-w4a16")
+                                                  : s.source->weight_conversion(quant == AneQuantMode::kW8A16))
+                                           : s.quant_policy.weight_conversion);
   s.prepare.weight_precision = s.quant_policy.weight_precision;
   s.prepare.activation_precision = s.quant_policy.activation_precision;
   s.prepare.weight_storage = s.quant_policy.weight_storage;
@@ -1149,6 +1248,19 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
   } else if (!input.audio_embeddings.empty()) {
     throw std::runtime_error("audio embeddings supplied without matching placeholder tokens");
   }
+  int video_occurrences = 0;
+  if (input.video_token_id >= 0) {
+    for (const int id : input.input_ids) {
+      if (id == input.video_token_id) ++video_occurrences;
+    }
+  }
+  if (video_occurrences > 0) {
+    if (input.video_embeddings.size() != static_cast<std::size_t>(video_occurrences) * s.H) {
+      throw std::runtime_error("video embeddings count does not match video placeholder tokens");
+    }
+  } else if (!input.video_embeddings.empty()) {
+    throw std::runtime_error("video embeddings supplied without matching placeholder tokens");
+  }
 
   if (stats != nullptr) *stats = WemmRequestStats{};
   const double request_start = now_ms();
@@ -1166,6 +1278,7 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
   double lookup_ms = 0.0;
   int injected_images = 0;
   int injected_audio = 0;
+  int injected_video = 0;
 
   // MRoPE inverse frequencies for the partial rotary dim (64 = head_dim*0.25).
   const int half = s.rotary_dim / 2;
@@ -1246,6 +1359,10 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
         const float *src = input.audio_embeddings.data() + static_cast<std::size_t>(injected_audio) * H;
         std::copy(src, src + H, dst);
         ++injected_audio;
+      } else if (input.video_token_id >= 0 && id == input.video_token_id) {
+        const float *src = input.video_embeddings.data() + static_cast<std::size_t>(injected_video) * H;
+        std::copy(src, src + H, dst);
+        ++injected_video;
       } else {
         std::vector<float> row;
         std::string row_error;
@@ -1448,6 +1565,7 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
     stats->sequence_chunks = chunks;
     stats->image_tokens = injected_images;
     stats->audio_tokens = injected_audio;
+    stats->video_tokens = injected_video;
     stats->ane_layers = s.config.num_hidden_layers;
     stats->ane_kernel_evaluations = static_cast<int>(s.kernels.size()) * chunks;
     stats->embedding_lookup_ms = lookup_ms;
