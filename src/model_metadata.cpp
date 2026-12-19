@@ -52,8 +52,13 @@ std::string index_signature_preimage(const ModelMetadata &metadata, std::size_t 
   const bool wemm_gguf_source =
       metadata.source_dtype.size() > 5 &&
       metadata.source_dtype.compare(metadata.source_dtype.size() - 5, 5, "-gguf") == 0;
-  if (metadata.model == "wemm-embedding-omni-0.9b" &&
-      (metadata.source_dtype.rfind("mlx-", 0) == 0 || wemm_gguf_source)) {
+  // T16c: EmbeddingGemma 2 GGUF sources (including UD mixed recipes) also
+  // append their actual per-tensor source_dtype so recipes never share an
+  // IndexSignature even when converted weight artifacts coincide.
+  const bool gemma_gguf_source = metadata.model == "embeddinggemma-2" && wemm_gguf_source;
+  if ((metadata.model == "wemm-embedding-omni-0.9b" &&
+       (metadata.source_dtype.rfind("mlx-", 0) == 0 || wemm_gguf_source)) ||
+      gemma_gguf_source) {
     preimage += "|source_dtype=" + metadata.source_dtype;
   }
   // T28: original (the default) keeps the exact v1 preimage for compatibility.

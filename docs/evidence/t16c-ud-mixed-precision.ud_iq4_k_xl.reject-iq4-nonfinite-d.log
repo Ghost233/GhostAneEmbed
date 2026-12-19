@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16c-rejects-6511/ud_iq4_k_xl/iq4-nonfinite-d.gguf': GGUF tensor 'blk.0.attn_q.weight' non-finite IQ4_NL scale d at block 0 (raw fp16 0x7c00)
