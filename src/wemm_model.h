@@ -1,10 +1,12 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "wemm_weights.h"
+#include "wemm_mlx_source.h"
 
 namespace ghostane {
 
@@ -170,6 +172,7 @@ class WemmModel {
   std::string weights_path_;
   WemmConfig config_;
   SafetensorsFile weights_;
+  std::unique_ptr<WemmWeightSource> source_;
   std::string embed_name_;
   std::vector<LayerWeights> layers_;
   std::vector<float> final_norm_weight_;

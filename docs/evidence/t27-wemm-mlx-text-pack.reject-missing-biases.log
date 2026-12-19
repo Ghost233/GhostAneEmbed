@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t27-tmp/t27-rejects/missing-biases",
+  "cache_root": "/private/tmp/ghostane-t27-tmp/t27-rejects/cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "invalid MLX affine WeMM source: MLX affine module 'model.language_model.layers.0.mlp.gate_proj' is missing tensor 'model.language_model.layers.0.mlp.gate_proj.biases' (biases required for bits=3, group_size=64)",
+  "timings_ms": {
+    "process": 9.3955
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /private/tmp/ghostane-t27-tmp/t27-rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: invalid MLX affine WeMM source: MLX affine module 'model.language_model.layers.0.mlp.gate_proj' is missing tensor 'model.language_model.layers.0.mlp.gate_proj.biases' (biases required for bits=3, group_size=64)
