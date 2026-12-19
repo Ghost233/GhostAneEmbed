@@ -8,6 +8,7 @@
 #include "embedding_http.h"
 #include "quant_selection.h"
 #include "wemm_ane_model.h"
+#include "wemm_interleave.h"
 
 namespace ghostane {
 
@@ -109,6 +110,9 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
                                  std::string *error) const override;
   // T25c: POST /v1/embeddings accepts a JSON array of raw-text strings.
   bool supports_text_batches() const override { return true; }
+  // T43b: one sample may interleave multiple images, multiple audio sources
+  // and text in any order (ordered flat parts and messages content parts).
+  bool supports_interleaved_media() const override { return true; }
   // T25c: tokenizes/validates every element before any forward so an overlong
   // item rejects the whole batch (400) naming its index and produces no partial
   // vectors. Valid items then run in input order under one inference lock, each
@@ -155,6 +159,15 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   // audio track joint encoding remains T43a). Caller holds inference_mutex.
   EmbedResultKind embed_video_request(const MultimodalRequest &request, std::size_t requested_dimension,
                                       EmbeddingVector *out, std::string *error) const;
+  // T43b: ordered multi-image / multi-audio / mixed image+audio+text sample.
+  // Renders the native official-placeholder prompt, projects every media item
+  // in order, builds per-image 3-D MRoPE with sequential audio positions and
+  // scatters both <|image_pad|> and <|audio_pad|> into the private ANE trunk.
+  // Caller holds inference_mutex.
+  EmbedResultKind embed_interleaved_request(const MultimodalRequest &request,
+                                            const std::vector<WemmInterleaveMedia> &media,
+                                            std::size_t requested_dimension, EmbeddingVector *out,
+                                            std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

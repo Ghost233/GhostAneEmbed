@@ -1,0 +1,97 @@
+
+[offline: native interleaved prompt, input_ids, positions, audio features vs official]
+ok   interleave-image-text-audio: native parse + media preprocessing succeeded: 
+ok   interleave-image-text-audio: native interleaved input_ids match official exactly (226 tokens, trailing <embedding>=248077)
+ok   interleave-image-text-audio: native T/H/W MRoPE positions match official [3,1,L] (per-image grids + sequential audio)
+ok   interleave-image-text-audio: native image grids / audio token lengths match official processor
+ok   interleave-image-text-audio: native concatenated Whisper features vs official FP32 cosine=1.000000 max_abs=0.000007 elements=240000
+ok   interleave-audio-text-image: native parse + media preprocessing succeeded: 
+ok   interleave-audio-text-image: native interleaved input_ids match official exactly (226 tokens, trailing <embedding>=248077)
+ok   interleave-audio-text-image: native T/H/W MRoPE positions match official [3,1,L] (per-image grids + sequential audio)
+ok   interleave-audio-text-image: native image grids / audio token lengths match official processor
+ok   interleave-audio-text-image: native concatenated Whisper features vs official FP32 cosine=1.000000 max_abs=0.000007 elements=240000
+ok   interleave-multi-ab: native parse + media preprocessing succeeded: 
+ok   interleave-multi-ab: native interleaved input_ids match official exactly (545 tokens, trailing <embedding>=248077)
+ok   interleave-multi-ab: native T/H/W MRoPE positions match official [3,1,L] (per-image grids + sequential audio)
+ok   interleave-multi-ab: native image grids / audio token lengths match official processor
+ok   interleave-multi-ab: native concatenated Whisper features vs official FP32 cosine=1.000000 max_abs=0.000007 elements=480000
+ok   interleave-multi-swap-images: native parse + media preprocessing succeeded: 
+ok   interleave-multi-swap-images: native interleaved input_ids match official exactly (545 tokens, trailing <embedding>=248077)
+ok   interleave-multi-swap-images: native T/H/W MRoPE positions match official [3,1,L] (per-image grids + sequential audio)
+ok   interleave-multi-swap-images: native image grids / audio token lengths match official processor
+ok   interleave-multi-swap-images: native concatenated Whisper features vs official FP32 cosine=1.000000 max_abs=0.000007 elements=480000
+ok   interleave-multi-swap-audios: native parse + media preprocessing succeeded: 
+ok   interleave-multi-swap-audios: native interleaved input_ids match official exactly (545 tokens, trailing <embedding>=248077)
+ok   interleave-multi-swap-audios: native T/H/W MRoPE positions match official [3,1,L] (per-image grids + sequential audio)
+ok   interleave-multi-swap-audios: native image grids / audio token lengths match official processor
+ok   interleave-multi-swap-audios: native concatenated Whisper features vs official FP32 cosine=1.000000 max_abs=0.000007 elements=480000
+ok   interleave-two-images: native parse + media preprocessing succeeded: 
+ok   interleave-two-images: native interleaved input_ids match official exactly (236 tokens, trailing <embedding>=248077)
+ok   interleave-two-images: native T/H/W MRoPE positions match official [3,1,L] (per-image grids + sequential audio)
+ok   interleave-two-images: native image grids / audio token lengths match official processor
+ok   interleave-two-audios-standalone: native parse + media preprocessing succeeded: 
+ok   interleave-two-audios-standalone: native interleaved input_ids match official exactly (324 tokens, trailing <embedding>=248077)
+ok   interleave-two-audios-standalone: native T/H/W MRoPE positions match official [3,1,L] (per-image grids + sequential audio)
+ok   interleave-two-audios-standalone: native image grids / audio token lengths match official processor
+ok   interleave-two-audios-standalone: native concatenated Whisper features vs official FP32 cosine=1.000000 max_abs=0.000007 elements=480000
+ok   text-plain-group: native parse + media preprocessing succeeded: 
+ok   text-plain-group: native interleaved input_ids match official exactly (9 tokens, trailing <embedding>=248077)
+ok   text-plain-group: native T/H/W MRoPE positions match official [3,1,L] (per-image grids + sequential audio)
+ok   text-plain-group: native image grids / audio token lengths match official processor
+ok   official references for swapped images and swapped audios are distinct (cos 0.979672 / 0.976801)
+
+[real service: interleaved image/audio/text cases, messages, nested batches, MRL, rejections]
+ok   loading state rejects embeddings with HTTP 503 "model is loading"
+ok   real ghost-ane-embed process reached /health 200; log=/tmp/ghostane-t43b-tmp/ghostane-t43b-bb-ODpo47/service-1.log
+ok   observed HTTP 503 loading state before ready
+ok   startup log reports loaded CPU FP32 vision/audio towers and private ANE+CPU text trunk
+ok   /props declares modalities [text,image,video,audio] and privateANE+CPU
+ok   T23 text-only request remains HTTP 200 before interleaved requests
+ok   interleave-image-text-audio: local path HTTP 200 tokens=226 dim=1024 finite, L2 norm=0.999955, cosine_vs_official=0.999780, max_abs=0.002319, path==data_uri:true
+ok   interleave-audio-text-image: local path HTTP 200 tokens=226 dim=1024 finite, L2 norm=1.000201, cosine_vs_official=0.999744, max_abs=0.002106, path==data_uri:true
+ok   interleave-multi-ab: local path HTTP 200 tokens=545 dim=1024 finite, L2 norm=0.999968, cosine_vs_official=0.999750, max_abs=0.002686, path==data_uri:true
+ok   interleave-multi-swap-images: local path HTTP 200 tokens=545 dim=1024 finite, L2 norm=0.999877, cosine_vs_official=0.999795, max_abs=0.002197, path==data_uri:true
+ok   interleave-multi-swap-audios: local path HTTP 200 tokens=545 dim=1024 finite, L2 norm=0.999935, cosine_vs_official=0.999725, max_abs=0.002502, path==data_uri:true
+ok   interleave-two-images: local path HTTP 200 tokens=236 dim=1024 finite, L2 norm=1.000156, cosine_vs_official=0.999640, max_abs=0.002838, path==data_uri:true
+ok   interleave-two-audios-standalone: local path HTTP 200 tokens=324 dim=1024 finite, L2 norm=1.000114, cosine_vs_official=0.999585, max_abs=0.003906, path==data_uri:true
+ok   text-plain-group: local path HTTP 200 tokens=9 dim=1024 finite, L2 norm=1.000047, cosine_vs_official=0.999880, max_abs=0.001953, path==data_uri:true
+ok   messages text+image+text+audio+text group returns the same vector/body as flat ordered parts (HTTP 200)
+ok   OpenAI input_audio(data+format)+image_url messages group matches swapped flat reference byte-identically (HTTP 200)
+ok   nested messages batch returns 3 vectors in order (interleaved, text-only, swapped), each matching its own reference and single request: HTTP 200 g0_cos=0.999780_maxdiff=0.000000 g1_cos=0.999880_maxdiff=0.000000 g2_cos=0.999744_maxdiff=0.000000 tokens=461
+ok   nested messages batch groups a standalone two-audio sample and a text sample, one vector each (HTTP 200)
+ok   MRL dim=64 interleaved image+audio HTTP 200 width=64 finite norm=1.000233 cosine_vs_official_prefix=0.999917
+ok   MRL dim=128 interleaved image+audio HTTP 200 width=128 finite norm=1.000019 cosine_vs_official_prefix=0.999876
+ok   MRL dim=256 interleaved image+audio HTTP 200 width=256 finite norm=0.999580 cosine_vs_official_prefix=0.999835
+ok   MRL dim=512 interleaved image+audio HTTP 200 width=512 finite norm=1.000022 cosine_vs_official_prefix=0.999806
+ok   MRL dim=1024 interleaved image+audio HTTP 200 width=1024 finite norm=0.999955 cosine_vs_official_prefix=0.999780
+ok   reject remote-image: HTTP 400 body={"error":"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI"}
+ok   reject remote-audio: HTTP 400 body={"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"}
+ok   reject unsupported-audio-scheme: HTTP 400 body={"error":"unsupported audio URI scheme: only local file paths and data:audio/...;base64,... data URIs are supported (HTTP 400)"}
+ok   reject unsupported-image-scheme: HTTP 400 body={"error":"unsupported image URI scheme: only local file paths and data:image/...;base64,... data URIs are supported (HTTP 400)"}
+ok   reject missing-image: HTTP 400 body={"error":"image input rejected (image at index 0 of 1): image file not found or is not a regular file: '/definitely/missing/t43b.png'"}
+ok   reject missing-audio: HTTP 400 body={"error":"audio input rejected (audio at index 0 of 1): audio file not found or is not a regular file: '/definitely/missing/t43b.wav'"}
+ok   reject corrupt-image-data-uri: HTTP 400 body={"error":"image input rejected (image at index 0 of 1): image data URI: ImageIO could not decode the image (unsupported or corrupt media)"}
+ok   reject corrupt-audio-data-uri: HTTP 400 body={"error":"audio input rejected (audio at index 0 of 1): cannot open audio data URI: AudioFileOpenWithCallbacks failed (AudioToolbox OSStatus 1954115647)"}
+ok   reject corrupt-audio-file: HTTP 400 body={"error":"audio input rejected (audio at index 0 of 1): audio decode rejected: cannot open media (ExtAudioFileOpen failed (AudioToolbox OSStatus 1954115647))"}
+ok   reject placeholder-count-mismatch-flat: HTTP 400 body={"error":"explicit <|image|> placeholder count (1) must match the number of images (2) so every image keeps its position in order"}
+ok   reject placeholder-without-audio-source: HTTP 400 body={"error":"explicit <|audio|> placeholder count (1) must match the number of audio sources (0) so every audio keeps its position in order"}
+ok   reject placeholder-without-image-source: HTTP 400 body={"error":"explicit <|image|> placeholder count (1) must match the number of images (0) so every image keeps its position in order"}
+ok   reject image-array-field: HTTP 400 body={"error":"multiple images in one flat 'image' field are not supported; send each image as an ordered input part or a messages image content part ('image' must be a single local path or data:image/...;
+ok   reject audio-array-field: HTTP 400 body={"error":"multiple audio inputs are not supported in this build; 'audio' must be a single local path or data:audio/...;base64,... URI string"}
+ok   reject task-prefix-interleaved: HTTP 400 body={"error":"'input_type' task prefixes are only supported for text-only inputs in this build; image inputs must be sent with raw/omitted 'input_type'"}
+ok   reject prompt-name-interleaved: HTTP 400 body={"error":"'prompt_name' task prefixes are only supported for text-only inputs in this build; image inputs must be sent without a task prefix"}
+ok   reject messages-remote-audio: HTTP 400 body={"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"}
+ok   reject messages-missing-audio: HTTP 400 body={"error":"audio input rejected: audio file not found or is not a regular file: '/definitely/missing/t43b.wav'"}
+ok   reject messages-corrupt-image: HTTP 400 body={"error":"image input rejected: image file '/tmp/ghostane-t43b-tmp/ghostane-t43b-bb-ODpo47/corrupt_t43b.png': ImageIO could not decode the image (unsupported or corrupt media)"}
+ok   reject messages-audio-missing-source: HTTP 400 body={"error":"'messages' message 0 content part 0 of type 'audio' requires a string 'audio' field"}
+ok   reject messages-input-audio-missing-format: HTTP 400 body={"error":"'input_audio' in 'messages' message 0 content part 0 with 'data' requires a non-empty 'format'"}
+ok   reject messages-placeholder-count-mismatch: HTTP 400 body={"error":"'messages': explicit <|image|> placeholder count (1) must match the number of images (2) so every image keeps its position in order"}
+ok   reject messages-video-part: HTTP 400 body={"error":"unsupported content part type 'video' in 'messages' message 0: ordered messages support text, image and audio parts in this build; video and file parts are not implemented for messages"}
+ok   reject overlong-interleaved: HTTP 400 body={"error":"multimodal input is too long: 40070 tokens (native WeMM image template plus trailing <embedding>) exceeds model max_tokens 32768 (no silent truncation)"}
+ok   after all rejections, valid first interleaved request returns HTTP 200 byte-identical response (recovery)
+ok   text-only request after interleaved requests and rejections is byte-identical to before
+ok   service log records interleaved requests with honest private ANE text trunk and CPU media tower attribution
+ok   real service shuts down cleanly on SIGTERM (exit 0)
+
+90 checks, 0 failures
+EXIT=0

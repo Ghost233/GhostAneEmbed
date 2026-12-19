@@ -1,0 +1,59 @@
+
+[ordered flat parts: image/audio/text interleaving]
+ok   image-text-audio ordered parts call multimodal backend once for one vector
+ok   image-text-audio canonical prompt preserves exact part order
+ok   ordered media list mirrors image then audio placeholder order
+ok   swapping media positions swaps canonical placeholders and ordered media list
+ok   multi-image multi-audio interleaved document keeps one canonical prompt
+ok   multi-media ordered list keeps all four sources in placeholder order
+ok   legacy ordered images vector mirrors image placeholder order
+ok   multi-image-only ordered document is forwarded with both images in order
+ok   multi-audio-only ordered document carries both audio sources without single-audio mirror ambiguity
+ok   single flat object with image+audio+text builds ordered shared prompt
+ok   explicit placeholder order drives media order even when JSON fields differ
+ok   explicit image placeholder plus implicitly appended audio placeholder stay aligned
+ok   mixed flat batch evaluates plain text and interleaved image+audio object as three isolated samples
+
+[messages content parts, OpenAI-style audio and nested batches]
+ok   messages text+image+text+audio+text forms one interleaved multimodal sample
+ok   messages audio-first with image_url swaps media order and preserves canonical prompt
+ok   messages multi-image multi-audio interleaving keeps exact part sequence
+ok   OpenAI input_audio data+format converts to a local data:audio URI without network
+ok   input_audio accepts local url/path and string source forms for multiple audio parts
+ok   nested messages batch evaluates interleaved, plain-text and swapped groups in order
+ok   nested batch returns one indexed vector per group (3 vectors, summed usage 300)
+ok   audio-only message group routes as one audio multimodal sample alongside text groups
+ok   message roles join text pieces in order and keep media placeholders at their part positions
+
+[rejections before backend and recovery]
+ok   valid interleaved baseline succeeds
+ok   flat explicit image placeholder count mismatch -> HTTP 400 400 body={"error":"explicit <|image|> placeholder count (1) must match the number of images (2) so every image keeps its position in order"}
+ok   flat explicit audio placeholder count mismatch -> HTTP 400 400 body={"error":"explicit <|audio|> placeholder count (1) must match the number of audio sources (2) so every audio keeps its position in order"}
+ok   placeholder for absent audio source rejected (missing modality) -> HTTP 400 400 body={"error":"explicit <|audio|> placeholder count (1) must match the number of audio sources (0) so every audio keeps its position in order"}
+ok   placeholder for absent image source rejected (missing modality) -> HTTP 400 400 body={"error":"explicit <|image|> placeholder count (1) must match the number of images (0) so every image keeps its position in order"}
+ok   remote image in interleaved parts rejected before backend -> HTTP 400 400 body={"error":"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI"}
+ok   remote audio in interleaved parts rejected before backend -> HTTP 400 400 body={"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"}
+ok   file scheme audio in interleaved parts rejected -> HTTP 400 400 body={"error":"unsupported audio URI scheme: only local file paths and data:audio/...;base64,... data URIs are supported (HTTP 400)"}
+ok   empty audio source rejected -> HTTP 400 400 body={"error":"audio source is empty"}
+ok   array-valued image field remains rejected even with audio -> HTTP 400 400 body={"error":"multiple images in one flat 'image' field are not supported; send each image as an ordered input part or a messages image content part ('image' must be a single local pat
+ok   array-valued audio field remains rejected even with image -> HTTP 400 400 body={"error":"multiple audio inputs are not supported in this build; 'audio' must be a single local path or data:audio/...;base64,... URI string"}
+ok   task prefix on interleaved media rejected -> HTTP 400 400 body={"error":"'input_type' task prefixes are only supported for text-only inputs in this build; image inputs must be sent with raw/omitted 'input_type'"}
+ok   prompt_name on interleaved media rejected -> HTTP 400 400 body={"error":"'prompt_name' task prefixes are only supported for text-only inputs in this build; image inputs must be sent without a task prefix"}
+ok   messages explicit image placeholder mismatch -> HTTP 400 400 body={"error":"'messages': explicit <|image|> placeholder count (1) must match the number of images (2) so every image keeps its position in order"}
+ok   messages placeholder without matching media source rejected -> HTTP 400 400 body={"error":"'messages': explicit <|image|> placeholder count (1) must match the number of images (0) so every image keeps its position in order"}
+ok   messages audio part missing source rejected -> HTTP 400 400 body={"error":"'messages' message 0 content part 0 of type 'audio' requires a string 'audio' field"}
+ok   messages audio part non-string source rejected -> HTTP 400 400 body={"error":"'audio' in 'messages' message 0 content part 0 must be a string containing a local audio path or data:audio/...;base64,... URI"}
+ok   input_audio data without format rejected -> HTTP 400 400 body={"error":"'input_audio' in 'messages' message 0 content part 0 with 'data' requires a non-empty 'format'"}
+ok   input_audio unsafe format rejected -> HTTP 400 400 body={"error":"'input_audio.format' in 'messages' message 0 content part 0 contains unsupported characters"}
+ok   input_audio unknown field rejected -> HTTP 400 400 body={"error":"unknown field 'bogus' in 'input_audio' of 'messages' message 0 content part 0"}
+ok   messages video part remains explicit 400 -> HTTP 400 400 body={"error":"unsupported content part type 'video' in 'messages' message 0: ordered messages support text, image and audio parts in this build; video and file parts are not implemente
+ok   messages file part remains explicit 400 -> HTTP 400 400 body={"error":"unsupported content part type 'file' in 'messages' message 0: ordered messages support text, image and audio parts in this build; video and file parts are not implemented
+ok   remote message audio in nested batch rejected before backend -> HTTP 400 400 body={"error":"batch element at index 0: remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base
+ok   all interleaved malformed/invalid requests rejected before backend dispatch
+ok   valid interleaved request recovers byte-identically after rejections
+ok   missing audio modality tower on an interleaved request maps to explicit HTTP 501 with no data
+ok   interleaved request recovers byte-identically after 501
+ok   non-interleaved backend preserves explicit messages audio rejection
+ok   non-interleaved backend preserves single-image-per-mixed-sample boundary
+
+51 checks, 0 failures

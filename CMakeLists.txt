@@ -79,6 +79,7 @@ add_library(ghostane_core STATIC
   src/wemm_chunk_check.cpp
   src/wemm_embedding.cpp
   src/wemm_gdn.cpp
+  src/wemm_interleave.cpp
   src/wemm_mlx_source.cpp
   src/wemm_model.cpp
   src/wemm_npz.cpp
@@ -169,6 +170,12 @@ if(BUILD_TESTING)
   target_compile_options(wemm_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_audio COMMAND wemm_audio_tests)
 
+  # T43b: pure C++ interleaved prompt/position planning tests.
+  add_executable(wemm_interleave_tests tests/wemm_interleave_tests.cpp)
+  target_link_libraries(wemm_interleave_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_interleave_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_interleave COMMAND wemm_interleave_tests)
+
   # Read-only official WeMM-Embedding-Omni-0.9B checkpoint used by integration
   # tests when present; override with -DWEMM_MODEL_DIR=<dir> or WEMM_MODEL_DIR.
   set(WEMM_MODEL_DIR "" CACHE PATH "Official read-only WeMM-Embedding-Omni-0.9B checkpoint directory for tests")
@@ -218,6 +225,22 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_video_reference/videos"
             "$<IF:$<BOOL:${WEMM_VIDEO_TEST_CACHE_DIR}>,${WEMM_VIDEO_TEST_CACHE_DIR},$ENV{GHOSTANE_WEMM_VIDEO_TEST_CACHE_DIR}>")
   set_tests_properties(wemm_video_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+  # T43b: real WeMM interleaved image/audio/text acceptance. Skips (77) when
+  # the read-only official checkpoint is absent; optional cache dir comes from
+  # -DWEMM_INTERLEAVE_TEST_CACHE_DIR or GHOSTANE_WEMM_INTERLEAVE_TEST_CACHE_DIR.
+  set(WEMM_INTERLEAVE_TEST_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for WeMM interleave blackbox tests")
+  add_executable(wemm_interleave_blackbox_tests tests/wemm_interleave_blackbox_tests.cpp)
+  target_link_libraries(wemm_interleave_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_interleave_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_interleave_blackbox
+    COMMAND wemm_interleave_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_interleave_reference/references/WeMM-Embedding-Omni-0.9B-interleave"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_vision_reference/images"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_audio_reference/audio"
+            "$<IF:$<BOOL:${WEMM_INTERLEAVE_TEST_CACHE_DIR}>,${WEMM_INTERLEAVE_TEST_CACHE_DIR},$ENV:GHOSTANE_WEMM_INTERLEAVE_TEST_CACHE_DIR>")
+  set_tests_properties(wemm_interleave_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
 
   add_executable(wemm_tokenizer_tests tests/wemm_tokenizer_tests.cpp)
   target_link_libraries(wemm_tokenizer_tests PRIVATE ghostane_core)
@@ -336,6 +359,11 @@ if(BUILD_TESTING)
   target_link_libraries(shared_media_http_tests PRIVATE ghostane_core)
   target_compile_options(shared_media_http_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME shared_media_http COMMAND shared_media_http_tests)
+
+  add_executable(interleaved_media_http_tests tests/interleaved_media_http_tests.cpp)
+  target_link_libraries(interleaved_media_http_tests PRIVATE ghostane_core)
+  target_compile_options(interleaved_media_http_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME interleaved_media_http COMMAND interleaved_media_http_tests)
 
   add_executable(shared_media_audio_decode_tests tests/shared_media_audio_decode_tests.cpp)
   target_link_libraries(shared_media_audio_decode_tests PRIVATE ghostane_core)
