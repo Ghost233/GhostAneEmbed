@@ -24,11 +24,13 @@
 #include "wemm_attention.h"
 #include "wemm_ane_cache.h"
 #include "wemm_gdn.h"
+#include "wemm_mlx_source.h"
 #include "wemm_tensor.h"
 #include "wemm_weights.h"
 
 namespace ghostane {
 namespace {
+
 
 double now_ms() {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch())
@@ -103,35 +105,35 @@ std::string canonical_path(const std::string &path) {
   return ec ? path : resolved.string();
 }
 
-std::string summarize_source_dtype(const std::set<std::string> &dtypes) {
-  if (dtypes.empty()) return "unknown-safetensors";
-  if (dtypes.size() == 1 && *dtypes.begin() == "BF16") return kWemmSourceDtype;
-  std::string summary;
-  for (const std::string &dtype : dtypes) {
-    if (!summary.empty()) summary += "+";
-    summary += dtype;
-  }
-  return summary + "-safetensors";
+std::vector<std::int64_t> tensor_shape(const WemmWeightSource &source, const std::string &name) {
+  std::vector<std::int64_t> shape;
+  std::string error;
+  if (!source.describe(name, nullptr, &shape, &error)) throw std::runtime_error(error);
+  return shape;
 }
 
-std::vector<float> read_1d(const SafetensorsFile &weights, const std::string &name, std::int64_t cols,
-                           std::set<std::string> *dtypes = nullptr) {
-  const SafetensorInfo &info = weights.info(name);
-  if (info.shape.size() != 1 || info.shape[0] != cols) {
-    throw std::runtime_error("tensor '" + name + "' has unexpected shape");
-  }
-  if (dtypes != nullptr) dtypes->insert(info.dtype);
-  return weights.to_float32(name);
+std::vector<float> read_fp32(const WemmWeightSource &source, const std::string &name) {
+  std::vector<float> values;
+  std::string error;
+  if (!source.to_float32(name, &values, &error)) throw std::runtime_error(error);
+  return values;
 }
 
-std::vector<float> read_2d(const SafetensorsFile &weights, const std::string &name, std::int64_t rows,
-                           std::int64_t cols, std::set<std::string> *dtypes = nullptr) {
-  const SafetensorInfo &info = weights.info(name);
-  if (info.shape.size() != 2 || info.shape[0] != rows || info.shape[1] != cols) {
+std::vector<float> read_1d(const WemmWeightSource &source, const std::string &name, std::int64_t cols) {
+  const std::vector<std::int64_t> shape = tensor_shape(source, name);
+  if (shape.size() != 1 || shape[0] != cols) {
     throw std::runtime_error("tensor '" + name + "' has unexpected shape");
   }
-  if (dtypes != nullptr) dtypes->insert(info.dtype);
-  return weights.to_float32(name);
+  return read_fp32(source, name);
+}
+
+std::vector<float> read_2d(const WemmWeightSource &source, const std::string &name, std::int64_t rows,
+                           std::int64_t cols) {
+  const std::vector<std::int64_t> shape = tensor_shape(source, name);
+  if (shape.size() != 2 || shape[0] != rows || shape[1] != cols) {
+    throw std::runtime_error("tensor '" + name + "' has unexpected shape");
+  }
+  return read_fp32(source, name);
 }
 
 void append_matrix(std::vector<float> &fused, const std::vector<float> &matrix) {
@@ -180,7 +182,8 @@ std::vector<KernelSpec> expected_kernel_specs(const WemmConfig &cfg) {
 bool manifest_matches(const Json &manifest, const std::string &cache_key, const std::string &config_sha,
                       const std::string &weights_sha, std::uintmax_t weights_bytes,
                       long long weights_mtime_sec, long long weights_mtime_nsec, const std::string &dir,
-                      const std::vector<KernelSpec> &specs, const WemmAnECacheSpec &cache_spec) {
+                      const std::vector<KernelSpec> &specs, const WemmAnECacheSpec &cache_spec,
+                      const std::string &source_dtype) {
   if (!manifest.is_object()) return false;
   auto str_is = [&](const char *key, const std::string &expected) {
     const Json *v = manifest.find(key);
@@ -192,6 +195,7 @@ bool manifest_matches(const Json &manifest, const std::string &cache_key, const 
   };
   if (!str_is("format_version", cache_spec.format_version) || !str_is("profile", cache_spec.manifest_profile) ||
       !str_is("requested_quant", cache_spec.requested_quant) ||
+      !str_is("source_dtype", source_dtype) ||
       !str_is("cache_key", cache_key) || !str_is("config_sha256", config_sha) ||
       !str_is("weights_sha256", weights_sha)) {
     return false;
@@ -264,7 +268,6 @@ struct WemmAneModel::Impl {
   WemmAnECacheSpec cache_spec;
   AneQuantPolicy quant_policy;
   std::string source_dtype;
-  std::set<std::string> source_weight_dtypes;
   std::string model_real;
   std::string config_sha;
   std::string weights_sha;
@@ -278,8 +281,13 @@ struct WemmAneModel::Impl {
   double weights_hash_ms = 0.0;
   double cache_read_ms = 0.0;
   double cache_write_ms = 0.0;
+  bool identity_prehashed = false;
+  std::string prehashed_config_sha;
+  std::string prehashed_weights_sha;
+  double prehashed_weights_hash_ms = 0.0;
 
   SafetensorsFile weights;
+  std::unique_ptr<WemmWeightSource> source;
   std::string embed_name = "model.language_model.embed_tokens.weight";
   std::vector<Layer> layers;
   std::vector<float> final_norm;
@@ -339,7 +347,9 @@ struct WemmAneModel::Impl {
     }
     const double lookup_start = now_ms();
     cache_root = wemm_ane_cache_root(cache_dir_option, quant_mode);
-    config_sha = sha256_file(model_dir + "/config.json");
+    config_sha = (identity_prehashed && !prehashed_config_sha.empty())
+                     ? prehashed_config_sha
+                     : sha256_file(model_dir + "/config.json");
     model_real = canonical_path(model_dir);
     if (!stat_regular(model_dir + "/model.safetensors", &weights_bytes, &weights_mtime_ns)) {
       cache_status = "disabled_unreadable_source";
@@ -349,7 +359,7 @@ struct WemmAneModel::Impl {
     // Request mode is part of the index file name, cache key and manifest: the
     // original and explicit fp16 entries are independent even when a cache root
     // is shared.
-    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode);
+    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode, source_dtype);
     std::string index_text;
     if (read_text_file(index_path, &index_text)) {
       try {
@@ -367,6 +377,7 @@ struct WemmAneModel::Impl {
         if (str_is("format_version", cache_spec.format_version) &&
             str_is("profile", cache_spec.manifest_profile) &&
             str_is("requested_quant", cache_spec.requested_quant) &&
+            str_is("source_dtype", source_dtype) &&
             str_is("model_dir", model_real) && str_is("config_sha256", config_sha) &&
             int_is("bucket_tokens", kWemmShortBucketTokens) &&
             int_is("weights_bytes", static_cast<long long>(weights_bytes)) &&
@@ -381,7 +392,7 @@ struct WemmAneModel::Impl {
           if (read_text_file(dir + "/manifest.json", &manifest_text)) {
             const Json manifest = Json::parse(manifest_text);
             if (manifest_matches(manifest, key, config_sha, recorded_sha, weights_bytes,
-                                 weights_mtime_sec(), weights_mtime_nsec(), dir, specs, cache_spec)) {
+                                 weights_mtime_sec(), weights_mtime_nsec(), dir, specs, cache_spec, source_dtype)) {
               cache_key = key;
               weights_sha = recorded_sha;
               cache_dir_path = dir;
@@ -411,9 +422,14 @@ struct WemmAneModel::Impl {
       return;
     }
     const double hash_start = now_ms();
-    weights_sha = sha256_file(model_dir + "/model.safetensors");
-    weights_hash_ms = now_ms() - hash_start;
-    cache_key = wemm_ane_cache_key(cache_spec, config_sha, weights_sha, kWemmShortBucketTokens);
+    if (identity_prehashed && !prehashed_weights_sha.empty()) {
+      weights_sha = prehashed_weights_sha;
+      weights_hash_ms = 0.0;
+    } else {
+      weights_sha = sha256_file(model_dir + "/model.safetensors");
+      weights_hash_ms = now_ms() - hash_start;
+    }
+    cache_key = wemm_ane_cache_key(cache_spec, config_sha, weights_sha, kWemmShortBucketTokens, source_dtype);
     cache_dir_path = cache_root + "/" + cache_key;
     std::filesystem::create_directories(cache_dir_path, ec);
     if (ec) {
@@ -447,6 +463,32 @@ struct WemmAneModel::Impl {
     manifest.set("gdn_layers", Json(prepare.gdn_layers));
     manifest.set("full_attention_layers", Json(prepare.full_attention_layers));
     manifest.set("kernel_count", Json(prepare.kernel_count));
+    if (source != nullptr && source->is_mlx_affine() && source->plan() != nullptr) {
+      const WemmMlxQuantizationPlan &plan = *source->plan();
+      Json quantization = Json::object();
+      quantization.set("format", Json("mlx-affine"));
+      quantization.set("mode", Json(plan.mode));
+      quantization.set("source_dtype", Json(source_dtype));
+      quantization.set("default_bits", Json(plan.default_bits));
+      quantization.set("default_group_size", Json(plan.default_group_size));
+      quantization.set("quantized_modules", Json(static_cast<long long>(plan.quantized_modules())));
+      Json modules = Json::array();
+      Json high_precision = Json::array();
+      for (const WemmMlxModuleQuantization &entry : plan.modules) {
+        if (!entry.quantized) {
+          high_precision.push(Json(entry.module));
+          continue;
+        }
+        Json item = Json::object();
+        item.set("module", Json(entry.module));
+        item.set("bits", Json(entry.bits));
+        item.set("group_size", Json(entry.group_size));
+        modules.push(std::move(item));
+      }
+      quantization.set("modules", std::move(modules));
+      quantization.set("high_precision_modules", std::move(high_precision));
+      manifest.set("quantization", std::move(quantization));
+    }
     Json kernels_json = Json::array();
     for (const KernelSpec &spec : specs) {
       Json entry = Json::object();
@@ -490,7 +532,7 @@ struct WemmAneModel::Impl {
     index.set("cache_key", Json(cache_key));
     index.set("kernel_count", Json(prepare.kernel_count));
     const std::string index_text = index.dump(2);
-    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode);
+    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode, source_dtype);
     if (!write_bytes_atomic(index_path, index_text.data(), index_text.size())) {
       cache_enabled = false;
       cache_status = "write_index_failed";
@@ -597,7 +639,7 @@ struct WemmAneModel::Impl {
     std::vector<float> fused;
     fused.reserve(elements);
     for (const auto &source : sources) {
-      std::vector<float> matrix = read_2d(weights, source.first, source.second, in_cols, &source_weight_dtypes);
+      std::vector<float> matrix = read_2d(*this->source, source.first, source.second, in_cols);
       if (sources.size() == 1) {
         fused = std::move(matrix);
       } else {
@@ -645,23 +687,22 @@ struct WemmAneModel::Impl {
   void load_layer_attention(int li, const std::string &prefix) {
     Layer &layer = layers[static_cast<std::size_t>(li)];
     layer.type = config.layer_types[static_cast<std::size_t>(li)];
-    layer.input_layernorm = read_1d(weights, prefix + "input_layernorm.weight", H, &source_weight_dtypes);
-    layer.post_attention_layernorm = read_1d(weights, prefix + "post_attention_layernorm.weight", H, &source_weight_dtypes);
+    layer.input_layernorm = read_1d(*source, prefix + "input_layernorm.weight", H);
+    layer.post_attention_layernorm = read_1d(*source, prefix + "post_attention_layernorm.weight", H);
     const std::size_t base = static_cast<std::size_t>(li) * 4;
     const int q_out = q_heads * attn_head_dim * 2;
     const int kv_out = kv_heads * attn_head_dim;
     if (layer.type == "linear_attention") {
       const std::string attn = prefix + "linear_attn.";
-      const SafetensorInfo &conv_info = weights.info(attn + "conv1d.weight");
-      if (conv_info.shape.size() != 3 || conv_info.shape[0] != conv_dim || conv_info.shape[1] != 1 ||
-          conv_info.shape[2] != config.linear_conv_kernel_dim) {
+      const std::vector<std::int64_t> conv_shape = tensor_shape(*source, attn + "conv1d.weight");
+      if (conv_shape.size() != 3 || conv_shape[0] != conv_dim || conv_shape[1] != 1 ||
+          conv_shape[2] != config.linear_conv_kernel_dim) {
         throw std::runtime_error("tensor '" + attn + "conv1d.weight' has unexpected shape");
       }
-      layer.conv1d = weights.to_float32(attn + "conv1d.weight");
-      source_weight_dtypes.insert(weights.info(attn + "conv1d.weight").dtype);
-      layer.a_log = read_1d(weights, attn + "A_log", gdn_heads, &source_weight_dtypes);
-      layer.dt_bias = read_1d(weights, attn + "dt_bias", gdn_heads, &source_weight_dtypes);
-      layer.gdn_norm = read_1d(weights, attn + "norm.weight", value_head_dim, &source_weight_dtypes);
+      layer.conv1d = read_fp32(*source, attn + "conv1d.weight");
+      layer.a_log = read_1d(*source, attn + "A_log", gdn_heads);
+      layer.dt_bias = read_1d(*source, attn + "dt_bias", gdn_heads);
+      layer.gdn_norm = read_1d(*source, attn + "norm.weight", value_head_dim);
 
       // Fuse the four same-input GDN projections into one ANE kernel:
       // [qkv(6144), z(2048), b(16), a(16)] = 1024 -> 8224.
@@ -675,8 +716,8 @@ struct WemmAneModel::Impl {
                   {{attn + "out_proj.weight", H}});
     } else {
       const std::string attn = prefix + "self_attn.";
-      layer.q_norm = read_1d(weights, attn + "q_norm.weight", attn_head_dim, &source_weight_dtypes);
-      layer.k_norm = read_1d(weights, attn + "k_norm.weight", attn_head_dim, &source_weight_dtypes);
+      layer.q_norm = read_1d(*source, attn + "q_norm.weight", attn_head_dim);
+      layer.k_norm = read_1d(*source, attn + "k_norm.weight", attn_head_dim);
 
       // Fuse q/k/v projections sharing the same normalized input:
       // [q(4096), k(512), v(512)] = 1024 -> 5120.
@@ -698,21 +739,23 @@ struct WemmAneModel::Impl {
 };
 
 WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cache_dir,
-                           AneQuantMode quant)
+                           AneQuantMode quant, const AneQuantPolicy *resolved_policy,
+                           const WemmSourceIdentity *source_identity)
     : impl_(std::make_unique<Impl>()) {
   Impl &s = *impl_;
   const double total_start = now_ms();
   s.model_dir = model_dir;
   s.cache_dir_option = cache_dir;
-  if (!ane_quant_is_implemented(quant)) {
-    throw std::runtime_error("requested --ane-quant mode is not implemented by this build");
-  }
-  if (!ane_quant_backend_supports(AneQuantBackend::kWemmAnE, quant)) {
-    throw std::runtime_error(ane_quant_unsupported_reason(AneQuantBackend::kWemmAnE, quant));
+  if (!ane_quant_supported_for_backend(AneQuantBackend::kWemmAnE, quant)) {
+    throw std::runtime_error(std::string("option '--ane-quant ") + ane_quant_mode_name(quant) +
+                             "' is not supported by the WeMM ANE backend; implemented modes for WeMM are '" +
+                             ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) +
+                             "' (w8a16 is Core ML EmbeddingGemma 2 only)");
   }
   s.quant_mode = quant;
   s.cache_spec = wemm_ane_cache_spec(quant);
-  s.quant_policy = ane_quant_policy(AneQuantBackend::kWemmAnE, quant);
+  s.quant_policy = resolved_policy != nullptr ? *resolved_policy
+                                              : ane_quant_policy(AneQuantBackend::kWemmAnE, quant);
   s.requested_quant = s.quant_policy.requested_quant;
   s.prepare.requested_quant = s.quant_policy.requested_quant;
   s.prepare.effective_profile = s.quant_policy.effective_profile;
@@ -720,6 +763,12 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   s.prepare.weight_precision = s.quant_policy.weight_precision;
   s.prepare.activation_precision = s.quant_policy.activation_precision;
   s.prepare.weight_storage = s.quant_policy.weight_storage;
+  if (source_identity != nullptr && source_identity->prehashed) {
+    s.identity_prehashed = true;
+    s.prehashed_config_sha = source_identity->config_sha256;
+    s.prehashed_weights_sha = source_identity->weights_sha256;
+    s.prehashed_weights_hash_ms = source_identity->weights_hash_ms;
+  }
   s.config = load_wemm_config(model_dir);
   s.configure_dimensions();
   s.prepare.layers = s.config.num_hidden_layers;
@@ -739,12 +788,24 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
           : 1.0 - static_cast<double>(s.prepare.cached_weight_bytes) /
                       static_cast<double>(s.prepare.fp16_equivalent_weight_bytes);
 
-  s.lookup_cache(specs);
-
+  // T27: open the read-only source and resolve its logical weight view before
+  // any cache lookup so cache keys can be isolated by the actual source_dtype.
   s.weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
-  const SafetensorInfo &embed_info = s.weights.info(s.embed_name);
-  s.source_weight_dtypes.insert(embed_info.dtype);
-  if (embed_info.shape.size() != 2 || embed_info.shape[0] != s.vocab_size || embed_info.shape[1] != s.H) {
+  std::string source_error;
+  s.source = WemmWeightSource::open(model_dir, s.weights, &source_error);
+  if (!s.source) throw std::runtime_error("WeMM weight source rejected: " + source_error);
+  s.source_dtype = s.source->source_dtype();
+  if (s.source->is_mlx_affine()) {
+    std::string inventory_error;
+    if (!s.source->validate_mlx_inventory(s.config, &inventory_error)) {
+      throw std::runtime_error("WeMM MLX affine source rejected: " + inventory_error);
+    }
+  }
+  s.lookup_cache(specs);
+  if (s.identity_prehashed) s.weights_hash_ms = s.prehashed_weights_hash_ms;
+
+  const std::vector<std::int64_t> embed_shape = tensor_shape(*s.source, s.embed_name);
+  if (embed_shape.size() != 2 || embed_shape[0] != s.vocab_size || embed_shape[1] != s.H) {
     throw std::runtime_error("tensor '" + s.embed_name + "' has unexpected shape");
   }
   s.layers.resize(static_cast<std::size_t>(s.config.num_hidden_layers));
@@ -756,9 +817,8 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
     s.prepare.weight_prepare_ms += now_ms() - layer_read_start;
   }
   const double final_read_start = now_ms();
-  s.final_norm = read_1d(s.weights, "model.language_model.norm.weight", s.H, &s.source_weight_dtypes);
+  s.final_norm = read_1d(*s.source, "model.language_model.norm.weight", s.H);
   s.prepare.weight_prepare_ms += now_ms() - final_read_start;
-  s.source_dtype = summarize_source_dtype(s.source_weight_dtypes);
   // Keep timed buckets disjoint: layer wall time includes cache I/O and the
   // ANE compile/load calls made by each projection loader.
   s.prepare.weight_prepare_ms -= s.prepare.ane_compile_ms + s.prepare.ane_load_ms + s.cache_read_ms + s.cache_write_ms;
@@ -774,7 +834,11 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   s.prepare.requested_quant = s.requested_quant;
   s.prepare.source_dtype = s.source_dtype;
   s.prepare.effective_profile = s.quant_policy.effective_profile;
-  s.prepare.weight_conversion = s.quant_policy.weight_conversion;
+  s.prepare.weight_conversion = s.source->is_mlx_affine()
+                                    ? (quant == AneQuantMode::kW8A16
+                                           ? "mlx-affine-dequant-to-cpu-fp32-then-ane-w8a16"
+                                           : "mlx-affine-dequant-to-cpu-fp32-then-ane-fp16")
+                                    : s.quant_policy.weight_conversion;
   s.prepare.weight_precision = s.quant_policy.weight_precision;
   s.prepare.activation_precision = s.quant_policy.activation_precision;
   s.prepare.weight_storage = s.quant_policy.weight_storage;
@@ -783,6 +847,7 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   s.prepare.cache_read_ms = s.cache_read_ms;
   s.prepare.cache_write_ms = s.cache_write_ms;
   s.prepare.total_prepare_ms = now_ms() - total_start;
+  if (s.identity_prehashed) s.prepare.total_prepare_ms += s.prehashed_weights_hash_ms;
 }
 
 WemmAneModel::~WemmAneModel() = default;
@@ -815,6 +880,11 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
   const double request_start = now_ms();
   const int H = s.H;
   const int I = s.I;
+  // T25c isolation: this short-text call owns every hidden/query/gate/MLP
+  // buffer locally and starts the 18 GDN causal-conv/recurrence states and 6
+  // gated full-attention layers from fresh zero state. No per-layer state is
+  // stored on WemmAneModel, so batched items sharing the persistent kernels
+  // cannot contaminate one another or later requests.
 
   double eval_before = 0.0, pack_before = 0.0, unpack_before = 0.0;
   for (const auto &kernel : s.kernels) {
@@ -829,7 +899,11 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
   const double lookup_start = now_ms();
   std::vector<float> hidden(static_cast<std::size_t>(L) * H);
   for (int t = 0; t < L; ++t) {
-    const std::vector<float> row = s.weights.row_to_float32(s.embed_name, input_ids[t]);
+    std::vector<float> row;
+    std::string row_error;
+    if (!s.source->row_to_float32(s.embed_name, input_ids[t], &row, &row_error)) {
+      throw std::runtime_error(row_error);
+    }
     std::copy(row.begin(), row.end(), hidden.begin() + static_cast<std::size_t>(t) * H);
   }
   const double lookup_ms = now_ms() - lookup_start;
@@ -1174,7 +1248,11 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
         std::copy(src, src + H, dst);
         ++injected_audio;
       } else {
-        const std::vector<float> row = s.weights.row_to_float32(s.embed_name, id);
+        std::vector<float> row;
+        std::string row_error;
+        if (!s.source->row_to_float32(s.embed_name, id, &row, &row_error)) {
+          throw std::runtime_error(row_error);
+        }
         std::copy(row.begin(), row.end(), dst);
       }
     }

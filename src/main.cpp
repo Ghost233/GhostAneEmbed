@@ -29,6 +29,7 @@
 #include "metrics.h"
 #include "model_metadata.h"
 #include "pooling.h"
+#include "quant_selection.h"
 #include "readiness.h"
 #include "self_check.h"
 #include "signals.h"
@@ -122,6 +123,23 @@ ghostane::Json gemma_pack_report(const ghostane::CacheDirResolution &cache_resol
   report.set("effective_profile", ghostane::Json(md.effective_profile));
   report.set("source_dtype", ghostane::Json(md.source_dtype));
   report.set("weight_conversion", ghostane::Json(md.weight_conversion));
+  report.set("weight_precision", ghostane::Json(md.weight_precision));
+  report.set("activation_precision", ghostane::Json(md.activation_precision));
+  report.set("weight_quantization", ghostane::Json(md.weight_quantization));
+  if (info.affine_dequantize_ops != 0) {
+    ghostane::Json quant = ghostane::Json::object();
+    quant.set("source_tensors", ghostane::Json(static_cast<long long>(info.quantized_source_tensors)));
+    quant.set("source_elements", ghostane::Json(static_cast<long long>(info.quantized_source_elements)));
+    quant.set("affine_dequantize_ops", ghostane::Json(static_cast<long long>(info.affine_dequantize_ops)));
+    quant.set("int8_payload_bytes", ghostane::Json(static_cast<long long>(info.int8_weight_payload_bytes)));
+    quant.set("scale_bytes", ghostane::Json(static_cast<long long>(info.scale_bytes)));
+    quant.set("logical_zero_point_bytes", ghostane::Json(static_cast<long long>(info.logical_zero_point_bytes)));
+    quant.set("zero_rows", ghostane::Json(static_cast<long long>(info.zero_weight_rows)));
+    quant.set("clipped_values", ghostane::Json(static_cast<long long>(info.clipped_weight_values)));
+    quant.set("max_abs_dequantization_error", ghostane::Json(info.max_abs_quantization_error));
+    quant.set("rms_dequantization_error", ghostane::Json(info.rms_quantization_error));
+    report.set("quantization", std::move(quant));
+  }
   report.set("output_dimensions", ghostane::Json(static_cast<long long>(md.default_dimensions)));
   ghostane::Json mrl = ghostane::Json::array();
   for (const std::size_t dimension : md.mrl_dimensions) {
@@ -584,6 +602,23 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  // T32: explicit auto consults a replayable measurement-records file when
+  // --ane-quant-records was supplied. Explicit original/fp16 ignore records
+  // (explicit selection precedence). A supplied file must be readable and well
+  // formed; absence of a source is valid and falls back to original.
+  ghostane::QuantRecordSet quant_records;
+  if (parsed.options.ane_quant == ghostane::AneQuantMode::kAuto &&
+      parsed.options.ane_quant_records_explicit) {
+    std::string records_error;
+    if (!ghostane::load_quant_records_file(parsed.options.ane_quant_records, &quant_records, &records_error)) {
+      std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, records_error.c_str());
+      return 1;
+    }
+    std::fprintf(stderr, "%s: ane quant records loaded: source=%s records=%zu format=%s\n",
+                 ghostane::kProgramName, quant_records.source.c_str(), quant_records.records.size(),
+                 ghostane::kQuantRecordsFormat);
+  }
+
   ghostane::install_shutdown_handlers();
   ghostane::ReadinessGate readiness;
   if (model_directory_mode) {
@@ -682,14 +717,23 @@ int main(int argc, char **argv) {
     const bool preload_all = parsed.options.preload_all;
     const std::size_t ctx_size = parsed.options.ctx_size;
     const bool allow_truncate = parsed.options.allow_truncate;
+    const int modality_idle_timeout_seconds = parsed.options.modality_idle_timeout_seconds;
     loader = std::thread([&readiness, &engine_mutex, &gemma_engine, &wemm_engine, &load_failed,
                           &load_error, &metrics, model_dir, cache_dir, mmproj = parsed.options.mmproj,
-                          wemm_model_directory_mode, quant_mode, preload_all, ctx_size, allow_truncate]() {
+                          wemm_model_directory_mode, quant_mode, preload_all, ctx_size, allow_truncate, modality_idle_timeout_seconds, quant_records]() {
+      auto log_quant_selection = [](const ghostane::ModelMetadata &md) {
+        if (md.quant_selection.decision.empty()) return;
+        const std::string summary = ghostane::format_quant_selection_log(md.quant_selection);
+        std::fprintf(stderr,
+                     "%s: ane quant selection: requested_quant=auto effective_profile=%s %s\n",
+                     ghostane::kProgramName, md.effective_profile.c_str(), summary.c_str());
+      };
       if (wemm_model_directory_mode) {
         ghostane::WemmEmbeddingOptions options;
         options.model_dir = model_dir;
         options.cache_dir = cache_dir;
         options.quant = quant_mode;
+        options.quant_records = quant_records;
         std::string error;
         std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
             ghostane::WemmEmbeddingEngine::load(options, &error);
@@ -736,10 +780,18 @@ int main(int argc, char **argv) {
         std::fprintf(stderr,
                      "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
                      "profile=%s weight_conversion=%s weight_precision=%s activation_precision=%s "
-                     "weight_storage=%s\n",
+                     "weight_quantization=%s weight_storage=%s\n",
                      ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
                      md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str(),
-                     md.weight_precision.c_str(), md.activation_precision.c_str(), md.weight_storage.c_str());
+                     md.weight_precision.c_str(), md.activation_precision.c_str(), md.weight_quantization.c_str(),
+                     md.weight_storage.c_str());
+        log_quant_selection(md);
+        if (modality_idle_timeout_seconds > 0) {
+          std::fprintf(stderr,
+                       "%s: modality idle unload: timeout_seconds=%d applied=no "
+                       "reason=wemm-towers-prepared-during-engine-load (text/vision/audio stay resident)\n",
+                       ghostane::kProgramName, modality_idle_timeout_seconds);
+        }
         return;
       }
       ghostane::GemmaEmbeddingOptions options;
@@ -747,10 +799,12 @@ int main(int argc, char **argv) {
       options.cache_dir = cache_dir;
       options.mmproj = mmproj;
       options.quant = quant_mode;
+      options.quant_records = quant_records;
       options.metrics = &metrics;
       options.preload_all = preload_all;
       options.ctx_size = ctx_size;
       options.allow_truncate = allow_truncate;
+      options.modality_idle_timeout_seconds = modality_idle_timeout_seconds;
       std::string error;
       std::shared_ptr<const ghostane::GemmaEmbeddingEngine> loaded =
           ghostane::GemmaEmbeddingEngine::load(options, &error);
@@ -874,6 +928,25 @@ int main(int argc, char **argv) {
                      info.graph_operations, info.weight_blobs, static_cast<unsigned long long>(info.model_bytes),
                      static_cast<unsigned long long>(info.raw_weight_bytes));
       }
+      if (info.affine_dequantize_ops != 0) {
+        std::fprintf(stderr,
+                     "%s: gemma w8a16 quantization profile=%s weight_precision=%s activation_precision=%s "
+                     "op=constexpr_affine_dequantize granularity=per-output-channel axis=0 "
+                     "source_tensors=%llu source_elements=%llu affine_ops=%llu int8_payload_bytes=%llu "
+                     "scale_bytes=%llu logical_zero_point_bytes=%llu zero_rows=%llu clipped_values=%llu "
+                     "max_abs_dequantization_error=%.9g rms_dequantization_error=%.9g\n",
+                     ghostane::kProgramName, info.cache_profile.c_str(), info.weight_precision.c_str(),
+                     info.activation_precision.c_str(),
+                     static_cast<unsigned long long>(info.quantized_source_tensors),
+                     static_cast<unsigned long long>(info.quantized_source_elements),
+                     static_cast<unsigned long long>(info.affine_dequantize_ops),
+                     static_cast<unsigned long long>(info.int8_weight_payload_bytes),
+                     static_cast<unsigned long long>(info.scale_bytes),
+                     static_cast<unsigned long long>(info.logical_zero_point_bytes),
+                     static_cast<unsigned long long>(info.zero_weight_rows),
+                     static_cast<unsigned long long>(info.clipped_weight_values),
+                     info.max_abs_quantization_error, info.rms_quantization_error);
+      }
       if (info.gguf_mode) {
         std::fprintf(stderr,
                      "%s: gemma gguf conversion decision=%s calls=%d conversion_ms=%.3f report=%s "
@@ -908,9 +981,10 @@ int main(int argc, char **argv) {
                      static_cast<unsigned long long>(info.raw_weight_bytes));
       }
       std::fprintf(stderr,
-                   "%s: embedding engine ready: model=%s compute_units=cpuAndNeuralEngine profile=fp16 "
+                   "%s: embedding engine ready: model=%s compute_units=%s profile=%s "
                    "bucket=%zu tokens (/health 200 ok)\n",
-                   ghostane::kProgramName, info.model_name.c_str(), info.bucket_tokens);
+                   ghostane::kProgramName, info.model_name.c_str(), info.cache_compute_units.c_str(),
+                   info.cache_profile.c_str(), info.bucket_tokens);
       {
         std::string bucket_functions;
         for (const ghostane::GemmaTextBucket &bucket : info.text_buckets) {
@@ -927,9 +1001,12 @@ int main(int argc, char **argv) {
       const ghostane::ModelMetadata &md = loaded->metadata();
       std::fprintf(stderr,
                    "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
-                   "profile=%s weight_conversion=%s\n",
+                   "profile=%s weight_conversion=%s weight_precision=%s activation_precision=%s "
+                   "weight_quantization=%s\n",
                    ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
-                   md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str());
+                   md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str(),
+                   md.weight_precision.c_str(), md.activation_precision.c_str(), md.weight_quantization.c_str());
+      log_quant_selection(md);
     });
     std::fprintf(stderr,
                  "%s listening on http://%s:%u (loading %s; /health returns 503; read/write timeout=%ds; "

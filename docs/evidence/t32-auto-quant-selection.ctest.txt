@@ -1,0 +1,26 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t32-auto-quant-selection/build
+      Start 11: embedding_http
+ 1/10 Test #11: embedding_http ...................   Passed    0.01 sec
+      Start 15: cli_long_text
+ 2/10 Test #15: cli_long_text ....................   Passed    0.00 sec
+      Start 17: model_metadata
+ 3/10 Test #17: model_metadata ...................   Passed    0.00 sec
+      Start 18: pooling
+ 4/10 Test #18: pooling ..........................   Passed    0.00 sec
+      Start 19: metrics
+ 5/10 Test #19: metrics ..........................   Passed    0.01 sec
+      Start 39: ane_quant
+ 6/10 Test #39: ane_quant ........................   Passed    0.01 sec
+      Start 40: ane_quant_auto
+ 7/10 Test #40: ane_quant_auto ...................   Passed    0.01 sec
+      Start 43: ane_quant_auto_blackbox
+ 8/10 Test #43: ane_quant_auto_blackbox ..........   Passed  120.58 sec
+      Start 44: selfcheck_cli
+ 9/10 Test #44: selfcheck_cli ....................   Passed    0.00 sec
+      Start 46: instance_alias
+10/10 Test #46: instance_alias ...................   Passed    0.01 sec
+
+100% tests passed out of 10
+
+Total Test time (real) = 120.63 sec
+CTEST_EXIT=0

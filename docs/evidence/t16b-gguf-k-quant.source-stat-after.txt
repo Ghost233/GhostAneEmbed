@@ -1,0 +1,6 @@
+inode=30076379 mtime_ns=1797632631539852471 size=181694752 /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q4_K_M.gguf
+inode=30076412 mtime_ns=1797632646194068090 size=212758816 /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q5_K_M.gguf
+inode=30076413 mtime_ns=1797632652164593592 size=245764384 /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q6_K.gguf
+inode=30076414 mtime_ns=1797632658030468477 size=148869408 /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q3_K_M.gguf
+inode=30076415 mtime_ns=1797632664397927104 size=120394016 /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q2_K.gguf
+inode=30078648 mtime_ns=1797632898030801167 size=184029472 /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q4_K_M-mix-Q8_0.gguf

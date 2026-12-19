@@ -361,7 +361,7 @@ void test_cache_isolation() {
   check(orig.cache_root_name == "wemm-ane-fp16" && fp16.cache_root_name == "wemm-ane-fp16" &&
             w8.cache_root_name == "wemm-ane-w8a16" && w8.cache_root_name != orig.cache_root_name,
         "w8a16 uses its own wemm-ane-w8a16 cache root; original/fp16 keep wemm-ane-fp16 entries");
-  check(orig.format_version == "wemm-ane-fp16-repack-v2" && fp16.format_version == orig.format_version &&
+  check(orig.format_version == "wemm-ane-fp16-repack-v3" && fp16.format_version == orig.format_version &&
             w8.format_version == "wemm-ane-w8a16-repack-v1" && w8.format_version != orig.format_version,
         "w8a16 has a distinct cache format version from T28 original/fp16");
   check(orig.manifest_profile == "ane-fp16" && fp16.manifest_profile == "ane-fp16" &&

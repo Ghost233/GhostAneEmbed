@@ -3,6 +3,7 @@
 #include "utf8.h"
 
 #include <charconv>
+#include <cctype>
 #include <system_error>
 
 #include "http_auth.h"
@@ -48,6 +49,23 @@ bool parse_chunk_sizes(const std::string &value, std::vector<int> *sizes) {
     start = comma + 1;
   }
   return !sizes->empty();
+}
+
+// T39b --idle-unload-seconds: positive integer seconds enables the idle timer;
+// off/disabled/none/0 explicitly disable it. Negative, fractional, empty and
+// out-of-range values are usage errors (exit code 2).
+bool parse_idle_unload_seconds(const std::string &value, int *seconds) {
+  if (value.empty()) return false;
+  std::string lowered = value;
+  for (char &c : lowered) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  if (lowered == "off" || lowered == "disabled" || lowered == "none" || lowered == "0") {
+    *seconds = 0;
+    return true;
+  }
+  int parsed = 0;
+  if (!parse_bounded_int(value, 1, kMaxTimeoutSeconds, &parsed)) return false;
+  *seconds = parsed;
+  return true;
 }
 
 // T04 alias contract: a non-empty instance name with no control characters,
@@ -125,6 +143,36 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.metrics = true;
     } else if (argument == "--preload-all") {
       result.options.preload_all = true;
+    } else if (argument == "--idle-unload-seconds" || argument == "--modality-idle-timeout" ||
+               argument.rfind("--idle-unload-seconds=", 0) == 0 ||
+               argument.rfind("--modality-idle-timeout=", 0) == 0) {
+      if (result.options.modality_idle_timeout_explicit) {
+        result.error = "option '--idle-unload-seconds' / '--modality-idle-timeout' cannot be given more than once";
+        return result;
+      }
+      std::string value;
+      if (argument == "--idle-unload-seconds" || argument == "--modality-idle-timeout") {
+        if (index + 1 >= args.size() || args[index + 1].empty()) {
+          result.error = "option '" + argument + "' requires a value";
+          return result;
+        }
+        value = args[++index];
+      } else {
+        const std::size_t equals = argument.find('=');
+        value = argument.substr(equals + 1);
+        if (value.empty()) {
+          result.error = "option '" + argument.substr(0, equals) + "' requires a non-empty value";
+          return result;
+        }
+      }
+      int parsed_seconds = 0;
+      if (!parse_idle_unload_seconds(value, &parsed_seconds)) {
+        result.error = "invalid value for '--idle-unload-seconds': '" + value +
+                       "' (expected 'off', 'disabled', 'none', '0' or positive integer seconds 1-86400)";
+        return result;
+      }
+      result.options.modality_idle_timeout_seconds = parsed_seconds;
+      result.options.modality_idle_timeout_explicit = true;
     } else if (argument == "-np" || argument == "--parallel") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '" + argument + "' requires a value";
@@ -165,6 +213,17 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       }
       result.options.ane_quant = quant.mode;
       result.options.ane_quant_explicit = true;
+    } else if (argument == "--ane-quant-records") {
+      if (index + 1 >= args.size() || args[index + 1].empty()) {
+        result.error = "option '--ane-quant-records' requires a value";
+        return result;
+      }
+      if (result.options.ane_quant_records_explicit) {
+        result.error = "option '--ane-quant-records' cannot be given more than once";
+        return result;
+      }
+      result.options.ane_quant_records = args[++index];
+      result.options.ane_quant_records_explicit = true;
     } else if (argument == "--allow-truncate") {
       result.options.allow_truncate = true;
     } else if (argument == "-c" || argument == "--ctx-size" || argument.rfind("--ctx-size=", 0) == 0 ||
@@ -380,6 +439,11 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     result.error = "options '--pack-only' and '--chunk-state-check' are mutually exclusive";
     return result;
   }
+  if (result.options.ane_quant_records_explicit &&
+      (result.options.self_check || chunk_state_mode || result.options.pack_only)) {
+    result.error = "option '--ane-quant-records' is only valid in serving mode";
+    return result;
+  }
   if (result.options.ane_quant_explicit &&
       (result.options.self_check || chunk_state_mode)) {
     result.error = "option '--ane-quant' is only valid in serving mode";
@@ -425,6 +489,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--preload-all' is only valid in serving mode";
       return result;
     }
+    if (result.options.modality_idle_timeout_explicit) {
+      result.error = "option '--idle-unload-seconds' is only valid in serving mode";
+      return result;
+    }
     if (result.options.parallel_explicit) {
       result.error = "option '-np' / '--parallel' is only valid in serving mode";
       return result;
@@ -468,6 +536,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (result.options.preload_all) {
       result.error = "option '--preload-all' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.modality_idle_timeout_explicit) {
+      result.error = "option '--idle-unload-seconds' is only valid in serving mode";
       return result;
     }
     if (result.options.parallel_explicit) {
@@ -519,6 +591,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--preload-all' is only valid in serving mode";
       return result;
     }
+    if (result.options.modality_idle_timeout_explicit) {
+      result.error = "option '--idle-unload-seconds' is only valid in serving mode";
+      return result;
+    }
   } else {
     if (!result.options.reference_dir.empty()) {
       result.error = "option '--reference-dir' is only valid with '--self-check'";
@@ -554,9 +630,11 @@ std::string help_text() {
          "                             embeddings up to 8192 tokens (lazy length buckets, -c/--ctx-size),\n"
          "                             or an official read-only EmbeddingGemma 2 safetensors directory\n"
          "                             (config.json, model.safetensors, tokenizer.json; auto-detected):\n"
-         "                             or an MLX affine quantized EmbeddingGemma 2 directory (config.json with\n"
-         "                             quantization bits 2/3/4/5/6/8 and group_size 32/64/128, packed U32\n"
-         "                             model.safetensors with scales/biases, tokenizer.json; auto-detected):\n"
+         "                             or an MLX quantized EmbeddingGemma 2 directory (config.json with\n"
+         "                             quantization: affine bits 2/3/4/5/6/8 group_size 32/64/128 with\n"
+         "                             scales/biases, or mxfp4/mxfp8 group_size 32 with UE8M0 U8 shared\n"
+         "                             scales and no biases; per-module false/true/mode overrides;\n"
+         "                             packed U32 model.safetensors, tokenizer.json; auto-detected):\n"
          "                             native C++/ObjC++ conversion emits EmbeddingGemma2Text.mlpackage\n"
          "                             + external embeddings.bf16 into the content-addressed cache and\n"
          "                             checks FP16 overflow/non-finite weights (no Python required);\n"
@@ -599,26 +677,55 @@ std::string help_text() {
          "                             rejected with exit code 2 for --chunk-state-check and WeMM\n"
          "                             CPU --self-check, which do not use a compiled cache.\n"
          "      --ane-quant <mode>      Serving quantization request mode (default: original).\n"
-         "                             Implemented modes: original (preserve source values; required\n"
+         "                             Implemented modes are 'original', 'fp16', 'auto' and 'w8a16': original (preserve source values; required\n"
          "                             dequantization/layout/compile conversions only, no proactive\n"
-         "                             second quantization), explicit fp16, and explicit w8a16 on the\n"
-         "                             WeMM private ANE backend: per-output-channel symmetric int8\n"
-         "                             weights stored in the ANE weight blob and dequantized natively\n"
-         "                             by MIL constexpr_affine_dequantize (fp16 per-channel scale +\n"
-         "                             int8 zero point) while activations remain FP16 (A16).\n"
-         "                             Implemented modes are original, fp16 and w8a16; w8a16 on the\n"
-         "                             EmbeddingGemma 2 Core ML backend is explicitly rejected with a\n"
-         "                             non-zero diagnostic. Known reserved modes auto, w8a8 and w4a16\n"
-         "                             are rejected with a non-zero diagnostic naming the implemented\n"
-         "                             modes; any unknown value, missing value or duplicate option\n"
-         "                             exits with exit code 2.\n"
-         "                             Serving mode only (rejected with --self-check /\n"
-         "                             --chunk-state-check). The mode is part of Core ML cache\n"
-         "                             keys/manifests (requested_quant) and WeMM cache keys/index\n"
-         "                             entries; w8a16 uses its own wemm-ane-w8a16 cache directory,\n"
-         "                             format/key, index identity, manifest profile (ane-w8a16) and\n"
-         "                             .w8a16 weight blobs, so original, fp16 and w8a16 never share\n"
-         "                             cached entries.\n"
+         "                             second quantization), explicit fp16, and explicit auto.\n"
+         "                             w8a16 (T29a Core ML EmbeddingGemma 2 official safetensors + T29b WeMM\n"
+         "                             private ANE: per-output-channel symmetric int8 weights natively\n"
+         "                             dequantized via MIL constexpr_affine_dequantize with fp16 activations,\n"
+         "                             separate weight_precision/activation_precision/weight_quantization/weight_storage,\n"
+         "                             isolated wemm-ane-w8a16/.w8a16 and Core ML cache entries; Gemma\n"
+         "                             prebuilt/GGUF/MLX/mmproj rejected with exit code 1). Reserved modes w8a8 and w4a16 are rejected in this\n"
+         "                             build (exit code 1) naming the implemented modes; w8a8 and w4a16 are\n"
+         "                             rejected with a non-zero diagnostic naming the three\n"
+         "                             implemented values; any unknown value, missing value or\n"
+         "                             duplicate option exits with exit code 2. Serving mode only\n"
+         "                             (rejected with --self-check / --chunk-state-check).\n"
+         "                             auto (T32) selects only among actual execution profiles\n"
+         "                             backed by replayable accuracy/performance measurement\n"
+         "                             records for this backend, model and read-only input\n"
+         "                             version; without verified records it stably falls back\n"
+         "                             to the fidelity original path and reports the reason.\n"
+         "                             Records are grouped by actual effective_profile, so\n"
+         "                             original and fp16 names for the same actual fp16 profile\n"
+         "                             count once (one candidate, conservative worst measured\n"
+         "                             latency/lowest throughput). Accuracy failures are\n"
+         "                             rejected by the common thresholds: FP16 against official\n"
+         "                             PyTorch >= 0.999; W8A16/W8A8 against official >= 0.995;\n"
+         "                             W4A16 or quantized source against same-source CPU FP32\n"
+         "                             dequantized reference >= 0.995. Profiles not implemented\n"
+         "                             by this build are excluded. Selection is fastest by\n"
+         "                             highest measured throughput, ties broken by lower p50\n"
+         "                             latency then effective_profile name.\n"
+         "                             requested_quant stays auto and effective_profile reports\n"
+         "                             the actual execution profile. Startup log, GET /props,\n"
+         "                             GET /v1/models and POST /v1/embeddings report\n"
+         "                             quant_selection {decision, reason, detail, input_version,\n"
+         "                             records_source, records_total, matching_records,\n"
+         "                             unique_profiles, selected_profile, qualified_candidates,\n"
+         "                             rejected}; fallback reasons include no-records-source,\n"
+         "                             no-records, no-matching-records, no-qualified-profiles\n"
+         "                             and no-implemented-profiles. The mode is part of Core ML\n"
+         "                             cache keys/manifests (requested_quant) and WeMM cache\n"
+         "                             keys/index entries; auto IndexSignatures append\n"
+         "                             |requested_quant=auto, isolated from original and fp16.\n"
+         "      --ane-quant-records <path>  Serving-mode replayable JSON measurement records\n"
+         "                             (format GhostAneEmbed|quant-selection-records-v1) consulted\n"
+         "                             only by --ane-quant auto; explicit original/fp16 always\n"
+         "                             take precedence and ignore records. Missing, unreadable\n"
+         "                             or malformed record files fail startup (exit 1); valid\n"
+         "                             empty or non-matching records fall back to original and\n"
+         "                             report the fallback reason.\n"
           "      --pooling <mode>         Serving mode only (rejected with --self-check /\n"
           "                             --chunk-state-check, exit code 2). Native pooling constraint:\n"
           "                             preserves each model's real pooling semantics and accepts\n"
@@ -663,6 +770,21 @@ std::string help_text() {
         "                             a failure preparing an available tower fails startup rather than\n"
         "                             reporting ready. /props, /v1/models modality_towers and --metrics\n"
         "                             loaded/info fields report the real lifecycle state.\n"
+        "      --idle-unload-seconds <seconds>\n"
+        "                             Serving mode only (rejected with --self-check / --chunk-state-check /\n"
+        "                             --pack-only, exit code 2). Idle-unload EmbeddingGemma 2 media towers:\n"
+        "                             positive integer seconds 1-86400 enable automatic release; 0, off,\n"
+        "                             disabled or none disable it (default: disabled, no automatic release).\n"
+        "                             --modality-idle-timeout is accepted as a compatibility alias; the\n"
+        "                             option may be given at most once. After a full window without any\n"
+        "                             media request and with no media request in flight, loaded vision/audio\n"
+        "                             towers and the shared multimodal text bucket are released; /props and\n"
+        "                             /metrics report loaded=false/state=unloaded (unloading while releasing).\n"
+        "                             The text trunk stays online. The next media request reloads lazily from\n"
+        "                             the validated compiled cache (compile_calls=0) and returns the same\n"
+        "                             vectors; unavailable towers are never claimed loaded or released.\n"
+        "                             Missing, empty, non-integer, negative, out-of-range or duplicate values\n"
+        "                             exit with code 2.\n"
          "      --api-key <key>         Serving mode only. Require HTTP API key authentication:\n"
          "                             every request except the public GET/HEAD /health probe\n"
          "                             must send 'Authorization: Bearer <key>'. May be repeated\n"
@@ -686,7 +808,7 @@ std::string help_text() {
          "                             source and cache-entry integrity, print a structured JSON\n"
          "                             report to stdout and exit without binding or listening on\n"
          "                             any service port. Accepts -m/--model, --cache-dir,\n"
-         "                             GHOST_ANE_EMBED_CACHE_DIR, --ane-quant (original/fp16/w8a16),\n"
+         "                             GHOST_ANE_EMBED_CACHE_DIR, --ane-quant (original/fp16/auto/w8a16),\n"
          "                             -mm/--mmproj and ignores --host/--port. A complete pack\n"
          "                             is reused directly by a later serving process\n"
          "                             (cache decision=hit action=load compile_calls=0); an\n"
@@ -818,7 +940,7 @@ std::string help_text() {
          "  (original or fp16), actual fp16 profile and bucket; warm startup verifies source\n"
          "  stat and all 96 blob sizes before reuse. original (default) and explicit fp16\n"
          "  use distinct keys, index files and manifests and never reuse each other's blobs.\n"
-         "  Only the 64-token short-text bucket is served (single text string). Task semantics\n"
+         "  Only the 64-token short-text bucket is served per sample (single string or isolated string-array batch, T25c). Task semantics\n"
          "  (T25a): prompts are read from the model's config_sentence_transformers.json\n"
          "  'prompts' map (missing file = empty map); input_type defaults to raw and adds no\n"
          "  task prompt. query/document apply the configured 'query'/'document' prompt when\n"
@@ -829,8 +951,12 @@ std::string help_text() {
          "  instruction is injected once as instruction + newline + content and is not\n"
          "  stacked when already present. All instruction, user-turn and <embedding> tokens\n"
          "  count toward the 64-token budget; longer inputs return HTTP 400 with the real\n"
-         "  token count and are never silently truncated. Batch arrays, messages and\n"
-         "  non-text inputs with task semantics remain 400; unsupported dimensions values\n"
+         "  token count and are never silently truncated. Ordered text-only messages (T33: one\n"
+         "  message-list group or a nested batch of independent groups) and raw string-array\n"
+         "  batches (T25c: every element validated first, evaluated with fresh zero-initialized\n"
+         "  24-layer state; overlong/non-string items reject the whole batch with HTTP 400\n"
+         "  naming the failing index) are supported; media parts inside messages, input/messages\n"
+         "  mixing and non-text inputs with task semantics remain 400; unsupported dimensions values\n"
          "  return 400 naming the supported [64, 128, 256, 512, 1024] set.\n"
          "  POST /v1/embeddings returns 503 while loading and 200 with a 1024-d vector by\n"
          "  default (or the requested supported MRL dimension) once ready; GET /health is\n"
@@ -926,9 +1052,18 @@ std::string help_text() {
          "                      Response: model, object=list, usage.prompt_tokens/total_tokens\n"
          "                      (real evaluated token count including <bos>/<eos> and any\n"
          "                      applied template), data[0] with object=embedding, index=0 and\n"
-         "                      embedding[768]. Batch string arrays, messages and media inputs\n"
-         "                      with task prefixes are rejected with 400 in this build;\n"
-         "                      /v1/embeddings returns 503 while loading or unloaded.\n"
+         "                      embedding[768]. Batch string arrays are supported for raw\n"
+         "                      text batches (T08). Ordered text-only messages (T33) are also\n"
+         "                      accepted via \"messages\": one message-list group\n"
+         "                      [{\"role\",\"content\"}] forms one embedding sample and a nested\n"
+         "                      array of message-list groups forms an ordered batch of\n"
+         "                      independent samples; content is a string or ordered\n"
+         "                      [{\"type\":\"text\",\"text\":...}] parts joined in order.\n"
+         "                      \"messages\" and \"input\" are mutually exclusive (400 otherwise);\n"
+         "                      media parts inside messages, unsupported modal combinations and\n"
+         "                      malformed structures return 400. Media inputs with task prefixes\n"
+         "                      are rejected with 400 in this build; /v1/embeddings returns 503\n"
+         "                      while loading or unloaded.\n"
          "  POST /tokenize      {\"content\": \"text\", \"add_special\": true, \"parse_special\": true,\n"
          "                       \"with_pieces\": false} -> {\"tokens\": [ids]}\n"
          "                      Defaults match the official EmbeddingGemma 2 tokenizer:\n"

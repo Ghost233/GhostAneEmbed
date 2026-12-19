@@ -1,0 +1,518 @@
+
+[CLI: help and compatibility flags]
+ok   --help exits 0
+ok   --help mentions -m, --model
+ok   --help mentions /v1/embeddings
+ok   --help mentions --embedding
+ok   --help mentions --embeddings
+ok   --help mentions embeddinggemma-2
+ok   --help mentions embed_64
+ok   --help mentions WeMM-Embedding-Omni-0.9B
+ok   --help mentions wemm-embedding-omni-0.9b
+ok   --help mentions 248077
+ok   --help mentions bf16_prefix
+ok   --help mentions 1024
+ok   --help mentions 64, 128, 256, 512 and 1024
+ok   --help mentions truncated to the requested d first
+ok   --help mentions 64-token
+ok   --help mentions 96 persistent
+ok   --help mentions 24 mixed layers
+ok   --help mentions 18 GDN
+ok   --help mentions never falls back
+ok   --help mentions stage diagnostics
+ok   --help mentions not implemented for WeMM
+ok   --help mentions array of raw strings
+ok   --help mentions fresh zero-
+ok   --embedding=yes is rejected as an unknown option
+
+[reference profile and native tokenizer template]
+ok   manifest embedding_token_id is 248077
+ok   manifest profile has hidden_size 1024 and 24 layers
+ok   manifest output_dimension is 1024
+ok   manifest pooling_normalization is native bf16_prefix
+ok   manifest MRL dimensions are [64, 128, 256, 512, 1024]
+ok   manifest layer_types has 18 GDN + 6 gated full-attention layers
+ok   reference is pinned to tencent/WeMM-Embedding-Omni-0.9B
+ok   native WeMM tokenizer trailing <embedding> id is 248077
+ok   case text-en-basic: native user-turn template token ids match official reference exactly
+ok   case text-en-basic: final valid token is <embedding> 248077
+ok   case text-zh-basic: native user-turn template token ids match official reference exactly
+ok   case text-zh-basic: final valid token is <embedding> 248077
+ok   case text-mixed-short: native user-turn template token ids match official reference exactly
+ok   case text-mixed-short: final valid token is <embedding> 248077
+
+[T20 CPU FP32 reference vectors]
+ok   T20 CPU FP32 --self-check exits 0 (code 0)
+ok   T20 report status is passed
+ok   T20 report stays cpu-fp32-reference / device=cpu / ane_used=false
+ok   T20 report provides 1024-d CPU FP32 vectors for all 3 official cases
+
+[live WeMM service: omitted flag, positive vectors, rejections, recovery]
+ok   omitted-flag: service becomes ready (200 ok), ready in 6488 ms
+ok   omitted-flag: first /health observation is 503 loading
+ok   omitted-flag: /health returned 503 loading while preparing (247 samples)
+ok   omitted-flag: POST /v1/embeddings during loading is 503 with loading diagnostic
+ok   omitted-flag: ready /health is 200 ok
+ok   case text-en-basic: HTTP 200 with strict JSON
+ok   case text-en-basic: data[0].embedding has 1024 numeric values
+ok   case text-en-basic: model/object/index/embedding fields match default contract
+ok   case text-en-basic: usage reports real evaluated tokens 7 (got 7)
+ok   case text-en-basic: embedding values are finite
+ok   case text-en-basic: native bf16_prefix L2 norm within 0.005 (norm=0.999969)
+ok   case text-en-basic: cosine vs T19 official PyTorch FP32 >= 0.999 (got 0.999880)
+ok   case text-en-basic: cosine vs T20 CPU FP32 >= 0.999 (got 0.999882, max_abs_diff=0.002197)
+ok   case text-zh-basic: HTTP 200 with strict JSON
+ok   case text-zh-basic: data[0].embedding has 1024 numeric values
+ok   case text-zh-basic: model/object/index/embedding fields match default contract
+ok   case text-zh-basic: usage reports real evaluated tokens 11 (got 11)
+ok   case text-zh-basic: embedding values are finite
+ok   case text-zh-basic: native bf16_prefix L2 norm within 0.005 (norm=1.000103)
+ok   case text-zh-basic: cosine vs T19 official PyTorch FP32 >= 0.999 (got 0.999906)
+ok   case text-zh-basic: cosine vs T20 CPU FP32 >= 0.999 (got 0.999908, max_abs_diff=0.001587)
+ok   case text-mixed-short: HTTP 200 with strict JSON
+ok   case text-mixed-short: data[0].embedding has 1024 numeric values
+ok   case text-mixed-short: model/object/index/embedding fields match default contract
+ok   case text-mixed-short: usage reports real evaluated tokens 24 (got 24)
+ok   case text-mixed-short: embedding values are finite
+ok   case text-mixed-short: native bf16_prefix L2 norm within 0.005 (norm=1.000041)
+ok   case text-mixed-short: cosine vs T19 official PyTorch FP32 >= 0.999 (got 0.999889)
+ok   case text-mixed-short: cosine vs T20 CPU FP32 >= 0.999 (got 0.999888, max_abs_diff=0.001709)
+ok   all official cases clear the FP16-source cosine threshold 0.999 (min 0.999880)
+ok   all cases match T20 CPU FP32 >= 0.999 (min 0.999882)
+ok   all native bf16_prefix vectors are L2-normalized within 0.005 (worst 0.000103)
+ok   T25b GET /props and GET /v1/models return HTTP 200
+ok   T25b /props and /v1/models bodies are strict JSON
+ok   T25b /props identifies the single WeMM-Embedding-Omni-0.9B model
+ok   T25b /props reports native 1024, bf16_prefix normalization, original request and actual ANE/CPU profile
+ok   T25b /props mrl_dimensions is [64, 128, 256, 512, 1024]
+ok   T25b /props weight source aggregate and per-file SHA-256 match independently hashed pinned sources
+ok   T25b /props default 1024 index_signature, preimage, scheme and algorithm match independent SHA-256
+ok   T25b /props index_signatures has independent SHA-256 fixtures for all five dimensions
+ok   T25b /v1/models wraps the identical capability document (dimensions and signatures included)
+ok   T25b text-en-basic dimensions=64: HTTP 200 with strict JSON
+ok   T25b text-en-basic dimensions=64: data[0].embedding has exactly 64 numeric values
+ok   T25b text-en-basic dimensions=64: embedding values are finite
+ok   T25b text-en-basic dimensions=64: bf16_prefix L2 norm within 0.005 (norm=0.999805)
+ok   T25b text-en-basic dimensions=64: every returned value is exactly bf16-representable
+ok   T25b text-en-basic dimensions=64: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999949)
+ok   T25b text-en-basic dimensions=64: response reports dimensions=64, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-en-basic dimensions=64: usage reports real evaluated tokens 7
+ok   T25b text-en-basic dimensions=64: response carries the independent dim-64 IndexSignature
+ok   T25b text-en-basic dimensions=64: differs from re-normalizing the full-width native prefix by 0.001627 (truncate-before-normalize)
+ok   T25b text-en-basic dimensions=128: HTTP 200 with strict JSON
+ok   T25b text-en-basic dimensions=128: data[0].embedding has exactly 128 numeric values
+ok   T25b text-en-basic dimensions=128: embedding values are finite
+ok   T25b text-en-basic dimensions=128: bf16_prefix L2 norm within 0.005 (norm=0.999802)
+ok   T25b text-en-basic dimensions=128: every returned value is exactly bf16-representable
+ok   T25b text-en-basic dimensions=128: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999926)
+ok   T25b text-en-basic dimensions=128: response reports dimensions=128, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-en-basic dimensions=128: usage reports real evaluated tokens 7
+ok   T25b text-en-basic dimensions=128: response carries the independent dim-128 IndexSignature
+ok   T25b text-en-basic dimensions=128: differs from re-normalizing the full-width native prefix by 0.001001 (truncate-before-normalize)
+ok   T25b text-en-basic dimensions=256: HTTP 200 with strict JSON
+ok   T25b text-en-basic dimensions=256: data[0].embedding has exactly 256 numeric values
+ok   T25b text-en-basic dimensions=256: embedding values are finite
+ok   T25b text-en-basic dimensions=256: bf16_prefix L2 norm within 0.005 (norm=0.999535)
+ok   T25b text-en-basic dimensions=256: every returned value is exactly bf16-representable
+ok   T25b text-en-basic dimensions=256: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999906)
+ok   T25b text-en-basic dimensions=256: response reports dimensions=256, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-en-basic dimensions=256: usage reports real evaluated tokens 7
+ok   T25b text-en-basic dimensions=256: response carries the independent dim-256 IndexSignature
+ok   T25b text-en-basic dimensions=256: differs from re-normalizing the full-width native prefix by 0.000823 (truncate-before-normalize)
+ok   T25b text-en-basic dimensions=512: HTTP 200 with strict JSON
+ok   T25b text-en-basic dimensions=512: data[0].embedding has exactly 512 numeric values
+ok   T25b text-en-basic dimensions=512: embedding values are finite
+ok   T25b text-en-basic dimensions=512: bf16_prefix L2 norm within 0.005 (norm=0.999195)
+ok   T25b text-en-basic dimensions=512: every returned value is exactly bf16-representable
+ok   T25b text-en-basic dimensions=512: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999884)
+ok   T25b text-en-basic dimensions=512: response reports dimensions=512, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-en-basic dimensions=512: usage reports real evaluated tokens 7
+ok   T25b text-en-basic dimensions=512: response carries the independent dim-512 IndexSignature
+ok   T25b text-en-basic dimensions=512: differs from re-normalizing the full-width native prefix by 0.000600 (truncate-before-normalize)
+ok   T25b text-en-basic dimensions=1024: HTTP 200 with strict JSON
+ok   T25b text-en-basic dimensions=1024: data[0].embedding has exactly 1024 numeric values
+ok   T25b text-en-basic dimensions=1024: embedding values are finite
+ok   T25b text-en-basic dimensions=1024: bf16_prefix L2 norm within 0.005 (norm=0.999969)
+ok   T25b text-en-basic dimensions=1024: every returned value is exactly bf16-representable
+ok   T25b text-en-basic dimensions=1024: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999880)
+ok   T25b text-en-basic dimensions=1024: response reports dimensions=1024, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-en-basic dimensions=1024: usage reports real evaluated tokens 7
+ok   T25b text-en-basic dimensions=1024: response carries the independent dim-1024 IndexSignature
+ok   T25b text-en-basic dimensions=1024: explicit dimensions=1024 equals the omitted-dimensions native vector exactly
+ok   T25b text-zh-basic dimensions=64: HTTP 200 with strict JSON
+ok   T25b text-zh-basic dimensions=64: data[0].embedding has exactly 64 numeric values
+ok   T25b text-zh-basic dimensions=64: embedding values are finite
+ok   T25b text-zh-basic dimensions=64: bf16_prefix L2 norm within 0.005 (norm=0.999580)
+ok   T25b text-zh-basic dimensions=64: every returned value is exactly bf16-representable
+ok   T25b text-zh-basic dimensions=64: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999957)
+ok   T25b text-zh-basic dimensions=64: response reports dimensions=64, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-zh-basic dimensions=64: usage reports real evaluated tokens 11
+ok   T25b text-zh-basic dimensions=64: response carries the independent dim-64 IndexSignature
+ok   T25b text-zh-basic dimensions=64: differs from re-normalizing the full-width native prefix by 0.001471 (truncate-before-normalize)
+ok   T25b text-zh-basic dimensions=128: HTTP 200 with strict JSON
+ok   T25b text-zh-basic dimensions=128: data[0].embedding has exactly 128 numeric values
+ok   T25b text-zh-basic dimensions=128: embedding values are finite
+ok   T25b text-zh-basic dimensions=128: bf16_prefix L2 norm within 0.005 (norm=1.000366)
+ok   T25b text-zh-basic dimensions=128: every returned value is exactly bf16-representable
+ok   T25b text-zh-basic dimensions=128: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999937)
+ok   T25b text-zh-basic dimensions=128: response reports dimensions=128, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-zh-basic dimensions=128: usage reports real evaluated tokens 11
+ok   T25b text-zh-basic dimensions=128: response carries the independent dim-128 IndexSignature
+ok   T25b text-zh-basic dimensions=128: differs from re-normalizing the full-width native prefix by 0.000877 (truncate-before-normalize)
+ok   T25b text-zh-basic dimensions=256: HTTP 200 with strict JSON
+ok   T25b text-zh-basic dimensions=256: data[0].embedding has exactly 256 numeric values
+ok   T25b text-zh-basic dimensions=256: embedding values are finite
+ok   T25b text-zh-basic dimensions=256: bf16_prefix L2 norm within 0.005 (norm=1.000168)
+ok   T25b text-zh-basic dimensions=256: every returned value is exactly bf16-representable
+ok   T25b text-zh-basic dimensions=256: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999921)
+ok   T25b text-zh-basic dimensions=256: response reports dimensions=256, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-zh-basic dimensions=256: usage reports real evaluated tokens 11
+ok   T25b text-zh-basic dimensions=256: response carries the independent dim-256 IndexSignature
+ok   T25b text-zh-basic dimensions=256: differs from re-normalizing the full-width native prefix by 0.001186 (truncate-before-normalize)
+ok   T25b text-zh-basic dimensions=512: HTTP 200 with strict JSON
+ok   T25b text-zh-basic dimensions=512: data[0].embedding has exactly 512 numeric values
+ok   T25b text-zh-basic dimensions=512: embedding values are finite
+ok   T25b text-zh-basic dimensions=512: bf16_prefix L2 norm within 0.005 (norm=1.000056)
+ok   T25b text-zh-basic dimensions=512: every returned value is exactly bf16-representable
+ok   T25b text-zh-basic dimensions=512: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999913)
+ok   T25b text-zh-basic dimensions=512: response reports dimensions=512, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-zh-basic dimensions=512: usage reports real evaluated tokens 11
+ok   T25b text-zh-basic dimensions=512: response carries the independent dim-512 IndexSignature
+ok   T25b text-zh-basic dimensions=512: differs from re-normalizing the full-width native prefix by 0.000588 (truncate-before-normalize)
+ok   T25b text-zh-basic dimensions=1024: HTTP 200 with strict JSON
+ok   T25b text-zh-basic dimensions=1024: data[0].embedding has exactly 1024 numeric values
+ok   T25b text-zh-basic dimensions=1024: embedding values are finite
+ok   T25b text-zh-basic dimensions=1024: bf16_prefix L2 norm within 0.005 (norm=1.000103)
+ok   T25b text-zh-basic dimensions=1024: every returned value is exactly bf16-representable
+ok   T25b text-zh-basic dimensions=1024: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999906)
+ok   T25b text-zh-basic dimensions=1024: response reports dimensions=1024, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-zh-basic dimensions=1024: usage reports real evaluated tokens 11
+ok   T25b text-zh-basic dimensions=1024: response carries the independent dim-1024 IndexSignature
+ok   T25b text-zh-basic dimensions=1024: explicit dimensions=1024 equals the omitted-dimensions native vector exactly
+ok   T25b text-mixed-short dimensions=64: HTTP 200 with strict JSON
+ok   T25b text-mixed-short dimensions=64: data[0].embedding has exactly 64 numeric values
+ok   T25b text-mixed-short dimensions=64: embedding values are finite
+ok   T25b text-mixed-short dimensions=64: bf16_prefix L2 norm within 0.005 (norm=1.000127)
+ok   T25b text-mixed-short dimensions=64: every returned value is exactly bf16-representable
+ok   T25b text-mixed-short dimensions=64: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999927)
+ok   T25b text-mixed-short dimensions=64: response reports dimensions=64, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-mixed-short dimensions=64: usage reports real evaluated tokens 24
+ok   T25b text-mixed-short dimensions=64: response carries the independent dim-64 IndexSignature
+ok   T25b text-mixed-short dimensions=64: differs from re-normalizing the full-width native prefix by 0.000630 (truncate-before-normalize)
+ok   T25b text-mixed-short dimensions=128: HTTP 200 with strict JSON
+ok   T25b text-mixed-short dimensions=128: data[0].embedding has exactly 128 numeric values
+ok   T25b text-mixed-short dimensions=128: embedding values are finite
+ok   T25b text-mixed-short dimensions=128: bf16_prefix L2 norm within 0.005 (norm=0.999982)
+ok   T25b text-mixed-short dimensions=128: every returned value is exactly bf16-representable
+ok   T25b text-mixed-short dimensions=128: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999903)
+ok   T25b text-mixed-short dimensions=128: response reports dimensions=128, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-mixed-short dimensions=128: usage reports real evaluated tokens 24
+ok   T25b text-mixed-short dimensions=128: response carries the independent dim-128 IndexSignature
+ok   T25b text-mixed-short dimensions=128: differs from re-normalizing the full-width native prefix by 0.001466 (truncate-before-normalize)
+ok   T25b text-mixed-short dimensions=256: HTTP 200 with strict JSON
+ok   T25b text-mixed-short dimensions=256: data[0].embedding has exactly 256 numeric values
+ok   T25b text-mixed-short dimensions=256: embedding values are finite
+ok   T25b text-mixed-short dimensions=256: bf16_prefix L2 norm within 0.005 (norm=1.000120)
+ok   T25b text-mixed-short dimensions=256: every returned value is exactly bf16-representable
+ok   T25b text-mixed-short dimensions=256: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999906)
+ok   T25b text-mixed-short dimensions=256: response reports dimensions=256, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-mixed-short dimensions=256: usage reports real evaluated tokens 24
+ok   T25b text-mixed-short dimensions=256: response carries the independent dim-256 IndexSignature
+ok   T25b text-mixed-short dimensions=256: differs from re-normalizing the full-width native prefix by 0.001092 (truncate-before-normalize)
+ok   T25b text-mixed-short dimensions=512: HTTP 200 with strict JSON
+ok   T25b text-mixed-short dimensions=512: data[0].embedding has exactly 512 numeric values
+ok   T25b text-mixed-short dimensions=512: embedding values are finite
+ok   T25b text-mixed-short dimensions=512: bf16_prefix L2 norm within 0.005 (norm=1.000025)
+ok   T25b text-mixed-short dimensions=512: every returned value is exactly bf16-representable
+ok   T25b text-mixed-short dimensions=512: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999897)
+ok   T25b text-mixed-short dimensions=512: response reports dimensions=512, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-mixed-short dimensions=512: usage reports real evaluated tokens 24
+ok   T25b text-mixed-short dimensions=512: response carries the independent dim-512 IndexSignature
+ok   T25b text-mixed-short dimensions=512: differs from re-normalizing the full-width native prefix by 0.000527 (truncate-before-normalize)
+ok   T25b text-mixed-short dimensions=1024: HTTP 200 with strict JSON
+ok   T25b text-mixed-short dimensions=1024: data[0].embedding has exactly 1024 numeric values
+ok   T25b text-mixed-short dimensions=1024: embedding values are finite
+ok   T25b text-mixed-short dimensions=1024: bf16_prefix L2 norm within 0.005 (norm=1.000041)
+ok   T25b text-mixed-short dimensions=1024: every returned value is exactly bf16-representable
+ok   T25b text-mixed-short dimensions=1024: cosine vs T19 official bf16_prefix MRL reference >= 0.999 (got 0.999889)
+ok   T25b text-mixed-short dimensions=1024: response reports dimensions=1024, normalization=bf16_prefix, model/object/index fields
+ok   T25b text-mixed-short dimensions=1024: usage reports real evaluated tokens 24
+ok   T25b text-mixed-short dimensions=1024: response carries the independent dim-1024 IndexSignature
+ok   T25b text-mixed-short dimensions=1024: explicit dimensions=1024 equals the omitted-dimensions native vector exactly
+ok   T25b all 15 MRL responses carry exactly the requested number of values
+ok   T25b all 15 MRL responses are finite
+ok   T25b all MRL response components are bf16-representable (bf16_prefix pooling)
+ok   T25b all MRL responses report dimensions, bf16_prefix normalization and standard fields
+ok   T25b all MRL responses report the real evaluated token usage
+ok   T25b all 15 MRL responses carry the correct per-dimension IndexSignature
+ok   T25b every sub-native MRL vector follows truncate-then-normalize rather than full-then-renorm (worst gap 0.001627)
+ok   T25b dimensions=64: all cases cos>=0.999 (min 0.999927) and norm error<=0.005 (worst 0.000420)
+ok   T25b dimensions=128: all cases cos>=0.999 (min 0.999903) and norm error<=0.005 (worst 0.000366)
+ok   T25b dimensions=256: all cases cos>=0.999 (min 0.999906) and norm error<=0.005 (worst 0.000465)
+ok   T25b dimensions=512: all cases cos>=0.999 (min 0.999884) and norm error<=0.005 (worst 0.000805)
+ok   T25b dimensions=1024: all cases cos>=0.999 (min 0.999880) and norm error<=0.005 (worst 0.000103)
+ok   T25c overflow input tokenizes to more than the 64-token bucket (84 tokens)
+ok   T25c short extra input tokenizes within the 64-token bucket (6 tokens)
+ok   T25c short input has a 200 single-request 1024-d baseline
+ok   T25c mixed-length/duplicate default batch: HTTP 200 strict JSON
+ok   T25c mixed-length/duplicate default batch: data length equals input count (5)
+ok   T25c mixed-length/duplicate default batch: data[i].index equals input position i
+ok   T25c mixed-length/duplicate default batch: every entry is an embedding object with exactly 1024 numeric values
+ok   T25c mixed-length/duplicate default batch: every value is finite
+ok   T25c mixed-length/duplicate default batch: every returned value is bf16-representable (native bf16_prefix pooling)
+ok   T25c mixed-length/duplicate default batch: every vector equals its single-request baseline exactly (max_abs_diff=0.000000)
+ok   T25c mixed-length/duplicate default batch: response reports model/object/dimensions=1024/bf16_prefix/dimension signature
+ok   T25c mixed-length/duplicate default batch: usage.prompt_tokens/total_tokens sum every element's real token count (55)
+ok   T25c duplicate input at indices 0 and 4 returns identical vectors
+ok   T25c official mixed-length batch: HTTP 200 strict JSON
+ok   T25c official mixed-length batch: data length equals input count (3)
+ok   T25c official mixed-length batch: data[i].index equals input position i
+ok   T25c official mixed-length batch: every entry is an embedding object with exactly 1024 numeric values
+ok   T25c official mixed-length batch: every value is finite
+ok   T25c official mixed-length batch: every returned value is bf16-representable (native bf16_prefix pooling)
+ok   T25c official mixed-length batch: every vector equals its single-request baseline exactly (max_abs_diff=0.000000)
+ok   T25c official mixed-length batch: response reports model/object/dimensions=1024/bf16_prefix/dimension signature
+ok   T25c official mixed-length batch: usage.prompt_tokens/total_tokens sum every element's real token count (42)
+ok   T25c target as last with replaced neighbour: HTTP 200 strict JSON
+ok   T25c target as last with replaced neighbour: data length equals input count (2)
+ok   T25c target as last with replaced neighbour: data[i].index equals input position i
+ok   T25c target as last with replaced neighbour: every entry is an embedding object with exactly 1024 numeric values
+ok   T25c target as last with replaced neighbour: every value is finite
+ok   T25c target as last with replaced neighbour: every returned value is bf16-representable (native bf16_prefix pooling)
+ok   T25c target as last with replaced neighbour: every vector equals its single-request baseline exactly (max_abs_diff=0.000000)
+ok   T25c target as last with replaced neighbour: response reports model/object/dimensions=1024/bf16_prefix/dimension signature
+ok   T25c target as last with replaced neighbour: usage.prompt_tokens/total_tokens sum every element's real token count (18)
+ok   T25c target in the middle with mixed-length neighbours: HTTP 200 strict JSON
+ok   T25c target in the middle with mixed-length neighbours: data length equals input count (3)
+ok   T25c target in the middle with mixed-length neighbours: data[i].index equals input position i
+ok   T25c target in the middle with mixed-length neighbours: every entry is an embedding object with exactly 1024 numeric values
+ok   T25c target in the middle with mixed-length neighbours: every value is finite
+ok   T25c target in the middle with mixed-length neighbours: every returned value is bf16-representable (native bf16_prefix pooling)
+ok   T25c target in the middle with mixed-length neighbours: every vector equals its single-request baseline exactly (max_abs_diff=0.000000)
+ok   T25c target in the middle with mixed-length neighbours: response reports model/object/dimensions=1024/bf16_prefix/dimension signature
+ok   T25c target in the middle with mixed-length neighbours: usage.prompt_tokens/total_tokens sum every element's real token count (42)
+ok   T25c target as first with replaced long neighbour: HTTP 200 strict JSON
+ok   T25c target as first with replaced long neighbour: data length equals input count (2)
+ok   T25c target as first with replaced long neighbour: data[i].index equals input position i
+ok   T25c target as first with replaced long neighbour: every entry is an embedding object with exactly 1024 numeric values
+ok   T25c target as first with replaced long neighbour: every value is finite
+ok   T25c target as first with replaced long neighbour: every returned value is bf16-representable (native bf16_prefix pooling)
+ok   T25c target as first with replaced long neighbour: every vector equals its single-request baseline exactly (max_abs_diff=0.000000)
+ok   T25c target as first with replaced long neighbour: response reports model/object/dimensions=1024/bf16_prefix/dimension signature
+ok   T25c target as first with replaced long neighbour: usage.prompt_tokens/total_tokens sum every element's real token count (31)
+ok   T25c one-element string array response is byte-identical to the single-string request
+ok   T25c dimensions=64 batch: HTTP 200 strict JSON
+ok   T25c dimensions=64 batch: data length equals input count (4)
+ok   T25c dimensions=64 batch: data[i].index equals input position i
+ok   T25c dimensions=64 batch: every entry is an embedding object with exactly 64 numeric values
+ok   T25c dimensions=64 batch: every value is finite
+ok   T25c dimensions=64 batch: every returned value is bf16-representable (native bf16_prefix pooling)
+ok   T25c dimensions=64 batch: every vector equals its single-request baseline exactly (max_abs_diff=0.000000)
+ok   T25c dimensions=64 batch: response reports model/object/dimensions=64/bf16_prefix/dimension signature
+ok   T25c dimensions=64 batch: usage.prompt_tokens/total_tokens sum every element's real token count (49)
+ok   T25c dimensions=128 batch: HTTP 200 strict JSON
+ok   T25c dimensions=128 batch: data length equals input count (4)
+ok   T25c dimensions=128 batch: data[i].index equals input position i
+ok   T25c dimensions=128 batch: every entry is an embedding object with exactly 128 numeric values
+ok   T25c dimensions=128 batch: every value is finite
+ok   T25c dimensions=128 batch: every returned value is bf16-representable (native bf16_prefix pooling)
+ok   T25c dimensions=128 batch: every vector equals its single-request baseline exactly (max_abs_diff=0.000000)
+ok   T25c dimensions=128 batch: response reports model/object/dimensions=128/bf16_prefix/dimension signature
+ok   T25c dimensions=128 batch: usage.prompt_tokens/total_tokens sum every element's real token count (49)
+ok   T25c dimensions=256 batch: HTTP 200 strict JSON
+ok   T25c dimensions=256 batch: data length equals input count (4)
+ok   T25c dimensions=256 batch: data[i].index equals input position i
+ok   T25c dimensions=256 batch: every entry is an embedding object with exactly 256 numeric values
+ok   T25c dimensions=256 batch: every value is finite
+ok   T25c dimensions=256 batch: every returned value is bf16-representable (native bf16_prefix pooling)
+ok   T25c dimensions=256 batch: every vector equals its single-request baseline exactly (max_abs_diff=0.000000)
+ok   T25c dimensions=256 batch: response reports model/object/dimensions=256/bf16_prefix/dimension signature
+ok   T25c dimensions=256 batch: usage.prompt_tokens/total_tokens sum every element's real token count (49)
+ok   T25c dimensions=512 batch: HTTP 200 strict JSON
+ok   T25c dimensions=512 batch: data length equals input count (4)
+ok   T25c dimensions=512 batch: data[i].index equals input position i
+ok   T25c dimensions=512 batch: every entry is an embedding object with exactly 512 numeric values
+ok   T25c dimensions=512 batch: every value is finite
+ok   T25c dimensions=512 batch: every returned value is bf16-representable (native bf16_prefix pooling)
+ok   T25c dimensions=512 batch: every vector equals its single-request baseline exactly (max_abs_diff=0.000000)
+ok   T25c dimensions=512 batch: response reports model/object/dimensions=512/bf16_prefix/dimension signature
+ok   T25c dimensions=512 batch: usage.prompt_tokens/total_tokens sum every element's real token count (49)
+ok   T25c dimensions=1024 batch: HTTP 200 strict JSON
+ok   T25c dimensions=1024 batch: data length equals input count (4)
+ok   T25c dimensions=1024 batch: data[i].index equals input position i
+ok   T25c dimensions=1024 batch: every entry is an embedding object with exactly 1024 numeric values
+ok   T25c dimensions=1024 batch: every value is finite
+ok   T25c dimensions=1024 batch: every returned value is bf16-representable (native bf16_prefix pooling)
+ok   T25c dimensions=1024 batch: every vector equals its single-request baseline exactly (max_abs_diff=0.000000)
+ok   T25c dimensions=1024 batch: response reports model/object/dimensions=1024/bf16_prefix/dimension signature
+ok   T25c dimensions=1024 batch: usage.prompt_tokens/total_tokens sum every element's real token count (49)
+ok   T25c omitted-dimensions batch equals explicit dimensions=1024 byte-for-byte
+ok   T25c overlong at index 0 -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: batch element at index 0: input is too long: 84 tokens (native WeMM user-turn template plus trailing <embedding> marker) exceeds the 64-token short-text bucket;)
+ok   T25c overlong at index 1 (default dimensions) -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: batch element at index 1: input is too long: 84 tokens (native WeMM user-turn template plus trailing <embedding> marker) exceeds the 64-token short-text bucket;)
+ok   T25c overlong at index 2 (default dimensions) -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: batch element at index 2: input is too long: 84 tokens (native WeMM user-turn template plus trailing <embedding> marker) exceeds the 64-token short-text bucket;)
+ok   T25c overlong at index 2 (dimensions=64) -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: batch element at index 2: input is too long: 84 tokens (native WeMM user-turn template plus trailing <embedding> marker) exceeds the 64-token short-text bucket;)
+ok   T25c non-string number at index 1 -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: 'input' string batch element at index 1 must be a string)
+ok   T25c null at index 2 -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: 'input' string batch element at index 2 must be a string)
+ok   T25c object at index 3 -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: 'input' string batch element at index 3 must be a string)
+ok   T25c empty array -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: 'input' must not be an empty array)
+ok   T25c invalid batch dimensions=384 -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: 'dimensions' value 384 is not supported; supported dimensions are [64, 128, 256, 512, 1024])
+ok   T25c invalid batch input_type=query -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: batch element at index 0: 'input_type' 'query' is not supported by this backend; only 'raw' is supported (task prefixes are not implemented for this model))
+ok   T25c invalid batch prompt_name -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: batch element at index 0: 'prompt_name' is not supported by this backend; only 'raw' input is supported)
+ok   T25c invalid batch encoding_format=base64 -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: encoding_format 'base64' is not supported; only 'float' is supported)
+ok   T25c invalid JSON batch -> whole-request HTTP 400 JSON error with index/needle and no partial data (error: invalid JSON: expected JSON string at offset 1)
+ok   T25c immediate recovery default batch after batch 400s: HTTP 200 strict JSON
+ok   T25c immediate recovery default batch after batch 400s: data length equals input count (3)
+ok   T25c immediate recovery default batch after batch 400s: data[i].index equals input position i
+ok   T25c immediate recovery default batch after batch 400s: every entry is an embedding object with exactly 1024 numeric values
+ok   T25c immediate recovery default batch after batch 400s: every value is finite
+ok   T25c immediate recovery default batch after batch 400s: every returned value is bf16-representable (native bf16_prefix pooling)
+ok   T25c immediate recovery default batch after batch 400s: every vector equals its single-request baseline exactly (max_abs_diff=0.000000)
+ok   T25c immediate recovery default batch after batch 400s: response reports model/object/dimensions=1024/bf16_prefix/dimension signature
+ok   T25c immediate recovery default batch after batch 400s: usage.prompt_tokens/total_tokens sum every element's real token count (42)
+ok   T25c immediate recovery dimensions=64 batch after batch 400s: HTTP 200 strict JSON
+ok   T25c immediate recovery dimensions=64 batch after batch 400s: data length equals input count (2)
+ok   T25c immediate recovery dimensions=64 batch after batch 400s: data[i].index equals input position i
+ok   T25c immediate recovery dimensions=64 batch after batch 400s: every entry is an embedding object with exactly 64 numeric values
+ok   T25c immediate recovery dimensions=64 batch after batch 400s: every value is finite
+ok   T25c immediate recovery dimensions=64 batch after batch 400s: every returned value is bf16-representable (native bf16_prefix pooling)
+ok   T25c immediate recovery dimensions=64 batch after batch 400s: every vector equals its single-request baseline exactly (max_abs_diff=0.000000)
+ok   T25c immediate recovery dimensions=64 batch after batch 400s: response reports model/object/dimensions=64/bf16_prefix/dimension signature
+ok   T25c immediate recovery dimensions=64 batch after batch 400s: usage.prompt_tokens/total_tokens sum every element's real token count (18)
+ok   explicit matching model + encoding_format=float + input_type=raw returns 200
+ok   explicit matching request model reports the instance model id
+ok   request options produce an identical vector to the default response
+ok   mismatched model name is rejected with 400 instead of echoed or hot-switched
+ok   empty array rejected with HTTP 400 JSON error mentioning 'empty array'
+ok   messages field rejected with HTTP 400 JSON error mentioning 'messages'
+ok   base64 encoding_format rejected with HTTP 400 JSON error mentioning 'only 'float''
+ok   query input_type rejected with HTTP 400 JSON error mentioning 'raw'
+ok   document input_type rejected with HTTP 400 JSON error mentioning 'raw'
+ok   unknown field rejected with HTTP 400 JSON error mentioning 'unknown field'
+ok   malformed JSON rejected with HTTP 400 JSON error mentioning 'invalid JSON'
+ok   missing input rejected with HTTP 400 JSON error mentioning 'input'
+ok   numeric input rejected with HTTP 400 JSON error mentioning 'string'
+ok   T25b invalid dimensions=0 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=-1 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=-64 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=1 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=16 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=32 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=63 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=65 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=127 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=129 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=255 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=257 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=511 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=513 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=768 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=2047 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=2048 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=4096 is rejected with HTTP 400 naming dimensions and the supported set
+ok   T25b invalid dimensions=1024.0 is rejected with HTTP 400 naming dimensions
+ok   T25b invalid dimensions=256.5 is rejected with HTTP 400 naming dimensions
+ok   T25b invalid dimensions="256" is rejected with HTTP 400 naming dimensions
+ok   T25b invalid dimensions=true is rejected with HTTP 400 naming dimensions
+ok   T25b invalid dimensions=false is rejected with HTTP 400 naming dimensions
+ok   T25b invalid dimensions=null is rejected with HTTP 400 naming dimensions
+ok   T25b invalid dimensions=[64] is rejected with HTTP 400 naming dimensions
+ok   T25b invalid dimensions={"value":256} is rejected with HTTP 400 naming dimensions
+ok   T25b invalid dimensions=1e20 is rejected with HTTP 400 naming dimensions
+ok   T25b invalid dimensions=18446744073709551616 is rejected with HTTP 400 naming dimensions
+ok   overlong input rejected with HTTP 400 naming real token count 84 and the 64-token limit (no silent truncation)
+  overlong response: 400 input is too long: 84 tokens (native WeMM user-turn template plus trailing <embedding> marker) exceeds the 64-token short-text bucket; long-context chunked serving is not implemented in this build (no silent truncation)
+ok   GET /v1/embeddings returns 405
+ok   /tokenize is explicitly 501 for WeMM serving in this build
+ok   /detokenize is explicitly 501 for WeMM serving in this build
+ok   valid request after all rejections still succeeds with the identical baseline vector
+ok   T25b valid dimensions=64 request recovers after illegal-dimension rejections with the identical vector
+ok   omitted-flag service shuts down cleanly on SIGTERM (exit 0)
+ok   startup log records WeMM private ANE loading lifecycle
+ok   preparation log records 24 mixed layers, 96 ANE kernels, fp16 ANE + fp32 CPU profile, bucket 64, dim 1024
+ok   preparation log records tokenizer_load_ms=
+ok   preparation log records weight_prepare_ms=
+ok   preparation log records ane_compile_ms=
+ok   preparation log records ane_load_ms=
+ok   preparation log records total_prepare_ms=
+ok   preparation log records peak_rss_mb=
+ok   preparation log records cache_lookup_ms=
+ok   preparation log records weights_hash_ms=
+ok   preparation log records cache_read_ms=
+ok   preparation log records cache_write_ms=
+ok   preparation log records source_weights_sha256=
+ok   cold preparation hashes the read-only weights source and writes the prepared FP16 cache
+ok   kernel log starts at layer00.gdn_in_proj 1024->8224 L=64
+ok   kernel log ends at layer23.mlp_down 3584->1024 L=64
+ok   startup log records ANE trunk vs CPU auxiliary distribution and FP32 GDN state
+ok   service logs formal ANE success only after real kernel preparation
+ok   ready log records the actual model, device split, bucket and output dimension
+ok   request log records 7 tokens evaluated across 24 ANE layers / 96 kernel evaluations
+ok   request log records real token counts 11 and 24 for the zh/mixed official cases
+ok   request log records execution breakdown tokenize_ms=
+ok   request log records execution breakdown forward_ms=
+ok   request log records execution breakdown total_ms=
+ok   request log records execution breakdown ane_eval_ms=
+ok   request log records execution breakdown ane_pack_ms=
+ok   request log records execution breakdown ane_unpack_ms=
+ok   request log records execution breakdown cpu_aux_ms=
+ok   request log records execution breakdown embedding_lookup_ms=
+ok   request log records execution breakdown final_norm_pool_ms=
+ok   request log records execution breakdown other_ms=
+ok   request log records execution breakdown peak_rss_mb=
+ok   overlong rejection is logged with real token count and 64-token limit
+ok   T25b startup log records bf16_prefix MRL protocol, order and supported dimensions
+ok   T25b request log records dim=64 for MRL requests on the 7-token case
+ok   T25b request log records dim=128 for MRL requests on the 7-token case
+ok   T25b request log records dim=256 for MRL requests on the 7-token case
+ok   T25b request log records dim=512 for MRL requests on the 7-token case
+ok   T25b request log records dim=1024 for MRL requests on the 7-token case
+ok   T25c batch log records three official samples summing 42 real tokens at dim=1024
+ok   T25c batch log records five mixed-length/duplicate samples summing real tokens=55
+ok   T25c batch log records all five MRL dimension batches with real summed tokens 49
+ok   T25c batch log records per-item fresh zero-state isolation across 18 GDN + 6 attention layers
+ok   T25c each batch sample logs its real token count across 24 ANE layers / 96 kernels at the requested width
+ok   T25c rejected batch log records the failing index with its real token count and 64-token limit
+ok   T25c rejected middle-index batch log records index 1 and the real token count
+
+[live service: --embedding]
+ok   --embedding: service becomes ready (200 ok), ready in 5301 ms
+ok   --embedding: first /health observation is 503 loading
+ok   --embedding: /health returned 503 loading while preparing (200 samples)
+ok   --embedding: POST /v1/embeddings during loading is 503 with loading diagnostic
+ok   --embedding: ready /health is 200 ok
+ok   --embedding: POST /v1/embeddings returns 200 1024-d vector
+ok   --embedding: default model and real token usage match omitted mode
+ok   --embedding: vector matches T19 official >= 0.999 (got 0.999880)
+ok   --embedding: service shuts down cleanly on SIGTERM (exit 0)
+ok   --embedding: warm startup reuses the prepared FP16 weight cache (cache_hit=true)
+
+[live service: --embeddings]
+ok   --embeddings: service becomes ready (200 ok), ready in 40450 ms
+ok   --embeddings: first /health observation is 503 loading
+ok   --embeddings: /health returned 503 loading while preparing (1498 samples)
+ok   --embeddings: POST /v1/embeddings during loading is 503 with loading diagnostic
+ok   --embeddings: ready /health is 200 ok
+ok   --embeddings: POST /v1/embeddings returns 200 1024-d vector
+ok   --embeddings: default model and real token usage match omitted mode
+ok   --embeddings: vector matches T19 official >= 0.999 (got 0.999880)
+ok   --embeddings vector matches --embedding baseline (max_abs_diff=0.000000)
+ok   --embeddings: service shuts down cleanly on SIGTERM (exit 0)
+ok   --embeddings: warm startup reuses the prepared FP16 weight cache (cache_hit=true)
+
+[private ANE unavailable: clear non-zero diagnostics, no CPU fallback]
+ok   missing private framework makes the service exit 1 without serving ready (code 1)
+ok   missing private framework diagnostic names stage=dlopen
+ok   missing private framework diagnostic names the library path
+ok   missing private framework diagnostic states the service never falls back to CPU
+ok   loader reports failure to the operator
+ok   missing private framework never logs the ANE ready / formal success state
+ok   library without private ANE classes makes the service exit 1 (code 1)
+ok   missing classes diagnostic names stage=resolve_classes
+ok   missing classes diagnostic names required private classes
+ok   missing classes diagnostic states the service never falls back to CPU
+ok   missing classes never logs the ANE ready state
+
+[read-only model source]
+ok   read-only WeMM source directory entries, sizes and mtimes are unchanged
+
+499 checks, 0 failures

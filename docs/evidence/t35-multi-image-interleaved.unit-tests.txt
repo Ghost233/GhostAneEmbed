@@ -1,0 +1,674 @@
+== embedding_http_tests ==
+
+[routing and readiness]
+ok   non-embedding paths are left to other handlers
+ok   GET /v1/embeddings is 405
+ok   loading backend returns 503 loading
+ok   unloaded backend returns 503 not loaded
+ok   missing backend never reports embedding success
+ok   unready requests never call the backend
+
+[success response shape]
+ok   valid raw input returns 200
+ok   backend receives the raw text unchanged
+ok   response is strict JSON: 
+ok   response model defaults to the model id
+ok   response object is 'list'
+ok   response has usage object
+ok   usage.prompt_tokens is the evaluated token count
+ok   usage.total_tokens equals prompt_tokens
+ok   single input returns exactly one data entry
+ok   data[0] exists
+ok   data[0].index is 0
+ok   data[0].object is 'embedding'
+ok   float response does not add a nonstandard encoding_format field
+ok   embedding has 768 finite numbers
+ok   omitted dimensions defaults to 768 in the response
+ok   response reports the l2 normalization protocol
+ok   response carries the 768-dimension index signature
+ok   embedding[0] is the re-normalized leading dimension
+ok   embedding[1] round-trips float32 after host normalization
+
+[request options]
+ok   explicit model, encoding_format=float and input_type=raw are accepted
+ok   matching request model reports the instance-bound model id
+ok   non-matching request model is explicitly rejected, never echoed or hot-switched
+ok   model must be a string when present
+ok   empty model is rejected
+ok   input_type=query is routed to the backend with the unchanged text
+ok   input_type=document is routed to the backend with the unchanged text
+ok   invalid input_type literal "Query" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "search_query" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "clustering" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "raw " is rejected with 400 listing raw, query and document
+ok   invalid input_type literal "" is rejected with 400 listing raw, query and document
+ok   invalid input_type literal null is rejected with 400 listing raw, query and document
+ok   invalid input_type literal true is rejected with 400 listing raw, query and document
+ok   invalid input_type literal 1 is rejected with 400 listing raw, query and document
+ok   invalid input_type literal ["query"] is rejected with 400 listing raw, query and document
+ok   invalid input_type values never reach the backend
+ok   prompt_name is routed to the backend while omitted input_type remains raw
+ok   prompt_name with explicit input_type=raw is accepted
+ok   prompt_name combined with non-raw input_type is rejected with 400
+ok   non-string prompt_name literal null is rejected with 400
+ok   non-string prompt_name literal true is rejected with 400
+ok   non-string prompt_name literal 1 is rejected with 400
+ok   non-string prompt_name literal ["STS"] is rejected with 400
+ok   non-string prompt_name literal {"name":"STS"} is rejected with 400
+ok   empty prompt_name is rejected with 400
+
+[request rejections]
+ok   empty body -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: unexpected end of JSON input at offset 0"})
+ok   malformed JSON -> 400 error mentioning 'invalid JSON' (got 400 {"error":"invalid JSON: expected JSON string at offset 1"})
+ok   non-object body -> 400 error mentioning 'JSON object' (got 400 {"error":"request body must be a JSON object"})
+ok   missing input -> 400 error mentioning 'input' (got 400 {"error":"one of 'input' or 'messages' is required and must be provided; 'input' and 'messages' are mutually exclusive"})
+ok   numeric input rejected -> 400 error mentioning 'string' (got 400 {"error":"'input' must be a string or a flat image/video object with optional text"})
+ok   base64 encoding rejected -> 400 error mentioning 'only 'float'' (got 400 {"error":"encoding_format 'base64' is not supported; only 'float' is supported"})
+ok   unknown encoding rejected -> 400 error mentioning 'encoding_format' (got 400 {"error":"encoding_format 'hex' is not supported; only 'float' is supported"})
+ok   non-string encoding_format rejected -> 400 error mentioning 'string' (got 400 {"error":"'encoding_format' must be a string"})
+ok   unsupported MRL dimensions rejected -> 400 error mentioning 'dimensions' (got 400 {"error":"'dimensions' value 384 is not supported; supported dimensions are [128, 256, 512, 768]"})
+ok   unknown field rejected -> 400 error mentioning 'unknown field' (got 400 {"error":"unknown field 'bogus'"})
+ok   rejected requests never reach the backend
+
+[text task routing, omitted input_type and flat objects]
+ok   omitted input_type routes to the backend as raw
+ok   explicit input_type=raw is indistinguishable from omission
+ok   backend without task routing still serves raw
+ok   non-raw input_type on a legacy backend is rejected with 400 naming raw
+ok   document input_type on a legacy backend is rejected with 400 naming raw
+ok   prompt_name on a legacy backend is rejected with 400 naming raw
+ok   legacy backend serves raw again after task rejections
+ok   flat text-only object input_type=query is routed as query
+ok   flat text-only object input_type=document is routed as document
+ok   agreeing top-level and flat-object input_type are accepted
+ok   conflicting top-level and flat-object input_type are rejected with 400
+ok   unsupported input_type inside a flat object is rejected with 400
+ok   top-level prompt_name applies to a flat text-only object
+ok   image object with non-raw input_type is rejected with a text-only diagnostic
+ok   top-level non-raw input_type with an image object is rejected with a text-only diagnostic
+ok   prompt_name with an image object is rejected with a text-only diagnostic
+ok   ordered image parts with non-raw input_type are rejected with a text-only diagnostic
+ok   rejected multimodal task-prefix requests never reach the backend
+ok   valid query request recovers after multimodal task-prefix rejections
+
+[MRL dimensions and signatures]
+ok   dimensions=128: explicit dimensions returns 200
+ok   dimensions=128: embedding has exactly 128 numbers
+ok   dimensions=128: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=128: returned vector has unit L2 norm
+ok   dimensions=128: response dimensions echoes 128
+ok   dimensions=128: response normalization is l2
+ok   dimensions=128: response carries the dimension-specific index signature
+ok   dimensions=128: model id is unchanged
+ok   dimensions=128: usage reports real token count
+ok   dimensions=256: explicit dimensions returns 200
+ok   dimensions=256: embedding has exactly 256 numbers
+ok   dimensions=256: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=256: returned vector has unit L2 norm
+ok   dimensions=256: response dimensions echoes 256
+ok   dimensions=256: response normalization is l2
+ok   dimensions=256: response carries the dimension-specific index signature
+ok   dimensions=256: model id is unchanged
+ok   dimensions=256: usage reports real token count
+ok   dimensions=512: explicit dimensions returns 200
+ok   dimensions=512: embedding has exactly 512 numbers
+ok   dimensions=512: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=512: returned vector has unit L2 norm
+ok   dimensions=512: response dimensions echoes 512
+ok   dimensions=512: response normalization is l2
+ok   dimensions=512: response carries the dimension-specific index signature
+ok   dimensions=512: model id is unchanged
+ok   dimensions=512: usage reports real token count
+ok   dimensions=768: explicit dimensions returns 200
+ok   dimensions=768: embedding has exactly 768 numbers
+ok   dimensions=768: keeps leading dimensions and L2-normalizes again (max diff 0.000000)
+ok   dimensions=768: returned vector has unit L2 norm
+ok   dimensions=768: response dimensions echoes 768
+ok   dimensions=768: response normalization is l2
+ok   dimensions=768: response carries the dimension-specific index signature
+ok   dimensions=768: model id is unchanged
+ok   dimensions=768: usage reports real token count
+ok   omitted dimensions defaults to 768 and matches explicit dimensions=768 exactly
+ok   response signature follows the backend source fingerprint
+
+[invalid dimensions]
+ok   valid dimensions=128 baseline succeeds
+ok   baseline request reached the backend once
+ok   dimensions=zero is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -1 is rejected with HTTP 400 naming dimensions
+ok   dimensions=negative -128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=below range 64 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 64 and 128 is rejected with HTTP 400 naming dimensions
+ok   dimensions=between 256 and 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=unsupported 384 is rejected with HTTP 400 naming dimensions
+ok   dimensions=above 512 is rejected with HTTP 400 naming dimensions
+ok   dimensions=beyond native 1024 is rejected with HTTP 400 naming dimensions
+ok   dimensions=float literal 128.0 is rejected with HTTP 400 naming dimensions
+ok   dimensions=fractional 256.5 is rejected with HTTP 400 naming dimensions
+ok   dimensions=string 256 is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean true is rejected with HTTP 400 naming dimensions
+ok   dimensions=boolean false is rejected with HTTP 400 naming dimensions
+ok   dimensions=null is rejected with HTTP 400 naming dimensions
+ok   dimensions=array [256] is rejected with HTTP 400 naming dimensions
+ok   dimensions=object is rejected with HTTP 400 naming dimensions
+ok   dimensions=very large integer is rejected with HTTP 400 naming dimensions
+ok   dimensions=int64 overflow is rejected with HTTP 400 naming dimensions
+ok   all invalid dimensions are rejected before calling the backend
+ok   valid request recovers exactly after dimension rejections
+
+[backend failures]
+ok   backend token-limit rejection becomes HTTP 400 with the diagnostic
+ok   backend inference failure becomes HTTP 500
+ok   non-finite model output is rejected instead of emitting invalid JSON
+ok   non-768 embedding is rejected
+ok   zero-norm native output cannot be L2-normalized and returns 500
+ok   non-finite native output is rejected before MRL truncation
+
+[WeMM MRL bf16_prefix backend contract]
+ok   1024-dimension WeMM backend returns 200
+ok   omitted dimensions passes the native default 1024 to the bf16_prefix backend
+ok   WeMM response model defaults to wemm-embedding-omni-0.9b
+ok   WeMM response embeds 1024 finite values
+ok   bf16_prefix native output is returned as-is (no extra HTTP-side renormalization)
+ok   WeMM 1024 response reports dimensions, bf16_prefix and the 1024 index signature
+ok   WeMM dimensions=64: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=64: 200 with exactly 64 finite values
+ok   WeMM dimensions=64: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=64: backend pooled values pass through without HTTP renormalization
+ok   WeMM dimensions=128: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=128: 200 with exactly 128 finite values
+ok   WeMM dimensions=128: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=128: backend pooled values pass through without HTTP renormalization
+ok   WeMM dimensions=256: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=256: 200 with exactly 256 finite values
+ok   WeMM dimensions=256: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=256: backend pooled values pass through without HTTP renormalization
+ok   WeMM dimensions=512: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=512: 200 with exactly 512 finite values
+ok   WeMM dimensions=512: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=512: backend pooled values pass through without HTTP renormalization
+ok   WeMM dimensions=1024: requested MRL dimension is forwarded to the bf16_prefix backend
+ok   WeMM dimensions=1024: 200 with exactly 1024 finite values
+ok   WeMM dimensions=1024: response echoes dimensions, bf16_prefix and the dimension signature
+ok   WeMM dimensions=1024: backend pooled values pass through without HTTP renormalization
+ok   WeMM invalid dimensions=0 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=-1 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=32 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=63 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=65 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=2048 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=4096 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=1024.0 is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions="64" is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=true is rejected with HTTP 400 naming dimensions
+ok   WeMM invalid dimensions=null is rejected with HTTP 400 naming dimensions
+ok   all invalid WeMM dimensions are rejected before calling the backend
+ok   bf16_prefix backend returning 1024 values for dimensions=64 is rejected with 500 expected 64
+ok   768-dimension l2 response is checked against the metadata default width
+ok   WeMM backend overlong rejection maps to HTTP 400 with real token count and bucket
+
+[T07: observed function/bucket/truncation fields in embedding response]
+ok   truncated Gemma backend response returns 200
+ok   truncation response is strict JSON: 
+ok   usage.prompt_tokens/total_tokens report the actual evaluated (truncated) token count 128
+ok   response records the actually executed function and bucket
+ok   response explicitly marks truncated=true
+ok   response records original_tokens=129 alongside evaluated usage=128
+ok   backends that do not report a selected bucket omit the Gemma bucket fields
+
+[native pooling constraints at HTTP]
+ok   Gemma baseline request without pooling succeeds exactly once
+ok   Gemma explicit pooling=mean matches omitted pooling: HTTP 200 body byte-identical to baseline
+ok   matching pooling keeps exactly one vector for the one input (data[0].index=0)
+ok   Gemma pooling=last is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=cls is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=none is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=rank is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=bogus is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=MEAN is rejected with HTTP 400 naming native mean pooling
+ok   Gemma pooling=empty string is rejected with HTTP 400 naming native mean pooling
+ok   non-string pooling value null is rejected with HTTP 400
+ok   non-string pooling value 1 is rejected with HTTP 400
+ok   non-string pooling value true is rejected with HTTP 400
+ok   non-string pooling value false is rejected with HTTP 400
+ok   non-string pooling value [] is rejected with HTTP 400
+ok   non-string pooling value {} is rejected with HTTP 400
+ok   all rejected pooling overrides are refused before reaching the backend
+ok   valid request recovers exactly after pooling rejections
+ok   WeMM baseline request without pooling succeeds
+ok   WeMM explicit pooling=last matches omitted pooling: HTTP 200 body byte-identical to baseline
+ok   WeMM matching pooling still returns exactly one 1024-d vector for one input
+ok   WeMM pooling=mean is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=cls is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=none is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=rank is rejected with HTTP 400 naming native last over <embedding>
+ok   WeMM pooling=bogus is rejected with HTTP 400 naming native last over <embedding>
+ok   rejected WeMM pooling overrides never reach the backend
+ok   WeMM valid request recovers exactly after pooling rejections
+
+[text batch: order, index and summed usage]
+ok   string array input returns HTTP 200
+ok   backend evaluates every batch element once in input order
+ok   batch response is strict JSON: 
+ok   batch response has one data entry per input string
+ok   batch usage sums the evaluated tokens of every element (6 + 5 = 11)
+ok   data[0].index is 0
+ok   data[0].object is embedding
+ok   data[1].index is 1
+ok   data[1].object is embedding
+ok   batch data[0] equals the single-request embedding for alpha
+ok   batch data[1] equals the single-request embedding for beta
+ok   different batch elements produce distinct vectors
+
+[text batch: whole-request rejection and recovery]
+ok   valid two-element batch establishes baseline
+ok   batch request 'empty' diagnostic: {"error":"'input' must not be an empty array"}
+ok   batch request 'index 1' diagnostic: {"error":"'input' string batch element at index 1 must be a string"}
+ok   batch request 'index 1' diagnostic: {"error":"'input' string batch element at index 1 must be a string"}
+ok   batch request 'index 1' diagnostic: {"error":"'input' string batch element at index 1 must be a string"}
+ok   batch request 'input' diagnostic: {"error":"'input' array entries must be flat objects with 'text', 'image' and/or 'video' fields in this build"}
+ok   empty and malformed batches are rejected before any backend evaluation
+ok   batch request 'index 1' diagnostic: {"error":"batch element at index 1: input is too long: 77 tokens exceeds the 64-token short bucket supported by this build"}
+ok   overlong batch element keeps the real token count and bucket limit in the error
+ok   overlong batch element returns an error only, never partial data
+ok   evaluation stops at the first rejected batch element
+ok   batch backend internal failure keeps HTTP 500 and identifies the failing index
+ok   valid batch recovers byte-identically after rejected and failed batches
+ok   backend receives both samples again after recovery
+
+[text batch: duplicates, mixed lengths, isolation and options]
+ok   single-request 128-dimension baselines exist for three different lengths
+ok   mixed-length batch with request options returns 200 strict JSON
+ok   duplicate inputs produce four data entries
+ok   batch data indices are 0, 1, 2, 3 in input order
+ok   every batch vector matches its same-length single-request 128-dimension vector
+ok   duplicate batch inputs at indices 0 and 2 return identical vectors
+ok   distinct inputs in the same batch keep distinct vectors
+ok   usage sums all four evaluations (6 + 5 + 6 + 11 = 28)
+ok   batch response echoes model, dimensions, normalization and signature
+ok   every batch vector has 128 finite values with unit L2 norm
+ok   companion-replacement and reordered batches succeed
+ok   alpha remains identical when its companion is replaced or when it moves to a later index
+ok   alpha remains identical as the last item of another batch
+ok   invalid dimensions, input_type and encoding_format reject batches before evaluation
+ok   rejected batch options never reach the backend
+ok   a one-element string array produces the same response as the equivalent single string
+ok   a non-finite vector in a batch rejects the whole response at its index
+ok   backends without batch capability reject string arrays and empty arrays without evaluation
+
+[ordered messages: single group and input exclusion]
+ok   raw input baseline returns 200
+ok   single message group with string content returns the exact baseline embedding response
+ok   single message group is evaluated once with its ordered text
+ok   single message group yields one data entry (index 0) and the joined text's evaluated token usage
+ok   multiple messages and ordered content parts in one group join in order into a single sample
+ok   three text segments in one message group still produce exactly one vector, not three
+ok   input and messages in the same request are rejected with HTTP 400 naming both and no data
+ok   a request with neither input nor messages is rejected with HTTP 400 naming both
+ok   mutually exclusive and missing-field requests never reach the backend
+ok   valid messages request recovers byte-identically after input/messages exclusion errors
+
+[ordered messages: nested batches, order, isolation and options]
+ok   single-group message requests for each baseline succeed
+ok   distinct message groups produce distinct 768-d vectors
+ok   nested message-group batch returns HTTP 200
+ok   nested batch evaluates each group exactly once in input order with its joined ordered text
+ok   nested batch of four groups makes four backend sample evaluations (not one per message/segment)
+ok   nested batch returns one data entry per message group
+ok   nested batch usage sums the evaluated tokens of the joined texts (6 + 11 + 14 + 6 = 37)
+ok   messages data[0].index is 0 and object is embedding
+ok   messages data[1].index is 1 and object is embedding
+ok   messages data[2].index is 2 and object is embedding
+ok   messages data[3].index is 3 and object is embedding
+ok   every nested batch vector matches its own single-group request vector exactly in order
+ok   a one-group nested batch produces the exact same response as the single-group request
+ok   reordered nested batch succeeds
+ok   reordered batch maps each vector to its new index without changing target vectors
+ok   moving or replacing companion groups leaves the target group vector identical to its single request
+ok   messages requests with dimensions=128 succeed
+ok   dimensions=128 gives 128-d vectors matching single-group 128-d requests, summed usage 17 and the 128 signature
+ok   top-level input_type=query routes the joined message text as one query sample
+ok   nested batch input_type=document applies document routing to every group in order
+ok   top-level prompt_name applies to raw messages
+ok   messages with conflicting input_type and prompt_name are rejected with 400 before backend evaluation
+ok   messages request naming a different model is rejected before backend evaluation
+ok   nested messages batch runs on backends without raw string-array batch capability, one isolated sample per group
+
+[ordered messages: malformed payloads, unsupported parts and recovery]
+ok   valid single-group baselines succeed before malformed payload checks
+ok   messages null -> HTTP 400 JSON error mentioning 'messages' and no data (got 400 {"error":"'messages' must be an array of {role, content} message objects (one group) or an array of message-list groups (batch)"})
+ok   messages null is rejected before any backend evaluation
+ok   messages null is followed by an exact single-group recovery response
+ok   messages string -> HTTP 400 JSON error mentioning 'messages' and no data (got 400 {"error":"'messages' must be an array of {role, content} message objects (one group) or an array of message-list groups (batch)"})
+ok   messages string is rejected before any backend evaluation
+ok   messages string is followed by an exact single-group recovery response
+ok   messages object instead of array -> HTTP 400 JSON error mentioning 'messages' and no data (got 400 {"error":"'messages' must be an array of {role, content} message objects (one group) or an array of message-list groups (batch)"})
+ok   messages object instead of array is rejected before any backend evaluation
+ok   messages object instead of array is followed by an exact single-group recovery response
+ok   empty messages array -> HTTP 400 JSON error mentioning 'empty' and no data (got 400 {"error":"'messages' must not be an empty array; send one non-empty message-list group or a non-empty array of groups"})
+ok   empty messages array is rejected before any backend evaluation
+ok   empty messages array is followed by an exact single-group recovery response
+ok   array of strings instead of messages -> HTTP 400 JSON error mentioning 'messages' and no data (got 400 {"error":"'messages' entries must be {role, content} message objects (one group) or arrays of message objects (batch)"})
+ok   array of strings instead of messages is rejected before any backend evaluation
+ok   array of strings instead of messages is followed by an exact single-group recovery response
+ok   array of numbers instead of messages -> HTTP 400 JSON error mentioning 'messages' and no data (got 400 {"error":"'messages' entries must be {role, content} message objects (one group) or arrays of message objects (batch)"})
+ok   array of numbers instead of messages is rejected before any backend evaluation
+ok   array of numbers instead of messages is followed by an exact single-group recovery response
+ok   nested batch with empty group 0 -> HTTP 400 JSON error mentioning 'group 0' and no data (got 400 {"error":"'messages' group 0 must not be empty"})
+ok   nested batch with empty group 0 is rejected before any backend evaluation
+ok   nested batch with empty group 0 is followed by an exact single-group recovery response
+ok   nested batch with empty group 1 -> HTTP 400 JSON error mentioning 'group 1' and no data (got 400 {"error":"'messages' group 1 must not be empty"})
+ok   nested batch with empty group 1 is rejected before any backend evaluation
+ok   nested batch with empty group 1 is followed by an exact single-group recovery response
+ok   single group mixed with a nested group -> HTTP 400 JSON error mentioning 'mix' and no data (got 400 {"error":"'messages' must not mix message objects and nested message-list groups"})
+ok   single group mixed with a nested group is rejected before any backend evaluation
+ok   single group mixed with a nested group is followed by an exact single-group recovery response
+ok   nested batch mixed with a bare message object -> HTTP 400 JSON error mentioning 'mix' and no data (got 400 {"error":"'messages' must not mix message objects and nested message-list groups; 'messages' group 1 is not an array"})
+ok   nested batch mixed with a bare message object is rejected before any backend evaluation
+ok   nested batch mixed with a bare message object is followed by an exact single-group recovery response
+ok   triple-nested messages rejected -> HTTP 400 JSON error mentioning 'group 0' and no data (got 400 {"error":"'messages' group 0 message 0 must be an object with 'role' and 'content'"})
+ok   triple-nested messages rejected is rejected before any backend evaluation
+ok   triple-nested messages rejected is followed by an exact single-group recovery response
+ok   message missing role -> HTTP 400 JSON error mentioning 'role' and no data (got 400 {"error":"'messages' message 0 is missing required 'role'"})
+ok   message missing role is rejected before any backend evaluation
+ok   message missing role is followed by an exact single-group recovery response
+ok   null role -> HTTP 400 JSON error mentioning 'role' and no data (got 400 {"error":"'messages' message 0: 'role' must be a non-empty string"})
+ok   null role is rejected before any backend evaluation
+ok   null role is followed by an exact single-group recovery response
+ok   numeric role -> HTTP 400 JSON error mentioning 'role' and no data (got 400 {"error":"'messages' message 0: 'role' must be a non-empty string"})
+ok   numeric role is rejected before any backend evaluation
+ok   numeric role is followed by an exact single-group recovery response
+ok   empty role -> HTTP 400 JSON error mentioning 'role' and no data (got 400 {"error":"'messages' message 0: 'role' must be a non-empty string"})
+ok   empty role is rejected before any backend evaluation
+ok   empty role is followed by an exact single-group recovery response
+ok   unsupported role -> HTTP 400 JSON error mentioning 'wizard' and no data (got 400 {"error":"'messages' message 0: unsupported 'role' 'wizard'; supported roles are system, developer, user, assistant and tool"})
+ok   unsupported role is rejected before any backend evaluation
+ok   unsupported role is followed by an exact single-group recovery response
+ok   message missing content -> HTTP 400 JSON error mentioning 'content' and no data (got 400 {"error":"'messages' message 0 is missing required 'content'"})
+ok   message missing content is rejected before any backend evaluation
+ok   message missing content is followed by an exact single-group recovery response
+ok   numeric content -> HTTP 400 JSON error mentioning 'content' and no data (got 400 {"error":"'messages' message 0: 'content' must be a string or an array of ordered content parts"})
+ok   numeric content is rejected before any backend evaluation
+ok   numeric content is followed by an exact single-group recovery response
+ok   null content -> HTTP 400 JSON error mentioning 'content' and no data (got 400 {"error":"'messages' message 0: 'content' must be a string or an array of ordered content parts"})
+ok   null content is rejected before any backend evaluation
+ok   null content is followed by an exact single-group recovery response
+ok   object content instead of string or parts array -> HTTP 400 JSON error mentioning 'content' and no data (got 400 {"error":"'messages' message 0: 'content' must be a string or an array of ordered content parts"})
+ok   object content instead of string or parts array is rejected before any backend evaluation
+ok   object content instead of string or parts array is followed by an exact single-group recovery response
+ok   empty content parts array -> HTTP 400 JSON error mentioning 'empty' and no data (got 400 {"error":"'messages' message 0: 'content' array must not be empty"})
+ok   empty content parts array is rejected before any backend evaluation
+ok   empty content parts array is followed by an exact single-group recovery response
+ok   string inside content parts -> HTTP 400 JSON error mentioning 'content part 0' and no data (got 400 {"error":"'messages' message 0 content part 0 must be an object with a string 'type'"})
+ok   string inside content parts is rejected before any backend evaluation
+ok   string inside content parts is followed by an exact single-group recovery response
+ok   content part missing type -> HTTP 400 JSON error mentioning 'type' and no data (got 400 {"error":"'messages' message 0 content part 0 must contain a non-empty string 'type'"})
+ok   content part missing type is rejected before any backend evaluation
+ok   content part missing type is followed by an exact single-group recovery response
+ok   numeric content part type -> HTTP 400 JSON error mentioning 'type' and no data (got 400 {"error":"'messages' message 0 content part 0 must contain a non-empty string 'type'"})
+ok   numeric content part type is rejected before any backend evaluation
+ok   numeric content part type is followed by an exact single-group recovery response
+ok   empty content part type -> HTTP 400 JSON error mentioning 'type' and no data (got 400 {"error":"'messages' message 0 content part 0 must contain a non-empty string 'type'"})
+ok   empty content part type is rejected before any backend evaluation
+ok   empty content part type is followed by an exact single-group recovery response
+ok   text part missing text -> HTTP 400 JSON error mentioning ''text'' and no data (got 400 {"error":"'messages' message 0 content part 0 of type 'text' requires a string 'text' field"})
+ok   text part missing text is rejected before any backend evaluation
+ok   text part missing text is followed by an exact single-group recovery response
+ok   text part with numeric text -> HTTP 400 JSON error mentioning ''text'' and no data (got 400 {"error":"'text' in 'messages' message 0 content part 0 must be a string"})
+ok   text part with numeric text is rejected before any backend evaluation
+ok   text part with numeric text is followed by an exact single-group recovery response
+ok   text part with extra field -> HTTP 400 JSON error mentioning 'unknown field' and no data (got 400 {"error":"unknown field 'image' in 'messages' message 0 content part 0"})
+ok   text part with extra field is rejected before any backend evaluation
+ok   text part with extra field is followed by an exact single-group recovery response
+ok   text part with empty string -> HTTP 400 JSON error mentioning 'non-empty text' and no data (got 400 {"error":"'messages' must contain non-empty text content"})
+ok   text part with empty string is rejected before any backend evaluation
+ok   text part with empty string is followed by an exact single-group recovery response
+ok   empty string content -> HTTP 400 JSON error mentioning 'non-empty text' and no data (got 400 {"error":"'messages' must contain non-empty text content"})
+ok   empty string content is rejected before any backend evaluation
+ok   empty string content is followed by an exact single-group recovery response
+ok   message object with unknown name field -> HTTP 400 JSON error mentioning 'unknown field' and no data (got 400 {"error":"unknown field 'name' in 'messages' message 0; only 'role' and 'content' are supported"})
+ok   message object with unknown name field is rejected before any backend evaluation
+ok   message object with unknown name field is followed by an exact single-group recovery response
+ok   message object with input_type field -> HTTP 400 JSON error mentioning 'unknown field' and no data (got 400 {"error":"unknown field 'input_type' in 'messages' message 0; only 'role' and 'content' are supported"})
+ok   message object with input_type field is rejected before any backend evaluation
+ok   message object with input_type field is followed by an exact single-group recovery response
+ok   duplicate content key in message object -> HTTP 400 JSON error mentioning 'duplicate' and no data (got 400 {"error":"invalid JSON: duplicate JSON object key 'content' at offset 52"})
+ok   duplicate content key in message object is rejected before any backend evaluation
+ok   duplicate content key in message object is followed by an exact single-group recovery response
+ok   image content part missing source rejected -> HTTP 400 JSON error mentioning 'image' and no data (got 400 {"error":"'messages' message 0 content part 0 of type 'image' requires a string 'image' field"})
+ok   image content part missing source rejected is rejected before any backend evaluation
+ok   image content part missing source rejected is followed by an exact single-group recovery response
+ok   image content part with non-string source rejected -> HTTP 400 JSON error mentioning 'image' and no data (got 400 {"error":"'image' in 'messages' message 0 content part 0 must be a string containing a local image path or data:image/...;base64,... URI"})
+ok   image content part with non-string source rejected is rejected before any backend evaluation
+ok   image content part with non-string source rejected is followed by an exact single-group recovery response
+ok   image content part with unknown field rejected -> HTTP 400 JSON error mentioning 'unknown field' and no data (got 400 {"error":"unknown field 'extra' in 'messages' message 0 content part 0"})
+ok   image content part with unknown field rejected is rejected before any backend evaluation
+ok   image content part with unknown field rejected is followed by an exact single-group recovery response
+ok   image_url content part missing url rejected -> HTTP 400 JSON error mentioning 'image_url' and no data (got 400 {"error":"'messages' message 0 content part 0 of type 'image_url' requires 'image_url.url'"})
+ok   image_url content part missing url rejected is rejected before any backend evaluation
+ok   image_url content part missing url rejected is followed by an exact single-group recovery response
+ok   image_url content part with malformed shape rejected -> HTTP 400 JSON error mentioning 'image_url' and no data (got 400 {"error":"'image_url' in 'messages' message 0 content part 0 must be a string or an object with a string 'url'"})
+ok   image_url content part with malformed shape rejected is rejected before any backend evaluation
+ok   image_url content part with malformed shape rejected is followed by an exact single-group recovery response
+ok   audio content part rejected -> HTTP 400 JSON error mentioning 'audio' and no data (got 400 {"error":"unsupported content part type 'audio' in 'messages' message 0: ordered messages support text and image parts only in this build; audio and video parts are not implemented)
+ok   audio content part rejected is rejected before any backend evaluation
+ok   audio content part rejected is followed by an exact single-group recovery response
+ok   input_audio content part rejected -> HTTP 400 JSON error mentioning 'input_audio' and no data (got 400 {"error":"unsupported content part type 'input_audio' in 'messages' message 0: ordered messages support text and image parts only in this build; audio and video parts are not imple)
+ok   input_audio content part rejected is rejected before any backend evaluation
+ok   input_audio content part rejected is followed by an exact single-group recovery response
+ok   video content part rejected -> HTTP 400 JSON error mentioning 'video' and no data (got 400 {"error":"unsupported content part type 'video' in 'messages' message 0: ordered messages support text and image parts only in this build; audio and video parts are not implemented)
+ok   video content part rejected is rejected before any backend evaluation
+ok   video content part rejected is followed by an exact single-group recovery response
+ok   file content part rejected -> HTTP 400 JSON error mentioning 'file' and no data (got 400 {"error":"unsupported content part type 'file' in 'messages' message 0: ordered messages support text and image parts only in this build; audio and video parts are not implemented )
+ok   file content part rejected is rejected before any backend evaluation
+ok   file content part rejected is followed by an exact single-group recovery response
+ok   input present as null together with messages -> HTTP 400 JSON error mentioning 'mutually exclusive' and no data (got 400 {"error":"'input' and 'messages' are mutually exclusive; provide exactly one of them in a single request"})
+ok   input present as null together with messages is rejected before any backend evaluation
+ok   input present as null together with messages is followed by an exact single-group recovery response
+ok   input plus malformed messages -> HTTP 400 JSON error mentioning 'mutually exclusive' and no data (got 400 {"error":"'input' and 'messages' are mutually exclusive; provide exactly one of them in a single request"})
+ok   input plus malformed messages is rejected before any backend evaluation
+ok   input plus malformed messages is followed by an exact single-group recovery response
+ok   unknown top-level field -> HTTP 400 JSON error mentioning 'unknown field' and no data (got 400 {"error":"unknown field 'bogus'"})
+ok   unknown top-level field is rejected before any backend evaluation
+ok   unknown top-level field is followed by an exact single-group recovery response
+ok   messages with base64 encoding_format -> HTTP 400 JSON error mentioning 'only 'float'' and no data (got 400 {"error":"encoding_format 'base64' is not supported; only 'float' is supported"})
+ok   messages with base64 encoding_format is rejected before any backend evaluation
+ok   messages with base64 encoding_format is followed by an exact single-group recovery response
+ok   messages with unsupported MRL dimension -> HTTP 400 JSON error mentioning 'dimensions' and no data (got 400 {"error":"'dimensions' value 384 is not supported; supported dimensions are [128, 256, 512, 768]"})
+ok   messages with unsupported MRL dimension is rejected before any backend evaluation
+ok   messages with unsupported MRL dimension is followed by an exact single-group recovery response
+ok   messages with unsupported input_type -> HTTP 400 JSON error mentioning 'input_type' and no data (got 400 {"error":"'input_type' 'bogus' is not supported; supported values are raw, query and document"})
+ok   messages with unsupported input_type is rejected before any backend evaluation
+ok   messages with unsupported input_type is followed by an exact single-group recovery response
+ok   messages with empty prompt_name -> HTTP 400 JSON error mentioning 'prompt_name' and no data (got 400 {"error":"'prompt_name' must be a non-empty string naming a configured model prompt"})
+ok   messages with empty prompt_name is rejected before any backend evaluation
+ok   messages with empty prompt_name is followed by an exact single-group recovery response
+ok   messages with pooling override -> HTTP 400 JSON error mentioning 'pooling' and no data (got 400 {"error":"pooling value 'cls' is rejected: it changes model pooling semantics; model 'embeddinggemma-2' only supports its native 'mean' pooling; omit 'pooling' or send the same nat)
+ok   messages with pooling override is rejected before any backend evaluation
+ok   messages with pooling override is followed by an exact single-group recovery response
+ok   nested batch with invalid trailing group rejected before any evaluation -> HTTP 400 JSON error mentioning 'group 2' and no data (got 400 {"error":"'messages' group 2 must contain non-empty text content"})
+ok   nested batch with invalid trailing group rejected before any evaluation is rejected before any backend evaluation
+ok   nested batch with invalid trailing group rejected before any evaluation is followed by an exact single-group recovery response
+ok   single message group rejected by the backend keeps the real token count and bucket limit, with no data
+ok   single message group backend rejection evaluates the joined text once
+ok   nested batch element rejected by the backend returns 400 at its group index with no partial data
+ok   nested batch stops evaluating after the first rejected group
+ok   routed nested batch backend rejection is prefixed with its failing group index
+ok   routed nested batch stops evaluating after the first rejected group
+ok   nested batch recovers after backend rejections
+ok   single message group backend internal error maps to HTTP 500 without data
+ok   nested batch backend internal error maps to HTTP 500 at its group index without partial data
+ok   single-group messages request recovers byte-identically after backend internal errors
+ok   non-finite vector in a nested message batch rejects the response at its index
+ok   nested batch recovers byte-identically after non-finite vector rejection
+ok   existing string input and string-array batch keep their prior responses after messages support is added
+
+469 checks, 0 failures
+EXIT:0
+== gemma_vision_tests ==
+
+[image source classification and base64]
+ok   http URL is recognized as remote
+ok   https URL is recognized case-insensitively
+ok   local path is not remote
+ok   data URI is not remote
+ok   remote URL classified as kRemoteUrl
+ok   file:// URI classified as unsupported URI
+ok   data URI classified as kDataUri
+ok   plain path classified as kLocalPath
+ok   remote HTTP URL is rejected with explicit diagnostic
+ok   remote HTTPS URL is rejected with explicit diagnostic
+ok   unsupported URI scheme is rejected
+ok   empty image source is rejected
+ok   non-image data URI is rejected
+ok   unsupported data URI media type is rejected
+ok   invalid base64 in data URI is rejected
+ok   valid data URI syntax passes
+ok   syntax validation defers local path existence to decode
+ok   base64 decodes padded input
+ok   base64 decodes unpadded-length multiple of four
+ok   base64 rejects invalid length
+ok   base64 rejects extra padding
+ok   base64 rejects whitespace
+ok   base64 rejects empty payload
+
+[ImageIO/CoreGraphics decode: PNG, JPEG, WebP]
+ok   decode_image_file vision_gradient_96x96.png
+ok   vision_gradient_96x96.png dimensions match
+ok   vision_gradient_96x96.png RGB buffer size matches
+ok   vision_gradient_96x96.png RGB pixel values match expected source image
+ok   decode_data_image_uri vision_gradient_96x96.png
+ok   vision_gradient_96x96.png local path and data URI decode to identical RGB
+ok   decode_image_file vision_landscape_320x180.jpg
+ok   vision_landscape_320x180.jpg dimensions match
+ok   vision_landscape_320x180.jpg RGB buffer size matches
+ok   vision_landscape_320x180.jpg RGB pixel values match expected source image
+ok   decode_data_image_uri vision_landscape_320x180.jpg
+ok   vision_landscape_320x180.jpg local path and data URI decode to identical RGB
+ok   decode_image_file vision_shapes_160x120.webp
+ok   vision_shapes_160x120.webp dimensions match
+ok   vision_shapes_160x120.webp RGB buffer size matches
+ok   vision_shapes_160x120.webp RGB pixel values match expected source image
+ok   decode_data_image_uri vision_shapes_160x120.webp
+ok   vision_shapes_160x120.webp local path and data URI decode to identical RGB
+ok   missing local image file is rejected with diagnostic
+ok   directory is rejected as image path
+ok   corrupt image bytes are rejected
+
+[Gemma vision preprocessing]
+ok   target size for 96x96 -> 768x768
+ok   target size for 320x180 -> 1056x576
+ok   target size for 160x120 -> 912x672
+ok   prepare_gemma_vision_inputs succeeds
+ok   96x96 PNG resizes to 768x768 with 48x48 patches
+ok   96x96 PNG has 2304 valid patches and 256 soft tokens
+ok   patches array has 2520*768 floats
+ok   positions array has 2520*2 floats
+ok   position_embeddings array has 2520*768 zeros without table
+ok   valid array has 2520 floats
+ok   pool matrix is 280x2520
+ok   patch positions are (x=column,y=row) and padding is (-1,-1)
+ok   valid mask is 1 for first 2304 patches and 0 for padding
+ok   patch pixel values are rescaled into [0,1]
+ok   padded patches and position embeddings are zero
+ok   pool assigns 1/9 at [(x/3)+(cols/3)*(y/3), p]; 256 token rows sum to 1
+
+[flat image and image+text HTTP request contract]
+ok   input object with image calls multimodal backend and returns 200
+ok   image-only input uses bare <|image|> prompt
+ok   flat text+image object calls multimodal backend
+ok   flat text+image appends <|image|> placeholder after text
+ok   explicit <|image|> placeholder position is preserved
+ok   data:image/...;base64 URI is forwarded to backend
+ok   ordered flat part objects preserve image position between text parts
+ok   ordered flat part objects support image before text
+ok   image request supports MRL dimensions
+ok   image MRL response has 128 dimensions
+ok   remote image URL http://example.com/cat.png rejected with HTTP 400 and remote-download diagnostic
+ok   remote image URL https://example.com/cat.png rejected with HTTP 400 and remote-download diagnostic
+ok   remote image URLs never reach the backend
+ok   file:// URI rejected as unsupported scheme
+ok   empty image string rejected
+ok   non-string image field rejected
+ok   multiple images in one flat image field are explicitly rejected; ordered parts carry multi-image documents
+ok   multiple images across ordered flat parts are forwarded in order as one multi-image sample
+ok   multiple audio values are explicitly rejected (single audio is T36-supported)
+ok   flat video input is accepted with the official <|video|> prompt (T37)
+ok   unknown flat input field rejected
+ok   text backend rejection maps to HTTP 400
+ok   missing vision capability maps to explicit 501 diagnostic
+ok   invalid local image maps to explicit 400 diagnostic
+ok   valid image request succeeds again after rejected requests
+ok   plain string input continues to use raw text path
+ok   batch string array rejects with single string diagnostic
+ok   empty input array rejected
+
+[interleaved multi-image flat documents, mixed batch and messages]
+ok   interleaved two-image flat document calls multimodal backend once and returns one vector
+ok   interleaved flat document keeps both image positions and image sources in order
+ok   interleaved flat document returns exactly one data[0] sample with summed sequence token usage
+ok   swapped images keep placeholder positions and reorder the ordered image vector
+ok   explicit multi-image placeholders keep text position and accept a following data URI
+ok   explicit placeholder count mismatch is rejected 400 before the backend
+ok   messages content image+text interleaving forms one multimodal sample
+ok   messages content order maps text and both image sources to the canonical prompt
+ok   single messages image group returns one vector
+ok   multi-group messages evaluates three groups with two interleaved image samples and one text sample
+ok   multi-group messages returns one indexed vector per group with summed token usage
+ok   malformed object inside a mixed flat batch is rejected 400
+ok   flat mixed batch evaluates plain-text and flat image-text entries as independent samples in order
+ok   mixed flat batch returns one indexed vector per entry and usage sums all three evaluations
+ok   array of text-only flat objects is an ordered text sample batch
+ok   general text batch rejects prompt_name combined with non-raw input_type before backend
+ok   general text batch rejects prompt_name combined with non-raw input_type before backend
+ok   remote URL in ordered multi-image parts is rejected 400 before evaluation
+ok   remote URL in messages image part is rejected 400 before evaluation
+ok   remote image_url content part is rejected 400 before evaluation
+ok   messages audio part remains explicitly rejected
+ok   messages image part missing source is rejected
+ok   messages image part non-string source is rejected
+ok   messages image part unknown field is rejected
+ok   messages image_url malformed shape is rejected
+ok   interleaved multi-image request with non-raw input_type is rejected
+ok   messages image group with prompt_name is rejected as text-only option
+ok   missing vision tower maps multi-image requests to explicit HTTP 501
+ok   missing vision tower maps messages image requests to explicit HTTP 501
+ok   valid multi-image request recovers after rejected requests
+
+[CLI -mm / --mmproj]
+ok   -mm stores explicit vision package path
+ok   --mmproj stores explicit path
+ok   --mmproj without value is a parse error
+ok   duplicate --mmproj is rejected
+ok   --mmproj is rejected outside serving mode
+ok   help documents -mm/--mmproj and lazy vision loading
+
+[vision resource resolution and lazy availability]
+ok   model directory without vision package resolves to text-only availability
+ok   explicit --mmproj pointing to missing path is an error
+ok   incomplete auto-discovered vision resources (missing position table) report unavailable without error
+ok   complete auto-discovered resources report available with package and position paths
+ok   --mmproj accepts a directory containing EmbeddingGemma2Vision.mlpackage
+ok   --mmproj accepts the .mlpackage path directly
+
+130 checks, 0 failures
+EXIT:0
+== gemma_video_tests ==
+
+[video source validation and offline diagnostics]
+
+[official EmbeddingGemma2 video sampling rules]
+
+[vision_140 video target sizes and preprocessing]
+
+[flat video / video+text HTTP request contract]
+
+94 checks, 0 failures
+EXIT:0
+== gemma_audio_tests ==
+audio tone440_0.8s.wav samples=12800 frames=79 valid_tokens=20
+audio chirp_0.5s.wav samples=8000 frames=50 valid_tokens=13
+audio tone1k_1.6s.wav samples=25600 frames=159 valid_tokens=40
+audio speech.wav samples=42732 frames=267 valid_tokens=67
+gemma_audio_tests: PASS
+EXIT:0

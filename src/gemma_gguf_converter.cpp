@@ -18,6 +18,8 @@
 
 #include <exception>
 
+#include <optional>
+
 #include <stdexcept>
 
 #include <string>
@@ -254,9 +256,9 @@ struct GgufArchitecture {
 
   Json config;
 
-  std::string source_dtype;  // f16-gguf | bf16-gguf | q8_0-gguf
+  std::string source_dtype;  // f16-gguf | bf16-gguf | q8_0-gguf | q{2,3,4,5,6}_k-gguf
 
-  std::string source_type_name;  // F16 | BF16 | Q8_0
+  std::string source_type_name;  // F16 | BF16 | Q8_0 | Q2_K | Q3_K | Q4_K | Q5_K | Q6_K
 
   std::int64_t sliding_window_metadata = 0;
 
@@ -410,11 +412,18 @@ bool build_gguf_architecture(const gguf::MappedModel &model, GgufArchitecture *o
 
     source_type_name = "Q8_0";
 
+  } else if (embed->type_name == "Q2_K" || embed->type_name == "Q3_K" || embed->type_name == "Q4_K" ||
+             embed->type_name == "Q5_K" || embed->type_name == "Q6_K") {
+
+    source_type_name = embed->type_name;
+
+    source_dtype = std::string("q") + embed->type_name[1] + "_k-gguf";
+
   } else {
 
     if (error) *error = "GGUF tensor 'token_embd.weight' has type " + embed->type_name +
 
-                         "; GGUF import requires an F16, BF16 or Q8_0 embedding source";
+                         "; GGUF import requires an F16, BF16, Q8_0 or K-quant (Q2_K, Q3_K, Q4_K, Q5_K, Q6_K) embedding source";
 
     return false;
 
@@ -632,11 +641,26 @@ class GgufWeightSource final : public GemmaWeightSource {
 
     } else {
 
-      const bool q8_source = architecture_.source_type_name == "Q8_0";
+      const bool high_precision_source = architecture_.source_type_name == "F16" ||
+                                        architecture_.source_type_name == "BF16";
 
-      const bool allowed = tensor->type_name == "F32" || tensor->type_name == architecture_.source_type_name ||
+      bool allowed = tensor->type_name == "F32" || tensor->type_name == architecture_.source_type_name;
 
-                           (q8_source && tensor->type_name == "F16");
+      if (!allowed && !high_precision_source) {
+
+        if (tensor->type_name == "F16") {
+
+          allowed = true;
+
+        } else if (const std::optional<std::uint32_t> ggml_type = gguf::ggml_type_from_name(tensor->type_name);
+
+                   ggml_type.has_value() && (*ggml_type == 8 || gguf::is_k_quant_type(*ggml_type))) {
+
+          allowed = true;
+
+        }
+
+      }
 
       if (!allowed) {
 
@@ -644,11 +668,13 @@ class GgufWeightSource final : public GemmaWeightSource {
 
                              tensor->type_name + "; " + architecture_.source_dtype +
 
-                             (q8_source ? " source expects Q8_0, F16 or F32 graph weights"
+                             (high_precision_source
 
-                                        : " high-precision source expects " + architecture_.source_type_name +
+                                  ? " high-precision source expects " + architecture_.source_type_name +
 
-                                              " or F32 graph weights");
+                                        " or F32 graph weights"
+
+                                  : " source expects Q8_0, K-quant (Q2_K, Q3_K, Q4_K, Q5_K, Q6_K), F16 or F32 graph weights");
 
         return false;
 
@@ -732,7 +758,11 @@ Json build_source_details(const gguf::MappedModel &model, const GgufArchitecture
 
   std::uint64_t f32 = 0, f16 = 0, bf16 = 0, q8_0 = 0;
 
+  std::uint64_t q2_k = 0, q3_k = 0, q4_k = 0, q5_k = 0, q6_k = 0;
+
   std::uint64_t q8_0_blocks = 0;
+
+  std::uint64_t q2_k_blocks = 0, q3_k_blocks = 0, q4_k_blocks = 0, q5_k_blocks = 0, q6_k_blocks = 0;
 
   for (const gguf::TensorInfo &tensor : model.tensors()) {
 
@@ -747,6 +777,36 @@ Json build_source_details(const gguf::MappedModel &model, const GgufArchitecture
       ++q8_0;
 
       q8_0_blocks += tensor.byte_size / gguf::kQ8_0BlockBytes;
+
+    } else if (tensor.type_name == "Q2_K") {
+
+      ++q2_k;
+
+      q2_k_blocks += tensor.byte_size / gguf::kQ2KBlockBytes;
+
+    } else if (tensor.type_name == "Q3_K") {
+
+      ++q3_k;
+
+      q3_k_blocks += tensor.byte_size / gguf::kQ3KBlockBytes;
+
+    } else if (tensor.type_name == "Q4_K") {
+
+      ++q4_k;
+
+      q4_k_blocks += tensor.byte_size / gguf::kQ4KBlockBytes;
+
+    } else if (tensor.type_name == "Q5_K") {
+
+      ++q5_k;
+
+      q5_k_blocks += tensor.byte_size / gguf::kQ5KBlockBytes;
+
+    } else if (tensor.type_name == "Q6_K") {
+
+      ++q6_k;
+
+      q6_k_blocks += tensor.byte_size / gguf::kQ6KBlockBytes;
 
     }
 
@@ -764,11 +824,49 @@ Json build_source_details(const gguf::MappedModel &model, const GgufArchitecture
 
   types.set("Q8_0", Json(static_cast<long long>(q8_0)));
 
+  types.set("Q2_K", Json(static_cast<long long>(q2_k)));
+
+  types.set("Q3_K", Json(static_cast<long long>(q3_k)));
+
+  types.set("Q4_K", Json(static_cast<long long>(q4_k)));
+
+  types.set("Q5_K", Json(static_cast<long long>(q5_k)));
+
+  types.set("Q6_K", Json(static_cast<long long>(q6_k)));
+
   details.set("tensor_type_counts", std::move(types));
 
   details.set("q8_0_blocks", Json(static_cast<long long>(q8_0_blocks)));
 
   details.set("q8_0_elements", Json(static_cast<long long>(q8_0_blocks * gguf::kQ8_0BlockElements)));
+
+  Json kblocks = Json::object();
+
+  kblocks.set("Q2_K", Json(static_cast<long long>(q2_k_blocks)));
+
+  kblocks.set("Q3_K", Json(static_cast<long long>(q3_k_blocks)));
+
+  kblocks.set("Q4_K", Json(static_cast<long long>(q4_k_blocks)));
+
+  kblocks.set("Q5_K", Json(static_cast<long long>(q5_k_blocks)));
+
+  kblocks.set("Q6_K", Json(static_cast<long long>(q6_k_blocks)));
+
+  details.set("k_quant_blocks", std::move(kblocks));
+
+  Json kelements = Json::object();
+
+  kelements.set("Q2_K", Json(static_cast<long long>(q2_k_blocks * gguf::kKQuantBlockElements)));
+
+  kelements.set("Q3_K", Json(static_cast<long long>(q3_k_blocks * gguf::kKQuantBlockElements)));
+
+  kelements.set("Q4_K", Json(static_cast<long long>(q4_k_blocks * gguf::kKQuantBlockElements)));
+
+  kelements.set("Q5_K", Json(static_cast<long long>(q5_k_blocks * gguf::kKQuantBlockElements)));
+
+  kelements.set("Q6_K", Json(static_cast<long long>(q6_k_blocks * gguf::kKQuantBlockElements)));
+
+  details.set("k_quant_elements", std::move(kelements));
 
   return details;
 

@@ -42,8 +42,12 @@ struct GemmaAudioInfo {
   std::string cache_decision;     // hit | miss
   std::string cache_action;       // load | compile
   std::string cache_reason;
+  std::string cache_manifest_path;
+  double cache_validate_ms = 0.0;
   std::string conversion_report_path;
   std::string conversion_decision;  // generated | cache-hit | not-applicable
+  std::string conversion_key;       // content-addressed generated-package key
+  double conversion_validate_ms = 0.0;
   double conversion_ms = 0.0;
   double cache_load_ms = 0.0;
   double cache_compile_ms = 0.0;
@@ -74,6 +78,10 @@ class GemmaAudioTower final {
   // T39a: prepare/load the audio tower now (before readiness when
   // --preload-all is explicit). Idempotent once loaded.
   bool preload(std::string *error);
+  // T39b: release the audio Core ML handle while idle. Safe when already
+  // unloaded; the next encode reloads from the validated compiled cache
+  // without recompiling.
+  bool unload(std::string *error);
   bool encode_audio(const GemmaAudioFeatures &features, std::vector<float> *out_tokens, int *out_soft_tokens,
                     std::string *error);
 

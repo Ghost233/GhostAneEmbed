@@ -9,7 +9,7 @@ namespace ghostane {
 namespace {
 
 AneQuantMode validate_mode(AneQuantMode mode) {
-  if (mode != AneQuantMode::kOriginal && mode != AneQuantMode::kFp16 && mode != AneQuantMode::kW8A16) {
+  if (mode != AneQuantMode::kOriginal && mode != AneQuantMode::kFp16 && mode != AneQuantMode::kAuto && mode != AneQuantMode::kW8A16) {
     throw std::invalid_argument("unsupported --ane-quant mode for WeMM cache");
   }
   return mode;
@@ -35,7 +35,7 @@ WemmAnECacheSpec wemm_ane_cache_spec(AneQuantMode mode) {
   // T28 original and explicit fp16 keep the exact existing cache namespace,
   // format version, profile, blob extension and key formula.
   spec.cache_root_name = "wemm-ane-fp16";
-  spec.format_version = "wemm-ane-fp16-repack-v2";
+  spec.format_version = "wemm-ane-fp16-repack-v3";
   spec.manifest_profile = "ane-fp16";
   spec.blob_extension = ".fp16";
   spec.weight_precision = "fp16";
@@ -49,26 +49,32 @@ std::string wemm_ane_cache_root(const std::string &cache_dir_option, AneQuantMod
   return cache_dir_option + "/" + spec.cache_root_name;
 }
 
-std::string wemm_ane_index_identity(const std::string &canonical_model_dir, AneQuantMode mode) {
+std::string wemm_ane_index_identity(const std::string &canonical_model_dir, AneQuantMode mode,
+                                    const std::string &source_dtype) {
   const WemmAnECacheSpec spec = wemm_ane_cache_spec(mode);
   std::string identity = canonical_model_dir + "\nrequested_quant=" + spec.requested_quant;
+  if (!source_dtype.empty()) identity += "\nsource_dtype=" + source_dtype;
   if (mode == AneQuantMode::kW8A16) identity += "\ncache_format=" + spec.format_version;
   return identity;
 }
 
 std::string wemm_ane_index_path(const std::string &cache_dir_option, const std::string &canonical_model_dir,
-                                AneQuantMode mode) {
+                                AneQuantMode mode, const std::string &source_dtype) {
   return wemm_ane_cache_root(cache_dir_option, mode) + "/index-" +
-         sha256_bytes(wemm_ane_index_identity(canonical_model_dir, mode)) + ".json";
+         sha256_bytes(wemm_ane_index_identity(canonical_model_dir, mode, source_dtype)) + ".json";
 }
 
 std::string wemm_ane_cache_key(const WemmAnECacheSpec &spec, const std::string &config_sha256,
-                               const std::string &weights_sha256, int bucket_tokens) {
+                               const std::string &weights_sha256, int bucket_tokens,
+                               const std::string &source_dtype) {
   validate_mode(spec.mode);
   if (bucket_tokens <= 0) throw std::invalid_argument("WeMM cache key requires a positive bucket size");
-  return sha256_bytes(spec.format_version + "\nconfig=" + config_sha256 + "\nweights=" + weights_sha256 +
-                      "\nbucket=" + std::to_string(bucket_tokens) + "\nprofile=" + spec.manifest_profile +
-                      "\nrequested_quant=" + spec.requested_quant + "\n");
+  std::string key = spec.format_version + "\nconfig=" + config_sha256 + "\nweights=" + weights_sha256 +
+                    "\nbucket=" + std::to_string(bucket_tokens) + "\nprofile=" + spec.manifest_profile +
+                    "\nrequested_quant=" + spec.requested_quant;
+  if (!source_dtype.empty()) key += "\nsource_dtype=" + source_dtype;
+  key += "\n";
+  return sha256_bytes(key);
 }
 
 std::size_t wemm_ane_cached_weight_bytes(AneQuantMode mode, int input_features, int output_features) {
