@@ -282,6 +282,62 @@ void test_canonical_separator_truncation() {
         "-c 281 below the 282 protected rows is rejected: bos/eos and both media blocks are never truncated");
 }
 
+void test_multi_image_shared_context() {
+  std::printf("\n[T54a2 multiple images share one ordered context budget]\n");
+  const auto buckets = all_buckets();
+  const std::vector<int64_t> ids = {kBos, ghostane::kGemmaImagePlaceholderTokenId, 100,
+                                    ghostane::kGemmaImagePlaceholderTokenId, 101, kEos};
+  const std::vector<GemmaMediaGeometry> media = {image_geometry(256), image_geometry(64)};
+  // 6 tokens - 2 placeholders + (256+2) + (64+2) = 328 rows.
+  const auto exact = ghostane::plan_gemma_shared_context(buckets, 328, false, ids, media);
+  check(exact.ok && !exact.truncated && exact.original_rows == 328 && exact.evaluated_rows == 328 &&
+            exact.bucket.function == "embed_512" && exact.evaluated_token_ids == ids,
+        "two images (256+64 soft tokens) + text = 328 rows accepted exactly in embed_512");
+  const auto over = ghostane::plan_gemma_shared_context(buckets, 327, false, ids, media);
+  check(!over.ok && contains(over.error, "too long") && contains(over.error, "328") &&
+            contains(over.error, "327") && contains(over.error, "--allow-truncate") &&
+            contains(over.error, "media"),
+        "328 multi-image rows under limit 327 rejected with real count, limit, media protection and --allow-truncate");
+  const auto trunc = ghostane::plan_gemma_shared_context(buckets, 326, true, ids, media);
+  const std::vector<int64_t> expected = {kBos, ghostane::kGemmaImagePlaceholderTokenId,
+                                         ghostane::kGemmaImagePlaceholderTokenId, kEos};
+  check(trunc.ok && trunc.truncated && trunc.original_rows == 328 && trunc.evaluated_rows == 326 &&
+            trunc.text_rows_dropped == 2 && trunc.bucket.function == "embed_512" &&
+            trunc.evaluated_token_ids == expected &&
+            count_id(trunc.evaluated_token_ids, ghostane::kGemmaImagePlaceholderTokenId) == 2,
+        "--allow-truncate removes only both text tokens and keeps both ordered image placeholders paired");
+  const auto protected_exact = ghostane::plan_gemma_shared_context(buckets, 326, true, ids, media);
+  check(protected_exact.ok && protected_exact.truncated && protected_exact.evaluated_rows == 326 &&
+            protected_exact.text_rows_dropped == 2 &&
+            count_id(protected_exact.evaluated_token_ids, ghostane::kGemmaImagePlaceholderTokenId) == 2,
+        "multi-image protected rows = bos/eos + both expanded image blocks = 326");
+  const auto impossible = ghostane::plan_gemma_shared_context(buckets, 325, true, ids, media);
+  check(!impossible.ok && contains(impossible.error, "326") && contains(impossible.error, "325") &&
+            contains(impossible.error, "never truncated"),
+        "budget one below 326 protected rows rejected: image soft tokens and paired markers are never truncated");
+  const auto too_few_placeholders =
+      ghostane::plan_gemma_shared_context(buckets, 8192, false,
+                                          {kBos, ghostane::kGemmaImagePlaceholderTokenId, 100, kEos}, media);
+  check(!too_few_placeholders.ok && contains(too_few_placeholders.error, "exactly 2") &&
+            contains(too_few_placeholders.error, "<|image|>") && contains(too_few_placeholders.error, "found 1"),
+        "two image inputs with one <|image|> placeholder rejected naming expected 2 and found 1");
+  const auto too_many_placeholders =
+      ghostane::plan_gemma_shared_context(buckets, 8192, false,
+                                          {kBos, ghostane::kGemmaImagePlaceholderTokenId,
+                                           ghostane::kGemmaImagePlaceholderTokenId, kEos},
+                                          {image_geometry(64)});
+  check(!too_many_placeholders.ok && contains(too_many_placeholders.error, "exactly one") &&
+            contains(too_many_placeholders.error, "found 2"),
+        "one image geometry with two placeholders keeps the explicit found-2 diagnostic");
+  const auto separated = ghostane::plan_gemma_shared_context(buckets, 327, true, ids, media);
+  check(separated.ok && separated.truncated && separated.evaluated_rows == 327 &&
+            separated.evaluated_token_ids ==
+                std::vector<int64_t>({kBos, ghostane::kGemmaImagePlaceholderTokenId, 100,
+                                      ghostane::kGemmaImagePlaceholderTokenId, kEos}) &&
+            count_id(separated.evaluated_token_ids, ghostane::kGemmaImagePlaceholderTokenId) == 2,
+        "-c 327 --allow-truncate drops only the rightmost text token between mixed media and keeps both images");
+}
+
 }  // namespace
 
 int main() {
@@ -293,6 +349,7 @@ int main() {
   test_placeholder_pairing_validation();
   test_planner_input_guards();
   test_canonical_separator_truncation();
+  test_multi_image_shared_context();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }
