@@ -197,6 +197,21 @@ if(BUILD_TESTING)
   target_compile_options(wemm_video_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_video COMMAND wemm_video_tests)
 
+  # T54h: WeMM-Embedding-2B audio-less video offline acceptance (native
+  # AVFoundation decode, qwen_vl_utils sampling, torchvision resize, Qwen3VL
+  # prompt/MRoPE and CPU FP32 24-block vision tower vs official FP32 reference).
+  # Pure CPU; skips with code 77 when the read-only model dir is absent.
+  set(GHOSTANE_WEMM_2B_MODEL_DIR "" CACHE PATH "Read-only official WeMM-Embedding-2B checkpoint directory for T54h offline tests")
+  add_executable(wemm_video_2b_offline_tests tests/wemm_video_2b_offline_tests.cpp)
+  target_link_libraries(wemm_video_2b_offline_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_video_2b_offline_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_video_2b_offline
+    COMMAND wemm_video_2b_offline_tests
+            "$<IF:$<BOOL:${GHOSTANE_WEMM_2B_MODEL_DIR}>,${GHOSTANE_WEMM_2B_MODEL_DIR},$ENV{GHOSTANE_WEMM_2B_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/t54h_reference/references/WeMM-Embedding-2B-video"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/t54h_reference/videos")
+  set_tests_properties(wemm_video_2b_offline PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
   add_executable(wemm_video_audio_tests tests/wemm_video_audio_tests.cpp)
   target_link_libraries(wemm_video_audio_tests PRIVATE ghostane_core)
   target_compile_options(wemm_video_audio_tests PRIVATE -Wall -Wextra -Wpedantic)

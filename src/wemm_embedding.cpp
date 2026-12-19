@@ -2201,8 +2201,8 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_request(const MultimodalRequest
   const double decode_start = now_ms();
   WemmDecodedVideo decoded;
   std::string decode_error;
-  if (!decode_wemm_video_source(request.video, &decoded, &decode_error,
-                                s.model->config().max_frames)) {
+  const WemmVideoRules &video_rules = s.model->config().video_rules;
+  if (!decode_wemm_video_source(request.video, video_rules, &decoded, &decode_error)) {
     if (error) *error = "video input rejected: " + decode_error;
     return EmbedResultKind::kRejected;
   }
@@ -2211,7 +2211,7 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_request(const MultimodalRequest
   const double preprocess_start = now_ms();
   WemmVideoPreprocessInfo prepared;
   std::string preprocess_error;
-  if (!prepare_wemm_video_inputs(decoded.frames, &prepared, &preprocess_error)) {
+  if (!prepare_wemm_video_inputs(decoded.frames, video_rules, &prepared, &preprocess_error)) {
     if (error) *error = "video input rejected: " + preprocess_error;
     return EmbedResultKind::kRejected;
   }
@@ -2225,9 +2225,12 @@ EmbedResultKind WemmEmbeddingEngine::embed_video_request(const MultimodalRequest
   }
 
   const double tokenize_start = now_ms();
-  const std::string rendered = wemm_render_video_prompt(before, after, prepared.grid_t,
-                                                        prepared.grid_h, prepared.grid_w,
-                                                        token_timestamps);
+  const std::string rendered =
+      video_rules.qwen3vl_prompt
+          ? wemm_render_video_prompt_qwen3vl(before, after, prepared.grid_t, prepared.grid_h,
+                                             prepared.grid_w, token_timestamps)
+          : wemm_render_video_prompt(before, after, prepared.grid_t, prepared.grid_h,
+                                     prepared.grid_w, token_timestamps);
   std::vector<int> token_ids;
   std::string tokenize_error;
   if (!s.tokenizer.encode_rendered_prompt(rendered, &token_ids, &tokenize_error)) {

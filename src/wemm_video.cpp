@@ -21,7 +21,45 @@ bool fail(std::string *error, const std::string &message) {
   return false;
 }
 
+int floor_even(double value) {
+  if (!(value > 0.0)) return 0;
+  return static_cast<int>(std::floor(value / 2.0)) * 2;
+}
+
+int ceil_even(int value) {
+  if (value <= 0) return 0;
+  return ((value + 1) / 2) * 2;
+}
+
 }  // namespace
+
+WemmVideoRules WemmVideoRules::wemm_vl_qwen3vl() {
+  // Official model card pipeline for WeMM-Embedding-2B (qwen-vl-utils 0.0.14
+  // + Qwen3VLProcessor). Constants mirror qwen_vl_utils.vision_process:
+  // FPS=2.0, FPS_MIN_FRAMES=4, FPS_MAX_FRAMES=768, FRAME_FACTOR=2,
+  // VIDEO_MIN_TOKEN_NUM=128, VIDEO_MAX_TOKEN_NUM=768, MODEL_SEQ_LEN=128000,
+  // image_patch_size=16 -> image_factor=32.
+  WemmVideoRules rules;
+  rules.sampler = WemmVideoSampler::kQwenVlSmartNframes;
+  rules.resize_kernel = WemmVideoResizeKernel::kTorchvisionAntialias;
+  rules.qwen3vl_prompt = true;
+  rules.exact_h264_444_yuv = true;
+  rules.sample_fps = 2.0;
+  rules.min_frames = 4;
+  rules.max_frames = 768;
+  rules.resize_factor = 32;
+  rules.min_pixels = 128 * 32 * 32;
+  rules.max_pixels = 768.0 * 32.0 * 32.0;
+  rules.total_pixels = 128000.0 * 32.0 * 32.0 * 0.9;
+  rules.max_pixels_floor = static_cast<int>(rules.min_pixels * 1.05);
+  // The checkpoint processor_config.json video_processor stage runs after
+  // qwen_vl_utils fetch_video. For WeMM-Embedding-2B: shortest_edge=4096,
+  // longest_edge=234881024, patch_size=16, merge_size=2 -> factor 32.
+  rules.processor_resize_factor = 32;
+  rules.processor_min_pixels = 4096;
+  rules.processor_max_pixels = 234881024LL;
+  return rules;
+}
 
 bool wemm_video_sample_indices(int total_frames, double source_fps, int max_frames,
                                std::vector<int> *indices, std::string *error) {
@@ -52,6 +90,51 @@ bool wemm_video_sample_indices(int total_frames, double source_fps, int max_fram
       uniform.push_back(index);
     }
     indices->swap(uniform);
+  }
+  return true;
+}
+
+bool wemm_video_sample_indices_qwen_vl(int total_frames, double source_fps,
+                                       const WemmVideoRules &rules,
+                                       std::vector<int> *indices, std::string *error) {
+  if (indices == nullptr) return fail(error, "video sample indices output is null");
+  indices->clear();
+  if (total_frames <= 0) return fail(error, "video total frame count must be positive");
+  if (!std::isfinite(source_fps) || source_fps <= 0.0) {
+    return fail(error, "video source fps must be positive and finite");
+  }
+  if (!std::isfinite(rules.sample_fps) || rules.sample_fps <= 0.0) {
+    return fail(error, "video target sample fps must be positive and finite");
+  }
+  if (rules.max_frames <= 0) return fail(error, "video max_frames must be positive");
+  if (rules.min_frames < 0) return fail(error, "video min_frames must not be negative");
+  // qwen_vl_utils smart_nframes(total_frames, video_fps, fps=2, min_frames=4, max_frames=768):
+  //   max_frames = floor_by_factor(ele.max_frames or min(FPS_MAX_FRAMES,total), 2)
+  //   min_frames = ceil_by_factor(ele.min_frames or 4, 2)
+  //   nframes = total_frames / video_fps * fps
+  //   nframes = min(min(max(nframes, min_frames), max_frames), total_frames)
+  //   nframes = floor_by_factor(nframes, 2)
+  int capped_max = rules.max_frames < total_frames ? rules.max_frames : total_frames;
+  const int max_frames = capped_max >= 2 ? (capped_max / 2) * 2 : 0;
+  const int min_frames = ceil_even(rules.min_frames);
+  const double requested = static_cast<double>(total_frames) / source_fps * rules.sample_fps;
+  double bounded = requested;
+  if (bounded < static_cast<double>(min_frames)) bounded = static_cast<double>(min_frames);
+  if (bounded > static_cast<double>(max_frames)) bounded = static_cast<double>(max_frames);
+  if (bounded > static_cast<double>(total_frames)) bounded = static_cast<double>(total_frames);
+  const int nframes = floor_even(bounded);
+  if (!(nframes >= 2 && nframes <= total_frames)) {
+    return fail(error, "smart_nframes: sampled frame count must be in interval [2, " +
+                           std::to_string(total_frames) + "], but got " + std::to_string(nframes));
+  }
+  indices->reserve(static_cast<std::size_t>(nframes));
+  const double denom = static_cast<double>(nframes - 1);
+  for (int i = 0; i < nframes; ++i) {
+    const double raw = python_round(static_cast<double>(i) / denom * static_cast<double>(total_frames - 1));
+    int index = static_cast<int>(raw);
+    if (index < 0) index = 0;
+    if (index >= total_frames) index = total_frames - 1;
+    indices->push_back(index);
   }
   return true;
 }
@@ -160,6 +243,42 @@ std::string wemm_render_video_prompt(const std::string &before, const std::strin
   rendered += "<|vision_end|>";
   rendered += trim_python_whitespace(after);
   rendered += "<|im_end|>\n";
+  return rendered;
+}
+
+std::string wemm_render_video_prompt_qwen3vl(const std::string &before, const std::string &after,
+                                             int grid_t, int grid_h, int grid_w,
+                                             const std::vector<double> &token_timestamps) {
+  const int merged_h = std::max(1, grid_h / kWemmImageSpatialMergeSize);
+  const int merged_w = std::max(1, grid_w / kWemmImageSpatialMergeSize);
+  const int block_repeat = merged_h * merged_w;
+  static const std::string kStart = "<\x7cvision_start\x7c>";
+  static const std::string kEnd = "<\x7cvision_end\x7c>";
+  static const std::string kPad = "<\x7cvideo_pad\x7c>";
+  std::string rendered;
+  rendered.reserve(96 + before.size() + after.size() +
+                   static_cast<std::size_t>(std::max(0, grid_t)) *
+                       (32 + static_cast<std::size_t>(std::max(0, block_repeat)) * kPad.size()));
+  rendered += "<\x7cim_start\x7c>user\n";
+  rendered += trim_python_whitespace(before);
+  rendered += kStart;
+  for (int t = 0; t < grid_t; ++t) {
+    double seconds = 0.0;
+    if (!token_timestamps.empty()) {
+      seconds = t < static_cast<int>(token_timestamps.size())
+                    ? token_timestamps[static_cast<std::size_t>(t)]
+                    : token_timestamps.back();
+    }
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "<%.1f seconds>", seconds);
+    rendered += buffer;
+    rendered += kStart;
+    for (int i = 0; i < block_repeat; ++i) rendered += kPad;
+    rendered += kEnd;
+  }
+  rendered += kEnd;
+  rendered += trim_python_whitespace(after);
+  rendered += "<\x7cim_end\x7c>\n";
   return rendered;
 }
 

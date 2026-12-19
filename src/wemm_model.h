@@ -7,6 +7,7 @@
 
 #include "wemm_weights.h"
 #include "wemm_mlx_source.h"
+#include "wemm_video.h"
 
 namespace ghostane {
 
@@ -35,6 +36,10 @@ struct WemmConfig {
   std::vector<std::string> layer_types;
   int max_tokens = 0;
   int max_frames = 64;  // embedding_inference.max_frames (video frames sampled at 1 fps)
+  // T54h: video sampling/preprocessing/prompt rules for this checkpoint family.
+  // Omni 0.9B keeps its embedding_inference rules; non-audio WeMM-Embedding VL
+  // checkpoints use the official qwen-vl-utils + Qwen3VLProcessor video rules.
+  WemmVideoRules video_rules;
   bool attention_bias = false;
   bool attn_output_gate = false;
   bool tie_word_embeddings = false;

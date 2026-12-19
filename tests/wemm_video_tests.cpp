@@ -272,6 +272,80 @@ void test_video_preprocessing() {
   check(!ghostane::prepare_wemm_video_inputs(corrupt, &info, &error), "invalid RGB buffer rejected");
 }
 
+void test_vl_video_rules() {
+  std::printf("\n[T54h WeMM-Embedding-2B VL video rules: qwen_vl_utils sampling / Qwen3VL prompt / resize]\n");
+  const ghostane::WemmVideoRules vl = ghostane::WemmVideoRules::wemm_vl_qwen3vl();
+  check(vl.sampler == ghostane::WemmVideoSampler::kQwenVlSmartNframes &&
+            vl.resize_kernel == ghostane::WemmVideoResizeKernel::kTorchvisionAntialias && vl.qwen3vl_prompt &&
+            vl.sample_fps == 2.0 && vl.min_frames == 4 && vl.max_frames == 768 && vl.resize_factor == 32 &&
+            vl.min_pixels == 128 * 32 * 32 && vl.max_pixels == 768.0 * 32.0 * 32.0 &&
+            vl.total_pixels == 128000.0 * 32.0 * 32.0 * 0.9 && vl.max_pixels_floor == 137625 &&
+            vl.processor_resize_factor == 32 && vl.processor_min_pixels == 4096 &&
+            vl.processor_max_pixels == 234881024LL,
+        "VL rules: fps=2 min_frames=4 max_frames=768 factor=32 min_px=131072 max_px=786432 total_px=117964800 floor=137625 processor=[32,4096,234881024]");
+  struct SampleCase { int total; double fps; std::vector<int> expected; };
+  const SampleCase cases[] = {
+      {12, 6.0, {0, 4, 7, 11}},
+      {10, 5.0, {0, 3, 6, 9}},
+      {96, 8.0, {0, 4, 8, 12, 17, 21, 25, 29, 33, 37, 41, 45, 50, 54, 58, 62, 66, 70, 74, 78, 83, 87, 91, 95}},
+      {3, 24.0, {0, 2}},
+      {2, 30.0, {0, 1}},
+      {5, 2.0, {0, 1, 3, 4}},
+  };
+  std::vector<int> indices; std::string error;
+  for (const SampleCase &c : cases) {
+    error.clear();
+    const bool ok = ghostane::wemm_video_sample_indices_qwen_vl(c.total, c.fps, vl, &indices, &error);
+    check(ok && indices == c.expected,
+          "smart_nframes " + std::to_string(c.total) + " frames @ " + std::to_string(c.fps) +
+              " fps -> " + std::to_string(indices.size()) + " sampled [" + indices_text(indices) + "]");
+  }
+  error.clear();
+  const bool cap_ok = ghostane::wemm_video_sample_indices_qwen_vl(800, 1.0, vl, &indices, &error) &&
+                      indices.size() == 768 && indices.front() == 0 && indices.back() == 799 &&
+                      indices[12] == 13 && indices[767] == 799;
+  check(cap_ok, "800 frames @ 1 fps requests 1600 -> even max_frames cap 768 uniform torch.linspace indices");
+  check(!ghostane::wemm_video_sample_indices_qwen_vl(1, 24.0, vl, &indices, &error) && contains(error, "nframes"),
+        "single-frame video rejected by smart_nframes (nframes below 2)");
+  check(!ghostane::wemm_video_sample_indices_qwen_vl(10, 0.0, vl, &indices, &error), "zero source fps rejected (VL)");
+
+  const std::string vs = "<" "|vision_start|>";
+  const std::string ve = "<" "|vision_end|>";
+  const std::string vp = "<" "|video_pad|>";
+  const std::string is = "<" "|im_start|>";
+  const std::string ie = "<" "|im_end|>";
+  std::string expected = is + "user\n" + vs + "<0.3 seconds>" + vs + repeat(vp, 4) + ve +
+                         "<1.5 seconds>" + vs + repeat(vp, 4) + ve + ve + ie + "\n";
+  check(ghostane::wemm_render_video_prompt_qwen3vl("", "", 2, 4, 4, {1.0 / 3.0, 1.5}) == expected,
+        "Qwen3VL video-only prompt: outer vision pair + one timestamped inner pair per temporal block");
+  std::string expected_text = is + "user\nbefore the clip" + vs + "<0.3 seconds>" + vs + repeat(vp, 4) + ve +
+                              ve + "after the clip" + ie + "\n";
+  check(ghostane::wemm_render_video_prompt_qwen3vl("  before the clip ", "\t after the clip  ", 1, 4, 4,
+                                                   {1.0 / 3.0}) == expected_text,
+        "Qwen3VL prompt keeps trimmed text around the outer vision pair and appends <embedding> at tokenization");
+
+  // 2B official first-stage resize: 64x64 -> 384x384 (min_pixels 131072,
+  // factor 32); 4 frames -> grid_t=2, grid 24x24, 288 video tokens.
+  std::vector<ghostane::DecodedImage> frames(4, solid_frame(64, 64, 100, 100, 100));
+  ghostane::WemmVideoPreprocessInfo info; error.clear();
+  const bool ok = ghostane::prepare_wemm_video_inputs(frames, vl, &info, &error);
+  check(ok && info.resized_width == 384 && info.resized_height == 384 && info.grid_t == 2 &&
+            info.grid_h == 24 && info.grid_w == 24 && info.patches == 1152 && info.merged_tokens == 288,
+        "VL 4x64x64 preprocess -> 384x384, grid 2x24x24, 1152 patches, 288 merged video tokens");
+  double max_diff = 0.0;
+  const float expected_value = (100.0f - 127.5f) / 127.5f;
+  for (float v : info.pixel_values) max_diff = std::max(max_diff, std::fabs(double(v) - expected_value));
+  check(!info.pixel_values.empty() && max_diff < 1e-4,
+        "torchvision antialias bicubic preserves uniform 100 over 64x64 -> 384x384, normalized max_diff=" +
+            std::to_string(max_diff));
+  std::vector<ghostane::DecodedImage> mov_frames(4, solid_frame(96, 64, 100, 110, 120));
+  ghostane::WemmVideoPreprocessInfo mov_info;
+  const bool mov_ok = ghostane::prepare_wemm_video_inputs(mov_frames, vl, &mov_info, &error);
+  check(mov_ok && mov_info.resized_width == 448 && mov_info.resized_height == 320 && mov_info.grid_h == 20 &&
+            mov_info.grid_w == 28 && mov_info.merged_tokens == 280,
+        "VL 4x96x64 ProRes frames -> 448x320, grid 2x20x28, 280 merged video tokens");
+}
+
 }  // namespace
 
 int main() {
@@ -280,6 +354,7 @@ int main() {
   test_video_prompt();
   test_video_positions();
   test_video_preprocessing();
+  test_vl_video_rules();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }

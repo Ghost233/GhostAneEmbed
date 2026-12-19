@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
@@ -147,6 +148,37 @@ WemmConfig load_wemm_config(const std::string &model_dir) {
   const bool is_wemm_vl = is_wemm_vl_root(root);
   require(is_wemm_omni || is_wemm_vl,
           "unsupported architectures [" + cfg.architectures + "] (expected WeMMEmbeddingOmniModel)");
+  if (is_wemm_vl) {
+    // T54h: non-audio WeMM-Embedding VL model card video pipeline
+    // (qwen-vl-utils 0.0.14 fetch_video + checkpoint Qwen3VLProcessor).
+    cfg.video_rules = WemmVideoRules::wemm_vl_qwen3vl();
+    const std::string processor_config_path = model_dir + "/processor_config.json";
+    std::error_code processor_ec;
+    if (std::filesystem::is_regular_file(processor_config_path, processor_ec)) {
+      const Json pc = Json::parse(read_text_file(processor_config_path));
+      const Json *vp = pc.find("video_processor");
+      if (vp != nullptr && vp->is_object()) {
+        const Json *patch = vp->find("patch_size");
+        const Json *merge = vp->find("merge_size");
+        if (patch != nullptr && patch->is_number() && merge != nullptr && merge->is_number()) {
+          const int factor = patch->as_int() * merge->as_int();
+          require(factor == 32, "unsupported Qwen3VL video_processor patch_size*merge_size (expected 32)");
+          cfg.video_rules.processor_resize_factor = factor;
+        }
+        const Json *size = vp->find("size");
+        if (size != nullptr && size->is_object()) {
+          const Json *shortest = size->find("shortest_edge");
+          const Json *longest = size->find("longest_edge");
+          if (shortest != nullptr && shortest->is_number() && longest != nullptr && longest->is_number()) {
+            require(shortest->as_int() > 0 && longest->as_int() > 0,
+                    "invalid Qwen3VL video_processor size bounds in processor_config.json");
+            cfg.video_rules.processor_min_pixels = shortest->as_int();
+            cfg.video_rules.processor_max_pixels = longest->as_int();
+          }
+        }
+      }
+    }
+  }
   cfg.has_audio = root.contains("audio_config") && root.at("audio_config").is_object();
   require(root.contains("model_type") && root.at("model_type").is_string() &&
               root.at("model_type").as_string() == "qwen3_5",
