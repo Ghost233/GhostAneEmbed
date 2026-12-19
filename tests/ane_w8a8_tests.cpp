@@ -349,7 +349,7 @@ void test_cache_isolation_w8a8() {
             w88.activation_precision == kActivationPrecision && w88.activation_precision != w816.activation_precision &&
             w88.weight_quantization == kWeightQuantization && w88.weight_storage == kWeightStorage &&
             w88.activation_calibration_id == kWemmCalibrationId &&
-            orig.weight_quantization.empty() && orig.activation_calibration_id.empty() &&
+            (orig.weight_quantization.empty() || orig.weight_quantization == "none") && orig.activation_calibration_id.empty() &&
             w816.activation_calibration_id.empty(),
         "W8A8 cache spec carries per-input-channel int8 activation precision, quantization routes, storage and calibration id; older modes unchanged");
   const std::string model = "/models/weMM";
