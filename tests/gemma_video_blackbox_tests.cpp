@@ -747,12 +747,18 @@ void test_video_service(const std::string &exe, const std::string &model_dir, co
   expect_400("array-valued video field rejected", R"({"input":{"video":["/tmp/a.mp4","/tmp/b.mp4"]}})", {"video"});
   expect_400("multiple videos across ordered parts rejected",
              R"({"input":[{"video":"/tmp/a.mp4"},{"video":"/tmp/b.mp4"}]})", {"multiple videos"});
-  expect_400("image+video mix rejected in this build",
-             R"({"input":{"image":"/tmp/a.png","video":"/tmp/a.mp4"}})", {"image", "video"});
-  expect_400("audio field remains explicitly rejected", R"({"input":{"audio":"/tmp/a.wav"}})", {"audio"});
-  expect_400("use_audio_in_video=true rejected for T37 visual-only scope",
-             std::string("{\"input\":{\"video\":\"") + short_path + "\",\"use_audio_in_video\":true}}",
-             {"use_audio_in_video", "audio"});
+  // T38: mixed media shares one prompt/context; this vision-only instance has
+  // no audio tower, so audio and audio-in-video requests report explicit 501.
+  expect_400("mixed image+video still validates local media sources",
+             R"({"input":{"image":"/tmp/a.png","video":"/tmp/a.mp4"}})", {"image"});
+  const HttpResult audio_no_tower = http_request(service.port, "POST", "/v1/embeddings", R"({"input":{"audio":"/tmp/a.wav"}})", 30);
+  check(audio_no_tower.status == 501 && has(audio_no_tower.body, "audio input is not available"),
+        "audio request without an audio tower returns explicit HTTP 501");
+  const HttpResult aiv_no_tower = http_request(
+      service.port, "POST", "/v1/embeddings",
+      std::string("{\"input\":{\"video\":\"") + short_path + "\",\"use_audio_in_video\":true}}", 30);
+  check(aiv_no_tower.status == 501 && has(aiv_no_tower.body, "audio input is not available"),
+        "use_audio_in_video=true without an audio tower returns explicit HTTP 501");
   expect_400("non-boolean use_audio_in_video rejected",
              std::string("{\"input\":{\"video\":\"") + short_path + "\",\"use_audio_in_video\":\"no\"}}", {});
   expect_400("use_audio_in_video without video rejected", R"({"input":{"use_audio_in_video":false}})", {"video"});

@@ -24,17 +24,33 @@ struct EmbeddingVector {
 
 enum class EmbedResultKind { kOk, kRejected, kInternalError, kNotImplemented };
 
-// One flat multimodal embedding sample. The HTTP layer has already canonicalized
-// text into the official prompt form containing exactly one <|image|> or
-// <|video|> placeholder in the requested position (appended after text for
-// flat objects without a placeholder). image/video are local paths or
-// data:image|video/...;base64 URIs; remote URLs are rejected before reaching a
-// backend. Exactly one of image/video is non-empty in this build.
+// One media item of a flat multimodal embedding sample. kAudioInVideo names
+// the audio track read from the same local video source when
+// use_audio_in_video=true; its placeholder is <|audio|>.
+enum class MultimodalMediaKind { kImage, kAudio, kVideo, kAudioInVideo };
+
+struct MultimodalMediaItem {
+  MultimodalMediaKind kind = MultimodalMediaKind::kImage;
+  std::string source;
+};
+
+// One flat multimodal embedding sample (T38 shared media context). The HTTP
+// layer canonicalizes text into the official prompt form where every media
+// item has exactly one placeholder in its requested position (explicit
+// placeholder in text keeps that position; otherwise appended after the text
+// of the owning flat part in media-field order). media lists the sample's
+// media items in part order; at most one direct item per modality is accepted
+// in this ticket's flat contract (multi-image interleaving stays with T35).
+// image/audio/video sources are local paths or data:image|audio|video/...;base64
+// URIs; remote URLs are rejected before reaching a backend. text, image, audio
+// and video remain populated for the corresponding direct single-media fields
+// for backward compatibility.
 struct MultimodalRequest {
   std::string text;
   std::string image;
   std::string video;
   std::string audio;  // local audio path or data:audio/...;base64 URI (T36)
+  std::vector<MultimodalMediaItem> media;
   // T25b: requested MRL output dimension (validated by the HTTP layer). Native
   // bf16_prefix backends truncate and normalize at this dimension themselves;
   // l2 backends return their native width and the HTTP layer applies MRL.

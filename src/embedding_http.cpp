@@ -35,6 +35,8 @@ bool format_float(float value, std::string *out) {
   return true;
 }
 
+enum class FlatMediaField { kImage, kAudio, kVideo };
+
 struct FlatPart {
   bool has_text = false;
   std::string text;
@@ -47,6 +49,10 @@ struct FlatPart {
   bool has_video = false;
   std::string video;
   bool has_use_audio_in_video = false;
+  bool use_audio_in_video = false;
+  // Media fields in the order they appeared in the flat object. Text always
+  // precedes this part's media when building the canonical shared prompt.
+  std::vector<FlatMediaField> media_order;
 };
 
 bool parse_text_input_type(const json::Value &value, TextInputType *out, std::string *error) {
@@ -96,6 +102,7 @@ bool parse_flat_part(const json::Value &value, FlatPart *part, std::string *erro
       if (part->has_image) return fail("duplicate 'image' field in input object");
       part->has_image = true;
       part->image = member.second.string;
+      part->media_order.push_back(FlatMediaField::kImage);
     } else if (key == "video") {
       if (member.second.type != json::Value::Type::String) {
         if (member.second.type == json::Value::Type::Array) {
@@ -107,6 +114,7 @@ bool parse_flat_part(const json::Value &value, FlatPart *part, std::string *erro
       if (part->has_video) return fail("duplicate 'video' field in input object");
       part->has_video = true;
       part->video = member.second.string;
+      part->media_order.push_back(FlatMediaField::kVideo);
     } else if (key == "input_type") {
       if (part->has_input_type) return fail("duplicate 'input_type' field in input object");
       std::string type_error;
@@ -118,11 +126,8 @@ bool parse_flat_part(const json::Value &value, FlatPart *part, std::string *erro
       if (member.second.type != json::Value::Type::Boolean) {
         return fail("'use_audio_in_video' must be a boolean");
       }
-      if (member.second.boolean) {
-        return fail("'use_audio_in_video': true is not supported in this build; audio+video joint encoding is not "
-                    "implemented yet (video requests encode sampled video frames only)");
-      }
       part->has_use_audio_in_video = true;
+      part->use_audio_in_video = member.second.boolean;
     } else if (key == "audio") {
       if (member.second.type != json::Value::Type::String) {
         if (member.second.type == json::Value::Type::Array) {
@@ -134,6 +139,7 @@ bool parse_flat_part(const json::Value &value, FlatPart *part, std::string *erro
       if (part->has_audio) return fail("duplicate 'audio' field in input object");
       part->has_audio = true;
       part->audio = member.second.string;
+      part->media_order.push_back(FlatMediaField::kAudio);
     } else {
       return fail("unknown field '" + key + "' in input object");
     }
@@ -150,50 +156,69 @@ void append_piece(std::string *prompt, const std::string &piece) {
   *prompt += piece;
 }
 
-// Builds the canonical official prompt text for one flat single-media sample.
-// Text containing the literal placeholder keeps that position; otherwise the
-// single image/video placeholder is appended/spaced in part order.
-std::string canonical_multimodal_prompt(const std::vector<FlatPart> &parts, const std::string &placeholder) {
-  bool has_explicit_placeholder = false;
+struct SharedMediaPrompt {
+  std::string text;
+  std::vector<MultimodalMediaItem> media;
+};
+
+// T38: builds one canonical shared prompt for all media in one embedding
+// sample. Text keeps an explicit literal placeholder at its exact position;
+// otherwise each media placeholder is appended after the text of the flat
+// part that owns it, in media-field order. use_audio_in_video=true contributes
+// <|audio|> immediately after its <|video|> marker for the video's audio track.
+SharedMediaPrompt canonical_shared_media_prompt(const std::vector<FlatPart> &parts) {
+  bool explicit_placeholder[3] = {false, false, false};
   for (const FlatPart &part : parts) {
-    if (part.has_text && part.text.find(placeholder) != std::string::npos) has_explicit_placeholder = true;
+    if (!part.has_text) continue;
+    if (part.text.find("<|image|>") != std::string::npos) explicit_placeholder[0] = true;
+    if (part.text.find("<|audio|>") != std::string::npos) explicit_placeholder[1] = true;
+    if (part.text.find("<|video|>") != std::string::npos) explicit_placeholder[2] = true;
   }
-  std::string prompt;
-  if (has_explicit_placeholder) {
-    for (const FlatPart &part : parts) {
-      if (part.has_text) append_piece(&prompt, part.text);
-    }
-    return prompt;
-  }
+  SharedMediaPrompt out;
   for (const FlatPart &part : parts) {
-    if (part.has_text) append_piece(&prompt, part.text);
-    if ((placeholder == "<|image|>" && part.has_image) || (placeholder == "<|video|>" && part.has_video)) {
-      append_piece(&prompt, placeholder);
+    if (part.has_text) append_piece(&out.text, part.text);
+    for (const FlatMediaField field : part.media_order) {
+      switch (field) {
+        case FlatMediaField::kImage:
+          if (!explicit_placeholder[0]) append_piece(&out.text, "<|image|>");
+          out.media.push_back(MultimodalMediaItem{MultimodalMediaKind::kImage, part.image});
+          break;
+        case FlatMediaField::kAudio:
+          if (!explicit_placeholder[1]) append_piece(&out.text, "<|audio|>");
+          out.media.push_back(MultimodalMediaItem{MultimodalMediaKind::kAudio, part.audio});
+          break;
+        case FlatMediaField::kVideo:
+          if (!explicit_placeholder[2]) append_piece(&out.text, "<|video|>");
+          out.media.push_back(MultimodalMediaItem{MultimodalMediaKind::kVideo, part.video});
+          if (part.has_use_audio_in_video && part.use_audio_in_video) {
+            if (!explicit_placeholder[1]) append_piece(&out.text, "<|audio|>");
+            out.media.push_back(MultimodalMediaItem{MultimodalMediaKind::kAudioInVideo, part.video});
+          }
+          break;
+      }
     }
   }
-  return prompt;
+  return out;
 }
 
-// Builds the canonical official prompt for one flat audio (or audio+text)
-// sample. An explicit <|audio|> placeholder keeps its position; otherwise the
-// single audio part is represented by an appended/spaced placeholder.
-std::string canonical_audio_prompt(const std::vector<FlatPart> &parts) {
-  bool has_explicit_placeholder = false;
-  for (const FlatPart &part : parts) {
-    if (part.has_text && part.text.find("<|audio|>") != std::string::npos) has_explicit_placeholder = true;
-  }
-  std::string prompt;
-  if (has_explicit_placeholder) {
-    for (const FlatPart &part : parts) {
-      if (part.has_text) append_piece(&prompt, part.text);
+void apply_shared_media_prompt(const SharedMediaPrompt &shared, MultimodalRequest *request) {
+  request->text = shared.text;
+  request->media = shared.media;
+  for (const MultimodalMediaItem &item : shared.media) {
+    switch (item.kind) {
+      case MultimodalMediaKind::kImage:
+        request->image = item.source;
+        break;
+      case MultimodalMediaKind::kAudio:
+        request->audio = item.source;
+        break;
+      case MultimodalMediaKind::kVideo:
+        request->video = item.source;
+        break;
+      case MultimodalMediaKind::kAudioInVideo:
+        break;
     }
-    return prompt;
   }
-  for (const FlatPart &part : parts) {
-    if (part.has_text) append_piece(&prompt, part.text);
-    if (part.has_audio) append_piece(&prompt, "<|audio|>");
-  }
-  return prompt;
 }
 
 struct MessagesInput {
@@ -514,7 +539,6 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   // are evaluated as independent raw-text samples on backends that support
   // text batches; arrays of flat objects carry ordered multimodal parts.
   bool multimodal = false;
-  bool multimodal_is_video = false;
   MultimodalRequest multimodal_request;
   multimodal_request.dimensions = requested_dimensions;
   std::vector<std::string> raw_texts;
@@ -530,28 +554,15 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     FlatPart part;
     std::string flat_error;
     if (!parse_flat_part(*input, &part, &flat_error)) return json_error(400, flat_error);
-    const int media_kinds = (part.has_image ? 1 : 0) + (part.has_audio ? 1 : 0) + (part.has_video ? 1 : 0);
-    if (media_kinds > 1) {
-      if (part.has_image && part.has_video) {
-        return json_error(400, "cannot mix 'image' and 'video' in one flat input in this build; send one media item per "
-                               "embedding sample");
-      }
-      if (part.has_audio && part.has_video) {
-        return json_error(400, "cannot mix 'audio' and 'video' in one flat input in this build; send one media item per "
-                               "embedding sample");
-      }
-      return json_error(400, "simultaneous audio and image inputs are not supported in this build; send audio-only, "
-                             "audio+text, image-only or image+text requests");
-    }
     if (part.has_use_audio_in_video && !part.has_video) {
       return json_error(400, "'use_audio_in_video' requires a 'video' field");
     }
-    if (part.has_audio) {
-      if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
-      multimodal_request.audio = part.audio;
-      multimodal_request.text = canonical_audio_prompt({part});
-      multimodal = true;
-    } else if (!part.has_image && !part.has_video) {
+    if (part.has_use_audio_in_video && part.use_audio_in_video && part.has_audio) {
+      return json_error(400, "'use_audio_in_video': true reads the audio track from the 'video' source; omit the "
+                             "separate 'audio' field");
+    }
+    if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
+    if (part.media_order.empty()) {
       raw_texts.push_back(part.text);
       if (part.has_input_type) {
         if (has_top_input_type && top_input_type != part.input_type) {
@@ -560,16 +571,8 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
         effective_input_type = part.input_type;
       }
     } else {
-      if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
-      std::vector<FlatPart> parts = {part};
-      if (part.has_video) {
-        multimodal_request.video = part.video;
-        multimodal_request.text = canonical_multimodal_prompt(parts, "<|video|>");
-        multimodal_is_video = true;
-      } else {
-        multimodal_request.image = part.image;
-        multimodal_request.text = canonical_multimodal_prompt(parts, "<|image|>");
-      }
+      const SharedMediaPrompt shared = canonical_shared_media_prompt({part});
+      apply_shared_media_prompt(shared, &multimodal_request);
       multimodal = true;
     }
   } else {
@@ -596,6 +599,8 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       int images = 0;
       int audios = 0;
       int videos = 0;
+      bool any_use_audio_flag = false;
+      bool any_use_audio_true = false;
       for (const json::Value &entry : input->array) {
         FlatPart part;
         std::string flat_error;
@@ -604,61 +609,37 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
         if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
         if (part.has_audio) ++audios;
         if (part.has_video) ++videos;
+        if (part.has_use_audio_in_video) {
+          any_use_audio_flag = true;
+          if (!part.has_video) return json_error(400, "'use_audio_in_video' requires a 'video' field");
+          if (part.use_audio_in_video) any_use_audio_true = true;
+        }
         parts.push_back(part);
       }
-      const int media_kinds = (images > 0 ? 1 : 0) + (audios > 0 ? 1 : 0) + (videos > 0 ? 1 : 0);
-      if (media_kinds > 1) {
-        if (images > 0 && videos > 0) {
-          return json_error(400, "cannot mix 'image' and 'video' in one flat input in this build; send one media item per "
-                                 "embedding sample");
-        }
-        if (audios > 0 && videos > 0) {
-          return json_error(400, "cannot mix 'audio' and 'video' in one flat input in this build; send one media item per "
-                                 "embedding sample");
-        }
-        return json_error(400, "simultaneous audio and image inputs are not supported in this build");
+      if (any_use_audio_true && audios > 0) {
+        return json_error(400, "'use_audio_in_video': true reads the audio track from the 'video' source; omit the "
+                               "separate 'audio' field");
       }
-      if (videos == 0) {
-        bool flag_without_video = false;
-        for (const FlatPart &part : parts) flag_without_video = flag_without_video || part.has_use_audio_in_video;
-        if (flag_without_video) return json_error(400, "'use_audio_in_video' requires a 'video' field");
+      if (images == 0 && audios == 0 && videos == 0) {
+        if (any_use_audio_flag) return json_error(400, "'use_audio_in_video' requires a 'video' field");
+        return json_error(400, "'input' array of flat objects must contain exactly one image, audio or video in this build "
+                               "(text-only multi-sample batches are not supported)");
       }
-      if (audios > 0) {
-        if (audios > 1) {
-          return json_error(400, "'input' contains multiple audio parts; only one audio per flat request is supported in "
-                                 "this build");
-        }
-        for (const FlatPart &part : parts) {
-          if (part.has_audio) multimodal_request.audio = part.audio;
-        }
-        multimodal_request.text = canonical_audio_prompt(parts);
-        multimodal = true;
-      } else if (videos > 0) {
-        if (videos > 1) {
-          return json_error(400, "'input' contains multiple videos; only one video per flat request is supported in this "
-                                 "build (interleaved multi-video inputs are not implemented)");
-        }
-        for (const FlatPart &part : parts) {
-          if (part.has_video) multimodal_request.video = part.video;
-        }
-        multimodal_is_video = true;
-        multimodal_request.text = canonical_multimodal_prompt(parts, "<|video|>");
-        multimodal = true;
-      } else {
-        if (images == 0) {
-          return json_error(400, "'input' array of flat objects must contain exactly one image, audio or video in this build "
-                                 "(text-only multi-sample batches are not supported)");
-        }
-        if (images > 1) {
-          return json_error(400, "'input' contains multiple images; only one image per flat request is supported in this "
-                                 "build (interleaved multi-image inputs are not implemented)");
-        }
-        for (const FlatPart &part : parts) {
-          if (part.has_image) multimodal_request.image = part.image;
-        }
-        multimodal_request.text = canonical_multimodal_prompt(parts, "<|image|>");
-        multimodal = true;
+      if (images > 1) {
+        return json_error(400, "'input' contains multiple images; only one image per flat request is supported in this "
+                               "build (interleaved multi-image inputs are not implemented)");
       }
+      if (audios > 1) {
+        return json_error(400, "'input' contains multiple audio parts; only one audio per flat request is supported in "
+                               "this build");
+      }
+      if (videos > 1) {
+        return json_error(400, "'input' contains multiple videos; only one video per flat request is supported in this "
+                               "build (interleaved multi-video inputs are not implemented)");
+      }
+      const SharedMediaPrompt shared = canonical_shared_media_prompt(parts);
+      apply_shared_media_prompt(shared, &multimodal_request);
+      multimodal = true;
     }
   }
 
@@ -671,13 +652,22 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       return json_error(400, "'prompt_name' task prefixes are only supported for text-only inputs in this build; "
                                "image inputs must be sent without a task prefix");
     }
-    std::string source_error;
-    if (!multimodal_request.video.empty()) {
-      if (!validate_video_source_reference(multimodal_request.video, &source_error)) return json_error(400, source_error);
-    } else if (!multimodal_request.audio.empty()) {
-      if (!validate_audio_source_reference(multimodal_request.audio, &source_error)) return json_error(400, source_error);
-    } else if (!validate_image_source_reference(multimodal_request.image, &source_error)) {
-      return json_error(400, source_error);
+    for (const MultimodalMediaItem &item : multimodal_request.media) {
+      std::string source_error;
+      bool valid = false;
+      switch (item.kind) {
+        case MultimodalMediaKind::kImage:
+          valid = validate_image_source_reference(item.source, &source_error);
+          break;
+        case MultimodalMediaKind::kAudio:
+          valid = validate_audio_source_reference(item.source, &source_error);
+          break;
+        case MultimodalMediaKind::kVideo:
+        case MultimodalMediaKind::kAudioInVideo:
+          valid = validate_video_source_reference(item.source, &source_error);
+          break;
+      }
+      if (!valid) return json_error(400, source_error);
     }
   }
 
