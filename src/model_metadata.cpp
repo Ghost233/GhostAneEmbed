@@ -44,10 +44,15 @@ std::string index_signature_preimage(const ModelMetadata &metadata, std::size_t 
                           "|normalization=" + metadata.normalization +
                           "|weight_source_sha256=" + metadata.weight_source_sha256 +
                           "|profile=" + metadata.profile + "|compute_units=" + metadata.compute_units;
-  // T27: legacy default sources (Gemma fp16 ML Program / WeMM BF16) keep the
-  // exact v1 preimage. Non-default sources such as MLX affine packages append
-  // source_dtype so BF16 and MLX sources never share an IndexSignature.
-  if (metadata.model == "wemm-embedding-omni-0.9b" && metadata.source_dtype.rfind("mlx-affine-", 0) == 0) {
+  // T27/T53b1/T26: legacy default sources (Gemma fp16 ML Program / WeMM BF16)
+  // keep the exact v1 preimage. Non-default sources such as MLX affine/MXFP4/
+  // MXFP8/mixed packages (mlx-*) and WeMM GGUF text packs (*-gguf) append
+  // source_dtype so each source dtype is isolated across every MRL dimension.
+  const bool wemm_gguf_source =
+      metadata.source_dtype.size() > 5 &&
+      metadata.source_dtype.compare(metadata.source_dtype.size() - 5, 5, "-gguf") == 0;
+  if (metadata.model == "wemm-embedding-omni-0.9b" &&
+      (metadata.source_dtype.rfind("mlx-", 0) == 0 || wemm_gguf_source)) {
     preimage += "|source_dtype=" + metadata.source_dtype;
   }
   // T28: original (the default) keeps the exact v1 preimage for compatibility.
@@ -134,6 +139,13 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
   body += ",\"underlying_model\":" + json::quote(metadata.model);
   body += ",\"owned_by\":\"ghostane\"";
   body += ",\"context_length\":" + std::to_string(metadata.context_length);
+  // Every model reports its effective -c limit and real maximum, plus the
+  // explicit truncation policy. WeMM uses this without Gemma length_buckets;
+  // Gemma keeps its bucket list below.
+  body += ",\"max_context_length\":" + std::to_string(metadata.max_context_length);
+  body += ",\"allow_truncate\":";
+  body += metadata.allow_truncate ? "true" : "false";
+  body += ",\"truncation_policy\":" + json::quote(metadata.allow_truncate ? "explicit-truncate-to-context-limit" : "reject-overlong");
   body += ",\"modalities\":[";
   for (std::size_t i = 0; i < metadata.modalities.size(); ++i) {
     if (i != 0) body += ",";
@@ -179,6 +191,18 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
           json::quote(metadata.activation_precision.empty() ? "fp16" : metadata.activation_precision);
   body += ",\"weight_quantization\":" +
           json::quote(metadata.weight_quantization.empty() ? "none" : metadata.weight_quantization);
+  if (!metadata.activation_quantization.empty() && metadata.activation_quantization != "none") {
+    body += ",\"activation_quantization\":" + json::quote(metadata.activation_quantization);
+  }
+  if (!metadata.activation_scope.empty()) {
+    body += ",\"activation_scope\":" + json::quote(metadata.activation_scope);
+  }
+  if (!metadata.activation_calibration.empty()) {
+    body += ",\"activation_calibration\":" + json::quote(metadata.activation_calibration);
+  }
+  if (!metadata.activation_scale_decomposition.empty()) {
+    body += ",\"activation_scale_decomposition\":" + json::quote(metadata.activation_scale_decomposition);
+  }
   const std::string quant_selection_json = render_quant_selection_json(metadata);
   if (!quant_selection_json.empty()) body += ",\"quant_selection\":" + quant_selection_json;
   if (!metadata.weight_storage.empty()) {
@@ -187,7 +211,6 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
   body += ",\"function\":" + json::quote(metadata.function_name);
   body += ",\"bucket_tokens\":" + std::to_string(metadata.bucket_tokens);
   if (!metadata.length_buckets.empty()) {
-    body += ",\"max_context_length\":" + std::to_string(metadata.max_context_length);
     body += ",\"length_buckets\":[";
     for (std::size_t i = 0; i < metadata.length_buckets.size(); ++i) {
       const ModelLengthBucket &bucket = metadata.length_buckets[i];
@@ -196,9 +219,6 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
               ",\"slots\":" + std::to_string(bucket.slots) + ",\"schedule\":" + json::quote(bucket.schedule) + "}";
     }
     body += "]";
-    body += ",\"allow_truncate\":";
-    body += metadata.allow_truncate ? "true" : "false";
-    body += ",\"truncation_policy\":" + json::quote(metadata.allow_truncate ? "explicit-truncate-to-context-limit" : "reject-overlong");
   }
   body += ",\"weight_source_sha256\":" + json::quote(metadata.weight_source_sha256);
   body += ",\"weight_source_files\":{";

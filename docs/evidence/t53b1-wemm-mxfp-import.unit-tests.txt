@@ -1,0 +1,78 @@
+
+[T53b1 MLX MXFP4/MXFP8 decoder reuse, row lookup, mixed affine/false decode and structural rejections]
+ok   T18a MXFP fixture contains 10 MLX CPU dequantize/raw OCP cases
+ok   all 10 MXFP fixture cases decode through WemmWeightSource.to_float32 via shared T18a kernel (1e-6)
+ok   all 10 MXFP fixture cases decode first/last rows through WemmWeightSource.row_to_float32
+ok   all 10 valid MXFP fixture tensors pass validate_tensor
+ok   all 10 MXFP quantized tensors describe as logical F32 [rows, cols]
+ok   mixed decode plan parsed: 
+ok   mixed MXFP source reports actual family and weight_conversion route
+ok   mixed default mxfp4 gate_proj decodes full matrix and row via shared decoder: 
+ok   mixed mxfp8 override up_proj decodes through shared kernel, row lookup agrees: 
+ok   mixed affine override down_proj decodes with T17 affine q*scale+bias: 
+ok   mixed false override embed_tokens stays high-precision BF16 and passes validation: 
+ok   pure affine plan keeps exact T27 weight_conversion route strings
+ok   mxfp4 missing scales rejected naming tensor [decode: MLX mxfp4 module 'model.language_model.layers.0.mlp.gate_proj' is missing tensor 'model.language_model.layers.0.mlp.gate_proj.scales' (U8 UE8M0 shared scales required for mode=mxfp4, bits=4, group_size=32)] [validate: MLX mxfp4 module 'model.language_model.layers.0.mlp.gate_proj' is missing tensor 'model.language_model.layers.0.mlp.gate_proj.scales' (U8 UE8M0 shared scales required for mode=mxfp4, bits=4, group_size=32)]
+ok   mxfp4 unexpected biases rejected explicitly [decode: MLX mxfp4 module 'model.language_model.layers.0.mlp.gate_proj' has unexpected tensor 'model.language_model.layers.0.mlp.gate_proj.biases' (MXFP modes carry no biases or global_scale; mode=mxfp4, bits=4, group_size=32)] [validate: MLX mxfp4 module 'model.language_model.layers.0.mlp.gate_proj' has unexpected tensor 'model.language_model.layers.0.mlp.gate_proj.biases' (MXFP modes carry no biases or global_scale; mode=mxfp4, bits=4, group_size=32)]
+ok   mxfp4 unexpected global_scale rejected explicitly [decode: MLX mxfp4 module 'model.language_model.layers.0.mlp.gate_proj' has unexpected tensor 'model.language_model.layers.0.mlp.gate_proj.global_scale' (MXFP modes carry no biases or global_scale; mode=mxfp4, bits=4, group_size=32)] [validate: MLX mxfp4 module 'model.language_model.layers.0.mlp.gate_proj' has unexpected tensor 'model.language_model.layers.0.mlp.gate_proj.global_scale' (MXFP modes carry no biases or global_scale; mode=mxfp4, bits=4, group_size=32)]
+ok   mxfp4 F32 scales dtype rejected naming expected U8 [decode: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.scales' has dtype 'F32' (expected U8 UE8M0 shared scale for mode=mxfp4, bits=4, group_size=32)] [validate: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.scales' has dtype 'F32' (expected U8 UE8M0 shared scale for mode=mxfp4, bits=4, group_size=32)]
+ok   mxfp4 scales built for group_size=64 rejected with actual/expected shape [decode: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.scales' has shape [2, 1], expected [2, 2] for mode=mxfp4, bits=4, group_size=32] [validate: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.scales' has shape [2, 1], expected [2, 2] for mode=mxfp4, bits=4, group_size=32]
+ok   mxfp4 U16 packed weight dtype rejected [decode: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' has dtype 'U16' (expected U32 packed uint32 for mode=mxfp4, bits=4, group_size=32)] [validate: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' has dtype 'U16' (expected U32 packed uint32 for mode=mxfp4, bits=4, group_size=32)]
+ok   mxfp4 truncated weight bytes rejected with expected byte count [decode: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' byte size 32 does not match expected 64 (mode=mxfp4, bits=4, group_size=32)] [validate: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' byte size 32 does not match expected 64 (mode=mxfp4, bits=4, group_size=32)]
+ok   mxfp4 packed width yielding non-grouped cols rejected [decode: MLX mxfp4 module 'model.language_model.layers.0.mlp.gate_proj' input dimension 56 is not divisible by group_size=32 (mode=mxfp4, bits=4, group_size=32)] [validate: MLX mxfp4 module 'model.language_model.layers.0.mlp.gate_proj' input dimension 56 is not divisible by group_size=32 (mode=mxfp4, bits=4, group_size=32)]
+ok   mxfp4 E8M0 0xFF scale rejected locating row/group [decode: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.scales' contains invalid E8M0 NaN scale code 0xFF at row 0 group 1] [validate: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.scales' contains invalid E8M0 NaN scale code 0xFF at row 0 group 1]
+ok   mxfp8 E4M3 NaN code 0x7F rejected locating row/col [decode: MLX mxfp8 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' contains invalid E4M3 NaN code 0x7F at row 1 col 3] [validate: MLX mxfp8 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' contains invalid E4M3 NaN code 0x7F at row 1 col 3]
+ok   mxfp8 E4M3 NaN code 0xFF rejected locating row/col [decode: MLX mxfp8 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' contains invalid E4M3 NaN code 0xFF at row 1 col 3] [validate: MLX mxfp8 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' contains invalid E4M3 NaN code 0xFF at row 1 col 3]
+ok   overflow plans parsed
+ok   mxfp4 overflow (-6 * 2^127) rejected by decode and validation: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' decodes to non-finite float32 at row 0 col 0 (element code 0x0F, E8M0 scale 0xFE) | MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' decodes to non-finite float32 at row 0 col 0 (element code 0x0F, E8M0 scale 0xFE)
+ok   mxfp8 overflow (448 * 2^120) rejected by decode and validation: MLX mxfp8 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' decodes to non-finite float32 at row 0 col 0 (element code 0x7E, E8M0 scale 0xF7) | MLX mxfp8 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' decodes to non-finite float32 at row 0 col 0 (element code 0x7E, E8M0 scale 0xF7)
+ok   shape-check plan parsed
+ok   mxfp4 canonical shape mismatch rejected with actual/expected: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' has shape [2, 8] (logical [2, 64]), expected logical [2, 32] for mode=mxfp4, bits=4, group_size=32
+ok   mxfp4 plan with bits=8 rejected by decoder/validator guard: MLX mxfp4 module 'model.language_model.layers.0.mlp.gate_proj' requires bits=4 (got bits=8)
+
+[T53b1 IndexSignature isolation for MXFP source_dtype across 5 bf16_prefix MRL dimensions]
+ok   BF16 source keeps the exact legacy v1 preimage without source_dtype suffix
+ok   mlx-affine-4bit-g64 appends source_dtype to the v1 IndexSignature preimage
+ok   mlx-affine-4bit-g64 explicit fp16 appends requested_quant after source_dtype
+ok   mlx-affine-4bit-g64 IndexSignature differs from BF16 and other MXFP source_dtype at 64/128/256/512/1024
+ok   mlx-affine-mixed appends source_dtype to the v1 IndexSignature preimage
+ok   mlx-affine-mixed explicit fp16 appends requested_quant after source_dtype
+ok   mlx-affine-mixed IndexSignature differs from BF16 and other MXFP source_dtype at 64/128/256/512/1024
+ok   mlx-mxfp4-g32 appends source_dtype to the v1 IndexSignature preimage
+ok   mlx-mxfp4-g32 explicit fp16 appends requested_quant after source_dtype
+ok   mlx-mxfp4-g32 IndexSignature differs from BF16 and other MXFP source_dtype at 64/128/256/512/1024
+ok   mlx-mxfp8-g32 appends source_dtype to the v1 IndexSignature preimage
+ok   mlx-mxfp8-g32 explicit fp16 appends requested_quant after source_dtype
+ok   mlx-mxfp8-g32 IndexSignature differs from BF16 and other MXFP source_dtype at 64/128/256/512/1024
+ok   mlx-mxfp-mixed appends source_dtype to the v1 IndexSignature preimage
+ok   mlx-mxfp-mixed explicit fp16 appends requested_quant after source_dtype
+ok   mlx-mxfp-mixed IndexSignature differs from BF16 and other MXFP source_dtype at 64/128/256/512/1024
+ok   all five affine/MXFP source_dtype values produce pairwise distinct 1024-d signatures
+
+[T53b1 private ANE FP16 cache key/index isolation by MXFP source_dtype]
+ok   original/fp16 keep shared wemm-ane-fp16-repack-v3 FP16 cache namespace
+ok   cache key for source_dtype='' is a 64-char SHA-256
+ok   index path for source_dtype='' stays under wemm-ane-fp16
+ok   cache key for source_dtype='bf16-safetensors' is a 64-char SHA-256
+ok   index path for source_dtype='bf16-safetensors' stays under wemm-ane-fp16
+ok   index identity for bf16-safetensors includes source_dtype
+ok   cache key for source_dtype='mlx-affine-4bit-g64' is a 64-char SHA-256
+ok   index path for source_dtype='mlx-affine-4bit-g64' stays under wemm-ane-fp16
+ok   index identity for mlx-affine-4bit-g64 includes source_dtype
+ok   cache key for source_dtype='mlx-mxfp4-g32' is a 64-char SHA-256
+ok   index path for source_dtype='mlx-mxfp4-g32' stays under wemm-ane-fp16
+ok   index identity for mlx-mxfp4-g32 includes source_dtype
+ok   cache key for source_dtype='mlx-mxfp8-g32' is a 64-char SHA-256
+ok   index path for source_dtype='mlx-mxfp8-g32' stays under wemm-ane-fp16
+ok   index identity for mlx-mxfp8-g32 includes source_dtype
+ok   cache key for source_dtype='mlx-mxfp-mixed' is a 64-char SHA-256
+ok   index path for source_dtype='mlx-mxfp-mixed' stays under wemm-ane-fp16
+ok   index identity for mlx-mxfp-mixed includes source_dtype
+ok   default/BF16/affine/mxfp4/mxfp8/mxfp-mixed cache keys are pairwise distinct at identical config/weights/bucket
+ok   index file paths for all six source_dtype values are pairwise distinct
+ok   mlx-mxfp4-g32 explicit fp16 request keeps an independent key/index from original
+ok   mlx-mxfp8-g32 explicit fp16 request keeps an independent key/index from original
+ok   mlx-mxfp-mixed explicit fp16 request keeps an independent key/index from original
+ok   MXFP packages prepare the same per-kernel FP16 blob bytes in the 96-kernel private ANE cache
+
+70 checks, 0 failures

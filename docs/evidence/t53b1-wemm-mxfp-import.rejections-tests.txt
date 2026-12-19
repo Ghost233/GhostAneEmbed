@@ -1,0 +1,91 @@
+
+[rejection diagnostics: MXFP/affine mode rules, wrong bits/groups, mixed overrides, missing tensors, unexpected biases/global_scale, wrong shapes/dtypes, E8M0/E4M3/overflow, non-text tensor]
+ok   rejection bases present in manifest (uniform-mxfp4-g32, uniform-mxfp8-g32, mixed-overrides)
+ok   uniform-mxfp4-g32: rejection base config readable from read-only source: 
+ok   uniform-mxfp8-g32: rejection base config readable from read-only source: 
+ok   mixed-overrides: rejection base config readable from read-only source: 
+ok   mode-nvfp4: derived config written
+ok   reserved nvfp4 mode rejected explicitly
+ok   mode-mxfp3: derived config written
+ok   unknown mxfp3 mode rejected explicitly
+ok   mxfp4-bits-8: derived config written
+ok   mxfp4 default bits=8 rejected
+ok   mxfp4-group-16: derived config written
+ok   mxfp4 default group_size=16 rejected
+ok   mxfp4-group-64: derived config written
+ok   mxfp4 default group_size=64 rejected
+ok   mxfp8-bits-4: derived config written
+ok   mxfp8 default bits=4 rejected
+ok   mxfp8-group-64: derived config written
+ok   mxfp8 default group_size=64 rejected
+ok   override-mxfp8-bits-4: derived config written
+ok   per-module mxfp8 override bits=4 rejected naming module
+ok   override-mxfp4-group-64: derived config written
+ok   per-module mxfp4 override group_size=64 rejected naming module
+ok   override-affine-bits-7: derived config written
+ok   per-module affine override bits=7 rejected naming module
+ok   override-mode-nvfp4: derived config written
+ok   per-module nvfp4 override rejected naming module
+ok   override-global-scale-field: derived config written
+ok   per-module global_scale field rejected on MXFP override
+ok   unknown-module: derived config written
+ok   unknown per-module override key rejected
+ok   quant-method-bitsandbytes: derived config written
+ok   non-MLX quant_method=bitsandbytes rejected
+ok   alias-disagree: derived config written
+ok   quantization and quantization_config disagreement rejected
+ok   missing-quantization-settings: derived config written
+ok   MXFP U32 tensors without MLX quantization settings rejected clearly
+ok   stray-stats-disabled: derived config written
+ok   stray scales for config-disabled MXFP module rejected
+ok   missing-scales: derived config written
+ok   MXFP4 module missing .scales tensor rejected naming tensor: derived sparse safetensors written
+ok   MXFP4 module missing .scales tensor rejected naming tensor
+ok   missing-weight: derived config written
+ok   MXFP4 module missing .weight tensor rejected naming tensor: derived sparse safetensors written
+ok   MXFP4 module missing .weight tensor rejected naming tensor
+ok   unexpected-biases: derived config written
+ok   unexpected .biases tensor on MXFP4 module rejected explicitly: derived sparse safetensors written
+ok   unexpected .biases tensor on MXFP4 module rejected explicitly
+ok   unexpected-global-scale: derived config written
+ok   unexpected .global_scale tensor on MXFP4 module rejected explicitly: derived sparse safetensors written
+ok   unexpected .global_scale tensor on MXFP4 module rejected explicitly
+ok   wrong-scales-shape-group-64: derived config written
+ok   MXFP4 scales shaped for group_size=64 ([3584,16]) rejected with expected [3584,32]: derived sparse safetensors written
+ok   MXFP4 scales shaped for group_size=64 ([3584,16]) rejected with expected [3584,32]
+ok   wrong-scales-dtype: derived config written
+ok   MXFP4 scales dtype F32 rejected naming expected U8 UE8M0: derived sparse safetensors written
+ok   MXFP4 scales dtype F32 rejected naming expected U8 UE8M0
+ok   wrong-weight-dtype: derived config written
+ok   MXFP4 weight dtype U16 rejected naming expected U32: derived sparse safetensors written
+ok   MXFP4 weight dtype U16 rejected naming expected U32
+ok   wrong-weight-shape: derived config written
+ok   MXFP4 weight shape inconsistent with canonical [3584,1024] rejected: derived sparse safetensors written
+ok   MXFP4 weight shape inconsistent with canonical [3584,1024] rejected
+ok   missing-high-precision: derived config written
+ok   missing high-precision A_log tensor rejected naming tensor: derived sparse safetensors written
+ok   missing high-precision A_log tensor rejected naming tensor
+ok   non-text-tensor: derived config written
+ok   non-text tensor in MXFP text package rejected with scope diagnostic: derived sparse safetensors written
+ok   non-text tensor in MXFP text package rejected with scope diagnostic
+ok   MXFP4 payload offsets resolved for E8M0/overflow derived copies
+ok   invalid-e8m0-scale-ff: derived config written
+ok   MXFP4 E8M0 NaN scale 0xFF rejected locating row/group: derived sparse safetensors written
+ok   MXFP4 E8M0 NaN scale 0xFF rejected locating row/group
+ok   overflow-mxfp4: derived config written
+ok   MXFP4 overflow (-6 * 2^127) rejected locating row/col/codes: derived sparse safetensors written
+ok   MXFP4 overflow (-6 * 2^127) rejected locating row/col/codes
+ok   MXFP8 payload offsets resolved for E4M3/overflow derived copies
+ok   invalid-e4m3-nan-7f: derived config written
+ok   MXFP8 E4M3 NaN code 0x7F rejected locating row/col: derived sparse safetensors written
+ok   MXFP8 E4M3 NaN code 0x7F rejected locating row/col
+ok   invalid-e4m3-nan-ff: derived config written
+ok   MXFP8 E4M3 NaN code 0xFF rejected locating row/col: derived sparse safetensors written
+ok   MXFP8 E4M3 NaN code 0xFF rejected locating row/col
+ok   overflow-mxfp8: derived config written
+ok   MXFP8 overflow (448 * 2^120) rejected locating row/col/codes: derived sparse safetensors written
+ok   MXFP8 overflow (448 * 2^120) rejected locating row/col/codes
+ok   missing tokenizer.json rejected with diagnostic
+ok   missing model.safetensors rejected with diagnostic
+
+87 checks, 0 failures

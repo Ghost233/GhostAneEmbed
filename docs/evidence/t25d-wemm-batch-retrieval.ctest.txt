@@ -1,0 +1,17 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t25d-wemm-batch-retrieval/build
+    Start  3: wemm_unit
+1/6 Test  #3: wemm_unit ........................   Passed    0.00 sec
+    Start 17: embedding_http
+2/6 Test #17: embedding_http ...................   Passed    0.01 sec
+    Start 18: gemma_task_prompt
+3/6 Test #18: gemma_task_prompt ................   Passed    0.00 sec
+    Start 27: model_metadata
+4/6 Test #27: model_metadata ...................   Passed    0.00 sec
+    Start 66: ane_quant
+5/6 Test #66: ane_quant ........................   Passed    0.01 sec
+    Start 74: instance_alias
+6/6 Test #74: instance_alias ...................   Passed    0.00 sec
+
+100% tests passed out of 6
+
+Total Test time (real) =   0.04 sec

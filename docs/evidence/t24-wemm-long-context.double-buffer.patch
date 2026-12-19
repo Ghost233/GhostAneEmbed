@@ -1,0 +1,149 @@
+--- a/src/ane_private.mm
++++ b/src/ane_private.mm
+@@ -33,6 +33,12 @@
+   id _wIn;
+   id _wOut;
+   id _request;
++  // T24 double-buffer experiment: second alternating IOSurface/request pair.
++  IOSurfaceRef _ioInB;
++  IOSurfaceRef _ioOutB;
++  id _wInB;
++  id _wOutB;
++  id _requestB;
+   BOOL _loaded;
+ }
+ - (void)cleanup;
+@@ -50,6 +56,9 @@
+   _wIn = nil;
+   _wOut = nil;
+   _request = nil;
++  _wInB = nil;
++  _wOutB = nil;
++  _requestB = nil;
+   if (_ioIn != nullptr) {
+     CFRelease(_ioIn);
+     _ioIn = nullptr;
+@@ -58,6 +67,14 @@
+     CFRelease(_ioOut);
+     _ioOut = nullptr;
+   }
++  if (_ioInB != nullptr) {
++    CFRelease(_ioInB);
++    _ioInB = nullptr;
++  }
++  if (_ioOutB != nullptr) {
++    CFRelease(_ioOutB);
++    _ioOutB = nullptr;
++  }
+   if (_tempDir != nil) {
+     [[NSFileManager defaultManager] removeItemAtPath:_tempDir error:nil];
+     _tempDir = nil;
+@@ -594,6 +611,7 @@
+   std::vector<float> packed_input;
+   std::vector<float> raw_output;
+   std::vector<double> eval_ms;
++  unsigned eval_slot = 0;
+   std::string tag;
+   std::string identifier;
+   std::string mil_program_sha256;
+@@ -660,6 +678,7 @@
+   state.cached_weight_bytes = cached_bytes;
+   state.fp16_equivalent_weight_bytes = fp16_bytes;
+   state.eval_ms.clear();
++  state.eval_slot = 0;
+   state.timings = KernelTimings{};
+   state.timings.input_features = input_features;
+   state.timings.output_features = output_features;
+@@ -765,6 +784,25 @@
+       if (kernel->_request == nil) {
+         fail("request", "requestWithInputs:...: returned nil");
+       }
++      kernel->_ioInB = create_io_surface(input_bytes);
++      kernel->_ioOutB = create_io_surface(output_bytes);
++      if (kernel->_ioInB == nullptr || kernel->_ioOutB == nullptr) {
++        fail("io_surface", "IOSurfaceCreate failed for double-buffer input/output surfaces");
++      }
++      kernel->_wInB = ((id(*)(Class, SEL, IOSurfaceRef))objc_msgSend)(
++          io_class, @selector(objectWithIOSurface:), kernel->_ioInB);
++      kernel->_wOutB = ((id(*)(Class, SEL, IOSurfaceRef))objc_msgSend)(
++          io_class, @selector(objectWithIOSurface:), kernel->_ioOutB);
++      if (kernel->_wInB == nil || kernel->_wOutB == nil) {
++        fail("io_surface", "_ANEIOSurfaceObject objectWithIOSurface: returned nil for double buffer");
++      }
++      kernel->_requestB = ((id(*)(Class, SEL, id, id, id, id, id, id, id))objc_msgSend)(
++          request_class,
++          @selector(requestWithInputs:inputIndices:outputs:outputIndices:weightsBuffer:perfStats:procedureIndex:),
++          @[kernel->_wInB], @[@0], @[kernel->_wOutB], @[@0], nil, nil, @0);
++      if (kernel->_requestB == nil) {
++        fail("request", "requestWithInputs:...: returned nil for double buffer");
++      }
+       state.packed_input.assign(static_cast<std::size_t>(input_features) * spatial_length, 0.0f);
+       state.raw_output.assign(static_cast<std::size_t>(output_features) * spatial_length, 0.0f);
+       state.kernel = kernel;
+@@ -842,6 +880,13 @@
+   const int out = state.output_features;
+   const int spatial = state.spatial_length;
+   GhostAnePrivateKernel *kernel = state.kernel;
++  const unsigned slot = state.eval_slot++ & 1u;
++  IOSurfaceRef io_in = slot == 0 ? kernel->_ioIn : kernel->_ioInB;
++  IOSurfaceRef io_out = slot == 0 ? kernel->_ioOut : kernel->_ioOutB;
++  id active_request = slot == 0 ? kernel->_request : kernel->_requestB;
++  if (io_in == nullptr || io_out == nullptr || active_request == nil) {
++    throw AneBackendError("io_surface", "double-buffer surfaces are unavailable");
++  }
+ 
+   const double pack_start = now_ms();
+   std::fill(state.packed_input.begin(), state.packed_input.end(), 0.0f);
+@@ -852,17 +897,17 @@
+     }
+   }
+   const std::size_t input_bytes = static_cast<std::size_t>(in) * spatial * sizeof(float);
+-  IOReturn lock_status = IOSurfaceLock(kernel->_ioIn, 0, nullptr);
++  IOReturn lock_status = IOSurfaceLock(io_in, 0, nullptr);
+   if (lock_status != kIOReturnSuccess) {
+     throw AneBackendError("io_surface", "IOSurfaceLock(input) failed");
+   }
+-  void *base_in = IOSurfaceGetBaseAddress(kernel->_ioIn);
++  void *base_in = IOSurfaceGetBaseAddress(io_in);
+   if (base_in == nullptr) {
+-    IOSurfaceUnlock(kernel->_ioIn, 0, nullptr);
++    IOSurfaceUnlock(io_in, 0, nullptr);
+     throw AneBackendError("io_surface", "IOSurfaceGetBaseAddress(input) returned nil");
+   }
+   std::memcpy(base_in, state.packed_input.data(), input_bytes);
+-  IOSurfaceUnlock(kernel->_ioIn, 0, nullptr);
++  IOSurfaceUnlock(io_in, 0, nullptr);
+   state.timings.pack_total_ms += now_ms() - pack_start;
+ 
+   @autoreleasepool {
+@@ -871,7 +916,7 @@
+     const double eval_start = now_ms();
+     const BOOL ok = ((BOOL(*)(id, SEL, unsigned int, id, id, NSError **))objc_msgSend)(
+         kernel->_model, @selector(evaluateWithQoS:options:request:error:), 21u, empty_options,
+-        kernel->_request, &eval_error);
++        active_request, &eval_error);
+     const double elapsed = now_ms() - eval_start;
+     if (!ok) {
+       throw AneBackendError("evaluate", "evaluateWithQoS failed: " + error_to_string(eval_error));
+@@ -895,17 +940,17 @@
+ 
+   const double unpack_start = now_ms();
+   const std::size_t output_bytes = static_cast<std::size_t>(out) * spatial * sizeof(float);
+-  lock_status = IOSurfaceLock(kernel->_ioOut, kIOSurfaceLockReadOnly, nullptr);
++  lock_status = IOSurfaceLock(io_out, kIOSurfaceLockReadOnly, nullptr);
+   if (lock_status != kIOReturnSuccess) {
+     throw AneBackendError("io_surface", "IOSurfaceLock(output) failed");
+   }
+-  void *base_out = IOSurfaceGetBaseAddress(kernel->_ioOut);
++  void *base_out = IOSurfaceGetBaseAddress(io_out);
+   if (base_out == nullptr) {
+-    IOSurfaceUnlock(kernel->_ioOut, kIOSurfaceLockReadOnly, nullptr);
++    IOSurfaceUnlock(io_out, kIOSurfaceLockReadOnly, nullptr);
+     throw AneBackendError("io_surface", "IOSurfaceGetBaseAddress(output) returned nil");
+   }
+   std::memcpy(state.raw_output.data(), base_out, output_bytes);
+-  IOSurfaceUnlock(kernel->_ioOut, kIOSurfaceLockReadOnly, nullptr);
++  IOSurfaceUnlock(io_out, kIOSurfaceLockReadOnly, nullptr);
+   output.assign(static_cast<std::size_t>(sequence_length) * out, 0.0f);
+   for (int t = 0; t < sequence_length; ++t) {
+     float *dst = output.data() + static_cast<std::size_t>(t) * out;

@@ -1,0 +1,586 @@
+
+[CLI: T24 long-context options and startup validation]
+ok   --help lists WeMM 32768 maximum, stateful 64-token chunks and truncation policy
+ok   -c 32769 is rejected as usage error 2 naming the 0-32768 range
+ok   -c 4 is rejected at WeMM load before serving, naming the 5-token native template minimum
+ok   -c 4 --allow-truncate still rejects: protected template tokens cannot be truncated
+  help exit=0; -c32769 exit=2; -c4 exit=1; -c4+allow exit=1
+
+[Service A: default -c 0 -> 32768, reject-overlong; exact lengths x MRL, batches, rejections]
+ok   Service A becomes ready on /health 200 ok
+  ready_ms=22647 port=54006 pid=53472
+ok   Service A /props is HTTP 200 strict JSON
+ok   Service A /props reports context_length=32768, max_context_length=32768, allow_truncate=false, truncation_policy=reject-overlong, real 64-token chunks and bf16_prefix
+ok   Service A /v1/models wraps the identical long-context capability document
+ok   Service A short baseline hello world returns a finite 1024-d vector
+ok   Service A text-64: HTTP 200 strict JSON without error
+ok   Service A text-64: data[0].embedding has 1024 finite values
+ok   Service A text-64: embedding components follow bf16_prefix output
+ok   Service A text-64: bf16_prefix L2 norm within 0.005 (norm=1.000230)
+ok   Service A text-64: cosine vs official PyTorch FP32 >= 0.999 (got 0.999901)
+ok   Service A text-64: model/object/index/dimension/normalization fields match
+ok   Service A text-64: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-64: response exposes the real 64-token chunk kernel contract
+ok   Service A text-64: usage.prompt_tokens/total_tokens report actually evaluated tokens 64
+ok   Service A text-64: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-64: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=1
+  Service A text-64 dim=1024 tokens=64/64 chunks=1 cosine=0.999901261 norm=1.000230
+ok   Service A text-64: HTTP 200 strict JSON without error
+ok   Service A text-64: data[0].embedding has 64 finite values
+ok   Service A text-64: embedding components follow bf16_prefix output
+ok   Service A text-64: bf16_prefix L2 norm within 0.005 (norm=1.000062)
+ok   Service A text-64: cosine vs official PyTorch FP32 >= 0.999 (got 0.999919)
+ok   Service A text-64: model/object/index/dimension/normalization fields match
+ok   Service A text-64: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-64: response exposes the real 64-token chunk kernel contract
+ok   Service A text-64: usage.prompt_tokens/total_tokens report actually evaluated tokens 64
+ok   Service A text-64: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-64: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=1
+  Service A text-64 dim=64 tokens=64/64 chunks=1 cosine=0.999918727 norm=1.000062
+ok   Service A text-64: HTTP 200 strict JSON without error
+ok   Service A text-64: data[0].embedding has 128 finite values
+ok   Service A text-64: embedding components follow bf16_prefix output
+ok   Service A text-64: bf16_prefix L2 norm within 0.005 (norm=1.000620)
+ok   Service A text-64: cosine vs official PyTorch FP32 >= 0.999 (got 0.999925)
+ok   Service A text-64: model/object/index/dimension/normalization fields match
+ok   Service A text-64: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-64: response exposes the real 64-token chunk kernel contract
+ok   Service A text-64: usage.prompt_tokens/total_tokens report actually evaluated tokens 64
+ok   Service A text-64: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-64: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=1
+  Service A text-64 dim=128 tokens=64/64 chunks=1 cosine=0.999924709 norm=1.000620
+ok   Service A text-64: HTTP 200 strict JSON without error
+ok   Service A text-64: data[0].embedding has 256 finite values
+ok   Service A text-64: embedding components follow bf16_prefix output
+ok   Service A text-64: bf16_prefix L2 norm within 0.005 (norm=0.999784)
+ok   Service A text-64: cosine vs official PyTorch FP32 >= 0.999 (got 0.999906)
+ok   Service A text-64: model/object/index/dimension/normalization fields match
+ok   Service A text-64: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-64: response exposes the real 64-token chunk kernel contract
+ok   Service A text-64: usage.prompt_tokens/total_tokens report actually evaluated tokens 64
+ok   Service A text-64: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-64: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=1
+  Service A text-64 dim=256 tokens=64/64 chunks=1 cosine=0.999906134 norm=0.999784
+ok   Service A text-64: HTTP 200 strict JSON without error
+ok   Service A text-64: data[0].embedding has 512 finite values
+ok   Service A text-64: embedding components follow bf16_prefix output
+ok   Service A text-64: bf16_prefix L2 norm within 0.005 (norm=0.999985)
+ok   Service A text-64: cosine vs official PyTorch FP32 >= 0.999 (got 0.999902)
+ok   Service A text-64: model/object/index/dimension/normalization fields match
+ok   Service A text-64: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-64: response exposes the real 64-token chunk kernel contract
+ok   Service A text-64: usage.prompt_tokens/total_tokens report actually evaluated tokens 64
+ok   Service A text-64: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-64: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=1
+  Service A text-64 dim=512 tokens=64/64 chunks=1 cosine=0.999902171 norm=0.999985
+ok   Service A after text-64: valid short baseline request recovers byte-identical after long requests/rejections
+ok   Service A text-65: HTTP 200 strict JSON without error
+ok   Service A text-65: data[0].embedding has 1024 finite values
+ok   Service A text-65: embedding components follow bf16_prefix output
+ok   Service A text-65: bf16_prefix L2 norm within 0.005 (norm=1.000253)
+ok   Service A text-65: cosine vs official PyTorch FP32 >= 0.999 (got 0.999907)
+ok   Service A text-65: model/object/index/dimension/normalization fields match
+ok   Service A text-65: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-65: response exposes the real 64-token chunk kernel contract
+ok   Service A text-65: usage.prompt_tokens/total_tokens report actually evaluated tokens 65
+ok   Service A text-65: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-65: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=2
+  Service A text-65 dim=1024 tokens=65/65 chunks=2 cosine=0.999906682 norm=1.000253
+ok   Service A text-65: HTTP 200 strict JSON without error
+ok   Service A text-65: data[0].embedding has 64 finite values
+ok   Service A text-65: embedding components follow bf16_prefix output
+ok   Service A text-65: bf16_prefix L2 norm within 0.005 (norm=1.000570)
+ok   Service A text-65: cosine vs official PyTorch FP32 >= 0.999 (got 0.999940)
+ok   Service A text-65: model/object/index/dimension/normalization fields match
+ok   Service A text-65: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-65: response exposes the real 64-token chunk kernel contract
+ok   Service A text-65: usage.prompt_tokens/total_tokens report actually evaluated tokens 65
+ok   Service A text-65: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-65: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=2
+  Service A text-65 dim=64 tokens=65/65 chunks=2 cosine=0.999939600 norm=1.000570
+ok   Service A text-65: HTTP 200 strict JSON without error
+ok   Service A text-65: data[0].embedding has 128 finite values
+ok   Service A text-65: embedding components follow bf16_prefix output
+ok   Service A text-65: bf16_prefix L2 norm within 0.005 (norm=1.000030)
+ok   Service A text-65: cosine vs official PyTorch FP32 >= 0.999 (got 0.999937)
+ok   Service A text-65: model/object/index/dimension/normalization fields match
+ok   Service A text-65: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-65: response exposes the real 64-token chunk kernel contract
+ok   Service A text-65: usage.prompt_tokens/total_tokens report actually evaluated tokens 65
+ok   Service A text-65: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-65: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=2
+  Service A text-65 dim=128 tokens=65/65 chunks=2 cosine=0.999936544 norm=1.000030
+ok   Service A text-65: HTTP 200 strict JSON without error
+ok   Service A text-65: data[0].embedding has 256 finite values
+ok   Service A text-65: embedding components follow bf16_prefix output
+ok   Service A text-65: bf16_prefix L2 norm within 0.005 (norm=1.000300)
+ok   Service A text-65: cosine vs official PyTorch FP32 >= 0.999 (got 0.999924)
+ok   Service A text-65: model/object/index/dimension/normalization fields match
+ok   Service A text-65: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-65: response exposes the real 64-token chunk kernel contract
+ok   Service A text-65: usage.prompt_tokens/total_tokens report actually evaluated tokens 65
+ok   Service A text-65: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-65: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=2
+  Service A text-65 dim=256 tokens=65/65 chunks=2 cosine=0.999923786 norm=1.000300
+ok   Service A text-65: HTTP 200 strict JSON without error
+ok   Service A text-65: data[0].embedding has 512 finite values
+ok   Service A text-65: embedding components follow bf16_prefix output
+ok   Service A text-65: bf16_prefix L2 norm within 0.005 (norm=0.999977)
+ok   Service A text-65: cosine vs official PyTorch FP32 >= 0.999 (got 0.999914)
+ok   Service A text-65: model/object/index/dimension/normalization fields match
+ok   Service A text-65: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-65: response exposes the real 64-token chunk kernel contract
+ok   Service A text-65: usage.prompt_tokens/total_tokens report actually evaluated tokens 65
+ok   Service A text-65: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-65: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=2
+  Service A text-65 dim=512 tokens=65/65 chunks=2 cosine=0.999914298 norm=0.999977
+ok   Service A after text-65: valid short baseline request recovers byte-identical after long requests/rejections
+ok   Service A text-512: HTTP 200 strict JSON without error
+ok   Service A text-512: data[0].embedding has 1024 finite values
+ok   Service A text-512: embedding components follow bf16_prefix output
+ok   Service A text-512: bf16_prefix L2 norm within 0.005 (norm=0.999940)
+ok   Service A text-512: cosine vs official PyTorch FP32 >= 0.999 (got 0.999863)
+ok   Service A text-512: model/object/index/dimension/normalization fields match
+ok   Service A text-512: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-512: response exposes the real 64-token chunk kernel contract
+ok   Service A text-512: usage.prompt_tokens/total_tokens report actually evaluated tokens 512
+ok   Service A text-512: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-512: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=8
+  Service A text-512 dim=1024 tokens=512/512 chunks=8 cosine=0.999862582 norm=0.999940
+ok   Service A text-512: HTTP 200 strict JSON without error
+ok   Service A text-512: data[0].embedding has 64 finite values
+ok   Service A text-512: embedding components follow bf16_prefix output
+ok   Service A text-512: bf16_prefix L2 norm within 0.005 (norm=0.999326)
+ok   Service A text-512: cosine vs official PyTorch FP32 >= 0.999 (got 0.999913)
+ok   Service A text-512: model/object/index/dimension/normalization fields match
+ok   Service A text-512: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-512: response exposes the real 64-token chunk kernel contract
+ok   Service A text-512: usage.prompt_tokens/total_tokens report actually evaluated tokens 512
+ok   Service A text-512: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-512: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=8
+  Service A text-512 dim=64 tokens=512/512 chunks=8 cosine=0.999913249 norm=0.999326
+ok   Service A text-512: HTTP 200 strict JSON without error
+ok   Service A text-512: data[0].embedding has 128 finite values
+ok   Service A text-512: embedding components follow bf16_prefix output
+ok   Service A text-512: bf16_prefix L2 norm within 0.005 (norm=0.999478)
+ok   Service A text-512: cosine vs official PyTorch FP32 >= 0.999 (got 0.999885)
+ok   Service A text-512: model/object/index/dimension/normalization fields match
+ok   Service A text-512: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-512: response exposes the real 64-token chunk kernel contract
+ok   Service A text-512: usage.prompt_tokens/total_tokens report actually evaluated tokens 512
+ok   Service A text-512: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-512: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=8
+  Service A text-512 dim=128 tokens=512/512 chunks=8 cosine=0.999884772 norm=0.999478
+ok   Service A text-512: HTTP 200 strict JSON without error
+ok   Service A text-512: data[0].embedding has 256 finite values
+ok   Service A text-512: embedding components follow bf16_prefix output
+ok   Service A text-512: bf16_prefix L2 norm within 0.005 (norm=1.000124)
+ok   Service A text-512: cosine vs official PyTorch FP32 >= 0.999 (got 0.999878)
+ok   Service A text-512: model/object/index/dimension/normalization fields match
+ok   Service A text-512: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-512: response exposes the real 64-token chunk kernel contract
+ok   Service A text-512: usage.prompt_tokens/total_tokens report actually evaluated tokens 512
+ok   Service A text-512: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-512: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=8
+  Service A text-512 dim=256 tokens=512/512 chunks=8 cosine=0.999877511 norm=1.000124
+ok   Service A text-512: HTTP 200 strict JSON without error
+ok   Service A text-512: data[0].embedding has 512 finite values
+ok   Service A text-512: embedding components follow bf16_prefix output
+ok   Service A text-512: bf16_prefix L2 norm within 0.005 (norm=0.999962)
+ok   Service A text-512: cosine vs official PyTorch FP32 >= 0.999 (got 0.999860)
+ok   Service A text-512: model/object/index/dimension/normalization fields match
+ok   Service A text-512: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-512: response exposes the real 64-token chunk kernel contract
+ok   Service A text-512: usage.prompt_tokens/total_tokens report actually evaluated tokens 512
+ok   Service A text-512: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-512: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=8
+  Service A text-512 dim=512 tokens=512/512 chunks=8 cosine=0.999859890 norm=0.999962
+ok   Service A after text-512: valid short baseline request recovers byte-identical after long requests/rejections
+ok   Service A text-2048: HTTP 200 strict JSON without error
+ok   Service A text-2048: data[0].embedding has 1024 finite values
+ok   Service A text-2048: embedding components follow bf16_prefix output
+ok   Service A text-2048: bf16_prefix L2 norm within 0.005 (norm=1.000091)
+ok   Service A text-2048: cosine vs official PyTorch FP32 >= 0.999 (got 0.999870)
+ok   Service A text-2048: model/object/index/dimension/normalization fields match
+ok   Service A text-2048: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-2048: response exposes the real 64-token chunk kernel contract
+ok   Service A text-2048: usage.prompt_tokens/total_tokens report actually evaluated tokens 2048
+ok   Service A text-2048: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-2048: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=32
+  Service A text-2048 dim=1024 tokens=2048/2048 chunks=32 cosine=0.999869551 norm=1.000091
+ok   Service A text-2048: HTTP 200 strict JSON without error
+ok   Service A text-2048: data[0].embedding has 64 finite values
+ok   Service A text-2048: embedding components follow bf16_prefix output
+ok   Service A text-2048: bf16_prefix L2 norm within 0.005 (norm=1.000985)
+ok   Service A text-2048: cosine vs official PyTorch FP32 >= 0.999 (got 0.999919)
+ok   Service A text-2048: model/object/index/dimension/normalization fields match
+ok   Service A text-2048: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-2048: response exposes the real 64-token chunk kernel contract
+ok   Service A text-2048: usage.prompt_tokens/total_tokens report actually evaluated tokens 2048
+ok   Service A text-2048: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-2048: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=32
+  Service A text-2048 dim=64 tokens=2048/2048 chunks=32 cosine=0.999919487 norm=1.000985
+ok   Service A text-2048: HTTP 200 strict JSON without error
+ok   Service A text-2048: data[0].embedding has 128 finite values
+ok   Service A text-2048: embedding components follow bf16_prefix output
+ok   Service A text-2048: bf16_prefix L2 norm within 0.005 (norm=0.999353)
+ok   Service A text-2048: cosine vs official PyTorch FP32 >= 0.999 (got 0.999906)
+ok   Service A text-2048: model/object/index/dimension/normalization fields match
+ok   Service A text-2048: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-2048: response exposes the real 64-token chunk kernel contract
+ok   Service A text-2048: usage.prompt_tokens/total_tokens report actually evaluated tokens 2048
+ok   Service A text-2048: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-2048: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=32
+  Service A text-2048 dim=128 tokens=2048/2048 chunks=32 cosine=0.999906499 norm=0.999353
+ok   Service A text-2048: HTTP 200 strict JSON without error
+ok   Service A text-2048: data[0].embedding has 256 finite values
+ok   Service A text-2048: embedding components follow bf16_prefix output
+ok   Service A text-2048: bf16_prefix L2 norm within 0.005 (norm=0.999758)
+ok   Service A text-2048: cosine vs official PyTorch FP32 >= 0.999 (got 0.999887)
+ok   Service A text-2048: model/object/index/dimension/normalization fields match
+ok   Service A text-2048: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-2048: response exposes the real 64-token chunk kernel contract
+ok   Service A text-2048: usage.prompt_tokens/total_tokens report actually evaluated tokens 2048
+ok   Service A text-2048: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-2048: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=32
+  Service A text-2048 dim=256 tokens=2048/2048 chunks=32 cosine=0.999887300 norm=0.999758
+ok   Service A text-2048: HTTP 200 strict JSON without error
+ok   Service A text-2048: data[0].embedding has 512 finite values
+ok   Service A text-2048: embedding components follow bf16_prefix output
+ok   Service A text-2048: bf16_prefix L2 norm within 0.005 (norm=1.000096)
+ok   Service A text-2048: cosine vs official PyTorch FP32 >= 0.999 (got 0.999869)
+ok   Service A text-2048: model/object/index/dimension/normalization fields match
+ok   Service A text-2048: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-2048: response exposes the real 64-token chunk kernel contract
+ok   Service A text-2048: usage.prompt_tokens/total_tokens report actually evaluated tokens 2048
+ok   Service A text-2048: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-2048: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=32
+  Service A text-2048 dim=512 tokens=2048/2048 chunks=32 cosine=0.999868808 norm=1.000096
+ok   Service A after text-2048: valid short baseline request recovers byte-identical after long requests/rejections
+ok   Service A text-8192: HTTP 200 strict JSON without error
+ok   Service A text-8192: data[0].embedding has 1024 finite values
+ok   Service A text-8192: embedding components follow bf16_prefix output
+ok   Service A text-8192: bf16_prefix L2 norm within 0.005 (norm=1.000246)
+ok   Service A text-8192: cosine vs official PyTorch FP32 >= 0.999 (got 0.999764)
+ok   Service A text-8192: model/object/index/dimension/normalization fields match
+ok   Service A text-8192: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-8192: response exposes the real 64-token chunk kernel contract
+ok   Service A text-8192: usage.prompt_tokens/total_tokens report actually evaluated tokens 8192
+ok   Service A text-8192: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-8192: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=128
+  Service A text-8192 dim=1024 tokens=8192/8192 chunks=128 cosine=0.999764442 norm=1.000246
+ok   Service A text-8192: HTTP 200 strict JSON without error
+ok   Service A text-8192: data[0].embedding has 64 finite values
+ok   Service A text-8192: embedding components follow bf16_prefix output
+ok   Service A text-8192: bf16_prefix L2 norm within 0.005 (norm=0.999626)
+ok   Service A text-8192: cosine vs official PyTorch FP32 >= 0.999 (got 0.999872)
+ok   Service A text-8192: model/object/index/dimension/normalization fields match
+ok   Service A text-8192: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-8192: response exposes the real 64-token chunk kernel contract
+ok   Service A text-8192: usage.prompt_tokens/total_tokens report actually evaluated tokens 8192
+ok   Service A text-8192: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-8192: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=128
+  Service A text-8192 dim=64 tokens=8192/8192 chunks=128 cosine=0.999872194 norm=0.999626
+ok   Service A text-8192: HTTP 200 strict JSON without error
+ok   Service A text-8192: data[0].embedding has 128 finite values
+ok   Service A text-8192: embedding components follow bf16_prefix output
+ok   Service A text-8192: bf16_prefix L2 norm within 0.005 (norm=0.999635)
+ok   Service A text-8192: cosine vs official PyTorch FP32 >= 0.999 (got 0.999841)
+ok   Service A text-8192: model/object/index/dimension/normalization fields match
+ok   Service A text-8192: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-8192: response exposes the real 64-token chunk kernel contract
+ok   Service A text-8192: usage.prompt_tokens/total_tokens report actually evaluated tokens 8192
+ok   Service A text-8192: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-8192: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=128
+  Service A text-8192 dim=128 tokens=8192/8192 chunks=128 cosine=0.999841464 norm=0.999635
+ok   Service A text-8192: HTTP 200 strict JSON without error
+ok   Service A text-8192: data[0].embedding has 256 finite values
+ok   Service A text-8192: embedding components follow bf16_prefix output
+ok   Service A text-8192: bf16_prefix L2 norm within 0.005 (norm=0.999856)
+ok   Service A text-8192: cosine vs official PyTorch FP32 >= 0.999 (got 0.999809)
+ok   Service A text-8192: model/object/index/dimension/normalization fields match
+ok   Service A text-8192: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-8192: response exposes the real 64-token chunk kernel contract
+ok   Service A text-8192: usage.prompt_tokens/total_tokens report actually evaluated tokens 8192
+ok   Service A text-8192: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-8192: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=128
+  Service A text-8192 dim=256 tokens=8192/8192 chunks=128 cosine=0.999809227 norm=0.999856
+ok   Service A text-8192: HTTP 200 strict JSON without error
+ok   Service A text-8192: data[0].embedding has 512 finite values
+ok   Service A text-8192: embedding components follow bf16_prefix output
+ok   Service A text-8192: bf16_prefix L2 norm within 0.005 (norm=1.000133)
+ok   Service A text-8192: cosine vs official PyTorch FP32 >= 0.999 (got 0.999768)
+ok   Service A text-8192: model/object/index/dimension/normalization fields match
+ok   Service A text-8192: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-8192: response exposes the real 64-token chunk kernel contract
+ok   Service A text-8192: usage.prompt_tokens/total_tokens report actually evaluated tokens 8192
+ok   Service A text-8192: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-8192: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=128
+  Service A text-8192 dim=512 tokens=8192/8192 chunks=128 cosine=0.999767992 norm=1.000133
+ok   Service A after text-8192: valid short baseline request recovers byte-identical after long requests/rejections
+ok   Service A text-32768: HTTP 200 strict JSON without error
+ok   Service A text-32768: data[0].embedding has 1024 finite values
+ok   Service A text-32768: embedding components follow bf16_prefix output
+ok   Service A text-32768: bf16_prefix L2 norm within 0.005 (norm=0.999919)
+ok   Service A text-32768: cosine vs official PyTorch FP32 >= 0.999 (got 0.999716)
+ok   Service A text-32768: model/object/index/dimension/normalization fields match
+ok   Service A text-32768: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-32768: response exposes the real 64-token chunk kernel contract
+ok   Service A text-32768: usage.prompt_tokens/total_tokens report actually evaluated tokens 32768
+ok   Service A text-32768: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-32768: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=512
+  Service A text-32768 dim=1024 tokens=32768/32768 chunks=512 cosine=0.999716493 norm=0.999919
+ok   Service A text-32768: HTTP 200 strict JSON without error
+ok   Service A text-32768: data[0].embedding has 64 finite values
+ok   Service A text-32768: embedding components follow bf16_prefix output
+ok   Service A text-32768: bf16_prefix L2 norm within 0.005 (norm=1.000133)
+ok   Service A text-32768: cosine vs official PyTorch FP32 >= 0.999 (got 0.999805)
+ok   Service A text-32768: model/object/index/dimension/normalization fields match
+ok   Service A text-32768: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-32768: response exposes the real 64-token chunk kernel contract
+ok   Service A text-32768: usage.prompt_tokens/total_tokens report actually evaluated tokens 32768
+ok   Service A text-32768: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-32768: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=512
+  Service A text-32768 dim=64 tokens=32768/32768 chunks=512 cosine=0.999804766 norm=1.000133
+ok   Service A text-32768: HTTP 200 strict JSON without error
+ok   Service A text-32768: data[0].embedding has 128 finite values
+ok   Service A text-32768: embedding components follow bf16_prefix output
+ok   Service A text-32768: bf16_prefix L2 norm within 0.005 (norm=1.000678)
+ok   Service A text-32768: cosine vs official PyTorch FP32 >= 0.999 (got 0.999797)
+ok   Service A text-32768: model/object/index/dimension/normalization fields match
+ok   Service A text-32768: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-32768: response exposes the real 64-token chunk kernel contract
+ok   Service A text-32768: usage.prompt_tokens/total_tokens report actually evaluated tokens 32768
+ok   Service A text-32768: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-32768: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=512
+  Service A text-32768 dim=128 tokens=32768/32768 chunks=512 cosine=0.999796697 norm=1.000678
+ok   Service A text-32768: HTTP 200 strict JSON without error
+ok   Service A text-32768: data[0].embedding has 256 finite values
+ok   Service A text-32768: embedding components follow bf16_prefix output
+ok   Service A text-32768: bf16_prefix L2 norm within 0.005 (norm=0.999781)
+ok   Service A text-32768: cosine vs official PyTorch FP32 >= 0.999 (got 0.999758)
+ok   Service A text-32768: model/object/index/dimension/normalization fields match
+ok   Service A text-32768: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-32768: response exposes the real 64-token chunk kernel contract
+ok   Service A text-32768: usage.prompt_tokens/total_tokens report actually evaluated tokens 32768
+ok   Service A text-32768: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-32768: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=512
+  Service A text-32768 dim=256 tokens=32768/32768 chunks=512 cosine=0.999758415 norm=0.999781
+ok   Service A text-32768: HTTP 200 strict JSON without error
+ok   Service A text-32768: data[0].embedding has 512 finite values
+ok   Service A text-32768: embedding components follow bf16_prefix output
+ok   Service A text-32768: bf16_prefix L2 norm within 0.005 (norm=0.999847)
+ok   Service A text-32768: cosine vs official PyTorch FP32 >= 0.999 (got 0.999723)
+ok   Service A text-32768: model/object/index/dimension/normalization fields match
+ok   Service A text-32768: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service A text-32768: response exposes the real 64-token chunk kernel contract
+ok   Service A text-32768: usage.prompt_tokens/total_tokens report actually evaluated tokens 32768
+ok   Service A text-32768: top-level truncated/original_tokens reflect the real token budget
+ok   Service A text-32768: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=512
+  Service A text-32768 dim=512 tokens=32768/32768 chunks=512 cosine=0.999722722 norm=0.999847
+ok   Service A after text-32768: valid short baseline request recovers byte-identical after long requests/rejections
+ok   Service A mixed batch: HTTP 200 strict JSON without error
+ok   Service A mixed batch: response has one vector per input item
+ok   Service A mixed batch: batch response exposes context_limit/max_context/allow_truncate/policy
+ok   Service A mixed batch: batch usage sums actually evaluated tokens (2754)
+ok   Service A mixed batch item 0: ordered finite 64-d vector
+ok   Service A mixed batch item 0: cosine vs official reference >= 0.999 (got 0.999919)
+ok   Service A mixed batch item 0: independent truncation/original/evaluated/chunks and bf16 norm metadata
+  Service A mixed batch item=0 case=text-64 dim=64 evaluated=64 original=64 chunks=1 cosine=0.999918727
+ok   Service A mixed batch item 1: ordered finite 64-d vector
+ok   Service A mixed batch item 1: cosine vs official reference >= 0.999 (got 0.999940)
+ok   Service A mixed batch item 1: independent truncation/original/evaluated/chunks and bf16 norm metadata
+  Service A mixed batch item=1 case=text-65 dim=64 evaluated=65 original=65 chunks=2 cosine=0.999939600
+ok   Service A mixed batch item 2: ordered finite 64-d vector
+ok   Service A mixed batch item 2: cosine vs official reference >= 0.999 (got 0.999919)
+ok   Service A mixed batch item 2: independent truncation/original/evaluated/chunks and bf16 norm metadata
+  Service A mixed batch item=2 case=text-2048 dim=64 evaluated=2048 original=2048 chunks=32 cosine=0.999919487
+ok   Service A mixed batch item 3: ordered finite 64-d vector
+ok   Service A mixed batch item 3: cosine vs official reference >= 0.999 (got 0.999940)
+ok   Service A mixed batch item 3: independent truncation/original/evaluated/chunks and bf16 norm metadata
+  Service A mixed batch item=3 case=text-65 dim=64 evaluated=65 original=65 chunks=2 cosine=0.999939600
+ok   Service A mixed batch item 4: ordered finite 64-d vector
+ok   Service A mixed batch item 4: cosine vs official reference >= 0.999 (got 0.999913)
+ok   Service A mixed batch item 4: independent truncation/original/evaluated/chunks and bf16 norm metadata
+  Service A mixed batch item=4 case=text-512 dim=64 evaluated=512 original=512 chunks=8 cosine=0.999913249
+ok   Service A after mixed batch: valid short baseline request recovers byte-identical after long requests/rejections
+ok   Service A overlong 32769 tokens rejected HTTP 400 naming real count, 32768 limit and --allow-truncate; no partial data
+  overlong error: input is too long: 32769 tokens (native WeMM user-turn template plus trailing <embedding> marker, including any configured task prompt) exceeds the configured 32768-token context limit; start the service with --allow-truncate to explicitly truncate overlong inputs (no silent truncation)
+ok   Service A overlong batch element at index 1 rejects whole batch 400 with no partial data
+ok   Service A after overlong rejections: valid short baseline request recovers byte-identical after long requests/rejections
+ok   Service A shuts down cleanly on SIGTERM (exit 0)
+ok   Service A startup log records context_length=32768 max_context_length=32768 allow_truncate=false
+ok   Service A log records 512 stateful chunks for the 32768-token text request
+ok   Service A log records overlong rejection with real 32769 count and 32768 limit
+
+[Service B: explicit -c 512 --allow-truncate; exact vs truncated, MRL, batch]
+ok   Service B (-c 512 --allow-truncate) becomes ready
+  ready_ms=13377 port=52845 pid=93339
+ok   Service B /props is HTTP 200 strict JSON
+ok   Service B /props reports context_length=512, max_context_length=32768, allow_truncate=true, truncation_policy=explicit-truncate-to-context-limit, real 64-token chunks and bf16_prefix
+ok   Service B text-512: HTTP 200 strict JSON without error
+ok   Service B text-512: data[0].embedding has 1024 finite values
+ok   Service B text-512: embedding components follow bf16_prefix output
+ok   Service B text-512: bf16_prefix L2 norm within 0.005 (norm=0.999940)
+ok   Service B text-512: cosine vs official PyTorch FP32 >= 0.999 (got 0.999863)
+ok   Service B text-512: model/object/index/dimension/normalization fields match
+ok   Service B text-512: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service B text-512: response exposes the real 64-token chunk kernel contract
+ok   Service B text-512: usage.prompt_tokens/total_tokens report actually evaluated tokens 512
+ok   Service B text-512: top-level truncated/original_tokens reflect the real token budget
+ok   Service B text-512: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=8
+  Service B text-512 dim=1024 tokens=512/512 chunks=8 cosine=0.999862582 norm=0.999940
+ok   Service B text-2048->512: HTTP 200 strict JSON without error
+ok   Service B text-2048->512: data[0].embedding has 1024 finite values
+ok   Service B text-2048->512: embedding components follow bf16_prefix output
+ok   Service B text-2048->512: bf16_prefix L2 norm within 0.005 (norm=1.000185)
+ok   Service B text-2048->512: cosine vs official PyTorch FP32 >= 0.999 (got 0.999896)
+ok   Service B text-2048->512: model/object/index/dimension/normalization fields match
+ok   Service B text-2048->512: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service B text-2048->512: response exposes the real 64-token chunk kernel contract
+ok   Service B text-2048->512: usage.prompt_tokens/total_tokens report actually evaluated tokens 512
+ok   Service B text-2048->512: top-level truncated/original_tokens reflect the real token budget
+ok   Service B text-2048->512: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=8
+  Service B text-2048->512 dim=1024 tokens=512/2048 chunks=8 cosine=0.999895905 norm=1.000185
+ok   Service B text-2048->512 MRL64: HTTP 200 strict JSON without error
+ok   Service B text-2048->512 MRL64: data[0].embedding has 64 finite values
+ok   Service B text-2048->512 MRL64: embedding components follow bf16_prefix output
+ok   Service B text-2048->512 MRL64: bf16_prefix L2 norm within 0.005 (norm=0.999786)
+ok   Service B text-2048->512 MRL64: cosine vs official PyTorch FP32 >= 0.999 (got 0.999923)
+ok   Service B text-2048->512 MRL64: model/object/index/dimension/normalization fields match
+ok   Service B text-2048->512 MRL64: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service B text-2048->512 MRL64: response exposes the real 64-token chunk kernel contract
+ok   Service B text-2048->512 MRL64: usage.prompt_tokens/total_tokens report actually evaluated tokens 512
+ok   Service B text-2048->512 MRL64: top-level truncated/original_tokens reflect the real token budget
+ok   Service B text-2048->512 MRL64: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=8
+  Service B text-2048->512 MRL64 dim=64 tokens=512/2048 chunks=8 cosine=0.999922519 norm=0.999786
+ok   Service B text-8192->512: HTTP 200 strict JSON without error
+ok   Service B text-8192->512: data[0].embedding has 1024 finite values
+ok   Service B text-8192->512: embedding components follow bf16_prefix output
+ok   Service B text-8192->512: bf16_prefix L2 norm within 0.005 (norm=1.000185)
+ok   Service B text-8192->512: cosine vs official PyTorch FP32 >= 0.999 (got 0.999896)
+ok   Service B text-8192->512: model/object/index/dimension/normalization fields match
+ok   Service B text-8192->512: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service B text-8192->512: response exposes the real 64-token chunk kernel contract
+ok   Service B text-8192->512: usage.prompt_tokens/total_tokens report actually evaluated tokens 512
+ok   Service B text-8192->512: top-level truncated/original_tokens reflect the real token budget
+ok   Service B text-8192->512: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=8
+  Service B text-8192->512 dim=1024 tokens=512/8192 chunks=8 cosine=0.999895905 norm=1.000185
+ok   Service B text-32768->512: HTTP 200 strict JSON without error
+ok   Service B text-32768->512: data[0].embedding has 1024 finite values
+ok   Service B text-32768->512: embedding components follow bf16_prefix output
+ok   Service B text-32768->512: bf16_prefix L2 norm within 0.005 (norm=1.000185)
+ok   Service B text-32768->512: cosine vs official PyTorch FP32 >= 0.999 (got 0.999896)
+ok   Service B text-32768->512: model/object/index/dimension/normalization fields match
+ok   Service B text-32768->512: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service B text-32768->512: response exposes the real 64-token chunk kernel contract
+ok   Service B text-32768->512: usage.prompt_tokens/total_tokens report actually evaluated tokens 512
+ok   Service B text-32768->512: top-level truncated/original_tokens reflect the real token budget
+ok   Service B text-32768->512: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=8
+  Service B text-32768->512 dim=1024 tokens=512/32768 chunks=8 cosine=0.999895905 norm=1.000185
+ok   Service B mixed truncation batch: HTTP 200 strict JSON without error
+ok   Service B mixed truncation batch: response has one vector per input item
+ok   Service B mixed truncation batch: batch response exposes context_limit/max_context/allow_truncate/policy
+ok   Service B mixed truncation batch: batch usage sums actually evaluated tokens (1601)
+ok   Service B mixed truncation batch item 0: ordered finite 1024-d vector
+ok   Service B mixed truncation batch item 0: cosine vs official reference >= 0.999 (got 0.999907)
+ok   Service B mixed truncation batch item 0: independent truncation/original/evaluated/chunks and bf16 norm metadata
+  Service B mixed truncation batch item=0 case=text-65 dim=1024 evaluated=65 original=65 chunks=2 cosine=0.999906682
+ok   Service B mixed truncation batch item 1: ordered finite 1024-d vector
+ok   Service B mixed truncation batch item 1: cosine vs official reference >= 0.999 (got 0.999896)
+ok   Service B mixed truncation batch item 1: independent truncation/original/evaluated/chunks and bf16 norm metadata
+  Service B mixed truncation batch item=1 case=text-2048-truncated-512 dim=1024 evaluated=512 original=2048 chunks=8 cosine=0.999895905
+ok   Service B mixed truncation batch item 2: ordered finite 1024-d vector
+ok   Service B mixed truncation batch item 2: cosine vs official reference >= 0.999 (got 0.999863)
+ok   Service B mixed truncation batch item 2: independent truncation/original/evaluated/chunks and bf16 norm metadata
+  Service B mixed truncation batch item=2 case=text-512 dim=1024 evaluated=512 original=512 chunks=8 cosine=0.999862582
+ok   Service B mixed truncation batch item 3: ordered finite 1024-d vector
+ok   Service B mixed truncation batch item 3: cosine vs official reference >= 0.999 (got 0.999896)
+ok   Service B mixed truncation batch item 3: independent truncation/original/evaluated/chunks and bf16 norm metadata
+  Service B mixed truncation batch item=3 case=text-2048-truncated-512 dim=1024 evaluated=512 original=32768 chunks=8 cosine=0.999895905
+ok   Service B after truncating batch: valid short baseline request recovers byte-identical after long requests/rejections
+ok   Service B shuts down cleanly on SIGTERM (exit 0)
+ok   Service B startup log records explicit 512 context and allow_truncate=true
+ok   Service B log records truncated request metadata: evaluated 512, original 2048, chunks 8
+
+[Service C: default -c 0 (32768) + --allow-truncate; overlong 32769 -> 32768]
+ok   Service C (default context 32768 + --allow-truncate) becomes ready
+  ready_ms=10600 port=53274 pid=93498
+ok   Service C /props is HTTP 200 strict JSON
+ok   Service C /props reports context_length=32768, max_context_length=32768, allow_truncate=true, truncation_policy=explicit-truncate-to-context-limit, real 64-token chunks and bf16_prefix
+ok   Service C text-32769->32768: HTTP 200 strict JSON without error
+ok   Service C text-32769->32768: data[0].embedding has 1024 finite values
+ok   Service C text-32769->32768: embedding components follow bf16_prefix output
+ok   Service C text-32769->32768: bf16_prefix L2 norm within 0.005 (norm=0.999919)
+ok   Service C text-32769->32768: cosine vs official PyTorch FP32 >= 0.999 (got 0.999716)
+ok   Service C text-32769->32768: model/object/index/dimension/normalization fields match
+ok   Service C text-32769->32768: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service C text-32769->32768: response exposes the real 64-token chunk kernel contract
+ok   Service C text-32769->32768: usage.prompt_tokens/total_tokens report actually evaluated tokens 32768
+ok   Service C text-32769->32768: top-level truncated/original_tokens reflect the real token budget
+ok   Service C text-32769->32768: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=512
+  Service C text-32769->32768 dim=1024 tokens=32768/32769 chunks=512 cosine=0.999716493 norm=0.999919
+ok   Service C truncated-max vector matches the official vector alias for text-32769-truncated-32768
+ok   Service C text-65 unchanged: HTTP 200 strict JSON without error
+ok   Service C text-65 unchanged: data[0].embedding has 1024 finite values
+ok   Service C text-65 unchanged: embedding components follow bf16_prefix output
+ok   Service C text-65 unchanged: bf16_prefix L2 norm within 0.005 (norm=1.000253)
+ok   Service C text-65 unchanged: cosine vs official PyTorch FP32 >= 0.999 (got 0.999907)
+ok   Service C text-65 unchanged: model/object/index/dimension/normalization fields match
+ok   Service C text-65 unchanged: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service C text-65 unchanged: response exposes the real 64-token chunk kernel contract
+ok   Service C text-65 unchanged: usage.prompt_tokens/total_tokens report actually evaluated tokens 65
+ok   Service C text-65 unchanged: top-level truncated/original_tokens reflect the real token budget
+ok   Service C text-65 unchanged: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=2
+  Service C text-65 unchanged dim=1024 tokens=65/65 chunks=2 cosine=0.999906682 norm=1.000253
+ok   Service C after max truncation: valid short baseline request recovers byte-identical after long requests/rejections
+ok   Service C shuts down cleanly on SIGTERM (exit 0)
+ok   Service C startup log records default 32768 with allow_truncate=true
+ok   Service C log records 32769->32768 truncation across 512 stateful chunks
+
+[Service D: -c 64 --allow-truncate; 64-token chunk boundary truncation]
+ok   Service D (-c 64 --allow-truncate) becomes ready
+  ready_ms=12929 port=55717 pid=96194
+ok   Service D /props is HTTP 200 strict JSON
+ok   Service D /props reports context_length=64, max_context_length=32768, allow_truncate=true, truncation_policy=explicit-truncate-to-context-limit, real 64-token chunks and bf16_prefix
+ok   Service D text-65->64: HTTP 200 strict JSON without error
+ok   Service D text-65->64: data[0].embedding has 1024 finite values
+ok   Service D text-65->64: embedding components follow bf16_prefix output
+ok   Service D text-65->64: bf16_prefix L2 norm within 0.005 (norm=1.000043)
+ok   Service D text-65->64: cosine vs official PyTorch FP32 >= 0.999 (got 0.999914)
+ok   Service D text-65->64: model/object/index/dimension/normalization fields match
+ok   Service D text-65->64: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service D text-65->64: response exposes the real 64-token chunk kernel contract
+ok   Service D text-65->64: usage.prompt_tokens/total_tokens report actually evaluated tokens 64
+ok   Service D text-65->64: top-level truncated/original_tokens reflect the real token budget
+ok   Service D text-65->64: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=1
+  Service D text-65->64 dim=1024 tokens=64/65 chunks=1 cosine=0.999913843 norm=1.000043
+ok   Service D text-64 exact: HTTP 200 strict JSON without error
+ok   Service D text-64 exact: data[0].embedding has 1024 finite values
+ok   Service D text-64 exact: embedding components follow bf16_prefix output
+ok   Service D text-64 exact: bf16_prefix L2 norm within 0.005 (norm=1.000230)
+ok   Service D text-64 exact: cosine vs official PyTorch FP32 >= 0.999 (got 0.999901)
+ok   Service D text-64 exact: model/object/index/dimension/normalization fields match
+ok   Service D text-64 exact: response exposes context_limit/max_context/allow_truncate/truncation_policy
+ok   Service D text-64 exact: response exposes the real 64-token chunk kernel contract
+ok   Service D text-64 exact: usage.prompt_tokens/total_tokens report actually evaluated tokens 64
+ok   Service D text-64 exact: top-level truncated/original_tokens reflect the real token budget
+ok   Service D text-64 exact: data[0] exposes truncated/original_tokens/evaluated_tokens/chunks=1
+  Service D text-64 exact dim=1024 tokens=64/64 chunks=1 cosine=0.999901261 norm=1.000230
+ok   Service D boundary batch: HTTP 200 strict JSON without error
+ok   Service D boundary batch: response has one vector per input item
+ok   Service D boundary batch: batch response exposes context_limit/max_context/allow_truncate/policy
+ok   Service D boundary batch: batch usage sums actually evaluated tokens (128)
+ok   Service D boundary batch item 0: ordered finite 1024-d vector
+ok   Service D boundary batch item 0: cosine vs official reference >= 0.999 (got 0.999914)
+ok   Service D boundary batch item 0: independent truncation/original/evaluated/chunks and bf16 norm metadata
+  Service D boundary batch item=0 case=text-65-truncated-64 dim=1024 evaluated=64 original=65 chunks=1 cosine=0.999913843
+ok   Service D boundary batch item 1: ordered finite 1024-d vector
+ok   Service D boundary batch item 1: cosine vs official reference >= 0.999 (got 0.999901)
+ok   Service D boundary batch item 1: independent truncation/original/evaluated/chunks and bf16 norm metadata
+  Service D boundary batch item=1 case=text-64 dim=1024 evaluated=64 original=64 chunks=1 cosine=0.999901261
+ok   Service D shuts down cleanly on SIGTERM (exit 0)
+ok   Service D log records 65->64 truncation in one short-bucket chunk (96 ANE evaluations)
+
+517 checks, 0 failures
+EXIT=0

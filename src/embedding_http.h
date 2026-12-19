@@ -20,6 +20,8 @@ struct EmbeddingVector {
   bool truncated = false;
   std::string function_name;  // actually executed Core ML function (e.g. embed_128)
   std::size_t bucket_tokens = 0;
+  // T24: evaluated stateful chunk count for WeMM long-context text (1..512).
+  std::size_t chunk_count = 0;
 };
 
 enum class EmbedResultKind { kOk, kRejected, kInternalError, kNotImplemented };
@@ -108,16 +110,20 @@ class EmbeddingBackend {
                                          std::string *error) const = 0;
   // True when POST /v1/embeddings may accept a JSON array of raw-text strings.
   virtual bool supports_text_batches() const { return false; }
-  // Evaluates independent raw-text samples in order. The default implementation
-  // delegates each sample to embed_text (raw, prompt_name empty) without sharing
-  // per-sample state and prefixes any failure with its batch index so the whole
-  // request can be rejected. dimensions is the HTTP-validated MRL width: l2
-  // backends return native width and HTTP applies MRL, while native bf16_prefix
-  // backends pool every item at that width themselves.
+  // Raw-string compatibility wrapper over embed_text_batch: converts each
+  // string to a raw TextRequest with the homogeneous validated MRL width.
   virtual EmbedResultKind embed_raw_text_batch(const std::vector<std::string> &texts,
                                               std::vector<EmbeddingVector> *out,
                                               std::string *error,
                                               std::size_t dimensions = 0) const;
+  // T25d: Evaluates independent task-routed text samples in order. Each request
+  // carries its own input_type/prompt_name/dimensions; the default implementation
+  // delegates per sample to embed_text (keeping l2 backends' native width for the
+  // HTTP MRL step), clears output and prefixes any failure with its batch index.
+  // Backends may override with an atomic whole-batch path (WeMM does).
+  virtual EmbedResultKind embed_text_batch(const std::vector<TextRequest> &requests,
+                                           std::vector<EmbeddingVector> *out,
+                                           std::string *error) const;
   // Encodes one text after model-specific task routing. Raw requests keep the
   // exact embed_raw_text contract; backends that do not implement task
   // semantics explicitly reject non-raw input types or prompt_name.

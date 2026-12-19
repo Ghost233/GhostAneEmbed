@@ -1,0 +1,1009 @@
+# T26 pure C++ unit tests (no model/ANE by default)
+
+[GGUF qwen35 metadata -> WeMM config]
+ok   valid official qwen35 metadata accepted: 
+ok   geometry fields mapped from qwen35 metadata
+ok   recurrent_layers -> 18 linear_attention + 6 full_attention in official every-4th pattern
+ok   wemm.embedding_token_id and WeMM-0.9B bf16_prefix MRL contract populated
+ok   pooling/normalization/max_tokens/attention gate/rope contract populated
+ok   rope.freq_base and RMS epsilon carried from metadata
+ok   non-qwen35 architecture rejected: unsupported WeMM GGUF architecture: general.architecture='gemma-embedding2' (expected 'qwen35' for a WeMM-Embedding-Omni-0.9B GGUF text pack)
+ok   missing wemm.embedding_token_id rejected: GGUF metadata 'wemm.embedding_token_id' is missing or not an integer (expected the WeMM-Embedding-Omni-0.9B <embedding> token id 248077)
+ok   wrong block_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.block_count=23 (expected 24)
+ok   wrong embedding_length rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.embedding_length=512 (expected 1024)
+ok   wrong head_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.attention.head_count=16 (expected 8)
+ok   wrong ssm.group_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.group_count=8 (expected 16)
+ok   wrong ssm.inner_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.inner_size=1024 (expected 2048)
+ok   wrong rope.dimension_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.rope.dimension_count=128 (expected 64)
+ok   wrong vocab_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.vocab_size=151936 (expected 248078)
+ok   wrong full_attention_interval rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.full_attention_interval=2 (expected 4)
+ok   recurrent pattern mismatch rejected: GGUF metadata 'qwen35.attention.recurrent_layers' pattern mismatch at layer 1: got 0 (expected 1 for the official every-4th full-attention pattern)
+ok   wrong recurrent array length rejected: GGUF metadata 'qwen35.attention.recurrent_layers' must list 24 booleans/integers
+ok   non-finite epsilon rejected: GGUF metadata 'qwen35.attention.layer_norm_rms_epsilon' is missing or not a finite float (expected 0.000001)
+ok   embedding_token_id outside vocab rejected: WeMM GGUF config: embedding_token_id out of range
+
+[Canonical WeMM <-> llama.cpp qwen35 GGUF tensor mapping]
+ok   mapping table lists all 320 WeMM-0.9B text-trunk tensors
+ok   canonical and GGUF names are unique and round-trip lookup resolves the same entry
+ok   embed_tokens -> token_embd.weight with reversed ne dims
+ok   final norm -> output_norm.weight
+ok   input/post-attention layernorms -> attn_norm/post_attention_norm
+ok   GDN quantized/attention projections mapped to qwen35 attn_qkv/attn_gate/ssm_beta/ssm_alpha/ssm_out
+ok   conv1d/A_log/dt_bias/gated norm mapped to ssm_conv1d/ssm_a/ssm_dt.bias/ssm_norm
+ok   full-attention q/k/v/o/q_norm/k_norm mapped to attn_q/attn_k/attn_v/attn_output/attn_q_norm/attn_k_norm
+ok   MLP gate/up/down mapped to ffn_gate/ffn_up/ffn_down
+ok   only zero-centered RMSNorm weights use +1 subtraction; gated ssm_norm stays direct; ssm_a uses log(-v)
+ok   non-text and off-pattern tensor names are not mapped
+
+[WemmWeightSource GGUF logical decoding + per-tensor transforms]
+ok   F32 attn_norm decoded through logical canonical name: 
+ok   RMSNorm +1 source offset subtracted exactly in FP32
+ok   describe reports canonical 1-D shape and source dtype
+ok   all-F32 synthetic tensor classifies as f32-gguf: f32-gguf
+ok   Qwen3_5RMSNormGated ssm_norm.weight is read directly without subtracting one
+ok   ssm_a decoded: 
+ok   ssm_a -exp(A_log) inverted to A_log within FP32 exp/log rounding
+ok   non-negative ssm_a rejected as invalid llama.cpp qwen35 -exp(A_log) transform: tensor 'blk.1.ssm_a' (canonical 'model.language_model.layers.1.linear_attn.A_log') ssm_a transform requires finite negative -exp(A_log) values; found 1.000000
+ok   F16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   F16 classification = f16-gguf, got f16-gguf
+ok   BF16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   BF16 classification = bf16-gguf, got bf16-gguf
+ok   Q8_0 blocks decoded through gguf::q8_0_dequantize row-major canonical shape: 
+ok   Q8_0 classification = q8_0-gguf, got q8_0-gguf
+ok   row_to_float32 decodes only the requested Q8_0 canonical row
+ok   q2_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q2_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q2_k-gguf classification matches, got q2_k-gguf
+ok   q3_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q3_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q3_k-gguf classification matches, got q3_k-gguf
+ok   q4_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q4_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q4_k-gguf classification matches, got q4_k-gguf
+ok   q5_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q5_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q5_k-gguf classification matches, got q5_k-gguf
+ok   q6_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q6_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q6_k-gguf classification matches, got q6_k-gguf
+ok   quantized auxiliary/norm tensor rejected with tensor name and high-precision requirement: tensor 'blk.0.ssm_norm.weight' (canonical 'model.language_model.layers.0.linear_attn.norm.weight') is a norm/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   shape mismatch rejected naming tensor, expected and actual: tensor 'blk.0.attn_norm.weight' (canonical 'model.language_model.layers.0.input_layernorm.weight') has shape [512], expected [1024] ([1024] canonical)
+ok   missing mapped tensor rejected naming GGUF tensor: WeMM GGUF text pack is missing tensor 'blk.1.attn_norm.weight' (canonical 'model.language_model.layers.1.input_layernorm.weight')
+
+[GGUF text-pack inventory validation + mixed source_dtype]
+ok   metadata-only synthetic GGUF opens read-only: 
+ok   config parsed from metadata-only GGUF: 
+ok   inventory rejects missing text-trunk tensors naming token_embd.weight: WeMM GGUF text pack is missing tensor 'token_embd.weight' (canonical 'model.language_model.embed_tokens.weight')
+ok   synthetic media GGUF opens: 
+ok   vision/media tensor rejected as non-text outside T26 language pack scope: WeMM GGUF text pack contains unsupported non-text or extra tensor 'model.visual.blocks.0.attn.qkv.weight' (type BF16); T26 imports text-trunk language packs only (vision/audio/media tensors are rejected)
+ok   mixed Q6_K + BF16 + F32 synthetic model opens: 
+ok   mixed source_dtype summarises quantized tensor types as q6_k-gguf (embedding stays BF16), got q6_k-gguf
+ok   mixed K layout reports actual composition q4_k+q6_k-gguf, got q4_k+q6_k-gguf
+
+[WeMM GGUF source_dtype IndexSignature isolation across 5 bf16_prefix dimensions]
+ok   default BF16 safetensors keeps the legacy preimage without source_dtype
+ok   BF16 GGUF preimage appends |source_dtype=bf16-gguf
+ok   Q6_K GGUF preimage appends |source_dtype=q6_k-gguf
+ok   all 5 MRL dimensions (64/128/256/512/1024) isolate BF16 safetensors / BF16 GGUF / Q6_K GGUF / mixed K
+ok   explicit fp16 adds requested_quant after GGUF source_dtype
+
+[WeMM tokenizer from GGUF tokenizer.ggml.* metadata]
+ok   synthetic tokenizer metadata GGUF reads: 
+ok   tokenizer built from GGUF metadata: 
+ok   embedding token id and vocab size derived from tokenizer metadata
+ok   prompt template uses added special tokens and BPE merge 'a b' -> id 3, trailing <embedding>
+ok   longest added-token match recognizes <embedding> and appends trailing marker
+ok   unknown tokenizer.ggml.pre rejected: WeMM GGUF tokenizer.ggml.pre is missing or not 'qwen35'
+ok   unsupported tokenizer model rejected: WeMM GGUF tokenizer.ggml.model is missing or not 'gpt2'
+ok   missing <embedding> token rejected: WeMM GGUF tokenizer.ggml.tokens has no <embedding> token
+ok   token_type size mismatch rejected: WeMM GGUF tokenizer.ggml.token_type must be an integer array matching tokens (22 entries)
+ok   malformed merge rejected: WeMM GGUF tokenizer.ggml.merges[0] is malformed (expected 'left right' joined by a single space)
+ok   eos/embedding disagreement rejected: WeMM GGUF tokenizer.ggml.eos_token_id must equal the <embedding> token id 21
+
+88 checks, 0 failures
+
+# Optional read-only GGUF probes (no ANE; validate_wemm_gguf_file/config/inventory/transforms/manifest details)
+
+[GGUF qwen35 metadata -> WeMM config]
+ok   valid official qwen35 metadata accepted: 
+ok   geometry fields mapped from qwen35 metadata
+ok   recurrent_layers -> 18 linear_attention + 6 full_attention in official every-4th pattern
+ok   wemm.embedding_token_id and WeMM-0.9B bf16_prefix MRL contract populated
+ok   pooling/normalization/max_tokens/attention gate/rope contract populated
+ok   rope.freq_base and RMS epsilon carried from metadata
+ok   non-qwen35 architecture rejected: unsupported WeMM GGUF architecture: general.architecture='gemma-embedding2' (expected 'qwen35' for a WeMM-Embedding-Omni-0.9B GGUF text pack)
+ok   missing wemm.embedding_token_id rejected: GGUF metadata 'wemm.embedding_token_id' is missing or not an integer (expected the WeMM-Embedding-Omni-0.9B <embedding> token id 248077)
+ok   wrong block_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.block_count=23 (expected 24)
+ok   wrong embedding_length rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.embedding_length=512 (expected 1024)
+ok   wrong head_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.attention.head_count=16 (expected 8)
+ok   wrong ssm.group_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.group_count=8 (expected 16)
+ok   wrong ssm.inner_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.inner_size=1024 (expected 2048)
+ok   wrong rope.dimension_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.rope.dimension_count=128 (expected 64)
+ok   wrong vocab_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.vocab_size=151936 (expected 248078)
+ok   wrong full_attention_interval rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.full_attention_interval=2 (expected 4)
+ok   recurrent pattern mismatch rejected: GGUF metadata 'qwen35.attention.recurrent_layers' pattern mismatch at layer 1: got 0 (expected 1 for the official every-4th full-attention pattern)
+ok   wrong recurrent array length rejected: GGUF metadata 'qwen35.attention.recurrent_layers' must list 24 booleans/integers
+ok   non-finite epsilon rejected: GGUF metadata 'qwen35.attention.layer_norm_rms_epsilon' is missing or not a finite float (expected 0.000001)
+ok   embedding_token_id outside vocab rejected: WeMM GGUF config: embedding_token_id out of range
+
+[Canonical WeMM <-> llama.cpp qwen35 GGUF tensor mapping]
+ok   mapping table lists all 320 WeMM-0.9B text-trunk tensors
+ok   canonical and GGUF names are unique and round-trip lookup resolves the same entry
+ok   embed_tokens -> token_embd.weight with reversed ne dims
+ok   final norm -> output_norm.weight
+ok   input/post-attention layernorms -> attn_norm/post_attention_norm
+ok   GDN quantized/attention projections mapped to qwen35 attn_qkv/attn_gate/ssm_beta/ssm_alpha/ssm_out
+ok   conv1d/A_log/dt_bias/gated norm mapped to ssm_conv1d/ssm_a/ssm_dt.bias/ssm_norm
+ok   full-attention q/k/v/o/q_norm/k_norm mapped to attn_q/attn_k/attn_v/attn_output/attn_q_norm/attn_k_norm
+ok   MLP gate/up/down mapped to ffn_gate/ffn_up/ffn_down
+ok   only zero-centered RMSNorm weights use +1 subtraction; gated ssm_norm stays direct; ssm_a uses log(-v)
+ok   non-text and off-pattern tensor names are not mapped
+
+[WemmWeightSource GGUF logical decoding + per-tensor transforms]
+ok   F32 attn_norm decoded through logical canonical name: 
+ok   RMSNorm +1 source offset subtracted exactly in FP32
+ok   describe reports canonical 1-D shape and source dtype
+ok   all-F32 synthetic tensor classifies as f32-gguf: f32-gguf
+ok   Qwen3_5RMSNormGated ssm_norm.weight is read directly without subtracting one
+ok   ssm_a decoded: 
+ok   ssm_a -exp(A_log) inverted to A_log within FP32 exp/log rounding
+ok   non-negative ssm_a rejected as invalid llama.cpp qwen35 -exp(A_log) transform: tensor 'blk.1.ssm_a' (canonical 'model.language_model.layers.1.linear_attn.A_log') ssm_a transform requires finite negative -exp(A_log) values; found 1.000000
+ok   F16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   F16 classification = f16-gguf, got f16-gguf
+ok   BF16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   BF16 classification = bf16-gguf, got bf16-gguf
+ok   Q8_0 blocks decoded through gguf::q8_0_dequantize row-major canonical shape: 
+ok   Q8_0 classification = q8_0-gguf, got q8_0-gguf
+ok   row_to_float32 decodes only the requested Q8_0 canonical row
+ok   q2_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q2_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q2_k-gguf classification matches, got q2_k-gguf
+ok   q3_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q3_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q3_k-gguf classification matches, got q3_k-gguf
+ok   q4_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q4_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q4_k-gguf classification matches, got q4_k-gguf
+ok   q5_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q5_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q5_k-gguf classification matches, got q5_k-gguf
+ok   q6_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q6_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q6_k-gguf classification matches, got q6_k-gguf
+ok   quantized auxiliary/norm tensor rejected with tensor name and high-precision requirement: tensor 'blk.0.ssm_norm.weight' (canonical 'model.language_model.layers.0.linear_attn.norm.weight') is a norm/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   shape mismatch rejected naming tensor, expected and actual: tensor 'blk.0.attn_norm.weight' (canonical 'model.language_model.layers.0.input_layernorm.weight') has shape [512], expected [1024] ([1024] canonical)
+ok   missing mapped tensor rejected naming GGUF tensor: WeMM GGUF text pack is missing tensor 'blk.1.attn_norm.weight' (canonical 'model.language_model.layers.1.input_layernorm.weight')
+
+[GGUF text-pack inventory validation + mixed source_dtype]
+ok   metadata-only synthetic GGUF opens read-only: 
+ok   config parsed from metadata-only GGUF: 
+ok   inventory rejects missing text-trunk tensors naming token_embd.weight: WeMM GGUF text pack is missing tensor 'token_embd.weight' (canonical 'model.language_model.embed_tokens.weight')
+ok   synthetic media GGUF opens: 
+ok   vision/media tensor rejected as non-text outside T26 language pack scope: WeMM GGUF text pack contains unsupported non-text or extra tensor 'model.visual.blocks.0.attn.qkv.weight' (type BF16); T26 imports text-trunk language packs only (vision/audio/media tensors are rejected)
+ok   mixed Q6_K + BF16 + F32 synthetic model opens: 
+ok   mixed source_dtype summarises quantized tensor types as q6_k-gguf (embedding stays BF16), got q6_k-gguf
+ok   mixed K layout reports actual composition q4_k+q6_k-gguf, got q4_k+q6_k-gguf
+
+[WeMM GGUF source_dtype IndexSignature isolation across 5 bf16_prefix dimensions]
+ok   default BF16 safetensors keeps the legacy preimage without source_dtype
+ok   BF16 GGUF preimage appends |source_dtype=bf16-gguf
+ok   Q6_K GGUF preimage appends |source_dtype=q6_k-gguf
+ok   all 5 MRL dimensions (64/128/256/512/1024) isolate BF16 safetensors / BF16 GGUF / Q6_K GGUF / mixed K
+ok   explicit fp16 adds requested_quant after GGUF source_dtype
+
+[WeMM tokenizer from GGUF tokenizer.ggml.* metadata]
+ok   synthetic tokenizer metadata GGUF reads: 
+ok   tokenizer built from GGUF metadata: 
+ok   embedding token id and vocab size derived from tokenizer metadata
+ok   prompt template uses added special tokens and BPE merge 'a b' -> id 3, trailing <embedding>
+ok   longest added-token match recognizes <embedding> and appends trailing marker
+ok   unknown tokenizer.ggml.pre rejected: WeMM GGUF tokenizer.ggml.pre is missing or not 'qwen35'
+ok   unsupported tokenizer model rejected: WeMM GGUF tokenizer.ggml.model is missing or not 'gpt2'
+ok   missing <embedding> token rejected: WeMM GGUF tokenizer.ggml.tokens has no <embedding> token
+ok   token_type size mismatch rejected: WeMM GGUF tokenizer.ggml.token_type must be an integer array matching tokens (22 entries)
+ok   malformed merge rejected: WeMM GGUF tokenizer.ggml.merges[0] is malformed (expected 'left right' joined by a single space)
+ok   eos/embedding disagreement rejected: WeMM GGUF tokenizer.ggml.eos_token_id must equal the <embedding> token id 21
+
+[Optional read-only probe: /Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf]
+ok   validate_wemm_gguf_file accepts the official WeMM GGUF text pack: 
+ok   wemm_gguf_load_config succeeds for the official pack: 
+ok   official pack classifies as q6_k-gguf, got q6_k-gguf
+ok   official pack validates exact 320-tensor text-trunk inventory: 
+ok   official output_norm +1 transformed back to canonical -0.77734375 first weight
+ok   official ssm_norm remains direct 0.96484375 first weight
+ok   official ssm_a -exp(A_log) inverted to canonical 0.2578125 first value
+ok   official BF16 token embedding row 0 decoded through read-only mmap
+ok   manifest details expose source_dtype, tensor_type_counts and per-tensor mapping
+
+97 checks, 0 failures
+
+[GGUF qwen35 metadata -> WeMM config]
+ok   valid official qwen35 metadata accepted: 
+ok   geometry fields mapped from qwen35 metadata
+ok   recurrent_layers -> 18 linear_attention + 6 full_attention in official every-4th pattern
+ok   wemm.embedding_token_id and WeMM-0.9B bf16_prefix MRL contract populated
+ok   pooling/normalization/max_tokens/attention gate/rope contract populated
+ok   rope.freq_base and RMS epsilon carried from metadata
+ok   non-qwen35 architecture rejected: unsupported WeMM GGUF architecture: general.architecture='gemma-embedding2' (expected 'qwen35' for a WeMM-Embedding-Omni-0.9B GGUF text pack)
+ok   missing wemm.embedding_token_id rejected: GGUF metadata 'wemm.embedding_token_id' is missing or not an integer (expected the WeMM-Embedding-Omni-0.9B <embedding> token id 248077)
+ok   wrong block_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.block_count=23 (expected 24)
+ok   wrong embedding_length rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.embedding_length=512 (expected 1024)
+ok   wrong head_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.attention.head_count=16 (expected 8)
+ok   wrong ssm.group_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.group_count=8 (expected 16)
+ok   wrong ssm.inner_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.inner_size=1024 (expected 2048)
+ok   wrong rope.dimension_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.rope.dimension_count=128 (expected 64)
+ok   wrong vocab_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.vocab_size=151936 (expected 248078)
+ok   wrong full_attention_interval rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.full_attention_interval=2 (expected 4)
+ok   recurrent pattern mismatch rejected: GGUF metadata 'qwen35.attention.recurrent_layers' pattern mismatch at layer 1: got 0 (expected 1 for the official every-4th full-attention pattern)
+ok   wrong recurrent array length rejected: GGUF metadata 'qwen35.attention.recurrent_layers' must list 24 booleans/integers
+ok   non-finite epsilon rejected: GGUF metadata 'qwen35.attention.layer_norm_rms_epsilon' is missing or not a finite float (expected 0.000001)
+ok   embedding_token_id outside vocab rejected: WeMM GGUF config: embedding_token_id out of range
+
+[Canonical WeMM <-> llama.cpp qwen35 GGUF tensor mapping]
+ok   mapping table lists all 320 WeMM-0.9B text-trunk tensors
+ok   canonical and GGUF names are unique and round-trip lookup resolves the same entry
+ok   embed_tokens -> token_embd.weight with reversed ne dims
+ok   final norm -> output_norm.weight
+ok   input/post-attention layernorms -> attn_norm/post_attention_norm
+ok   GDN quantized/attention projections mapped to qwen35 attn_qkv/attn_gate/ssm_beta/ssm_alpha/ssm_out
+ok   conv1d/A_log/dt_bias/gated norm mapped to ssm_conv1d/ssm_a/ssm_dt.bias/ssm_norm
+ok   full-attention q/k/v/o/q_norm/k_norm mapped to attn_q/attn_k/attn_v/attn_output/attn_q_norm/attn_k_norm
+ok   MLP gate/up/down mapped to ffn_gate/ffn_up/ffn_down
+ok   only zero-centered RMSNorm weights use +1 subtraction; gated ssm_norm stays direct; ssm_a uses log(-v)
+ok   non-text and off-pattern tensor names are not mapped
+
+[WemmWeightSource GGUF logical decoding + per-tensor transforms]
+ok   F32 attn_norm decoded through logical canonical name: 
+ok   RMSNorm +1 source offset subtracted exactly in FP32
+ok   describe reports canonical 1-D shape and source dtype
+ok   all-F32 synthetic tensor classifies as f32-gguf: f32-gguf
+ok   Qwen3_5RMSNormGated ssm_norm.weight is read directly without subtracting one
+ok   ssm_a decoded: 
+ok   ssm_a -exp(A_log) inverted to A_log within FP32 exp/log rounding
+ok   non-negative ssm_a rejected as invalid llama.cpp qwen35 -exp(A_log) transform: tensor 'blk.1.ssm_a' (canonical 'model.language_model.layers.1.linear_attn.A_log') ssm_a transform requires finite negative -exp(A_log) values; found 1.000000
+ok   F16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   F16 classification = f16-gguf, got f16-gguf
+ok   BF16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   BF16 classification = bf16-gguf, got bf16-gguf
+ok   Q8_0 blocks decoded through gguf::q8_0_dequantize row-major canonical shape: 
+ok   Q8_0 classification = q8_0-gguf, got q8_0-gguf
+ok   row_to_float32 decodes only the requested Q8_0 canonical row
+ok   q2_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q2_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q2_k-gguf classification matches, got q2_k-gguf
+ok   q3_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q3_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q3_k-gguf classification matches, got q3_k-gguf
+ok   q4_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q4_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q4_k-gguf classification matches, got q4_k-gguf
+ok   q5_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q5_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q5_k-gguf classification matches, got q5_k-gguf
+ok   q6_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q6_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q6_k-gguf classification matches, got q6_k-gguf
+ok   quantized auxiliary/norm tensor rejected with tensor name and high-precision requirement: tensor 'blk.0.ssm_norm.weight' (canonical 'model.language_model.layers.0.linear_attn.norm.weight') is a norm/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   shape mismatch rejected naming tensor, expected and actual: tensor 'blk.0.attn_norm.weight' (canonical 'model.language_model.layers.0.input_layernorm.weight') has shape [512], expected [1024] ([1024] canonical)
+ok   missing mapped tensor rejected naming GGUF tensor: WeMM GGUF text pack is missing tensor 'blk.1.attn_norm.weight' (canonical 'model.language_model.layers.1.input_layernorm.weight')
+
+[GGUF text-pack inventory validation + mixed source_dtype]
+ok   metadata-only synthetic GGUF opens read-only: 
+ok   config parsed from metadata-only GGUF: 
+ok   inventory rejects missing text-trunk tensors naming token_embd.weight: WeMM GGUF text pack is missing tensor 'token_embd.weight' (canonical 'model.language_model.embed_tokens.weight')
+ok   synthetic media GGUF opens: 
+ok   vision/media tensor rejected as non-text outside T26 language pack scope: WeMM GGUF text pack contains unsupported non-text or extra tensor 'model.visual.blocks.0.attn.qkv.weight' (type BF16); T26 imports text-trunk language packs only (vision/audio/media tensors are rejected)
+ok   mixed Q6_K + BF16 + F32 synthetic model opens: 
+ok   mixed source_dtype summarises quantized tensor types as q6_k-gguf (embedding stays BF16), got q6_k-gguf
+ok   mixed K layout reports actual composition q4_k+q6_k-gguf, got q4_k+q6_k-gguf
+
+[WeMM GGUF source_dtype IndexSignature isolation across 5 bf16_prefix dimensions]
+ok   default BF16 safetensors keeps the legacy preimage without source_dtype
+ok   BF16 GGUF preimage appends |source_dtype=bf16-gguf
+ok   Q6_K GGUF preimage appends |source_dtype=q6_k-gguf
+ok   all 5 MRL dimensions (64/128/256/512/1024) isolate BF16 safetensors / BF16 GGUF / Q6_K GGUF / mixed K
+ok   explicit fp16 adds requested_quant after GGUF source_dtype
+
+[WeMM tokenizer from GGUF tokenizer.ggml.* metadata]
+ok   synthetic tokenizer metadata GGUF reads: 
+ok   tokenizer built from GGUF metadata: 
+ok   embedding token id and vocab size derived from tokenizer metadata
+ok   prompt template uses added special tokens and BPE merge 'a b' -> id 3, trailing <embedding>
+ok   longest added-token match recognizes <embedding> and appends trailing marker
+ok   unknown tokenizer.ggml.pre rejected: WeMM GGUF tokenizer.ggml.pre is missing or not 'qwen35'
+ok   unsupported tokenizer model rejected: WeMM GGUF tokenizer.ggml.model is missing or not 'gpt2'
+ok   missing <embedding> token rejected: WeMM GGUF tokenizer.ggml.tokens has no <embedding> token
+ok   token_type size mismatch rejected: WeMM GGUF tokenizer.ggml.token_type must be an integer array matching tokens (22 entries)
+ok   malformed merge rejected: WeMM GGUF tokenizer.ggml.merges[0] is malformed (expected 'left right' joined by a single space)
+ok   eos/embedding disagreement rejected: WeMM GGUF tokenizer.ggml.eos_token_id must equal the <embedding> token id 21
+
+[Optional read-only probe: /Volumes/外挂/cache/wemm-gguf/official-Q8_0/language-Q8_0.gguf]
+ok   validate_wemm_gguf_file accepts the official WeMM GGUF text pack: 
+ok   wemm_gguf_load_config succeeds for the official pack: 
+ok   official pack classifies as q8_0-gguf, got q8_0-gguf
+ok   official pack validates exact 320-tensor text-trunk inventory: 
+ok   official output_norm +1 transformed back to canonical -0.77734375 first weight
+ok   official ssm_norm remains direct 0.96484375 first weight
+ok   official ssm_a -exp(A_log) inverted to canonical 0.2578125 first value
+ok   official BF16 token embedding row 0 decoded through read-only mmap
+ok   manifest details expose source_dtype, tensor_type_counts and per-tensor mapping
+
+97 checks, 0 failures
+
+[GGUF qwen35 metadata -> WeMM config]
+ok   valid official qwen35 metadata accepted: 
+ok   geometry fields mapped from qwen35 metadata
+ok   recurrent_layers -> 18 linear_attention + 6 full_attention in official every-4th pattern
+ok   wemm.embedding_token_id and WeMM-0.9B bf16_prefix MRL contract populated
+ok   pooling/normalization/max_tokens/attention gate/rope contract populated
+ok   rope.freq_base and RMS epsilon carried from metadata
+ok   non-qwen35 architecture rejected: unsupported WeMM GGUF architecture: general.architecture='gemma-embedding2' (expected 'qwen35' for a WeMM-Embedding-Omni-0.9B GGUF text pack)
+ok   missing wemm.embedding_token_id rejected: GGUF metadata 'wemm.embedding_token_id' is missing or not an integer (expected the WeMM-Embedding-Omni-0.9B <embedding> token id 248077)
+ok   wrong block_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.block_count=23 (expected 24)
+ok   wrong embedding_length rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.embedding_length=512 (expected 1024)
+ok   wrong head_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.attention.head_count=16 (expected 8)
+ok   wrong ssm.group_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.group_count=8 (expected 16)
+ok   wrong ssm.inner_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.inner_size=1024 (expected 2048)
+ok   wrong rope.dimension_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.rope.dimension_count=128 (expected 64)
+ok   wrong vocab_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.vocab_size=151936 (expected 248078)
+ok   wrong full_attention_interval rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.full_attention_interval=2 (expected 4)
+ok   recurrent pattern mismatch rejected: GGUF metadata 'qwen35.attention.recurrent_layers' pattern mismatch at layer 1: got 0 (expected 1 for the official every-4th full-attention pattern)
+ok   wrong recurrent array length rejected: GGUF metadata 'qwen35.attention.recurrent_layers' must list 24 booleans/integers
+ok   non-finite epsilon rejected: GGUF metadata 'qwen35.attention.layer_norm_rms_epsilon' is missing or not a finite float (expected 0.000001)
+ok   embedding_token_id outside vocab rejected: WeMM GGUF config: embedding_token_id out of range
+
+[Canonical WeMM <-> llama.cpp qwen35 GGUF tensor mapping]
+ok   mapping table lists all 320 WeMM-0.9B text-trunk tensors
+ok   canonical and GGUF names are unique and round-trip lookup resolves the same entry
+ok   embed_tokens -> token_embd.weight with reversed ne dims
+ok   final norm -> output_norm.weight
+ok   input/post-attention layernorms -> attn_norm/post_attention_norm
+ok   GDN quantized/attention projections mapped to qwen35 attn_qkv/attn_gate/ssm_beta/ssm_alpha/ssm_out
+ok   conv1d/A_log/dt_bias/gated norm mapped to ssm_conv1d/ssm_a/ssm_dt.bias/ssm_norm
+ok   full-attention q/k/v/o/q_norm/k_norm mapped to attn_q/attn_k/attn_v/attn_output/attn_q_norm/attn_k_norm
+ok   MLP gate/up/down mapped to ffn_gate/ffn_up/ffn_down
+ok   only zero-centered RMSNorm weights use +1 subtraction; gated ssm_norm stays direct; ssm_a uses log(-v)
+ok   non-text and off-pattern tensor names are not mapped
+
+[WemmWeightSource GGUF logical decoding + per-tensor transforms]
+ok   F32 attn_norm decoded through logical canonical name: 
+ok   RMSNorm +1 source offset subtracted exactly in FP32
+ok   describe reports canonical 1-D shape and source dtype
+ok   all-F32 synthetic tensor classifies as f32-gguf: f32-gguf
+ok   Qwen3_5RMSNormGated ssm_norm.weight is read directly without subtracting one
+ok   ssm_a decoded: 
+ok   ssm_a -exp(A_log) inverted to A_log within FP32 exp/log rounding
+ok   non-negative ssm_a rejected as invalid llama.cpp qwen35 -exp(A_log) transform: tensor 'blk.1.ssm_a' (canonical 'model.language_model.layers.1.linear_attn.A_log') ssm_a transform requires finite negative -exp(A_log) values; found 1.000000
+ok   F16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   F16 classification = f16-gguf, got f16-gguf
+ok   BF16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   BF16 classification = bf16-gguf, got bf16-gguf
+ok   Q8_0 blocks decoded through gguf::q8_0_dequantize row-major canonical shape: 
+ok   Q8_0 classification = q8_0-gguf, got q8_0-gguf
+ok   row_to_float32 decodes only the requested Q8_0 canonical row
+ok   q2_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q2_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q2_k-gguf classification matches, got q2_k-gguf
+ok   q3_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q3_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q3_k-gguf classification matches, got q3_k-gguf
+ok   q4_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q4_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q4_k-gguf classification matches, got q4_k-gguf
+ok   q5_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q5_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q5_k-gguf classification matches, got q5_k-gguf
+ok   q6_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q6_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q6_k-gguf classification matches, got q6_k-gguf
+ok   quantized auxiliary/norm tensor rejected with tensor name and high-precision requirement: tensor 'blk.0.ssm_norm.weight' (canonical 'model.language_model.layers.0.linear_attn.norm.weight') is a norm/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   shape mismatch rejected naming tensor, expected and actual: tensor 'blk.0.attn_norm.weight' (canonical 'model.language_model.layers.0.input_layernorm.weight') has shape [512], expected [1024] ([1024] canonical)
+ok   missing mapped tensor rejected naming GGUF tensor: WeMM GGUF text pack is missing tensor 'blk.1.attn_norm.weight' (canonical 'model.language_model.layers.1.input_layernorm.weight')
+
+[GGUF text-pack inventory validation + mixed source_dtype]
+ok   metadata-only synthetic GGUF opens read-only: 
+ok   config parsed from metadata-only GGUF: 
+ok   inventory rejects missing text-trunk tensors naming token_embd.weight: WeMM GGUF text pack is missing tensor 'token_embd.weight' (canonical 'model.language_model.embed_tokens.weight')
+ok   synthetic media GGUF opens: 
+ok   vision/media tensor rejected as non-text outside T26 language pack scope: WeMM GGUF text pack contains unsupported non-text or extra tensor 'model.visual.blocks.0.attn.qkv.weight' (type BF16); T26 imports text-trunk language packs only (vision/audio/media tensors are rejected)
+ok   mixed Q6_K + BF16 + F32 synthetic model opens: 
+ok   mixed source_dtype summarises quantized tensor types as q6_k-gguf (embedding stays BF16), got q6_k-gguf
+ok   mixed K layout reports actual composition q4_k+q6_k-gguf, got q4_k+q6_k-gguf
+
+[WeMM GGUF source_dtype IndexSignature isolation across 5 bf16_prefix dimensions]
+ok   default BF16 safetensors keeps the legacy preimage without source_dtype
+ok   BF16 GGUF preimage appends |source_dtype=bf16-gguf
+ok   Q6_K GGUF preimage appends |source_dtype=q6_k-gguf
+ok   all 5 MRL dimensions (64/128/256/512/1024) isolate BF16 safetensors / BF16 GGUF / Q6_K GGUF / mixed K
+ok   explicit fp16 adds requested_quant after GGUF source_dtype
+
+[WeMM tokenizer from GGUF tokenizer.ggml.* metadata]
+ok   synthetic tokenizer metadata GGUF reads: 
+ok   tokenizer built from GGUF metadata: 
+ok   embedding token id and vocab size derived from tokenizer metadata
+ok   prompt template uses added special tokens and BPE merge 'a b' -> id 3, trailing <embedding>
+ok   longest added-token match recognizes <embedding> and appends trailing marker
+ok   unknown tokenizer.ggml.pre rejected: WeMM GGUF tokenizer.ggml.pre is missing or not 'qwen35'
+ok   unsupported tokenizer model rejected: WeMM GGUF tokenizer.ggml.model is missing or not 'gpt2'
+ok   missing <embedding> token rejected: WeMM GGUF tokenizer.ggml.tokens has no <embedding> token
+ok   token_type size mismatch rejected: WeMM GGUF tokenizer.ggml.token_type must be an integer array matching tokens (22 entries)
+ok   malformed merge rejected: WeMM GGUF tokenizer.ggml.merges[0] is malformed (expected 'left right' joined by a single space)
+ok   eos/embedding disagreement rejected: WeMM GGUF tokenizer.ggml.eos_token_id must equal the <embedding> token id 21
+
+[Optional read-only probe: /Volumes/外挂/cache/wemm-gguf/generated/language-BF16.gguf]
+ok   validate_wemm_gguf_file accepts the official WeMM GGUF text pack: 
+ok   wemm_gguf_load_config succeeds for the official pack: 
+ok   official pack classifies as bf16-gguf, got bf16-gguf
+ok   official pack validates exact 320-tensor text-trunk inventory: 
+ok   official output_norm +1 transformed back to canonical -0.77734375 first weight
+ok   official ssm_norm remains direct 0.96484375 first weight
+ok   official ssm_a -exp(A_log) inverted to canonical 0.2578125 first value
+ok   official BF16 token embedding row 0 decoded through read-only mmap
+ok   manifest details expose source_dtype, tensor_type_counts and per-tensor mapping
+
+97 checks, 0 failures
+
+[GGUF qwen35 metadata -> WeMM config]
+ok   valid official qwen35 metadata accepted: 
+ok   geometry fields mapped from qwen35 metadata
+ok   recurrent_layers -> 18 linear_attention + 6 full_attention in official every-4th pattern
+ok   wemm.embedding_token_id and WeMM-0.9B bf16_prefix MRL contract populated
+ok   pooling/normalization/max_tokens/attention gate/rope contract populated
+ok   rope.freq_base and RMS epsilon carried from metadata
+ok   non-qwen35 architecture rejected: unsupported WeMM GGUF architecture: general.architecture='gemma-embedding2' (expected 'qwen35' for a WeMM-Embedding-Omni-0.9B GGUF text pack)
+ok   missing wemm.embedding_token_id rejected: GGUF metadata 'wemm.embedding_token_id' is missing or not an integer (expected the WeMM-Embedding-Omni-0.9B <embedding> token id 248077)
+ok   wrong block_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.block_count=23 (expected 24)
+ok   wrong embedding_length rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.embedding_length=512 (expected 1024)
+ok   wrong head_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.attention.head_count=16 (expected 8)
+ok   wrong ssm.group_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.group_count=8 (expected 16)
+ok   wrong ssm.inner_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.inner_size=1024 (expected 2048)
+ok   wrong rope.dimension_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.rope.dimension_count=128 (expected 64)
+ok   wrong vocab_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.vocab_size=151936 (expected 248078)
+ok   wrong full_attention_interval rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.full_attention_interval=2 (expected 4)
+ok   recurrent pattern mismatch rejected: GGUF metadata 'qwen35.attention.recurrent_layers' pattern mismatch at layer 1: got 0 (expected 1 for the official every-4th full-attention pattern)
+ok   wrong recurrent array length rejected: GGUF metadata 'qwen35.attention.recurrent_layers' must list 24 booleans/integers
+ok   non-finite epsilon rejected: GGUF metadata 'qwen35.attention.layer_norm_rms_epsilon' is missing or not a finite float (expected 0.000001)
+ok   embedding_token_id outside vocab rejected: WeMM GGUF config: embedding_token_id out of range
+
+[Canonical WeMM <-> llama.cpp qwen35 GGUF tensor mapping]
+ok   mapping table lists all 320 WeMM-0.9B text-trunk tensors
+ok   canonical and GGUF names are unique and round-trip lookup resolves the same entry
+ok   embed_tokens -> token_embd.weight with reversed ne dims
+ok   final norm -> output_norm.weight
+ok   input/post-attention layernorms -> attn_norm/post_attention_norm
+ok   GDN quantized/attention projections mapped to qwen35 attn_qkv/attn_gate/ssm_beta/ssm_alpha/ssm_out
+ok   conv1d/A_log/dt_bias/gated norm mapped to ssm_conv1d/ssm_a/ssm_dt.bias/ssm_norm
+ok   full-attention q/k/v/o/q_norm/k_norm mapped to attn_q/attn_k/attn_v/attn_output/attn_q_norm/attn_k_norm
+ok   MLP gate/up/down mapped to ffn_gate/ffn_up/ffn_down
+ok   only zero-centered RMSNorm weights use +1 subtraction; gated ssm_norm stays direct; ssm_a uses log(-v)
+ok   non-text and off-pattern tensor names are not mapped
+
+[WemmWeightSource GGUF logical decoding + per-tensor transforms]
+ok   F32 attn_norm decoded through logical canonical name: 
+ok   RMSNorm +1 source offset subtracted exactly in FP32
+ok   describe reports canonical 1-D shape and source dtype
+ok   all-F32 synthetic tensor classifies as f32-gguf: f32-gguf
+ok   Qwen3_5RMSNormGated ssm_norm.weight is read directly without subtracting one
+ok   ssm_a decoded: 
+ok   ssm_a -exp(A_log) inverted to A_log within FP32 exp/log rounding
+ok   non-negative ssm_a rejected as invalid llama.cpp qwen35 -exp(A_log) transform: tensor 'blk.1.ssm_a' (canonical 'model.language_model.layers.1.linear_attn.A_log') ssm_a transform requires finite negative -exp(A_log) values; found 1.000000
+ok   F16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   F16 classification = f16-gguf, got f16-gguf
+ok   BF16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   BF16 classification = bf16-gguf, got bf16-gguf
+ok   Q8_0 blocks decoded through gguf::q8_0_dequantize row-major canonical shape: 
+ok   Q8_0 classification = q8_0-gguf, got q8_0-gguf
+ok   row_to_float32 decodes only the requested Q8_0 canonical row
+ok   q2_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q2_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q2_k-gguf classification matches, got q2_k-gguf
+ok   q3_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q3_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q3_k-gguf classification matches, got q3_k-gguf
+ok   q4_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q4_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q4_k-gguf classification matches, got q4_k-gguf
+ok   q5_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q5_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q5_k-gguf classification matches, got q5_k-gguf
+ok   q6_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q6_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q6_k-gguf classification matches, got q6_k-gguf
+ok   quantized auxiliary/norm tensor rejected with tensor name and high-precision requirement: tensor 'blk.0.ssm_norm.weight' (canonical 'model.language_model.layers.0.linear_attn.norm.weight') is a norm/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   shape mismatch rejected naming tensor, expected and actual: tensor 'blk.0.attn_norm.weight' (canonical 'model.language_model.layers.0.input_layernorm.weight') has shape [512], expected [1024] ([1024] canonical)
+ok   missing mapped tensor rejected naming GGUF tensor: WeMM GGUF text pack is missing tensor 'blk.1.attn_norm.weight' (canonical 'model.language_model.layers.1.input_layernorm.weight')
+
+[GGUF text-pack inventory validation + mixed source_dtype]
+ok   metadata-only synthetic GGUF opens read-only: 
+ok   config parsed from metadata-only GGUF: 
+ok   inventory rejects missing text-trunk tensors naming token_embd.weight: WeMM GGUF text pack is missing tensor 'token_embd.weight' (canonical 'model.language_model.embed_tokens.weight')
+ok   synthetic media GGUF opens: 
+ok   vision/media tensor rejected as non-text outside T26 language pack scope: WeMM GGUF text pack contains unsupported non-text or extra tensor 'model.visual.blocks.0.attn.qkv.weight' (type BF16); T26 imports text-trunk language packs only (vision/audio/media tensors are rejected)
+ok   mixed Q6_K + BF16 + F32 synthetic model opens: 
+ok   mixed source_dtype summarises quantized tensor types as q6_k-gguf (embedding stays BF16), got q6_k-gguf
+ok   mixed K layout reports actual composition q4_k+q6_k-gguf, got q4_k+q6_k-gguf
+
+[WeMM GGUF source_dtype IndexSignature isolation across 5 bf16_prefix dimensions]
+ok   default BF16 safetensors keeps the legacy preimage without source_dtype
+ok   BF16 GGUF preimage appends |source_dtype=bf16-gguf
+ok   Q6_K GGUF preimage appends |source_dtype=q6_k-gguf
+ok   all 5 MRL dimensions (64/128/256/512/1024) isolate BF16 safetensors / BF16 GGUF / Q6_K GGUF / mixed K
+ok   explicit fp16 adds requested_quant after GGUF source_dtype
+
+[WeMM tokenizer from GGUF tokenizer.ggml.* metadata]
+ok   synthetic tokenizer metadata GGUF reads: 
+ok   tokenizer built from GGUF metadata: 
+ok   embedding token id and vocab size derived from tokenizer metadata
+ok   prompt template uses added special tokens and BPE merge 'a b' -> id 3, trailing <embedding>
+ok   longest added-token match recognizes <embedding> and appends trailing marker
+ok   unknown tokenizer.ggml.pre rejected: WeMM GGUF tokenizer.ggml.pre is missing or not 'qwen35'
+ok   unsupported tokenizer model rejected: WeMM GGUF tokenizer.ggml.model is missing or not 'gpt2'
+ok   missing <embedding> token rejected: WeMM GGUF tokenizer.ggml.tokens has no <embedding> token
+ok   token_type size mismatch rejected: WeMM GGUF tokenizer.ggml.token_type must be an integer array matching tokens (22 entries)
+ok   malformed merge rejected: WeMM GGUF tokenizer.ggml.merges[0] is malformed (expected 'left right' joined by a single space)
+ok   eos/embedding disagreement rejected: WeMM GGUF tokenizer.ggml.eos_token_id must equal the <embedding> token id 21
+
+[Optional read-only probe: /Volumes/外挂/cache/wemm-gguf/generated/language-F16.gguf]
+ok   validate_wemm_gguf_file accepts the official WeMM GGUF text pack: 
+ok   wemm_gguf_load_config succeeds for the official pack: 
+ok   official pack classifies as f16-gguf, got f16-gguf
+ok   official pack validates exact 320-tensor text-trunk inventory: 
+ok   official output_norm +1 transformed back to canonical -0.77734375 first weight
+ok   official ssm_norm remains direct 0.96484375 first weight
+ok   official ssm_a -exp(A_log) inverted to canonical 0.2578125 first value
+ok   official BF16 token embedding row 0 decoded through read-only mmap
+ok   manifest details expose source_dtype, tensor_type_counts and per-tensor mapping
+
+97 checks, 0 failures
+
+[GGUF qwen35 metadata -> WeMM config]
+ok   valid official qwen35 metadata accepted: 
+ok   geometry fields mapped from qwen35 metadata
+ok   recurrent_layers -> 18 linear_attention + 6 full_attention in official every-4th pattern
+ok   wemm.embedding_token_id and WeMM-0.9B bf16_prefix MRL contract populated
+ok   pooling/normalization/max_tokens/attention gate/rope contract populated
+ok   rope.freq_base and RMS epsilon carried from metadata
+ok   non-qwen35 architecture rejected: unsupported WeMM GGUF architecture: general.architecture='gemma-embedding2' (expected 'qwen35' for a WeMM-Embedding-Omni-0.9B GGUF text pack)
+ok   missing wemm.embedding_token_id rejected: GGUF metadata 'wemm.embedding_token_id' is missing or not an integer (expected the WeMM-Embedding-Omni-0.9B <embedding> token id 248077)
+ok   wrong block_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.block_count=23 (expected 24)
+ok   wrong embedding_length rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.embedding_length=512 (expected 1024)
+ok   wrong head_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.attention.head_count=16 (expected 8)
+ok   wrong ssm.group_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.group_count=8 (expected 16)
+ok   wrong ssm.inner_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.inner_size=1024 (expected 2048)
+ok   wrong rope.dimension_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.rope.dimension_count=128 (expected 64)
+ok   wrong vocab_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.vocab_size=151936 (expected 248078)
+ok   wrong full_attention_interval rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.full_attention_interval=2 (expected 4)
+ok   recurrent pattern mismatch rejected: GGUF metadata 'qwen35.attention.recurrent_layers' pattern mismatch at layer 1: got 0 (expected 1 for the official every-4th full-attention pattern)
+ok   wrong recurrent array length rejected: GGUF metadata 'qwen35.attention.recurrent_layers' must list 24 booleans/integers
+ok   non-finite epsilon rejected: GGUF metadata 'qwen35.attention.layer_norm_rms_epsilon' is missing or not a finite float (expected 0.000001)
+ok   embedding_token_id outside vocab rejected: WeMM GGUF config: embedding_token_id out of range
+
+[Canonical WeMM <-> llama.cpp qwen35 GGUF tensor mapping]
+ok   mapping table lists all 320 WeMM-0.9B text-trunk tensors
+ok   canonical and GGUF names are unique and round-trip lookup resolves the same entry
+ok   embed_tokens -> token_embd.weight with reversed ne dims
+ok   final norm -> output_norm.weight
+ok   input/post-attention layernorms -> attn_norm/post_attention_norm
+ok   GDN quantized/attention projections mapped to qwen35 attn_qkv/attn_gate/ssm_beta/ssm_alpha/ssm_out
+ok   conv1d/A_log/dt_bias/gated norm mapped to ssm_conv1d/ssm_a/ssm_dt.bias/ssm_norm
+ok   full-attention q/k/v/o/q_norm/k_norm mapped to attn_q/attn_k/attn_v/attn_output/attn_q_norm/attn_k_norm
+ok   MLP gate/up/down mapped to ffn_gate/ffn_up/ffn_down
+ok   only zero-centered RMSNorm weights use +1 subtraction; gated ssm_norm stays direct; ssm_a uses log(-v)
+ok   non-text and off-pattern tensor names are not mapped
+
+[WemmWeightSource GGUF logical decoding + per-tensor transforms]
+ok   F32 attn_norm decoded through logical canonical name: 
+ok   RMSNorm +1 source offset subtracted exactly in FP32
+ok   describe reports canonical 1-D shape and source dtype
+ok   all-F32 synthetic tensor classifies as f32-gguf: f32-gguf
+ok   Qwen3_5RMSNormGated ssm_norm.weight is read directly without subtracting one
+ok   ssm_a decoded: 
+ok   ssm_a -exp(A_log) inverted to A_log within FP32 exp/log rounding
+ok   non-negative ssm_a rejected as invalid llama.cpp qwen35 -exp(A_log) transform: tensor 'blk.1.ssm_a' (canonical 'model.language_model.layers.1.linear_attn.A_log') ssm_a transform requires finite negative -exp(A_log) values; found 1.000000
+ok   F16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   F16 classification = f16-gguf, got f16-gguf
+ok   BF16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   BF16 classification = bf16-gguf, got bf16-gguf
+ok   Q8_0 blocks decoded through gguf::q8_0_dequantize row-major canonical shape: 
+ok   Q8_0 classification = q8_0-gguf, got q8_0-gguf
+ok   row_to_float32 decodes only the requested Q8_0 canonical row
+ok   q2_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q2_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q2_k-gguf classification matches, got q2_k-gguf
+ok   q3_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q3_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q3_k-gguf classification matches, got q3_k-gguf
+ok   q4_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q4_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q4_k-gguf classification matches, got q4_k-gguf
+ok   q5_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q5_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q5_k-gguf classification matches, got q5_k-gguf
+ok   q6_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q6_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q6_k-gguf classification matches, got q6_k-gguf
+ok   quantized auxiliary/norm tensor rejected with tensor name and high-precision requirement: tensor 'blk.0.ssm_norm.weight' (canonical 'model.language_model.layers.0.linear_attn.norm.weight') is a norm/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   shape mismatch rejected naming tensor, expected and actual: tensor 'blk.0.attn_norm.weight' (canonical 'model.language_model.layers.0.input_layernorm.weight') has shape [512], expected [1024] ([1024] canonical)
+ok   missing mapped tensor rejected naming GGUF tensor: WeMM GGUF text pack is missing tensor 'blk.1.attn_norm.weight' (canonical 'model.language_model.layers.1.input_layernorm.weight')
+
+[GGUF text-pack inventory validation + mixed source_dtype]
+ok   metadata-only synthetic GGUF opens read-only: 
+ok   config parsed from metadata-only GGUF: 
+ok   inventory rejects missing text-trunk tensors naming token_embd.weight: WeMM GGUF text pack is missing tensor 'token_embd.weight' (canonical 'model.language_model.embed_tokens.weight')
+ok   synthetic media GGUF opens: 
+ok   vision/media tensor rejected as non-text outside T26 language pack scope: WeMM GGUF text pack contains unsupported non-text or extra tensor 'model.visual.blocks.0.attn.qkv.weight' (type BF16); T26 imports text-trunk language packs only (vision/audio/media tensors are rejected)
+ok   mixed Q6_K + BF16 + F32 synthetic model opens: 
+ok   mixed source_dtype summarises quantized tensor types as q6_k-gguf (embedding stays BF16), got q6_k-gguf
+ok   mixed K layout reports actual composition q4_k+q6_k-gguf, got q4_k+q6_k-gguf
+
+[WeMM GGUF source_dtype IndexSignature isolation across 5 bf16_prefix dimensions]
+ok   default BF16 safetensors keeps the legacy preimage without source_dtype
+ok   BF16 GGUF preimage appends |source_dtype=bf16-gguf
+ok   Q6_K GGUF preimage appends |source_dtype=q6_k-gguf
+ok   all 5 MRL dimensions (64/128/256/512/1024) isolate BF16 safetensors / BF16 GGUF / Q6_K GGUF / mixed K
+ok   explicit fp16 adds requested_quant after GGUF source_dtype
+
+[WeMM tokenizer from GGUF tokenizer.ggml.* metadata]
+ok   synthetic tokenizer metadata GGUF reads: 
+ok   tokenizer built from GGUF metadata: 
+ok   embedding token id and vocab size derived from tokenizer metadata
+ok   prompt template uses added special tokens and BPE merge 'a b' -> id 3, trailing <embedding>
+ok   longest added-token match recognizes <embedding> and appends trailing marker
+ok   unknown tokenizer.ggml.pre rejected: WeMM GGUF tokenizer.ggml.pre is missing or not 'qwen35'
+ok   unsupported tokenizer model rejected: WeMM GGUF tokenizer.ggml.model is missing or not 'gpt2'
+ok   missing <embedding> token rejected: WeMM GGUF tokenizer.ggml.tokens has no <embedding> token
+ok   token_type size mismatch rejected: WeMM GGUF tokenizer.ggml.token_type must be an integer array matching tokens (22 entries)
+ok   malformed merge rejected: WeMM GGUF tokenizer.ggml.merges[0] is malformed (expected 'left right' joined by a single space)
+ok   eos/embedding disagreement rejected: WeMM GGUF tokenizer.ggml.eos_token_id must equal the <embedding> token id 21
+
+[Optional read-only probe: /Volumes/外挂/cache/wemm-gguf/generated/language-Q2_K.gguf]
+ok   validate_wemm_gguf_file accepts the official WeMM GGUF text pack: 
+ok   wemm_gguf_load_config succeeds for the official pack: 
+ok   official pack classifies as q2_k+q3_k+q4_k+q6_k-gguf, got q2_k+q3_k+q4_k+q6_k-gguf
+ok   official pack validates exact 320-tensor text-trunk inventory: 
+ok   official output_norm +1 transformed back to canonical -0.77734375 first weight
+ok   official ssm_norm remains direct 0.96484375 first weight
+ok   official ssm_a -exp(A_log) inverted to canonical 0.2578125 first value
+ok   official BF16 token embedding row 0 decoded through read-only mmap
+ok   manifest details expose source_dtype, tensor_type_counts and per-tensor mapping
+
+97 checks, 0 failures
+
+[GGUF qwen35 metadata -> WeMM config]
+ok   valid official qwen35 metadata accepted: 
+ok   geometry fields mapped from qwen35 metadata
+ok   recurrent_layers -> 18 linear_attention + 6 full_attention in official every-4th pattern
+ok   wemm.embedding_token_id and WeMM-0.9B bf16_prefix MRL contract populated
+ok   pooling/normalization/max_tokens/attention gate/rope contract populated
+ok   rope.freq_base and RMS epsilon carried from metadata
+ok   non-qwen35 architecture rejected: unsupported WeMM GGUF architecture: general.architecture='gemma-embedding2' (expected 'qwen35' for a WeMM-Embedding-Omni-0.9B GGUF text pack)
+ok   missing wemm.embedding_token_id rejected: GGUF metadata 'wemm.embedding_token_id' is missing or not an integer (expected the WeMM-Embedding-Omni-0.9B <embedding> token id 248077)
+ok   wrong block_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.block_count=23 (expected 24)
+ok   wrong embedding_length rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.embedding_length=512 (expected 1024)
+ok   wrong head_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.attention.head_count=16 (expected 8)
+ok   wrong ssm.group_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.group_count=8 (expected 16)
+ok   wrong ssm.inner_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.inner_size=1024 (expected 2048)
+ok   wrong rope.dimension_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.rope.dimension_count=128 (expected 64)
+ok   wrong vocab_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.vocab_size=151936 (expected 248078)
+ok   wrong full_attention_interval rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.full_attention_interval=2 (expected 4)
+ok   recurrent pattern mismatch rejected: GGUF metadata 'qwen35.attention.recurrent_layers' pattern mismatch at layer 1: got 0 (expected 1 for the official every-4th full-attention pattern)
+ok   wrong recurrent array length rejected: GGUF metadata 'qwen35.attention.recurrent_layers' must list 24 booleans/integers
+ok   non-finite epsilon rejected: GGUF metadata 'qwen35.attention.layer_norm_rms_epsilon' is missing or not a finite float (expected 0.000001)
+ok   embedding_token_id outside vocab rejected: WeMM GGUF config: embedding_token_id out of range
+
+[Canonical WeMM <-> llama.cpp qwen35 GGUF tensor mapping]
+ok   mapping table lists all 320 WeMM-0.9B text-trunk tensors
+ok   canonical and GGUF names are unique and round-trip lookup resolves the same entry
+ok   embed_tokens -> token_embd.weight with reversed ne dims
+ok   final norm -> output_norm.weight
+ok   input/post-attention layernorms -> attn_norm/post_attention_norm
+ok   GDN quantized/attention projections mapped to qwen35 attn_qkv/attn_gate/ssm_beta/ssm_alpha/ssm_out
+ok   conv1d/A_log/dt_bias/gated norm mapped to ssm_conv1d/ssm_a/ssm_dt.bias/ssm_norm
+ok   full-attention q/k/v/o/q_norm/k_norm mapped to attn_q/attn_k/attn_v/attn_output/attn_q_norm/attn_k_norm
+ok   MLP gate/up/down mapped to ffn_gate/ffn_up/ffn_down
+ok   only zero-centered RMSNorm weights use +1 subtraction; gated ssm_norm stays direct; ssm_a uses log(-v)
+ok   non-text and off-pattern tensor names are not mapped
+
+[WemmWeightSource GGUF logical decoding + per-tensor transforms]
+ok   F32 attn_norm decoded through logical canonical name: 
+ok   RMSNorm +1 source offset subtracted exactly in FP32
+ok   describe reports canonical 1-D shape and source dtype
+ok   all-F32 synthetic tensor classifies as f32-gguf: f32-gguf
+ok   Qwen3_5RMSNormGated ssm_norm.weight is read directly without subtracting one
+ok   ssm_a decoded: 
+ok   ssm_a -exp(A_log) inverted to A_log within FP32 exp/log rounding
+ok   non-negative ssm_a rejected as invalid llama.cpp qwen35 -exp(A_log) transform: tensor 'blk.1.ssm_a' (canonical 'model.language_model.layers.1.linear_attn.A_log') ssm_a transform requires finite negative -exp(A_log) values; found 1.000000
+ok   F16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   F16 classification = f16-gguf, got f16-gguf
+ok   BF16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   BF16 classification = bf16-gguf, got bf16-gguf
+ok   Q8_0 blocks decoded through gguf::q8_0_dequantize row-major canonical shape: 
+ok   Q8_0 classification = q8_0-gguf, got q8_0-gguf
+ok   row_to_float32 decodes only the requested Q8_0 canonical row
+ok   q2_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q2_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q2_k-gguf classification matches, got q2_k-gguf
+ok   q3_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q3_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q3_k-gguf classification matches, got q3_k-gguf
+ok   q4_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q4_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q4_k-gguf classification matches, got q4_k-gguf
+ok   q5_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q5_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q5_k-gguf classification matches, got q5_k-gguf
+ok   q6_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q6_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q6_k-gguf classification matches, got q6_k-gguf
+ok   quantized auxiliary/norm tensor rejected with tensor name and high-precision requirement: tensor 'blk.0.ssm_norm.weight' (canonical 'model.language_model.layers.0.linear_attn.norm.weight') is a norm/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   shape mismatch rejected naming tensor, expected and actual: tensor 'blk.0.attn_norm.weight' (canonical 'model.language_model.layers.0.input_layernorm.weight') has shape [512], expected [1024] ([1024] canonical)
+ok   missing mapped tensor rejected naming GGUF tensor: WeMM GGUF text pack is missing tensor 'blk.1.attn_norm.weight' (canonical 'model.language_model.layers.1.input_layernorm.weight')
+
+[GGUF text-pack inventory validation + mixed source_dtype]
+ok   metadata-only synthetic GGUF opens read-only: 
+ok   config parsed from metadata-only GGUF: 
+ok   inventory rejects missing text-trunk tensors naming token_embd.weight: WeMM GGUF text pack is missing tensor 'token_embd.weight' (canonical 'model.language_model.embed_tokens.weight')
+ok   synthetic media GGUF opens: 
+ok   vision/media tensor rejected as non-text outside T26 language pack scope: WeMM GGUF text pack contains unsupported non-text or extra tensor 'model.visual.blocks.0.attn.qkv.weight' (type BF16); T26 imports text-trunk language packs only (vision/audio/media tensors are rejected)
+ok   mixed Q6_K + BF16 + F32 synthetic model opens: 
+ok   mixed source_dtype summarises quantized tensor types as q6_k-gguf (embedding stays BF16), got q6_k-gguf
+ok   mixed K layout reports actual composition q4_k+q6_k-gguf, got q4_k+q6_k-gguf
+
+[WeMM GGUF source_dtype IndexSignature isolation across 5 bf16_prefix dimensions]
+ok   default BF16 safetensors keeps the legacy preimage without source_dtype
+ok   BF16 GGUF preimage appends |source_dtype=bf16-gguf
+ok   Q6_K GGUF preimage appends |source_dtype=q6_k-gguf
+ok   all 5 MRL dimensions (64/128/256/512/1024) isolate BF16 safetensors / BF16 GGUF / Q6_K GGUF / mixed K
+ok   explicit fp16 adds requested_quant after GGUF source_dtype
+
+[WeMM tokenizer from GGUF tokenizer.ggml.* metadata]
+ok   synthetic tokenizer metadata GGUF reads: 
+ok   tokenizer built from GGUF metadata: 
+ok   embedding token id and vocab size derived from tokenizer metadata
+ok   prompt template uses added special tokens and BPE merge 'a b' -> id 3, trailing <embedding>
+ok   longest added-token match recognizes <embedding> and appends trailing marker
+ok   unknown tokenizer.ggml.pre rejected: WeMM GGUF tokenizer.ggml.pre is missing or not 'qwen35'
+ok   unsupported tokenizer model rejected: WeMM GGUF tokenizer.ggml.model is missing or not 'gpt2'
+ok   missing <embedding> token rejected: WeMM GGUF tokenizer.ggml.tokens has no <embedding> token
+ok   token_type size mismatch rejected: WeMM GGUF tokenizer.ggml.token_type must be an integer array matching tokens (22 entries)
+ok   malformed merge rejected: WeMM GGUF tokenizer.ggml.merges[0] is malformed (expected 'left right' joined by a single space)
+ok   eos/embedding disagreement rejected: WeMM GGUF tokenizer.ggml.eos_token_id must equal the <embedding> token id 21
+
+[Optional read-only probe: /Volumes/外挂/cache/wemm-gguf/generated/language-Q3_K_M.gguf]
+ok   validate_wemm_gguf_file accepts the official WeMM GGUF text pack: 
+ok   wemm_gguf_load_config succeeds for the official pack: 
+ok   official pack classifies as q3_k+q4_k+q5_k+q6_k-gguf, got q3_k+q4_k+q5_k+q6_k-gguf
+ok   official pack validates exact 320-tensor text-trunk inventory: 
+ok   official output_norm +1 transformed back to canonical -0.77734375 first weight
+ok   official ssm_norm remains direct 0.96484375 first weight
+ok   official ssm_a -exp(A_log) inverted to canonical 0.2578125 first value
+ok   official BF16 token embedding row 0 decoded through read-only mmap
+ok   manifest details expose source_dtype, tensor_type_counts and per-tensor mapping
+
+97 checks, 0 failures
+
+[GGUF qwen35 metadata -> WeMM config]
+ok   valid official qwen35 metadata accepted: 
+ok   geometry fields mapped from qwen35 metadata
+ok   recurrent_layers -> 18 linear_attention + 6 full_attention in official every-4th pattern
+ok   wemm.embedding_token_id and WeMM-0.9B bf16_prefix MRL contract populated
+ok   pooling/normalization/max_tokens/attention gate/rope contract populated
+ok   rope.freq_base and RMS epsilon carried from metadata
+ok   non-qwen35 architecture rejected: unsupported WeMM GGUF architecture: general.architecture='gemma-embedding2' (expected 'qwen35' for a WeMM-Embedding-Omni-0.9B GGUF text pack)
+ok   missing wemm.embedding_token_id rejected: GGUF metadata 'wemm.embedding_token_id' is missing or not an integer (expected the WeMM-Embedding-Omni-0.9B <embedding> token id 248077)
+ok   wrong block_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.block_count=23 (expected 24)
+ok   wrong embedding_length rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.embedding_length=512 (expected 1024)
+ok   wrong head_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.attention.head_count=16 (expected 8)
+ok   wrong ssm.group_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.group_count=8 (expected 16)
+ok   wrong ssm.inner_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.inner_size=1024 (expected 2048)
+ok   wrong rope.dimension_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.rope.dimension_count=128 (expected 64)
+ok   wrong vocab_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.vocab_size=151936 (expected 248078)
+ok   wrong full_attention_interval rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.full_attention_interval=2 (expected 4)
+ok   recurrent pattern mismatch rejected: GGUF metadata 'qwen35.attention.recurrent_layers' pattern mismatch at layer 1: got 0 (expected 1 for the official every-4th full-attention pattern)
+ok   wrong recurrent array length rejected: GGUF metadata 'qwen35.attention.recurrent_layers' must list 24 booleans/integers
+ok   non-finite epsilon rejected: GGUF metadata 'qwen35.attention.layer_norm_rms_epsilon' is missing or not a finite float (expected 0.000001)
+ok   embedding_token_id outside vocab rejected: WeMM GGUF config: embedding_token_id out of range
+
+[Canonical WeMM <-> llama.cpp qwen35 GGUF tensor mapping]
+ok   mapping table lists all 320 WeMM-0.9B text-trunk tensors
+ok   canonical and GGUF names are unique and round-trip lookup resolves the same entry
+ok   embed_tokens -> token_embd.weight with reversed ne dims
+ok   final norm -> output_norm.weight
+ok   input/post-attention layernorms -> attn_norm/post_attention_norm
+ok   GDN quantized/attention projections mapped to qwen35 attn_qkv/attn_gate/ssm_beta/ssm_alpha/ssm_out
+ok   conv1d/A_log/dt_bias/gated norm mapped to ssm_conv1d/ssm_a/ssm_dt.bias/ssm_norm
+ok   full-attention q/k/v/o/q_norm/k_norm mapped to attn_q/attn_k/attn_v/attn_output/attn_q_norm/attn_k_norm
+ok   MLP gate/up/down mapped to ffn_gate/ffn_up/ffn_down
+ok   only zero-centered RMSNorm weights use +1 subtraction; gated ssm_norm stays direct; ssm_a uses log(-v)
+ok   non-text and off-pattern tensor names are not mapped
+
+[WemmWeightSource GGUF logical decoding + per-tensor transforms]
+ok   F32 attn_norm decoded through logical canonical name: 
+ok   RMSNorm +1 source offset subtracted exactly in FP32
+ok   describe reports canonical 1-D shape and source dtype
+ok   all-F32 synthetic tensor classifies as f32-gguf: f32-gguf
+ok   Qwen3_5RMSNormGated ssm_norm.weight is read directly without subtracting one
+ok   ssm_a decoded: 
+ok   ssm_a -exp(A_log) inverted to A_log within FP32 exp/log rounding
+ok   non-negative ssm_a rejected as invalid llama.cpp qwen35 -exp(A_log) transform: tensor 'blk.1.ssm_a' (canonical 'model.language_model.layers.1.linear_attn.A_log') ssm_a transform requires finite negative -exp(A_log) values; found 1.000000
+ok   F16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   F16 classification = f16-gguf, got f16-gguf
+ok   BF16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   BF16 classification = bf16-gguf, got bf16-gguf
+ok   Q8_0 blocks decoded through gguf::q8_0_dequantize row-major canonical shape: 
+ok   Q8_0 classification = q8_0-gguf, got q8_0-gguf
+ok   row_to_float32 decodes only the requested Q8_0 canonical row
+ok   q2_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q2_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q2_k-gguf classification matches, got q2_k-gguf
+ok   q3_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q3_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q3_k-gguf classification matches, got q3_k-gguf
+ok   q4_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q4_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q4_k-gguf classification matches, got q4_k-gguf
+ok   q5_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q5_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q5_k-gguf classification matches, got q5_k-gguf
+ok   q6_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q6_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q6_k-gguf classification matches, got q6_k-gguf
+ok   quantized auxiliary/norm tensor rejected with tensor name and high-precision requirement: tensor 'blk.0.ssm_norm.weight' (canonical 'model.language_model.layers.0.linear_attn.norm.weight') is a norm/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   shape mismatch rejected naming tensor, expected and actual: tensor 'blk.0.attn_norm.weight' (canonical 'model.language_model.layers.0.input_layernorm.weight') has shape [512], expected [1024] ([1024] canonical)
+ok   missing mapped tensor rejected naming GGUF tensor: WeMM GGUF text pack is missing tensor 'blk.1.attn_norm.weight' (canonical 'model.language_model.layers.1.input_layernorm.weight')
+
+[GGUF text-pack inventory validation + mixed source_dtype]
+ok   metadata-only synthetic GGUF opens read-only: 
+ok   config parsed from metadata-only GGUF: 
+ok   inventory rejects missing text-trunk tensors naming token_embd.weight: WeMM GGUF text pack is missing tensor 'token_embd.weight' (canonical 'model.language_model.embed_tokens.weight')
+ok   synthetic media GGUF opens: 
+ok   vision/media tensor rejected as non-text outside T26 language pack scope: WeMM GGUF text pack contains unsupported non-text or extra tensor 'model.visual.blocks.0.attn.qkv.weight' (type BF16); T26 imports text-trunk language packs only (vision/audio/media tensors are rejected)
+ok   mixed Q6_K + BF16 + F32 synthetic model opens: 
+ok   mixed source_dtype summarises quantized tensor types as q6_k-gguf (embedding stays BF16), got q6_k-gguf
+ok   mixed K layout reports actual composition q4_k+q6_k-gguf, got q4_k+q6_k-gguf
+
+[WeMM GGUF source_dtype IndexSignature isolation across 5 bf16_prefix dimensions]
+ok   default BF16 safetensors keeps the legacy preimage without source_dtype
+ok   BF16 GGUF preimage appends |source_dtype=bf16-gguf
+ok   Q6_K GGUF preimage appends |source_dtype=q6_k-gguf
+ok   all 5 MRL dimensions (64/128/256/512/1024) isolate BF16 safetensors / BF16 GGUF / Q6_K GGUF / mixed K
+ok   explicit fp16 adds requested_quant after GGUF source_dtype
+
+[WeMM tokenizer from GGUF tokenizer.ggml.* metadata]
+ok   synthetic tokenizer metadata GGUF reads: 
+ok   tokenizer built from GGUF metadata: 
+ok   embedding token id and vocab size derived from tokenizer metadata
+ok   prompt template uses added special tokens and BPE merge 'a b' -> id 3, trailing <embedding>
+ok   longest added-token match recognizes <embedding> and appends trailing marker
+ok   unknown tokenizer.ggml.pre rejected: WeMM GGUF tokenizer.ggml.pre is missing or not 'qwen35'
+ok   unsupported tokenizer model rejected: WeMM GGUF tokenizer.ggml.model is missing or not 'gpt2'
+ok   missing <embedding> token rejected: WeMM GGUF tokenizer.ggml.tokens has no <embedding> token
+ok   token_type size mismatch rejected: WeMM GGUF tokenizer.ggml.token_type must be an integer array matching tokens (22 entries)
+ok   malformed merge rejected: WeMM GGUF tokenizer.ggml.merges[0] is malformed (expected 'left right' joined by a single space)
+ok   eos/embedding disagreement rejected: WeMM GGUF tokenizer.ggml.eos_token_id must equal the <embedding> token id 21
+
+[Optional read-only probe: /Volumes/外挂/cache/wemm-gguf/generated/language-Q4_K_M.gguf]
+ok   validate_wemm_gguf_file accepts the official WeMM GGUF text pack: 
+ok   wemm_gguf_load_config succeeds for the official pack: 
+ok   official pack classifies as q4_k+q6_k-gguf, got q4_k+q6_k-gguf
+ok   official pack validates exact 320-tensor text-trunk inventory: 
+ok   official output_norm +1 transformed back to canonical -0.77734375 first weight
+ok   official ssm_norm remains direct 0.96484375 first weight
+ok   official ssm_a -exp(A_log) inverted to canonical 0.2578125 first value
+ok   official BF16 token embedding row 0 decoded through read-only mmap
+ok   manifest details expose source_dtype, tensor_type_counts and per-tensor mapping
+
+97 checks, 0 failures
+
+[GGUF qwen35 metadata -> WeMM config]
+ok   valid official qwen35 metadata accepted: 
+ok   geometry fields mapped from qwen35 metadata
+ok   recurrent_layers -> 18 linear_attention + 6 full_attention in official every-4th pattern
+ok   wemm.embedding_token_id and WeMM-0.9B bf16_prefix MRL contract populated
+ok   pooling/normalization/max_tokens/attention gate/rope contract populated
+ok   rope.freq_base and RMS epsilon carried from metadata
+ok   non-qwen35 architecture rejected: unsupported WeMM GGUF architecture: general.architecture='gemma-embedding2' (expected 'qwen35' for a WeMM-Embedding-Omni-0.9B GGUF text pack)
+ok   missing wemm.embedding_token_id rejected: GGUF metadata 'wemm.embedding_token_id' is missing or not an integer (expected the WeMM-Embedding-Omni-0.9B <embedding> token id 248077)
+ok   wrong block_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.block_count=23 (expected 24)
+ok   wrong embedding_length rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.embedding_length=512 (expected 1024)
+ok   wrong head_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.attention.head_count=16 (expected 8)
+ok   wrong ssm.group_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.group_count=8 (expected 16)
+ok   wrong ssm.inner_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.inner_size=1024 (expected 2048)
+ok   wrong rope.dimension_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.rope.dimension_count=128 (expected 64)
+ok   wrong vocab_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.vocab_size=151936 (expected 248078)
+ok   wrong full_attention_interval rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.full_attention_interval=2 (expected 4)
+ok   recurrent pattern mismatch rejected: GGUF metadata 'qwen35.attention.recurrent_layers' pattern mismatch at layer 1: got 0 (expected 1 for the official every-4th full-attention pattern)
+ok   wrong recurrent array length rejected: GGUF metadata 'qwen35.attention.recurrent_layers' must list 24 booleans/integers
+ok   non-finite epsilon rejected: GGUF metadata 'qwen35.attention.layer_norm_rms_epsilon' is missing or not a finite float (expected 0.000001)
+ok   embedding_token_id outside vocab rejected: WeMM GGUF config: embedding_token_id out of range
+
+[Canonical WeMM <-> llama.cpp qwen35 GGUF tensor mapping]
+ok   mapping table lists all 320 WeMM-0.9B text-trunk tensors
+ok   canonical and GGUF names are unique and round-trip lookup resolves the same entry
+ok   embed_tokens -> token_embd.weight with reversed ne dims
+ok   final norm -> output_norm.weight
+ok   input/post-attention layernorms -> attn_norm/post_attention_norm
+ok   GDN quantized/attention projections mapped to qwen35 attn_qkv/attn_gate/ssm_beta/ssm_alpha/ssm_out
+ok   conv1d/A_log/dt_bias/gated norm mapped to ssm_conv1d/ssm_a/ssm_dt.bias/ssm_norm
+ok   full-attention q/k/v/o/q_norm/k_norm mapped to attn_q/attn_k/attn_v/attn_output/attn_q_norm/attn_k_norm
+ok   MLP gate/up/down mapped to ffn_gate/ffn_up/ffn_down
+ok   only zero-centered RMSNorm weights use +1 subtraction; gated ssm_norm stays direct; ssm_a uses log(-v)
+ok   non-text and off-pattern tensor names are not mapped
+
+[WemmWeightSource GGUF logical decoding + per-tensor transforms]
+ok   F32 attn_norm decoded through logical canonical name: 
+ok   RMSNorm +1 source offset subtracted exactly in FP32
+ok   describe reports canonical 1-D shape and source dtype
+ok   all-F32 synthetic tensor classifies as f32-gguf: f32-gguf
+ok   Qwen3_5RMSNormGated ssm_norm.weight is read directly without subtracting one
+ok   ssm_a decoded: 
+ok   ssm_a -exp(A_log) inverted to A_log within FP32 exp/log rounding
+ok   non-negative ssm_a rejected as invalid llama.cpp qwen35 -exp(A_log) transform: tensor 'blk.1.ssm_a' (canonical 'model.language_model.layers.1.linear_attn.A_log') ssm_a transform requires finite negative -exp(A_log) values; found 1.000000
+ok   F16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   F16 classification = f16-gguf, got f16-gguf
+ok   BF16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   BF16 classification = bf16-gguf, got bf16-gguf
+ok   Q8_0 blocks decoded through gguf::q8_0_dequantize row-major canonical shape: 
+ok   Q8_0 classification = q8_0-gguf, got q8_0-gguf
+ok   row_to_float32 decodes only the requested Q8_0 canonical row
+ok   q2_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q2_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q2_k-gguf classification matches, got q2_k-gguf
+ok   q3_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q3_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q3_k-gguf classification matches, got q3_k-gguf
+ok   q4_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q4_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q4_k-gguf classification matches, got q4_k-gguf
+ok   q5_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q5_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q5_k-gguf classification matches, got q5_k-gguf
+ok   q6_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q6_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q6_k-gguf classification matches, got q6_k-gguf
+ok   quantized auxiliary/norm tensor rejected with tensor name and high-precision requirement: tensor 'blk.0.ssm_norm.weight' (canonical 'model.language_model.layers.0.linear_attn.norm.weight') is a norm/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   shape mismatch rejected naming tensor, expected and actual: tensor 'blk.0.attn_norm.weight' (canonical 'model.language_model.layers.0.input_layernorm.weight') has shape [512], expected [1024] ([1024] canonical)
+ok   missing mapped tensor rejected naming GGUF tensor: WeMM GGUF text pack is missing tensor 'blk.1.attn_norm.weight' (canonical 'model.language_model.layers.1.input_layernorm.weight')
+
+[GGUF text-pack inventory validation + mixed source_dtype]
+ok   metadata-only synthetic GGUF opens read-only: 
+ok   config parsed from metadata-only GGUF: 
+ok   inventory rejects missing text-trunk tensors naming token_embd.weight: WeMM GGUF text pack is missing tensor 'token_embd.weight' (canonical 'model.language_model.embed_tokens.weight')
+ok   synthetic media GGUF opens: 
+ok   vision/media tensor rejected as non-text outside T26 language pack scope: WeMM GGUF text pack contains unsupported non-text or extra tensor 'model.visual.blocks.0.attn.qkv.weight' (type BF16); T26 imports text-trunk language packs only (vision/audio/media tensors are rejected)
+ok   mixed Q6_K + BF16 + F32 synthetic model opens: 
+ok   mixed source_dtype summarises quantized tensor types as q6_k-gguf (embedding stays BF16), got q6_k-gguf
+ok   mixed K layout reports actual composition q4_k+q6_k-gguf, got q4_k+q6_k-gguf
+
+[WeMM GGUF source_dtype IndexSignature isolation across 5 bf16_prefix dimensions]
+ok   default BF16 safetensors keeps the legacy preimage without source_dtype
+ok   BF16 GGUF preimage appends |source_dtype=bf16-gguf
+ok   Q6_K GGUF preimage appends |source_dtype=q6_k-gguf
+ok   all 5 MRL dimensions (64/128/256/512/1024) isolate BF16 safetensors / BF16 GGUF / Q6_K GGUF / mixed K
+ok   explicit fp16 adds requested_quant after GGUF source_dtype
+
+[WeMM tokenizer from GGUF tokenizer.ggml.* metadata]
+ok   synthetic tokenizer metadata GGUF reads: 
+ok   tokenizer built from GGUF metadata: 
+ok   embedding token id and vocab size derived from tokenizer metadata
+ok   prompt template uses added special tokens and BPE merge 'a b' -> id 3, trailing <embedding>
+ok   longest added-token match recognizes <embedding> and appends trailing marker
+ok   unknown tokenizer.ggml.pre rejected: WeMM GGUF tokenizer.ggml.pre is missing or not 'qwen35'
+ok   unsupported tokenizer model rejected: WeMM GGUF tokenizer.ggml.model is missing or not 'gpt2'
+ok   missing <embedding> token rejected: WeMM GGUF tokenizer.ggml.tokens has no <embedding> token
+ok   token_type size mismatch rejected: WeMM GGUF tokenizer.ggml.token_type must be an integer array matching tokens (22 entries)
+ok   malformed merge rejected: WeMM GGUF tokenizer.ggml.merges[0] is malformed (expected 'left right' joined by a single space)
+ok   eos/embedding disagreement rejected: WeMM GGUF tokenizer.ggml.eos_token_id must equal the <embedding> token id 21
+
+[Optional read-only probe: /Volumes/外挂/cache/wemm-gguf/generated/language-Q5_K_M.gguf]
+ok   validate_wemm_gguf_file accepts the official WeMM GGUF text pack: 
+ok   wemm_gguf_load_config succeeds for the official pack: 
+ok   official pack classifies as q5_k+q6_k-gguf, got q5_k+q6_k-gguf
+ok   official pack validates exact 320-tensor text-trunk inventory: 
+ok   official output_norm +1 transformed back to canonical -0.77734375 first weight
+ok   official ssm_norm remains direct 0.96484375 first weight
+ok   official ssm_a -exp(A_log) inverted to canonical 0.2578125 first value
+ok   official BF16 token embedding row 0 decoded through read-only mmap
+ok   manifest details expose source_dtype, tensor_type_counts and per-tensor mapping
+
+97 checks, 0 failures
