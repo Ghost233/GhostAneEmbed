@@ -67,16 +67,6 @@ struct AneQuantPolicy {
   std::string activation_quantization;  // native activation quantization op/scheme or "none"
   std::string activation_scale_decomposition;  // T30a decomposed scalar quantize/dequantize formula
   std::string weight_storage;        // explicit on-disk/ANE weight storage representation
-  std::string source_dtype;          // actual read-only weight source dtype
-  std::string effective_profile;     // actual execution profile that results
-  std::string weight_conversion;     // concrete source -> execution conversion route
-  std::string weight_precision;      // actual stored/compute weight precision
-  std::string activation_precision;  // actual activation precision in the graph
-  std::string weight_quantization;   // weight quantization op/granularity or "none"
-  std::string activation_quantization;  // activation quantization op/granularity or "none"
-  std::string activation_scale_decomposition;  // concrete scale-to-native-op lowering or empty
-  std::string weight_quantization;   // quantization op/granularity or "none"
-  std::string weight_storage;        // concrete weight representation / dequant route
 };
 
 // Resolves policy for a validated, backend-supported mode; see
