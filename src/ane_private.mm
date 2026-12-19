@@ -579,19 +579,198 @@ LinearProjectionResult run_linear_projection_ane(const std::vector<float> &weigh
 }
 
 // ---------------------------------------------------------------------------
+// T30b shared weightless unit-scale activation int8 qdq kernel.
+// ---------------------------------------------------------------------------
+
+struct SharedActivationKernel::Impl {
+  __strong GhostAnePrivateKernel *kernel = nil;
+  int input_features = 0;
+  int spatial_length = 0;
+  std::string tag;
+  std::string identifier;
+  KernelTimings timings;
+  bool loaded = false;
+
+  ~Impl() {
+    if (kernel != nil) {
+      [kernel cleanup];
+      kernel = nil;
+    }
+    loaded = false;
+  }
+};
+
+SharedActivationKernel::SharedActivationKernel() : impl_(std::make_unique<Impl>()) {}
+SharedActivationKernel::~SharedActivationKernel() = default;
+SharedActivationKernel::SharedActivationKernel(SharedActivationKernel &&other) noexcept = default;
+SharedActivationKernel &SharedActivationKernel::operator=(SharedActivationKernel &&other) noexcept = default;
+
+bool SharedActivationKernel::loaded() const { return impl_ != nullptr && impl_->loaded; }
+int SharedActivationKernel::input_features() const { return impl_ == nullptr ? 0 : impl_->input_features; }
+int SharedActivationKernel::spatial_length() const { return impl_ == nullptr ? 0 : impl_->spatial_length; }
+const std::string &SharedActivationKernel::tag() const { return impl_->tag; }
+const std::string &SharedActivationKernel::identifier() const { return impl_->identifier; }
+const KernelTimings &SharedActivationKernel::timings() const { return impl_->timings; }
+void *SharedActivationKernel::raw_kernel_handle() const {
+  if (impl_ == nullptr || impl_->kernel == nil) return nullptr;
+  return (__bridge void *)impl_->kernel;
+}
+
+void SharedActivationKernel::load(int input_features, int spatial_length, const std::string &instance_tag,
+                                  const std::string &library_path_override) {
+  if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
+  if (input_features <= 0 || spatial_length <= 0) {
+    throw AneBackendError("validate", "SharedActivationKernel requires positive input_features and spatial_length");
+  }
+  if (spatial_length % 16 != 0) {
+    throw AneBackendError("validate", "SharedActivationKernel spatial_length must be a multiple of 16");
+  }
+  Impl &state = *impl_;
+  if (state.kernel != nil) {
+    [state.kernel cleanup];
+    state.kernel = nil;
+    state.loaded = false;
+  }
+  const RuntimeProbe probe = probe_runtime(library_path_override);
+  if (!probe.available) throw AneBackendError(probe.stage, probe.detail);
+  state.input_features = input_features;
+  state.spatial_length = spatial_length;
+  state.tag = instance_tag;
+  state.loaded = false;
+  state.timings = KernelTimings{};
+  state.timings.input_features = input_features;
+  state.timings.output_features = input_features;
+  state.timings.sequence_length = spatial_length;
+  state.timings.padded_spatial = spatial_length;
+
+  ane_w8a8::ActivationQuantParams unit_scale;
+  unit_scale.scale_fp16 = 0x3c00;  // fp16 1.0: host pre-scales by 1/calibrated_scale
+  unit_scale.zero_point = 0;
+  std::string mil;
+  try {
+    mil = ane_w8a8::make_activation_mil_program(input_features, spatial_length, unit_scale, instance_tag);
+  } catch (const std::invalid_argument &error) {
+    throw AneBackendError("validate", error.what());
+  }
+  const std::size_t surface_bytes =
+      static_cast<std::size_t>(input_features) * static_cast<std::size_t>(spatial_length) * sizeof(float);
+  @autoreleasepool {
+    Class descriptor_class = NSClassFromString(@"_ANEInMemoryModelDescriptor");
+    Class model_class = NSClassFromString(@"_ANEInMemoryModel");
+    Class request_class = NSClassFromString(@"_ANERequest");
+    Class io_class = NSClassFromString(@"_ANEIOSurfaceObject");
+    if (descriptor_class == Nil || model_class == Nil || request_class == Nil || io_class == Nil) {
+      throw AneBackendError("resolve_classes", "private classes vanished after runtime probe");
+    }
+    __strong GhostAnePrivateKernel *kernel = [[GhostAnePrivateKernel alloc] init];
+    auto fail = [&](const std::string &stage, const std::string &detail) -> void {
+      [kernel cleanup];
+      kernel = nil;
+      throw AneBackendError(stage, detail);
+    };
+    @try {
+      NSData *mil_data = [NSData dataWithBytes:mil.data() length:mil.size()];
+      NSDictionary *empty_weights = @{};
+      id descriptor = ((id(*)(Class, SEL, id, id, id))objc_msgSend)(
+          descriptor_class, @selector(modelWithMILText:weights:optionsPlist:), mil_data, empty_weights, nil);
+      if (descriptor == nil) {
+        fail("activation_descriptor", "activation modelWithMILText:weights:optionsPlist: returned nil");
+      }
+      id model = ((id(*)(Class, SEL, id))objc_msgSend)(
+          model_class, @selector(inMemoryModelWithDescriptor:), descriptor);
+      if (model == nil) fail("activation_model", "inMemoryModelWithDescriptor: returned nil for activation kernel");
+      kernel->_model = model;
+      id identifier = ((id(*)(id, SEL))objc_msgSend)(model, @selector(hexStringIdentifier));
+      NSString *identifier_string = [identifier description];
+      if (identifier_string == nil || identifier_string.length == 0) {
+        fail("activation_descriptor", "hexStringIdentifier returned an empty identifier for activation kernel");
+      }
+      state.identifier = ns_to_string(identifier_string);
+      NSString *temp_dir = [NSTemporaryDirectory() stringByAppendingPathComponent:identifier_string];
+      if (temp_dir == nil) fail("activation_temp_dir", "NSTemporaryDirectory returned nil");
+      kernel->_tempDir = temp_dir;
+      NSFileManager *file_manager = [NSFileManager defaultManager];
+      NSError *file_error = nil;
+      [file_manager createDirectoryAtPath:temp_dir
+              withIntermediateDirectories:YES
+                               attributes:nil
+                                    error:&file_error];
+      NSString *mil_path = [temp_dir stringByAppendingPathComponent:@"model.mil"];
+      if (![mil_data writeToFile:mil_path atomically:YES]) {
+        fail("activation_temp_dir", "failed to write activation model.mil into ANE temp dir '" +
+                                        ns_to_string(temp_dir) + "'");
+      }
+      NSDictionary *empty_options = @{};
+      NSError *error = nil;
+      const double compile_start = now_ms();
+      BOOL ok = ((BOOL(*)(id, SEL, unsigned int, id, NSError **))objc_msgSend)(
+          kernel->_model, @selector(compileWithQoS:options:error:), 21u, empty_options, &error);
+      state.timings.compile_ms = now_ms() - compile_start;
+      if (!ok) fail("activation_compile", "compileWithQoS failed: " + error_to_string(error));
+      const double load_start = now_ms();
+      error = nil;
+      ok = ((BOOL(*)(id, SEL, unsigned int, id, NSError **))objc_msgSend)(
+          kernel->_model, @selector(loadWithQoS:options:error:), 21u, empty_options, &error);
+      if (!ok) {
+        const std::string first_error = error_to_string(error);
+        usleep(100000);
+        error = nil;
+        ok = ((BOOL(*)(id, SEL, unsigned int, id, NSError **))objc_msgSend)(
+            kernel->_model, @selector(loadWithQoS:options:error:), 21u, empty_options, &error);
+        if (!ok) {
+          fail("activation_load", "loadWithQoS failed after retry: " + first_error + "; retry: " +
+                                      error_to_string(error));
+        }
+      }
+      kernel->_loaded = YES;
+      state.timings.load_ms = now_ms() - load_start;
+      kernel->_ioIn = create_io_surface(surface_bytes);
+      kernel->_ioOut = create_io_surface(surface_bytes);
+      if (kernel->_ioIn == nullptr || kernel->_ioOut == nullptr) {
+        fail("activation_io_surface", "IOSurfaceCreate failed for activation input/output surfaces");
+      }
+      kernel->_wIn = ((id(*)(Class, SEL, IOSurfaceRef))objc_msgSend)(
+          io_class, @selector(objectWithIOSurface:), kernel->_ioIn);
+      kernel->_wOut = ((id(*)(Class, SEL, IOSurfaceRef))objc_msgSend)(
+          io_class, @selector(objectWithIOSurface:), kernel->_ioOut);
+      if (kernel->_wIn == nil || kernel->_wOut == nil) {
+        fail("activation_io_surface", "_ANEIOSurfaceObject objectWithIOSurface: returned nil for activation kernel");
+      }
+      kernel->_request = ((id(*)(Class, SEL, id, id, id, id, id, id, id))objc_msgSend)(
+          request_class,
+          @selector(requestWithInputs:inputIndices:outputs:outputIndices:weightsBuffer:perfStats:procedureIndex:),
+          @[kernel->_wIn], @[@0], @[kernel->_wOut], @[@0], nil, nil, @0);
+      if (kernel->_request == nil) {
+        fail("activation_request", "requestWithInputs:...: returned nil for activation kernel");
+      }
+      state.kernel = kernel;
+      state.loaded = true;
+      kernel = nil;
+    } @catch (NSException *exception) {
+      fail("objc_exception", ns_exception_to_string(exception));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Persistent reusable linear-projection kernel (T23 WeMM trunk serving).
 // ---------------------------------------------------------------------------
 
 struct LinearKernel::Impl {
   __strong GhostAnePrivateKernel *kernel = nil;
+  const SharedActivationKernel *shared_activation = nullptr;
   bool loaded = false;
   int input_features = 0;
   int output_features = 0;
   int spatial_length = 0;
   std::string weight_precision = "fp16";
+  std::string activation_precision = "fp16";
+  std::vector<float> activation_inv_scales;
+  std::vector<float> activation_dequant_scales;
   std::size_t cached_weight_bytes = 0;
   std::size_t fp16_equivalent_weight_bytes = 0;
   std::vector<float> packed_input;
+  std::vector<float> activation_output;
   std::vector<float> raw_output;
   std::vector<double> eval_ms;
   std::string tag;
@@ -602,7 +781,8 @@ struct LinearKernel::Impl {
   void load_prepared(const std::vector<std::uint8_t> &weight_blob, const std::string &mil,
                      const std::string &precision, std::size_t cached_bytes, std::size_t fp16_bytes,
                      int input_features, int output_features, int spatial_length,
-                     const std::string &tag, const std::string &library_path_override);
+                     const std::string &tag, const std::string &library_path_override,
+                     const std::string &activation_precision_value = "fp16");
 
   ~Impl() {
     if (kernel != nil) {
@@ -630,6 +810,7 @@ std::size_t LinearKernel::fp16_equivalent_weight_bytes() const {
   return impl_->fp16_equivalent_weight_bytes;
 }
 const std::string &LinearKernel::weight_precision() const { return impl_->weight_precision; }
+const std::string &LinearKernel::activation_precision() const { return impl_->activation_precision; }
 
 void LinearKernel::load(const std::vector<float> &weight, int input_features,
                         int output_features, int spatial_length, const std::string &tag,
@@ -642,7 +823,8 @@ void LinearKernel::Impl::load_prepared(const std::vector<std::uint8_t> &weight_b
                                        const std::string &mil, const std::string &precision,
                                        std::size_t cached_bytes, std::size_t fp16_bytes,
                                        int input_features, int output_features, int spatial_length,
-                                       const std::string &tag, const std::string &library_path_override) {
+                                       const std::string &tag, const std::string &library_path_override,
+                                       const std::string &activation_precision_value) {
   Impl &state = *this;
   if (state.kernel != nil) {
     [state.kernel cleanup];
@@ -657,6 +839,7 @@ void LinearKernel::Impl::load_prepared(const std::vector<std::uint8_t> &weight_b
   state.spatial_length = spatial_length;
   state.tag = tag;
   state.weight_precision = precision;
+  state.activation_precision = activation_precision_value;
   state.cached_weight_bytes = cached_bytes;
   state.fp16_equivalent_weight_bytes = fp16_bytes;
   state.eval_ms.clear();
@@ -767,6 +950,7 @@ void LinearKernel::Impl::load_prepared(const std::vector<std::uint8_t> &weight_b
       }
       state.packed_input.assign(static_cast<std::size_t>(input_features) * spatial_length, 0.0f);
       state.raw_output.assign(static_cast<std::size_t>(output_features) * spatial_length, 0.0f);
+      state.activation_output.assign(static_cast<std::size_t>(input_features) * spatial_length, 0.0f);
       state.kernel = kernel;
       state.loaded = true;
       kernel = nil;  // ownership transferred to state.kernel
@@ -829,6 +1013,52 @@ void LinearKernel::load_w8a16(const ane_w8a16::QuantizedWeight &weight, int spat
                        spatial_length, tag, library_path_override);
 }
 
+void LinearKernel::load_w8a8(const ane_w8a16::QuantizedWeight &effective_weight,
+                             const std::vector<std::uint16_t> &activation_scales_fp16,
+                             const SharedActivationKernel *shared_activation, int spatial_length,
+                             const std::string &tag, const std::string &library_path_override) {
+  if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
+  const int input_features = effective_weight.input_features;
+  const int output_features = effective_weight.output_features;
+  if (spatial_length <= 0 || input_features <= 0 || output_features <= 0) {
+    throw AneBackendError("validate", "spatial_length/input_features/output_features must be positive");
+  }
+  if (shared_activation == nullptr || !shared_activation->loaded() ||
+      shared_activation->input_features() != input_features ||
+      shared_activation->spatial_length() != spatial_length) {
+    throw AneBackendError("validate",
+                          "W8A8 requires a loaded SharedActivationKernel matching input_features and spatial_length");
+  }
+  std::string scale_error;
+  if (!ane_w8a8::valid_channel_activation_scales(activation_scales_fp16, input_features, &scale_error)) {
+    throw AneBackendError("validate", scale_error);
+  }
+  ane_w8a16::AneWeightFile file;
+  std::string conv_mil;
+  std::size_t cached_bytes = 0;
+  try {
+    file = ane_w8a16::build_ane_weight_file(effective_weight);
+    conv_mil = ane_w8a8::make_conv_mil_program(input_features, output_features, spatial_length, file.offsets);
+    cached_bytes = ane_w8a8::cache_blob_bytes(input_features, output_features);
+  } catch (const std::invalid_argument &error) {
+    throw AneBackendError("validate", error.what());
+  }
+  const std::size_t elements =
+      static_cast<std::size_t>(input_features) * static_cast<std::size_t>(output_features);
+  impl_->load_prepared(file.weight_bin, conv_mil, ane_w8a8::kWeightPrecision, cached_bytes,
+                       elements * sizeof(std::uint16_t), input_features, output_features, spatial_length,
+                       tag, library_path_override, ane_w8a8::kActivationPrecision);
+  impl_->shared_activation = shared_activation;
+  impl_->activation_inv_scales.resize(static_cast<std::size_t>(input_features));
+  impl_->activation_dequant_scales.resize(static_cast<std::size_t>(input_features));
+  for (int j = 0; j < input_features; ++j) {
+    const float scale =
+        ane_w8a16::fp16_bits_to_float(activation_scales_fp16[static_cast<std::size_t>(j)]);
+    impl_->activation_inv_scales[static_cast<std::size_t>(j)] = 1.0f / scale;
+    impl_->activation_dequant_scales[static_cast<std::size_t>(j)] = scale;
+  }
+}
+
 void LinearKernel::load_w4a16(const ane_w4a16::GroupedWeight &weight, int spatial_length,
                               const std::string &tag, const std::string &library_path_override) {
   if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
@@ -836,10 +1066,7 @@ void LinearKernel::load_w4a16(const ane_w4a16::GroupedWeight &weight, int spatia
   const int output_features = weight.output_features;
   if (spatial_length <= 0 || input_features <= 0 || output_features <= 0) {
     throw AneBackendError("validate",
-                           "spatial_length/input_features/output_features must be positive");
-  }
-  if (spatial_length % 16 != 0) {
-    throw AneBackendError("validate", "persistent kernel spatial_length must be a multiple of 16");
+                          "spatial_length/input_features/output_features must be positive");
   }
   ane_w4a16::AneWeightFile file;
   std::string mil;
@@ -872,40 +1099,39 @@ void LinearKernel::evaluate(const float *input, int sequence_length, std::vector
   const int out = state.output_features;
   const int spatial = state.spatial_length;
   GhostAnePrivateKernel *kernel = state.kernel;
+  GhostAnePrivateKernel *activation_kernel =
+      state.shared_activation != nullptr
+          ? (__bridge GhostAnePrivateKernel *)state.shared_activation->raw_kernel_handle()
+          : nullptr;
 
+  const std::size_t input_bytes = static_cast<std::size_t>(in) * spatial * sizeof(float);
+  GhostAnePrivateKernel *first_kernel = activation_kernel != nullptr ? activation_kernel : kernel;
   const double pack_start = now_ms();
   std::fill(state.packed_input.begin(), state.packed_input.end(), 0.0f);
+  const bool per_channel_prescale =
+      state.activation_inv_scales.size() == static_cast<std::size_t>(in);
   for (int t = 0; t < sequence_length; ++t) {
     const float *row = input + static_cast<std::size_t>(t) * in;
     for (int k = 0; k < in; ++k) {
-      state.packed_input[static_cast<std::size_t>(k) * spatial + t] = row[k];
+      state.packed_input[static_cast<std::size_t>(k) * spatial + t] =
+          per_channel_prescale ? row[k] * state.activation_inv_scales[static_cast<std::size_t>(k)]
+                               : row[k];
     }
   }
-  const std::size_t input_bytes = static_cast<std::size_t>(in) * spatial * sizeof(float);
-  IOReturn lock_status = IOSurfaceLock(kernel->_ioIn, 0, nullptr);
+  IOReturn lock_status = IOSurfaceLock(first_kernel->_ioIn, 0, nullptr);
   if (lock_status != kIOReturnSuccess) {
     throw AneBackendError("io_surface", "IOSurfaceLock(input) failed");
   }
-  void *base_in = IOSurfaceGetBaseAddress(kernel->_ioIn);
+  void *base_in = IOSurfaceGetBaseAddress(first_kernel->_ioIn);
   if (base_in == nullptr) {
-    IOSurfaceUnlock(kernel->_ioIn, 0, nullptr);
+    IOSurfaceUnlock(first_kernel->_ioIn, 0, nullptr);
     throw AneBackendError("io_surface", "IOSurfaceGetBaseAddress(input) returned nil");
   }
   std::memcpy(base_in, state.packed_input.data(), input_bytes);
-  IOSurfaceUnlock(kernel->_ioIn, 0, nullptr);
+  IOSurfaceUnlock(first_kernel->_ioIn, 0, nullptr);
   state.timings.pack_total_ms += now_ms() - pack_start;
 
-  @autoreleasepool {
-    NSError *eval_error = nil;
-    NSDictionary *empty_options = @{};
-    const double eval_start = now_ms();
-    const BOOL ok = ((BOOL(*)(id, SEL, unsigned int, id, id, NSError **))objc_msgSend)(
-        kernel->_model, @selector(evaluateWithQoS:options:request:error:), 21u, empty_options,
-        kernel->_request, &eval_error);
-    const double elapsed = now_ms() - eval_start;
-    if (!ok) {
-      throw AneBackendError("evaluate", "evaluateWithQoS failed: " + error_to_string(eval_error));
-    }
+  auto record_eval = [&](double elapsed) {
     state.timings.eval_samples += 1;
     if (state.timings.eval_samples == 1) state.timings.first_eval_ms = elapsed;
     state.timings.eval_total_ms += elapsed;
@@ -921,6 +1147,71 @@ void LinearKernel::evaluate(const float *input, int sequence_length, std::vector
     const std::size_t p95_index =
         static_cast<std::size_t>(std::ceil(0.95 * static_cast<double>(sorted.size() - 1)));
     state.timings.eval_p95_ms = sorted[std::min(p95_index, sorted.size() - 1)];
+  };
+  auto evaluate_model = [&](GhostAnePrivateKernel *target, const char *stage) {
+    @autoreleasepool {
+      NSError *eval_error = nil;
+      NSDictionary *empty_options = @{};
+      const double eval_start = now_ms();
+      const BOOL ok = ((BOOL(*)(id, SEL, unsigned int, id, id, NSError **))objc_msgSend)(
+          target->_model, @selector(evaluateWithQoS:options:request:error:), 21u, empty_options,
+          target->_request, &eval_error);
+      const double elapsed = now_ms() - eval_start;
+      if (!ok) {
+        throw AneBackendError(stage, "evaluateWithQoS failed: " + error_to_string(eval_error));
+      }
+      record_eval(elapsed);
+    }
+  };
+
+  // Without an activation kernel this is the T23/T29b single-evaluation path.
+  // With W8A8 the first evaluation is the weightless ANE int8 activation
+  // quantize/dequantize kernel; its fp32 channel-first output is handed to the
+  // affine-dequantized int8-weight conv kernel as its IOSurface input.
+  evaluate_model(first_kernel, activation_kernel != nullptr ? "activation_evaluate" : "evaluate");
+  if (activation_kernel != nullptr) {
+    const double bridge_start = now_ms();
+    lock_status = IOSurfaceLock(activation_kernel->_ioOut, kIOSurfaceLockReadOnly, nullptr);
+    if (lock_status != kIOReturnSuccess) {
+      throw AneBackendError("activation_io_surface", "IOSurfaceLock(activation output) failed");
+    }
+    void *activation_base = IOSurfaceGetBaseAddress(activation_kernel->_ioOut);
+    if (activation_base == nullptr) {
+      IOSurfaceUnlock(activation_kernel->_ioOut, kIOSurfaceLockReadOnly, nullptr);
+      throw AneBackendError("activation_io_surface", "IOSurfaceGetBaseAddress(activation output) returned nil");
+    }
+    std::memcpy(state.activation_output.data(), activation_base, input_bytes);
+    IOSurfaceUnlock(activation_kernel->_ioOut, kIOSurfaceLockReadOnly, nullptr);
+
+    lock_status = IOSurfaceLock(kernel->_ioIn, 0, nullptr);
+    if (lock_status != kIOReturnSuccess) {
+      throw AneBackendError("io_surface", "IOSurfaceLock(conv input) failed");
+    }
+    void *conv_base_in = IOSurfaceGetBaseAddress(kernel->_ioIn);
+    if (conv_base_in == nullptr) {
+      IOSurfaceUnlock(kernel->_ioIn, 0, nullptr);
+      throw AneBackendError("io_surface", "IOSurfaceGetBaseAddress(conv input) returned nil");
+    }
+    // The shared unit-scale ANE kernel has dequantized int8 q with scale 1.0
+    // (exact integer fp16 values). Apply this projection's calibrated
+    // per-input-channel fp16 dequant scale on the host before handing the
+    // fp16 activation back to the ANE int8-weight conv kernel.
+    if (state.activation_dequant_scales.size() == static_cast<std::size_t>(in)) {
+      float *conv_input = static_cast<float *>(conv_base_in);
+      for (int k = 0; k < in; ++k) {
+        const _Float16 scale = static_cast<_Float16>(state.activation_dequant_scales[static_cast<std::size_t>(k)]);
+        for (int t = 0; t < spatial; ++t) {
+          const std::size_t idx = static_cast<std::size_t>(k) * static_cast<std::size_t>(spatial) + static_cast<std::size_t>(t);
+          const _Float16 qh = static_cast<_Float16>(state.activation_output[idx]);
+          conv_input[idx] = static_cast<float>(qh * scale);
+        }
+      }
+    } else {
+      std::memcpy(conv_base_in, state.activation_output.data(), input_bytes);
+    }
+    IOSurfaceUnlock(kernel->_ioIn, 0, nullptr);
+    state.timings.pack_total_ms += now_ms() - bridge_start;
+    evaluate_model(kernel, "evaluate");
   }
 
   const double unpack_start = now_ms();

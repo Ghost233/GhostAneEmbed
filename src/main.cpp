@@ -128,6 +128,13 @@ ghostane::Json gemma_pack_report(const ghostane::CacheDirResolution &cache_resol
   report.set("weight_precision", ghostane::Json(md.weight_precision));
   report.set("activation_precision", ghostane::Json(md.activation_precision));
   report.set("weight_quantization", ghostane::Json(md.weight_quantization));
+  if (!md.activation_quantization.empty() && md.activation_quantization != "none") {
+    report.set("activation_quantization", ghostane::Json(md.activation_quantization));
+  }
+  if (!md.activation_scope.empty()) report.set("activation_scope", ghostane::Json(md.activation_scope));
+  if (!md.activation_calibration.empty()) {
+    report.set("activation_calibration", ghostane::Json(md.activation_calibration));
+  }
   if (info.affine_dequantize_ops != 0) {
     ghostane::Json quant = ghostane::Json::object();
     quant.set("source_tensors", ghostane::Json(static_cast<long long>(info.quantized_source_tensors)));
@@ -140,6 +147,18 @@ ghostane::Json gemma_pack_report(const ghostane::CacheDirResolution &cache_resol
     quant.set("clipped_values", ghostane::Json(static_cast<long long>(info.clipped_weight_values)));
     quant.set("max_abs_dequantization_error", ghostane::Json(info.max_abs_quantization_error));
     quant.set("rms_dequantization_error", ghostane::Json(info.rms_quantization_error));
+    if (info.activation_quantize_ops != 0) {
+      quant.set("activation_quantize_ops", ghostane::Json(static_cast<long long>(info.activation_quantize_ops)));
+      quant.set("activation_dequantize_ops", ghostane::Json(static_cast<long long>(info.activation_dequantize_ops)));
+      quant.set("activation_quantized_linear_ops",
+                ghostane::Json(static_cast<long long>(info.activation_quantized_linear_ops)));
+      quant.set("activation_total_weight_linear_ops",
+                ghostane::Json(static_cast<long long>(info.activation_total_weight_linear_ops)));
+      quant.set("activation_scale_channels", ghostane::Json(static_cast<long long>(info.activation_scale_channels)));
+      quant.set("activation_scale_bytes", ghostane::Json(static_cast<long long>(info.activation_scale_bytes)));
+      quant.set("activation_logical_zero_point_bytes",
+                ghostane::Json(static_cast<long long>(info.activation_logical_zero_point_bytes)));
+    }
     report.set("quantization", std::move(quant));
   }
   if (info.blockwise_shift_scale_ops != 0) {
@@ -309,7 +328,14 @@ int run_pack_only(const ghostane::CliOptions &options) {
     if (!md.weight_precision.empty()) {
       report.set("weight_precision", ghostane::Json(md.weight_precision));
       report.set("activation_precision", ghostane::Json(md.activation_precision));
+      report.set("weight_quantization", ghostane::Json(md.weight_quantization));
       report.set("weight_storage", ghostane::Json(md.weight_storage));
+    }
+    if (!prepare.activation_calibration.empty()) {
+      report.set("activation_calibration", ghostane::Json(prepare.activation_calibration));
+      report.set("activation_quant_kernel_count",
+                 ghostane::Json(static_cast<long long>(prepare.activation_quant_kernel_count)));
+      report.set("ane_model_count", ghostane::Json(static_cast<long long>(prepare.ane_model_count)));
     }
     report.set("cached_weight_bytes", ghostane::Json(static_cast<long long>(prepare.cached_weight_bytes)));
     report.set("fp16_equivalent_weight_bytes",
@@ -551,20 +577,9 @@ int main(int argc, char **argv) {
       wemm_model_directory_mode =
           !gemma_safetensors_mode && ghostane::looks_like_wemm_model_directory(model_dir);
       if (wemm_model_directory_mode) {
-        if (parsed.options.allow_truncate) {
-          std::fprintf(stderr,
-                       "%s: option '--allow-truncate' is only supported for EmbeddingGemma 2 serving; "
-                       "WeMM serving keeps the fixed 64-token short bucket and rejects overlong inputs\n",
-                       ghostane::kProgramName);
-          return 1;
-        }
-        if (parsed.options.ctx_size_explicit && parsed.options.ctx_size != 0 && parsed.options.ctx_size != 64) {
-          std::fprintf(stderr,
-                       "%s: -c/--ctx-size %zu is only supported for EmbeddingGemma 2 serving; "
-                       "WeMM serving keeps the fixed 64-token short bucket\n",
-                       ghostane::kProgramName, parsed.options.ctx_size);
-          return 1;
-        }
+        // T24: WeMM serving accepts -c/--ctx-size (0 = config max_tokens 32768)
+        // and --allow-truncate; WemmEmbeddingEngine validates the real limits
+        // against the validated model configuration before preparing weights.
         if (!parsed.options.mmproj.empty()) {
           std::fprintf(stderr,
                        "%s: option '--mmproj' audio GGUF resources are only supported with a WeMM GGUF text pack; "
@@ -860,6 +875,8 @@ int main(int argc, char **argv) {
         options.cache_dir = cache_dir;
         options.quant = quant_mode;
         options.quant_records = quant_records;
+        options.ctx_size = ctx_size;
+        options.allow_truncate = allow_truncate;
         std::string error;
         std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
             ghostane::WemmEmbeddingEngine::load(options, &error);
@@ -1092,6 +1109,23 @@ int main(int argc, char **argv) {
                      static_cast<unsigned long long>(info.zero_weight_blocks),
                      static_cast<unsigned long long>(info.clipped_weight_values),
                      info.max_abs_quantization_error, info.rms_quantization_error);
+      }
+      if (info.activation_quantize_ops != 0) {
+        std::fprintf(stderr,
+                     "%s: gemma w8a8 activation quantization profile=%s activation_precision=%s "
+                     "op=quantize+dequantize output_dtype=int8 activation_granularity=per-input-channel axis=-1 "
+                     "zero_point=0 scale_dtype=float16 quantize_ops=%llu dequantize_ops=%llu "
+                     "quantized_linear_ops=%llu/%llu scale_channels=%llu scale_bytes=%llu "
+                     "logical_zero_point_bytes=%llu calibration=%s scope=\"%s\"\n",
+                     ghostane::kProgramName, info.cache_profile.c_str(), info.activation_precision.c_str(),
+                     static_cast<unsigned long long>(info.activation_quantize_ops),
+                     static_cast<unsigned long long>(info.activation_dequantize_ops),
+                     static_cast<unsigned long long>(info.activation_quantized_linear_ops),
+                     static_cast<unsigned long long>(info.activation_total_weight_linear_ops),
+                     static_cast<unsigned long long>(info.activation_scale_channels),
+                     static_cast<unsigned long long>(info.activation_scale_bytes),
+                     static_cast<unsigned long long>(info.activation_logical_zero_point_bytes),
+                     info.activation_calibration.c_str(), info.activation_scope.c_str());
       }
       if (info.gguf_mode) {
         std::fprintf(stderr,

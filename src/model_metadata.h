@@ -105,6 +105,12 @@ struct ModelMetadata {
   std::string weight_precision = "fp16";
   std::string activation_precision = "fp16";
   std::string weight_quantization = "none";
+  // T30a: independent activation quantization reporting (non-empty only when
+  // activation quantization is active; omitted from legacy responses otherwise).
+  std::string activation_quantization = "none";
+  std::string activation_scope;
+  std::string activation_calibration;
+  std::string activation_scale_decomposition;
   std::string weight_storage;
   // T32 explicit auto selection report (empty decision for explicit modes).
   QuantSelectionReport quant_selection;

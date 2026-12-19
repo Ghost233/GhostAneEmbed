@@ -21,6 +21,13 @@ struct GemmaEmbeddingOptions {
   std::string model_dir;
   std::string cache_dir;
   std::string mmproj;  // explicit -mm/--mmproj vision package; empty = auto-discover
+  // T28/T29a/T30a: serving request mode (--ane-quant, default original).
+  // original and fp16 use the source fp16 ML Program; w8a16 and w8a8 are
+  // implemented only for the read-only official high-precision safetensors
+  // directory. w8a16 emits int8 per-output-channel affine-dequantized linear
+  // weights with fp16 activations; w8a8 additionally inserts native MIL
+  // quantize(int8)/dequantize(fp16) at every weight-int8 linear input with
+  // calibrated per-input-channel int8 activation scales.
   // T28/T29a: serving request mode (--ane-quant, default original). original
   // and fp16 use the source fp16 ML Program; w8a16 is implemented only for the
   // read-only official high-precision safetensors directory and emits int8
@@ -148,6 +155,10 @@ struct GemmaEmbeddingInfo {
   std::string weight_precision = "fp16";
   std::string activation_precision = "fp16";
   std::string weight_quantization = "none";
+  std::string activation_quantization = "none";
+  std::string activation_scope;
+  std::string activation_calibration;
+  std::string activation_scale_decomposition;
   std::uint64_t quantized_source_tensors = 0;
   std::uint64_t quantized_source_elements = 0;
   std::uint64_t affine_dequantize_ops = 0;
@@ -163,6 +174,14 @@ struct GemmaEmbeddingInfo {
   std::uint64_t clipped_weight_values = 0;
   double max_abs_quantization_error = 0.0;
   double rms_quantization_error = 0.0;
+  // T30a W8A8 activation quantization diagnostics parsed from conversion_report.json.
+  std::uint64_t activation_quantize_ops = 0;
+  std::uint64_t activation_dequantize_ops = 0;
+  std::uint64_t activation_quantized_linear_ops = 0;
+  std::uint64_t activation_total_weight_linear_ops = 0;
+  std::uint64_t activation_scale_channels = 0;
+  std::uint64_t activation_scale_bytes = 0;
+  std::uint64_t activation_logical_zero_point_bytes = 0;
 };
 
 // Fast, read-only validation of a compatible EmbeddingGemma 2 Core ML model

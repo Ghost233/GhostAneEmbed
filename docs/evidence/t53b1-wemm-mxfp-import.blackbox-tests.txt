@@ -1,0 +1,171 @@
+ok   sources manifest lists the 3 T53b1 MXFP WeMM text packs (mxfp4/mxfp8/mixed)
+
+[rejection diagnostics: MXFP/affine mode rules, wrong bits/groups, mixed overrides, missing tensors, unexpected biases/global_scale, wrong shapes/dtypes, E8M0/E4M3/overflow, non-text tensor]
+ok   rejection bases present in manifest (uniform-mxfp4-g32, uniform-mxfp8-g32, mixed-overrides)
+ok   uniform-mxfp4-g32: rejection base config readable from read-only source: 
+ok   uniform-mxfp8-g32: rejection base config readable from read-only source: 
+ok   mixed-overrides: rejection base config readable from read-only source: 
+ok   mode-nvfp4: derived config written
+ok   reserved nvfp4 mode rejected explicitly
+ok   mode-mxfp3: derived config written
+ok   unknown mxfp3 mode rejected explicitly
+ok   mxfp4-bits-8: derived config written
+ok   mxfp4 default bits=8 rejected
+ok   mxfp4-group-16: derived config written
+ok   mxfp4 default group_size=16 rejected
+ok   mxfp4-group-64: derived config written
+ok   mxfp4 default group_size=64 rejected
+ok   mxfp8-bits-4: derived config written
+ok   mxfp8 default bits=4 rejected
+ok   mxfp8-group-64: derived config written
+ok   mxfp8 default group_size=64 rejected
+ok   override-mxfp8-bits-4: derived config written
+ok   per-module mxfp8 override bits=4 rejected naming module
+ok   override-mxfp4-group-64: derived config written
+ok   per-module mxfp4 override group_size=64 rejected naming module
+ok   override-affine-bits-7: derived config written
+ok   per-module affine override bits=7 rejected naming module
+ok   override-mode-nvfp4: derived config written
+ok   per-module nvfp4 override rejected naming module
+ok   override-global-scale-field: derived config written
+ok   per-module global_scale field rejected on MXFP override
+ok   unknown-module: derived config written
+ok   unknown per-module override key rejected
+ok   quant-method-bitsandbytes: derived config written
+ok   non-MLX quant_method=bitsandbytes rejected
+ok   alias-disagree: derived config written
+ok   quantization and quantization_config disagreement rejected
+ok   missing-quantization-settings: derived config written
+ok   MXFP U32 tensors without MLX quantization settings rejected clearly
+ok   stray-stats-disabled: derived config written
+ok   stray scales for config-disabled MXFP module rejected
+ok   missing-scales: derived config written
+ok   MXFP4 module missing .scales tensor rejected naming tensor: derived sparse safetensors written
+ok   MXFP4 module missing .scales tensor rejected naming tensor
+ok   missing-weight: derived config written
+ok   MXFP4 module missing .weight tensor rejected naming tensor: derived sparse safetensors written
+ok   MXFP4 module missing .weight tensor rejected naming tensor
+ok   unexpected-biases: derived config written
+ok   unexpected .biases tensor on MXFP4 module rejected explicitly: derived sparse safetensors written
+ok   unexpected .biases tensor on MXFP4 module rejected explicitly
+ok   unexpected-global-scale: derived config written
+ok   unexpected .global_scale tensor on MXFP4 module rejected explicitly: derived sparse safetensors written
+ok   unexpected .global_scale tensor on MXFP4 module rejected explicitly
+ok   wrong-scales-shape-group-64: derived config written
+ok   MXFP4 scales shaped for group_size=64 ([3584,16]) rejected with expected [3584,32]: derived sparse safetensors written
+ok   MXFP4 scales shaped for group_size=64 ([3584,16]) rejected with expected [3584,32]
+ok   wrong-scales-dtype: derived config written
+ok   MXFP4 scales dtype F32 rejected naming expected U8 UE8M0: derived sparse safetensors written
+ok   MXFP4 scales dtype F32 rejected naming expected U8 UE8M0
+ok   wrong-weight-dtype: derived config written
+ok   MXFP4 weight dtype U16 rejected naming expected U32: derived sparse safetensors written
+ok   MXFP4 weight dtype U16 rejected naming expected U32
+ok   wrong-weight-shape: derived config written
+ok   MXFP4 weight shape inconsistent with canonical [3584,1024] rejected: derived sparse safetensors written
+ok   MXFP4 weight shape inconsistent with canonical [3584,1024] rejected
+ok   missing-high-precision: derived config written
+ok   missing high-precision A_log tensor rejected naming tensor: derived sparse safetensors written
+ok   missing high-precision A_log tensor rejected naming tensor
+ok   non-text-tensor: derived config written
+ok   non-text tensor in MXFP text package rejected with scope diagnostic: derived sparse safetensors written
+ok   non-text tensor in MXFP text package rejected with scope diagnostic
+ok   MXFP4 payload offsets resolved for E8M0/overflow derived copies
+ok   invalid-e8m0-scale-ff: derived config written
+ok   MXFP4 E8M0 NaN scale 0xFF rejected locating row/group: derived sparse safetensors written
+ok   MXFP4 E8M0 NaN scale 0xFF rejected locating row/group
+ok   overflow-mxfp4: derived config written
+ok   MXFP4 overflow (-6 * 2^127) rejected locating row/col/codes: derived sparse safetensors written
+ok   MXFP4 overflow (-6 * 2^127) rejected locating row/col/codes
+ok   MXFP8 payload offsets resolved for E4M3/overflow derived copies
+ok   invalid-e4m3-nan-7f: derived config written
+ok   MXFP8 E4M3 NaN code 0x7F rejected locating row/col: derived sparse safetensors written
+ok   MXFP8 E4M3 NaN code 0x7F rejected locating row/col
+ok   invalid-e4m3-nan-ff: derived config written
+ok   MXFP8 E4M3 NaN code 0xFF rejected locating row/col: derived sparse safetensors written
+ok   MXFP8 E4M3 NaN code 0xFF rejected locating row/col
+ok   overflow-mxfp8: derived config written
+ok   MXFP8 overflow (448 * 2^120) rejected locating row/col/codes: derived sparse safetensors written
+ok   MXFP8 overflow (448 * 2^120) rejected locating row/col/codes
+ok   missing tokenizer.json rejected with diagnostic
+ok   missing model.safetensors rejected with diagnostic
+
+[uniform-mxfp4-g32: mlx-mxfp4-g32]
+ok   uniform-mxfp4-g32: read-only source directory has four files before service runs
+ok   uniform-mxfp4-g32: source config.json parsed
+ok   uniform-mxfp4-g32: cold real service ready (ready_ms=9127.297000, loading_503_samples=344)
+ok   uniform-mxfp4-g32: cold preparation log records 24 layers / 96 real ANE kernels / cache miss / source_dtype=mlx-mxfp4-g32
+ok   uniform-mxfp4-g32: source_dtype and weight_conversion reported as mlx-mxfp4-g32 -> mlx-mxfp4-g32-dequant-to-cpu-fp32-then-ane-fp16
+ok   uniform-mxfp4-g32: trunk executes on private ANE FP16 kernels with CPU FP32 auxiliary math
+ok   uniform-mxfp4-g32: /props reports MLX source_dtype, ane-fp16+cpu-fp32 profile, bf16_prefix MRL set, read-only source hashes and source_dtype-isolated IndexSignatures for all 5 dimensions
+ok   uniform-mxfp4-g32: /v1/models data[0] carries the same source_dtype/profile/IndexSignature
+ok   uniform-mxfp4-g32: cold all 3 cases at dimension 64 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999940)
+ok   uniform-mxfp4-g32: cold all 3 cases at dimension 128 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999918)
+ok   uniform-mxfp4-g32: cold all 3 cases at dimension 256 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999913)
+ok   uniform-mxfp4-g32: cold all 3 cases at dimension 512 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999904)
+ok   uniform-mxfp4-g32: cold all 3 cases at dimension 1024 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999900)
+ok   uniform-mxfp4-g32: omitted dimensions returns the same native 1024-d vector as explicit dimensions=1024
+ok   uniform-mxfp4-g32: cache manifest pins source_dtype/cache_key/config+weights SHA-256 and records per-module bits/group_size matching config defaults and overrides
+ok   uniform-mxfp4-g32: all 96 prepared FP16 weight blobs exist with manifest-declared sizes
+ok   uniform-mxfp4-g32: cache index is keyed by model path + requested_quant + source_dtype and records mlx-mxfp4-g32
+ok   uniform-mxfp4-g32: warm real service ready (ready_ms=7052.653417)
+ok   uniform-mxfp4-g32: warm start hits the same source_dtype-keyed prepared FP16 cache (no source rehash)
+ok   uniform-mxfp4-g32: warm service reproduces all cold vectors from reference (max cold/warm diff=0.000000)
+ok   uniform-mxfp4-g32: warm start leaves manifest and index bytes unchanged
+ok   uniform-mxfp4-g32: read-only source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+[uniform-mxfp4-g32: explicit --ane-quant fp16 isolation]
+ok   uniform-mxfp4-g32: explicit fp16 service ready (ready_ms=9496.161583)
+ok   uniform-mxfp4-g32: fp16 request keeps actual source_dtype/ane-fp16 profile and adds |requested_quant=fp16 to the source_dtype-isolated IndexSignature
+ok   uniform-mxfp4-g32: fp16 request uses an independent cache key/cache entry (source_dtype unchanged)
+ok   uniform-mxfp4-g32: fp16 manifest records requested_quant=fp16, source_dtype=mlx-mxfp4-g32, profile=ane-fp16
+ok   uniform-mxfp4-g32: fp16 request output matches original-mode vector and same-source reference (max diff=0.000000)
+
+[uniform-mxfp8-g32: mlx-mxfp8-g32]
+ok   uniform-mxfp8-g32: read-only source directory has four files before service runs
+ok   uniform-mxfp8-g32: source config.json parsed
+ok   uniform-mxfp8-g32: cold real service ready (ready_ms=16423.356750, loading_503_samples=621)
+ok   uniform-mxfp8-g32: cold preparation log records 24 layers / 96 real ANE kernels / cache miss / source_dtype=mlx-mxfp8-g32
+ok   uniform-mxfp8-g32: source_dtype and weight_conversion reported as mlx-mxfp8-g32 -> mlx-mxfp8-g32-dequant-to-cpu-fp32-then-ane-fp16
+ok   uniform-mxfp8-g32: trunk executes on private ANE FP16 kernels with CPU FP32 auxiliary math
+ok   uniform-mxfp8-g32: /props reports MLX source_dtype, ane-fp16+cpu-fp32 profile, bf16_prefix MRL set, read-only source hashes and source_dtype-isolated IndexSignatures for all 5 dimensions
+ok   uniform-mxfp8-g32: /v1/models data[0] carries the same source_dtype/profile/IndexSignature
+ok   uniform-mxfp8-g32: cold all 3 cases at dimension 64 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999937)
+ok   uniform-mxfp8-g32: cold all 3 cases at dimension 128 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999921)
+ok   uniform-mxfp8-g32: cold all 3 cases at dimension 256 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999904)
+ok   uniform-mxfp8-g32: cold all 3 cases at dimension 512 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999891)
+ok   uniform-mxfp8-g32: cold all 3 cases at dimension 1024 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999879)
+ok   uniform-mxfp8-g32: omitted dimensions returns the same native 1024-d vector as explicit dimensions=1024
+ok   uniform-mxfp8-g32: cache manifest pins source_dtype/cache_key/config+weights SHA-256 and records per-module bits/group_size matching config defaults and overrides
+ok   uniform-mxfp8-g32: all 96 prepared FP16 weight blobs exist with manifest-declared sizes
+ok   uniform-mxfp8-g32: cache index is keyed by model path + requested_quant + source_dtype and records mlx-mxfp8-g32
+ok   uniform-mxfp8-g32: warm real service ready (ready_ms=17633.845875)
+ok   uniform-mxfp8-g32: warm start hits the same source_dtype-keyed prepared FP16 cache (no source rehash)
+ok   uniform-mxfp8-g32: warm service reproduces all cold vectors from reference (max cold/warm diff=0.000000)
+ok   uniform-mxfp8-g32: warm start leaves manifest and index bytes unchanged
+ok   uniform-mxfp8-g32: read-only source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+[mixed-overrides: mlx-mxfp-mixed]
+ok   mixed-overrides: read-only source directory has four files before service runs
+ok   mixed-overrides: source config.json parsed
+ok   mixed-overrides: cold real service ready (ready_ms=23514.916250, loading_503_samples=898)
+ok   mixed-overrides: cold preparation log records 24 layers / 96 real ANE kernels / cache miss / source_dtype=mlx-mxfp-mixed
+ok   mixed-overrides: source_dtype and weight_conversion reported as mlx-mxfp-mixed -> mlx-mxfp-mixed-dequant-to-cpu-fp32-then-ane-fp16
+ok   mixed-overrides: trunk executes on private ANE FP16 kernels with CPU FP32 auxiliary math
+ok   mixed-overrides: /props reports MLX source_dtype, ane-fp16+cpu-fp32 profile, bf16_prefix MRL set, read-only source hashes and source_dtype-isolated IndexSignatures for all 5 dimensions
+ok   mixed-overrides: /v1/models data[0] carries the same source_dtype/profile/IndexSignature
+ok   mixed-overrides: cold all 3 cases at dimension 64 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999924)
+ok   mixed-overrides: cold all 3 cases at dimension 128 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999905)
+ok   mixed-overrides: cold all 3 cases at dimension 256 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999888)
+ok   mixed-overrides: cold all 3 cases at dimension 512 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999869)
+ok   mixed-overrides: cold all 3 cases at dimension 1024 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999857)
+ok   mixed-overrides: omitted dimensions returns the same native 1024-d vector as explicit dimensions=1024
+ok   mixed-overrides: cache manifest pins source_dtype/cache_key/config+weights SHA-256 and records per-module bits/group_size matching config defaults and overrides
+ok   mixed-overrides: all 96 prepared FP16 weight blobs exist with manifest-declared sizes
+ok   mixed-overrides: cache index is keyed by model path + requested_quant + source_dtype and records mlx-mxfp-mixed
+ok   mixed-overrides: warm real service ready (ready_ms=14965.798500)
+ok   mixed-overrides: warm start hits the same source_dtype-keyed prepared FP16 cache (no source rehash)
+ok   mixed-overrides: warm service reproduces all cold vectors from reference (max cold/warm diff=0.000000)
+ok   mixed-overrides: warm start leaves manifest and index bytes unchanged
+ok   mixed-overrides: read-only source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+159 checks, 0 failures
