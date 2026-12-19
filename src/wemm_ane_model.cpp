@@ -157,7 +157,31 @@ struct KernelSpec {
   int output_features = 0;
 };
 
-std::vector<KernelSpec> expected_kernel_specs(const WemmConfig &cfg) {
+// Hardware resident ANE program capacity on M5 Pro / macOS 27.2.1 is 124 live
+// _ANEInMemoryModel instances (model #125 fails loadWithQoS with Code=54 even
+// after unloadWithQoS while the model object stays alive). Keep at most 116
+// resident ANE kernels (8 slots safety margin): 0.9B/3B (96) and W8A8 (99) keep
+// 100% of linear/MLP projections on ANE with zero changes. For larger models
+// (e.g. 32L 5B/9B = 128), run the tail mlp_down projections (layers 20..31 = 12)
+// on CPU Accelerate FP32 directly from the freshly computed FP32 SiLU*up result,
+// keeping 116/128 (90.6%) projections resident on private ANE with exact
+// ane-fp16+cpu-fp32 precision and zero unload/reload churn.
+constexpr std::size_t kMaxResidentAnePrograms = 116;
+
+std::vector<bool> compute_cpu_mlp_down_mask(const WemmConfig &cfg, AneQuantMode quant) {
+  std::vector<bool> mask(static_cast<std::size_t>(cfg.num_hidden_layers), false);
+  const std::size_t total = static_cast<std::size_t>(cfg.num_hidden_layers) * 4;
+  if (quant == AneQuantMode::kW8A8 || total <= kMaxResidentAnePrograms) return mask;
+  std::size_t overflow = total - kMaxResidentAnePrograms;
+  for (int li = cfg.num_hidden_layers - 1; li >= 0 && overflow > 0; --li) {
+    mask[static_cast<std::size_t>(li)] = true;
+    --overflow;
+  }
+  return mask;
+}
+
+std::vector<KernelSpec> expected_kernel_specs(const WemmConfig &cfg,
+                                              const std::vector<bool> &cpu_mlp_down) {
   const int H = cfg.hidden_size;
   const int I = cfg.intermediate_size;
   const int heads = cfg.linear_num_value_heads;
@@ -179,7 +203,9 @@ std::vector<KernelSpec> expected_kernel_specs(const WemmConfig &cfg) {
       specs.push_back({kernel_tag(li, "attn_o_proj"), q_stride, H});
     }
     specs.push_back({kernel_tag(li, "mlp_gate_up"), H, 2 * I});
-    specs.push_back({kernel_tag(li, "mlp_down"), I, H});
+    if (!cpu_mlp_down[static_cast<std::size_t>(li)]) {
+      specs.push_back({kernel_tag(li, "mlp_down"), I, H});
+    }
   }
   return specs;
 }
@@ -384,6 +410,7 @@ struct WemmAneModel::Impl {
     // full_attention CPU FP32 auxiliary weights
     std::vector<float> q_norm;
     std::vector<float> k_norm;
+    std::vector<float> mlp_down_cpu;  // populated only when offloaded above ANE cap
   };
 
   WemmConfig config;
@@ -433,7 +460,8 @@ struct WemmAneModel::Impl {
   std::string embed_name = "model.language_model.embed_tokens.weight";
   std::vector<Layer> layers;
   std::vector<float> final_norm;
-  std::vector<std::unique_ptr<ane_private::LinearKernel>> kernels;  // 4 per layer
+  std::vector<bool> cpu_mlp_down;
+  std::vector<std::unique_ptr<ane_private::LinearKernel>> kernels;  // 4 per layer (slot 3 may be null if CPU mlp_down)
   // T30b: one shared weightless unit-scale ANE activation qdq kernel per
   // unique projection input_features (3 for official WeMM-0.9B) so resident
   // ANE programs stay at 96 conv + 3 shared activation = 99 (below the
@@ -1199,8 +1227,12 @@ struct WemmAneModel::Impl {
     // MLP gate/up share the post_attention_layernorm input; fuse into one kernel.
     load_linear(static_cast<int>(base + 2), kernel_tag(li, "mlp_gate_up"), H, 2 * I,
                 {{prefix + "mlp.gate_proj.weight", I}, {prefix + "mlp.up_proj.weight", I}});
-    load_linear(static_cast<int>(base + 3), kernel_tag(li, "mlp_down"), I, H,
-                {{prefix + "mlp.down_proj.weight", H}});
+    if (cpu_mlp_down[static_cast<std::size_t>(li)]) {
+      layer.mlp_down_cpu = read_2d(*source, prefix + "mlp.down_proj.weight", H, I);
+    } else {
+      load_linear(static_cast<int>(base + 3), kernel_tag(li, "mlp_down"), I, H,
+                  {{prefix + "mlp.down_proj.weight", H}});
+    }
   }
 };
 
@@ -1261,7 +1293,8 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   s.prepare.layers = s.config.num_hidden_layers;
   s.prepare.gdn_layers = s.config.linear_layers();
   s.prepare.full_attention_layers = s.config.full_attention_layers();
-  const std::vector<KernelSpec> specs = expected_kernel_specs(s.config);
+  s.cpu_mlp_down = compute_cpu_mlp_down_mask(s.config, quant);
+  const std::vector<KernelSpec> specs = expected_kernel_specs(s.config, s.cpu_mlp_down);
   if (quant == AneQuantMode::kW8A8) {
     std::string calibration_error;
     if (!w8a8_calibration_matches_layout(specs, &calibration_error)) {
@@ -1414,6 +1447,7 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
 
   double eval_before = 0.0, pack_before = 0.0, unpack_before = 0.0;
   for (const auto &kernel : s.kernels) {
+    if (kernel == nullptr) continue;
     const ane_private::KernelTimings &t = kernel->timings();
     eval_before += t.eval_total_ms;
     pack_before += t.pack_total_ms;
@@ -1441,10 +1475,6 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
   for (int li = 0; li < s.config.num_hidden_layers; ++li) {
     const Impl::Layer &layer = s.layers[static_cast<std::size_t>(li)];
     const std::size_t base = static_cast<std::size_t>(li) * 4;
-    auto &k_in = *s.kernels[base + 0];
-    auto &k_out = *s.kernels[base + 1];
-    auto &k_mlp_in = *s.kernels[base + 2];
-    auto &k_mlp_down = *s.kernels[base + 3];
 
     double t0 = now_ms();
     rmsnorm_rows(hidden.data(), layer.input_layernorm.data(), L, H, s.rms_eps, true, normed);
@@ -1452,7 +1482,7 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
 
     if (layer.type == "linear_attention") {
       std::vector<float> in_out;
-      k_in.evaluate(normed.data(), L, in_out);
+      s.kernels[base + 0]->evaluate(normed.data(), L, in_out);
       t0 = now_ms();
       const int in_out_dim = s.conv_dim + s.value_dim + 2 * s.gdn_heads;
       std::vector<float> qkv(static_cast<std::size_t>(L) * s.conv_dim);
@@ -1517,10 +1547,10 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
       std::vector<float> gated(gated_norm.size());
       for (std::size_t i = 0; i < gated.size(); ++i) gated[i] = gated_norm[i] * silu(z[i]);
       compute_ms += now_ms() - t0;
-      k_out.evaluate(gated.data(), L, mixer);
+      s.kernels[base + 1]->evaluate(gated.data(), L, mixer);
     } else {
       std::vector<float> qkv_out;
-      k_in.evaluate(normed.data(), L, qkv_out);
+      s.kernels[base + 0]->evaluate(normed.data(), L, qkv_out);
       t0 = now_ms();
       const int q_out = s.q_heads * s.attn_head_dim * 2;
       const int kv_out = s.kv_heads * s.attn_head_dim;
@@ -1563,7 +1593,7 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
       full_attention_gated(query_normed.data(), key_normed.data(), value_raw.data(), gate.data(), L,
                            s.q_heads, s.kv_heads, s.attn_head_dim, scale, attn_out);
       compute_ms += now_ms() - t0;
-      k_out.evaluate(attn_out.data(), L, mixer);
+      s.kernels[base + 1]->evaluate(attn_out.data(), L, mixer);
     }
 
     t0 = now_ms();
@@ -1574,7 +1604,7 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
     compute_ms += now_ms() - t0;
 
     std::vector<float> mlp_in;
-    k_mlp_in.evaluate(post_normed.data(), L, mlp_in);
+    s.kernels[base + 2]->evaluate(post_normed.data(), L, mlp_in);
     t0 = now_ms();
     std::vector<float> act(static_cast<std::size_t>(L) * I);
     for (int t = 0; t < L; ++t) {
@@ -1582,8 +1612,13 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
       float *dst = act.data() + static_cast<std::size_t>(t) * I;
       for (int j = 0; j < I; ++j) dst[j] = silu(row[j]) * row[I + j];
     }
-    compute_ms += now_ms() - t0;
-    k_mlp_down.evaluate(act.data(), L, mlp_out);
+    if (!layer.mlp_down_cpu.empty()) {
+      linear_forward(act.data(), layer.mlp_down_cpu.data(), nullptr, L, I, H, mlp_out);
+      compute_ms += now_ms() - t0;
+    } else {
+      compute_ms += now_ms() - t0;
+      s.kernels[base + 3]->evaluate(act.data(), L, mlp_out);
+    }
     t0 = now_ms();
     hidden = post_mix;
     for (std::size_t i = 0; i < hidden.size(); ++i) hidden[i] += mlp_out[i];
@@ -1605,6 +1640,7 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
   if (stats != nullptr) {
     double eval_after = 0.0, pack_after = 0.0, unpack_after = 0.0;
     for (const auto &kernel : s.kernels) {
+      if (kernel == nullptr) continue;
       const ane_private::KernelTimings &t = kernel->timings();
       eval_after += t.eval_total_ms;
       pack_after += t.pack_total_ms;
@@ -1614,9 +1650,9 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
     stats->sequence_chunks = 1;
     stats->ane_layers = s.config.num_hidden_layers;
     const int activation_evaluations =
-        s.quant_mode == AneQuantMode::kW8A8 ? static_cast<int>(s.kernels.size()) : 0;
+        s.quant_mode == AneQuantMode::kW8A8 ? s.prepare.kernel_count : 0;
     stats->ane_activation_kernel_evaluations = activation_evaluations;
-    stats->ane_kernel_evaluations = static_cast<int>(s.kernels.size()) + activation_evaluations;
+    stats->ane_kernel_evaluations = s.prepare.kernel_count + activation_evaluations;
     stats->embedding_lookup_ms = lookup_ms;
     stats->cpu_aux_ms = compute_ms;
     stats->ane_eval_ms = eval_after - eval_before;
@@ -1701,6 +1737,7 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
 
   double eval_before = 0.0, pack_before = 0.0, unpack_before = 0.0;
   for (const auto &kernel : s.kernels) {
+    if (kernel == nullptr) continue;
     const ane_private::KernelTimings &t = kernel->timings();
     eval_before += t.eval_total_ms;
     pack_before += t.pack_total_ms;
@@ -1813,10 +1850,6 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
     for (int li = 0; li < s.config.num_hidden_layers; ++li) {
       const Impl::Layer &layer = s.layers[static_cast<std::size_t>(li)];
       const std::size_t base = static_cast<std::size_t>(li) * 4;
-      auto &k_in = *s.kernels[base + 0];
-      auto &k_out = *s.kernels[base + 1];
-      auto &k_mlp_in = *s.kernels[base + 2];
-      auto &k_mlp_down = *s.kernels[base + 3];
 
       double t0 = now_ms();
       rmsnorm_rows(hidden.data(), layer.input_layernorm.data(), C, H, s.rms_eps, true, normed);
@@ -1824,7 +1857,7 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
 
       if (layer.type == "linear_attention") {
         std::vector<float> in_out;
-        k_in.evaluate(normed.data(), C, in_out);
+        s.kernels[base + 0]->evaluate(normed.data(), C, in_out);
         t0 = now_ms();
         const int in_out_dim = s.conv_dim + s.value_dim + 2 * s.gdn_heads;
         std::vector<float> qkv(static_cast<std::size_t>(C) * s.conv_dim);
@@ -1890,10 +1923,10 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
         std::vector<float> gated(gated_norm.size());
         for (std::size_t i = 0; i < gated.size(); ++i) gated[i] = gated_norm[i] * silu(z[i]);
         compute_ms += now_ms() - t0;
-        k_out.evaluate(gated.data(), C, mixer);
+        s.kernels[base + 1]->evaluate(gated.data(), C, mixer);
       } else {
         std::vector<float> qkv_out;
-        k_in.evaluate(normed.data(), C, qkv_out);
+        s.kernels[base + 0]->evaluate(normed.data(), C, qkv_out);
         t0 = now_ms();
         const int q_out = s.q_heads * s.attn_head_dim * 2;
         const int kv_out = s.kv_heads * s.attn_head_dim;
@@ -1939,7 +1972,7 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
                                    start, L, state.key_cache.data(), state.value_cache.data(),
                                    attn_out);
         compute_ms += now_ms() - t0;
-        k_out.evaluate(attn_out.data(), C, mixer);
+        s.kernels[base + 1]->evaluate(attn_out.data(), C, mixer);
       }
 
       double t1 = now_ms();
@@ -1950,7 +1983,7 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
       compute_ms += now_ms() - t1;
 
       std::vector<float> mlp_in;
-      k_mlp_in.evaluate(post_normed.data(), C, mlp_in);
+      s.kernels[base + 2]->evaluate(post_normed.data(), C, mlp_in);
       t1 = now_ms();
       std::vector<float> act(static_cast<std::size_t>(C) * I);
       for (int t = 0; t < C; ++t) {
@@ -1958,8 +1991,13 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
         float *dst = act.data() + static_cast<std::size_t>(t) * I;
         for (int j = 0; j < I; ++j) dst[j] = silu(row[j]) * row[I + j];
       }
-      compute_ms += now_ms() - t1;
-      k_mlp_down.evaluate(act.data(), C, mlp_out);
+      if (!layer.mlp_down_cpu.empty()) {
+        linear_forward(act.data(), layer.mlp_down_cpu.data(), nullptr, C, I, H, mlp_out);
+        compute_ms += now_ms() - t1;
+      } else {
+        compute_ms += now_ms() - t1;
+        s.kernels[base + 3]->evaluate(act.data(), C, mlp_out);
+      }
       t1 = now_ms();
       hidden = post_mix;
       for (std::size_t i = 0; i < hidden.size(); ++i) hidden[i] += mlp_out[i];
@@ -1988,6 +2026,7 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
   if (stats != nullptr) {
     double eval_after = 0.0, pack_after = 0.0, unpack_after = 0.0;
     for (const auto &kernel : s.kernels) {
+      if (kernel == nullptr) continue;
       const ane_private::KernelTimings &t = kernel->timings();
       eval_after += t.eval_total_ms;
       pack_after += t.pack_total_ms;
@@ -2000,9 +2039,9 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
     stats->video_tokens = injected_video;
     stats->ane_layers = s.config.num_hidden_layers;
     const int activation_evaluations =
-        s.quant_mode == AneQuantMode::kW8A8 ? static_cast<int>(s.kernels.size()) * chunks : 0;
+        s.quant_mode == AneQuantMode::kW8A8 ? s.prepare.kernel_count * chunks : 0;
     stats->ane_activation_kernel_evaluations = activation_evaluations;
-    stats->ane_kernel_evaluations = static_cast<int>(s.kernels.size()) * chunks + activation_evaluations;
+    stats->ane_kernel_evaluations = s.prepare.kernel_count * chunks + activation_evaluations;
     stats->embedding_lookup_ms = lookup_ms;
     stats->cpu_aux_ms = compute_ms;
     stats->ane_eval_ms = eval_after - eval_before;

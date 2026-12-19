@@ -1,0 +1,122 @@
+{
+  "schema": "ghostane-t49-wemm-2b-boundary-pretest-v1",
+  "note": "Offline preparation only; no ghost-ane-embed or ane_trace process was launched. Real 32768 request / 32769 rejection / recovery will run after ZERO_ANE_PROCS GO.",
+  "command_prepare": "PYTHONDONTWRITEBYTECODE=1 /Volumes/外挂/cache/wemm-ref-venv/bin/python tools/t49_reference/prepare_boundary.py --model-dir /Volumes/外挂/cache/wemm-embedding-2B-official --out-dir /Volumes/外挂/cache/ghostane-t49-cache/ref-fp32/boundary",
+  "boundary_dir": "/Volumes/外挂/cache/ghostane-t49-cache/ref-fp32/boundary",
+  "manifest": {
+    "schema": "ghostane-t49-wemm-2b-boundary-prep-v1",
+    "model_id": "tencent/WeMM-Embedding-2B",
+    "model_dir": "/Volumes/外挂/cache/wemm-embedding-2B-official",
+    "config_architectures": [
+      "Qwen3_5ForConditionalGeneration"
+    ],
+    "embedding_token_id": 248077,
+    "output_dimension": 2048,
+    "max_tokens": 32768,
+    "runtime": {
+      "python": "3.12.15",
+      "torch": "2.14.1",
+      "transformers": "5.11.0",
+      "processor_class": "Qwen3VLProcessor"
+    },
+    "boundary_32768": {
+      "file": "boundary_32768.txt",
+      "path": "/Volumes/外挂/cache/ghostane-t49-cache/ref-fp32/boundary/boundary_32768.txt",
+      "chars": 65525,
+      "sha256": "22ee9b73a8c0193b5d9623a6db294fe379a483b81e7983b752bdb711e016c1b9",
+      "token_count": 32768,
+      "first_ids": [
+        248045,
+        846,
+        198,
+        64,
+        264,
+        264,
+        264,
+        264
+      ],
+      "last_ids": [
+        264,
+        264,
+        264,
+        264,
+        264,
+        264,
+        248046,
+        248077
+      ],
+      "rendered_prefix_repr": "'<|im_start|>user\\na a a a'",
+      "rendered_suffix_repr": "'a a a a a a a<|im_end|>\\n'",
+      "template_sha256": "00c617205b9127edff60f1f7155f209d7fbfcf3fd1701302d53fb2bd5436b23c"
+    },
+    "boundary_32769": {
+      "file": "boundary_32769.txt",
+      "path": "/Volumes/外挂/cache/ghostane-t49-cache/ref-fp32/boundary/boundary_32769.txt",
+      "chars": 65527,
+      "sha256": "def4027782ceb37824ccd09d4f14a1509b9f242dc716b93389d481acbd527d60",
+      "token_count": 32769,
+      "first_ids": [
+        248045,
+        846,
+        198,
+        64,
+        264,
+        264,
+        264,
+        264
+      ],
+      "last_ids": [
+        264,
+        264,
+        264,
+        264,
+        264,
+        264,
+        248046,
+        248077
+      ],
+      "template_sha256": "f81d566be653d67c8e33c0c87d7cd09d7feac170e79d6498e4db0b2d8bc33689"
+    },
+    "recovery_text": {
+      "text": "What is the weather in Tokyo tomorrow?",
+      "sha256": "f43bc3162bb2770cb9370e444add86df4883371b13b33c2a89cf8c419429aa1e",
+      "token_count": 13,
+      "first_ids": [
+        248045,
+        846,
+        198,
+        3710,
+        369,
+        279,
+        8831,
+        303
+      ],
+      "last_ids": [
+        279,
+        8831,
+        303,
+        25358,
+        16089,
+        30,
+        248046,
+        248077
+      ]
+    }
+  },
+  "native_cpp_wemm_tokenizer_cross_check": {
+    "command": [
+      "./build/wemm_tokenizer_tests",
+      "/Volumes/外挂/cache/wemm-embedding-2B-official/tokenizer.json",
+      "/Volumes/外挂/cache/ghostane-t49-cache/ref-fp32/boundary/native_tokenizer_fixture.json"
+    ],
+    "exit_code": 0,
+    "ok_checks": 7,
+    "summary": "7 checks, 0 failures",
+    "matched_cases": [
+      "boundary_32768 (exact ids, trailing <embedding>=248077)",
+      "boundary_32769 (exact ids, trailing <embedding>=248077)",
+      "short recovery text (exact ids)"
+    ]
+  },
+  "prepared": true
+}

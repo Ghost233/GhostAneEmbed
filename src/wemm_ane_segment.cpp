@@ -875,8 +875,12 @@ int run_impl(const SelfCheckOptions &options) {
   config_json.set("segment_layer", Json(kSegmentLayer));
   config_json.set("segment_layer_type", Json("linear_attention"));
   config_json.set("segment_geometry",
-                  Json("in_proj_qkv 1024->6144; GDN 16 heads x (128 key, 128 value), "
-                       "conv kernel 4; out_proj 2048->1024"));
+                  Json("in_proj_qkv " + std::to_string(H) + "->" + std::to_string(conv_dim) +
+                       "; GDN " + std::to_string(key_heads) + " key / " + std::to_string(heads) +
+                       " value heads x (" + std::to_string(key_head_dim) + " key, " +
+                       std::to_string(value_head_dim) + " value), conv kernel " +
+                       std::to_string(cfg.linear_conv_kernel_dim) + "; out_proj " +
+                       std::to_string(value_dim) + "->" + std::to_string(H)));
   model_json.set("config", std::move(config_json));
   report.set("model", std::move(model_json));
 
@@ -965,7 +969,8 @@ int run_impl(const SelfCheckOptions &options) {
     return format_number(safe_number(object.find(key)));
   };
   std::ostringstream summary_text;
-  summary_text << "ghost-ane-embed ANE segment self-check: WeMM-Embedding-Omni-0.9B layer 0 GDN\n";
+  summary_text << "ghost-ane-embed ANE segment self-check: " << wemm_model_name(cfg)
+               << " layer 0 GDN\n";
   summary_text << "model: " << model_id << " @ " << model_revision << "\n";
   summary_text << "source: " << options.model_dir << " (read-only)\n";
   summary_text << "device: ane+cpu   profile: " << kProfile

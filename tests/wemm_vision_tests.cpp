@@ -275,6 +275,42 @@ void test_dynamic_vision_config_and_multishard() {
     check(!ghostane::parse_wemm_vision_config_json(d.string(), &g, &err), "head_dim not divisible by 4 rejected");
   }
 
+  // WeMM VL (non-audio 2B/4B/9B) omits embedding_token_id and embedding_dimension from config.json.
+  {
+    const fs::path d = base / "vl-2b-no-emb-field";
+    fs::create_directories(d);
+    write_text(d / "config.json",
+               R"({"architectures":["Qwen3_5ForConditionalGeneration"],"auto_map":{"AutoModel":"modeling_wemm_embedding.WeMMEmbedding"},"model_type":"qwen3_5","image_token_id":248056,"vision_start_token_id":248053,"vision_end_token_id":248054,"text_config":{"hidden_size":2048},"vision_config":{"model_type":"qwen3_5","depth":24,"hidden_size":1024,"in_channels":3,"intermediate_size":4096,"num_heads":16,"out_hidden_size":2048,"patch_size":16,"spatial_merge_size":2,"temporal_patch_size":2,"num_position_embeddings":2304,"hidden_act":"gelu_pytorch_tanh","deepstack_visual_indexes":[]}})");
+    write_text(d / "tokenizer.json",
+               R"({"added_tokens":[{"id":248044,"content":"<|endoftext|>"},{"id":248077,"content":"<embedding>"}]})");
+    ghostane::WemmVisionGeometry g; std::string err;
+    check(ghostane::parse_wemm_vision_config_json(d.string(), &g, &err) &&
+              g.depth == 24 && g.hidden_size == 1024 && g.out_hidden_size == 2048,
+          "VL 2B vision config accepted when <embedding>=248077 is in tokenizer.json: " + err);
+  }
+  {
+    const fs::path d = base / "vl-2b-wrong-tok";
+    fs::create_directories(d);
+    write_text(d / "config.json",
+               R"({"architectures":["Qwen3_5ForConditionalGeneration"],"auto_map":{"AutoModel":"modeling_wemm_embedding.WeMMEmbedding"},"model_type":"qwen3_5","image_token_id":248056,"vision_start_token_id":248053,"vision_end_token_id":248054,"text_config":{"hidden_size":2048},"vision_config":{"model_type":"qwen3_5","depth":24,"hidden_size":1024,"in_channels":3,"intermediate_size":4096,"num_heads":16,"out_hidden_size":2048,"patch_size":16,"spatial_merge_size":2,"temporal_patch_size":2,"num_position_embeddings":2304,"hidden_act":"gelu_pytorch_tanh","deepstack_visual_indexes":[]}})");
+    write_text(d / "tokenizer.json",
+               R"({"added_tokens":[{"id":248099,"content":"<embedding>"}]})");
+    ghostane::WemmVisionGeometry g; std::string err;
+    check(!ghostane::parse_wemm_vision_config_json(d.string(), &g, &err),
+          "VL 2B vision config rejected when tokenizer <embedding> id mismatches");
+  }
+  {
+    const fs::path d = base / "omni-missing-emb-id";
+    fs::create_directories(d);
+    write_text(d / "config.json",
+               R"({"architectures":["WeMMEmbeddingOmniModel"],"image_token_id":248056,"vision_start_token_id":248053,"vision_end_token_id":248054,"text_config":{"hidden_size":2048},"vision_config":{"model_type":"qwen3_5","depth":24,"hidden_size":1024,"in_channels":3,"intermediate_size":4096,"num_heads":16,"out_hidden_size":2048,"patch_size":16,"spatial_merge_size":2,"temporal_patch_size":2,"num_position_embeddings":2304,"hidden_act":"gelu_pytorch_tanh","deepstack_visual_indexes":[]}})");
+    write_text(d / "tokenizer.json",
+               R"({"added_tokens":[{"id":248077,"content":"<embedding>"}]})");
+    ghostane::WemmVisionGeometry g; std::string err;
+    check(!ghostane::parse_wemm_vision_config_json(d.string(), &g, &err),
+          "non-VL vision config missing embedding_token_id rejected");
+  }
+
   // Tiny synthetic 2-shard vision tower load + probe + project.
   {
     const fs::path d = base / "sharded-tiny";
