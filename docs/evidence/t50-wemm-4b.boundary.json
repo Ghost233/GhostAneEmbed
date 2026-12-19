@@ -1,0 +1,211 @@
+{
+  "schema": "ghostane-t50-wemm-4b-boundary-v1",
+  "model_id": "tencent/WeMM-Embedding-4B",
+  "engine_model_id": "wemm-embedding-4b",
+  "model_dir": "/Volumes/外挂/cache/wemm-embedding-4B-official",
+  "binary": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t50-wemm-4b-acceptance/build/ghost-ane-embed",
+  "server_command": [
+    "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t50-wemm-4b-acceptance/build/ghost-ane-embed",
+    "-m",
+    "/Volumes/外挂/cache/wemm-embedding-4B-official",
+    "--cache-dir",
+    "/Volumes/外挂/cache/ghostane-t50-cache/ane-cache",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "63208"
+  ],
+  "server_pid": 48872,
+  "boundary_inputs": {
+    "boundary_32768": {
+      "file": "/Volumes/外挂/cache/ghostane-t50-cache/boundary/boundary_32768.txt",
+      "sha256": "22ee9b73a8c0193b5d9623a6db294fe379a483b81e7983b752bdb711e016c1b9",
+      "official_tokens": 32768
+    },
+    "boundary_32769": {
+      "file": "/Volumes/外挂/cache/ghostane-t50-cache/boundary/boundary_32769.txt",
+      "sha256": "def4027782ceb37824ccd09d4f14a1509b9f242dc716b93389d481acbd527d60",
+      "official_tokens": 32769
+    },
+    "short_recovery": {
+      "text": "What is the weather in Tokyo tomorrow?",
+      "sha256": "f43bc3162bb2770cb9370e444add86df4883371b13b33c2a89cf8c419429aa1e",
+      "token_count": 13,
+      "first_ids": [
+        248045,
+        846,
+        198,
+        3710,
+        369,
+        279,
+        8831,
+        303
+      ],
+      "last_ids": [
+        279,
+        8831,
+        303,
+        25358,
+        16089,
+        30,
+        248046,
+        248077
+      ]
+    }
+  },
+  "startup": {
+    "ready_s": 22.632,
+    "loading_503_count": 55
+  },
+  "props": {
+    "object": "model",
+    "id": "wemm-embedding-4b",
+    "model": "wemm-embedding-4b",
+    "alias": "",
+    "underlying_model": "wemm-embedding-4b",
+    "owned_by": "ghostane",
+    "context_length": 32768,
+    "max_context_length": 32768,
+    "allow_truncate": false,
+    "truncation_policy": "reject-overlong",
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "modality_towers": {
+      "text": {
+        "available": true,
+        "loaded": true,
+        "state": "loaded"
+      },
+      "vision": {
+        "available": true,
+        "loaded": false,
+        "state": "unloaded"
+      },
+      "audio": {
+        "available": false,
+        "loaded": false,
+        "state": "unavailable"
+      }
+    },
+    "output_dimensions": 2560,
+    "mrl_dimensions": [
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2560
+    ],
+    "normalization": "bf16_prefix",
+    "pooling": "last",
+    "pooling_normalization": "bf16_prefix",
+    "pooling_marker": "<embedding>",
+    "pooling_marker_token_id": 248077,
+    "profile": "ane-fp16+cpu-fp32",
+    "compute_units": "privateANE+CPU",
+    "requested_quant": "original",
+    "source_dtype": "bf16-safetensors",
+    "effective_profile": "ane-fp16+cpu-fp32",
+    "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+    "weight_precision": "fp16",
+    "activation_precision": "fp16",
+    "weight_quantization": "none",
+    "function": "wemm_ane_32l_h2560_64",
+    "bucket_tokens": 64,
+    "weight_source_sha256": "ef84d621ba9e0e16dcaeb3da1bba58dcb0ad314837915e8e81c2c4376dda3e99",
+    "weight_source_files": {
+      "config.json": "c7f7f7416997863d984010a7567bf1467108475d6982e132f99c067eb01e9a50",
+      "model.safetensors": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+      "tokenizer.json": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+    },
+    "vision_source": {
+      "available": true,
+      "state": "unloaded",
+      "format": "safetensors",
+      "file": "model.safetensors",
+      "sha256": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+      "source_dtype": "bf16-safetensors",
+      "architecture": "qwen3_5",
+      "projector_type": "qwen3vl_merger",
+      "profile": "cpu-fp32",
+      "compute_units": "cpu",
+      "execution": "accelerate-cblas-sgemm+scalar-fp32",
+      "blocks": 24,
+      "hidden": 1024,
+      "out_hidden": 2560,
+      "source_tensors": 297,
+      "weight_tensors": 297,
+      "weight_bytes_fp32": 1334056960,
+      "tensor_type_counts": {},
+      "detail": "Qwen3.5 vision tower (24 blocks, hidden=1024) + spatial merger 4096->4096->2560 present in read-only safetensors; CPU FP32 weights load lazily"
+    },
+    "index_signature_algorithm": "sha256",
+    "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+    "index_signature": "fba7b143b388102ac1a5459810dacfbd228548180a08587e592403cd3767941b",
+    "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-4b|dimensions=2560|normalization=bf16_prefix|weight_source_sha256=ef84d621ba9e0e16dcaeb3da1bba58dcb0ad314837915e8e81c2c4376dda3e99|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+    "index_signatures": {
+      "64": "d9057bf92ba8bb9a2ad3e0f26f08d3e0fd3b98fee92dff3952b188f7b78b27a3",
+      "128": "e6453901eebd65f2ad5643ead8492666c2b90980cc6ccc178d13eca055ae6eca",
+      "256": "814cc8aba8259684c4483c0bf8b76b8cb6b859f0d2d5f25ec26198347e0ac3cc",
+      "512": "bbac84dac387152f039a8ac7f8cbe7655e5c1639d1770ae6d6c3753e988ea604",
+      "1024": "2925feafcd6ab5381ca943550d2c3824b2f2e881fb08337b57ff2e19e48168ba",
+      "2560": "fba7b143b388102ac1a5459810dacfbd228548180a08587e592403cd3767941b"
+    }
+  },
+  "props_checks": {
+    "model_is_4b": true,
+    "context_length_32768": true,
+    "max_context_length_32768": true,
+    "allow_truncate_false": true,
+    "truncation_policy_reject_overlong": true,
+    "output_dimensions_2560": true,
+    "modalities_no_audio": true
+  },
+  "pre_boundary_baseline": {
+    "http_status": 200,
+    "latency_ms": 714.32,
+    "prompt_tokens": 13,
+    "expected_tokens": 13,
+    "finite": true,
+    "l2_norm": 1.000096,
+    "vector_sha256": "47fccfcca58e4f1fca65cff70161c71d7302713b83202e5cfff7af15337b1641",
+    "pass": true
+  },
+  "boundary_32768": {
+    "http_status": 200,
+    "latency_ms": 574303.66,
+    "prompt_tokens": 32768,
+    "expected_tokens": 32768,
+    "finite": true,
+    "dimension": 2560,
+    "l2_norm": 1.000108,
+    "l2_err": 0.000108,
+    "vector_sha256": "159c6d5e7b3799d7f1cf9be74843f7a0f479eab564da1ba691946eca21022351",
+    "pass": true
+  },
+  "boundary_32769": {
+    "http_status": 400,
+    "latency_ms": 13.75,
+    "prompt_tokens": null,
+    "has_data": false,
+    "error": "input is too long: 32769 tokens (native WeMM user-turn template plus trailing <embedding> marker, including any configured task prompt) exceeds the configured 32768-token context limit; start the service with --allow-truncate to explicitly truncate overlong inputs (no silent truncation)",
+    "pass": true
+  },
+  "post_boundary_recovery": {
+    "http_status": 200,
+    "latency_ms": 218.01,
+    "prompt_tokens": 13,
+    "cosine_vs_baseline": 1.0,
+    "vector_sha256": "47fccfcca58e4f1fca65cff70161c71d7302713b83202e5cfff7af15337b1641",
+    "pass": true
+  },
+  "processing_cleanup": {
+    "exit_code": 0,
+    "ioreg_clean_after_exit": true
+  },
+  "source_readonly_unchanged": true,
+  "all_pass": true
+}
