@@ -1045,7 +1045,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       }
     } else {
     std::string source_error;
-    if (multimodal_is_video) {
+    if (!multimodal_request.video.empty()) {
       if (!validate_video_source_reference(multimodal_request.video, &source_error)) return json_error(400, source_error);
     } else if (!multimodal_request.audio.empty()) {
       if (!validate_audio_source_reference(multimodal_request.audio, &source_error)) return json_error(400, source_error);
