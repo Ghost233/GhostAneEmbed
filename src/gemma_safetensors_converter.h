@@ -59,11 +59,66 @@ bool quantize_gemma_linear_weight_w8a16(const std::vector<float> &values,
                                         std::vector<std::uint16_t> *scales_fp16,
                                         GemmaW8A16QuantStats *stats, std::string *error);
 
+// T30a explicit quantization profile for the native Gemma Core ML converter.
+// kFp16 is the original fp16 graph; kW8A16 compresses the 218 linear source
+// weights to per-output-channel int8 with fp16 activations; kW8A8 additionally
+// quantizes/dequantizes all weight-int8 linear inputs with calibrated
+// per-input-channel int8 activation scales.
+enum class GemmaQuantProfile { kFp16, kW8A16, kW8A8, kW4A16 };
+
+struct GemmaW8A8ActivationStats {
+  std::uint64_t quantize_ops = 0;
+  std::uint64_t dequantize_ops = 0;
+  std::uint64_t quantized_linear_ops = 0;
+  std::uint64_t scale_channels = 0;
+  std::uint64_t scale_bytes = 0;
+  std::uint64_t logical_zero_point_bytes = 0;
+};
+
+
+// T31a native W4A16 linear-weight quantization. Production uses one block per
+// output channel (block_size = all input features, scale shape [out, 1]); the
+// optional block_size argument also supports grouped blocks for tuning tests
+// (block_size=32 is the grouped layout rejected by ANE scheduling).
+// Every block gets one symmetric fp16 scale = max_abs / 7 (rounded to fp16);
+// signed int4 quantized values use round-to-nearest-even and are clamped to
+// [-7, 7]. Two two's-complement nibbles are packed per byte, low nibble first.
+// The result matches Core ML constexpr_blockwise_shift_scale with no offset:
+// dequant = scale * q.
+inline constexpr int kGemmaW4A16BlockSize = 32;
+
+struct GemmaW4A16QuantStats {
+  std::uint64_t source_tensors = 0;
+  std::uint64_t source_elements = 0;
+  std::uint64_t packed_int4_bytes = 0;  // logical nibble payload (ceil(elements/2))
+  std::uint64_t scale_bytes = 0;        // fp16 scales, 2 bytes per block
+  std::uint64_t blocks = 0;             // one scale per block/output channel
+  std::uint64_t zero_blocks = 0;
+  std::uint64_t clipped_values = 0;
+  double max_abs_error = 0.0;
+  double sum_squared_error = 0.0;
+  double rms_error() const {
+    return source_elements == 0 ? 0.0 : std::sqrt(sum_squared_error / static_cast<double>(source_elements));
+  }
+};
+
+bool quantize_gemma_linear_weight_w4a16(const std::vector<float> &values,
+                                        const std::vector<std::int64_t> &shape,
+                                        std::vector<std::uint8_t> *packed_int4,
+                                        std::vector<std::uint16_t> *scales_fp16,
+                                        GemmaW4A16QuantStats *stats, std::string *error,
+                                        int block_size = kGemmaW4A16BlockSize);
+
 struct GemmaPackageReport {
   GemmaWeightStats weights;
-  // T29a W8A16 linear-weight compression diagnostics (zero for fp16 output).
+  // T29a W8A16/T30a W8A8 linear-weight compression diagnostics (zero for fp16 output).
   GemmaW8A16QuantStats quantization;
+  // T30a W8A8 activation quantize/dequantize diagnostics (zero for fp16/W8A16).
+  GemmaW8A8ActivationStats activation;
+  // T31a W4A16 linear-weight compression diagnostics (zero for fp16/W8A16 output).
+  GemmaW4A16QuantStats quantization_w4;
   std::uint64_t affine_dequantize_ops = 0;
+  std::uint64_t blockwise_shift_scale_ops = 0;
   std::uint64_t embedding_table_elements = 0;
   std::uint64_t embedding_table_bytes = 0;
   std::uint64_t embedding_table_nonfinite = 0;
@@ -81,7 +136,7 @@ struct GemmaPackageReport {
 };
 
 // Read-only tensor view shared by the safetensors (T14), GGUF (T15/T16a/T16b),
-// MLX affine (T17) and MLX MXFP4/MXFP8 (T18a) converters. Names and shapes use
+// MLX affine (T17), MLX MXFP4/MXFP8 (T18a) and MLX NVFP4 (T18b) converters. Names and shapes use
 // the canonical Hugging Face EmbeddingGemma 2 layout; each source adapter performs its own
 // mapping/validation/dequantization and returns raw little-endian tensor bytes
 // in canonical row-major order. dtype "Q8_0" carries packed GGUF Q8_0 blocks
@@ -113,9 +168,14 @@ struct GemmaPackageOptions {
   int slots = 8;
   std::string function_name = "embed_64";
   std::string package_dir_name = "EmbeddingGemma2Text.mlpackage";
+  // Explicit conversion profile: fp16, W8A16 or W8A8 (T29a/T30a).
+  GemmaQuantProfile quant_profile = GemmaQuantProfile::kFp16;
   // T29a: compress every linear/matmul weight with per-output-channel int8
   // constexpr_affine_dequantize while keeping fp16 activations.
   bool quantize_linear_weights_w8a16 = false;
+  // T31a: compress every linear/matmul weight with per-output-channel symmetric int4
+  // constexpr_blockwise_shift_scale while keeping fp16 activations.
+  bool quantize_linear_weights_w4a16 = false;
 };
 
 // Shared graph builder/writer used by both T14 and T15: validates the full
@@ -160,7 +220,12 @@ bool convert_safetensors_tensor_to_fp16(const SafetensorsFile &file, const std::
 bool generate_gemma_coreml_package(const std::string &model_dir, const std::string &output_dir,
                                    const CoreMlSourceFingerprint *source_fingerprint,
                                    GemmaPackageReport *report, std::string *error,
-                                   bool quantize_linear_weights_w8a16 = false);
+                                   GemmaQuantProfile profile = GemmaQuantProfile::kFp16);
+bool generate_gemma_coreml_package(const std::string &model_dir, const std::string &output_dir,
+                                   CoreMlSourceFingerprint *source_fingerprint,
+                                   GemmaPackageReport *report, std::string *error,
+                                   bool quantize_linear_weights_w8a16,
+                                   bool quantize_linear_weights_w4a16 = false);
 
 // T36 raw-mode multimodal helper: generates a separate text package for an
 // arbitrary static bucket (for example 512 tokens / 16 slots for audio+text).

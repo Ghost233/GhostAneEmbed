@@ -162,7 +162,7 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
   mutable std::string last_prompt_name;
 };
 
-ghostane::HttpResponse post(const std::string &body, const FakeBackend *backend,
+ghostane::HttpResponse post(const std::string &body, const ghostane::EmbeddingBackend *backend,
                             ghostane::ReadinessState state = ghostane::ReadinessState::kReady) {
   ghostane::HttpRequest request;
   request.method = "POST";
@@ -181,6 +181,102 @@ bool parses_with_error(const ghostane::HttpResponse &response, std::string *erro
   return parsed.has_value() && parsed->find("error") != nullptr &&
          parsed->find("error")->type == ghostane::json::Value::Type::String;
 }
+
+// T25d: a task-routing WeMM-shaped fake that records the task batch seam.
+class TaskBatchFakeBackend final : public ghostane::EmbeddingBackend {
+ public:
+  TaskBatchFakeBackend() {
+    metadata_.model = "wemm-embedding-omni-0.9b";
+    metadata_.default_dimensions = 1024;
+    metadata_.mrl_dimensions = {64, 128, 256, 512, 1024};
+    metadata_.normalization = "bf16_prefix";
+    metadata_.pooling = "last";
+    metadata_.pooling_normalization = "bf16_prefix";
+    metadata_.pooling_marker = "<embedding>";
+    metadata_.pooling_marker_token_id = 248077;
+    metadata_.weight_source_sha256 = "e8a4b78fdd9c3a6785e8a461477e59228fce48af8d72a9b7d6ba8053bb1baee8";
+    metadata_.profile = "ane-fp16+cpu-fp32";
+    metadata_.effective_profile = "ane-fp16+cpu-fp32";
+    metadata_.compute_units = "privateANE+CPU";
+    metadata_.requested_quant = "original";
+    metadata_.source_dtype = "bf16-safetensors";
+  }
+  const std::string &model_name() const override { return metadata_.model; }
+  const ghostane::ModelMetadata &metadata() const override { return metadata_; }
+  ghostane::EmbedResultKind embed_raw_text(const std::string &text, ghostane::EmbeddingVector *out,
+                                           std::string *error) const override {
+    ghostane::TextRequest request;
+    request.text = text;
+    return embed_text(request, out, error);
+  }
+  ghostane::EmbedResultKind embed_text(const ghostane::TextRequest &request, ghostane::EmbeddingVector *out,
+                                        std::string *error) const override {
+    ++single_calls;
+    single_requests.push_back(request);
+    return respond(request, out, error);
+  }
+  ghostane::EmbedResultKind embed_text_batch(const std::vector<ghostane::TextRequest> &requests,
+                                              std::vector<ghostane::EmbeddingVector> *out,
+                                              std::string *error) const override {
+    ++batch_calls;
+    last_batch = requests;
+    out->clear();
+    if (requests.empty()) return ghostane::EmbedResultKind::kOk;
+    for (std::size_t i = 0; i < requests.size(); ++i) {
+      if (!reject_on_text.empty() && requests[i].text == reject_on_text) {
+        if (error) *error = "batch element at index " + std::to_string(i) + ": rejected by task-batch backend";
+        return ghostane::EmbedResultKind::kRejected;
+      }
+    }
+    out->reserve(requests.size());
+    for (std::size_t i = 0; i < requests.size(); ++i) {
+      ghostane::EmbeddingVector item;
+      std::string item_error;
+      const ghostane::EmbedResultKind kind = respond(requests[i], &item, &item_error);
+      if (kind != ghostane::EmbedResultKind::kOk) {
+        out->clear();
+        if (error) *error = "batch element at index " + std::to_string(i) + ": " + item_error;
+        return kind;
+      }
+      out->push_back(std::move(item));
+    }
+    return ghostane::EmbedResultKind::kOk;
+  }
+  bool supports_text_batches() const override { return true; }
+  ghostane::EmbedResultKind respond(const ghostane::TextRequest &request, ghostane::EmbeddingVector *out,
+                                     std::string *error) const {
+    if (!reject_on_text.empty() && request.text == reject_on_text) {
+      if (error) *error = "rejected by task-batch item";
+      return ghostane::EmbedResultKind::kRejected;
+    }
+    const std::size_t width = request.dimensions == 0 ? metadata_.default_dimensions : request.dimensions;
+    std::uint64_t hash = 1469598103934665603ull;
+    const std::string identity = request.text + "|" + ghostane::text_input_type_name(request.input_type) + "|" +
+                                 request.prompt_name;
+    for (const unsigned char c : identity) hash = (hash ^ c) * 1099511628211ull;
+    out->values.assign(width, 0.0f);
+    out->values[0] = -0.6f;
+    out->values[1] = 0.8f;
+    out->values[2 + static_cast<std::size_t>(hash % (width - 2))] =
+        static_cast<float>(hash % 13) * 0.01f + 0.05f;
+    std::size_t tokens = 7;
+    if (request.input_type == ghostane::TextInputType::kQuery) tokens += 9;
+    else if (request.input_type == ghostane::TextInputType::kDocument) tokens += 7;
+    if (!request.prompt_name.empty()) tokens += 7 + request.prompt_name.size();
+    out->token_count = tokens;
+    if (!wrong_width_text.empty() && request.text == wrong_width_text && !out->values.empty()) out->values.pop_back();
+    if (!nonfinite_text.empty() && request.text == nonfinite_text && out->values.size() > 2) out->values[2] = std::nanf("");
+    return ghostane::EmbedResultKind::kOk;
+  }
+  ghostane::ModelMetadata metadata_;
+  mutable int single_calls = 0;
+  mutable int batch_calls = 0;
+  mutable std::vector<ghostane::TextRequest> single_requests;
+  mutable std::vector<ghostane::TextRequest> last_batch;
+  std::string reject_on_text;
+  std::string wrong_width_text;
+  std::string nonfinite_text;
+};
 
 const ghostane::json::Value *data0(const ghostane::json::Value &root) {
   const auto *data = root.find("data");
@@ -1887,6 +1983,332 @@ void test_messages_rejections_and_recovery() {
         "existing string input and string-array batch keep their prior responses after messages support is added");
 }
 
+void test_wemm_task_batch_routing_and_mrl() {
+  std::printf("\n[WeMM task-aware batch: query/document/prompt_name across MRL dimensions]\n");
+  TaskBatchFakeBackend backend;
+  auto make_body = [](const std::string &text, const char *input_type, const std::string &prompt_name, int dim,
+                     bool include_dimensions) {
+    std::string body = "{\"input\":" + ghostane::json::quote(text);
+    if (input_type != nullptr) body += std::string(",\"input_type\":\"") + input_type + "\"";
+    if (!prompt_name.empty()) body += ",\"prompt_name\":" + ghostane::json::quote(prompt_name);
+    if (include_dimensions) body += ",\"dimensions\":" + std::to_string(dim);
+    body += '}';
+    return body;
+  };
+  auto make_text_batch = [](const std::vector<std::string> &texts, const char *input_type,
+                            const std::string &prompt_name, int dim, bool include_dimensions) {
+    std::string body = "{\"input\":[";
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+      if (i != 0) body += ',';
+      body += ghostane::json::quote(texts[i]);
+    }
+    body += ']';
+    if (input_type != nullptr) body += std::string(",\"input_type\":\"") + input_type + "\"";
+    if (!prompt_name.empty()) body += ",\"prompt_name\":" + ghostane::json::quote(prompt_name);
+    if (include_dimensions) body += ",\"dimensions\":" + std::to_string(dim);
+    body += '}';
+    return body;
+  };
+  auto parse = [](const ghostane::HttpResponse &response) {
+    std::string error;
+    return ghostane::json::parse(response.body, &error);
+  };
+  auto usage_tokens = [&](const ghostane::HttpResponse &response) {
+    const auto root = parse(response);
+    const auto *usage = root ? root->find("usage") : nullptr;
+    const auto *prompt = usage ? usage->find("prompt_tokens") : nullptr;
+    return prompt && prompt->number_is_integer ? prompt->integer : int64_t{-1};
+  };
+  auto check_batch_fields = [&](const std::string &label, const ghostane::json::Value &root, int dim) {
+    check(root.find("model") && string_is(root.find("model"), "wemm-embedding-omni-0.9b") &&
+              string_is(root.find("object"), "list") && integer_is(root.find("dimensions"), dim) &&
+              string_is(root.find("normalization"), "bf16_prefix") &&
+              string_is(root.find("index_signature"), ghostane::compute_index_signature(backend.metadata(), dim)),
+          label + ": response reports model/object/dimensions/bf16_prefix/per-dimension signature");
+  };
+  const std::vector<std::string> texts = {"alpha", "beta", "中文文档", "alpha"};
+  for (const int dim : {64, 128, 256, 512, 1024}) {
+    const std::string suffix = " dimensions=" + std::to_string(dim);
+    struct Baseline { std::vector<double> vec; int64_t tokens = -1; ghostane::HttpResponse raw; };
+    auto single = [&](const std::string &text, const char *type, const std::string &prompt) {
+      const auto response = post(make_body(text, type, prompt, dim, true), &backend);
+      const auto root = parse(response);
+      Baseline base;
+      base.raw = response;
+      if (response.status == 200 && root) {
+        const auto *entry = data0(*root);
+        if (entry) base.vec = entry_vector(*entry);
+      }
+      base.tokens = usage_tokens(response);
+      return base;
+    };
+    std::vector<Baseline> query_single, document_single, prompt_single;
+    for (const std::string &text : texts) {
+      query_single.push_back(single(text, "query", ""));
+      document_single.push_back(single(text, "document", ""));
+      prompt_single.push_back(single(text, nullptr, "Classification"));
+    }
+    bool singles_ok = true;
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+      if (query_single[i].raw.status != 200 || query_single[i].vec.size() != static_cast<std::size_t>(dim) ||
+          document_single[i].raw.status != 200 || document_single[i].vec.size() != static_cast<std::size_t>(dim) ||
+          prompt_single[i].raw.status != 200 || prompt_single[i].vec.size() != static_cast<std::size_t>(dim)) {
+        singles_ok = false;
+      }
+    }
+    check(singles_ok, "query/document/prompt_name single baselines exist at" + suffix);
+    struct BatchKind { std::string label; const char *input_type; std::string prompt; ghostane::TextInputType expected_type;
+                       const std::vector<Baseline> *baselines; };
+    const std::vector<BatchKind> kinds = {
+        {"query", "query", "", ghostane::TextInputType::kQuery, &query_single},
+        {"document", "document", "", ghostane::TextInputType::kDocument, &document_single},
+        {"prompt_name Classification", nullptr, "Classification", ghostane::TextInputType::kRaw, &prompt_single},
+    };
+    for (const BatchKind &kind : kinds) {
+      const std::string label = kind.label + " batch" + suffix;
+      const int calls_before = backend.batch_calls;
+      const auto response = post(make_text_batch(texts, kind.input_type, kind.prompt, dim, true), &backend);
+      const auto root = parse(response);
+      check(response.status == 200 && root.has_value(), label + ": HTTP 200 strict JSON");
+      check(backend.batch_calls == calls_before + 1, label + ": HTTP dispatches the whole task batch through one batch seam call");
+      bool requests_ok = backend.last_batch.size() == texts.size();
+      for (std::size_t i = 0; i < texts.size() && requests_ok; ++i) {
+        const auto &req = backend.last_batch[i];
+        if (req.text != texts[i] || req.input_type != kind.expected_type || req.prompt_name != kind.prompt ||
+            req.dimensions != static_cast<std::size_t>(dim)) requests_ok = false;
+      }
+      check(requests_ok, label + ": seam receives ordered text/input_type/prompt_name/requested dimensions");
+      if (!root.has_value()) continue;
+      const auto *data = root->find("data");
+      check(data && data->type == ghostane::json::Value::Type::Array && data->array.size() == texts.size(),
+            label + ": one data entry per input string");
+      if (!data || data->type != ghostane::json::Value::Type::Array || data->array.size() != texts.size()) continue;
+      bool indices = true, values = true, finite = true;
+      int64_t expected_tokens = 0;
+      for (std::size_t i = 0; i < data->array.size(); ++i) {
+        const auto &entry = data->array[i];
+        if (!integer_is(entry.find("index"), static_cast<int64_t>(i))) indices = false;
+        if (!string_is(entry.find("object"), "embedding")) values = false;
+        const auto vec = entry_vector(entry);
+        if (vec.size() != static_cast<std::size_t>(dim) || vec != (*kind.baselines)[i].vec) values = false;
+        if (!all_finite(entry.find("embedding"))) finite = false;
+        expected_tokens += (*kind.baselines)[i].tokens;
+      }
+      check(indices, label + ": data[i].index equals input position i");
+      check(values, label + ": every batch vector equals its same-task same-dimension single baseline");
+      check(finite, label + ": every value is finite");
+      check(entry_vector(data->array[0]) == entry_vector(data->array[3]),
+            label + ": duplicate input at indices 0 and 3 returns identical vectors");
+      const auto *usage = root->find("usage");
+      check(usage && integer_is(usage->find("prompt_tokens"), expected_tokens) &&
+                integer_is(usage->find("total_tokens"), expected_tokens),
+            label + ": usage sums every element's task-aware token count");
+      check_batch_fields(label, *root, dim);
+    }
+  }
+  const auto single_query = post(make_body("alpha", "query", "", 1024, true), &backend);
+  const auto one_query = post(make_text_batch({"alpha"}, "query", "", 1024, true), &backend);
+  check(single_query.status == 200 && one_query.status == 200 && single_query.body == one_query.body,
+        "one-element query array is byte-identical to the equivalent single query string");
+  const auto single_prompt = post(make_body("alpha", nullptr, "Classification", 64, true), &backend);
+  const auto one_prompt = post(make_text_batch({"alpha"}, nullptr, "Classification", 64, true), &backend);
+  check(single_prompt.status == 200 && one_prompt.status == 200 && single_prompt.body == one_prompt.body,
+        "one-element prompt_name array is byte-identical to the equivalent single prompt_name string");
+  const auto explicit_1024 = post(make_text_batch({"alpha", "beta"}, "query", "", 1024, true), &backend);
+  const auto omitted_1024 = post(make_text_batch({"alpha", "beta"}, "query", "", 1024, false), &backend);
+  check(explicit_1024.status == 200 && omitted_1024.status == 200 && explicit_1024.body == omitted_1024.body,
+        "query batch with omitted dimensions equals explicit dimensions=1024 byte-for-byte");
+}
+
+void test_wemm_task_object_batch_and_per_item_routing() {
+  std::printf("\n[WeMM task-aware object batch: per-item input_type and top-level prompt_name]\n");
+  TaskBatchFakeBackend backend;
+  auto parse = [](const ghostane::HttpResponse &response) {
+    std::string error;
+    return ghostane::json::parse(response.body, &error);
+  };
+  auto usage_tokens = [&](const ghostane::HttpResponse &response) {
+    const auto root = parse(response);
+    const auto *usage = root ? root->find("usage") : nullptr;
+    const auto *prompt = usage ? usage->find("prompt_tokens") : nullptr;
+    return prompt && prompt->number_is_integer ? prompt->integer : int64_t{-1};
+  };
+  auto single_request = [&](const std::string &text, const char *type, const std::string &prompt, int dim) {
+    std::string body = "{\"input\":" + ghostane::json::quote(text);
+    if (type != nullptr) body += std::string(",\"input_type\":\"") + type + "\"";
+    if (!prompt.empty()) body += ",\"prompt_name\":" + ghostane::json::quote(prompt);
+    body += ",\"dimensions\":" + std::to_string(dim) + "}";
+    const auto response = post(body, &backend);
+    const auto root = parse(response);
+    const auto *entry = root ? data0(*root) : nullptr;
+    return std::pair<std::vector<double>, int64_t>{entry ? entry_vector(*entry) : std::vector<double>{},
+                                                   usage_tokens(response)};
+  };
+  for (const int dim : {64, 1024}) {
+    const std::string suffix = " dimensions=" + std::to_string(dim);
+    const auto raw_alpha = single_request("alpha", "raw", "", dim);
+    const auto raw_delta = single_request("delta", nullptr, "", dim);
+    const auto query_beta = single_request("beta", "query", "", dim);
+    const auto doc_gamma = single_request("gamma", "document", "", dim);
+    const int calls_before = backend.batch_calls;
+    const std::string body =
+        "{\"input\":[{\"text\":\"alpha\",\"input_type\":\"raw\"},{\"text\":\"beta\",\"input_type\":\"query\"},"
+        "{\"text\":\"gamma\",\"input_type\":\"document\"},{\"text\":\"delta\"}],\"dimensions\":" +
+        std::to_string(dim) + "}";
+    const auto response = post(body, &backend);
+    const auto root = parse(response);
+    const std::string label = "mixed input_type object batch" + suffix;
+    check(response.status == 200 && root.has_value(), label + ": HTTP 200 strict JSON");
+    check(backend.batch_calls == calls_before + 1, label + ": all-text object batch uses one batch seam call");
+    const auto &reqs = backend.last_batch;
+    check(reqs.size() == 4 && reqs[0].input_type == ghostane::TextInputType::kRaw &&
+              reqs[1].input_type == ghostane::TextInputType::kQuery &&
+              reqs[2].input_type == ghostane::TextInputType::kDocument &&
+              reqs[3].input_type == ghostane::TextInputType::kRaw && reqs[0].dimensions == static_cast<std::size_t>(dim),
+          label + ": seam receives per-item raw/query/document routing and request dimensions");
+    const auto *data = root ? root->find("data") : nullptr;
+    check(data && data->array.size() == 4, label + ": four data entries");
+    if (data && data->array.size() == 4) {
+      bool indices = true, vectors = true;
+      for (std::size_t i = 0; i < data->array.size(); ++i) {
+        if (!integer_is(data->array[i].find("index"), static_cast<int64_t>(i))) indices = false;
+      }
+      const std::vector<std::vector<double>> expected = {raw_alpha.first, query_beta.first, doc_gamma.first, raw_delta.first};
+      for (std::size_t i = 0; i < expected.size(); ++i) {
+        if (entry_vector(data->array[i]) != expected[i]) vectors = false;
+      }
+      check(indices, label + ": data[i].index equals input position i");
+      check(vectors, label + ": each item equals its same-task same-dimension single baseline");
+      const auto *usage = root ? root->find("usage") : nullptr;
+      const int64_t expected_tokens = raw_alpha.second + query_beta.second + doc_gamma.second + raw_delta.second;
+      check(usage && integer_is(usage->find("prompt_tokens"), expected_tokens) &&
+                integer_is(usage->find("total_tokens"), expected_tokens),
+            label + ": usage sums each item's task-aware real token count");
+      check(root && integer_is(root->find("dimensions"), dim) && string_is(root->find("normalization"), "bf16_prefix") &&
+                root->find("index_signature") &&
+                string_is(root->find("index_signature"), ghostane::compute_index_signature(backend.metadata(), dim)),
+            label + ": response reports requested dimensions, bf16_prefix and signature");
+    }
+    const auto prompt_alpha = single_request("alpha", nullptr, "Classification", dim);
+    const auto prompt_beta = single_request("beta", "raw", "Classification", dim);
+    const int calls_before_prompt = backend.batch_calls;
+    const std::string prompt_body =
+        "{\"input\":[{\"text\":\"alpha\"},{\"text\":\"beta\",\"input_type\":\"raw\"}],"
+        "\"prompt_name\":\"Classification\",\"dimensions\":" + std::to_string(dim) + "}";
+    const auto prompt_response = post(prompt_body, &backend);
+    const auto prompt_root = parse(prompt_response);
+    const auto *prompt_data = prompt_root ? prompt_root->find("data") : nullptr;
+    bool prompt_reqs_ok = backend.last_batch.size() == 2;
+    for (const auto &req : backend.last_batch) {
+      if (req.input_type != ghostane::TextInputType::kRaw || req.prompt_name != "Classification" ||
+          req.dimensions != static_cast<std::size_t>(dim)) prompt_reqs_ok = false;
+    }
+    check(prompt_response.status == 200 && backend.batch_calls == calls_before_prompt + 1 && prompt_reqs_ok,
+          "top-level prompt_name object batch" + suffix + ": routes every raw item through one batch seam call");
+    check(prompt_data && prompt_data->array.size() == 2 && entry_vector(prompt_data->array[0]) == prompt_alpha.first &&
+              entry_vector(prompt_data->array[1]) == prompt_beta.first,
+          "top-level prompt_name object batch" + suffix + ": items equal their prompt_name single baselines");
+    const int calls_before_conflict = backend.batch_calls;
+    const auto conflict = post(
+        "{\"input\":[{\"text\":\"alpha\",\"input_type\":\"query\"}],\"prompt_name\":\"Classification\"}",
+        &backend);
+    check(conflict.status == 400 && contains(conflict.body, "prompt_name") && contains(conflict.body, "input_type") &&
+              backend.batch_calls == calls_before_conflict,
+          "prompt_name plus non-raw object input_type is rejected before the batch seam");
+  }
+}
+
+void test_wemm_task_batch_rejection_and_recovery() {
+  std::printf("\n[WeMM task-aware batch: whole-batch rejection at index and recovery]\n");
+  TaskBatchFakeBackend backend;
+  auto parse = [](const ghostane::HttpResponse &response) {
+    std::string error;
+    return ghostane::json::parse(response.body, &error);
+  };
+  auto batch_body = [](const std::vector<std::string> &texts, const char *type, const std::string &prompt, int dim) {
+    std::string body = "{\"input\":[";
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+      if (i != 0) body += ',';
+      body += ghostane::json::quote(texts[i]);
+    }
+    body += ']';
+    if (type != nullptr) body += std::string(",\"input_type\":\"") + type + "\"";
+    if (!prompt.empty()) body += ",\"prompt_name\":" + ghostane::json::quote(prompt);
+    body += ",\"dimensions\":" + std::to_string(dim) + "}";
+    return body;
+  };
+  const std::vector<std::string> texts = {"alpha", "beta", "gamma"};
+  const auto baseline_query = post(batch_body(texts, "query", "", 64), &backend);
+  const auto baseline_doc = post(batch_body(texts, "document", "", 256), &backend);
+  const auto baseline_prompt = post(batch_body(texts, nullptr, "Classification", 512), &backend);
+  check(baseline_query.status == 200 && baseline_doc.status == 200 && baseline_prompt.status == 200,
+        "valid query/document/prompt_name batches establish recovery baselines");
+  const std::vector<std::string> baseline_bodies = {baseline_query.body, baseline_doc.body, baseline_prompt.body};
+  for (std::size_t index = 0; index < texts.size(); ++index) {
+    backend.reject_on_text = texts[index];
+    const int calls_before = backend.batch_calls;
+    const int single_before = backend.single_calls;
+    const auto rejected = post(batch_body(texts, "query", "", 64), &backend);
+    const auto root = parse(rejected);
+    const auto *error = root ? root->find("error") : nullptr;
+    check(rejected.status == 400 && error && error->type == ghostane::json::Value::Type::String &&
+              contains(error->string, "batch element at index " + std::to_string(index)) &&
+              contains(error->string, "rejected by task-batch backend") &&
+              !contains(rejected.body, "batch element at index 0: batch element") &&
+              !contains(rejected.body, "\"data\""),
+          "query batch rejection at index " + std::to_string(index) + " returns HTTP 400 naming the index once and no data");
+    check(backend.batch_calls == calls_before + 1 && backend.single_calls == single_before,
+          "query batch rejection at index " + std::to_string(index) + " happens inside the batch seam without per-item single calls");
+    backend.reject_on_text.clear();
+    const auto recovered = post(batch_body(texts, "query", "", 64), &backend);
+    check(recovered.status == 200 && recovered.body == baseline_bodies[0],
+          "valid query batch recovers byte-identically after index " + std::to_string(index) + " rejection");
+  }
+  backend.reject_on_text = "beta";
+  const auto rejected_doc = post(batch_body(texts, "document", "", 256), &backend);
+  check(rejected_doc.status == 400 && contains(rejected_doc.body, "batch element at index 1") &&
+            !contains(rejected_doc.body, "\"data\""),
+        "document batch rejection at index 1 returns 400 with index and no data");
+  backend.reject_on_text.clear();
+  const auto recovered_doc = post(batch_body(texts, "document", "", 256), &backend);
+  check(recovered_doc.status == 200 && recovered_doc.body == baseline_bodies[1],
+        "valid document batch recovers byte-identically after rejection");
+  backend.reject_on_text = "gamma";
+  const auto rejected_prompt = post(batch_body(texts, nullptr, "Classification", 512), &backend);
+  check(rejected_prompt.status == 400 && contains(rejected_prompt.body, "batch element at index 2") &&
+            !contains(rejected_prompt.body, "\"data\""),
+        "prompt_name batch rejection at index 2 returns 400 with index and no data");
+  backend.reject_on_text.clear();
+  const auto recovered_prompt = post(batch_body(texts, nullptr, "Classification", 512), &backend);
+  check(recovered_prompt.status == 200 && recovered_prompt.body == baseline_bodies[2],
+        "valid prompt_name batch recovers byte-identically after rejection");
+  const int calls_before_invalid = backend.batch_calls;
+  const auto invalid_dimensions = post(batch_body(texts, "query", "", 384), &backend);
+  const auto conflict = post(batch_body(texts, "query", "Classification", 64), &backend);
+  check(invalid_dimensions.status == 400 && contains(invalid_dimensions.body, "dimensions") &&
+            conflict.status == 400 && contains(conflict.body, "prompt_name") &&
+            contains(conflict.body, "input_type") && backend.batch_calls == calls_before_invalid,
+        "invalid task batch dimensions and query+prompt_name conflict are rejected before the batch seam");
+  backend.wrong_width_text = "beta";
+  const auto wrong_width = post(batch_body(texts, "query", "", 64), &backend);
+  check(wrong_width.status == 500 && contains(wrong_width.body, "batch element at index 1") &&
+            contains(wrong_width.body, "expected 64") && !contains(wrong_width.body, "\"data\""),
+        "task batch wrong-width vector at index 1 maps to HTTP 500 naming that index without partial data");
+  backend.wrong_width_text.clear();
+  const auto after_wrong = post(batch_body(texts, "query", "", 64), &backend);
+  check(after_wrong.status == 200 && after_wrong.body == baseline_bodies[0],
+        "valid query batch recovers byte-identically after wrong-width vector failure");
+  backend.nonfinite_text = "gamma";
+  const auto nonfinite = post(batch_body(texts, "query", "", 64), &backend);
+  check(nonfinite.status == 500 && contains(nonfinite.body, "batch element at index 2") &&
+            contains(nonfinite.body, "non-finite") && !contains(nonfinite.body, "\"data\""),
+        "task batch non-finite vector at index 2 maps to HTTP 500 naming that index without partial data");
+  backend.nonfinite_text.clear();
+  const auto after_nonfinite = post(batch_body(texts, "query", "", 64), &backend);
+  check(after_nonfinite.status == 200 && after_nonfinite.body == baseline_bodies[0],
+        "valid query batch recovers byte-identically after non-finite vector failure");
+}
+
 }  // namespace
 
 int main() {
@@ -1910,6 +2332,9 @@ int main() {
   test_messages_single_group_and_exclusion();
   test_messages_nested_batches_and_options();
   test_messages_rejections_and_recovery();
+  test_wemm_task_batch_routing_and_mrl();
+  test_wemm_task_object_batch_and_per_item_routing();
+  test_wemm_task_batch_rejection_and_recovery();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }

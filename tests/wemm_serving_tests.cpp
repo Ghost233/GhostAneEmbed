@@ -1264,9 +1264,9 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
       {"invalid batch dimensions=384",
        R"({"input":["hello world","微信多模态嵌入模型"],"dimensions":384})",
        {"dimensions", "[64, 128, 256, 512, 1024]"}},
-      {"invalid batch input_type=query",
-       R"({"input":["hello world","微信多模态嵌入模型"],"input_type":"query"})",
-       {"batch element at index 0", "raw"}},
+      {"invalid batch input_type=bogus",
+       R"({"input":["hello world","微信多模态嵌入模型"],"input_type":"bogus"})",
+       {"input_type", "raw", "query", "document"}},
       {"invalid batch prompt_name",
        R"({"input":["hello world","微信多模态嵌入模型"],"prompt_name":"query"})",
        {"batch element at index 0", "prompt_name"}},
@@ -1278,7 +1278,8 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
     const BatchEmbedReply reply = request_batch_embedding(service.port, rc.body);
     bool needles_ok = reply.error.find("batch element at index") != std::string::npos ||
                       rc.label.find("empty") != std::string::npos || rc.label.find("dimensions") != std::string::npos ||
-                      rc.label.find("encoding_format") != std::string::npos || rc.label.find("JSON") != std::string::npos;
+                      rc.label.find("encoding_format") != std::string::npos || rc.label.find("JSON") != std::string::npos ||
+                      rc.label.find("input_type") != std::string::npos;
     for (const std::string &needle : rc.needles) {
       if (reply.error.find(needle) == std::string::npos) needles_ok = false;
     }

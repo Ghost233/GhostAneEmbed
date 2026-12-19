@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t53b1-tmp/t53b1-rejects/missing-tokenizer",
+  "cache_root": "/private/tmp/ghostane-t53b1-tmp/t53b1-rejects/cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "directory without a compatible WeMM-Embedding-Omni-0.9B checkpoint: missing 'tokenizer.json' in '/private/tmp/ghostane-t53b1-tmp/t53b1-rejects/missing-tokenizer'",
+  "timings_ms": {
+    "process": 1.962416
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /private/tmp/ghostane-t53b1-tmp/t53b1-rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: directory without a compatible WeMM-Embedding-Omni-0.9B checkpoint: missing 'tokenizer.json' in '/private/tmp/ghostane-t53b1-tmp/t53b1-rejects/missing-tokenizer'

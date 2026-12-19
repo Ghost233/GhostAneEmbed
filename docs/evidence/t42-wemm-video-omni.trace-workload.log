@@ -1,0 +1,127 @@
+ghost-ane-embed: pooling constraint: model=wemm-embedding-omni-0.9b native=last normalization=bf16_prefix requested=omitted action=accepted-native marker=<embedding> marker_token_id=248077
+ghost-ane-embed: Core ML cache root: /Volumes/外挂/cache/ghostane-t42-cache (source=cli:--cache-dir)
+ghost-ane-embed listening on http://127.0.0.1:59035 (loading WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux); /health returns 503; read/write timeout=600s; parallelism=1)
+ghost-ane-embed: wemm MRL: normalization=bf16_prefix order=truncate_then_bf16_l2_normalize supported_dimensions=[64, 128, 256, 512, 1024] default_dimension=1024
+ghost-ane-embed: wemm ANE trunk prepared: layers=24 (gdn=18 full_attention=6) kernels=96 profile=ane-fp16+cpu-fp32 bucket=64 output_dim=1024 tokenizer_load_ms=161.0 weight_prepare_ms=1380.2 ane_compile_ms=7154.3 ane_load_ms=561.9 total_prepare_ms=9584.6 peak_rss_mb=1303.0 cache_hit=true cache_enabled=1 cache_status=hit cache_key=99ab552ea6a0f3ba45c39ff398c2f542e534c666be3913364b647da2a6461c03 cache_lookup_ms=1.5 weights_hash_ms=0.0 cache_read_ms=216.5 cache_write_ms=0.0 source_weights_sha256=31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34
+ghost-ane-embed: wemm kernel 001/096 layer00.gdn_in_proj      1024->8224 L=64 compile_ms=42.8 load_ms=18.8
+ghost-ane-embed: wemm kernel 002/096 layer00.gdn_out_proj     2048->1024 L=64 compile_ms=34.3 load_ms=4.3
+ghost-ane-embed: wemm kernel 003/096 layer00.mlp_gate_up      1024->7168 L=64 compile_ms=37.8 load_ms=2.4
+ghost-ane-embed: wemm kernel 004/096 layer00.mlp_down         3584->1024 L=64 compile_ms=49.2 load_ms=9.1
+ghost-ane-embed: wemm kernel 005/096 layer01.gdn_in_proj      1024->8224 L=64 compile_ms=39.5 load_ms=2.7
+ghost-ane-embed: wemm kernel 006/096 layer01.gdn_out_proj     2048->1024 L=64 compile_ms=39.8 load_ms=5.7
+ghost-ane-embed: wemm kernel 007/096 layer01.mlp_gate_up      1024->7168 L=64 compile_ms=37.8 load_ms=2.9
+ghost-ane-embed: wemm kernel 008/096 layer01.mlp_down         3584->1024 L=64 compile_ms=76.7 load_ms=5.9
+ghost-ane-embed: wemm kernel 009/096 layer02.gdn_in_proj      1024->8224 L=64 compile_ms=43.4 load_ms=3.6
+ghost-ane-embed: wemm kernel 010/096 layer02.gdn_out_proj     2048->1024 L=64 compile_ms=78.3 load_ms=6.0
+ghost-ane-embed: wemm kernel 011/096 layer02.mlp_gate_up      1024->7168 L=64 compile_ms=40.3 load_ms=5.0
+ghost-ane-embed: wemm kernel 012/096 layer02.mlp_down         3584->1024 L=64 compile_ms=70.0 load_ms=5.5
+ghost-ane-embed: wemm kernel 013/096 layer03.attn_qkv_proj    1024->5120 L=64 compile_ms=35.5 load_ms=2.8
+ghost-ane-embed: wemm kernel 014/096 layer03.attn_o_proj      2048->1024 L=64 compile_ms=70.3 load_ms=5.8
+ghost-ane-embed: wemm kernel 015/096 layer03.mlp_gate_up      1024->7168 L=64 compile_ms=41.2 load_ms=5.6
+ghost-ane-embed: wemm kernel 016/096 layer03.mlp_down         3584->1024 L=64 compile_ms=71.6 load_ms=6.0
+ghost-ane-embed: wemm kernel 017/096 layer04.gdn_in_proj      1024->8224 L=64 compile_ms=47.3 load_ms=4.9
+ghost-ane-embed: wemm kernel 018/096 layer04.gdn_out_proj     2048->1024 L=64 compile_ms=35.5 load_ms=5.4
+ghost-ane-embed: wemm kernel 019/096 layer04.mlp_gate_up      1024->7168 L=64 compile_ms=54.7 load_ms=6.2
+ghost-ane-embed: wemm kernel 020/096 layer04.mlp_down         3584->1024 L=64 compile_ms=67.7 load_ms=5.7
+ghost-ane-embed: wemm kernel 021/096 layer05.gdn_in_proj      1024->8224 L=64 compile_ms=43.9 load_ms=2.5
+ghost-ane-embed: wemm kernel 022/096 layer05.gdn_out_proj     2048->1024 L=64 compile_ms=34.8 load_ms=6.4
+ghost-ane-embed: wemm kernel 023/096 layer05.mlp_gate_up      1024->7168 L=64 compile_ms=56.4 load_ms=6.3
+ghost-ane-embed: wemm kernel 024/096 layer05.mlp_down         3584->1024 L=64 compile_ms=39.3 load_ms=6.0
+ghost-ane-embed: wemm kernel 025/096 layer06.gdn_in_proj      1024->8224 L=64 compile_ms=67.4 load_ms=5.3
+ghost-ane-embed: wemm kernel 026/096 layer06.gdn_out_proj     2048->1024 L=64 compile_ms=73.4 load_ms=5.8
+ghost-ane-embed: wemm kernel 027/096 layer06.mlp_gate_up      1024->7168 L=64 compile_ms=54.6 load_ms=5.5
+ghost-ane-embed: wemm kernel 028/096 layer06.mlp_down         3584->1024 L=64 compile_ms=56.2 load_ms=6.4
+ghost-ane-embed: wemm kernel 029/096 layer07.attn_qkv_proj    1024->5120 L=64 compile_ms=45.6 load_ms=5.4
+ghost-ane-embed: wemm kernel 030/096 layer07.attn_o_proj      2048->1024 L=64 compile_ms=38.2 load_ms=5.1
+ghost-ane-embed: wemm kernel 031/096 layer07.mlp_gate_up      1024->7168 L=64 compile_ms=49.6 load_ms=5.2
+ghost-ane-embed: wemm kernel 032/096 layer07.mlp_down         3584->1024 L=64 compile_ms=49.8 load_ms=13.5
+ghost-ane-embed: wemm kernel 033/096 layer08.gdn_in_proj      1024->8224 L=64 compile_ms=49.2 load_ms=3.1
+ghost-ane-embed: wemm kernel 034/096 layer08.gdn_out_proj     2048->1024 L=64 compile_ms=65.4 load_ms=5.2
+ghost-ane-embed: wemm kernel 035/096 layer08.mlp_gate_up      1024->7168 L=64 compile_ms=53.0 load_ms=5.3
+ghost-ane-embed: wemm kernel 036/096 layer08.mlp_down         3584->1024 L=64 compile_ms=46.1 load_ms=4.5
+ghost-ane-embed: wemm kernel 037/096 layer09.gdn_in_proj      1024->8224 L=64 compile_ms=57.9 load_ms=5.7
+ghost-ane-embed: wemm kernel 038/096 layer09.gdn_out_proj     2048->1024 L=64 compile_ms=51.7 load_ms=5.3
+ghost-ane-embed: wemm kernel 039/096 layer09.mlp_gate_up      1024->7168 L=64 compile_ms=61.9 load_ms=4.9
+ghost-ane-embed: wemm kernel 040/096 layer09.mlp_down         3584->1024 L=64 compile_ms=51.0 load_ms=5.0
+ghost-ane-embed: wemm kernel 041/096 layer10.gdn_in_proj      1024->8224 L=64 compile_ms=67.7 load_ms=5.0
+ghost-ane-embed: wemm kernel 042/096 layer10.gdn_out_proj     2048->1024 L=64 compile_ms=74.0 load_ms=6.4
+ghost-ane-embed: wemm kernel 043/096 layer10.mlp_gate_up      1024->7168 L=64 compile_ms=86.2 load_ms=5.1
+ghost-ane-embed: wemm kernel 044/096 layer10.mlp_down         3584->1024 L=64 compile_ms=66.0 load_ms=5.9
+ghost-ane-embed: wemm kernel 045/096 layer11.attn_qkv_proj    1024->5120 L=64 compile_ms=51.8 load_ms=4.9
+ghost-ane-embed: wemm kernel 046/096 layer11.attn_o_proj      2048->1024 L=64 compile_ms=45.7 load_ms=5.3
+ghost-ane-embed: wemm kernel 047/096 layer11.mlp_gate_up      1024->7168 L=64 compile_ms=75.4 load_ms=4.7
+ghost-ane-embed: wemm kernel 048/096 layer11.mlp_down         3584->1024 L=64 compile_ms=120.0 load_ms=3.6
+ghost-ane-embed: wemm kernel 049/096 layer12.gdn_in_proj      1024->8224 L=64 compile_ms=83.9 load_ms=3.1
+ghost-ane-embed: wemm kernel 050/096 layer12.gdn_out_proj     2048->1024 L=64 compile_ms=81.9 load_ms=5.1
+ghost-ane-embed: wemm kernel 051/096 layer12.mlp_gate_up      1024->7168 L=64 compile_ms=98.6 load_ms=6.7
+ghost-ane-embed: wemm kernel 052/096 layer12.mlp_down         3584->1024 L=64 compile_ms=57.1 load_ms=5.8
+ghost-ane-embed: wemm kernel 053/096 layer13.gdn_in_proj      1024->8224 L=64 compile_ms=71.0 load_ms=6.3
+ghost-ane-embed: wemm kernel 054/096 layer13.gdn_out_proj     2048->1024 L=64 compile_ms=64.5 load_ms=5.3
+ghost-ane-embed: wemm kernel 055/096 layer13.mlp_gate_up      1024->7168 L=64 compile_ms=68.9 load_ms=4.1
+ghost-ane-embed: wemm kernel 056/096 layer13.mlp_down         3584->1024 L=64 compile_ms=78.6 load_ms=6.2
+ghost-ane-embed: wemm kernel 057/096 layer14.gdn_in_proj      1024->8224 L=64 compile_ms=86.1 load_ms=6.4
+ghost-ane-embed: wemm kernel 058/096 layer14.gdn_out_proj     2048->1024 L=64 compile_ms=67.0 load_ms=5.8
+ghost-ane-embed: wemm kernel 059/096 layer14.mlp_gate_up      1024->7168 L=64 compile_ms=71.0 load_ms=6.2
+ghost-ane-embed: wemm kernel 060/096 layer14.mlp_down         3584->1024 L=64 compile_ms=67.4 load_ms=4.6
+ghost-ane-embed: wemm kernel 061/096 layer15.attn_qkv_proj    1024->5120 L=64 compile_ms=61.4 load_ms=4.5
+ghost-ane-embed: wemm kernel 062/096 layer15.attn_o_proj      2048->1024 L=64 compile_ms=89.1 load_ms=3.7
+ghost-ane-embed: wemm kernel 063/096 layer15.mlp_gate_up      1024->7168 L=64 compile_ms=80.1 load_ms=5.4
+ghost-ane-embed: wemm kernel 064/096 layer15.mlp_down         3584->1024 L=64 compile_ms=55.7 load_ms=5.2
+ghost-ane-embed: wemm kernel 065/096 layer16.gdn_in_proj      1024->8224 L=64 compile_ms=94.5 load_ms=4.8
+ghost-ane-embed: wemm kernel 066/096 layer16.gdn_out_proj     2048->1024 L=64 compile_ms=53.8 load_ms=5.0
+ghost-ane-embed: wemm kernel 067/096 layer16.mlp_gate_up      1024->7168 L=64 compile_ms=140.3 load_ms=23.2
+ghost-ane-embed: wemm kernel 068/096 layer16.mlp_down         3584->1024 L=64 compile_ms=86.2 load_ms=6.2
+ghost-ane-embed: wemm kernel 069/096 layer17.gdn_in_proj      1024->8224 L=64 compile_ms=107.9 load_ms=5.2
+ghost-ane-embed: wemm kernel 070/096 layer17.gdn_out_proj     2048->1024 L=64 compile_ms=99.3 load_ms=5.8
+ghost-ane-embed: wemm kernel 071/096 layer17.mlp_gate_up      1024->7168 L=64 compile_ms=129.5 load_ms=6.7
+ghost-ane-embed: wemm kernel 072/096 layer17.mlp_down         3584->1024 L=64 compile_ms=91.5 load_ms=5.7
+ghost-ane-embed: wemm kernel 073/096 layer18.gdn_in_proj      1024->8224 L=64 compile_ms=96.4 load_ms=5.3
+ghost-ane-embed: wemm kernel 074/096 layer18.gdn_out_proj     2048->1024 L=64 compile_ms=98.1 load_ms=5.4
+ghost-ane-embed: wemm kernel 075/096 layer18.mlp_gate_up      1024->7168 L=64 compile_ms=90.6 load_ms=7.3
+ghost-ane-embed: wemm kernel 076/096 layer18.mlp_down         3584->1024 L=64 compile_ms=105.2 load_ms=4.8
+ghost-ane-embed: wemm kernel 077/096 layer19.attn_qkv_proj    1024->5120 L=64 compile_ms=103.7 load_ms=5.0
+ghost-ane-embed: wemm kernel 078/096 layer19.attn_o_proj      2048->1024 L=64 compile_ms=115.3 load_ms=4.5
+ghost-ane-embed: wemm kernel 079/096 layer19.mlp_gate_up      1024->7168 L=64 compile_ms=102.6 load_ms=5.8
+ghost-ane-embed: wemm kernel 080/096 layer19.mlp_down         3584->1024 L=64 compile_ms=96.2 load_ms=5.7
+ghost-ane-embed: wemm kernel 081/096 layer20.gdn_in_proj      1024->8224 L=64 compile_ms=146.0 load_ms=6.4
+ghost-ane-embed: wemm kernel 082/096 layer20.gdn_out_proj     2048->1024 L=64 compile_ms=83.0 load_ms=7.4
+ghost-ane-embed: wemm kernel 083/096 layer20.mlp_gate_up      1024->7168 L=64 compile_ms=122.5 load_ms=10.0
+ghost-ane-embed: wemm kernel 084/096 layer20.mlp_down         3584->1024 L=64 compile_ms=71.7 load_ms=7.1
+ghost-ane-embed: wemm kernel 085/096 layer21.gdn_in_proj      1024->8224 L=64 compile_ms=135.1 load_ms=6.4
+ghost-ane-embed: wemm kernel 086/096 layer21.gdn_out_proj     2048->1024 L=64 compile_ms=69.8 load_ms=6.5
+ghost-ane-embed: wemm kernel 087/096 layer21.mlp_gate_up      1024->7168 L=64 compile_ms=98.1 load_ms=4.6
+ghost-ane-embed: wemm kernel 088/096 layer21.mlp_down         3584->1024 L=64 compile_ms=105.9 load_ms=7.5
+ghost-ane-embed: wemm kernel 089/096 layer22.gdn_in_proj      1024->8224 L=64 compile_ms=132.0 load_ms=7.8
+ghost-ane-embed: wemm kernel 090/096 layer22.gdn_out_proj     2048->1024 L=64 compile_ms=81.5 load_ms=3.5
+ghost-ane-embed: wemm kernel 091/096 layer22.mlp_gate_up      1024->7168 L=64 compile_ms=112.5 load_ms=6.5
+ghost-ane-embed: wemm kernel 092/096 layer22.mlp_down         3584->1024 L=64 compile_ms=119.3 load_ms=6.1
+ghost-ane-embed: wemm kernel 093/096 layer23.attn_qkv_proj    1024->5120 L=64 compile_ms=90.0 load_ms=5.0
+ghost-ane-embed: wemm kernel 094/096 layer23.attn_o_proj      2048->1024 L=64 compile_ms=118.4 load_ms=5.4
+ghost-ane-embed: wemm kernel 095/096 layer23.mlp_gate_up      1024->7168 L=64 compile_ms=103.5 load_ms=6.7
+ghost-ane-embed: wemm kernel 096/096 layer23.mlp_down         3584->1024 L=64 compile_ms=125.6 load_ms=6.2
+ghost-ane-embed: wemm ANE kernels: device=ane+cpu profile=ane-fp16+cpu-fp32 trunk_ane=24_layers_all_linear_mlp gdn_state_dtype=fp32 cpu_aux=gdn_recurrence_attention_softmax_rope_rmsnorm_gate_residual_embedding_lookup_pooling formal_ane_success=true
+ghost-ane-embed: wemm vision tower: state=loaded available=yes profile=cpu-fp32 compute_units=cpu device_scope=vision_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 blocks=12 hidden=768 out_hidden=1024 weight_tensors=153 weight_bytes_fp32=402371584 load_ms=40.1 peak_rss_mb=876.1 modalities=[text,image,video,audio] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32
+ghost-ane-embed: wemm audio tower: state=loaded available=yes profile=cpu-fp32 compute_units=cpu device_scope=audio_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 whisper_layers=12 qformer_layers=2 hidden=768 out_hidden=1024 weight_tensors=244 weight_bytes_fp32=431389696 load_ms=44.4 peak_rss_mb=1303.0 modalities=[text,image,video,audio] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32
+ghost-ane-embed: wemm ane quant: requested_quant=original source_dtype=bf16-safetensors effective_profile=ane-fp16+cpu-fp32 profile=ane-fp16+cpu-fp32 weight_conversion=bf16-source-to-required-ane-fp16-no-lower-bit-requant
+ghost-ane-embed: wemm task prompts: source=config_sentence_transformers.json configured=0 mode=raw/query/document+prompt_name
+ghost-ane-embed: preload-all: requested=no preloaded_towers=[vision,audio] lazy_unloaded_towers=[] unavailable_towers=[] shared_text_bucket=available note=wemm-towers-loaded-during-engine-load
+ghost-ane-embed: embedding engine ready: model=wemm-embedding-omni-0.9b compute_units=privateANE+CPU profile=ane-fp16+cpu-fp32 bucket=64 tokens output_dim=1024 ane_trunk_layers=24 ane_kernels=96 (/health 200 ok)
+ghost-ane-embed: ane quant: requested_quant=original source_dtype=bf16-safetensors effective_profile=ane-fp16+cpu-fp32 profile=ane-fp16+cpu-fp32 weight_conversion=bf16-source-to-required-ane-fp16-no-lower-bit-requant weight_precision=fp16 activation_precision=fp16 weight_quantization=none
+ghost-ane-embed: wemm video ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=41 source_fps=5.000000 duration_s=8.2000 frame_indices=[0,5,10,15,20,25,30,35,40] sampled_frames=9 padded_frames=10 grid=5x4x4 original=64x64 resized=64x64 patches=80 merged_tokens=20 token_timestamps=[0.5,2.5,4.5,6.5,8.0] rendered_timestamps=[0.5,2.5,4.5,6.5,8.0] blocks=12 decode_ms=144.261 preprocess_ms=0.097 patch_embed_ms=0.308 position_embed_ms=0.023 blocks_ms=35.634 merger_ms=2.187 vision_forward_ms=38.153 vision_total_ms=38.250
+ghost-ane-embed: wemm video request ok: tokens=66 chunks=2 video_tokens=20 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.051 decode_ms=144.261 preprocess_ms=0.097 vision_ms=38.168 ane_forward_ms=290.648 total_ms=473.237 ane_layers=24 ane_kernels=192 ane_eval_ms=60.559 ane_pack_ms=26.408 ane_unpack_ms=42.368 cpu_aux_ms=159.756 embedding_lookup_ms=0.043 final_norm_pool_ms=0.004 other_ms=1.510 peak_rss_mb=1303.0
+ghost-ane-embed: wemm video ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=63 source_fps=30.000000 duration_s=2.1000 frame_indices=[0,30,60] sampled_frames=3 padded_frames=4 grid=2x4x8 original=96x64 resized=128x64 patches=64 merged_tokens=16 token_timestamps=[0.5,2.0] rendered_timestamps=[0.5,2.0] blocks=12 decode_ms=41.634 preprocess_ms=0.229 patch_embed_ms=0.203 position_embed_ms=0.033 blocks_ms=26.861 merger_ms=1.878 vision_forward_ms=28.975 vision_total_ms=29.204
+ghost-ane-embed: wemm video request ok: tokens=38 chunks=1 video_tokens=16 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.046 decode_ms=41.634 preprocess_ms=0.229 vision_ms=28.985 ane_forward_ms=138.657 total_ms=209.562 ane_layers=24 ane_kernels=96 ane_eval_ms=22.810 ane_pack_ms=14.107 ane_unpack_ms=24.267 cpu_aux_ms=77.009 embedding_lookup_ms=0.011 final_norm_pool_ms=0.034 other_ms=0.418 peak_rss_mb=1303.0
+ghost-ane-embed: wemm video ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=48 source_fps=24.000000 duration_s=2.0000 frame_indices=[0,24] sampled_frames=2 padded_frames=2 grid=1x4x4 original=64x64 resized=64x64 patches=16 merged_tokens=4 token_timestamps=[0.5] rendered_timestamps=[0.5] blocks=12 decode_ms=117.277 preprocess_ms=0.014 patch_embed_ms=0.144 position_embed_ms=0.023 blocks_ms=16.090 merger_ms=1.757 vision_forward_ms=18.013 vision_total_ms=18.028
+ghost-ane-embed: wemm video request ok: tokens=23 chunks=1 video_tokens=4 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.063 decode_ms=117.277 preprocess_ms=0.014 vision_ms=18.022 ane_forward_ms=79.916 total_ms=215.300 ane_layers=24 ane_kernels=96 ane_eval_ms=19.764 ane_pack_ms=8.723 ane_unpack_ms=13.693 cpu_aux_ms=37.309 embedding_lookup_ms=0.025 final_norm_pool_ms=0.018 other_ms=0.383 peak_rss_mb=1303.0
+ghost-ane-embed: wemm video ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=41 source_fps=5.000000 duration_s=8.2000 frame_indices=[0,5,10,15,20,25,30,35,40] sampled_frames=9 padded_frames=10 grid=5x4x4 original=64x64 resized=64x64 patches=80 merged_tokens=20 token_timestamps=[0.5,2.5,4.5,6.5,8.0] rendered_timestamps=[0.5,2.5,4.5,6.5,8.0] blocks=12 decode_ms=82.060 preprocess_ms=0.057 patch_embed_ms=0.407 position_embed_ms=0.032 blocks_ms=38.827 merger_ms=1.774 vision_forward_ms=41.040 vision_total_ms=41.097
+ghost-ane-embed: wemm video request ok: tokens=66 chunks=2 video_tokens=20 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.100 decode_ms=82.060 preprocess_ms=0.057 vision_ms=41.051 ane_forward_ms=204.227 total_ms=327.505 ane_layers=24 ane_kernels=192 ane_eval_ms=38.074 ane_pack_ms=23.285 ane_unpack_ms=35.933 cpu_aux_ms=106.467 embedding_lookup_ms=0.022 final_norm_pool_ms=0.003 other_ms=0.442 peak_rss_mb=1303.0
+ghost-ane-embed: wemm video ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=63 source_fps=30.000000 duration_s=2.1000 frame_indices=[0,30,60] sampled_frames=3 padded_frames=4 grid=2x4x8 original=96x64 resized=128x64 patches=64 merged_tokens=16 token_timestamps=[0.5,2.0] rendered_timestamps=[0.5,2.0] blocks=12 decode_ms=46.985 preprocess_ms=0.202 patch_embed_ms=0.199 position_embed_ms=0.030 blocks_ms=27.922 merger_ms=1.572 vision_forward_ms=29.723 vision_total_ms=29.926
+ghost-ane-embed: wemm video request ok: tokens=38 chunks=1 video_tokens=16 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.036 decode_ms=46.985 preprocess_ms=0.202 vision_ms=29.733 ane_forward_ms=115.080 total_ms=192.045 ane_layers=24 ane_kernels=96 ane_eval_ms=19.904 ane_pack_ms=13.572 ane_unpack_ms=20.765 cpu_aux_ms=60.461 embedding_lookup_ms=0.011 final_norm_pool_ms=0.028 other_ms=0.339 peak_rss_mb=1303.0
+ghost-ane-embed: wemm video ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=48 source_fps=24.000000 duration_s=2.0000 frame_indices=[0,24] sampled_frames=2 padded_frames=2 grid=1x4x4 original=64x64 resized=64x64 patches=16 merged_tokens=4 token_timestamps=[0.5] rendered_timestamps=[0.5] blocks=12 decode_ms=66.215 preprocess_ms=0.015 patch_embed_ms=0.131 position_embed_ms=0.014 blocks_ms=13.221 merger_ms=1.615 vision_forward_ms=14.981 vision_total_ms=14.996
+ghost-ane-embed: wemm video request ok: tokens=23 chunks=1 video_tokens=4 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.057 decode_ms=66.215 preprocess_ms=0.015 vision_ms=14.989 ane_forward_ms=77.172 total_ms=158.456 ane_layers=24 ane_kernels=96 ane_eval_ms=17.973 ane_pack_ms=8.566 ane_unpack_ms=13.498 cpu_aux_ms=36.759 embedding_lookup_ms=0.012 final_norm_pool_ms=0.018 other_ms=0.346 peak_rss_mb=1303.0
+ghost-ane-embed: wemm video ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=41 source_fps=5.000000 duration_s=8.2000 frame_indices=[0,5,10,15,20,25,30,35,40] sampled_frames=9 padded_frames=10 grid=5x4x4 original=64x64 resized=64x64 patches=80 merged_tokens=20 token_timestamps=[0.5,2.5,4.5,6.5,8.0] rendered_timestamps=[0.5,2.5,4.5,6.5,8.0] blocks=12 decode_ms=60.979 preprocess_ms=0.054 patch_embed_ms=0.262 position_embed_ms=0.019 blocks_ms=35.322 merger_ms=1.933 vision_forward_ms=37.537 vision_total_ms=37.591
+ghost-ane-embed: wemm video request ok: tokens=66 chunks=2 video_tokens=20 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.046 decode_ms=60.979 preprocess_ms=0.054 vision_ms=37.549 ane_forward_ms=211.118 total_ms=309.756 ane_layers=24 ane_kernels=192 ane_eval_ms=36.728 ane_pack_ms=23.367 ane_unpack_ms=37.310 cpu_aux_ms=113.092 embedding_lookup_ms=0.020 final_norm_pool_ms=0.003 other_ms=0.598 peak_rss_mb=1303.0
+ghost-ane-embed: wemm video ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=63 source_fps=30.000000 duration_s=2.1000 frame_indices=[0,30,60] sampled_frames=3 padded_frames=4 grid=2x4x8 original=96x64 resized=128x64 patches=64 merged_tokens=16 token_timestamps=[0.5,2.0] rendered_timestamps=[0.5,2.0] blocks=12 decode_ms=44.204 preprocess_ms=0.204 patch_embed_ms=0.200 position_embed_ms=0.030 blocks_ms=29.769 merger_ms=1.955 vision_forward_ms=31.954 vision_total_ms=32.158
+ghost-ane-embed: wemm video request ok: tokens=38 chunks=1 video_tokens=16 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.037 decode_ms=44.204 preprocess_ms=0.204 vision_ms=31.966 ane_forward_ms=114.861 total_ms=191.283 ane_layers=24 ane_kernels=96 ane_eval_ms=19.661 ane_pack_ms=13.713 ane_unpack_ms=20.538 cpu_aux_ms=60.556 embedding_lookup_ms=0.011 final_norm_pool_ms=0.039 other_ms=0.342 peak_rss_mb=1303.0
+ghost-ane-embed: wemm native pooling: strategy=last marker=<embedding> marker_token_id=248077 final_token_id=248077 final_token_matches=true normalization=bf16_prefix
+ghost-ane-embed: wemm request ok: tokens=6 dim=1024 ane_layers=24 ane_kernels=96 tokenize_ms=0.020 forward_ms=36.118 total_ms=36.140 ane_eval_ms=17.586 ane_pack_ms=3.266 ane_unpack_ms=6.233 cpu_aux_ms=8.899 embedding_lookup_ms=0.016 final_norm_pool_ms=0.014 other_ms=0.103 peak_rss_mb=1303.0

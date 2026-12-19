@@ -1,0 +1,312 @@
+[T18b MLX NVFP4 import blackbox] 3 source(s)
+
+===== uniform-nvfp4-g16: /Volumes/外挂/cache/gemma-mlx-nvfp4/uniform-nvfp4-g16 (mlx-nvfp4-g16) =====
+ok   uniform-nvfp4-g16: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   uniform-nvfp4-g16: source safetensors header readable
+ok   uniform-nvfp4-g16: source header independently matches manifest for every quantized module: U32 packed weight, U8 FP8 E4M3FN scales [rows, cols/16] with no biases for NVFP4, U8 UE8M0 scales for MXFP overrides, BF16 scales/biases for affine overrides
+ok   uniform-nvfp4-g16: source header independently confirms scalar F32 global_scale tensors exactly for NVFP4 modules with config global_scale=true and none for plain NVFP4 modules
+ok   uniform-nvfp4-g16: manifest grouping independently verified: nvfp4=bits 4/g16, mxfp4=bits 4/g32, mxfp8=bits 8/g32, one shared scale per group, affine overrides grouped by declared group_size with matching biases shape
+
+[cold conversion + Core ML compile + ANE load]
+ok   uniform-nvfp4-g16: cold model becomes ready (/health 200 ok)
+ok   uniform-nvfp4-g16: /health reports 503 loading while converting/compiling
+ok   uniform-nvfp4-g16: cold start records cache miss, compile action and one Core ML compile call
+ok   uniform-nvfp4-g16: cold start records real compile and load timing
+ok   uniform-nvfp4-g16: cold start records native MLX NVFP4 conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   uniform-nvfp4-g16: cold conversion timing recorded
+ok   uniform-nvfp4-g16: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   uniform-nvfp4-g16: ready log records actual profile/compute units/bucket
+ok   uniform-nvfp4-g16: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   uniform-nvfp4-g16: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   uniform-nvfp4-g16: cache manifest parses: 
+ok   uniform-nvfp4-g16: cache key is a distinct 64-hex content-addressed key
+ok   uniform-nvfp4-g16: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   uniform-nvfp4-g16: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   uniform-nvfp4-g16: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   uniform-nvfp4-g16: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   uniform-nvfp4-g16: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   uniform-nvfp4-g16: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   uniform-nvfp4-g16: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   uniform-nvfp4-g16: cache entry contains compiled .mlmodelc
+ok   uniform-nvfp4-g16: conversion report records NVFP4 source kind mlx-nvfp4-directory/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   uniform-nvfp4-g16: conversion report source_details per-module mode/bits/group_size, U32 weight, U8 FP8 E4M3FN scales and optional scalar F32 global_scale (no biases) vs MXFP/affine overrides, model_tensors count and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-nvfp4-g16
+ok   /props reports weight_conversion=mlx-nvfp4-g16-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-nvfp4-g16/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999991); min official high-precision cosine 0.957678
+ok   uniform-nvfp4-g16/cold: all native embedding values finite
+ok   uniform-nvfp4-g16/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999995)
+ok   uniform-nvfp4-g16/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999992)
+ok   uniform-nvfp4-g16/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999991)
+ok   uniform-nvfp4-g16/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999991)
+ok   uniform-nvfp4-g16/cold: all MRL replies echo the requested dimensions and vector length
+ok   uniform-nvfp4-g16/cold: all MRL embedding values finite
+ok   uniform-nvfp4-g16/cold: all MRL embeddings L2-normalized after renormalization
+ok   uniform-nvfp4-g16: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   uniform-nvfp4-g16: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   uniform-nvfp4-g16: warm cache entry becomes ready (/health 200 ok)
+ok   uniform-nvfp4-g16: warm start hits validated cache and does not call compileModelAtURL
+ok   uniform-nvfp4-g16: warm start reuses generated package/table without re-converting MLX
+ok   uniform-nvfp4-g16: warm hit leaves the validated cache manifest untouched
+ok   uniform-nvfp4-g16/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999991); min official high-precision cosine 0.957678
+ok   uniform-nvfp4-g16/warm: all native embedding values finite
+ok   uniform-nvfp4-g16: warm output matches cold output (max abs diff 0.000000)
+ok   uniform-nvfp4-g16: warm service shuts down cleanly on SIGTERM
+  timing: uniform-nvfp4-g16 cold ready 27817.8 ms, warm ready 1423.4 ms
+ok   uniform-nvfp4-g16: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+===== uniform-nvfp4-g16-global-scale: /Volumes/外挂/cache/gemma-mlx-nvfp4/uniform-nvfp4-g16-global-scale (mlx-nvfp4-g16) =====
+ok   uniform-nvfp4-g16-global-scale: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   uniform-nvfp4-g16-global-scale: source safetensors header readable
+ok   uniform-nvfp4-g16-global-scale: source header independently matches manifest for every quantized module: U32 packed weight, U8 FP8 E4M3FN scales [rows, cols/16] with no biases for NVFP4, U8 UE8M0 scales for MXFP overrides, BF16 scales/biases for affine overrides
+ok   uniform-nvfp4-g16-global-scale: source header independently confirms scalar F32 global_scale tensors exactly for NVFP4 modules with config global_scale=true and none for plain NVFP4 modules
+ok   uniform-nvfp4-g16-global-scale: manifest grouping independently verified: nvfp4=bits 4/g16, mxfp4=bits 4/g32, mxfp8=bits 8/g32, one shared scale per group, affine overrides grouped by declared group_size with matching biases shape
+
+[cold conversion + Core ML compile + ANE load]
+ok   uniform-nvfp4-g16-global-scale: cold model becomes ready (/health 200 ok)
+ok   uniform-nvfp4-g16-global-scale: /health reports 503 loading while converting/compiling
+ok   uniform-nvfp4-g16-global-scale: cold start records cache miss, compile action and one Core ML compile call
+ok   uniform-nvfp4-g16-global-scale: cold start records real compile and load timing
+ok   uniform-nvfp4-g16-global-scale: cold start records native MLX NVFP4 conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   uniform-nvfp4-g16-global-scale: cold conversion timing recorded
+ok   uniform-nvfp4-g16-global-scale: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   uniform-nvfp4-g16-global-scale: ready log records actual profile/compute units/bucket
+ok   uniform-nvfp4-g16-global-scale: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   uniform-nvfp4-g16-global-scale: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   uniform-nvfp4-g16-global-scale: cache manifest parses: 
+ok   uniform-nvfp4-g16-global-scale: cache key is a distinct 64-hex content-addressed key
+ok   uniform-nvfp4-g16-global-scale: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   uniform-nvfp4-g16-global-scale: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   uniform-nvfp4-g16-global-scale: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   uniform-nvfp4-g16-global-scale: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   uniform-nvfp4-g16-global-scale: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   uniform-nvfp4-g16-global-scale: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   uniform-nvfp4-g16-global-scale: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   uniform-nvfp4-g16-global-scale: cache entry contains compiled .mlmodelc
+ok   uniform-nvfp4-g16-global-scale: conversion report records NVFP4 source kind mlx-nvfp4-directory/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   uniform-nvfp4-g16-global-scale: conversion report source_details per-module mode/bits/group_size, U32 weight, U8 FP8 E4M3FN scales and optional scalar F32 global_scale (no biases) vs MXFP/affine overrides, model_tensors count and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-nvfp4-g16
+ok   /props reports weight_conversion=mlx-nvfp4-g16-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-nvfp4-g16-global-scale/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999977); min official high-precision cosine 0.946079
+ok   uniform-nvfp4-g16-global-scale/cold: all native embedding values finite
+ok   uniform-nvfp4-g16-global-scale/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999987)
+ok   uniform-nvfp4-g16-global-scale/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999980)
+ok   uniform-nvfp4-g16-global-scale/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999978)
+ok   uniform-nvfp4-g16-global-scale/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999977)
+ok   uniform-nvfp4-g16-global-scale/cold: all MRL replies echo the requested dimensions and vector length
+ok   uniform-nvfp4-g16-global-scale/cold: all MRL embedding values finite
+ok   uniform-nvfp4-g16-global-scale/cold: all MRL embeddings L2-normalized after renormalization
+ok   uniform-nvfp4-g16-global-scale: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   uniform-nvfp4-g16-global-scale: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   uniform-nvfp4-g16-global-scale: warm cache entry becomes ready (/health 200 ok)
+ok   uniform-nvfp4-g16-global-scale: warm start hits validated cache and does not call compileModelAtURL
+ok   uniform-nvfp4-g16-global-scale: warm start reuses generated package/table without re-converting MLX
+ok   uniform-nvfp4-g16-global-scale: warm hit leaves the validated cache manifest untouched
+ok   uniform-nvfp4-g16-global-scale/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999977); min official high-precision cosine 0.946079
+ok   uniform-nvfp4-g16-global-scale/warm: all native embedding values finite
+ok   uniform-nvfp4-g16-global-scale: warm output matches cold output (max abs diff 0.000000)
+ok   uniform-nvfp4-g16-global-scale: warm service shuts down cleanly on SIGTERM
+  timing: uniform-nvfp4-g16-global-scale cold ready 26217.1 ms, warm ready 13658.1 ms
+ok   uniform-nvfp4-g16-global-scale: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+===== mixed-overrides: /Volumes/外挂/cache/gemma-mlx-nvfp4/mixed-overrides (mlx-nvfp4-mixed) =====
+ok   mixed-overrides: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   mixed-overrides: source safetensors header readable
+ok   mixed-overrides: source header independently matches manifest for every quantized module: U32 packed weight, U8 FP8 E4M3FN scales [rows, cols/16] with no biases for NVFP4, U8 UE8M0 scales for MXFP overrides, BF16 scales/biases for affine overrides
+ok   mixed-overrides: source header independently confirms scalar F32 global_scale tensors exactly for NVFP4 modules with config global_scale=true and none for plain NVFP4 modules
+ok   mixed-overrides: manifest grouping independently verified: nvfp4=bits 4/g16, mxfp4=bits 4/g32, mxfp8=bits 8/g32, one shared scale per group, affine overrides grouped by declared group_size with matching biases shape
+
+[cold conversion + Core ML compile + ANE load]
+ok   mixed-overrides: cold model becomes ready (/health 200 ok)
+ok   mixed-overrides: /health reports 503 loading while converting/compiling
+ok   mixed-overrides: cold start records cache miss, compile action and one Core ML compile call
+ok   mixed-overrides: cold start records real compile and load timing
+ok   mixed-overrides: cold start records native MLX NVFP4 conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   mixed-overrides: cold conversion timing recorded
+ok   mixed-overrides: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   mixed-overrides: ready log records actual profile/compute units/bucket
+ok   mixed-overrides: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   mixed-overrides: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   mixed-overrides: cache manifest parses: 
+ok   mixed-overrides: cache key is a distinct 64-hex content-addressed key
+ok   mixed-overrides: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   mixed-overrides: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   mixed-overrides: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   mixed-overrides: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   mixed-overrides: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   mixed-overrides: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   mixed-overrides: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   mixed-overrides: cache entry contains compiled .mlmodelc
+ok   mixed-overrides: conversion report records NVFP4 source kind mlx-nvfp4-directory/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   mixed-overrides: conversion report source_details per-module mode/bits/group_size, U32 weight, U8 FP8 E4M3FN scales and optional scalar F32 global_scale (no biases) vs MXFP/affine overrides, model_tensors count and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-nvfp4-mixed
+ok   /props reports weight_conversion=mlx-nvfp4-mixed-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   mixed-overrides/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999991); min official high-precision cosine 0.959028
+ok   mixed-overrides/cold: all native embedding values finite
+ok   mixed-overrides/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999994)
+ok   mixed-overrides/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999992)
+ok   mixed-overrides/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999991)
+ok   mixed-overrides/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999991)
+ok   mixed-overrides/cold: all MRL replies echo the requested dimensions and vector length
+ok   mixed-overrides/cold: all MRL embedding values finite
+ok   mixed-overrides/cold: all MRL embeddings L2-normalized after renormalization
+ok   mixed-overrides: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   mixed-overrides: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   mixed-overrides: warm cache entry becomes ready (/health 200 ok)
+ok   mixed-overrides: warm start hits validated cache and does not call compileModelAtURL
+ok   mixed-overrides: warm start reuses generated package/table without re-converting MLX
+ok   mixed-overrides: warm hit leaves the validated cache manifest untouched
+ok   mixed-overrides/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999991); min official high-precision cosine 0.959028
+ok   mixed-overrides/warm: all native embedding values finite
+ok   mixed-overrides: warm output matches cold output (max abs diff 0.000000)
+ok   mixed-overrides: warm service shuts down cleanly on SIGTERM
+  timing: mixed-overrides cold ready 26179.2 ms, warm ready 1422.8 ms
+ok   mixed-overrides: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+ok   every tested MLX NVFP4 source has its own distinct cache key
+
+[requested_quant isolation: same MLX source with --ane-quant fp16 selects a distinct cache entry]
+ok   uniform-nvfp4-g16/fp16: model becomes ready with --ane-quant fp16
+ok   uniform-nvfp4-g16/fp16: selects a new distinct content-addressed cache entry
+ok   uniform-nvfp4-g16/fp16: manifest records requested_quant=fp16, source_dtype=mlx-nvfp4-g16 and profile=fp16
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=fp16
+ok   /props reports actual source_dtype=mlx-nvfp4-g16
+ok   /props reports weight_conversion=mlx-nvfp4-g16-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-nvfp4-g16/fp16: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999991); min official high-precision cosine 0.957678
+ok   uniform-nvfp4-g16/fp16: all native embedding values finite
+ok   uniform-nvfp4-g16/fp16: service shuts down cleanly on SIGTERM
+ok   uniform-nvfp4-g16: requested_quant=fp16 run leaves the original-mode cache manifest untouched
+
+[read-only source preservation after all runs]
+ok   uniform-nvfp4-g16: source still contains config.json/model.safetensors/tokenizer.json
+ok   uniform-nvfp4-g16-global-scale: source still contains config.json/model.safetensors/tokenizer.json
+ok   mixed-overrides: source still contains config.json/model.safetensors/tokenizer.json
+
+[rejection diagnostics: NVFP4 bits/group/mode/overrides, missing tensors/global_scale, wrong grouping/scales/weight dtype, unexpected biases/global_scale, invalid E4M3FN NaN scale codes, invalid global_scale dtype/shape/value, read-only derived copies]
+ok   NVFP4 plain rejection base config readable
+ok   NVFP4 global-scale rejection base config readable
+ok   NVFP4 base source safetensors header readable for rejection shape diagnostics
+ok   NVFP4 base header carries 2-D packed weight and group-scale shapes for down_proj
+ok   nvfp4 bits=8 derived config written
+ok   nvfp4 bits=8 rejected naming mode and required bits=4
+ok   nvfp4 group_size=32 derived config written
+ok   nvfp4 group_size=32 rejected naming mode and required group_size=16
+ok   mode=mxfp3 derived config written
+ok   unknown mode mxfp3 rejected with supported modes including nvfp4
+ok   unknown override derived config written
+ok   unknown per-module override key rejected under nvfp4
+ok   override nvfp4 bits=8 derived config written
+ok   per-module nvfp4 override bits=8 rejected naming module and required bits
+ok   override nvfp4 group_size=32 derived config written
+ok   per-module nvfp4 override group_size=32 rejected naming module and required group_size=16
+ok   override affine with global_scale=true derived config written
+ok   per-module global_scale=true on affine override rejected naming field
+ok   missing tokenizer.json rejected with NVFP4 diagnostic
+ok   missing model.safetensors rejected with NVFP4 diagnostic
+ok   derived config without quantization written
+ok   removed MLX quantization config falls back to raw safetensors path and explicitly rejects U32 packed weights
+ok   nvfp4 config for missing-scales written
+ok   missing-scales derived sparse safetensors written
+ok   missing nvfp4 .scales tensor rejected naming module, scales tensor and required U8 FP8 E4M3FN group scales
+ok   nvfp4 config for missing-weight written
+ok   missing-weight derived sparse safetensors written
+ok   missing nvfp4 packed .weight tensor rejected naming module
+ok   global_scale=true config over plain source written
+ok   missing per-module F32 global_scale tensor rejected naming module and tensor when config enables global_scale
+ok   nvfp4 config for wrong-scales-shape written
+ok   wrong-scales-shape derived sparse safetensors written
+ok   wrong nvfp4 scales shape (cols/32 grouping) rejected naming actual and expected [rows, cols/16] shape
+ok   nvfp4 config for wrong-weight-shape written
+ok   wrong-weight-shape derived sparse safetensors written
+ok   wrong nvfp4 packed weight shape rejected naming actual and expected U32 packed shape
+ok   nvfp4 config for wrong-scales-dtype written
+ok   wrong-scales-dtype derived sparse safetensors written
+ok   nvfp4 scales dtype F32 rejected naming tensor and expected U8 FP8 E4M3FN group scale bytes
+ok   nvfp4 config for wrong-weight-dtype written
+ok   wrong-weight-dtype derived sparse safetensors written
+ok   non-U32 nvfp4 packed weight dtype rejected naming tensor and expected U32
+ok   nvfp4 config for unexpected-biases written
+ok   unexpected-biases derived sparse safetensors written
+ok   unexpected .biases tensor on nvfp4 module rejected naming tensor and no-biases rule
+ok   nvfp4 config for unexpected-global-scale written
+ok   unexpected-global-scale derived sparse safetensors written
+ok   unexpected .global_scale tensor without config global_scale=true rejected naming tensor
+ok   nvfp4 per-module global_scale config for wrong dtype written
+ok   wrong-global-scale-dtype derived sparse safetensors written
+ok   non-F32 global_scale tensor rejected naming tensor and expected F32 scalar
+ok   nvfp4 per-module global_scale config for wrong shape written
+ok   wrong-global-scale-shape derived sparse safetensors written
+ok   non-scalar global_scale shape [1] rejected naming tensor and expected [] scalar
+ok   nvfp4 per-module global_scale config for NaN value written
+ok   NaN global_scale derived sparse safetensors written
+ok   non-finite NaN global_scale value rejected naming tensor
+ok   nvfp4 per-module global_scale config for zero value written
+ok   zero global_scale derived sparse safetensors written
+ok   zero global_scale value rejected naming tensor as non-positive
+ok   nvfp4 config for E4M3FN NaN 0x7F written
+ok   invalid E4M3FN 0x7F scale derived sparse safetensors written
+ok   E4M3FN 0x7F NaN scale encoding rejected naming module, scales tensor and row/group
+ok   nvfp4 config for E4M3FN NaN 0xFF written
+ok   invalid E4M3FN 0xFF scale derived sparse safetensors written
+ok   E4M3FN 0xFF NaN scale encoding rejected naming module, scales tensor and row/group
+ok   uniform-nvfp4-g16: source directory unchanged after rejection runs on derived copies
+ok   uniform-nvfp4-g16-global-scale: source directory unchanged after rejection runs on derived copies
+ok   mixed-overrides: source directory unchanged after rejection runs on derived copies
+
+273 checks, 0 failures
+EXIT_RC=0

@@ -6,6 +6,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "gguf.h"
+
 namespace ghostane {
 
 // Native WeMM/Qwen3.5 byte-level BPE tokenizer loaded from the official
@@ -15,6 +17,13 @@ namespace ghostane {
 class WemmTokenizer {
  public:
   static WemmTokenizer load(const std::string &tokenizer_json_path);
+
+  // T26: builds the same native Qwen3.5 byte-level BPE tokenizer directly from
+  // a WeMM GGUF language pack's tokenizer.ggml.* metadata (tokens, token_type,
+  // merges, eos_token_id, pre=qwen35, nfc normalizer). No tokenizer.json is
+  // required for a self-contained GGUF text pack. Returns false with a
+  // diagnostic naming the metadata field on failure.
+  static bool from_gguf_metadata(const gguf::Metadata &metadata, WemmTokenizer *out, std::string *error);
 
   // Encodes raw user text the way the official processor does for a single
   // user turn: template <|im_start|>user\n + strip(text) + <|im_end|>\n plus the

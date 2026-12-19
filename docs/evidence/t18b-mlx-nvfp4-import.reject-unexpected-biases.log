@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t18b-tmp/rejects/unexpected-biases/model.safetensors': MLX nvfp4 module 'language_model.layers.0.mlp.down_proj' has unexpected tensor 'language_model.layers.0.mlp.down_proj.biases' (nvfp4 mode carries no biases)

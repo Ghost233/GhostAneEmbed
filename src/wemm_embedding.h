@@ -16,14 +16,16 @@ class WemmVisionTower;
 struct WemmEmbeddingOptions {
   std::string model_dir;
   // Cache root for prepared WeMM weight blobs: <cache_dir>/wemm-ane-fp16 for
-  // original/fp16 and <cache_dir>/wemm-ane-w8a16 for explicit w8a16.
+  // original/fp16, <cache_dir>/wemm-ane-w8a16 for explicit w8a16 and
+  // <cache_dir>/wemm-ane-w8a8 for explicit w8a8 and <cache_dir>/wemm-ane-w4a16 for explicit w4a16.
   // Private ANE in-memory models are still compiled per process; the cache
   // removes BF16 source reads, widening/fusion and full-weight rehashing on a
   // validated warm hit.
   std::string cache_dir;
   // T28/T29b: serving request mode (--ane-quant, default original).
   // original/fp16 execute ANE FP16 weights; w8a16 executes native private-ANE
-  // int8 weights with fp16 activations and uses an isolated cache namespace.
+  // int8 weights (w8a16), int8 weights + per-input-channel calibrated int8 activations (w8a8),
+  // and packed signed-int4 weights (w4a16), each with isolated cache namespaces.
   AneQuantMode quant = AneQuantMode::kOriginal;
   // T32 replayable measurement records consulted only by explicit auto; explicit
   // original/fp16 ignore them.
@@ -86,7 +88,9 @@ struct WemmEmbeddingInfo {
   std::string weight_conversion = "bf16-source-to-required-ane-fp16-no-lower-bit-requant";
   std::string weight_precision = "fp16";
   std::string activation_precision = "fp16";
+  std::string weight_quantization = "none";
   std::string weight_storage = "fp16-row-major-ane-weight-file";
+  std::string activation_calibration;
   WemmPrepareStats prepare;
 };
 
@@ -128,9 +132,14 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   // through forward_short with fresh zero-initialized 18 GDN + 6 attention
   // states; dimensions=0 selects the native default, otherwise every item pools
   // natively at the requested MRL dimension.
-  EmbedResultKind embed_raw_text_batch(const std::vector<std::string> &texts,
-                                       std::vector<EmbeddingVector> *out, std::string *error,
-                                       std::size_t dimensions = 0) const override;
+  // T25d: every all-text batch (raw/query/document/prompt_name, including
+  // per-item input_type in flat object arrays) is routed and tokenized for the
+  // whole batch before any ANE forward, under one inference lock. Any rejected
+  // item clears the output and names its index; valid items run in input order
+  // with fresh zero-initialized state at the homogeneous requested MRL width.
+  EmbedResultKind embed_text_batch(const std::vector<TextRequest> &requests,
+                                   std::vector<EmbeddingVector> *out,
+                                   std::string *error) const override;
   // T25a + T25b: data-driven WeMM task semantics (unwrapping rendered user
   // turns with official _plain_text() rules and applying configured
   // query/document/prompt_name instructions once) at request.dimensions MRL.
@@ -171,6 +180,10 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
                                       EmbeddingVector *out, std::string *error) const;
   // T41: one flat audio-only or audio+text sample. Caller holds inference_mutex.
   EmbedResultKind embed_audio_request(const MultimodalRequest &request, std::size_t requested_dimension,
+                                      EmbeddingVector *out, std::string *error) const;
+  // T42: one flat video-only or video+text sample (audio-less video frames;
+  // audio track joint encoding remains T43a). Caller holds inference_mutex.
+  EmbedResultKind embed_video_request(const MultimodalRequest &request, std::size_t requested_dimension,
                                       EmbeddingVector *out, std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
