@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t53b2-tmp/t53b2-rejects/invalid-e4m3fn-scale-nan-ff",
+  "cache_root": "/private/tmp/ghostane-t53b2-tmp/t53b2-rejects/cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "invalid MLX NVFP4 WeMM source: MLX nvfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.scales' contains invalid E4M3FN NaN scale code 0xFF at row 0 group 1",
+  "timings_ms": {
+    "process": 15.657792
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /private/tmp/ghostane-t53b2-tmp/t53b2-rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: invalid MLX NVFP4 WeMM source: MLX nvfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.scales' contains invalid E4M3FN NaN scale code 0xFF at row 0 group 1

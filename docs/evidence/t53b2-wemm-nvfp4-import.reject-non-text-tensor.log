@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t53b2-tmp/t53b2-rejects/non-text-tensor",
+  "cache_root": "/private/tmp/ghostane-t53b2-tmp/t53b2-rejects/cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "invalid MLX NVFP4 WeMM source: MLX NVFP4 WeMM text package contains unsupported non-text tensor 'model.visual.blocks.0.attn.qkv.weight'; T27 imports text-trunk packages only (vision/audio towers are not supported for MLX sources)",
+  "timings_ms": {
+    "process": 2.845666
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /private/tmp/ghostane-t53b2-tmp/t53b2-rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: invalid MLX NVFP4 WeMM source: MLX NVFP4 WeMM text package contains unsupported non-text tensor 'model.visual.blocks.0.attn.qkv.weight'; T27 imports text-trunk packages only (vision/audio towers are not supported for MLX sources)

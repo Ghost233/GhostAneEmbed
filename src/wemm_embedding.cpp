@@ -124,8 +124,7 @@ bool validate_wemm_model_directory(const std::string &model_dir, std::string *er
       }
       const WemmWeightSource source(weights, plan);
       if (!source.validate_mlx_inventory(config, &inventory_error)) {
-        return fail(std::string("invalid ") + (source.uses_mxfp() ? "MLX MXFP" : "MLX affine") +
-                    " WeMM source: " + inventory_error);
+        return fail("invalid " + source.family_label() + " WeMM source: " + inventory_error);
       }
     } else {
       const WemmWeightSource source(weights);
