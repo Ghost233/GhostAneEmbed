@@ -1,0 +1,150 @@
+{
+  "format": "gemma-k-quant-dequant-reference-manifest/1",
+  "generator": "tools/t16b_reference/generate_k_quant_reference.py",
+  "label": "Q5_K_M",
+  "expected_source_dtype": "q5_k-gguf",
+  "model": {
+    "id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "license": "Apache-2.0"
+  },
+  "source": {
+    "path": "/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q5_K_M.gguf",
+    "basename": "embeddinggemma-2-Q5_K_M.gguf",
+    "bytes": 212758816,
+    "sha256": "70f6be3048b9494740522e5214ba87ff5f44adc790514de495a103598c98ec12",
+    "gguf_version": 3,
+    "tensor_count": 413,
+    "kv_count": 48,
+    "alignment_bytes": 32,
+    "tensor_data_offset": 15790624,
+    "tensor_type_counts": {
+      "F32": 194,
+      "F16": 1,
+      "BF16": 0,
+      "Q8_0": 0,
+      "Q2_K": 0,
+      "Q3_K": 0,
+      "Q4_K": 0,
+      "Q5_K": 193,
+      "Q6_K": 25
+    },
+    "embedding_table_type": "Q5_K",
+    "k_quant_blocks": {
+      "Q2_K": 0,
+      "Q3_K": 0,
+      "Q4_K": 0,
+      "Q5_K": 970752,
+      "Q6_K": 62976
+    },
+    "k_quant_elements": {
+      "Q2_K": 0,
+      "Q3_K": 0,
+      "Q4_K": 0,
+      "Q5_K": 248512512,
+      "Q6_K": 16121856
+    },
+    "q8_0_blocks": 0,
+    "q8_0_elements": 0,
+    "k_super_block_elements": 256,
+    "k_block_bytes": {
+      "Q2_K": 84,
+      "Q3_K": 110,
+      "Q4_K": 144,
+      "Q5_K": 176,
+      "Q6_K": 210
+    },
+    "dequantization": "GGML K-quant super-blocks (QK_K=256) with finite little-endian FP16 d/dmin where present; low/high-bit scaled quants per official ggml dequantize_row_* layouts"
+  },
+  "reference": {
+    "profile": "same-source-q5_k-gguf-dequant-cpu-fp32",
+    "precision": "FP32 compute over weights independently dequantized from the Q5_K mixed GGUF source",
+    "torch": "2.14.1",
+    "transformers": "5.22.2",
+    "device": "cpu",
+    "tokenization": "[<bos>] + tokenizer.encode(text, add_special_tokens=False) + [<eos>]",
+    "pooling": "mean over all real input tokens (attention mask all ones)",
+    "normalization": "L2",
+    "cosine_min": 0.995
+  },
+  "official_cases_sha256": "90775a092247503c9934110903d00e376bd512ac3347bbe23fcff9443c71a3b1",
+  "official_mrl_cases_sha256": "2a40805926f2d40b052bc58cbca00f7eed7ff523295b491046f51c212b36b5a9",
+  "cases": [
+    {
+      "id": "text-en-short",
+      "token_count": 4,
+      "official_cosine": 0.9986422053549787
+    },
+    {
+      "id": "text-en-sentence",
+      "token_count": 12,
+      "official_cosine": 0.9920969723850439
+    },
+    {
+      "id": "text-zh-basic",
+      "token_count": 8,
+      "official_cosine": 0.9990213557844453
+    },
+    {
+      "id": "text-code",
+      "token_count": 16,
+      "official_cosine": 0.9938382168180757
+    },
+    {
+      "id": "text-multilingual",
+      "token_count": 22,
+      "official_cosine": 0.9984596312576409
+    },
+    {
+      "id": "text-raw-literal",
+      "token_count": 16,
+      "official_cosine": 0.9987669013673149
+    },
+    {
+      "id": "text-punctuation-whitespace",
+      "token_count": 18,
+      "official_cosine": 0.9975149760930262
+    },
+    {
+      "id": "text-near-bucket",
+      "token_count": 53,
+      "official_cosine": 0.9982043973499863
+    },
+    {
+      "id": "text-at-bucket-64",
+      "token_count": 64,
+      "official_cosine": 0.9971917171571626
+    }
+  ],
+  "mrl_min_cosine_by_dim_official": {
+    "128": 0.9954595689591009,
+    "256": 0.9933067718465796,
+    "512": 0.9923781624296079,
+    "768": 0.9920969723850439
+  },
+  "cases_json": {
+    "sha256": "694744a9b308fb209fde9e3b0092d29922148ba5939211e35f15404c73507aef",
+    "size": 221552
+  },
+  "mrl_cases_json": {
+    "sha256": "16f537bcf2e30f54c99df161ff8abae7600936a9446a38c9321748bee377db56",
+    "size": 489693
+  },
+  "timings_ms": {
+    "text-en-short": 23.66,
+    "text-en-sentence": 25.41,
+    "text-zh-basic": 24.19,
+    "text-code": 24.05,
+    "text-multilingual": 27.77,
+    "text-raw-literal": 23.57,
+    "text-punctuation-whitespace": 26.73,
+    "text-near-bucket": 41.56,
+    "text-at-bucket-64": 48.74
+  },
+  "total_seconds": 4.93,
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.14"
+  }
+}

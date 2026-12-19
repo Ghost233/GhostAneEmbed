@@ -56,6 +56,7 @@ add_library(ghostane_core STATIC
   src/json_dom.cpp
   src/metrics.cpp
   src/mlprogram_writer.cpp
+  src/modality_idle.cpp
   src/model_metadata.cpp
   src/pooling.cpp
   src/quant_selection.cpp
@@ -353,6 +354,11 @@ if(BUILD_TESTING)
   target_compile_options(gemma_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME gemma_converter COMMAND gemma_converter_tests)
 
+  add_executable(coreml_w8a16_tests tests/coreml_w8a16_tests.cpp)
+  target_link_libraries(coreml_w8a16_tests PRIVATE ghostane_core)
+  target_compile_options(coreml_w8a16_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME coreml_w8a16 COMMAND coreml_w8a16_tests)
+
   add_executable(gemma_gguf_converter_tests tests/gemma_gguf_converter_tests.cpp)
   target_link_libraries(gemma_gguf_converter_tests PRIVATE ghostane_core)
   target_compile_options(gemma_gguf_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -465,7 +471,14 @@ if(BUILD_TESTING)
   set(GHOSTANE_GEMMA_GGUF_F16 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 F16 GGUF for T15 tests")
   set(GHOSTANE_GEMMA_GGUF_BF16 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 BF16 GGUF for T15 tests")
   set(GHOSTANE_GEMMA_GGUF_Q8_0 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 Q8_0 GGUF for T16a tests")
+  set(GHOSTANE_GEMMA_GGUF_Q4_K_M "" CACHE FILEPATH "Read-only EmbeddingGemma 2 Q4_K_M GGUF for T16b tests")
+  set(GHOSTANE_GEMMA_GGUF_Q5_K_M "" CACHE FILEPATH "Read-only EmbeddingGemma 2 Q5_K_M GGUF for T16b tests")
+  set(GHOSTANE_GEMMA_GGUF_Q6_K "" CACHE FILEPATH "Read-only EmbeddingGemma 2 Q6_K GGUF for T16b tests")
+  set(GHOSTANE_GEMMA_GGUF_Q3_K_M "" CACHE FILEPATH "Read-only EmbeddingGemma 2 Q3_K_M GGUF for T16b mixed-type tests")
+  set(GHOSTANE_GEMMA_GGUF_Q2_K "" CACHE FILEPATH "Read-only EmbeddingGemma 2 Q2_K GGUF for T16b mixed-type tests")
+  set(GHOSTANE_GEMMA_GGUF_Q4_K_M_MIX_Q8_0 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 Q4_K_M mixed with Q8_0 GGUF for T16b tests")
   set(GHOSTANE_GEMMA_Q8_0_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/t16a_reference/references/q8_0")
+  set(GHOSTANE_GEMMA_K_QUANT_REFERENCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/tools/t16b_reference/references")
   add_executable(gemma_gguf_blackbox_tests tests/gemma_gguf_blackbox_tests.cpp)
   target_link_libraries(gemma_gguf_blackbox_tests PRIVATE ghostane_core)
   target_compile_options(gemma_gguf_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -486,6 +499,28 @@ if(BUILD_TESTING)
             "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_Q8_0}>,${GHOSTANE_GEMMA_GGUF_Q8_0},$ENV{GHOSTANE_GEMMA_GGUF_Q8_0}>"
             "${GHOSTANE_GEMMA_Q8_0_REFERENCE_DIR}")
   set_tests_properties(gemma_q8_0_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+  # T16b: real K-quant GGUF sources (Q4_K_M/Q5_K_M/Q6_K plus mixed Q2_K/Q3_K/Q8_0
+  # layouts), each paired with its independent same-source FP32 dequant reference.
+  add_test(NAME gemma_k_quant_blackbox
+    COMMAND gemma_gguf_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "" ""
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/cases.json"
+            "" ""
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_Q4_K_M}>,${GHOSTANE_GEMMA_GGUF_Q4_K_M},$ENV{GHOSTANE_GEMMA_GGUF_Q4_K_M}>"
+            "${GHOSTANE_GEMMA_K_QUANT_REFERENCE_ROOT}/q4_k_m"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_Q5_K_M}>,${GHOSTANE_GEMMA_GGUF_Q5_K_M},$ENV{GHOSTANE_GEMMA_GGUF_Q5_K_M}>"
+            "${GHOSTANE_GEMMA_K_QUANT_REFERENCE_ROOT}/q5_k_m"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_Q6_K}>,${GHOSTANE_GEMMA_GGUF_Q6_K},$ENV{GHOSTANE_GEMMA_GGUF_Q6_K}>"
+            "${GHOSTANE_GEMMA_K_QUANT_REFERENCE_ROOT}/q6_k"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_Q3_K_M}>,${GHOSTANE_GEMMA_GGUF_Q3_K_M},$ENV{GHOSTANE_GEMMA_GGUF_Q3_K_M}>"
+            "${GHOSTANE_GEMMA_K_QUANT_REFERENCE_ROOT}/q3_k_m"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_Q2_K}>,${GHOSTANE_GEMMA_GGUF_Q2_K},$ENV{GHOSTANE_GEMMA_GGUF_Q2_K}>"
+            "${GHOSTANE_GEMMA_K_QUANT_REFERENCE_ROOT}/q2_k"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_Q4_K_M_MIX_Q8_0}>,${GHOSTANE_GEMMA_GGUF_Q4_K_M_MIX_Q8_0},$ENV{GHOSTANE_GEMMA_GGUF_Q4_K_M_MIX_Q8_0}>"
+            "${GHOSTANE_GEMMA_K_QUANT_REFERENCE_ROOT}/q4_k_m_mix_q8_0")
+  set_tests_properties(gemma_k_quant_blackbox PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
 
   # T17: read-only MLX affine quantized EmbeddingGemma 2 sources manifest generated
   # by tools/t17_reference/build_mlx_sources.py; override with
@@ -672,4 +707,23 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/references/google-embeddinggemma-2"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio")
   set_tests_properties(preload_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # T39b: idle unload and on-demand reload of media modality towers.
+  add_executable(modality_idle_tests tests/modality_idle_tests.cpp)
+  target_link_libraries(modality_idle_tests PRIVATE ghostane_core)
+  target_compile_options(modality_idle_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME modality_idle COMMAND modality_idle_tests)
+
+  add_executable(idle_unload_blackbox_tests tests/idle_unload_blackbox_tests.cpp)
+  target_link_libraries(idle_unload_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(idle_unload_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME idle_unload_blackbox
+    COMMAND idle_unload_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_AUDIO_MODEL_DIR}>,${GHOSTANE_GEMMA_AUDIO_MODEL_DIR},$ENV{GHOSTANE_GEMMA_AUDIO_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio")
+  set_tests_properties(idle_unload_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 endif()

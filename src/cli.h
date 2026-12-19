@@ -40,6 +40,12 @@ struct CliOptions {
   // T39a --preload-all: serving only. Default false keeps modality towers lazy;
   // true compiles/loads all available media towers before readiness.
   bool preload_all = false;
+  // T39b --idle-unload-seconds: serving only. Default 0 disables automatic
+  // release of idle EmbeddingGemma 2 media towers; positive integer seconds
+  // enables the idle timer. off/disabled/none/0 are explicit disable spellings.
+  // --modality-idle-timeout is accepted as a compatibility alias.
+  int modality_idle_timeout_seconds = 0;
+  bool modality_idle_timeout_explicit = false;
   std::string cache_dir;          // --cache-dir <dir> (compiled Core ML cache root)
   std::string mmproj;             // -mm/--mmproj <path> (explicit Gemma vision Core ML package)
   // T04 -a/--alias <name>: instance-scoped external model id (serving only).

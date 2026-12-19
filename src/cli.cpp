@@ -3,6 +3,7 @@
 #include "utf8.h"
 
 #include <charconv>
+#include <cctype>
 #include <system_error>
 
 #include "http_auth.h"
@@ -48,6 +49,23 @@ bool parse_chunk_sizes(const std::string &value, std::vector<int> *sizes) {
     start = comma + 1;
   }
   return !sizes->empty();
+}
+
+// T39b --idle-unload-seconds: positive integer seconds enables the idle timer;
+// off/disabled/none/0 explicitly disable it. Negative, fractional, empty and
+// out-of-range values are usage errors (exit code 2).
+bool parse_idle_unload_seconds(const std::string &value, int *seconds) {
+  if (value.empty()) return false;
+  std::string lowered = value;
+  for (char &c : lowered) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  if (lowered == "off" || lowered == "disabled" || lowered == "none" || lowered == "0") {
+    *seconds = 0;
+    return true;
+  }
+  int parsed = 0;
+  if (!parse_bounded_int(value, 1, kMaxTimeoutSeconds, &parsed)) return false;
+  *seconds = parsed;
+  return true;
 }
 
 // T04 alias contract: a non-empty instance name with no control characters,
@@ -125,6 +143,36 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.metrics = true;
     } else if (argument == "--preload-all") {
       result.options.preload_all = true;
+    } else if (argument == "--idle-unload-seconds" || argument == "--modality-idle-timeout" ||
+               argument.rfind("--idle-unload-seconds=", 0) == 0 ||
+               argument.rfind("--modality-idle-timeout=", 0) == 0) {
+      if (result.options.modality_idle_timeout_explicit) {
+        result.error = "option '--idle-unload-seconds' / '--modality-idle-timeout' cannot be given more than once";
+        return result;
+      }
+      std::string value;
+      if (argument == "--idle-unload-seconds" || argument == "--modality-idle-timeout") {
+        if (index + 1 >= args.size() || args[index + 1].empty()) {
+          result.error = "option '" + argument + "' requires a value";
+          return result;
+        }
+        value = args[++index];
+      } else {
+        const std::size_t equals = argument.find('=');
+        value = argument.substr(equals + 1);
+        if (value.empty()) {
+          result.error = "option '" + argument.substr(0, equals) + "' requires a non-empty value";
+          return result;
+        }
+      }
+      int parsed_seconds = 0;
+      if (!parse_idle_unload_seconds(value, &parsed_seconds)) {
+        result.error = "invalid value for '--idle-unload-seconds': '" + value +
+                       "' (expected 'off', 'disabled', 'none', '0' or positive integer seconds 1-86400)";
+        return result;
+      }
+      result.options.modality_idle_timeout_seconds = parsed_seconds;
+      result.options.modality_idle_timeout_explicit = true;
     } else if (argument == "-np" || argument == "--parallel") {
       if (index + 1 >= args.size() || args[index + 1].empty()) {
         result.error = "option '" + argument + "' requires a value";
@@ -441,6 +489,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--preload-all' is only valid in serving mode";
       return result;
     }
+    if (result.options.modality_idle_timeout_explicit) {
+      result.error = "option '--idle-unload-seconds' is only valid in serving mode";
+      return result;
+    }
     if (result.options.parallel_explicit) {
       result.error = "option '-np' / '--parallel' is only valid in serving mode";
       return result;
@@ -484,6 +536,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (result.options.preload_all) {
       result.error = "option '--preload-all' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.modality_idle_timeout_explicit) {
+      result.error = "option '--idle-unload-seconds' is only valid in serving mode";
       return result;
     }
     if (result.options.parallel_explicit) {
@@ -533,6 +589,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (result.options.preload_all) {
       result.error = "option '--preload-all' is only valid in serving mode";
+      return result;
+    }
+    if (result.options.modality_idle_timeout_explicit) {
+      result.error = "option '--idle-unload-seconds' is only valid in serving mode";
       return result;
     }
   } else {
@@ -616,11 +676,11 @@ std::string help_text() {
          "                             rejected with exit code 2 for --chunk-state-check and WeMM\n"
          "                             CPU --self-check, which do not use a compiled cache.\n"
          "      --ane-quant <mode>      Serving quantization request mode (default: original).\n"
-         "                             Implemented modes: original (preserve source values; required\n"
+         "                             Implemented modes are 'original', 'fp16', 'auto' and 'w8a16': original (preserve source values; required\n"
          "                             dequantization/layout/compile conversions only, no proactive\n"
          "                             second quantization), explicit fp16, and explicit auto.\n"
-         "                             only 'original', 'fp16' and 'auto' are implemented in this\n"
-         "                             build; known reserved modes w8a16, w8a8 and w4a16 are\n"
+         "                             w8a16 (T29a, Core ML EmbeddingGemma 2 official safetensors only: int8 per-output-channel symmetric affine constexpr_affine_dequantize with fp16 activation, separate weight_precision/activation_precision/weight_quantization; WeMM/prebuilt/GGUF/MLX/mmproj rejected with exit code 1). Reserved modes w8a8 and w4a16 are rejected in this\n"
+         "                             build (exit code 1) naming the implemented modes; w8a8 and w4a16 are\n"
          "                             rejected with a non-zero diagnostic naming the three\n"
          "                             implemented values; any unknown value, missing value or\n"
          "                             duplicate option exits with exit code 2. Serving mode only\n"
@@ -704,6 +764,21 @@ std::string help_text() {
         "                             a failure preparing an available tower fails startup rather than\n"
         "                             reporting ready. /props, /v1/models modality_towers and --metrics\n"
         "                             loaded/info fields report the real lifecycle state.\n"
+        "      --idle-unload-seconds <seconds>\n"
+        "                             Serving mode only (rejected with --self-check / --chunk-state-check /\n"
+        "                             --pack-only, exit code 2). Idle-unload EmbeddingGemma 2 media towers:\n"
+        "                             positive integer seconds 1-86400 enable automatic release; 0, off,\n"
+        "                             disabled or none disable it (default: disabled, no automatic release).\n"
+        "                             --modality-idle-timeout is accepted as a compatibility alias; the\n"
+        "                             option may be given at most once. After a full window without any\n"
+        "                             media request and with no media request in flight, loaded vision/audio\n"
+        "                             towers and the shared multimodal text bucket are released; /props and\n"
+        "                             /metrics report loaded=false/state=unloaded (unloading while releasing).\n"
+        "                             The text trunk stays online. The next media request reloads lazily from\n"
+        "                             the validated compiled cache (compile_calls=0) and returns the same\n"
+        "                             vectors; unavailable towers are never claimed loaded or released.\n"
+        "                             Missing, empty, non-integer, negative, out-of-range or duplicate values\n"
+        "                             exit with code 2.\n"
          "      --api-key <key>         Serving mode only. Require HTTP API key authentication:\n"
          "                             every request except the public GET/HEAD /health probe\n"
          "                             must send 'Authorization: Bearer <key>'. May be repeated\n"
@@ -727,7 +802,7 @@ std::string help_text() {
          "                             source and cache-entry integrity, print a structured JSON\n"
          "                             report to stdout and exit without binding or listening on\n"
          "                             any service port. Accepts -m/--model, --cache-dir,\n"
-         "                             GHOST_ANE_EMBED_CACHE_DIR, --ane-quant (original/fp16),\n"
+          "                             GHOST_ANE_EMBED_CACHE_DIR, --ane-quant (original/fp16/w8a16),\n"
          "                             -mm/--mmproj and ignores --host/--port. A complete pack\n"
          "                             is reused directly by a later serving process\n"
          "                             (cache decision=hit action=load compile_calls=0); an\n"
