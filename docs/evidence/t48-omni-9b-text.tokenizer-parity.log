@@ -1,0 +1,12 @@
+T48 tokenizer parity: fixed engine tokenizer_probe vs official AutoTokenizer (Omni-9B)
+probe binary: rebuilt against final build/libghostane_core.a (normalizer missing-declaration default fix included)
+official tokenizer.json sha256: 4773b760be4a316c71d9718cc4cd5299a876b326b7ab665d1184a9aeebb8b05b
+short_en_weather: engine=15 official=15 equal=True ids_sha256=31a25fd666e398937664c3d7d5d761242c30c0597b08c3cfd4786561b82d7257
+short_zh_ai: engine=20 official=20 equal=True ids_sha256=6297f83e5769472b5b7a4a199ca63f3e50c679e7526362b9bf90c52a9c4f10be
+short_code_math: engine=27 official=27 equal=True ids_sha256=0d6010a993941692f80bd716e463728dd9919004d85b39f68c13ed82eb5bfb7a
+len_512_en: engine=512 official=512 equal=True ids_sha256=c276fe2911ee642e20d494ed11b12eade322947c1ef0f9d42f465ee87b63835d
+len_2048_mixed: engine=2727 official=2727 equal=True ids_sha256=fa26c187c69dd5d43cd865530ae3e2aa866face8ad53862db9cdd8eec83343af
+len_8192_en: engine=8198 official=8198 equal=True ids_sha256=cda648e0b622e975a147e439ee87a5c407b77e6d75f91b63397b3b37405c8b54
+boundary_32768.txt: engine=32768 official=32768 equal=True ids_sha256=289231ab26ff435830c8050467e6c4aff1a5aca7c77b921f64e8ff20dbff0e54
+boundary_32769.txt: engine=32769 official=32769 equal=True ids_sha256=ce2ce864e82911f8f7b650fb66646cfe5032d468508778ea5fa3e4071d4927a0
+TOKENIZER_PARITY_OK

@@ -1,0 +1,795 @@
+{
+  "prefix": "t48-omni-9b-text",
+  "model_id": "tencent/WeMM-Embedding-Omni-9B",
+  "expected_model_name": "wemm-embedding-omni-9b",
+  "reference_dtype": "bfloat16",
+  "model_dir": "/Volumes/外挂/cache/wemm-embedding-omni-9B-official",
+  "home_dir": "/tmp/ghostane-t48-home",
+  "tmp_dir": "/Volumes/外挂/cache/ghostane-t48-cache/tmp",
+  "cache_dir": "/Volumes/外挂/cache/ghostane-t48-cache/ane-cache",
+  "threshold_cosine_fp16": 0.999,
+  "norm_atol": 0.005,
+  "expected_layout": {
+    "layers": 32,
+    "gdn_layers": 24,
+    "full_attention_layers": 8,
+    "ane_models": 116,
+    "cpu_mlp_down_layers": 12,
+    "total_projections": 128
+  },
+  "cli_checks": {
+    "version": {
+      "rc": 0,
+      "out": "ghost-ane-embed 0.1.0"
+    },
+    "pooling_mean_reject": {
+      "rc": 1,
+      "names_omni_9b": true,
+      "stderr": "ghost-ane-embed: option '--pooling' value 'mean' is rejected: it changes pooling semantics; model 'wemm-embedding-omni-9b' only supports its native 'last' pooling over the final <embedding> token (token id 248077). Omit '--pooling' or pass '--pooling last'."
+    },
+    "w8a8_reject": {
+      "rc": 1,
+      "rejects_calibration_mismatch": true,
+      "stderr": "ghost-ane-embed: pooling constraint: model=wemm-embedding-omni-9b native=last normalization=bf16_prefix requested=omitted action=accepted-native marker=<embedding> marker_token_id=248077\nghost-ane-embed: Core ML cache root: /Volumes/外挂/cache/ghostane-t48-cache/ane-cache (source=cli:--cache-dir)\nghost-ane-embed listening on http://127.0.0.1:8080 (loading WeMM-Embedding-Omni private ANE trunk (CPU FP32 GDN/attention aux); /health returns 503; read/write timeout=600s; parallelism=1)\nghost-ane-embed"
+    }
+  },
+  "identity_checks": {
+    "props_model": "wemm-embedding-omni-9b",
+    "props_id": "wemm-embedding-omni-9b",
+    "underlying_model": "wemm-embedding-omni-9b",
+    "models_id": "wemm-embedding-omni-9b",
+    "models_underlying": "wemm-embedding-omni-9b",
+    "function": "wemm_ane_32l_h4096_64",
+    "output_dimensions": 4096,
+    "mrl_dimensions": [
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048,
+      4096
+    ],
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "audio"
+    ],
+    "modality_towers": {
+      "text": {
+        "available": true,
+        "loaded": true,
+        "state": "loaded"
+      },
+      "vision": {
+        "available": true,
+        "loaded": false,
+        "state": "unloaded"
+      },
+      "audio": {
+        "available": true,
+        "loaded": false,
+        "state": "unloaded"
+      }
+    },
+    "profile": "ane-fp16+cpu-fp32",
+    "effective_profile": "ane-fp16+cpu-fp32",
+    "compute_units": "privateANE+CPU",
+    "requested_quant": "original",
+    "source_dtype": "bf16-safetensors",
+    "weight_precision": "fp16",
+    "activation_precision": "fp16",
+    "weight_quantization": "none",
+    "weight_source_sha256": "de35055c176167ed74091bbb474d299347bcf236afbf79facc7e72fc92560479",
+    "weight_source_files": {
+      "config.json": "49d630b3ecc1d6f870d47743522bdd520d04e36d3c354f153a061d77670d1adb",
+      "model-00001-of-00004.safetensors": "8bc490c6f11cf0c032584e0f8364cae5bb1fd9d0f4f71e0cf2f915d3bb97c606",
+      "model-00002-of-00004.safetensors": "86a81195b8d7a3051ffba96ab4a1ac85ee794e49ff0b281120e5518bfb98cfc6",
+      "model-00003-of-00004.safetensors": "9127ed3c1a59688230df558d1007ddef04d33ae800aae42ae66303399e966b17",
+      "model-00004-of-00004.safetensors": "4a58e7b4dd3203d0ccb912da4765a0e2773499cb1e0b7bd61f5f095a716fc6dc",
+      "model.safetensors.index.json": "9514ae0b2d5a11e39c66ef5edbe55dd2bc37059ae9b42bf2bfa59c5d447afa4e",
+      "tokenizer.json": "4773b760be4a316c71d9718cc4cd5299a876b326b7ab665d1184a9aeebb8b05b"
+    },
+    "index_signature": "3cdb5ca27080450a390025b4eb9b9bed8e199989dd3ae16abab2690d8f1f914b",
+    "index_signatures": {
+      "64": "e2b0a77d735047344894a7274ae9c8647fceeb4cc296303bf3a573fe4f03e7ba",
+      "128": "460b5adff9875c1a1927eb28ad69a1bcc36d60390c69889f4e3fda92871bc49f",
+      "256": "e8f81e700963f1c45e3937759b8c5588ef2eeed3719eb9f097a72b7855f57bb7",
+      "512": "02c8859bbd301210403bacde2fff675bcb7a54e744da82f655461f317ec5c780",
+      "1024": "57c47b7c2141d528b6f20e35405acfbbdce92248d7d660ea00ec804a34949c83",
+      "2048": "4d4ed21fe9bfddc6a8238aea17cca1e40ec37061e9b3ceabce013d61e428a451",
+      "4096": "3cdb5ca27080450a390025b4eb9b9bed8e199989dd3ae16abab2690d8f1f914b"
+    },
+    "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-9b|dimensions=4096|normalization=bf16_prefix|weight_source_sha256=de35055c176167ed74091bbb474d299347bcf236afbf79facc7e72fc92560479|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+    "vision_source_summary": {
+      "available": true,
+      "state": "unloaded",
+      "format": "safetensors",
+      "file": "model-00004-of-00004.safetensors",
+      "blocks": 27,
+      "hidden": 1152,
+      "out_hidden": 4096,
+      "profile": "cpu-fp32",
+      "compute_units": "cpu"
+    },
+    "banner_line": "ghost-ane-embed listening on http://127.0.0.1:58185 (loading WeMM-Embedding-Omni private ANE trunk (CPU FP32 GDN/attention aux); /health returns 503; read/write timeout=600s; parallelism=1)",
+    "banner_generic_omni": true,
+    "banner_avoids_legacy_09b_and_24l": true,
+    "log_model_ready_names_omni_9b": true,
+    "log_vision_probe_line": "ghost-ane-embed: wemm vision tower: state=lazy-unloaded available=yes profile=cpu-fp32 compute_units=cpu device_scope=vision_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 blocks=27 hidden=1152 out_hidden=4096 weight_tensors=333 weight_bytes_fp32=1824041920 modalities=[text,image,video,audio] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32 note=lazy-load-on-first-image-video-request-or-preload-before-readiness",
+    "log_audio_probe_line": "ghost-ane-embed: wemm audio tower: state=lazy-unloaded available=yes profile=cpu-fp32 compute_units=cpu format=safetensors source_dtype=bf16-safetensors weight_source=read-only-bf16-safetensors-widened-to-cpu-fp32 resource=/Volumes/外挂/cache/wemm-embedding-omni-9B-official/model-00001-of-00004.safetensors device_scope=audio_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 whisper_layers=32 qformer_layers=2 hidden=1280 out_hidden=4096 weight_tensors=544 weight_bytes_fp32=4315156512 resource_bytes=0 modalities=[text,image,video,audio] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32 note=lazy-load-on-first-audio-request-or-preload-before-readiness",
+    "pass": true
+  },
+  "layout_checks": {
+    "prepared_line": "ghost-ane-embed: wemm ANE trunk prepared: layers=32 (gdn=24 full_attention=8) kernels=116 profile=ane-fp16+cpu-fp32 bucket=64 output_dim=4096 tokenizer_load_ms=249.7 weight_prepare_ms=16319.5 ane_compile_ms=26978.4 ane_load_ms=942.4 total_prepare_ms=46858.3 peak_rss_mb=4086.6 cache_hit=true cache_enabled=1 cache_status=hit cache_key=00ad560a9f22de81ac9598aaaeda5db6329f93657ffda7b0581627dd56bb4ace cache_lookup_ms=1.3 weights_hash_ms=0.0 cache_read_ms=2324.0 cache_write_ms=0.0 source_weights_sha256=cdeb357e0aaae747320bf64a7425bbdd81c720afb8d453d0599c941e31084bbc weight_precision=fp16 activation_precision=fp16 weight_storage=fp16-row-major-ane-weight-file weight_quantization=none cached_weight_bytes=12629049344 fp16_equivalent_weight_bytes=12629049344 weight_blob_reduction_ratio=0.000000 activation_calibration=none activation_quant_kernels=0 ane_models=116",
+    "kernels_line": "ghost-ane-embed: wemm ANE kernels: device=ane+cpu profile=ane-fp16+cpu-fp32 trunk_ane=32_layers_mixed_linear_mlp gdn_state_dtype=fp32 cpu_aux=gdn_recurrence_attention_softmax_rope_rmsnorm_gate_residual_embedding_lookup_pooling formal_ane_success=true weight_precision=fp16 activation_precision=fp16 weight_quantization=none activation_calibration=none activation_quant_kernels=0 ane_models=116 cpu_mlp_down_layers=12",
+    "prepared_layers": 32,
+    "prepared_gdn_layers": 24,
+    "prepared_full_attention_layers": 8,
+    "prepared_kernels": 116,
+    "prepared_profile": "ane-fp16+cpu-fp32",
+    "prepared_ane_models": 116,
+    "prepared_bucket": 64,
+    "prepared_output_dim": 4096,
+    "kernels_fields": {
+      "device": "ane+cpu",
+      "profile": "ane-fp16+cpu-fp32",
+      "trunk_ane": "32_layers_mixed_linear_mlp",
+      "gdn_state_dtype": "fp32",
+      "cpu_aux": "gdn_recurrence_attention_softmax_rope_rmsnorm_gate_residual_embedding_lookup_pooling",
+      "formal_ane_success": "true",
+      "weight_precision": "fp16",
+      "activation_precision": "fp16",
+      "weight_quantization": "none",
+      "activation_calibration": "none",
+      "activation_quant_kernels": "0",
+      "ane_models": "116",
+      "cpu_mlp_down_layers": "12"
+    },
+    "kernel_log_entries": 116,
+    "has_layer19_mlp_down": true,
+    "has_layer20_gate_up": true,
+    "tail_mlp_down_absent": true,
+    "cpu_mlp_down_layers": 12,
+    "trunk_ane": "32_layers_mixed_linear_mlp",
+    "kernels_ane_models": 116,
+    "pass": true
+  },
+  "media_probe": {
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "audio"
+    ],
+    "vision_available": true,
+    "vision_state": "unloaded",
+    "vision_loaded": false,
+    "audio_available": true,
+    "audio_state": "unloaded",
+    "audio_loaded": false,
+    "vision_source_summary": {
+      "available": true,
+      "state": "unloaded",
+      "format": "safetensors",
+      "file": "model-00004-of-00004.safetensors",
+      "blocks": 27,
+      "hidden": 1152,
+      "out_hidden": 4096,
+      "profile": "cpu-fp32",
+      "compute_units": "cpu"
+    },
+    "consistent": true,
+    "note": "Current main probes config-driven media towers lazily; media accuracy/execution acceptance belongs to #70 [T52c]. T48 only gates text trunk and records probe status.",
+    "pass": true
+  },
+  "media_probe_skips": [
+    {
+      "check": "unadapted_vision_501",
+      "reason": "vision tower probed available/lazy CPU FP32; media acceptance belongs to #70 [T52c]"
+    },
+    {
+      "check": "unadapted_audio_501",
+      "reason": "audio tower probed available/lazy CPU FP32; media acceptance belongs to #70 [T52c]"
+    }
+  ],
+  "boundary_inputs": {
+    "model_dir": "/Volumes/外挂/cache/wemm-embedding-omni-9B-official",
+    "max_tokens": 32768,
+    "tokenizer": "official AutoTokenizer local_files_only",
+    "boundaries": {
+      "32768": {
+        "overhead_tokens": 7,
+        "unit_text": "a ",
+        "token_count": 32768,
+        "text_sha256": "2312f48a1285587569c402d024aceec47d5946080e3b4bb287cdce00b2fc97f1",
+        "ids_sha256": "289231ab26ff435830c8050467e6c4aff1a5aca7c77b921f64e8ff20dbff0e54",
+        "rendered_sha256": "bcef19af1da6a421444866442cee8e9802a55029a8281bb3983ad6d4414b403f",
+        "file": "boundary_32768.txt",
+        "chars": 65521
+      },
+      "32769": {
+        "overhead_tokens": 7,
+        "unit_text": "a ",
+        "token_count": 32769,
+        "text_sha256": "2e57b6298b1bb366c86ea0e363dc54873fad8e0a32217cf6a9acbc8ebc5e0c1a",
+        "ids_sha256": "ce2ce864e82911f8f7b650fb66646cfe5032d468508778ea5fa3e4071d4927a0",
+        "rendered_sha256": "507356ee1dc9bc83b8406a174f7203f78f1bdf8847c54feaafa3c0c0b8900b71",
+        "file": "boundary_32769.txt",
+        "chars": 65523
+      }
+    }
+  },
+  "boundary_32768": {
+    "http": 200,
+    "tokens": 32768,
+    "expected_tokens": 32768,
+    "finite": true,
+    "dimension": 4096,
+    "norm": 1.0001470318814039,
+    "norm_err": 0.00014703188140385848,
+    "latency_ms": 786685.96,
+    "input_text_sha256": "2312f48a1285587569c402d024aceec47d5946080e3b4bb287cdce00b2fc97f1",
+    "input_ids_sha256": "289231ab26ff435830c8050467e6c4aff1a5aca7c77b921f64e8ff20dbff0e54",
+    "overhead_tokens": 7,
+    "note": "Exact max_tokens boundary; no official 32768 reference vector was collected (CPU BF16 reference cost); validates HTTP 200, exact token count, finite values, L2 norm and subsequent recovery.",
+    "pass": true
+  },
+  "boundary_32769": {
+    "http": 400,
+    "expected_http": 400,
+    "expected_tokens": 32769,
+    "input_text_sha256": "2e57b6298b1bb366c86ea0e363dc54873fad8e0a32217cf6a9acbc8ebc5e0c1a",
+    "input_ids_sha256": "ce2ce864e82911f8f7b650fb66646cfe5032d468508778ea5fa3e4071d4927a0",
+    "overhead_tokens": 7,
+    "latency_ms": 17.13,
+    "body": "{'error': 'input is too long: 32769 tokens (native WeMM user-turn template plus trailing <embedding> marker, including any configured task prompt) exceeds the configured 32768-token context limit; start the service with --allow-truncate to explicitly truncate overlong inputs (no silent truncation)'}",
+    "pass": true
+  },
+  "boundary_recovery": {
+    "http": 200,
+    "tokens": 15,
+    "expected_tokens": 15,
+    "finite": true,
+    "norm": 1.000306747835529,
+    "norm_err": 0.00030674783552897544,
+    "cosine_official": 0.99940165129098,
+    "cosine_vs_pre_boundary": 0.9999999999999998,
+    "max_abs_vs_pre_boundary": 0.0,
+    "pass": true
+  },
+  "cold_run": {
+    "ready": true,
+    "ready_seconds": 47.152,
+    "loading_samples": [
+      {
+        "http": 503,
+        "body": {
+          "status": "loading"
+        }
+      },
+      {
+        "http": 503,
+        "body": {
+          "status": "loading"
+        }
+      },
+      {
+        "http": 503,
+        "body": {
+          "status": "loading"
+        }
+      },
+      {
+        "http": 503,
+        "body": {
+          "status": "loading"
+        }
+      },
+      {
+        "http": 503,
+        "body": {
+          "status": "loading"
+        }
+      }
+    ],
+    "props": {
+      "object": "model",
+      "id": "wemm-embedding-omni-9b",
+      "model": "wemm-embedding-omni-9b",
+      "alias": "",
+      "underlying_model": "wemm-embedding-omni-9b",
+      "owned_by": "ghostane",
+      "context_length": 32768,
+      "max_context_length": 32768,
+      "allow_truncate": false,
+      "truncation_policy": "reject-overlong",
+      "modalities": [
+        "text",
+        "image",
+        "video",
+        "audio"
+      ],
+      "modality_towers": {
+        "text": {
+          "available": true,
+          "loaded": true,
+          "state": "loaded"
+        },
+        "vision": {
+          "available": true,
+          "loaded": false,
+          "state": "unloaded"
+        },
+        "audio": {
+          "available": true,
+          "loaded": false,
+          "state": "unloaded"
+        }
+      },
+      "output_dimensions": 4096,
+      "mrl_dimensions": [
+        64,
+        128,
+        256,
+        512,
+        1024,
+        2048,
+        4096
+      ],
+      "normalization": "bf16_prefix",
+      "pooling": "last",
+      "pooling_normalization": "bf16_prefix",
+      "pooling_marker": "<embedding>",
+      "pooling_marker_token_id": 248077,
+      "profile": "ane-fp16+cpu-fp32",
+      "compute_units": "privateANE+CPU",
+      "requested_quant": "original",
+      "source_dtype": "bf16-safetensors",
+      "effective_profile": "ane-fp16+cpu-fp32",
+      "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+      "weight_precision": "fp16",
+      "activation_precision": "fp16",
+      "weight_quantization": "none",
+      "function": "wemm_ane_32l_h4096_64",
+      "bucket_tokens": 64,
+      "weight_source_sha256": "de35055c176167ed74091bbb474d299347bcf236afbf79facc7e72fc92560479",
+      "weight_source_files": {
+        "config.json": "49d630b3ecc1d6f870d47743522bdd520d04e36d3c354f153a061d77670d1adb",
+        "model-00001-of-00004.safetensors": "8bc490c6f11cf0c032584e0f8364cae5bb1fd9d0f4f71e0cf2f915d3bb97c606",
+        "model-00002-of-00004.safetensors": "86a81195b8d7a3051ffba96ab4a1ac85ee794e49ff0b281120e5518bfb98cfc6",
+        "model-00003-of-00004.safetensors": "9127ed3c1a59688230df558d1007ddef04d33ae800aae42ae66303399e966b17",
+        "model-00004-of-00004.safetensors": "4a58e7b4dd3203d0ccb912da4765a0e2773499cb1e0b7bd61f5f095a716fc6dc",
+        "model.safetensors.index.json": "9514ae0b2d5a11e39c66ef5edbe55dd2bc37059ae9b42bf2bfa59c5d447afa4e",
+        "tokenizer.json": "4773b760be4a316c71d9718cc4cd5299a876b326b7ab665d1184a9aeebb8b05b"
+      },
+      "vision_source": {
+        "available": true,
+        "state": "unloaded",
+        "format": "safetensors",
+        "file": "model-00004-of-00004.safetensors",
+        "sha256": "4a58e7b4dd3203d0ccb912da4765a0e2773499cb1e0b7bd61f5f095a716fc6dc",
+        "source_dtype": "bf16-safetensors",
+        "architecture": "qwen3_5",
+        "projector_type": "qwen3vl_merger",
+        "profile": "cpu-fp32",
+        "compute_units": "cpu",
+        "execution": "accelerate-cblas-sgemm+scalar-fp32",
+        "blocks": 27,
+        "hidden": 1152,
+        "out_hidden": 4096,
+        "source_tensors": 333,
+        "weight_tensors": 333,
+        "weight_bytes_fp32": 1824041920,
+        "tensor_type_counts": {},
+        "detail": "Qwen3.5 vision tower (27 blocks, hidden=1152) + spatial merger 4608->4608->4096 present in read-only safetensors; CPU FP32 weights load lazily"
+      },
+      "index_signature_algorithm": "sha256",
+      "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+      "index_signature": "3cdb5ca27080450a390025b4eb9b9bed8e199989dd3ae16abab2690d8f1f914b",
+      "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-9b|dimensions=4096|normalization=bf16_prefix|weight_source_sha256=de35055c176167ed74091bbb474d299347bcf236afbf79facc7e72fc92560479|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+      "index_signatures": {
+        "64": "e2b0a77d735047344894a7274ae9c8647fceeb4cc296303bf3a573fe4f03e7ba",
+        "128": "460b5adff9875c1a1927eb28ad69a1bcc36d60390c69889f4e3fda92871bc49f",
+        "256": "e8f81e700963f1c45e3937759b8c5588ef2eeed3719eb9f097a72b7855f57bb7",
+        "512": "02c8859bbd301210403bacde2fff675bcb7a54e744da82f655461f317ec5c780",
+        "1024": "57c47b7c2141d528b6f20e35405acfbbdce92248d7d660ea00ec804a34949c83",
+        "2048": "4d4ed21fe9bfddc6a8238aea17cca1e40ec37061e9b3ceabce013d61e428a451",
+        "4096": "3cdb5ca27080450a390025b4eb9b9bed8e199989dd3ae16abab2690d8f1f914b"
+      }
+    },
+    "models": {
+      "object": "list",
+      "data": [
+        {
+          "object": "model",
+          "id": "wemm-embedding-omni-9b",
+          "model": "wemm-embedding-omni-9b",
+          "alias": "",
+          "underlying_model": "wemm-embedding-omni-9b",
+          "owned_by": "ghostane",
+          "context_length": 32768,
+          "max_context_length": 32768,
+          "allow_truncate": false,
+          "truncation_policy": "reject-overlong",
+          "modalities": [
+            "text",
+            "image",
+            "video",
+            "audio"
+          ],
+          "modality_towers": {
+            "text": {
+              "available": true,
+              "loaded": true,
+              "state": "loaded"
+            },
+            "vision": {
+              "available": true,
+              "loaded": false,
+              "state": "unloaded"
+            },
+            "audio": {
+              "available": true,
+              "loaded": false,
+              "state": "unloaded"
+            }
+          },
+          "output_dimensions": 4096,
+          "mrl_dimensions": [
+            64,
+            128,
+            256,
+            512,
+            1024,
+            2048,
+            4096
+          ],
+          "normalization": "bf16_prefix",
+          "pooling": "last",
+          "pooling_normalization": "bf16_prefix",
+          "pooling_marker": "<embedding>",
+          "pooling_marker_token_id": 248077,
+          "profile": "ane-fp16+cpu-fp32",
+          "compute_units": "privateANE+CPU",
+          "requested_quant": "original",
+          "source_dtype": "bf16-safetensors",
+          "effective_profile": "ane-fp16+cpu-fp32",
+          "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+          "weight_precision": "fp16",
+          "activation_precision": "fp16",
+          "weight_quantization": "none",
+          "function": "wemm_ane_32l_h4096_64",
+          "bucket_tokens": 64,
+          "weight_source_sha256": "de35055c176167ed74091bbb474d299347bcf236afbf79facc7e72fc92560479",
+          "weight_source_files": {
+            "config.json": "49d630b3ecc1d6f870d47743522bdd520d04e36d3c354f153a061d77670d1adb",
+            "model-00001-of-00004.safetensors": "8bc490c6f11cf0c032584e0f8364cae5bb1fd9d0f4f71e0cf2f915d3bb97c606",
+            "model-00002-of-00004.safetensors": "86a81195b8d7a3051ffba96ab4a1ac85ee794e49ff0b281120e5518bfb98cfc6",
+            "model-00003-of-00004.safetensors": "9127ed3c1a59688230df558d1007ddef04d33ae800aae42ae66303399e966b17",
+            "model-00004-of-00004.safetensors": "4a58e7b4dd3203d0ccb912da4765a0e2773499cb1e0b7bd61f5f095a716fc6dc",
+            "model.safetensors.index.json": "9514ae0b2d5a11e39c66ef5edbe55dd2bc37059ae9b42bf2bfa59c5d447afa4e",
+            "tokenizer.json": "4773b760be4a316c71d9718cc4cd5299a876b326b7ab665d1184a9aeebb8b05b"
+          },
+          "vision_source": {
+            "available": true,
+            "state": "unloaded",
+            "format": "safetensors",
+            "file": "model-00004-of-00004.safetensors",
+            "sha256": "4a58e7b4dd3203d0ccb912da4765a0e2773499cb1e0b7bd61f5f095a716fc6dc",
+            "source_dtype": "bf16-safetensors",
+            "architecture": "qwen3_5",
+            "projector_type": "qwen3vl_merger",
+            "profile": "cpu-fp32",
+            "compute_units": "cpu",
+            "execution": "accelerate-cblas-sgemm+scalar-fp32",
+            "blocks": 27,
+            "hidden": 1152,
+            "out_hidden": 4096,
+            "source_tensors": 333,
+            "weight_tensors": 333,
+            "weight_bytes_fp32": 1824041920,
+            "tensor_type_counts": {},
+            "detail": "Qwen3.5 vision tower (27 blocks, hidden=1152) + spatial merger 4608->4608->4096 present in read-only safetensors; CPU FP32 weights load lazily"
+          },
+          "index_signature_algorithm": "sha256",
+          "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+          "index_signature": "3cdb5ca27080450a390025b4eb9b9bed8e199989dd3ae16abab2690d8f1f914b",
+          "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-9b|dimensions=4096|normalization=bf16_prefix|weight_source_sha256=de35055c176167ed74091bbb474d299347bcf236afbf79facc7e72fc92560479|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+          "index_signatures": {
+            "64": "e2b0a77d735047344894a7274ae9c8647fceeb4cc296303bf3a573fe4f03e7ba",
+            "128": "460b5adff9875c1a1927eb28ad69a1bcc36d60390c69889f4e3fda92871bc49f",
+            "256": "e8f81e700963f1c45e3937759b8c5588ef2eeed3719eb9f097a72b7855f57bb7",
+            "512": "02c8859bbd301210403bacde2fff675bcb7a54e744da82f655461f317ec5c780",
+            "1024": "57c47b7c2141d528b6f20e35405acfbbdce92248d7d660ea00ec804a34949c83",
+            "2048": "4d4ed21fe9bfddc6a8238aea17cca1e40ec37061e9b3ceabce013d61e428a451",
+            "4096": "3cdb5ca27080450a390025b4eb9b9bed8e199989dd3ae16abab2690d8f1f914b"
+          }
+        }
+      ]
+    },
+    "ioreg_h11_bytes": 1337,
+    "ioreg_lb_bytes": 52506,
+    "ioreg_lb_pid_clients": 116,
+    "server_pid": 17757,
+    "exit_code": 0,
+    "ioreg_lb_pid_clients_after_exit": 0
+  },
+  "warm_run": {
+    "ready": true,
+    "ready_seconds": 36.302,
+    "cache_hit_in_log": true,
+    "cache_lines": [
+      "ghost-ane-embed: Core ML cache root: /Volumes/外挂/cache/ghostane-t48-cache/ane-cache (source=cli:--cache-dir)",
+      "ghost-ane-embed: wemm ANE trunk prepared: layers=32 (gdn=24 full_attention=8) kernels=116 profile=ane-fp16+cpu-fp32 bucket=64 output_dim=4096 tokenizer_load_ms=146.2 weight_prepare_ms=12637.8 ane_compile_ms=20250.0 ane_load_ms=540.2 total_prepare_ms=35839.8 peak_rss_mb=4073.3 cache_hit=true cache_enabled=1 cache_status=hit cache_key=00ad560a9f22de81ac9598aaaeda5db6329f93657ffda7b0581627dd56bb4ace cache_lookup_ms=2.4 weights_hash_ms=0.0 cache_read_ms=2219.6 cache_write_ms=0.0 source_weights_sha256=cdeb357e0aaae747320bf64a7425bbdd81c720afb8d453d0599c941e31084bbc weight_precision=fp16 activation_precision=fp16 weight_storage=fp16-row-major-ane-weight-file weight_quantization=none cached_weight_bytes=12629049344 fp16_equivalent_weight_bytes=12629049344 weight_blob_reduction_ratio=0.000000 activation_calibration=none activation_quant_kernels=0 ane_models=116",
+      "ghost-ane-embed: wemm kernel 001/116 layer00.gdn_in_proj      4096->12352 L=64 compile_ms=203.2 load_ms=7.1 weight_precision=fp16 cached_weight_bytes=101187584 fp16_equivalent_weight_bytes=101187584 activation_precision=fp16 private_models=1 activation_kernel=none activation_channels=0 activation_scale_hash=none",
+      "ghost-ane-embed: wemm kernel 002/116 layer00.gdn_out_proj     4096->4096 L=64 compile_ms=95.1 load_ms=5.6 weight_precision=fp16 cached_weight_bytes=33554432 fp16_equivalent_weight_bytes=33554432 activation_precision=fp16 private_models=1 activation_kernel=none activation_channels=0 activation_scale_hash=none",
+      "ghost-ane-embed: wemm kernel 003/116 layer00.mlp_gate_up      4096->24576 L=64 compile_ms=223.7 load_ms=4.2 weight_precision=fp16 cached_weight_bytes=201326592 fp16_equivalent_weight_bytes=201326592 activation_precision=fp16 private_models=1 activation_kernel=none activation_channels=0 activation_scale_hash=none",
+      "ghost-ane-embed: wemm kernel 004/116 layer00.mlp_down         12288->4096 L=64 compile_ms=109.2 load_ms=5.9 weight_precision=fp16 cached_weight_bytes=100663296 fp16_equivalent_weight_bytes=100663296 activation_precision=fp16 private_models=1 activation_kernel=none activation_channels=0 activation_scale_hash=none",
+      "ghost-ane-embed: wemm kernel 005/116 layer01.gdn_in_proj      4096->12352 L=64 compile_ms=114.7 load_ms=5.8 weight_precision=fp16 cached_weight_bytes=101187584 fp16_equivalent_weight_bytes=101187584 activation_precision=fp16 private_models=1 activation_kernel=none activation_channels=0 activation_scale_hash=none",
+      "ghost-ane-embed: wemm kernel 006/116 layer01.gdn_out_proj     4096->4096 L=64 compile_ms=55.7 load_ms=3.1 weight_precision=fp16 cached_weight_bytes=33554432 fp16_equivalent_weight_bytes=33554432 activation_precision=fp16 private_models=1 activation_kernel=none activation_channels=0 activation_scale_hash=none",
+      "ghost-ane-embed: wemm kernel 007/116 layer01.mlp_gate_up      4096->24576 L=64 compile_ms=190.6 load_ms=4.4 weight_precision=fp16 cached_weight_bytes=201326592 fp16_equivalent_weight_bytes=201326592 activation_precision=fp16 private_models=1 activation_kernel=none activation_channels=0 activation_scale_hash=none",
+      "ghost-ane-embed: wemm kernel 008/116 layer01.mlp_down         12288->4096 L=64 compile_ms=105.4 load_ms=3.1 weight_precision=fp16 cached_weight_bytes=100663296 fp16_equivalent_weight_bytes=100663296 activation_precision=fp16 private_models=1 activation_kernel=none activation_channels=0 activation_scale_hash=none"
+    ],
+    "cosine_official": 0.99940165129098,
+    "exit_code": 0
+  },
+  "vector_comparisons": [
+    {
+      "id": "short_en_weather",
+      "bucket": "64",
+      "dimension": 64,
+      "http": 200,
+      "tokens": 15,
+      "expected_tokens": 15,
+      "finite": true,
+      "norm": 0.9999279783721616,
+      "norm_err": 7.202162783837007e-05,
+      "cosine_official": 0.9996908044306803,
+      "max_abs_official": 0.008300781199999996,
+      "latency_ms": 2475.98,
+      "pass": true
+    },
+    {
+      "id": "short_en_weather",
+      "bucket": "64",
+      "dimension": 128,
+      "http": 200,
+      "tokens": 15,
+      "expected_tokens": 15,
+      "finite": true,
+      "norm": 0.9999816567054065,
+      "norm_err": 1.8343294593492487e-05,
+      "cosine_official": 0.9996604614185904,
+      "max_abs_official": 0.006591796875,
+      "latency_ms": 612.12,
+      "pass": true
+    },
+    {
+      "id": "short_en_weather",
+      "bucket": "64",
+      "dimension": 256,
+      "http": 200,
+      "tokens": 15,
+      "expected_tokens": 15,
+      "finite": true,
+      "norm": 1.0001962360224652,
+      "norm_err": 0.00019623602246521266,
+      "cosine_official": 0.9995899448217684,
+      "max_abs_official": 0.005126953099999998,
+      "latency_ms": 403.18,
+      "pass": true
+    },
+    {
+      "id": "short_en_weather",
+      "bucket": "64",
+      "dimension": 512,
+      "http": 200,
+      "tokens": 15,
+      "expected_tokens": 15,
+      "finite": true,
+      "norm": 1.00007730805073,
+      "norm_err": 7.730805072991842e-05,
+      "cosine_official": 0.999473159722932,
+      "max_abs_official": 0.004150390599999998,
+      "latency_ms": 380.94,
+      "pass": true
+    },
+    {
+      "id": "short_en_weather",
+      "bucket": "64",
+      "dimension": 1024,
+      "http": 200,
+      "tokens": 15,
+      "expected_tokens": 15,
+      "finite": true,
+      "norm": 1.0001051415683846,
+      "norm_err": 0.00010514156838459243,
+      "cosine_official": 0.9994037567284734,
+      "max_abs_official": 0.004882812474999998,
+      "latency_ms": 359.03,
+      "pass": true
+    },
+    {
+      "id": "short_en_weather",
+      "bucket": "64",
+      "dimension": 2048,
+      "http": 200,
+      "tokens": 15,
+      "expected_tokens": 15,
+      "finite": true,
+      "norm": 1.000021406085978,
+      "norm_err": 2.1406085978004086e-05,
+      "cosine_official": 0.9993758536658705,
+      "max_abs_official": 0.003662109424999997,
+      "latency_ms": 371.88,
+      "pass": true
+    },
+    {
+      "id": "short_en_weather",
+      "bucket": "64",
+      "dimension": 4096,
+      "http": 200,
+      "tokens": 15,
+      "expected_tokens": 15,
+      "finite": true,
+      "norm": 1.000306747835529,
+      "norm_err": 0.00030674783552897544,
+      "cosine_official": 0.99940165129098,
+      "max_abs_official": 0.003417968699999996,
+      "latency_ms": 377.36,
+      "pass": true
+    },
+    {
+      "id": "short_zh_ai",
+      "bucket": "64",
+      "dimension": 4096,
+      "http": 200,
+      "tokens": 20,
+      "expected_tokens": 20,
+      "finite": true,
+      "norm": 0.9999879988029882,
+      "norm_err": 1.2001197011834996e-05,
+      "cosine_official": 0.9999032234924616,
+      "max_abs_official": 0.0014648436999999959,
+      "latency_ms": 395.74,
+      "pass": true
+    },
+    {
+      "id": "short_code_math",
+      "bucket": "64",
+      "dimension": 4096,
+      "http": 200,
+      "tokens": 27,
+      "expected_tokens": 27,
+      "finite": true,
+      "norm": 0.9998187280492626,
+      "norm_err": 0.00018127195073736058,
+      "cosine_official": 0.9998320941061639,
+      "max_abs_official": 0.0029296875,
+      "latency_ms": 456.63,
+      "pass": true
+    },
+    {
+      "id": "len_512_en",
+      "bucket": "512",
+      "dimension": 4096,
+      "http": 200,
+      "tokens": 512,
+      "expected_tokens": 512,
+      "finite": true,
+      "norm": 1.0001345296761581,
+      "norm_err": 0.00013452967615812383,
+      "cosine_official": 0.998839222741078,
+      "max_abs_official": 0.0035400390874999986,
+      "latency_ms": 7440.42,
+      "pass": false
+    },
+    {
+      "id": "len_2048_mixed",
+      "bucket": "2048",
+      "dimension": 4096,
+      "http": 200,
+      "tokens": 2727,
+      "expected_tokens": 2727,
+      "finite": true,
+      "norm": 1.000033930380124,
+      "norm_err": 3.393038012400318e-05,
+      "cosine_official": 0.9993208308014435,
+      "max_abs_official": 0.0029296875,
+      "latency_ms": 35681.22,
+      "pass": true
+    },
+    {
+      "id": "len_8192_en",
+      "bucket": "8192",
+      "dimension": 4096,
+      "http": 200,
+      "tokens": 8198,
+      "expected_tokens": 8198,
+      "finite": true,
+      "norm": 1.0000146324280927,
+      "norm_err": 1.4632428092742344e-05,
+      "cosine_official": 0.9990329510061952,
+      "max_abs_official": 0.0026245117562499996,
+      "latency_ms": 136564.15,
+      "pass": true
+    }
+  ],
+  "rejections": [
+    {
+      "name": "bad_dim",
+      "http": 400,
+      "expected": [
+        400
+      ],
+      "pass": true,
+      "body": "{'error': \"'dimensions' value 4097 is not supported; supported dimensions are [64, 128, 256, 512, 1024, 2048, 4096]\"}"
+    },
+    {
+      "name": "remote_image_url",
+      "http": 400,
+      "expected": [
+        400
+      ],
+      "pass": true,
+      "body": "{'error': 'remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI'}"
+    },
+    {
+      "name": "input_messages_conflict",
+      "http": 400,
+      "expected": [
+        400
+      ],
+      "pass": true,
+      "body": "{'error': \"'input' and 'messages' are mutually exclusive; provide exactly one of them in a single request\"}"
+    }
+  ],
+  "latency_ms": [
+    359.35,
+    377.03,
+    368.15,
+    359.55,
+    355.61,
+    370.99,
+    387.93,
+    407.46,
+    435.93,
+    476.76,
+    396.75
+  ],
+  "tokenize_check": {
+    "http": 501,
+    "body": "{'error': 'tokenizer endpoints are not implemented for WeMM serving in this build; POST /v1/embeddings is available'}"
+  },
+  "batch_check": {
+    "http": 200,
+    "cosines": [
+      0.99940165129098,
+      0.9999032234924616,
+      0.9998320941061639
+    ],
+    "pass": true
+  },
+  "ane_trace": {
+    "sleep_trace": "t48-omni-9b-text.trace-sleep.json",
+    "workload_trace": "t48-omni-9b-text.trace-workload.json",
+    "workload_rc": 0
+  },
+  "latency_summary_ms": {
+    "samples": 11,
+    "p50": 377.03,
+    "p95": 456.35,
+    "p99": 472.68,
+    "min": 355.61,
+    "max": 476.76
+  },
+  "source_readonly_unchanged": true,
+  "hardware_checks": {
+    "ioreg_clients_during": 116,
+    "ioreg_clients_after_exit": 0,
+    "ane_trace_workload_rc": 0,
+    "pass": true
+  }
+}

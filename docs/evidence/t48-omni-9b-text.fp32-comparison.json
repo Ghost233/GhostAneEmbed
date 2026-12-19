@@ -1,0 +1,169 @@
+{
+  "fp32_reference_dir": "/Volumes/外挂/cache/ghostane-t48-cache/references-9b-fp32",
+  "fp32_manifest_sha256": "f8e0c99214c8814720a2db36d2d1ac1fe65fa4c95f2d79c01373ba5e1e283dbc",
+  "fp32_vectors_sha256": "85d1cb3be10e9e4a09eee2d4641c7e9d618b6fb67cd1039d1abb2118f81aef8a",
+  "fp32_collection_summary": {
+    "dtype": "float32",
+    "peak_rss_gb": 31.366,
+    "load_seconds": 5.537,
+    "hash_seconds": 7.357,
+    "source_readonly_unchanged": true,
+    "failures": [],
+    "cases": [
+      {
+        "id": "short_en_weather",
+        "tokens": 15,
+        "forward_ms": 11121.68,
+        "finite": true
+      },
+      {
+        "id": "short_zh_ai",
+        "tokens": 20,
+        "forward_ms": 5944.74,
+        "finite": true
+      },
+      {
+        "id": "short_code_math",
+        "tokens": 27,
+        "forward_ms": 5287.55,
+        "finite": true
+      },
+      {
+        "id": "len_512_en",
+        "tokens": 512,
+        "forward_ms": 10841.28,
+        "finite": true
+      },
+      {
+        "id": "len_2048_mixed",
+        "tokens": 2727,
+        "forward_ms": 40078.1,
+        "finite": true
+      },
+      {
+        "id": "len_8192_en",
+        "tokens": 8198,
+        "forward_ms": 123617.54,
+        "finite": true
+      }
+    ]
+  },
+  "native_4096_engine_comparisons": [
+    {
+      "id": "short_en_weather",
+      "bucket": "64",
+      "tokens": 15,
+      "dimension": 4096,
+      "engine_vs_fp32": 0.9996740064915405,
+      "engine_vs_bf16": 0.99940165129098,
+      "bf16_vs_fp32": 0.9998149320715473,
+      "max_abs_engine_vs_fp32": 0.0017089843999999986,
+      "norm_engine": 1.000306747835529,
+      "norm_fp32": 1.0020650932527042,
+      "engine_vs_fp32_pass": true
+    },
+    {
+      "id": "short_zh_ai",
+      "bucket": "64",
+      "tokens": 20,
+      "dimension": 4096,
+      "engine_vs_fp32": 0.9999638821631432,
+      "engine_vs_bf16": 0.9999032234924616,
+      "bf16_vs_fp32": 0.9999415607830443,
+      "max_abs_engine_vs_fp32": 0.0007324219249999972,
+      "norm_engine": 0.9999879988029882,
+      "norm_fp32": 0.9968460789641614,
+      "engine_vs_fp32_pass": true
+    },
+    {
+      "id": "short_code_math",
+      "bucket": "64",
+      "tokens": 27,
+      "dimension": 4096,
+      "engine_vs_fp32": 0.9998825006561136,
+      "engine_vs_bf16": 0.9998320941061639,
+      "bf16_vs_fp32": 0.9999164434364711,
+      "max_abs_engine_vs_fp32": 0.0010986328125,
+      "norm_engine": 0.9998187280492626,
+      "norm_fp32": 1.0030988167129942,
+      "engine_vs_fp32_pass": true
+    },
+    {
+      "id": "len_512_en",
+      "bucket": "512",
+      "tokens": 512,
+      "dimension": 4096,
+      "engine_vs_fp32": 0.9991283120654578,
+      "engine_vs_bf16": 0.998839222741078,
+      "bf16_vs_fp32": 0.9996093538124078,
+      "max_abs_engine_vs_fp32": 0.0032348632862500004,
+      "norm_engine": 1.0001345296761581,
+      "norm_fp32": 0.9988949807312653,
+      "engine_vs_fp32_pass": true
+    },
+    {
+      "id": "len_2048_mixed",
+      "bucket": "2048",
+      "tokens": 2727,
+      "dimension": 4096,
+      "engine_vs_fp32": 0.9994585702619478,
+      "engine_vs_bf16": 0.9993208308014435,
+      "bf16_vs_fp32": 0.9997687919286551,
+      "max_abs_engine_vs_fp32": 0.0023498535175,
+      "norm_engine": 1.000033930380124,
+      "norm_fp32": 1.0028607381714154,
+      "engine_vs_fp32_pass": true
+    },
+    {
+      "id": "len_8192_en",
+      "bucket": "8192",
+      "tokens": 8198,
+      "dimension": 4096,
+      "engine_vs_fp32": 0.9993515957772438,
+      "engine_vs_bf16": 0.9990329510061952,
+      "bf16_vs_fp32": 0.9995314242472764,
+      "max_abs_engine_vs_fp32": 0.00213623046875,
+      "norm_engine": 1.0000146324280927,
+      "norm_fp32": 1.0021682910463292,
+      "engine_vs_fp32_pass": true
+    }
+  ],
+  "short_mrl_bf16_vs_fp32": [
+    {
+      "dimension": 64,
+      "bf16_vs_fp32": 0.9999088984404951,
+      "norm_fp32": 0.9996006011217535
+    },
+    {
+      "dimension": 128,
+      "bf16_vs_fp32": 0.99988897907006,
+      "norm_fp32": 1.0015710402649887
+    },
+    {
+      "dimension": 256,
+      "bf16_vs_fp32": 0.9998602735083749,
+      "norm_fp32": 1.0018512252900504
+    },
+    {
+      "dimension": 512,
+      "bf16_vs_fp32": 0.9998313599994875,
+      "norm_fp32": 0.9980817792946121
+    },
+    {
+      "dimension": 1024,
+      "bf16_vs_fp32": 0.9998188060331776,
+      "norm_fp32": 0.9966528578304601
+    },
+    {
+      "dimension": 2048,
+      "bf16_vs_fp32": 0.9998116744209549,
+      "norm_fp32": 1.0006926647137402
+    },
+    {
+      "dimension": 4096,
+      "bf16_vs_fp32": 0.9998149320715473,
+      "norm_fp32": 1.0020650932527042
+    }
+  ],
+  "note": "Engine MRL dims 64..2048 were measured against BF16 reference in t48-omni-9b-text.json (all PASS >=0.99937); engine raw vectors for those dims were not stored, so FP32 engine cosine is reported for native 4096 dims; FP32 reference vectors for all MRL dims are present in references-9b-fp32."
+}

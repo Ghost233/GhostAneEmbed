@@ -1,0 +1,29 @@
+{
+  "dtype": "float32",
+  "device": "cpu",
+  "weights": "official text tensors only (model.language_model.*, 426 tensors, BF16->FP32 on copy; visual/audio never materialized)",
+  "peak_rss_gb": 28.381200384,
+  "cases": {
+    "short_en_weather": {
+      "tokens": 15,
+      "finite": true,
+      "ms": 10413.7,
+      "norm": 1.0020650932527042,
+      "cos_engine_vs_fp32": 0.9996740064915405,
+      "cos_bf16ref_vs_fp32": 0.9998149320715473,
+      "cos_engine_vs_bf16ref": 0.99940165129098,
+      "max_abs_engine_vs_fp32": 0.0017089843999999986
+    },
+    "len_512_en": {
+      "tokens": 512,
+      "finite": true,
+      "ms": 11522.0,
+      "norm": 0.9988949807312653,
+      "cos_engine_vs_fp32": 0.9991283120654578,
+      "cos_bf16ref_vs_fp32": 0.9996093538124078,
+      "cos_engine_vs_bf16ref": 0.998839222741078,
+      "max_abs_engine_vs_fp32": 0.0032348632862500004
+    }
+  },
+  "elapsed_s": 22.1
+}

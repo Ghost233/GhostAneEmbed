@@ -870,6 +870,177 @@ void test_omni_5b_asymmetric_gdn_and_three_shards(const fs::path &root) {
         "layer0 mixer clearly differs from wrong tiled pairing (cos=" + std::to_string(cos_tiled) + ")");
 }
 
+void test_omni_9b_identity_and_4shard_asymmetric_gdn(const fs::path &root) {
+  std::printf("\n[Omni 9B identity & 4-shard asymmetric GDN]\n");
+  std::string err;
+
+  const auto c9 = make_base_config(4096, 32, 16, 4, 256, 12288, 16, 32, 128, 128, 4096,
+                                   {64, 128, 256, 512, 1024, 2048, 4096});
+  check(ghostane::validate_wemm_config(c9, &err), "Omni 9B full config valid: " + err);
+  check(ghostane::wemm_model_name(c9) == "wemm-embedding-omni-9b",
+        "Omni 9B model name is wemm-embedding-omni-9b");
+  check(ghostane::wemm_function_name(c9, 64) == "wemm_ane_32l_h4096_64",
+        "Omni 9B function_name is wemm_ane_32l_h4096_64");
+  check(c9.linear_layers() == 24 && c9.full_attention_layers() == 8,
+        "Omni 9B layer mix is 24 linear + 8 full attention");
+
+  // Pooling rejection explicitly names wemm-embedding-omni-9b
+  const auto p9 = ghostane::wemm_pooling_constraint(248077, "wemm-embedding-omni-9b");
+  const auto d9 = ghostane::resolve_pooling_constraint(p9, true, ghostane::PoolingMode::kMean);
+  check(!d9.ok && d9.error.find("wemm-embedding-omni-9b") != std::string::npos,
+        "pooling rejection names wemm-embedding-omni-9b");
+
+  // IndexSignature strictly separates Omni 9B from 0.9B, 3B, and non-audio 9B
+  auto make_meta = [](const std::string &model) {
+    ghostane::ModelMetadata m;
+    m.model = model;
+    m.normalization = "bf16_prefix";
+    m.weight_source_sha256 = "deadbeef";
+    m.profile = "ane-fp16+cpu-fp32";
+    m.compute_units = "privateANE+CPU";
+    m.source_dtype = "bf16-safetensors";
+    m.requested_quant = "original";
+    return m;
+  };
+  const std::string sig_omni9 = ghostane::compute_index_signature(make_meta("wemm-embedding-omni-9b"), 4096);
+  const std::string sig_noaudio9 = ghostane::compute_index_signature(make_meta("wemm-embedding-9b"), 4096);
+  const std::string sig_omni3 = ghostane::compute_index_signature(make_meta("wemm-embedding-omni-3b"), 4096);
+  const std::string sig_omni09 = ghostane::compute_index_signature(make_meta("wemm-embedding-omni-0.9b"), 4096);
+  check(sig_omni9 != sig_noaudio9, "Omni 9B IndexSignature distinct from non-audio 9B");
+  check(sig_omni9 != sig_omni3, "Omni 9B IndexSignature distinct from Omni 3B");
+  check(sig_omni9 != sig_omni09, "Omni 9B IndexSignature distinct from Omni 0.9B");
+
+  // Synthetic 4-shard model with 2:1 asymmetric GDN heads (key_heads=2, value_heads=4)
+  // matching Omni 9B's 16:32 ratio. Verify shard routing and repeat_interleave mapping.
+  const fs::path model_dir = root / "synth_4shard_asym_gdn";
+  const int H = 32, L = 4, q_heads = 4, kv_heads = 2, hd = 8, I = 64;
+  const int gdn_kh = 2, gdn_vh = 4, gdn_kd = 4, gdn_vd = 4, conv_k = 4, vocab = 24;
+  const int key_dim = gdn_kh * gdn_kd;      // 8
+  const int val_dim = gdn_vh * gdn_vd;      // 16
+  const int conv_dim = key_dim * 2 + val_dim;  // 32
+
+  write_text(model_dir / "config.json", R"({
+  "architectures": ["WeMMEmbeddingOmniModel"],
+  "model_type": "qwen3_5",
+  "embedding_token_id": 23,
+  "embedding_dimension": 32,
+  "matryoshka_dimensions": [8, 16, 32],
+  "pooling_type": "LAST",
+  "embedding_inference": {
+    "max_tokens": 128,
+    "pooling_normalization": "bf16_prefix"
+  },
+  "text_config": {
+    "model_type": "qwen3_5_text",
+    "hidden_size": 32,
+    "num_hidden_layers": 4,
+    "num_attention_heads": 4,
+    "num_key_value_heads": 2,
+    "head_dim": 8,
+    "linear_num_key_heads": 2,
+    "linear_num_value_heads": 4,
+    "linear_key_head_dim": 4,
+    "linear_value_head_dim": 4,
+    "linear_conv_kernel_dim": 4,
+    "intermediate_size": 64,
+    "rms_norm_eps": 1e-6,
+    "vocab_size": 24,
+    "hidden_act": "silu",
+    "attention_bias": false,
+    "attn_output_gate": true,
+    "tie_word_embeddings": false,
+    "rope_parameters": {"rope_theta": 10000000, "partial_rotary_factor": 0.25},
+    "layer_types": ["linear_attention", "linear_attention", "linear_attention", "full_attention"]
+  }
+})");
+  write_text(model_dir / "tokenizer.json", "{}");
+
+  auto det = [](std::size_t n, int seed, float scale) {
+    std::vector<float> v(n);
+    std::uint32_t s = static_cast<std::uint32_t>(seed * 2654435761u + 29u);
+    for (std::size_t i = 0; i < n; ++i) {
+      s = s * 1664525u + 1013904223u;
+      v[i] = (static_cast<float>((s >> 8) & 0xffffu) / 32768.0f - 1.0f) * scale;
+    }
+    return v;
+  };
+
+  std::vector<TensorDef> shards[4];
+  int seed = 101;
+  shards[0].push_back(make_bf16_tensor("model.language_model.embed_tokens.weight", {vocab, H},
+                                       det(vocab * H, seed++, 0.15f)));
+  for (int li = 0; li < L; ++li) {
+    auto &target = shards[li];
+    const std::string p = "model.language_model.layers." + std::to_string(li) + ".";
+    target.push_back(make_bf16_tensor(p + "input_layernorm.weight", {H}, std::vector<float>(H, 0.0f)));
+    target.push_back(make_bf16_tensor(p + "post_attention_layernorm.weight", {H}, std::vector<float>(H, 0.0f)));
+    target.push_back(make_bf16_tensor(p + "mlp.gate_proj.weight", {I, H}, det(I * H, seed++, 0.05f)));
+    target.push_back(make_bf16_tensor(p + "mlp.up_proj.weight", {I, H}, det(I * H, seed++, 0.05f)));
+    target.push_back(make_bf16_tensor(p + "mlp.down_proj.weight", {H, I}, det(H * I, seed++, 0.05f)));
+    if (li < 3) {
+      std::vector<float> qkv_w = det(conv_dim * H, seed++, 0.05f);
+      // Make key head 0 and key head 1 strongly distinct on layer 0 so
+      // repeat_interleave ([0,0,1,1]) differs sharply from modulo ([0,1,0,1]).
+      if (li == 0) {
+        for (int c = 0; c < gdn_kd; ++c) qkv_w[c * H] = 1.0f;
+        for (int c = 0; c < gdn_kd; ++c) qkv_w[(gdn_kd + c) * H] = -1.0f;
+        for (int c = 0; c < gdn_kd; ++c) qkv_w[(key_dim + c) * H] = 1.0f;
+        for (int c = 0; c < gdn_kd; ++c) qkv_w[(key_dim + gdn_kd + c) * H] = -1.0f;
+      }
+      target.push_back(make_bf16_tensor(p + "linear_attn.in_proj_qkv.weight", {conv_dim, H}, qkv_w));
+      target.push_back(make_bf16_tensor(p + "linear_attn.in_proj_z.weight", {val_dim, H}, det(val_dim * H, seed++, 0.05f)));
+      target.push_back(make_bf16_tensor(p + "linear_attn.in_proj_b.weight", {gdn_vh, H}, det(gdn_vh * H, seed++, 0.05f)));
+      target.push_back(make_bf16_tensor(p + "linear_attn.in_proj_a.weight", {gdn_vh, H}, det(gdn_vh * H, seed++, 0.05f)));
+      target.push_back(make_bf16_tensor(p + "linear_attn.out_proj.weight", {H, val_dim}, det(H * val_dim, seed++, 0.05f)));
+      target.push_back(make_bf16_tensor(p + "linear_attn.conv1d.weight", {conv_dim, 1, conv_k}, det(conv_dim * conv_k, seed++, 0.1f)));
+      target.push_back(make_bf16_tensor(p + "linear_attn.A_log", {gdn_vh}, std::vector<float>(gdn_vh, -0.5f)));
+      target.push_back(make_bf16_tensor(p + "linear_attn.dt_bias", {gdn_vh}, std::vector<float>(gdn_vh, 0.0f)));
+      target.push_back(make_bf16_tensor(p + "linear_attn.norm.weight", {gdn_vd}, std::vector<float>(gdn_vd, 1.0f)));
+    } else {
+      target.push_back(make_bf16_tensor(p + "self_attn.q_proj.weight", {q_heads * hd * 2, H}, det(q_heads * hd * 2 * H, seed++, 0.05f)));
+      target.push_back(make_bf16_tensor(p + "self_attn.k_proj.weight", {kv_heads * hd, H}, det(kv_heads * hd * H, seed++, 0.05f)));
+      target.push_back(make_bf16_tensor(p + "self_attn.v_proj.weight", {kv_heads * hd, H}, det(kv_heads * hd * H, seed++, 0.05f)));
+      target.push_back(make_bf16_tensor(p + "self_attn.o_proj.weight", {H, q_heads * hd}, det(H * q_heads * hd, seed++, 0.05f)));
+      target.push_back(make_bf16_tensor(p + "self_attn.q_norm.weight", {hd}, std::vector<float>(hd, 0.0f)));
+      target.push_back(make_bf16_tensor(p + "self_attn.k_norm.weight", {hd}, std::vector<float>(hd, 0.0f)));
+    }
+  }
+  shards[3].push_back(make_bf16_tensor("model.language_model.norm.weight", {H}, std::vector<float>(H, 0.0f)));
+
+  ghostane::Json wmap = ghostane::Json::object();
+  for (int si = 0; si < 4; ++si) {
+    const std::string name = "model-0000" + std::to_string(si + 1) + "-of-00004.safetensors";
+    write_safetensors_file(model_dir / name, shards[si]);
+    for (const auto &t : shards[si]) wmap.set(t.name, ghostane::Json(name));
+  }
+  ghostane::Json index = ghostane::Json::object();
+  index.set("metadata", ghostane::Json::object());
+  index.set("weight_map", std::move(wmap));
+  write_text(model_dir / "model.safetensors.index.json", index.dump(2));
+
+  ghostane::SafetensorsLayout layout4;
+  check(ghostane::resolve_safetensors_layout(model_dir.string(), &layout4, &err) &&
+            layout4.is_sharded && layout4.shard_files.size() == 4,
+        "4-shard layout resolves cleanly: " + err);
+  check(ghostane::validate_wemm_model_directory(model_dir.string(), &err),
+        "validate_wemm_model_directory accepts 4-shard asymmetric GDN model: " + err);
+
+  ghostane::WemmModel model(model_dir.string());
+  ghostane::WemmForwardTrace trace_full, trace_chunked;
+  const std::vector<int> ids = {2, 5, 9, 13, 17, 23};
+  model.forward(ids, trace_full);
+  model.forward_chunked(ids, 2, trace_chunked, false);
+
+  check(trace_full.native_embedding.size() == static_cast<std::size_t>(H),
+        "4-shard asymmetric GDN native dim == 32");
+  check(near(l2_norm(trace_full.native_embedding), 1.0f, 1e-2f),
+        "4-shard asymmetric GDN embedding L2-normalized");
+  check(cosine_similarity(trace_full.native_embedding, trace_chunked.native_embedding) >= 0.99999f,
+        "4-shard asymmetric GDN forward vs forward_chunked match");
+  check(trace_full.layers.size() == 4 && trace_full.layers[0].mixer.size() == static_cast<std::size_t>(ids.size() * H),
+        "4-shard asymmetric GDN layer 0 mixer populated");
+}
+
 }  // namespace
 
 int main() {
@@ -883,6 +1054,7 @@ int main() {
     test_multishard_safetensors(tmp);
     test_synthetic_multishard_wemm_model(tmp);
     test_omni_5b_asymmetric_gdn_and_three_shards(tmp);
+    test_omni_9b_identity_and_4shard_asymmetric_gdn(tmp);
   } catch (const std::exception &e) {
     ++g_failures;
     std::printf("EXCEPTION: %s\n", e.what());

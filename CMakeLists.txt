@@ -316,6 +316,11 @@ if(BUILD_TESTING)
       "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>/tokenizer.json"
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/wemm_tokenizer_cases.json")
 
+  add_executable(wemm_tokenizer_normalizer_tests tests/wemm_tokenizer_normalizer_tests.cpp)
+  target_link_libraries(wemm_tokenizer_normalizer_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_tokenizer_normalizer_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_tokenizer_normalizer COMMAND wemm_tokenizer_normalizer_tests)
+
   add_executable(wemm_selfcheck_tests tests/wemm_selfcheck_tests.cpp)
   target_link_libraries(wemm_selfcheck_tests PRIVATE ghostane_core)
   target_compile_options(wemm_selfcheck_tests PRIVATE -Wall -Wextra -Wpedantic)
