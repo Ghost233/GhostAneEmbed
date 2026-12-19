@@ -118,9 +118,6 @@ const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend b
 AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
   AneQuantPolicy policy;
   policy.requested_quant = ane_quant_mode_name(mode);
-  if (mode == AneQuantMode::kW4A16 && backend == AneQuantBackend::kGemmaCoreMl) {
-    throw std::invalid_argument("option '--ane-quant w4a16' is not supported by the Gemma Core ML backend");
-  }
   if (mode == AneQuantMode::kW8A16 && backend == AneQuantBackend::kGemmaCoreMl) {
     policy.source_dtype = kGemmaSourceDtype;
     policy.effective_profile = kGemmaW8A16EffectiveProfile;
@@ -132,10 +129,7 @@ AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
     policy.weight_storage = "int8-per-output-channel-affine-coreml-constexpr-affine-dequantize";
     return policy;
   }
-  if (mode == AneQuantMode::kW4A16) {
-    if (backend != AneQuantBackend::kGemmaCoreMl) {
-      throw std::logic_error("w4a16 is not supported by the WeMM ANE backend");
-    }
+  if (mode == AneQuantMode::kW4A16 && backend == AneQuantBackend::kGemmaCoreMl) {
     policy.source_dtype = kGemmaSourceDtype;
     policy.effective_profile = kGemmaW4A16EffectiveProfile;
     policy.weight_conversion =
