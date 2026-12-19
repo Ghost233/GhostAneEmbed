@@ -1319,7 +1319,7 @@ void test_wemm_bf16_prefix_batch_isolation_and_options() {
   const std::vector<MalformedBatch> malformed = {
       {R"({"input":["alpha",42],"dimensions":64})", "string batch element at index 1"},
       {R"({"input":["alpha","beta",null],"dimensions":64})", "string batch element at index 2"},
-      {R"({"input":["alpha",{"text":"beta"}],"dimensions":64})", "string batch element at index 1"},
+      {R"({"input":["alpha",true],"dimensions":64})", "string batch element at index 1"},
   };
   for (const MalformedBatch &mb : malformed) {
     const auto rejected = post(mb.body, &backend);
