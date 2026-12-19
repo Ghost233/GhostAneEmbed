@@ -1,0 +1,533 @@
+{
+  "format": "ghostane-embed-t53c-coreml-auto-evidence/1",
+  "issue": {
+    "repo": "Ghost233/GhostAneEmbed",
+    "number": 75,
+    "title": "[T53c] Core ML 自动选档联验",
+    "parent": "Ghost233/Ghost233HomeRepo#13",
+    "user_story": 14
+  },
+  "branch": "issue/75-t53c-coreml-auto-quant",
+  "base_head": "4e0cd76",
+  "engine_binary": {
+    "path": "build/ghost-ane-embed",
+    "sha256": "0031a17f7f0d89d033e63cc0bfe651b1cbcbbe94e596fc69d5390e99da46dd3c"
+  },
+  "blackbox_binary": {
+    "path": "build/ane_quant_coreml_auto_blackbox_tests",
+    "sha256": "59726062a960b772b7b380a3abe5a7ad657499dc16fd84d8d10da2028c5eb682"
+  },
+  "host": {
+    "chip": "Apple M5 Pro",
+    "hw_model": "Mac17,8",
+    "machine": "arm64",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "environment": {
+    "home": "/tmp/ghostane-t53c-home",
+    "tmpdir": "/tmp/ghostane-t53c-tmp",
+    "cache_dir": "/Volumes/外挂/cache/ghostane-t53c-cache/evidence",
+    "official_source": "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+    "prebuilt_source": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+    "official_reference": "tools/gemma_embedding_reference/references/google-embeddinggemma-2",
+    "w4_reference": "tools/t31a_reference/references/w4a16-cpu-fp32-dequantized",
+    "input_version": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+    "prebuilt_input_version": "010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec",
+    "device_identity": "Apple M5 Pro"
+  },
+  "reference_hashes": {
+    "tools/gemma_embedding_reference/references/google-embeddinggemma-2/cases.json": "90775a092247503c9934110903d00e376bd512ac3347bbe23fcff9443c71a3b1",
+    "tools/t31a_reference/references/w4a16-cpu-fp32-dequantized/cases.json": "575a068d657c944b4fb6881825443b2b6b970a20926ddebd0e0a4f03b0b749d9",
+    "docs/evidence/t53c-records/all-four-qualified.json": "dcd0229f4f23598ba10fbc8579a1e667ab00b3ef2f03e5159e15467fbc35694f"
+  },
+  "rules": {
+    "coreml_implemented_profiles": [
+      "fp16",
+      "w8a16",
+      "w8a8",
+      "w4a16"
+    ],
+    "wemm_implemented_profiles": [
+      "ane-fp16+cpu-fp32"
+    ],
+    "source_scoped_profiles": {
+      "official_safetensors": [
+        "fp16",
+        "w8a16",
+        "w8a8",
+        "w4a16"
+      ],
+      "prebuilt_coreml": [
+        "fp16"
+      ],
+      "gguf": [
+        "fp16"
+      ],
+      "mlx": [
+        "fp16"
+      ],
+      "wemm_any_source": [
+        "ane-fp16+cpu-fp32"
+      ]
+    },
+    "record_match": [
+      "backend",
+      "model",
+      "input_version",
+      "device contains current chip identity"
+    ],
+    "thresholds": {
+      "fp16_official": 0.999,
+      "w8a16_official": 0.995,
+      "w8a8_official": 0.995,
+      "w4a16_same_source_cpu_fp32_dequantized": 0.995
+    },
+    "fallback_baseline": "fp16 fidelity original policy with requested_quant=auto",
+    "explicit_precedence": [
+      "original",
+      "fp16",
+      "w8a16",
+      "w8a8",
+      "w4a16"
+    ]
+  },
+  "fixtures": {
+    "directory": "docs/evidence/t53c-records",
+    "provenance": "docs/evidence/t53c-records/README.md",
+    "measured_replay_values": {
+      "fp16": {
+        "reference": "official-pytorch-fp32",
+        "min_cosine": 0.999984093537,
+        "p50_ms": 4.206,
+        "throughput_vectors_per_second": 265.615
+      },
+      "w8a16": {
+        "reference": "official-pytorch-fp32",
+        "min_cosine": 0.999654203116,
+        "p50_ms": 3.986,
+        "throughput_vectors_per_second": 274.077
+      },
+      "w8a8": {
+        "reference": "official-pytorch-fp32",
+        "min_cosine": 0.996606041,
+        "p50_ms": 4.49,
+        "throughput_vectors_per_second": 247.871
+      },
+      "w4a16": {
+        "reference": "same-source-cpu-fp32-dequantized",
+        "min_cosine": 0.999984291969,
+        "p50_ms": 3.912,
+        "throughput_vectors_per_second": 293.39
+      }
+    },
+    "note": "Replay values from T29a/T30a/T31a measured evidence; rejection/damage/device/source fixtures are synthetic probes explicitly marked not new hardware measurements."
+  },
+  "pure_unit": {
+    "command": "HOME=/tmp/ghostane-t53c-home CFFIXED_USER_HOME=/tmp/ghostane-t53c-home TMPDIR=/tmp/ghostane-t53c-tmp ./build/ane_quant_coreml_auto_tests",
+    "checks": 57,
+    "failures": 0,
+    "exit_code": 0,
+    "updated_regression": {
+      "ane_quant_auto_tests": {
+        "checks": 104,
+        "failures": 0,
+        "exit_code": 0
+      },
+      "ane_quant_tests": {
+        "checks": 196,
+        "failures": 0,
+        "exit_code": 0
+      }
+    },
+    "pure_ctest": {
+      "selected": 16,
+      "passed": 16,
+      "exit_code": 0,
+      "tests": [
+        "ane_quant_coreml_auto",
+        "ane_quant_auto",
+        "ane_quant",
+        "model_metadata",
+        "embedding_http",
+        "cli_long_text",
+        "pooling",
+        "selfcheck_cli",
+        "metrics",
+        "instance_alias",
+        "coreml_w8a16",
+        "coreml_w8a8",
+        "coreml_w4a16",
+        "ane_w8a16",
+        "ane_w8a8",
+        "ane_w4a16"
+      ]
+    },
+    "logs": [
+      "docs/evidence/t53c-coreml-auto-quant.unit-tests.txt",
+      "docs/evidence/t53c-coreml-auto-quant.pure-ctest.txt"
+    ]
+  },
+  "blackbox": {
+    "command": "HOME=/tmp/ghostane-t53c-home CFFIXED_USER_HOME=/tmp/ghostane-t53c-home TMPDIR=/tmp/ghostane-t53c-tmp ./build/ane_quant_coreml_auto_blackbox_tests ./build/ghost-ane-embed /Volumes/外挂/cache/gemma-official/google-embeddinggemma-2 tools/gemma_embedding_reference/references/google-embeddinggemma-2 tools/t31a_reference/references/w4a16-cpu-fp32-dequantized /Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane /Volumes/外挂/cache/ghostane-t53c-cache/evidence",
+    "checks": 186,
+    "failures": 0,
+    "exit_code": 0,
+    "log": "docs/evidence/t53c-coreml-auto-quant.blackbox-tests.txt",
+    "official_source_readonly_snapshot_unchanged": true,
+    "scenarios": [
+      {
+        "id": "auto-no-records",
+        "input": [
+          "--ane-quant",
+          "auto"
+        ],
+        "expected": "fallback-original/no-records-source to fp16; official cosine >=0.999; auto isolated cache/signature",
+        "actual": "fallback-original/no-records-source; input_version=6a18f907...; min native cosine=0.999984093537; MRL mins 128/256/512/768=0.999989869674/0.999986831188/0.999985529454/0.999984093537; ready=69131.25ms; cache key=a415ca86... profile=fp16; vectors equal explicit original max_abs_diff=0.0",
+        "result": "PASS"
+      },
+      {
+        "id": "explicit-original",
+        "input": [
+          "--ane-quant",
+          "original"
+        ],
+        "expected": "requested_quant=original, actual fp16, no quant_selection; cache/signature isolated from auto; vectors equal auto fallback",
+        "actual": "requested_quant=original; no quant_selection; cache key=78f3bbca... vs auto a415ca86...; preimage = auto preimage minus |requested_quant=auto; all MRL signatures differ; vectors max_abs_diff=0.0; ready=90728.31ms",
+        "result": "PASS"
+      },
+      {
+        "id": "auto-reject-accuracy-gates",
+        "input": [
+          "--ane-quant",
+          "auto",
+          "--ane-quant-records",
+          "docs/evidence/t53c-records/reject-accuracy-and-gates.json"
+        ],
+        "expected": "reject fp16/w8a16/w4a16 below thresholds and w8a8 gates-failed; fallback fp16; reuse auto fp16 cache",
+        "actual": "fallback-original/no-qualified-profiles; total=4 matching=4 unique=4 qualified=0 rejected=4 (fp16/w8a16/w4a16 accuracy-below-threshold, w8a8 accuracy-gates-failed); cache hit/compile_calls=0 key=a415ca86...; vectors diff=0.0",
+        "result": "PASS"
+      },
+      {
+        "id": "auto-damaged-records",
+        "input": [
+          "--ane-quant",
+          "auto",
+          "--ane-quant-records",
+          "docs/evidence/t53c-records/damaged-records.json"
+        ],
+        "expected": "damaged records missing accuracy/performance or zero p50 rejected; fallback fp16",
+        "actual": "fallback-original/no-qualified-profiles; total=3 matching=3 unique=3 qualified=0 rejected=3 (missing-accuracy, missing-performance, invalid-performance); cache hit key=a415ca86...; vectors diff=0.0",
+        "result": "PASS"
+      },
+      {
+        "id": "auto-wrong-device",
+        "input": [
+          "--ane-quant",
+          "auto",
+          "--ane-quant-records",
+          "docs/evidence/t53c-records/wrong-device.json"
+        ],
+        "expected": "Apple M4 Max record filtered; fallback no-matching-records to fp16",
+        "actual": "fallback-original/no-matching-records; total=1 matching=0 unique=0 rejected=0; quant_selection device=Apple M5 Pro; detail names current device; cache hit; vectors diff=0.0",
+        "result": "PASS"
+      },
+      {
+        "id": "auto-wrong-source",
+        "input": [
+          "--ane-quant",
+          "auto",
+          "--ane-quant-records",
+          "docs/evidence/t53c-records/wrong-source.json"
+        ],
+        "expected": "other input_version record filtered; fallback no-matching-records to fp16",
+        "actual": "fallback-original/no-matching-records; total=1 matching=0 unique=0 rejected=0; cache hit; vectors diff=0.0",
+        "result": "PASS"
+      },
+      {
+        "id": "malformed-missing-record-files",
+        "input": [
+          "--ane-quant",
+          "auto",
+          "--ane-quant-records",
+          "<missing|malformed JSON|bad format|missing effective_profile>"
+        ],
+        "expected": "exit code 1 before listening with explicit diagnostic",
+        "actual": "4/4 exit 1 without 'listening on', diagnostics name cannot read/invalid JSON/format/effective_profile",
+        "result": "PASS"
+      },
+      {
+        "id": "auto-select-w4a16",
+        "input": [
+          "--ane-quant",
+          "auto",
+          "--ane-quant-records",
+          "docs/evidence/t53c-records/all-four-qualified.json"
+        ],
+        "expected": "select fastest qualified w4a16; real W4A16 conversion/policy; vectors vs same-source CPU FP32 dequantized >=0.995 native+MRL; isolated auto cache/signature",
+        "actual": "selected/fastest-qualified-profile/profile=w4a16; qualified order [w4a16,w8a16,fp16,w8a8]; rejected=[]; native min cosine=0.999984660246; MRL mins 128/256/512/768=0.999989751875/0.999985538743/0.999984291969/0.999984660246; weight_precision=int4-per-output-channel-symmetric, activation_precision=fp16, weight_quantization=constexpr_blockwise_shift_scale-int4-symmetric-per-output-channel, weight_conversion contains w4a16 constexpr_blockwise_shift_scale; modalities=[text]; cache key=594901c67ba6df7d7fd0ded6655db7ae962de4077fb16e671076609147077704 miss/compile_calls=1; manifest requested_quant=auto profile=w4a16 source.sha256=input_version; ready=73812.09ms",
+        "result": "PASS"
+      },
+      {
+        "id": "auto-select-w4a16-warm-rerun",
+        "input": [
+          "same as auto-select-w4a16"
+        ],
+        "expected": "cache hit/load/compile_calls=0; same vectors/profile/signature/selection",
+        "actual": "ready=7885.12ms; cache hit/load/compile_calls=0 key=594901c6...; same actual profile/IndexSignature/quant_selection; vectors max_abs_diff=0.0; SIGTERM exit 0",
+        "result": "PASS"
+      },
+      {
+        "id": "auto-select-w8a16",
+        "input": [
+          "--ane-quant",
+          "auto",
+          "--ane-quant-records",
+          "docs/evidence/t53c-records/select-w8a16.json"
+        ],
+        "expected": "reject w4a16 invalid official reference; select measured w8a16; real W8A16 policy; official native+MRL cosine >=0.995; isolated cache/signature",
+        "actual": "selected w8a16; qualified order [w8a16,fp16,w8a8]; rejected w4a16 invalid-accuracy-reference; native min cosine=0.999654203116; MRL mins 128/256/512/768=0.999797228626/0.999711368037/0.999657255113/0.999654203116; weight_precision=int8-per-output-channel-affine, activation_precision=fp16, weight_quantization=constexpr_affine_dequantize-int8-symmetric-per-output-channel; modalities=[text]; cache key=0cd0df756246365456b56e153f39c7b25abd53b83d77fa06bd66b55542d51316 miss/compile_calls=1; ready=73938.91ms",
+        "result": "PASS"
+      },
+      {
+        "id": "auto-select-w8a8",
+        "input": [
+          "--ane-quant",
+          "auto",
+          "--ane-quant-records",
+          "docs/evidence/t53c-records/select-w8a8.json"
+        ],
+        "expected": "select w8a8; real W8A8 weight+activation calibrated policy; official native+MRL cosine >=0.995; isolated cache/signature",
+        "actual": "selected w8a8; total=1 matching=1 unique=1 qualified=1 rejected=0; native min cosine=0.996606041009; MRL mins 128/256/512/768=0.998044789193/0.996807614750/0.996722138117/0.996606041009; weight_precision=int8-per-output-channel-affine, activation_precision=int8-per-input-channel-affine, weight_quantization=constexpr_affine_dequantize-int8-symmetric-per-output-channel, activation_quantization=quantize-dequantize-int8-symmetric-per-input-channel, activation_scale_decomposition nonempty; modalities=[text]; cache key=527239ae8d40917d8e24ca9f5959bef70fe6090f1b8a8dab28fd7072de4f0c78 miss/compile_calls=1; ready=85023.74ms",
+        "result": "PASS"
+      },
+      {
+        "id": "explicit-w8a16-with-faster-records",
+        "input": [
+          "--ane-quant",
+          "w8a16",
+          "--ane-quant-records",
+          "docs/evidence/t53c-records/all-four-qualified.json"
+        ],
+        "expected": "explicit w8a16 wins over faster w4a16 records; no quant_selection; isolated explicit cache/signature; vectors equal auto w8a16",
+        "actual": "requested_quant=w8a16, effective_profile/profile=w8a16, no quant_selection; cache key=ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c != auto w8a16 0cd0df75...; manifest requested_quant=w8a16 profile=w8a16; IndexSignature differs; native min cosine=0.999654203116; vectors equal auto w8a16 worst diff=0.000000; SIGTERM exit 0",
+        "result": "PASS"
+      },
+      {
+        "id": "prebuilt-auto-no-records",
+        "input": [
+          "-m",
+          "<prebuilt junmo-k>",
+          "--ane-quant",
+          "auto"
+        ],
+        "expected": "prebuilt honest range: auto fallback fp16 fidelity; isolated prebuilt cache/signature; official cosine >=0.999",
+        "actual": "fallback-original/no-records-source; requested_quant=auto effective_profile=fp16; source_dtype=fp16-mlprogram+bf16-embedding-table; cache key=b776694da6e865c6a4e043af4b548faac6d1021eabbf177b359584900d6ee0a2 profile=fp16 differs from official auto key; manifest requested_quant=auto profile=fp16 source.sha256=prebuilt input_version; native min cosine=0.999984093537; ready=66111.33ms",
+        "result": "PASS"
+      },
+      {
+        "id": "prebuilt-auto-lowbit-records",
+        "input": [
+          "-m",
+          "<prebuilt junmo-k>",
+          "--ane-quant",
+          "auto",
+          "--ane-quant-records",
+          "<temp 3 low-bit records>"
+        ],
+        "expected": "w8a16/w8a8/w4a16 excluded as profile-not-implemented; fallback fp16; reuse prebuilt auto fp16 cache",
+        "actual": "fallback-original/no-implemented-profiles; total=3 matching=3 unique=3 qualified=0 rejected=3 (w8a16/w8a8/w4a16 profile-not-implemented); cache hit/load/compile_calls=0 on prebuilt key b776694d...; native min cosine=0.999984093537; ready=8123.95ms",
+        "result": "PASS"
+      },
+      {
+        "id": "readonly-source",
+        "input": [
+          "all official-source runs"
+        ],
+        "expected": "official read-only safetensors source inventory/size/mtime unchanged",
+        "actual": "snapshot equal after all runs",
+        "result": "PASS"
+      }
+    ]
+  },
+  "observed_artifacts": {
+    "note": "IndexSignatures were derived from cache artifacts using the documented preimage; auto w4a16 matched the live /props signature byte-for-byte and explicit w8a16 matched T29a/T31a continuity.",
+    "profiles": [
+      {
+        "mode": "auto",
+        "requested_quant": "auto",
+        "effective_profile": "fp16",
+        "cache_key": "a415ca860792de47863fe9182e971ea067c50324c112a8905589de14cd4e034e",
+        "index_signature": "a8d5516bf71f1fd390e50b4c41ed1945b72b76c2cb63d86ed6a97c666bd40abf",
+        "weight_source_sha256": "48491c6e1f6cf13e6683668175718d05069067eda54eb5a05f407423ba9d2e87",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "decision": "fallback-original/no-records-source",
+        "min_cosine": 0.999984093537,
+        "reference": "official-pytorch-fp32"
+      },
+      {
+        "mode": "auto",
+        "requested_quant": "auto",
+        "effective_profile": "w4a16",
+        "cache_key": "594901c67ba6df7d7fd0ded6655db7ae962de4077fb16e671076609147077704",
+        "index_signature": "846e390defb7baf4338d82a7cb310f1dda5f2234d4763c62595356a7ff5bd82d",
+        "weight_source_sha256": "dc3b397f5fc4a6041c784435668e5d03fcfedb682ba6e031dac71ff67b349360",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=dc3b397f5fc4a6041c784435668e5d03fcfedb682ba6e031dac71ff67b349360|profile=w4a16|compute_units=cpuAndNeuralEngine|requested_quant=auto",
+        "weight_precision": "int4-per-output-channel-symmetric",
+        "activation_precision": "fp16",
+        "weight_quantization": "constexpr_blockwise_shift_scale-int4-symmetric-per-output-channel",
+        "decision": "selected/fastest-qualified-profile",
+        "min_cosine": 0.999984660246,
+        "reference": "same-source-cpu-fp32-dequantized"
+      },
+      {
+        "mode": "auto",
+        "requested_quant": "auto",
+        "effective_profile": "w8a16",
+        "cache_key": "0cd0df756246365456b56e153f39c7b25abd53b83d77fa06bd66b55542d51316",
+        "index_signature": "858572d6c575971ff38bd9d90c2b319258f0bdeb595e7c2b9b724ead60f8ba4e",
+        "weight_source_sha256": "778e421540e3ac164618a1b5b6a829c4323ea68b4f6cb298545241ed1beac4e7",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=778e421540e3ac164618a1b5b6a829c4323ea68b4f6cb298545241ed1beac4e7|profile=w8a16|compute_units=cpuAndNeuralEngine|requested_quant=auto",
+        "weight_precision": "int8-per-output-channel-affine",
+        "activation_precision": "fp16",
+        "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+        "decision": "selected/fastest-qualified-profile",
+        "min_cosine": 0.999654203116,
+        "reference": "official-pytorch-fp32"
+      },
+      {
+        "mode": "auto",
+        "requested_quant": "auto",
+        "effective_profile": "w8a8",
+        "cache_key": "527239ae8d40917d8e24ca9f5959bef70fe6090f1b8a8dab28fd7072de4f0c78",
+        "index_signature": "5b08ff201928ff622ad3069d8d464a93dbac05afae7c442d99262b26499d0aad",
+        "weight_source_sha256": "45353c5f6dfddd655fea0b9b7af51530f6905b3ee394d9efb99b2ad282392017",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=45353c5f6dfddd655fea0b9b7af51530f6905b3ee394d9efb99b2ad282392017|profile=w8a8|compute_units=cpuAndNeuralEngine|requested_quant=auto",
+        "weight_precision": "int8-per-output-channel-affine",
+        "activation_precision": "int8-per-input-channel-affine",
+        "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+        "activation_quantization": "quantize-dequantize-int8-symmetric-per-input-channel",
+        "decision": "selected/fastest-qualified-profile",
+        "min_cosine": 0.996606041009,
+        "reference": "official-pytorch-fp32"
+      },
+      {
+        "mode": "explicit",
+        "requested_quant": "original",
+        "effective_profile": "fp16",
+        "cache_key": "78f3bbca893b3d901aff2937a45ce24db4682ccc62e4454a79c2c14c9bdf3e3f",
+        "index_signature": "37f775a4e983c437af2bc823b5d4d5c69398f76ae2670669aaf8f0da6075d5c9",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none"
+      },
+      {
+        "mode": "explicit",
+        "requested_quant": "w8a16",
+        "effective_profile": "w8a16",
+        "cache_key": "ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c",
+        "index_signature": "9446b3a55c7f41c8df55c221de06e4d9b47b28fb43d8be75e16a5936693d1ac9",
+        "weight_precision": "int8-per-output-channel-affine",
+        "activation_precision": "fp16",
+        "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel"
+      },
+      {
+        "mode": "auto-prebuilt",
+        "requested_quant": "auto",
+        "effective_profile": "fp16",
+        "cache_key": "b776694da6e865c6a4e043af4b548faac6d1021eabbf177b359584900d6ee0a2",
+        "index_signature": "9f381d534c2183f90ae50e48efbcd204585731871e1a1b7a60af6b65d6aa4bfa",
+        "source_input_version": "010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "decision": "fallback-original/no-records-source"
+      }
+    ]
+  },
+  "live_auto_w4a16": {
+    "pid": 25518,
+    "port": 62416,
+    "exit_code": 0,
+    "pid_reclaimed": true,
+    "ghost_ane_procs_after": 0,
+    "cache_decision": "hit",
+    "cache_key": "594901c67ba6df7d7fd0ded6655db7ae962de4077fb16e671076609147077704",
+    "compile_calls": 0,
+    "compute_plan": "function=main ops=4784; neural_engine ops=4322 weight=1.000000; unassigned ops=462 weight=0.000000",
+    "requested_quant": "auto",
+    "effective_profile": "w4a16",
+    "profile": "w4a16",
+    "source_dtype": "bf16-safetensors",
+    "weight_precision": "int4-per-output-channel-symmetric",
+    "activation_precision": "fp16",
+    "weight_quantization": "constexpr_blockwise_shift_scale-int4-symmetric-per-output-channel",
+    "weight_conversion": "read-only-official-safetensors-to-coreml-w4a16-int4-per-output-channel-constexpr_blockwise_shift_scale-fp16-activation",
+    "modalities": [
+      "text"
+    ],
+    "index_signature": "846e390defb7baf4338d82a7cb310f1dda5f2234d4763c62595356a7ff5bd82d",
+    "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=embeddinggemma-2|dimensions=768|normalization=l2|weight_source_sha256=dc3b397f5fc4a6041c784435668e5d03fcfedb682ba6e031dac71ff67b349360|profile=w4a16|compute_units=cpuAndNeuralEngine|requested_quant=auto",
+    "quant_selection": {
+      "decision": "selected",
+      "reason": "fastest-qualified-profile",
+      "selected_profile": "w4a16",
+      "device": "Apple M5 Pro",
+      "total_records": 4,
+      "matching_records": 4,
+      "unique_profiles": 4,
+      "qualified_profiles": [
+        "w4a16",
+        "w8a16",
+        "fp16",
+        "w8a8"
+      ],
+      "rejected_count": 0
+    },
+    "embedding_768": {
+      "status": 200,
+      "dimensions": 768,
+      "finite": true,
+      "l2_norm": 1.000000004051443,
+      "requested_quant": "auto",
+      "effective_profile": "w4a16",
+      "index_signature": "846e390defb7baf4338d82a7cb310f1dda5f2234d4763c62595356a7ff5bd82d"
+    },
+    "ioreg_H1xANELoadBalancer_pid_match_lines": 1,
+    "files": [
+      "docs/evidence/t53c-live-w4a16.service.log",
+      "docs/evidence/t53c-live-w4a16.props.json",
+      "docs/evidence/t53c-live-w4a16.models.json",
+      "docs/evidence/t53c-live-w4a16.embedding.json",
+      "docs/evidence/t53c-live-w4a16.ioreg-H1xANELoadBalancer.txt",
+      "docs/evidence/t53c-live-w4a16.ioreg-H11ANEIn.txt"
+    ]
+  },
+  "simplify_design": {
+    "reused_existing_paths": [
+      "ane_quant_policy explicit mode policies",
+      "select_quant_profile grouping/rejection/ranking",
+      "coreml_cache key/manifest config requested_quant/profile",
+      "IndexSignature preimage requested_quant suffix",
+      "embedding_http/model_metadata quant_selection rendering"
+    ],
+    "removed_or_avoided": [
+      "No duplicate quant math; auto-selected low-bit reuses explicit converter policies",
+      "Device filtering happens before grouping so foreign records cannot poison local groups",
+      "WeMM baseline-only auto mapping kept; speculative WeMM low-bit policy mapping removed"
+    ],
+    "preserved_contracts": [
+      "WeMM auto baseline and no device filter",
+      "T32 prebuilt auto fixtures/fp16 fallback",
+      "Explicit modes ignore records and keep own requested_quant",
+      "Malformed records file exits 1 before listening"
+    ]
+  },
+  "scope_and_risks": [
+    "Auto-selected low-bit profiles inherit the existing explicit T29a/T30a/T31a text-only 64-token bucket and MRL 128/256/512/768 coverage; longer buckets/media for low-bit are not added by T53c.",
+    "Fixture performance/accuracy values are replay inputs from prior measured evidence; ready times in this run are observed single-run host timings under exclusive ANE window and are not performance claims.",
+    "Prebuilt real-process fallback verified; GGUF/MLX and other non-raw source scoping verified by pure C++ tests only.",
+    "Malformed/unreadable records files fail startup with exit 1 per T32 contract; structurally valid records with missing/damaged measurement fields reject and fall back to fp16."
+  ]
+}

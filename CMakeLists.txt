@@ -971,6 +971,16 @@ if(BUILD_TESTING)
     GHOSTANE_T32_RECORDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/evidence/t32-records")
   add_test(NAME ane_quant_auto COMMAND ane_quant_auto_tests)
 
+  # T53c: Core ML --ane-quant auto across fp16/w8a16/w8a8/w4a16 pure unit
+  # tests (source/device scoping, rejection, fallback, explicit precedence,
+  # cache/signature isolation and replayable records).
+  add_executable(ane_quant_coreml_auto_tests tests/ane_quant_coreml_auto_tests.cpp)
+  target_link_libraries(ane_quant_coreml_auto_tests PRIVATE ghostane_core)
+  target_compile_options(ane_quant_coreml_auto_tests PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_definitions(ane_quant_coreml_auto_tests PRIVATE
+    GHOSTANE_T53C_RECORDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/evidence/t53c-records")
+  add_test(NAME ane_quant_coreml_auto COMMAND ane_quant_coreml_auto_tests)
+
   add_executable(ane_w8a16_tests tests/ane_w8a16_tests.cpp)
   target_link_libraries(ane_w8a16_tests PRIVATE ghostane_core)
   target_compile_options(ane_w8a16_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -1022,6 +1032,26 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
             "$<IF:$<BOOL:${GHOSTANE_T32_TEST_CACHE_DIR}>,${GHOSTANE_T32_TEST_CACHE_DIR},$ENV{GHOSTANE_T32_TEST_CACHE_DIR}>")
   set_tests_properties(ane_quant_auto_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+  # T53c: real-process Core ML auto across fp16/w8a16/w8a8/w4a16 on the official
+  # read-only safetensors source plus honest prebuilt-package fallback. Optional
+  # warm Core ML cache clone supplies previously compiled explicit/auto-fp16
+  # entries; new auto low-bit entries compile once and are reused warm.
+  set(GHOSTANE_T53C_TEST_CACHE_DIR "" CACHE PATH "Warm Core ML cache clone reused by T53c Core ML auto blackbox tests")
+  set(GHOSTANE_T53C_PREBUILT_COREML_DIR "" CACHE PATH "Prebuilt EmbeddingGemma 2 Core ML package directory used by T53c honest-range checks")
+  add_executable(ane_quant_coreml_auto_blackbox_tests tests/ane_quant_coreml_auto_blackbox_tests.cpp)
+  target_link_libraries(ane_quant_coreml_auto_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(ane_quant_coreml_auto_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_definitions(ane_quant_coreml_auto_blackbox_tests PRIVATE
+    GHOSTANE_T53C_RECORDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/evidence/t53c-records")
+  add_test(NAME ane_quant_coreml_auto_blackbox
+    COMMAND ane_quant_coreml_auto_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_SAFETENSORS_DIR}>,${GHOSTANE_GEMMA_SAFETENSORS_DIR},$ENV{GHOSTANE_GEMMA_SAFETENSORS_DIR}>"
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/t31a_reference/references/w4a16-cpu-fp32-dequantized"
+            "$<IF:$<BOOL:${GHOSTANE_T53C_PREBUILT_COREML_DIR}>,${GHOSTANE_T53C_PREBUILT_COREML_DIR},$ENV{GHOSTANE_T53C_PREBUILT_COREML_DIR}>"
+            "$<IF:$<BOOL:${GHOSTANE_T53C_TEST_CACHE_DIR}>,${GHOSTANE_T53C_TEST_CACHE_DIR},$ENV{GHOSTANE_T53C_TEST_CACHE_DIR}>")
+  set_tests_properties(ane_quant_coreml_auto_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
   # T12: shared offline self-check CLI contract and real Gemma Core ML / ANE
   # golden-vector self-check acceptance. The optional warm compiled Core ML

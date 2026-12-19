@@ -144,6 +144,30 @@ bool contains(const std::string &text, const std::string &needle) {
   return text.find(needle) != std::string::npos;
 }
 
+// T53c: records carry a free-form device description (for example
+// "Apple M5 Pro (Mac17,8; macOS 27.2.1; arm64)"). The current hardware chip
+// identity must appear in it; an empty current device keeps the legacy
+// unfiltered behavior for pure unit callers. Filtering happens before profile
+// grouping so a foreign-device record can neither win nor poison a local one.
+bool record_device_matches(const std::string &record_device, const std::string &current_device) {
+  if (current_device.empty()) return true;
+  return contains(lowercase(record_device), lowercase(current_device));
+}
+
+bool mode_for_selected_profile(AneQuantBackend backend, const std::string &profile, AneQuantMode *mode) {
+  if (backend == AneQuantBackend::kGemmaCoreMl) {
+    if (profile == kGemmaEffectiveProfile) { *mode = AneQuantMode::kFp16; return true; }
+    if (profile == kGemmaW8A16EffectiveProfile) { *mode = AneQuantMode::kW8A16; return true; }
+    if (profile == kGemmaW8A8EffectiveProfile) { *mode = AneQuantMode::kW8A8; return true; }
+    if (profile == kGemmaW4A16EffectiveProfile) { *mode = AneQuantMode::kW4A16; return true; }
+    return false;
+  }
+  // WeMM keeps its baseline auto contract until T53d extends both the
+  // implemented profile set and this mapping.
+  if (profile == kWemmEffectiveProfile) { *mode = AneQuantMode::kFp16; return true; }
+  return false;
+}
+
 // Common acceptance thresholds: high-precision source FP16 against official
 // PyTorch >= 0.999; W8A16/W8A8 against official >= 0.995; W4A16 (or an already
 // quantized source) against the same-source CPU FP32 dequantized reference >= 0.995.
@@ -321,6 +345,7 @@ bool load_quant_records_file(const std::string &path, QuantRecordSet *out, std::
 QuantSelectionReport select_quant_profile(const QuantSelectionRequest &request, const QuantRecordSet &records) {
   QuantSelectionReport report;
   report.input_version = request.input_version;
+  report.device = request.device;
   report.records_provided = records.provided;
   report.records_source = records.source;
   report.total_records = records.records.size();
@@ -345,7 +370,8 @@ QuantSelectionReport select_quant_profile(const QuantSelectionRequest &request, 
   for (std::size_t i = 0; i < records.records.size(); ++i) {
     const QuantRecord &record = records.records[i];
     if (record.backend != backend_name || record.model != request.model ||
-        record.input_version != request.input_version) {
+        record.input_version != request.input_version ||
+        !record_device_matches(record.device, request.device)) {
       continue;
     }
     ++report.matching_records;
@@ -364,6 +390,7 @@ QuantSelectionReport select_quant_profile(const QuantSelectionRequest &request, 
     report.reason = "no-matching-records";
     report.detail = "no record matches backend=" + backend_name + ", model=" + request.model +
                     ", input_version=" + request.input_version +
+                    (request.device.empty() ? std::string() : ", device=" + request.device) +
                     "; preserving fidelity path (original)";
     return report;
   }
@@ -466,6 +493,13 @@ QuantSelectionReport select_quant_profile(const QuantSelectionRequest &request, 
 AneQuantResolution resolve_ane_quant_policy(AneQuantBackend backend, AneQuantMode mode,
                                             const std::string &model, const std::string &input_version,
                                             const QuantRecordSet &records) {
+  return resolve_ane_quant_policy(backend, mode, model, input_version, records, QuantSelectionContext{});
+}
+
+AneQuantResolution resolve_ane_quant_policy(AneQuantBackend backend, AneQuantMode mode,
+                                            const std::string &model, const std::string &input_version,
+                                            const QuantRecordSet &records,
+                                            const QuantSelectionContext &context) {
   AneQuantResolution resolution;
   if (mode != AneQuantMode::kAuto) {
     resolution.policy = ane_quant_policy(backend, mode);
@@ -476,12 +510,21 @@ AneQuantResolution resolve_ane_quant_policy(AneQuantBackend backend, AneQuantMod
   request.backend = backend;
   request.model = model;
   request.input_version = input_version;
-  request.implemented_profiles = ane_quant_implemented_profiles(backend);
+  request.implemented_profiles = context.eligible_profiles.empty()
+                                     ? ane_quant_implemented_profiles(backend)
+                                     : context.eligible_profiles;
+  request.device = context.device;
   resolution.selection = select_quant_profile(request, records);
   resolution.policy = fidelity;
   resolution.policy.requested_quant = "auto";
   if (resolution.selection.decision == "selected") {
-    resolution.policy.effective_profile = resolution.selection.selected_profile;
+    AneQuantMode selected_mode = AneQuantMode::kOriginal;
+    if (mode_for_selected_profile(backend, resolution.selection.selected_profile, &selected_mode)) {
+      resolution.policy = ane_quant_policy(backend, selected_mode);
+      resolution.policy.requested_quant = "auto";
+    } else {
+      resolution.policy.effective_profile = resolution.selection.selected_profile;
+    }
   }
   return resolution;
 }
@@ -491,6 +534,7 @@ std::string format_quant_selection_log(const QuantSelectionReport &report) {
   out += "decision=" + (report.decision.empty() ? std::string("explicit") : report.decision);
   out += " reason=" + (report.reason.empty() ? std::string("none") : report.reason);
   out += " input_version=" + (report.input_version.empty() ? std::string("none") : report.input_version);
+  if (!report.device.empty()) out += " device=" + report.device;
   out += " records_source=" + (report.records_provided ? report.records_source : std::string("none"));
   out += " total_records=" + std::to_string(report.total_records);
   out += " matching_records=" + std::to_string(report.matching_records);
