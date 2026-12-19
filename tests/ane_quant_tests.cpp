@@ -107,9 +107,6 @@ void test_parse_modes() {
   check(ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW8A16) &&
             ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW8A16),
         "w8a16 is supported on both Gemma Core ML (T29a) and WeMM private ANE (T29b)");
-  check(ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW4A16) &&
-            !ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW4A16),
-        "w4a16 is supported on Gemma Core ML and explicitly unsupported on WeMM ANE");
   check(std::string(ghostane::ane_quant_backend_implemented_values(ghostane::AneQuantBackend::kGemmaCoreMl)) ==
                 "original, fp16, auto, w8a16, w4a16" &&
             std::string(ghostane::ane_quant_backend_implemented_values(ghostane::AneQuantBackend::kWemmAnE)) ==
@@ -232,13 +229,11 @@ void test_policy_metadata() {
             has(w4.weight_storage, "blockwise-shift-scale"),
         "WeMM w4a16 separately reports compressed int4 weights, fp16 activations, quantization op and native MIL dequant storage");
   {
-    bool gemma_w4_rejected = false;
-    try {
-      (void)ghostane::ane_quant_policy(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW4A16);
-    } catch (const std::invalid_argument &) {
-      gemma_w4_rejected = true;
-    }
-    check(gemma_w4_rejected, "Gemma Core ML w4a16 policy is explicitly rejected, never reported as fp16");
+    const auto gemma_w4 = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW4A16);
+    check(gemma_w4.requested_quant == "w4a16" && gemma_w4.effective_profile == "w4a16" &&
+              gemma_w4.weight_precision == "int4-per-output-channel-symmetric" &&
+              gemma_w4.activation_precision == "fp16",
+          "Gemma Core ML w4a16 policy reports actual int4-weight / fp16-activation profile (T31a)");
   }
   const auto auto_base = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kWemmAnE,
                                                     ghostane::AneQuantMode::kAuto);
