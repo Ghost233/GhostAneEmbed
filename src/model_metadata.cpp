@@ -258,6 +258,7 @@ std::string render_quant_selection_json(const ModelMetadata &metadata) {
   body += ",\"reason\":" + json::quote(report.reason);
   body += ",\"detail\":" + json::quote(report.detail);
   body += ",\"input_version\":" + json::quote(report.input_version);
+  if (!report.device.empty()) body += ",\"device\":" + json::quote(report.device);
   body += ",\"records_source\":" + (report.records_provided ? json::quote(report.records_source) : "null");
   body += ",\"records_provided\":";
   body += report.records_provided ? "true" : "false";
