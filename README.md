@@ -1098,3 +1098,8 @@ ctest --test-dir build --output-on-failure
 - `gemma_gguf_f32_blackbox`：T53a 新增 EmbeddingGemma 2 F32 高精度 GGUF 真实进程黑盒（`GHOSTANE_GGUF_F32` / `-DGHOSTANE_GEMMA_GGUF_F32`，使用官方高精度参考门限 ≥0.999）：冷转换+Core ML 编译+ANE 加载、9 原生 + 36 MRL、/tokenize 与 /detokenize、缓存命中与 manifest 不变、conversion report 的 F32/F16 计数与逐张量清单、通用 GGUF 畸形/类型/偏移/架构拒绝及只读源不变；实测 87 checks / 0 failures / 44.22s。
 - `t53a_reference`：T53a 外部证据工具（不参与引擎构建/运行）：`gguf_inventory.py` 独立 mmap 解析 GGUF 清单并扫描每类型量化尺度；`collect_evidence.py` 重放 Gemma 8 + WeMM 7 代表性 GGUF 源（冷/热、向量、签名、缓存、逐张量清单、IOReg、负载/内存、69 项跨后端 CLI 拒绝、2 项恢复），全部 15/15 源、69/69 拒绝、2/2 恢复 PASS，证据见 `docs/evidence/t53a-gguf-cross-backend-fidelity.{json,md}` 及同前缀日志/清单/快照。
 T03 全量 CTest 输出示例见 [docs/evidence/t03-gemma-single-embedding.ctest.txt](docs/evidence/t03-gemma-single-embedding.ctest.txt)。
+
+## T55 全系列验收证据汇总（只读审计）
+
+- [T55 全系列验收证据汇总（Markdown）](docs/evidence/t55-final-evidence-audit.md) 与 [机器可读 JSON](docs/evidence/t55-final-evidence-audit.json)：按 Gemma（EmbeddingGemma 2）和七款 WeMM（Omni-0.9B/3B/5B/9B 与无音频 2B/4B/9B）分列来源、适用模态、长度桶、MRL、四个目标档位（FP16/W8A16/W8A8/W4A16）、真实质量/性能记录、未通过项与退回责任工单。
+- 总结：总状态未完成全系列验收；#67（T51）、#70（T52c）、#84（T54f）、#85（T54g）、#88（T54j）仍 OPEN。低精度三档仅 Gemma 官方 safetensors 文本短桶与 WeMM Omni-0.9B 原始 BF16 文本短桶有实测；其余组合及离线候选不计通过。本汇总不补开发、不做 FP32 级验证、不替代逐款实测。
