@@ -736,7 +736,8 @@ void test_vision_service(const std::string &exe, const std::string &model_dir, c
           "multiple images in one flat object return explicit HTTP 400 (not silently truncated)");
     const HttpResult audio = http_request(service.port, "POST", "/v1/embeddings",
                                           R"({"input":{"audio":"/tmp/a.wav"}})", 30);
-    check(audio.status == 400 && has(audio.body, "audio"), "audio input returns explicit HTTP 400 in this build");
+    check(audio.status == 501 && has(audio.body, "audio input is not available"),
+          "audio input without an audio tower returns explicit HTTP 501");
     const HttpResult video = http_request(service.port, "POST", "/v1/embeddings",
                                           R"({"input":{"video":"/tmp/a.mp4"}})", 30);
     check(video.status == 400 && has(video.body, "video"), "video input returns explicit HTTP 400 in this build");

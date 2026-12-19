@@ -1,0 +1,4 @@
+ghost-ane-embed: pooling constraint: model=embeddinggemma-2 native=mean normalization=l2 requested=omitted action=accepted-native
+ghost-ane-embed: Core ML cache root: /private/tmp/ghostane-t18b-tmp/rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed listening on http://127.0.0.1:51687 (loading EmbeddingGemma 2 Core ML model; /health returns 503; read/write timeout=600s; parallelism=1)
+ghost-ane-embed: failed to load embedding model from '/private/tmp/ghostane-t18b-tmp/rejects/invalid-e4m3fn-nan-7f': Gemma MLX NVFP4 conversion failed: MLX nvfp4 tensor 'language_model.embed_tokens.scales' contains invalid E4M3FN NaN scale code 0x7F at row 0 group 0 (cache entry '/private/tmp/ghostane-t18b-tmp/rejects/cache/coreml/18f3d7c60dfb56e755a6f4d0f17c4b1d329c71e7771e7a7066c18a185c2613cd')

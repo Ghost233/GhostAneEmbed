@@ -81,7 +81,7 @@ struct GemmaPackageReport {
 };
 
 // Read-only tensor view shared by the safetensors (T14), GGUF (T15/T16a/T16b),
-// MLX affine (T17) and MLX MXFP4/MXFP8 (T18a) converters. Names and shapes use
+// MLX affine (T17), MLX MXFP4/MXFP8 (T18a) and MLX NVFP4 (T18b) converters. Names and shapes use
 // the canonical Hugging Face EmbeddingGemma 2 layout; each source adapter performs its own
 // mapping/validation/dequantization and returns raw little-endian tensor bytes
 // in canonical row-major order. dtype "Q8_0" carries packed GGUF Q8_0 blocks

@@ -43,6 +43,9 @@ namespace {
 
 int g_checks = 0;
 int g_failures = 0;
+std::string g_wemm_original_sig, g_wemm_fp16_sig, g_wemm_original_key, g_wemm_fp16_key;
+std::map<std::string, std::string> g_wemm_original_sigs, g_wemm_fp16_sigs;
+std::vector<std::vector<double>> g_wemm_original_vectors, g_wemm_fp16_vectors;
 
 void check(bool condition, const std::string &what) {
   ++g_checks;
@@ -437,6 +440,9 @@ struct EmbedResult {
   std::string effective_profile;
   std::string profile;
   std::string weight_conversion;
+  std::string weight_precision;
+  std::string activation_precision;
+  std::string weight_storage;
   std::string index_signature;
   std::string normalization;
   int64_t dimensions = -1;
@@ -457,6 +463,9 @@ EmbedResult request_embedding(std::uint16_t port, const std::string &text) {
   reply.effective_profile = string_field(&*root, "effective_profile");
   reply.profile = string_field(&*root, "profile");
   reply.weight_conversion = string_field(&*root, "weight_conversion");
+  reply.weight_precision = string_field(&*root, "weight_precision");
+  reply.activation_precision = string_field(&*root, "activation_precision");
+  reply.weight_storage = string_field(&*root, "weight_storage");
   reply.index_signature = string_field(&*root, "index_signature");
   reply.normalization = string_field(&*root, "normalization");
   if (const auto *dims = root->find("dimensions"); dims && dims->type == ghostane::json::Value::Type::Number &&
@@ -480,9 +489,11 @@ struct Observation {
   int models_status = 0;
   std::string props_requested_quant, props_source_dtype, props_effective_profile, props_profile;
   std::string props_weight_conversion, props_index_signature, props_index_preimage;
+  std::string props_weight_precision, props_activation_precision, props_weight_storage;
   std::map<std::string, std::string> props_signatures;
   std::string models_requested_quant, models_source_dtype, models_effective_profile, models_profile;
   std::string models_weight_conversion, models_index_signature;
+  std::string models_weight_precision, models_activation_precision, models_weight_storage;
   std::map<std::string, std::string> models_signatures;
   std::vector<EmbedResult> embeds;
 };
@@ -545,6 +556,9 @@ Observation observe_service(const std::string &exe, const ModelSpec &spec, const
       obs.props_effective_profile = string_field(&*props_root, "effective_profile");
       obs.props_profile = string_field(&*props_root, "profile");
       obs.props_weight_conversion = string_field(&*props_root, "weight_conversion");
+      obs.props_weight_precision = string_field(&*props_root, "weight_precision");
+      obs.props_activation_precision = string_field(&*props_root, "activation_precision");
+      obs.props_weight_storage = string_field(&*props_root, "weight_storage");
       obs.props_index_signature = string_field(&*props_root, "index_signature");
       obs.props_index_preimage = string_field(&*props_root, "index_signature_preimage");
       if (const auto *sigs = props_root->find("index_signatures");
@@ -566,6 +580,9 @@ Observation observe_service(const std::string &exe, const ModelSpec &spec, const
         obs.models_effective_profile = string_field(&entry, "effective_profile");
         obs.models_profile = string_field(&entry, "profile");
         obs.models_weight_conversion = string_field(&entry, "weight_conversion");
+        obs.models_weight_precision = string_field(&entry, "weight_precision");
+        obs.models_activation_precision = string_field(&entry, "activation_precision");
+        obs.models_weight_storage = string_field(&entry, "weight_storage");
         obs.models_index_signature = string_field(&entry, "index_signature");
         if (const auto *sigs = entry.find("index_signatures");
             sigs && sigs->type == ghostane::json::Value::Type::Object) {
@@ -973,6 +990,279 @@ void run_model_suite(const std::string &exe, const ModelSpec &spec, const std::s
   }
 
   check_readonly_snapshot_equal(spec.model_dir, spec.label, source_before);
+  if (spec.wemm) {
+    g_wemm_original_sig = original_default.props_index_signature;
+    g_wemm_fp16_sig = fp16_cold.props_index_signature;
+    g_wemm_original_sigs = original_default.props_signatures;
+    g_wemm_fp16_sigs = fp16_cold.props_signatures;
+    g_wemm_original_key = original_key;
+    g_wemm_fp16_key = fp16_key;
+    g_wemm_original_vectors = original_vectors;
+    g_wemm_fp16_vectors = fp16_vectors;
+  }
+}
+
+void check_w8_fields(const Observation &obs, const std::string &label) {
+  const std::string precision = "int8-per-output-channel-symmetric";
+  const std::string profile = "ane-w8a16+cpu-fp32";
+  check(obs.props_status == 200 && obs.props_requested_quant == "w8a16" &&
+            obs.props_source_dtype == "bf16-safetensors" && obs.props_effective_profile == profile &&
+            obs.props_profile == profile && has(obs.props_weight_conversion, "w8a16") &&
+            has(obs.props_weight_conversion, "int8") && has(obs.props_weight_conversion, "fp16") &&
+            obs.props_weight_precision == precision && obs.props_activation_precision == "fp16" &&
+            has(obs.props_weight_storage, "int8-qweight") && has(obs.props_weight_storage, "constexpr-affine-dequantize"),
+        label + ": /props reports w8a16 requested_quant, profile ane-w8a16+cpu-fp32, int8 weight precision, fp16 activation precision and dequant storage");
+  check(obs.models_status == 200 && obs.models_requested_quant == "w8a16" &&
+            obs.models_source_dtype == "bf16-safetensors" && obs.models_effective_profile == profile &&
+            obs.models_profile == profile && obs.models_weight_precision == precision &&
+            obs.models_activation_precision == "fp16" && has(obs.models_weight_storage, "constexpr-affine-dequantize"),
+        label + ": /v1/models data[0] reports the same w8a16 fields");
+  bool all_embeds_ok = !obs.embeds.empty();
+  for (const EmbedResult &e : obs.embeds) {
+    if (e.status != 200 || !e.json_ok || e.requested_quant != "w8a16" ||
+        e.source_dtype != "bf16-safetensors" || e.effective_profile != profile || e.profile != profile ||
+        e.weight_precision != precision || e.activation_precision != "fp16" ||
+        !has(e.weight_storage, "int8-qweight") || !has(e.weight_storage, "constexpr-affine-dequantize") ||
+        !has(e.weight_conversion, "w8a16") || e.index_signature.empty()) {
+      all_embeds_ok = false;
+    }
+  }
+  check(all_embeds_ok, label + ": every /v1/embeddings response reports requested_quant=w8a16, actual profile, weight_precision, activation_precision and weight_storage");
+}
+
+void run_w8a16_suite(const std::string &exe, const ModelSpec &base_spec, const std::string &temp_root) {
+  std::printf("\n[%s: --ane-quant w8a16 native private-ANE W8A16]\n", base_spec.label.c_str());
+  ModelSpec spec = base_spec;
+  spec.expected_effective_profile = "ane-w8a16+cpu-fp32";
+  spec.cosine_threshold = 0.995;
+  std::vector<RefCase> cases;
+  std::string ref_error;
+  const bool ref_ok = load_reference(spec, &cases, &ref_error);
+  check(ref_ok, spec.label + ": loaded official reference cases for W8A16" + (ref_ok ? "" : " (" + ref_error + ")"));
+  if (!ref_ok) return;
+  const std::string home = temp_root + "/" + spec.label + "-home";
+  const std::string tmpdir = temp_root + "/" + spec.label + "-tmp";
+  const std::string cache_dir = temp_root + "/" + spec.label + "-cache";
+  make_dirs(home + "/Library/Caches");
+  make_dirs(tmpdir);
+  make_dirs(cache_dir);
+  const auto source_before = snapshot_tree(spec.model_dir);
+  const std::vector<std::string> w8_args = {"--ane-quant", "w8a16"};
+  Observation cold = observe_service(exe, spec, cases, w8_args, cache_dir, home, tmpdir, 1500000, true);
+  check(cold.ready, spec.label + " w8a16: explicit --ane-quant w8a16 service becomes ready in " +
+                         std::to_string(cold.ready_ms) + " ms");
+  if (!cold.ready) {
+    std::printf("----- w8a16 service log -----\n%s\n", cold.log.substr(0, 8000).c_str());
+    check_readonly_snapshot_equal(spec.model_dir, spec.label + " w8a16", source_before);
+    return;
+  }
+  check_w8_fields(cold, spec.label + " w8a16 cold");
+  std::vector<std::vector<double>> w8_vectors;
+  double min_cos_w8 = 0.0;
+  check_vectors(spec, cold, cases, "w8a16", spec.label + " w8a16 cold", &w8_vectors, &min_cos_w8);
+  check(cold.props_index_preimage.find("|requested_quant=w8a16") != std::string::npos &&
+            has(cold.props_index_preimage, "|profile=ane-w8a16+cpu-fp32|") &&
+            cold.props_index_signature != g_wemm_original_sig && cold.props_index_signature != g_wemm_fp16_sig &&
+            cold.models_index_signature == cold.props_index_signature &&
+            cold.embeds[0].index_signature == cold.props_index_signature,
+        spec.label + " w8a16: preimage and /props, /v1/models, /v1/embeddings signature carry w8a16 profile and differ from original/fp16");
+  bool all_dims_distinct = cold.props_signatures.size() == 5 && cold.props_signatures.count("64") == 1 &&
+                           cold.props_signatures.count("128") == 1 && cold.props_signatures.count("256") == 1 &&
+                           cold.props_signatures.count("512") == 1 && cold.props_signatures.count("1024") == 1 &&
+                           g_wemm_original_sigs.size() == 5 && g_wemm_fp16_sigs.size() == 5;
+  for (const auto &entry : cold.props_signatures) {
+    const auto o = g_wemm_original_sigs.find(entry.first);
+    const auto f = g_wemm_fp16_sigs.find(entry.first);
+    if (o == g_wemm_original_sigs.end() || f == g_wemm_fp16_sigs.end() || o->second == entry.second ||
+        f->second == entry.second) {
+      all_dims_distinct = false;
+    }
+  }
+  check(all_dims_distinct, spec.label + " w8a16: all five MRL dimension IndexSignatures differ from original and fp16");
+
+  const std::string prepared_line = log_line_with(cold.log, "wemm ANE trunk prepared:");
+  const std::string w8_key = hex64_like(log_field(prepared_line, "cache_key"));
+  check(log_field(prepared_line, "cache_hit") == "false" && has(log_field(prepared_line, "cache_status"), "miss"),
+        spec.label + " w8a16: fresh isolated cache cold start reports cache_hit=false cache_status=miss*");
+  check(log_field(prepared_line, "profile") == "ane-w8a16+cpu-fp32" &&
+            log_field(prepared_line, "weight_precision") == "int8-per-output-channel-symmetric" &&
+            log_field(prepared_line, "activation_precision") == "fp16" &&
+            log_field(prepared_line, "cached_weight_bytes") == "498416256" &&
+            log_field(prepared_line, "fp16_equivalent_weight_bytes") == "995229696",
+        spec.label + " w8a16: preparation log records actual profile, int8/fp16 precision and 498416256 vs 995229696 weight bytes");
+  double reduction_ratio = 0.0;
+  try {
+    reduction_ratio = std::stod(log_field(prepared_line, "weight_blob_reduction_ratio"));
+  } catch (...) {
+    reduction_ratio = -1.0;
+  }
+  check(reduction_ratio > 0.499 && reduction_ratio < 0.501,
+        spec.label + " w8a16: preparation log weight_blob_reduction_ratio is about 49.9% (" +
+            std::to_string(reduction_ratio) + ")");
+  check(!w8_key.empty() && w8_key != g_wemm_original_key && w8_key != g_wemm_fp16_key,
+        spec.label + " w8a16: isolated cache key differs from original (" + g_wemm_original_key.substr(0, 12) +
+            "...) and fp16 (" + g_wemm_fp16_key.substr(0, 12) + "...)");
+  check(has(cold.log, "wemm ANE kernels: device=ane+cpu profile=ane-w8a16+cpu-fp32 trunk_ane=") &&
+            has(cold.log, "formal_ane_success=true weight_precision=int8-per-output-channel-symmetric activation_precision=fp16"),
+        spec.label + " w8a16: startup log confirms 24-layer private-ANE kernel set runs with int8 weights and fp16 activations");
+  int w8_kernel_lines = 0;
+  for (std::size_t pos = 0; (pos = cold.log.find("wemm kernel ", pos)) != std::string::npos;) {
+    const std::size_t end = cold.log.find('\n', pos);
+    const std::string line = cold.log.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
+    if (has(line, "weight_precision=int8-per-output-channel-symmetric") && has(line, "cached_weight_bytes=") &&
+        has(line, "fp16_equivalent_weight_bytes=")) {
+      ++w8_kernel_lines;
+    }
+    pos = end == std::string::npos ? cold.log.size() : end + 1;
+  }
+  check(w8_kernel_lines == 96, spec.label + " w8a16: all 96 private-ANE kernel records report int8 weight precision + blob size accounting (got " +
+                                   std::to_string(w8_kernel_lines) + ")");
+
+  const std::string w8_root = cache_dir + "/wemm-ane-w8a16";
+  const std::string w8_entry = w8_root + "/" + w8_key;
+  const std::string w8_manifest_path = w8_entry + "/manifest.json";
+  std::string manifest_error;
+  const auto manifest = ghostane::json::parse(read_file(w8_manifest_path), &manifest_error);
+  check(manifest.has_value(), spec.label + " w8a16: isolated manifest exists and is strict JSON: " + manifest_error);
+  if (manifest.has_value()) {
+    const auto *kernels = manifest->find("kernels");
+    const auto *ratio = manifest->find("weight_blob_reduction_ratio");
+    check(string_is(manifest->find("format_version"), "wemm-ane-w8a16-repack-v1") &&
+              string_is(manifest->find("profile"), "ane-w8a16") &&
+              string_is(manifest->find("requested_quant"), "w8a16") &&
+              string_is(manifest->find("source_dtype"), "bf16-safetensors") &&
+              string_is(manifest->find("weight_precision"), "int8-per-output-channel-symmetric") &&
+              string_is(manifest->find("activation_precision"), "fp16") &&
+              manifest->find("cached_weight_bytes") &&
+              manifest->find("cached_weight_bytes")->number_is_integer &&
+              manifest->find("cached_weight_bytes")->integer == 498416256 &&
+              manifest->find("fp16_equivalent_weight_bytes") &&
+              manifest->find("fp16_equivalent_weight_bytes")->number_is_integer &&
+              manifest->find("fp16_equivalent_weight_bytes")->integer == 995229696 && ratio &&
+              ratio->type == ghostane::json::Value::Type::Number && ratio->number > 0.499 && ratio->number < 0.501,
+          spec.label + " w8a16: manifest records w8a16 format/profile/precision and 498416256 vs 995229696 bytes (~49.9% reduction)");
+    int verified_blobs = 0;
+    long long sum_bytes = 0;
+    long long sum_fp16_bytes = 0;
+    if (kernels != nullptr && kernels->type == ghostane::json::Value::Type::Array && kernels->array.size() == 96) {
+      for (const auto &entry : kernels->array) {
+        const std::string tag = string_field(&entry, "tag");
+        const auto *in = entry.find("input_features");
+        const auto *out = entry.find("output_features");
+        const auto *bytes = entry.find("bytes");
+        const auto *fp16 = entry.find("fp16_equivalent_bytes");
+        if (tag.empty() || !in || !out || !bytes || !fp16 || !in->number_is_integer || !out->number_is_integer ||
+            !bytes->number_is_integer || !fp16->number_is_integer) {
+          continue;
+        }
+        const long long expected = 16 + in->integer * out->integer + out->integer * 2;
+        std::error_code ec;
+        const auto size = fs::file_size(w8_entry + "/" + tag + ".w8a16", ec);
+        if (!ec && bytes->integer == expected && static_cast<long long>(size) == expected &&
+            fp16->integer == in->integer * out->integer * 2 &&
+            string_is(entry.find("weight_precision"), "int8-per-output-channel-symmetric")) {
+          ++verified_blobs;
+        }
+        sum_bytes += bytes->integer;
+        sum_fp16_bytes += fp16->integer;
+      }
+    }
+    check(verified_blobs == 96 && sum_bytes == 498416256 && sum_fp16_bytes == 995229696,
+          spec.label + " w8a16: 96 .w8a16 kernel blobs on disk match 16 + out*in int8 + out fp16 scales each; total 498416256 vs fp16 995229696");
+  }
+  const std::string fp16_entry = cache_dir + "/wemm-ane-fp16/" + g_wemm_fp16_key;
+  const std::string original_entry = cache_dir + "/wemm-ane-fp16/" + g_wemm_original_key;
+  std::error_code ec;
+  const auto fp16_manifest = ghostane::json::parse(read_file(fp16_entry + "/manifest.json"), &manifest_error);
+  const auto original_manifest = ghostane::json::parse(read_file(original_entry + "/manifest.json"), &manifest_error);
+  check(fs::is_directory(cache_dir + "/wemm-ane-fp16") && fs::is_directory(w8_root) &&
+            fp16_manifest.has_value() && original_manifest.has_value() &&
+            string_is(fp16_manifest->find("requested_quant"), "fp16") &&
+            string_is(original_manifest->find("requested_quant"), "original") &&
+            fs::exists(fp16_entry + "/layer00.gdn_in_proj.fp16", ec) &&
+            fs::exists(original_entry + "/layer00.gdn_in_proj.fp16", ec) &&
+            !fs::exists(w8_entry + "/layer00.gdn_in_proj.fp16", ec) &&
+            fs::exists(w8_entry + "/layer00.gdn_in_proj.w8a16", ec),
+        spec.label + " w8a16: same cache root keeps original/fp16 in wemm-ane-fp16 (.fp16) and w8a16 separately in wemm-ane-w8a16 (.w8a16), no cross-mode files");
+
+  // W8A16 vs fp16/original measured output comparison.
+  bool vectors_match = w8_vectors.size() == cases.size() && g_wemm_fp16_vectors.size() == cases.size() &&
+                       g_wemm_original_vectors.size() == cases.size();
+  double worst_cos_fp16 = 1.0, worst_diff_fp16 = 0.0, worst_cos_orig = 1.0;
+  if (vectors_match) {
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+      const double cos_fp16 = cosine(w8_vectors[i], g_wemm_fp16_vectors[i]);
+      const double cos_orig = cosine(w8_vectors[i], g_wemm_original_vectors[i]);
+      const double diff_fp16 = max_abs_diff(w8_vectors[i], g_wemm_fp16_vectors[i]);
+      worst_cos_fp16 = std::min(worst_cos_fp16, cos_fp16);
+      worst_cos_orig = std::min(worst_cos_orig, cos_orig);
+      worst_diff_fp16 = std::max(worst_diff_fp16, diff_fp16);
+      std::printf("  %s w8a16-vs-fp16 case=%s cosine=%0.12f max_abs_diff=%0.9f (w8-vs-original cosine=%0.12f)\n",
+                  spec.label.c_str(), cases[i].id.c_str(), cos_fp16, diff_fp16, cos_orig);
+    }
+  }
+  check(vectors_match && worst_cos_fp16 >= 0.99 && worst_cos_orig >= 0.99,
+        spec.label + " w8a16: measured W8A16 outputs remain close to fp16/original on every official input (worst cosine vs fp16 " +
+            std::to_string(worst_cos_fp16) + ", vs original " + std::to_string(worst_cos_orig) + ")");
+
+  // Warm run must hit only its isolated w8a16 cache entry and match cold vectors.
+  Observation warm = observe_service(exe, spec, cases, w8_args, cache_dir, home, tmpdir, 1500000);
+  check(warm.ready, spec.label + " w8a16: warm start becomes ready in " + std::to_string(warm.ready_ms) + " ms");
+  if (warm.ready) {
+    const std::string line = log_line_with(warm.log, "wemm ANE trunk prepared:");
+    check(log_field(line, "cache_hit") == "true" && log_field(line, "cache_status") == "hit" &&
+              hex64_like(log_field(line, "cache_key")) == w8_key,
+          spec.label + " w8a16: warm start hits only its w8a16 cache entry (hit, key matches)");
+    check_w8_fields(warm, spec.label + " w8a16 warm");
+    check(warm.props_index_signature == cold.props_index_signature &&
+              warm.props_index_signature != g_wemm_original_sig && warm.props_index_signature != g_wemm_fp16_sig,
+          spec.label + " w8a16: warm signature equals cold w8a16 and differs from original/fp16");
+    bool same = warm.embeds.size() == cold.embeds.size();
+    double worst = 0.0;
+    if (same) {
+      for (std::size_t i = 0; i < warm.embeds.size(); ++i) {
+        worst = std::max(worst, max_abs_diff(warm.embeds[i].values, cold.embeds[i].values));
+      }
+    }
+    check(same && worst <= 1e-6, spec.label + " w8a16: warm cached vectors match cold w8a16 (max_abs_diff=" +
+                                     std::to_string(worst) + ")");
+  }
+
+  // Cross-mode tamper: relabel w8a16 manifest as fp16; w8a16 startup must reject and rebuild.
+  {
+    const std::string needle = "\"requested_quant\": \"w8a16\"";
+    std::string text = read_file(w8_manifest_path);
+    const std::size_t pos = text.find(needle);
+    check(pos != std::string::npos, spec.label + " w8a16: manifest contains requested_quant=w8a16 to cross-label");
+    if (pos != std::string::npos) {
+      std::string tampered = text;
+      tampered.replace(pos, needle.size(), "\"requested_quant\": \"fp16\"");
+      write_file(w8_manifest_path, tampered);
+      Observation recovered = observe_service(exe, spec, cases, w8_args, cache_dir, home, tmpdir, 1500000);
+      check(recovered.ready, spec.label + " w8a16: service recovers from a cross-mode w8a16 manifest label");
+      if (recovered.ready) {
+        const std::string line = log_line_with(recovered.log, "wemm ANE trunk prepared:");
+        check(log_field(line, "cache_hit") == "false" && hex64_like(log_field(line, "cache_key")) == w8_key &&
+                  has(recovered.log, "requested_quant=w8a16") && has(recovered.log, "profile=ane-w8a16+cpu-fp32"),
+              spec.label + " w8a16: relabeled cross-mode manifest is rejected (never reused) and rebuilt as w8a16");
+        const std::string restored = read_file(w8_manifest_path);
+        check(restored.find(needle) != std::string::npos && restored != tampered,
+              spec.label + " w8a16: rebuilt manifest restores requested_quant=w8a16");
+        check_w8_fields(recovered, spec.label + " w8a16 recovered");
+        bool same = recovered.embeds.size() == cold.embeds.size();
+        double worst = 0.0;
+        if (same) {
+          for (std::size_t i = 0; i < recovered.embeds.size(); ++i) {
+            worst = std::max(worst, max_abs_diff(recovered.embeds[i].values, cold.embeds[i].values));
+          }
+        }
+        check(same && worst <= 1e-6, spec.label + " w8a16: recovered w8a16 still serves matching vectors (max_abs_diff=" +
+                                         std::to_string(worst) + ")");
+      }
+    }
+  }
+  check(cold.exit_code == 0 && warm.exit_code == 0, spec.label + " w8a16: SIGTERM shut down cleanly (exit 0)");
+  check_readonly_snapshot_equal(spec.model_dir, spec.label + " w8a16", source_before);
 }
 
 void test_cli(const std::string &exe, const std::string &home, const std::string &tmpdir) {
@@ -981,7 +1271,8 @@ void test_cli(const std::string &exe, const std::string &home, const std::string
   check(exited_ok(help.status) && !help.timed_out, "--help exits 0");
   for (const char *needle : {"--ane-quant", "original", "fp16", "auto", "w8a16", "w8a8", "w4a16",
                              "'original', 'fp16', 'auto' and 'w8a16'", "--ane-quant-records", "requested_quant",
-                             "source_dtype", "effective_profile", "quant_selection", "exit code 2"}) {
+                             "source_dtype", "effective_profile", "quant_selection", "wemm-ane-w8a16",
+                             "constexpr_affine_dequantize", "exit code 2"}) {
     check(has(help.output, needle), std::string("--help documents ") + needle);
   }
   for (const char *value : {"w8a8", "w4a16"}) {
@@ -1020,6 +1311,17 @@ void test_cli(const std::string &exe, const std::string &home, const std::string
     const Capture r = run_capture(exe, {"--ane-quant", "original", "--version"}, 15000, home, tmpdir);
     check(exited_ok(r.status) && has(r.output, "ghost-ane-embed"),
           "--ane-quant original with --version exits 0");
+  }
+  {
+    const Capture r = run_capture(exe, {"--ane-quant", "w8a16", "--version"}, 15000, home, tmpdir);
+    check(exited_ok(r.status) && has(r.output, "ghost-ane-embed"),
+          "--ane-quant w8a16 parses and with --version exits 0");
+  }
+  {
+    const Capture r = run_capture(exe, {"--ane-quant", "w8a16", "--self-check", "-m", "/nonexistent"}, 15000, home,
+                                  tmpdir);
+    check(WIFEXITED(r.status) && WEXITSTATUS(r.status) == 2 && has(r.output, "only valid in serving mode"),
+          "--ane-quant w8a16 with --self-check is rejected as serving-only (exit 2)");
   }
   {
     const Capture r = run_capture(exe, {"--ane-quant", "auto", "--version"}, 15000, home, tmpdir);
@@ -1106,6 +1408,22 @@ int main(int argc, char **argv) {
     spec.norm_tolerance = 0.005;
     spec.cosine_threshold = 0.999;
     run_model_suite(exe, spec, temp_root);
+    run_w8a16_suite(exe, spec, temp_root);
+  }
+  if (gemma_available) {
+    std::printf("\n[EmbeddingGemma 2 Core ML explicitly rejects --ane-quant w8a16]\n");
+    const std::string cache_dir = temp_root + "/gemma-w8-reject-cache";
+    make_dirs(cache_dir);
+    const Capture r = run_capture(exe,
+                                  {"--pack-only", "-m", gemma_dir, "--ane-quant", "w8a16", "--cache-dir", cache_dir},
+                                  30000, cli_home, cli_tmp);
+    check(!r.timed_out && WIFEXITED(r.status) && WEXITSTATUS(r.status) == 1,
+          "Gemma Core ML + --ane-quant w8a16 exits non-zero (1) without preparing a cache or service");
+    check(has(r.output, "--ane-quant w8a16") && has(r.output, "not supported by the EmbeddingGemma 2 Core ML backend") &&
+              has(r.output, "only on the WeMM private ANE backend") && has(r.output, "Gemma supports original and fp16"),
+          "Gemma Core ML + --ane-quant w8a16 diagnostic explicitly rejects the unsupported backend/mode combination");
+    std::error_code ec;
+    check(!fs::exists(cache_dir + "/coreml", ec), "Gemma Core ML + --ane-quant w8a16 never prepares a Core ML cache entry");
   }
   remove_tree(temp_root);
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);

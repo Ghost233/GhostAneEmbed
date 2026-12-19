@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t27-tmp/t27-rejects/unknown-module",
+  "cache_root": "/private/tmp/ghostane-t27-tmp/t27-rejects/cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "invalid WeMM MLX affine quantization config: unsupported config.quantization module key 'model.language_model.layers.0.mlp.typo_proj': not a WeMM text-trunk quantizable module",
+  "timings_ms": {
+    "process": 2.152833
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /private/tmp/ghostane-t27-tmp/t27-rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: invalid WeMM MLX affine quantization config: unsupported config.quantization module key 'model.language_model.layers.0.mlp.typo_proj': not a WeMM text-trunk quantizable module

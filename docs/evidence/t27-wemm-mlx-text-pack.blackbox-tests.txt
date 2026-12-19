@@ -1,0 +1,196 @@
+ok   sources manifest lists the 6 formal MLX affine WeMM text packs (2-bit extreme kept as diagnostic)
+
+[rejection diagnostics: non-affine config, bad bits/groups, unknown modules, missing tensors/stats, wrong shapes/dtypes, stray stats, non-text tensor, read-only derived copies]
+ok   rejection base config readable from read-only source: 
+ok   bits=1 config written
+ok   bits=1 rejected with supported bit-width list
+ok   bits=7 config written
+ok   bits=7 rejected with supported bit-width list
+ok   group_size=16 config written
+ok   group_size=16 rejected with supported group sizes
+ok   group_size=256 config written
+ok   group_size=256 rejected with supported group sizes
+ok   mode=mxfp4 config written
+ok   non-affine mode mxfp4 rejected with affine-only diagnostic
+ok   quant_method=bitsandbytes config written
+ok   non-affine quant_method bitsandbytes rejected
+ok   unknown module config written
+ok   unknown per-module override rejected naming key
+ok   override bits=9 config written
+ok   per-module override bits=9 rejected naming module
+ok   disagreeing alias config written
+ok   quantization and quantization_config disagreement rejected
+ok   config without quantization settings written
+ok   quantized U32 tensors without MLX quantization settings rejected clearly
+ok   embed_tokens=false config written against quantized model
+ok   stray scales/biases for a config-disabled module rejected
+ok   missing .scales tensor rejected naming module and tensor: derived sparse safetensors written
+ok   missing .scales tensor rejected naming module and tensor
+ok   missing .biases tensor rejected naming module and tensor: derived sparse safetensors written
+ok   missing .biases tensor rejected naming module and tensor
+ok   missing packed .weight tensor rejected naming module and tensor: derived sparse safetensors written
+ok   missing packed .weight tensor rejected naming module and tensor
+ok   wrong scales shape rejected with actual and expected grouped shape: derived sparse safetensors written
+ok   wrong scales shape rejected with actual and expected grouped shape
+ok   non-U32 packed weight dtype rejected naming tensor and expected dtype: derived sparse safetensors written
+ok   non-U32 packed weight dtype rejected naming tensor and expected dtype
+ok   missing high-precision A_log tensor rejected naming tensor: derived sparse safetensors written
+ok   missing high-precision A_log tensor rejected naming tensor
+ok   non-text/media tensor in MLX text package rejected with scope diagnostic: derived sparse safetensors written
+ok   non-text/media tensor in MLX text package rejected with scope diagnostic
+ok   missing tokenizer.json rejected with diagnostic
+ok   missing model.safetensors rejected with diagnostic
+
+[uniform-3bit-g64: mlx-affine-3bit-g64]
+ok   uniform-3bit-g64: read-only source directory has four files before service runs
+ok   uniform-3bit-g64: source config.json parsed
+ok   uniform-3bit-g64: cold real service ready (ready_ms=10490.188958, loading_503_samples=393)
+ok   uniform-3bit-g64: cold preparation log records 24 layers / 96 real ANE kernels / cache miss / source_dtype=mlx-affine-3bit-g64
+ok   uniform-3bit-g64: source_dtype and weight_conversion reported as mlx-affine-3bit-g64 -> mlx-affine-dequant-to-cpu-fp32-then-ane-fp16
+ok   uniform-3bit-g64: trunk executes on private ANE FP16 kernels with CPU FP32 auxiliary math
+ok   uniform-3bit-g64: /props reports MLX source_dtype, ane-fp16+cpu-fp32 profile, bf16_prefix MRL set, read-only source hashes and source_dtype-isolated IndexSignatures for all 5 dimensions
+ok   uniform-3bit-g64: /v1/models data[0] carries the same source_dtype/profile/IndexSignature
+ok   uniform-3bit-g64: cold all 3 cases at dimension 64 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999878)
+ok   uniform-3bit-g64: cold all 3 cases at dimension 128 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999847)
+ok   uniform-3bit-g64: cold all 3 cases at dimension 256 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999822)
+ok   uniform-3bit-g64: cold all 3 cases at dimension 512 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999809)
+ok   uniform-3bit-g64: cold all 3 cases at dimension 1024 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999798)
+ok   uniform-3bit-g64: omitted dimensions returns the same native 1024-d vector as explicit dimensions=1024
+ok   uniform-3bit-g64: cache manifest pins source_dtype/cache_key/config+weights SHA-256 and records per-module bits/group_size matching config defaults and overrides
+ok   uniform-3bit-g64: all 96 prepared FP16 weight blobs exist with manifest-declared sizes
+ok   uniform-3bit-g64: cache index is keyed by model path + requested_quant + source_dtype and records mlx-affine-3bit-g64
+ok   uniform-3bit-g64: warm real service ready (ready_ms=11030.882166)
+ok   uniform-3bit-g64: warm start hits the same source_dtype-keyed prepared FP16 cache (no source rehash)
+ok   uniform-3bit-g64: warm service reproduces all cold vectors from reference (max cold/warm diff=0.000000)
+ok   uniform-3bit-g64: warm start leaves manifest and index bytes unchanged
+ok   uniform-3bit-g64: read-only source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+[uniform-3bit-g64: explicit --ane-quant fp16 isolation]
+ok   uniform-3bit-g64: explicit fp16 service ready (ready_ms=12862.246750)
+ok   uniform-3bit-g64: fp16 request keeps actual source_dtype/ane-fp16 profile and adds |requested_quant=fp16 to the source_dtype-isolated IndexSignature
+ok   uniform-3bit-g64: fp16 request uses an independent cache key/cache entry (source_dtype unchanged)
+ok   uniform-3bit-g64: fp16 manifest records requested_quant=fp16, source_dtype=mlx-affine-3bit-g64, profile=ane-fp16
+ok   uniform-3bit-g64: fp16 request output matches original-mode vector and same-source reference (max diff=0.000000)
+
+[uniform-4bit-g64: mlx-affine-4bit-g64]
+ok   uniform-4bit-g64: read-only source directory has four files before service runs
+ok   uniform-4bit-g64: source config.json parsed
+ok   uniform-4bit-g64: cold real service ready (ready_ms=8796.959333, loading_503_samples=326)
+ok   uniform-4bit-g64: cold preparation log records 24 layers / 96 real ANE kernels / cache miss / source_dtype=mlx-affine-4bit-g64
+ok   uniform-4bit-g64: source_dtype and weight_conversion reported as mlx-affine-4bit-g64 -> mlx-affine-dequant-to-cpu-fp32-then-ane-fp16
+ok   uniform-4bit-g64: trunk executes on private ANE FP16 kernels with CPU FP32 auxiliary math
+ok   uniform-4bit-g64: /props reports MLX source_dtype, ane-fp16+cpu-fp32 profile, bf16_prefix MRL set, read-only source hashes and source_dtype-isolated IndexSignatures for all 5 dimensions
+ok   uniform-4bit-g64: /v1/models data[0] carries the same source_dtype/profile/IndexSignature
+ok   uniform-4bit-g64: cold all 3 cases at dimension 64 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999928)
+ok   uniform-4bit-g64: cold all 3 cases at dimension 128 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999920)
+ok   uniform-4bit-g64: cold all 3 cases at dimension 256 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999895)
+ok   uniform-4bit-g64: cold all 3 cases at dimension 512 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999878)
+ok   uniform-4bit-g64: cold all 3 cases at dimension 1024 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999870)
+ok   uniform-4bit-g64: omitted dimensions returns the same native 1024-d vector as explicit dimensions=1024
+ok   uniform-4bit-g64: cache manifest pins source_dtype/cache_key/config+weights SHA-256 and records per-module bits/group_size matching config defaults and overrides
+ok   uniform-4bit-g64: all 96 prepared FP16 weight blobs exist with manifest-declared sizes
+ok   uniform-4bit-g64: cache index is keyed by model path + requested_quant + source_dtype and records mlx-affine-4bit-g64
+ok   uniform-4bit-g64: warm real service ready (ready_ms=9138.264791)
+ok   uniform-4bit-g64: warm start hits the same source_dtype-keyed prepared FP16 cache (no source rehash)
+ok   uniform-4bit-g64: warm service reproduces all cold vectors from reference (max cold/warm diff=0.000000)
+ok   uniform-4bit-g64: warm start leaves manifest and index bytes unchanged
+ok   uniform-4bit-g64: read-only source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+[uniform-5bit-g64: mlx-affine-5bit-g64]
+ok   uniform-5bit-g64: read-only source directory has four files before service runs
+ok   uniform-5bit-g64: source config.json parsed
+ok   uniform-5bit-g64: cold real service ready (ready_ms=10842.045209, loading_503_samples=408)
+ok   uniform-5bit-g64: cold preparation log records 24 layers / 96 real ANE kernels / cache miss / source_dtype=mlx-affine-5bit-g64
+ok   uniform-5bit-g64: source_dtype and weight_conversion reported as mlx-affine-5bit-g64 -> mlx-affine-dequant-to-cpu-fp32-then-ane-fp16
+ok   uniform-5bit-g64: trunk executes on private ANE FP16 kernels with CPU FP32 auxiliary math
+ok   uniform-5bit-g64: /props reports MLX source_dtype, ane-fp16+cpu-fp32 profile, bf16_prefix MRL set, read-only source hashes and source_dtype-isolated IndexSignatures for all 5 dimensions
+ok   uniform-5bit-g64: /v1/models data[0] carries the same source_dtype/profile/IndexSignature
+ok   uniform-5bit-g64: cold all 3 cases at dimension 64 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999947)
+ok   uniform-5bit-g64: cold all 3 cases at dimension 128 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999923)
+ok   uniform-5bit-g64: cold all 3 cases at dimension 256 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999901)
+ok   uniform-5bit-g64: cold all 3 cases at dimension 512 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999892)
+ok   uniform-5bit-g64: cold all 3 cases at dimension 1024 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999884)
+ok   uniform-5bit-g64: omitted dimensions returns the same native 1024-d vector as explicit dimensions=1024
+ok   uniform-5bit-g64: cache manifest pins source_dtype/cache_key/config+weights SHA-256 and records per-module bits/group_size matching config defaults and overrides
+ok   uniform-5bit-g64: all 96 prepared FP16 weight blobs exist with manifest-declared sizes
+ok   uniform-5bit-g64: cache index is keyed by model path + requested_quant + source_dtype and records mlx-affine-5bit-g64
+ok   uniform-5bit-g64: warm real service ready (ready_ms=9316.922458)
+ok   uniform-5bit-g64: warm start hits the same source_dtype-keyed prepared FP16 cache (no source rehash)
+ok   uniform-5bit-g64: warm service reproduces all cold vectors from reference (max cold/warm diff=0.000000)
+ok   uniform-5bit-g64: warm start leaves manifest and index bytes unchanged
+ok   uniform-5bit-g64: read-only source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+[uniform-6bit-g64: mlx-affine-6bit-g64]
+ok   uniform-6bit-g64: read-only source directory has four files before service runs
+ok   uniform-6bit-g64: source config.json parsed
+ok   uniform-6bit-g64: cold real service ready (ready_ms=10014.658958, loading_503_samples=378)
+ok   uniform-6bit-g64: cold preparation log records 24 layers / 96 real ANE kernels / cache miss / source_dtype=mlx-affine-6bit-g64
+ok   uniform-6bit-g64: source_dtype and weight_conversion reported as mlx-affine-6bit-g64 -> mlx-affine-dequant-to-cpu-fp32-then-ane-fp16
+ok   uniform-6bit-g64: trunk executes on private ANE FP16 kernels with CPU FP32 auxiliary math
+ok   uniform-6bit-g64: /props reports MLX source_dtype, ane-fp16+cpu-fp32 profile, bf16_prefix MRL set, read-only source hashes and source_dtype-isolated IndexSignatures for all 5 dimensions
+ok   uniform-6bit-g64: /v1/models data[0] carries the same source_dtype/profile/IndexSignature
+ok   uniform-6bit-g64: cold all 3 cases at dimension 64 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999928)
+ok   uniform-6bit-g64: cold all 3 cases at dimension 128 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999898)
+ok   uniform-6bit-g64: cold all 3 cases at dimension 256 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999861)
+ok   uniform-6bit-g64: cold all 3 cases at dimension 512 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999855)
+ok   uniform-6bit-g64: cold all 3 cases at dimension 1024 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999855)
+ok   uniform-6bit-g64: omitted dimensions returns the same native 1024-d vector as explicit dimensions=1024
+ok   uniform-6bit-g64: cache manifest pins source_dtype/cache_key/config+weights SHA-256 and records per-module bits/group_size matching config defaults and overrides
+ok   uniform-6bit-g64: all 96 prepared FP16 weight blobs exist with manifest-declared sizes
+ok   uniform-6bit-g64: cache index is keyed by model path + requested_quant + source_dtype and records mlx-affine-6bit-g64
+ok   uniform-6bit-g64: warm real service ready (ready_ms=7111.558000)
+ok   uniform-6bit-g64: warm start hits the same source_dtype-keyed prepared FP16 cache (no source rehash)
+ok   uniform-6bit-g64: warm service reproduces all cold vectors from reference (max cold/warm diff=0.000000)
+ok   uniform-6bit-g64: warm start leaves manifest and index bytes unchanged
+ok   uniform-6bit-g64: read-only source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+[uniform-8bit-g64: mlx-affine-8bit-g64]
+ok   uniform-8bit-g64: read-only source directory has four files before service runs
+ok   uniform-8bit-g64: source config.json parsed
+ok   uniform-8bit-g64: cold real service ready (ready_ms=11397.937500, loading_503_samples=426)
+ok   uniform-8bit-g64: cold preparation log records 24 layers / 96 real ANE kernels / cache miss / source_dtype=mlx-affine-8bit-g64
+ok   uniform-8bit-g64: source_dtype and weight_conversion reported as mlx-affine-8bit-g64 -> mlx-affine-dequant-to-cpu-fp32-then-ane-fp16
+ok   uniform-8bit-g64: trunk executes on private ANE FP16 kernels with CPU FP32 auxiliary math
+ok   uniform-8bit-g64: /props reports MLX source_dtype, ane-fp16+cpu-fp32 profile, bf16_prefix MRL set, read-only source hashes and source_dtype-isolated IndexSignatures for all 5 dimensions
+ok   uniform-8bit-g64: /v1/models data[0] carries the same source_dtype/profile/IndexSignature
+ok   uniform-8bit-g64: cold all 3 cases at dimension 64 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999914)
+ok   uniform-8bit-g64: cold all 3 cases at dimension 128 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999900)
+ok   uniform-8bit-g64: cold all 3 cases at dimension 256 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999875)
+ok   uniform-8bit-g64: cold all 3 cases at dimension 512 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999867)
+ok   uniform-8bit-g64: cold all 3 cases at dimension 1024 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999857)
+ok   uniform-8bit-g64: omitted dimensions returns the same native 1024-d vector as explicit dimensions=1024
+ok   uniform-8bit-g64: cache manifest pins source_dtype/cache_key/config+weights SHA-256 and records per-module bits/group_size matching config defaults and overrides
+ok   uniform-8bit-g64: all 96 prepared FP16 weight blobs exist with manifest-declared sizes
+ok   uniform-8bit-g64: cache index is keyed by model path + requested_quant + source_dtype and records mlx-affine-8bit-g64
+ok   uniform-8bit-g64: warm real service ready (ready_ms=6647.314250)
+ok   uniform-8bit-g64: warm start hits the same source_dtype-keyed prepared FP16 cache (no source rehash)
+ok   uniform-8bit-g64: warm service reproduces all cold vectors from reference (max cold/warm diff=0.000000)
+ok   uniform-8bit-g64: warm start leaves manifest and index bytes unchanged
+ok   uniform-8bit-g64: read-only source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+[mixed-overrides: mlx-affine-mixed]
+ok   mixed-overrides: read-only source directory has four files before service runs
+ok   mixed-overrides: source config.json parsed
+ok   mixed-overrides: cold real service ready (ready_ms=10588.940084, loading_503_samples=397)
+ok   mixed-overrides: cold preparation log records 24 layers / 96 real ANE kernels / cache miss / source_dtype=mlx-affine-mixed
+ok   mixed-overrides: source_dtype and weight_conversion reported as mlx-affine-mixed -> mlx-affine-dequant-to-cpu-fp32-then-ane-fp16
+ok   mixed-overrides: trunk executes on private ANE FP16 kernels with CPU FP32 auxiliary math
+ok   mixed-overrides: /props reports MLX source_dtype, ane-fp16+cpu-fp32 profile, bf16_prefix MRL set, read-only source hashes and source_dtype-isolated IndexSignatures for all 5 dimensions
+ok   mixed-overrides: /v1/models data[0] carries the same source_dtype/profile/IndexSignature
+ok   mixed-overrides: cold all 3 cases at dimension 64 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999924)
+ok   mixed-overrides: cold all 3 cases at dimension 128 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999902)
+ok   mixed-overrides: cold all 3 cases at dimension 256 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999893)
+ok   mixed-overrides: cold all 3 cases at dimension 512 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999878)
+ok   mixed-overrides: cold all 3 cases at dimension 1024 pass finite/L2/cosine>=0.995/tokens/fields (min cosine=0.999878)
+ok   mixed-overrides: omitted dimensions returns the same native 1024-d vector as explicit dimensions=1024
+ok   mixed-overrides: cache manifest pins source_dtype/cache_key/config+weights SHA-256 and records per-module bits/group_size matching config defaults and overrides
+ok   mixed-overrides: all 96 prepared FP16 weight blobs exist with manifest-declared sizes
+ok   mixed-overrides: cache index is keyed by model path + requested_quant + source_dtype and records mlx-affine-mixed
+ok   mixed-overrides: warm real service ready (ready_ms=11528.349250)
+ok   mixed-overrides: warm start hits the same source_dtype-keyed prepared FP16 cache (no source rehash)
+ok   mixed-overrides: warm service reproduces all cold vectors from reference (max cold/warm diff=0.000000)
+ok   mixed-overrides: warm start leaves manifest and index bytes unchanged
+ok   mixed-overrides: read-only source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+177 checks, 0 failures
+exit=0

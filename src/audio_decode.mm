@@ -3,14 +3,21 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreFoundation/CoreFoundation.h>
 
+#include "video_decode.h"
+
+#include <unistd.h>
+
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace ghostane {
@@ -43,7 +50,7 @@ std::string lowercase(std::string s) {
   return s;
 }
 
-bool decode_base64(const std::string &text, std::vector<std::uint8_t> *out, std::string *error) {
+bool decode_audio_base64(const std::string &text, std::vector<std::uint8_t> *out, std::string *error) {
   static const std::int16_t table[256] = {
       -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1, -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
       -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,62,-1,-1,-1,63, 52,53,54,55,56,57,58,59,60,61,-1,-1,-1,-1,-1,-1,
@@ -192,6 +199,60 @@ const std::vector<double> &mel_filter_matrix() {
   return filters;
 }
 
+static bool read_ext_audio_pcm(ExtAudioFileRef ext, AudioFileID file_id, bool from_memory, MemoryAudio *memory,
+                               std::vector<float> *samples, std::string *error) {
+  AudioStreamBasicDescription format{};
+  format.mSampleRate = kSampleRate;
+  format.mFormatID = kAudioFormatLinearPCM;
+  format.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
+  format.mBytesPerPacket = 4;
+  format.mFramesPerPacket = 1;
+  format.mBytesPerFrame = 4;
+  format.mChannelsPerFrame = 1;
+  format.mBitsPerChannel = 32;
+  OSStatus status = ExtAudioFileSetProperty(ext, kExtAudioFileProperty_ClientDataFormat, sizeof(format), &format);
+  if (status != noErr) {
+    free_ext(file_id, ext, from_memory, memory);
+    if (error) *error = "audio decode rejected: AudioToolbox cannot convert media to 16 kHz mono float32 (" +
+                        os_status_message("ExtAudioFileSetProperty", status) + ")";
+    return false;
+  }
+  samples->clear();
+  constexpr UInt32 kChunkFrames = 4096;
+  std::array<float, kChunkFrames> buffer{};
+  while (true) {
+    UInt32 frames = kChunkFrames;
+    AudioBufferList buffers{};
+    buffers.mNumberBuffers = 1;
+    buffers.mBuffers[0].mNumberChannels = 1;
+    buffers.mBuffers[0].mDataByteSize = kChunkFrames * sizeof(float);
+    buffers.mBuffers[0].mData = buffer.data();
+    status = ExtAudioFileRead(ext, &frames, &buffers);
+    if (status != noErr) {
+      free_ext(file_id, ext, from_memory, memory);
+      if (error) *error = "audio decode rejected: ExtAudioFileRead failed (" +
+                          os_status_message("ExtAudioFileRead", status) + ")";
+      return false;
+    }
+    if (frames == 0) break;
+    for (UInt32 i = 0; i < frames; ++i) {
+      if (!std::isfinite(buffer[i])) {
+        free_ext(file_id, ext, from_memory, memory);
+        if (error) *error = "audio decode rejected: decoded samples contain NaN or infinity";
+        return false;
+      }
+      samples->push_back(buffer[i]);
+    }
+    if (samples->size() > static_cast<std::size_t>(kSampleRate) * 3600) {
+      free_ext(file_id, ext, from_memory, memory);
+      if (error) *error = "audio decode rejected: audio is longer than the 3600-second safety limit";
+      return false;
+    }
+  }
+  free_ext(file_id, ext, from_memory, memory);
+  return true;
+}
+
 }  // namespace
 
 bool validate_audio_source_reference(const std::string &source, std::string *error) {
@@ -242,7 +303,7 @@ bool decode_audio_source(const std::string &source, DecodedAudio *out, std::stri
   std::string path;
   if (from_memory) {
     const std::size_t marker = source.find(";base64,") + 8;
-    if (!decode_base64(source.substr(marker), &data, error)) return false;
+    if (!decode_audio_base64(source.substr(marker), &data, error)) return false;
     memory.data = data.data();
     memory.size = data.size();
   } else {
@@ -282,55 +343,8 @@ bool decode_audio_source(const std::string &source, DecodedAudio *out, std::stri
     return false;
   }
 
-  AudioStreamBasicDescription format{};
-  format.mSampleRate = kSampleRate;
-  format.mFormatID = kAudioFormatLinearPCM;
-  format.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
-  format.mBytesPerPacket = 4;
-  format.mFramesPerPacket = 1;
-  format.mBytesPerFrame = 4;
-  format.mChannelsPerFrame = 1;
-  format.mBitsPerChannel = 32;
-  status = ExtAudioFileSetProperty(ext, kExtAudioFileProperty_ClientDataFormat, sizeof(format), &format);
-  if (status != noErr) {
-    free_ext(file_id, ext, from_memory, &memory);
-    if (error) *error = "audio decode rejected: AudioToolbox cannot convert media to 16 kHz mono float32 (" +
-                        os_status_message("ExtAudioFileSetProperty", status) + ")";
-    return false;
-  }
   std::vector<float> samples;
-  constexpr UInt32 kChunkFrames = 4096;
-  std::array<float, kChunkFrames> buffer{};
-  while (true) {
-    UInt32 frames = kChunkFrames;
-    AudioBufferList buffers{};
-    buffers.mNumberBuffers = 1;
-    buffers.mBuffers[0].mNumberChannels = 1;
-    buffers.mBuffers[0].mDataByteSize = kChunkFrames * sizeof(float);
-    buffers.mBuffers[0].mData = buffer.data();
-    status = ExtAudioFileRead(ext, &frames, &buffers);
-    if (status != noErr) {
-      free_ext(file_id, ext, from_memory, &memory);
-      if (error) *error = "audio decode rejected: ExtAudioFileRead failed (" +
-                          os_status_message("ExtAudioFileRead", status) + ")";
-      return false;
-    }
-    if (frames == 0) break;
-    for (UInt32 i = 0; i < frames; ++i) {
-      if (!std::isfinite(buffer[i])) {
-        free_ext(file_id, ext, from_memory, &memory);
-        if (error) *error = "audio decode rejected: decoded samples contain NaN or infinity";
-        return false;
-      }
-      samples.push_back(buffer[i]);
-    }
-    if (samples.size() > static_cast<std::size_t>(kSampleRate) * 3600) {
-      free_ext(file_id, ext, from_memory, &memory);
-      if (error) *error = "audio decode rejected: audio is longer than the 3600-second safety limit";
-      return false;
-    }
-  }
-  free_ext(file_id, ext, from_memory, &memory);
+  if (!read_ext_audio_pcm(ext, file_id, from_memory, &memory, &samples, error)) return false;
   if (samples.size() < 161) {
     if (error) *error = "audio decode rejected: decoded audio has too few samples for one 10 ms mel frame";
     return false;
@@ -458,6 +472,119 @@ bool compute_gemma_audio_features(const DecodedAudio &audio, int bucket_tokens, 
       }
     }
   }
+  return true;
+}
+
+bool decode_video_audio_source(const std::string &video_source, DecodedAudio *out, std::string *error) {
+  if (out == nullptr) {
+    if (error) *error = "decoded audio output is null";
+    return false;
+  }
+  *out = DecodedAudio{};
+  std::string validation_error;
+  if (!validate_video_source_reference(video_source, &validation_error)) {
+    if (error) *error = validation_error;
+    return false;
+  }
+  struct TempVideo {
+    std::string path;
+    ~TempVideo() {
+      if (!path.empty()) {
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+      }
+    }
+  } temp;
+  std::string path = video_source;
+  const bool from_data_uri = classify_video_source(video_source) == VideoSourceKind::kDataUri;
+  if (from_data_uri) {
+    const std::size_t comma = video_source.find(',');
+    std::vector<std::uint8_t> bytes;
+    std::string decode_error;
+    if (!::ghostane::decode_base64(video_source.substr(comma + 1), &bytes, &decode_error)) {
+      if (error) *error = "invalid video data URI base64 payload: " + decode_error;
+      return false;
+    }
+    std::string header = video_source;
+    for (char &c : header) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const std::string suffix = header.rfind("data:video/mp4", 0) == 0 ? ".mp4"
+                               : header.rfind("data:video/m4v", 0) == 0 ? ".m4v"
+                                                                       : ".mov";
+    std::error_code ec;
+    const std::filesystem::path dir = std::filesystem::temp_directory_path(ec);
+    if (ec) {
+      if (error) *error = "cannot resolve temporary directory for video data URI: " + ec.message();
+      return false;
+    }
+    std::string pattern = (dir / "ghostane-video-audio-XXXXXX").string();
+    std::vector<char> buffer(pattern.begin(), pattern.end());
+    buffer.push_back('\0');
+    const int fd = ::mkstemp(buffer.data());
+    if (fd < 0) {
+      if (error) *error = std::string("cannot stage video data URI for audio decoding: ") + std::strerror(errno);
+      return false;
+    }
+    temp.path.assign(buffer.data());
+    std::size_t written = 0;
+    while (written < bytes.size()) {
+      const ssize_t result = ::write(fd, bytes.data() + written, bytes.size() - written);
+      if (result < 0) {
+        if (errno == EINTR) continue;
+        const std::string write_error = std::strerror(errno);
+        ::close(fd);
+        if (error) *error = "cannot write temporary video data URI file: " + write_error;
+        return false;
+      }
+      written += static_cast<std::size_t>(result);
+    }
+    if (::close(fd) != 0) {
+      if (error) *error = std::string("cannot close temporary video data URI file: ") + std::strerror(errno);
+      return false;
+    }
+    const std::string renamed = temp.path + suffix;
+    if (::rename(temp.path.c_str(), renamed.c_str()) != 0) {
+      if (error) *error = std::string("cannot name temporary video data URI file: ") + std::strerror(errno);
+      return false;
+    }
+    temp.path = renamed;
+    path = temp.path;
+  } else {
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec) || ec) {
+      if (error) *error = "audio-in-video source file not found: " + video_source;
+      return false;
+    }
+    if (!std::filesystem::is_regular_file(path, ec) || ec) {
+      if (error) *error = "audio-in-video source path is not a regular file: " + video_source;
+      return false;
+    }
+  }
+  ExtAudioFileRef ext = nullptr;
+  OSStatus status = noErr;
+  @autoreleasepool {
+    NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]];
+    if (url == nil) {
+      if (error) *error = "cannot create file URL for audio-in-video source";
+      return false;
+    }
+    status = ExtAudioFileOpenURL((__bridge CFURLRef)url, &ext);
+  }
+  if (status != noErr || ext == nullptr) {
+    free_ext(nullptr, ext, false, nullptr);
+    if (error) {
+      *error = std::string(from_data_uri ? "video data URI" : "video file") +
+               " has no decodable audio track (cannot open media: " + os_status_message("ExtAudioFileOpen", status) + ")";
+    }
+    return false;
+  }
+  std::vector<float> samples;
+  if (!read_ext_audio_pcm(ext, nullptr, false, nullptr, &samples, error)) return false;
+  if (samples.size() < 161) {
+    if (error) *error = "audio-in-video decode rejected: decoded audio has too few samples for one 10 ms mel frame";
+    return false;
+  }
+  out->samples = std::move(samples);
+  out->source_kind = from_data_uri ? "video-data-uri" : "video-path";
   return true;
 }
 

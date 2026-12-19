@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t18b-tmp/rejects/missing-global-scale/model.safetensors': MLX nvfp4 module 'language_model.embed_tokens' is missing tensor 'language_model.embed_tokens.global_scale' (F32 scalar global_scale required for bits=4, group_size=16, FP8 E4M3FN group scales, no biases with global_scale=true)

@@ -1,0 +1,38 @@
+
+[vision source detection and rejection]
+ok   text-only official config without vision_config is not a convertible vision source
+ok   text-only source rejection names the missing vision_config
+ok   raw text-only directory resolves vision unavailable with an explicit reason
+ok   raw text-only directory is still recognised as an EmbeddingGemma 2 safetensors text source
+ok   vision config without vision weights is not detectable as convertible
+ok   missing vision tensor rejection names the first absent tensor
+ok   unsupported vision hidden size is rejected with a vision_config diagnostic
+ok   missing config.json is rejected without crashing
+
+[synthetic vision graph/MIL build]
+ok   synthetic vision source builds a multi-function model: 
+ok   package declares vision_140 and vision_280 functions in deterministic order
+ok   report records the official Gemma4 vision tower architecture (16 layers/768 hidden/12x64 heads)
+ok   each function emits a complete graph and total operation count sums both functions
+ok   all 210 official vision/embedding-projection tensors are converted once with no overflow/non-finite values
+ok   shared blob store holds 210 distinct weights plus 3 shared zero biases across both functions
+ok   position table retains 2x1024x768 FP16 values with a recorded digest
+ok   model/weight payload sizes and SHA-256 digests are reported
+ok   serialized model.mlmodel carries both function names and the image_tokens output
+ok   each function body re-emits its own const blob operations (no cross-function dangling constants)
+ok   both function entries are serialized in the ML Program map
+ok   identical tensor values produce identical model/weight/position digests
+ok   a tensor read failure aborts the build with the failing tensor diagnostic
+
+[content-addressed cache key isolation and source invalidation]
+ok   vision_280 and vision_140 select distinct compiled cache keys
+ok   requested_quant participates in the vision cache key
+ok   model name keeps vision cache entries disjoint from other towers
+ok   cache key is deterministic
+ok   changed source fingerprint invalidates the vision cache key
+ok   raw source fingerprint is stable across repeated read-only scans
+ok   modifying model.safetensors changes the raw source fingerprint (cache invalidation)
+ok   modifying config.json also invalidates the raw source fingerprint
+ok   restoring original source content selects the original content-addressed entry again
+
+30 checks, 0 failures
