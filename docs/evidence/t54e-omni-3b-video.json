@@ -1,0 +1,1467 @@
+{
+  "schema": "ghostane-t54e-omni-3b-video-acceptance-v1",
+  "binary": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54e-omni-3b-video/build/ghost-ane-embed",
+  "binary_sha256": "bbe756980a950097d92b1cdcc61449eb9916b0238c17e0ee07314da5b5e00f08",
+  "model_dir": "/Volumes/外挂/cache/wemm-embedding-omni-3B-official",
+  "model_id": "tencent/WeMM-Embedding-Omni-3B",
+  "output_dimension": 2048,
+  "reference_manifest_sha256": "054eba38a1490d5eb6b8f6623156014585e0efbfee0f58251b06d14374806977",
+  "cmd": [
+    "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54e-omni-3b-video/build/ghost-ane-embed",
+    "-m",
+    "/Volumes/外挂/cache/wemm-embedding-omni-3B-official",
+    "--cache-dir",
+    "/Volumes/外挂/cache/ghostane-t54e-cache/ane-cache",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "55205"
+  ],
+  "pure_video_results": [
+    {
+      "id": "pv-mp4-only",
+      "mode": "pure-video-mp4-h264-no-audio",
+      "video": "video_gradient_41f_64x64.mp4",
+      "http_status": 200,
+      "single_vector": true,
+      "prompt_tokens": 66,
+      "expected_tokens": 66,
+      "token_match": true,
+      "path_equals_data_uri": true,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9998599542793576,
+        "norm_err": 0.00014004572064241216,
+        "cosine": 0.9997929654279684,
+        "max_abs": 0.00164794921875
+      },
+      "cosine_vs_multiframe_ref": 0.9997929654279684,
+      "latency_ms_path": 1569.26,
+      "latency_ms_uri": 458.81,
+      "expected_frame_indices": "[0,5,10,15,20,25,30,35,40]",
+      "logged_frame_indices": "[0,5,10,15,20,25,30,35,40]",
+      "expected_rendered_timestamps": "[0.5,2.5,4.5,6.5,8.0]",
+      "logged_rendered_timestamps": "[0.5,2.5,4.5,6.5,8.0]",
+      "logged_token_timestamps": "[0.5,2.5,4.5,6.5,8.0]",
+      "expected_grid": "5x4x4",
+      "logged_grid": "5x4x4",
+      "vision_device": "cpu",
+      "passed": true
+    },
+    {
+      "id": "pv-mp4-text-appended",
+      "mode": "pure-video-plus-text-appended",
+      "video": "video_gradient_41f_64x64.mp4",
+      "http_status": 200,
+      "single_vector": true,
+      "prompt_tokens": 72,
+      "expected_tokens": 72,
+      "token_match": true,
+      "path_equals_data_uri": true,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999889638942988,
+        "norm_err": 1.1036105701189847e-05,
+        "cosine": 0.999621024228315,
+        "max_abs": 0.002197265625
+      },
+      "cosine_vs_multiframe_ref": 0.999621024228315,
+      "latency_ms_path": 477.63,
+      "latency_ms_uri": 515.76,
+      "expected_frame_indices": "[0,5,10,15,20,25,30,35,40]",
+      "logged_frame_indices": "[0,5,10,15,20,25,30,35,40]",
+      "expected_rendered_timestamps": "[0.5,2.5,4.5,6.5,8.0]",
+      "logged_rendered_timestamps": "[0.5,2.5,4.5,6.5,8.0]",
+      "logged_token_timestamps": "[0.5,2.5,4.5,6.5,8.0]",
+      "expected_grid": "5x4x4",
+      "logged_grid": "5x4x4",
+      "vision_device": "cpu",
+      "passed": true
+    },
+    {
+      "id": "pv-mp4-array-video-first",
+      "mode": "pure-video-ordered-array-video-first",
+      "video": "video_gradient_41f_64x64.mp4",
+      "http_status": 200,
+      "single_vector": true,
+      "prompt_tokens": 71,
+      "expected_tokens": 71,
+      "token_match": true,
+      "path_equals_data_uri": true,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9995056260686289,
+        "norm_err": 0.0004943739313710838,
+        "cosine": 0.999518096991085,
+        "max_abs": 0.0028228759765625
+      },
+      "cosine_vs_multiframe_ref": 0.999518096991085,
+      "latency_ms_path": 575.31,
+      "latency_ms_uri": 535.22,
+      "expected_frame_indices": "[0,5,10,15,20,25,30,35,40]",
+      "logged_frame_indices": "[0,5,10,15,20,25,30,35,40]",
+      "expected_rendered_timestamps": "[0.5,2.5,4.5,6.5,8.0]",
+      "logged_rendered_timestamps": "[0.5,2.5,4.5,6.5,8.0]",
+      "logged_token_timestamps": "[0.5,2.5,4.5,6.5,8.0]",
+      "expected_grid": "5x4x4",
+      "logged_grid": "5x4x4",
+      "vision_device": "cpu",
+      "passed": true
+    },
+    {
+      "id": "pv-mp4-explicit-middle",
+      "mode": "pure-video-explicit-middle-placeholder",
+      "video": "video_gradient_41f_64x64.mp4",
+      "http_status": 200,
+      "single_vector": true,
+      "prompt_tokens": 73,
+      "expected_tokens": 73,
+      "token_match": true,
+      "path_equals_data_uri": true,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 1.0000542069655003,
+        "norm_err": 5.4206965500291915e-05,
+        "cosine": 0.999124537587173,
+        "max_abs": 0.0032958984375
+      },
+      "cosine_vs_multiframe_ref": 0.999124537587173,
+      "latency_ms_path": 524.29,
+      "latency_ms_uri": 601.33,
+      "expected_frame_indices": "[0,5,10,15,20,25,30,35,40]",
+      "logged_frame_indices": "[0,5,10,15,20,25,30,35,40]",
+      "expected_rendered_timestamps": "[0.5,2.5,4.5,6.5,8.0]",
+      "logged_rendered_timestamps": "[0.5,2.5,4.5,6.5,8.0]",
+      "logged_token_timestamps": "[0.5,2.5,4.5,6.5,8.0]",
+      "expected_grid": "5x4x4",
+      "logged_grid": "5x4x4",
+      "vision_device": "cpu",
+      "passed": true
+    },
+    {
+      "id": "pv-mov-resize-odd-frames",
+      "mode": "pure-video-mov-prores-resize-odd-frame-pad",
+      "video": "video_resize_3f_96x64.mov",
+      "http_status": 200,
+      "single_vector": true,
+      "prompt_tokens": 38,
+      "expected_tokens": 38,
+      "token_match": true,
+      "path_equals_data_uri": true,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999178433259228,
+        "norm_err": 8.215667407718286e-05,
+        "cosine": 0.9998930335997123,
+        "max_abs": 0.0014905929565429688
+      },
+      "cosine_vs_multiframe_ref": 0.9998930335997123,
+      "latency_ms_path": 361.8,
+      "latency_ms_uri": 301.42,
+      "expected_frame_indices": "[0,30,60]",
+      "logged_frame_indices": "[0,30,60]",
+      "expected_rendered_timestamps": "[0.5,2.0]",
+      "logged_rendered_timestamps": "[0.5,2.0]",
+      "logged_token_timestamps": "[0.5,2.0]",
+      "expected_grid": "2x4x8",
+      "logged_grid": "2x4x8",
+      "vision_device": "cpu",
+      "passed": true
+    },
+    {
+      "id": "pv-mp4-two-frames-grid-t1",
+      "mode": "pure-video-mp4-24fps-2-frames-grid-t1",
+      "video": "video_short_2f_64x64.mp4",
+      "http_status": 200,
+      "single_vector": true,
+      "prompt_tokens": 18,
+      "expected_tokens": 18,
+      "token_match": true,
+      "path_equals_data_uri": true,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999375596803234,
+        "norm_err": 6.244031967661545e-05,
+        "cosine": 0.9999092339779843,
+        "max_abs": 0.001220703125
+      },
+      "cosine_vs_multiframe_ref": 0.9999092339779843,
+      "latency_ms_path": 207.14,
+      "latency_ms_uri": 221.77,
+      "expected_frame_indices": "[0,24]",
+      "logged_frame_indices": "[0,24]",
+      "expected_rendered_timestamps": "[0.5]",
+      "logged_rendered_timestamps": "[0.5]",
+      "logged_token_timestamps": "[0.5]",
+      "expected_grid": "1x4x4",
+      "logged_grid": "1x4x4",
+      "vision_device": "cpu",
+      "passed": true
+    },
+    {
+      "id": "pv-mp4-uniform-overflow-64",
+      "mode": "pure-video-mp4-2fps-150f-max64-uniform-overflow",
+      "video": "video_overflow_64f_64x64.mp4",
+      "http_status": 200,
+      "single_vector": true,
+      "prompt_tokens": 418,
+      "expected_tokens": 418,
+      "token_match": true,
+      "path_equals_data_uri": true,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 1.000106816792068,
+        "norm_err": 0.00010681679206792083,
+        "cosine": 0.9992144431151089,
+        "max_abs": 0.0030517578125
+      },
+      "cosine_vs_multiframe_ref": 0.9992144431151089,
+      "latency_ms_path": 2163.11,
+      "latency_ms_uri": 2200.07,
+      "expected_frame_indices": "[0,2,5,7,9,12,14,17,19,21,24,26,28,31,33,35,38,40,43,45,47,50,52,54,57,59,61,64,66,69,71,73,76,78,80,83,85,88,90,92,95,97,99,102,104,106,109,111,114,116,118,121,123,125,128,130,132,135,137,140,142,144,147,149]",
+      "logged_frame_indices": "[0,2,5,7,9,12,14,17,19,21,24,26,28,31,33,35,38,40,43,45,47,50,52,54,57,59,61,64,66,69,71,73,76,78,80,83,85,88,90,92,95,97,99,102,104,106,109,111,114,116,118,121,123,125,128,130,132,135,137,140,142,144,147,149]",
+      "expected_rendered_timestamps": "[0.5,3.0,5.2,7.8,10.0,14.8,12.5,17.0,19.5,22.0,24.2,31.2,29.0,26.5,33.8,36.0,45.5,40.8,43.2,38.5,48.0,50.2,62.0,55.0,57.5,59.8,52.5,64.5,66.8,69.2,71.5,74.0]",
+      "logged_rendered_timestamps": "[0.5,3.0,5.2,7.8,10.0,14.8,12.5,17.0,19.5,22.0,24.2,31.2,29.0,26.5,33.8,36.0,45.5,40.8,43.2,38.5,48.0,50.2,62.0,55.0,57.5,59.8,52.5,64.5,66.8,69.2,71.5,74.0]",
+      "logged_token_timestamps": "[0.5,3.0,5.2,7.8,10.0,12.5,14.8,17.0,19.5,22.0,24.2,26.5,29.0,31.2,33.8,36.0,38.5,40.8,43.2,45.5,48.0,50.2,52.5,55.0,57.5,59.8,62.0,64.5,66.8,69.2,71.5,74.0]",
+      "expected_grid": "32x4x4",
+      "logged_grid": "32x4x4",
+      "vision_device": "cpu",
+      "passed": true
+    }
+  ],
+  "video_audio_results": [
+    {
+      "id": "va-motion-tone-only",
+      "mode": "joint-pcm-single-block-150",
+      "video": "video_motion_tone_2s.mov",
+      "joint": {
+        "http_status": 200,
+        "single_vector": true,
+        "prompt_tokens": 168,
+        "expected_tokens": 168,
+        "path_equals_data_uri": true,
+        "metrics": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9998953406795396,
+          "norm_err": 0.0001046593204604429,
+          "cosine": 0.9997124338513077,
+          "max_abs": 0.002105712890625
+        },
+        "latency_ms_path": 9802.2,
+        "latency_ms_uri": 7263.33,
+        "expected_grid": "1x4x4",
+        "logged_grid": "1x4x4",
+        "expected_rendered_timestamps": "[0.5]",
+        "logged_rendered_timestamps": "[0.5]",
+        "expected_audio_group_tokens": "[150]",
+        "logged_audio_group_tokens": "[150]",
+        "audio_chunks": "1",
+        "audio_tokens": "150",
+        "av_budget": {
+          "total_token_budget": 8192,
+          "audio_tokens": 150,
+          "visual_tokens_budget": 8042,
+          "groups": 1,
+          "max_pixels": 524288
+        },
+        "budget_ok": true,
+        "peak_rss_mb": "8196.5"
+      },
+      "visual": {
+        "http_status": 200,
+        "single_vector": true,
+        "prompt_tokens": 18,
+        "expected_tokens": 18,
+        "false_equals_omitted": true,
+        "metrics": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9999320685068555,
+          "norm_err": 6.793149314454627e-05,
+          "cosine": 0.9999184095358803,
+          "max_abs": 0.0010986328125
+        },
+        "latency_ms_omit": 186.97,
+        "latency_ms_false": 170.26,
+        "expected_grid": "1x4x4",
+        "logged_grid": "1x4x4"
+      },
+      "cosine_joint_vs_visual_actual": 0.7539107333860171,
+      "cosine_joint_vs_visual_ref": 0.7574473097519974,
+      "passed": true
+    },
+    {
+      "id": "va-motion-tone-array-text-first",
+      "mode": "joint-pcm-ordered-array-text-first",
+      "video": "video_motion_tone_2s.mov",
+      "joint": {
+        "http_status": 200,
+        "single_vector": true,
+        "prompt_tokens": 175,
+        "expected_tokens": 175,
+        "path_equals_data_uri": true,
+        "metrics": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9999693364299199,
+          "norm_err": 3.066357008008058e-05,
+          "cosine": 0.9994410057831221,
+          "max_abs": 0.00244140625
+        },
+        "latency_ms_path": 9856.05,
+        "latency_ms_uri": 8725.13,
+        "expected_grid": "1x4x4",
+        "logged_grid": "1x4x4",
+        "expected_rendered_timestamps": "[0.5]",
+        "logged_rendered_timestamps": "[0.5]",
+        "expected_audio_group_tokens": "[150]",
+        "logged_audio_group_tokens": "[150]",
+        "audio_chunks": "1",
+        "audio_tokens": "150",
+        "av_budget": {
+          "total_token_budget": 8192,
+          "audio_tokens": 150,
+          "visual_tokens_budget": 8042,
+          "groups": 1,
+          "max_pixels": 524288
+        },
+        "budget_ok": true,
+        "peak_rss_mb": "8196.5"
+      },
+      "visual": {
+        "http_status": 200,
+        "single_vector": true,
+        "prompt_tokens": 25,
+        "expected_tokens": 25,
+        "false_equals_omitted": true,
+        "metrics": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9999657737960134,
+          "norm_err": 3.4226203986631454e-05,
+          "cosine": 0.9996139451570196,
+          "max_abs": 0.00244140625
+        },
+        "latency_ms_omit": 368.16,
+        "latency_ms_false": 246.32,
+        "expected_grid": "1x4x4",
+        "logged_grid": "1x4x4"
+      },
+      "cosine_joint_vs_visual_actual": 0.7975895047655022,
+      "cosine_joint_vs_visual_ref": 0.7936755510964801,
+      "passed": true
+    },
+    {
+      "id": "va-chord-gradient-mp4-text",
+      "mode": "joint-aac-stereo-44k-resample-two-blocks",
+      "video": "video_chord_gradient_4s.mp4",
+      "joint": {
+        "http_status": 200,
+        "single_vector": true,
+        "prompt_tokens": 188,
+        "expected_tokens": 188,
+        "path_equals_data_uri": true,
+        "metrics": {
+          "ok": false,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9998978428237696,
+          "norm_err": 0.00010215717623041076,
+          "cosine": 0.9988221962253144,
+          "max_abs": 0.00395965576171875
+        },
+        "latency_ms_path": 8447.32,
+        "latency_ms_uri": 8579.26,
+        "expected_grid": "2x4x4",
+        "logged_grid": "2x4x4",
+        "expected_rendered_timestamps": "[0.5,2.5]",
+        "logged_rendered_timestamps": "[0.5,2.5]",
+        "expected_audio_group_tokens": "[10,140]",
+        "logged_audio_group_tokens": "[10,140]",
+        "audio_chunks": "1",
+        "audio_tokens": "150",
+        "av_budget": {
+          "total_token_budget": 8192,
+          "audio_tokens": 150,
+          "visual_tokens_budget": 8042,
+          "groups": 2,
+          "max_pixels": 524288
+        },
+        "budget_ok": true,
+        "peak_rss_mb": "8196.5"
+      },
+      "visual": {
+        "http_status": 200,
+        "single_vector": true,
+        "prompt_tokens": 38,
+        "expected_tokens": 38,
+        "false_equals_omitted": true,
+        "metrics": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9998204178242065,
+          "norm_err": 0.00017958217579350233,
+          "cosine": 0.9995133169331896,
+          "max_abs": 0.00390625
+        },
+        "latency_ms_omit": 320.73,
+        "latency_ms_false": 317.72,
+        "expected_grid": "2x4x4",
+        "logged_grid": "2x4x4"
+      },
+      "cosine_joint_vs_visual_actual": 0.6168469888020555,
+      "cosine_joint_vs_visual_ref": 0.6135698787535867,
+      "passed": false
+    },
+    {
+      "id": "va-resize-odd-explicit-middle",
+      "mode": "joint-pcm-resize-odd-frame-explicit-pair",
+      "video": "video_resize_odd_3s.mov",
+      "joint": {
+        "http_status": 200,
+        "single_vector": true,
+        "prompt_tokens": 195,
+        "expected_tokens": 195,
+        "path_equals_data_uri": true,
+        "metrics": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 1.0000334831693292,
+          "norm_err": 3.348316932916262e-05,
+          "cosine": 0.9990596909904912,
+          "max_abs": 0.00433349609375
+        },
+        "latency_ms_path": 8200.53,
+        "latency_ms_uri": 8329.47,
+        "expected_grid": "2x4x8",
+        "logged_grid": "2x4x8",
+        "expected_rendered_timestamps": "[0.5,2.0]",
+        "logged_rendered_timestamps": "[0.5,2.0]",
+        "expected_audio_group_tokens": "[10,140]",
+        "logged_audio_group_tokens": "[10,140]",
+        "audio_chunks": "1",
+        "audio_tokens": "150",
+        "av_budget": {
+          "total_token_budget": 8192,
+          "audio_tokens": 150,
+          "visual_tokens_budget": 8042,
+          "groups": 2,
+          "max_pixels": 524288
+        },
+        "budget_ok": true,
+        "peak_rss_mb": "8196.5"
+      },
+      "visual": {
+        "http_status": 200,
+        "single_vector": true,
+        "prompt_tokens": 45,
+        "expected_tokens": 45,
+        "false_equals_omitted": true,
+        "metrics": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9999013081333653,
+          "norm_err": 9.869186663469254e-05,
+          "cosine": 0.9992663112221817,
+          "max_abs": 0.00341796875
+        },
+        "latency_ms_omit": 6769.09,
+        "latency_ms_false": 1206.91,
+        "expected_grid": "2x4x8",
+        "logged_grid": "2x4x8"
+      },
+      "cosine_joint_vs_visual_actual": 0.8120270104358088,
+      "cosine_joint_vs_visual_ref": 0.8141437022752265,
+      "passed": true
+    },
+    {
+      "id": "va-long-overflow-66s",
+      "mode": "joint-aac-long-66s-3chunks-max64-frames",
+      "video": "video_long_66f_64x64.mp4",
+      "joint": {
+        "http_status": 200,
+        "single_vector": true,
+        "prompt_tokens": 872,
+        "expected_tokens": 872,
+        "path_equals_data_uri": true,
+        "metrics": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9999949288462798,
+          "norm_err": 5.071153720170862e-06,
+          "cosine": 0.9991604122452719,
+          "max_abs": 0.003662109375
+        },
+        "latency_ms_path": 31437.33,
+        "latency_ms_uri": 29283.57,
+        "expected_grid": "32x4x4",
+        "logged_grid": "32x4x4",
+        "expected_rendered_timestamps": "[0.5,2.5,4.5,6.5,8.5,10.5,12.5,14.5,17.5,19.5,21.5,23.5,25.5,27.5,29.5,31.5,33.5,35.5,37.5,39.5,41.5,43.5,45.5,47.5,50.5,52.5,54.5,56.5,58.5,60.5,62.5,64.5]",
+        "logged_rendered_timestamps": "[0.5,2.5,4.5,6.5,8.5,10.5,12.5,14.5,17.5,19.5,21.5,23.5,25.5,27.5,29.5,31.5,33.5,35.5,37.5,39.5,41.5,43.5,45.5,47.5,50.5,52.5,54.5,56.5,58.5,60.5,62.5,64.5]",
+        "expected_audio_group_tokens": "[10,10,10,11,10,10,11,10,10,11,10,10,11,10,10,11,10,10,10,11,10,10,11,10,10,11,10,10,11,10,10,131]",
+        "logged_audio_group_tokens": "[10,10,10,11,10,10,11,10,10,11,10,10,11,10,10,11,10,10,10,11,10,10,11,10,10,11,10,10,11,10,10,131]",
+        "audio_chunks": "3",
+        "audio_tokens": "450",
+        "av_budget": {
+          "total_token_budget": 8192,
+          "audio_tokens": 450,
+          "visual_tokens_budget": 7742,
+          "groups": 32,
+          "max_pixels": 247744
+        },
+        "budget_ok": true,
+        "peak_rss_mb": "8196.5"
+      },
+      "visual": {
+        "http_status": 200,
+        "single_vector": true,
+        "prompt_tokens": 422,
+        "expected_tokens": 422,
+        "false_equals_omitted": true,
+        "metrics": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9999115239142531,
+          "norm_err": 8.847608574691357e-05,
+          "cosine": 0.9990827050242891,
+          "max_abs": 0.0040283203125
+        },
+        "latency_ms_omit": 2666.41,
+        "latency_ms_false": 2334.43,
+        "expected_grid": "32x4x4",
+        "logged_grid": "32x4x4"
+      },
+      "cosine_joint_vs_visual_actual": 0.6908206752507845,
+      "cosine_joint_vs_visual_ref": 0.692248556693698,
+      "passed": true
+    }
+  ],
+  "mrl_results": [
+    {
+      "scope": "pure-video",
+      "id": "pv-mp4-text-appended",
+      "dimension": 64,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 64,
+        "norm": 1.0001180465580166,
+        "norm_err": 0.00011804655801661568,
+        "cosine": 0.9998422105639612,
+        "max_abs": 0.005859375
+      },
+      "latency_ms": 458.06,
+      "passed": true
+    },
+    {
+      "scope": "pure-video",
+      "id": "pv-mp4-text-appended",
+      "dimension": 128,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 128,
+        "norm": 1.0006057645684563,
+        "norm_err": 0.0006057645684562907,
+        "cosine": 0.9997855831395217,
+        "max_abs": 0.005859375
+      },
+      "latency_ms": 485.09,
+      "passed": true
+    },
+    {
+      "scope": "pure-video",
+      "id": "pv-mp4-text-appended",
+      "dimension": 256,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 256,
+        "norm": 0.9997246048616529,
+        "norm_err": 0.00027539513834706764,
+        "cosine": 0.9996996515882519,
+        "max_abs": 0.0048828125
+      },
+      "latency_ms": 514.53,
+      "passed": true
+    },
+    {
+      "scope": "pure-video",
+      "id": "pv-mp4-text-appended",
+      "dimension": 512,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 512,
+        "norm": 0.9999953277784916,
+        "norm_err": 4.67222150835056e-06,
+        "cosine": 0.9996529777827652,
+        "max_abs": 0.00390625
+      },
+      "latency_ms": 498.85,
+      "passed": true
+    },
+    {
+      "scope": "pure-video",
+      "id": "pv-mp4-text-appended",
+      "dimension": 1024,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 1024,
+        "norm": 1.0001604585055526,
+        "norm_err": 0.00016045850555257424,
+        "cosine": 0.9996179991267026,
+        "max_abs": 0.0029296875
+      },
+      "latency_ms": 581.5,
+      "passed": true
+    },
+    {
+      "scope": "pure-video",
+      "id": "pv-mp4-text-appended",
+      "dimension": 2048,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999889638942988,
+        "norm_err": 1.1036105701189847e-05,
+        "cosine": 0.999621024228315,
+        "max_abs": 0.002197265625
+      },
+      "latency_ms": 564.1,
+      "passed": true
+    },
+    {
+      "scope": "joint",
+      "id": "va-motion-tone-only",
+      "dimension": 64,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 64,
+        "norm": 1.0001573757637068,
+        "norm_err": 0.00015737576370677964,
+        "cosine": 0.9998489870071078,
+        "max_abs": 0.00439453125
+      },
+      "latency_ms": 7075.23,
+      "passed": true
+    },
+    {
+      "scope": "visual",
+      "id": "va-motion-tone-only",
+      "dimension": 64,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 64,
+        "norm": 1.0000205723839197,
+        "norm_err": 2.0572383919725823e-05,
+        "cosine": 0.999967106833509,
+        "max_abs": 0.0029296875
+      },
+      "latency_ms": 200.76,
+      "passed": true
+    },
+    {
+      "scope": "joint",
+      "id": "va-motion-tone-only",
+      "dimension": 128,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 128,
+        "norm": 0.9996903998591459,
+        "norm_err": 0.0003096001408541271,
+        "cosine": 0.9998057131106262,
+        "max_abs": 0.00439453125
+      },
+      "latency_ms": 7267.38,
+      "passed": true
+    },
+    {
+      "scope": "visual",
+      "id": "va-motion-tone-only",
+      "dimension": 128,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 128,
+        "norm": 0.9999040122427164,
+        "norm_err": 9.598775728358877e-05,
+        "cosine": 0.9999593944487934,
+        "max_abs": 0.00244140625
+      },
+      "latency_ms": 221.14,
+      "passed": true
+    },
+    {
+      "scope": "joint",
+      "id": "va-motion-tone-only",
+      "dimension": 256,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 256,
+        "norm": 0.9998631164359402,
+        "norm_err": 0.00013688356405983093,
+        "cosine": 0.9997714270231697,
+        "max_abs": 0.004150390625
+      },
+      "latency_ms": 7282.34,
+      "passed": true
+    },
+    {
+      "scope": "visual",
+      "id": "va-motion-tone-only",
+      "dimension": 256,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 256,
+        "norm": 0.9998356389303016,
+        "norm_err": 0.00016436106969841546,
+        "cosine": 0.9999488094068326,
+        "max_abs": 0.001953125
+      },
+      "latency_ms": 200.93,
+      "passed": true
+    },
+    {
+      "scope": "joint",
+      "id": "va-motion-tone-only",
+      "dimension": 512,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 512,
+        "norm": 0.999750210643368,
+        "norm_err": 0.00024978935663200197,
+        "cosine": 0.9997357844658811,
+        "max_abs": 0.003448486328125
+      },
+      "latency_ms": 7251.5,
+      "passed": true
+    },
+    {
+      "scope": "visual",
+      "id": "va-motion-tone-only",
+      "dimension": 512,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 512,
+        "norm": 0.9999761407071456,
+        "norm_err": 2.3859292854422343e-05,
+        "cosine": 0.9999281326337138,
+        "max_abs": 0.001953125
+      },
+      "latency_ms": 193.33,
+      "passed": true
+    },
+    {
+      "scope": "joint",
+      "id": "va-motion-tone-only",
+      "dimension": 1024,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 1024,
+        "norm": 0.9999772731723566,
+        "norm_err": 2.2726827643371195e-05,
+        "cosine": 0.9997058550146427,
+        "max_abs": 0.0029296875
+      },
+      "latency_ms": 7170.4,
+      "passed": true
+    },
+    {
+      "scope": "visual",
+      "id": "va-motion-tone-only",
+      "dimension": 1024,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 1024,
+        "norm": 1.0000677969946783,
+        "norm_err": 6.779699467829303e-05,
+        "cosine": 0.9999151121813504,
+        "max_abs": 0.00146484375
+      },
+      "latency_ms": 191.25,
+      "passed": true
+    },
+    {
+      "scope": "joint",
+      "id": "va-motion-tone-only",
+      "dimension": 2048,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9998953406795396,
+        "norm_err": 0.0001046593204604429,
+        "cosine": 0.9997124338513077,
+        "max_abs": 0.002105712890625
+      },
+      "latency_ms": 7528.93,
+      "passed": true
+    },
+    {
+      "scope": "visual",
+      "id": "va-motion-tone-only",
+      "dimension": 2048,
+      "http_status": 200,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999320685068555,
+        "norm_err": 6.793149314454627e-05,
+        "cosine": 0.9999184095358803,
+        "max_abs": 0.0010986328125
+      },
+      "latency_ms": 242.04,
+      "passed": true
+    }
+  ],
+  "batch_result": {
+    "http_status": 200,
+    "count": 3,
+    "latency_ms": 7643.22,
+    "items": [
+      {
+        "index": 0,
+        "kind": "text",
+        "metrics": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 1.0000564963938392,
+          "norm_err": 5.6496393839200465e-05,
+          "cosine": 0.9999999999999998,
+          "max_abs": 0.0
+        }
+      },
+      {
+        "index": 1,
+        "kind": "visual",
+        "metrics": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9999320685068555,
+          "norm_err": 6.793149314454627e-05,
+          "cosine": 0.9999184095358803,
+          "max_abs": 0.0010986328125
+        }
+      },
+      {
+        "index": 2,
+        "kind": "joint",
+        "metrics": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9998953406795396,
+          "norm_err": 0.0001046593204604429,
+          "cosine": 0.9997124338513077,
+          "max_abs": 0.002105712890625
+        }
+      }
+    ],
+    "passed": true
+  },
+  "rejection_results": [
+    {
+      "id": "video-no-audio-with-flag",
+      "expected": 400,
+      "actual": 400,
+      "body": "{\"error\":\"video input rejected for use_audio_in_video=true: joint video-audio file: video file has no decodable audio track (cannot open media: ExtAudioFileOpen failed (AudioToolbox OSStatus 1685348671)) (use_audio_in_video=true requires on",
+      "passed": true
+    },
+    {
+      "id": "audio-only-container-as-video",
+      "expected": 400,
+      "actual": 400,
+      "body": "{\"error\":\"video input rejected: video file: no decodable video track (audio-only, unsupported or corrupt video)\"}",
+      "passed": true
+    },
+    {
+      "id": "simultaneous-video-and-separate-audio",
+      "expected": 400,
+      "actual": 400,
+      "body": "{\"error\":\"'use_audio_in_video': true reads the audio track from the 'video' source; omit the separate 'audio' field\"}",
+      "passed": true
+    },
+    {
+      "id": "reversed-audio-video-placeholders",
+      "expected": 400,
+      "actual": 400,
+      "body": "{\"error\":\"joint video-audio prompt requires one adjacent <|video|> <|audio|> pair in that order (found reversed or separated markers)\"}",
+      "passed": true
+    },
+    {
+      "id": "separated-video-text-audio-placeholders",
+      "expected": 400,
+      "actual": 400,
+      "body": "{\"error\":\"joint video-audio prompt requires one adjacent <|video|> <|audio|> pair in that order (markers are separated by text)\"}",
+      "passed": true
+    },
+    {
+      "id": "remote-video-url",
+      "expected": 400,
+      "actual": 400,
+      "body": "{\"error\":\"remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI\"}",
+      "passed": true
+    },
+    {
+      "id": "corrupt-video-data-uri",
+      "expected": 400,
+      "actual": 400,
+      "body": "{\"error\":\"video input rejected: video data URI: cannot load video track: Cannot Open (AVFoundationErrorDomain code -11829)\"}",
+      "passed": true
+    },
+    {
+      "id": "invalid-mrl-dim-2049",
+      "expected": 400,
+      "actual": 400,
+      "body": "{\"error\":\"'dimensions' value 2049 is not supported; supported dimensions are [64, 128, 256, 512, 1024, 2048]\"}",
+      "passed": true
+    },
+    {
+      "id": "invalid-mrl-dim-0",
+      "expected": 400,
+      "actual": 400,
+      "body": "{\"error\":\"'dimensions' value 0 is not supported; supported dimensions are [64, 128, 256, 512, 1024, 2048]\"}",
+      "passed": true
+    },
+    {
+      "id": "duplicate-video-placeholders",
+      "expected": 400,
+      "actual": 400,
+      "body": "{\"error\":\"video prompt must contain exactly one <|video|> placeholder (found multiple); only one video per flat request is supported in this build\"}",
+      "passed": true
+    }
+  ],
+  "recovery_results": {
+    "pure_video_byte_identical": true,
+    "video_audio_byte_identical": true,
+    "text_invariance_byte_identical": true,
+    "passed": true
+  },
+  "ioreg": {
+    "during_total_clients": 100,
+    "during_pid_clients": 96,
+    "after_total_clients": 4,
+    "after_pid_clients": 0
+  },
+  "pcm_control_result": {
+    "id": "va-chord-gradient-pcm16k-control",
+    "mode": "pcm16k-mono-control-same-h264-stream",
+    "video": "/Volumes/外挂/cache/ghostane-t54e-cache/videos/chord_pcm16k_mono_control.mov",
+    "video_sha256": "31ce6b13ac8e036fc0968a2f15775c83d84e03b60a1130731f16a1ea1593cd74",
+    "joint": {
+      "http_status": 200,
+      "single_vector": true,
+      "prompt_tokens": 188,
+      "expected_tokens": 188,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999482654843644,
+        "norm_err": 5.173451563555975e-05,
+        "cosine": 0.9992723152413199,
+        "max_abs": 0.003173828125
+      },
+      "latency_ms": 7566.71,
+      "logged_grid": "2x4x4",
+      "logged_rendered_timestamps": "[0.5,2.5]",
+      "logged_audio_group_tokens": "[10,140]"
+    },
+    "visual": {
+      "http_status": 200,
+      "single_vector": true,
+      "prompt_tokens": 38,
+      "expected_tokens": 38,
+      "metrics": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9998204178242065,
+        "norm_err": 0.00017958217579350233,
+        "cosine": 0.9995133169331896,
+        "max_abs": 0.00390625
+      },
+      "latency_ms": 267.72
+    },
+    "passed": true
+  },
+  "all_passed": false,
+  "server_pid": 40199,
+  "ready_s": 19.351,
+  "loading_503_count": 75,
+  "props_initial": {
+    "object": "model",
+    "id": "wemm-embedding-omni-3b",
+    "model": "wemm-embedding-omni-3b",
+    "alias": "",
+    "underlying_model": "wemm-embedding-omni-3b",
+    "owned_by": "ghostane",
+    "context_length": 32768,
+    "max_context_length": 32768,
+    "allow_truncate": false,
+    "truncation_policy": "reject-overlong",
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "audio"
+    ],
+    "modality_towers": {
+      "text": {
+        "available": true,
+        "loaded": true,
+        "state": "loaded"
+      },
+      "vision": {
+        "available": true,
+        "loaded": false,
+        "state": "unloaded"
+      },
+      "audio": {
+        "available": true,
+        "loaded": false,
+        "state": "unloaded"
+      }
+    },
+    "output_dimensions": 2048,
+    "mrl_dimensions": [
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+    ],
+    "normalization": "bf16_prefix",
+    "pooling": "last",
+    "pooling_normalization": "bf16_prefix",
+    "pooling_marker": "<embedding>",
+    "pooling_marker_token_id": 248077,
+    "profile": "ane-fp16+cpu-fp32",
+    "compute_units": "privateANE+CPU",
+    "requested_quant": "original",
+    "source_dtype": "bf16-safetensors",
+    "effective_profile": "ane-fp16+cpu-fp32",
+    "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+    "weight_precision": "fp16",
+    "activation_precision": "fp16",
+    "weight_quantization": "none",
+    "function": "wemm_ane_24l_h2048_64",
+    "bucket_tokens": 64,
+    "weight_source_sha256": "502141e48322adfc57fba2174402e74259bde70095c06df028bf7e0a7efe3871",
+    "weight_source_files": {
+      "config.json": "5166ba35d846c4701119aa98c748cd31389be219e213ff5a9648388b670cb5bd",
+      "model-00001-of-00002.safetensors": "4c682762650e878d4288112b0185b2078e0394ab4d876c6623861e2db157da92",
+      "model-00002-of-00002.safetensors": "419a10803fa8f11ff7b4ed02d3106c9d09435e14766d58ac2c69581170fefebb",
+      "model.safetensors.index.json": "c7564d707672d7c535783584bf090e1fea0210807705f162f368c9de6bba538d",
+      "tokenizer.json": "9f42668a40f4f3e71cbd14654cc87c86d10a22181188399bbc75bc878799fabe"
+    },
+    "vision_source": {
+      "available": true,
+      "state": "unloaded",
+      "format": "safetensors",
+      "file": "model-00002-of-00002.safetensors",
+      "sha256": "419a10803fa8f11ff7b4ed02d3106c9d09435e14766d58ac2c69581170fefebb",
+      "source_dtype": "bf16-safetensors",
+      "architecture": "qwen3_5",
+      "projector_type": "qwen3vl_merger",
+      "profile": "cpu-fp32",
+      "compute_units": "cpu",
+      "execution": "accelerate-cblas-sgemm+scalar-fp32",
+      "blocks": 24,
+      "hidden": 1024,
+      "out_hidden": 2048,
+      "source_tensors": 297,
+      "weight_tensors": 297,
+      "weight_bytes_fp32": 1325666304,
+      "tensor_type_counts": {},
+      "detail": "Qwen3.5 vision tower (24 blocks, hidden=1024) + spatial merger 4096->4096->2048 present in read-only safetensors; CPU FP32 weights load lazily"
+    },
+    "index_signature_algorithm": "sha256",
+    "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+    "index_signature": "f62acb9651bfca88b0350205132652746f66278f6f8cee48419c69027cfef733",
+    "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-3b|dimensions=2048|normalization=bf16_prefix|weight_source_sha256=502141e48322adfc57fba2174402e74259bde70095c06df028bf7e0a7efe3871|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+    "index_signatures": {
+      "64": "8476d03bf4a6c45a5f75332ca8d2242a5c63bb6363cb69703f1276f018be74ca",
+      "128": "9d73981a7de590a316faef744a17827100173e06a30d93c69a2f7bf7ef5e70a5",
+      "256": "cbddd9c9f75852ac1f4f141334356107ab3d554dfd85d5d92cf01587d8f896e7",
+      "512": "558b5dc70eac74dccf00ded6a9b0c259694d23abda36e60c172862afd024279c",
+      "1024": "183c252e90e3412596e6e2de73e5b661b61ab336fb525723bad0ab99fd3205bc",
+      "2048": "f62acb9651bfca88b0350205132652746f66278f6f8cee48419c69027cfef733"
+    }
+  },
+  "models_initial": {
+    "object": "list",
+    "data": [
+      {
+        "object": "model",
+        "id": "wemm-embedding-omni-3b",
+        "model": "wemm-embedding-omni-3b",
+        "alias": "",
+        "underlying_model": "wemm-embedding-omni-3b",
+        "owned_by": "ghostane",
+        "context_length": 32768,
+        "max_context_length": 32768,
+        "allow_truncate": false,
+        "truncation_policy": "reject-overlong",
+        "modalities": [
+          "text",
+          "image",
+          "video",
+          "audio"
+        ],
+        "modality_towers": {
+          "text": {
+            "available": true,
+            "loaded": true,
+            "state": "loaded"
+          },
+          "vision": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          },
+          "audio": {
+            "available": true,
+            "loaded": false,
+            "state": "unloaded"
+          }
+        },
+        "output_dimensions": 2048,
+        "mrl_dimensions": [
+          64,
+          128,
+          256,
+          512,
+          1024,
+          2048
+        ],
+        "normalization": "bf16_prefix",
+        "pooling": "last",
+        "pooling_normalization": "bf16_prefix",
+        "pooling_marker": "<embedding>",
+        "pooling_marker_token_id": 248077,
+        "profile": "ane-fp16+cpu-fp32",
+        "compute_units": "privateANE+CPU",
+        "requested_quant": "original",
+        "source_dtype": "bf16-safetensors",
+        "effective_profile": "ane-fp16+cpu-fp32",
+        "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "function": "wemm_ane_24l_h2048_64",
+        "bucket_tokens": 64,
+        "weight_source_sha256": "502141e48322adfc57fba2174402e74259bde70095c06df028bf7e0a7efe3871",
+        "weight_source_files": {
+          "config.json": "5166ba35d846c4701119aa98c748cd31389be219e213ff5a9648388b670cb5bd",
+          "model-00001-of-00002.safetensors": "4c682762650e878d4288112b0185b2078e0394ab4d876c6623861e2db157da92",
+          "model-00002-of-00002.safetensors": "419a10803fa8f11ff7b4ed02d3106c9d09435e14766d58ac2c69581170fefebb",
+          "model.safetensors.index.json": "c7564d707672d7c535783584bf090e1fea0210807705f162f368c9de6bba538d",
+          "tokenizer.json": "9f42668a40f4f3e71cbd14654cc87c86d10a22181188399bbc75bc878799fabe"
+        },
+        "vision_source": {
+          "available": true,
+          "state": "unloaded",
+          "format": "safetensors",
+          "file": "model-00002-of-00002.safetensors",
+          "sha256": "419a10803fa8f11ff7b4ed02d3106c9d09435e14766d58ac2c69581170fefebb",
+          "source_dtype": "bf16-safetensors",
+          "architecture": "qwen3_5",
+          "projector_type": "qwen3vl_merger",
+          "profile": "cpu-fp32",
+          "compute_units": "cpu",
+          "execution": "accelerate-cblas-sgemm+scalar-fp32",
+          "blocks": 24,
+          "hidden": 1024,
+          "out_hidden": 2048,
+          "source_tensors": 297,
+          "weight_tensors": 297,
+          "weight_bytes_fp32": 1325666304,
+          "tensor_type_counts": {},
+          "detail": "Qwen3.5 vision tower (24 blocks, hidden=1024) + spatial merger 4096->4096->2048 present in read-only safetensors; CPU FP32 weights load lazily"
+        },
+        "index_signature_algorithm": "sha256",
+        "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+        "index_signature": "f62acb9651bfca88b0350205132652746f66278f6f8cee48419c69027cfef733",
+        "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-3b|dimensions=2048|normalization=bf16_prefix|weight_source_sha256=502141e48322adfc57fba2174402e74259bde70095c06df028bf7e0a7efe3871|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+        "index_signatures": {
+          "64": "8476d03bf4a6c45a5f75332ca8d2242a5c63bb6363cb69703f1276f018be74ca",
+          "128": "9d73981a7de590a316faef744a17827100173e06a30d93c69a2f7bf7ef5e70a5",
+          "256": "cbddd9c9f75852ac1f4f141334356107ab3d554dfd85d5d92cf01587d8f896e7",
+          "512": "558b5dc70eac74dccf00ded6a9b0c259694d23abda36e60c172862afd024279c",
+          "1024": "183c252e90e3412596e6e2de73e5b661b61ab336fb525723bad0ab99fd3205bc",
+          "2048": "f62acb9651bfca88b0350205132652746f66278f6f8cee48419c69027cfef733"
+        }
+      }
+    ]
+  },
+  "text_baseline_before": {
+    "http_status": 200,
+    "sha256": "dbff2a508918dcbbe6b10262071df25e6387af3ec4bc933791d9cf677e6c75bd",
+    "prompt_tokens": 16,
+    "latency_ms": 197.6
+  },
+  "props_after_pure_video": {
+    "object": "model",
+    "id": "wemm-embedding-omni-3b",
+    "model": "wemm-embedding-omni-3b",
+    "alias": "",
+    "underlying_model": "wemm-embedding-omni-3b",
+    "owned_by": "ghostane",
+    "context_length": 32768,
+    "max_context_length": 32768,
+    "allow_truncate": false,
+    "truncation_policy": "reject-overlong",
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "audio"
+    ],
+    "modality_towers": {
+      "text": {
+        "available": true,
+        "loaded": true,
+        "state": "loaded"
+      },
+      "vision": {
+        "available": true,
+        "loaded": true,
+        "state": "loaded"
+      },
+      "audio": {
+        "available": true,
+        "loaded": false,
+        "state": "unloaded"
+      }
+    },
+    "output_dimensions": 2048,
+    "mrl_dimensions": [
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+    ],
+    "normalization": "bf16_prefix",
+    "pooling": "last",
+    "pooling_normalization": "bf16_prefix",
+    "pooling_marker": "<embedding>",
+    "pooling_marker_token_id": 248077,
+    "profile": "ane-fp16+cpu-fp32",
+    "compute_units": "privateANE+CPU",
+    "requested_quant": "original",
+    "source_dtype": "bf16-safetensors",
+    "effective_profile": "ane-fp16+cpu-fp32",
+    "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+    "weight_precision": "fp16",
+    "activation_precision": "fp16",
+    "weight_quantization": "none",
+    "function": "wemm_ane_24l_h2048_64",
+    "bucket_tokens": 64,
+    "weight_source_sha256": "502141e48322adfc57fba2174402e74259bde70095c06df028bf7e0a7efe3871",
+    "weight_source_files": {
+      "config.json": "5166ba35d846c4701119aa98c748cd31389be219e213ff5a9648388b670cb5bd",
+      "model-00001-of-00002.safetensors": "4c682762650e878d4288112b0185b2078e0394ab4d876c6623861e2db157da92",
+      "model-00002-of-00002.safetensors": "419a10803fa8f11ff7b4ed02d3106c9d09435e14766d58ac2c69581170fefebb",
+      "model.safetensors.index.json": "c7564d707672d7c535783584bf090e1fea0210807705f162f368c9de6bba538d",
+      "tokenizer.json": "9f42668a40f4f3e71cbd14654cc87c86d10a22181188399bbc75bc878799fabe"
+    },
+    "vision_source": {
+      "available": true,
+      "state": "loaded",
+      "format": "safetensors",
+      "file": "model-00002-of-00002.safetensors",
+      "sha256": "419a10803fa8f11ff7b4ed02d3106c9d09435e14766d58ac2c69581170fefebb",
+      "source_dtype": "bf16-safetensors",
+      "architecture": "qwen3_5",
+      "projector_type": "qwen3vl_merger",
+      "profile": "cpu-fp32",
+      "compute_units": "cpu",
+      "execution": "accelerate-cblas-sgemm+scalar-fp32",
+      "blocks": 24,
+      "hidden": 1024,
+      "out_hidden": 2048,
+      "source_tensors": 297,
+      "weight_tensors": 297,
+      "weight_bytes_fp32": 1325666304,
+      "tensor_type_counts": {},
+      "detail": "Qwen3.5 vision tower (24 blocks, hidden=1024) + spatial merger 4096->4096->2048 present in read-only safetensors; CPU FP32 weights load lazily"
+    },
+    "index_signature_algorithm": "sha256",
+    "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+    "index_signature": "f62acb9651bfca88b0350205132652746f66278f6f8cee48419c69027cfef733",
+    "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-3b|dimensions=2048|normalization=bf16_prefix|weight_source_sha256=502141e48322adfc57fba2174402e74259bde70095c06df028bf7e0a7efe3871|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+    "index_signatures": {
+      "64": "8476d03bf4a6c45a5f75332ca8d2242a5c63bb6363cb69703f1276f018be74ca",
+      "128": "9d73981a7de590a316faef744a17827100173e06a30d93c69a2f7bf7ef5e70a5",
+      "256": "cbddd9c9f75852ac1f4f141334356107ab3d554dfd85d5d92cf01587d8f896e7",
+      "512": "558b5dc70eac74dccf00ded6a9b0c259694d23abda36e60c172862afd024279c",
+      "1024": "183c252e90e3412596e6e2de73e5b661b61ab336fb525723bad0ab99fd3205bc",
+      "2048": "f62acb9651bfca88b0350205132652746f66278f6f8cee48419c69027cfef733"
+    }
+  },
+  "props_after_video_audio": {
+    "object": "model",
+    "id": "wemm-embedding-omni-3b",
+    "model": "wemm-embedding-omni-3b",
+    "alias": "",
+    "underlying_model": "wemm-embedding-omni-3b",
+    "owned_by": "ghostane",
+    "context_length": 32768,
+    "max_context_length": 32768,
+    "allow_truncate": false,
+    "truncation_policy": "reject-overlong",
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "audio"
+    ],
+    "modality_towers": {
+      "text": {
+        "available": true,
+        "loaded": true,
+        "state": "loaded"
+      },
+      "vision": {
+        "available": true,
+        "loaded": true,
+        "state": "loaded"
+      },
+      "audio": {
+        "available": true,
+        "loaded": true,
+        "state": "loaded"
+      }
+    },
+    "output_dimensions": 2048,
+    "mrl_dimensions": [
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+    ],
+    "normalization": "bf16_prefix",
+    "pooling": "last",
+    "pooling_normalization": "bf16_prefix",
+    "pooling_marker": "<embedding>",
+    "pooling_marker_token_id": 248077,
+    "profile": "ane-fp16+cpu-fp32",
+    "compute_units": "privateANE+CPU",
+    "requested_quant": "original",
+    "source_dtype": "bf16-safetensors",
+    "effective_profile": "ane-fp16+cpu-fp32",
+    "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+    "weight_precision": "fp16",
+    "activation_precision": "fp16",
+    "weight_quantization": "none",
+    "function": "wemm_ane_24l_h2048_64",
+    "bucket_tokens": 64,
+    "weight_source_sha256": "502141e48322adfc57fba2174402e74259bde70095c06df028bf7e0a7efe3871",
+    "weight_source_files": {
+      "config.json": "5166ba35d846c4701119aa98c748cd31389be219e213ff5a9648388b670cb5bd",
+      "model-00001-of-00002.safetensors": "4c682762650e878d4288112b0185b2078e0394ab4d876c6623861e2db157da92",
+      "model-00002-of-00002.safetensors": "419a10803fa8f11ff7b4ed02d3106c9d09435e14766d58ac2c69581170fefebb",
+      "model.safetensors.index.json": "c7564d707672d7c535783584bf090e1fea0210807705f162f368c9de6bba538d",
+      "tokenizer.json": "9f42668a40f4f3e71cbd14654cc87c86d10a22181188399bbc75bc878799fabe"
+    },
+    "vision_source": {
+      "available": true,
+      "state": "loaded",
+      "format": "safetensors",
+      "file": "model-00002-of-00002.safetensors",
+      "sha256": "419a10803fa8f11ff7b4ed02d3106c9d09435e14766d58ac2c69581170fefebb",
+      "source_dtype": "bf16-safetensors",
+      "architecture": "qwen3_5",
+      "projector_type": "qwen3vl_merger",
+      "profile": "cpu-fp32",
+      "compute_units": "cpu",
+      "execution": "accelerate-cblas-sgemm+scalar-fp32",
+      "blocks": 24,
+      "hidden": 1024,
+      "out_hidden": 2048,
+      "source_tensors": 297,
+      "weight_tensors": 297,
+      "weight_bytes_fp32": 1325666304,
+      "tensor_type_counts": {},
+      "detail": "Qwen3.5 vision tower (24 blocks, hidden=1024) + spatial merger 4096->4096->2048 present in read-only safetensors; CPU FP32 weights load lazily"
+    },
+    "index_signature_algorithm": "sha256",
+    "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+    "index_signature": "f62acb9651bfca88b0350205132652746f66278f6f8cee48419c69027cfef733",
+    "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-3b|dimensions=2048|normalization=bf16_prefix|weight_source_sha256=502141e48322adfc57fba2174402e74259bde70095c06df028bf7e0a7efe3871|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+    "index_signatures": {
+      "64": "8476d03bf4a6c45a5f75332ca8d2242a5c63bb6363cb69703f1276f018be74ca",
+      "128": "9d73981a7de590a316faef744a17827100173e06a30d93c69a2f7bf7ef5e70a5",
+      "256": "cbddd9c9f75852ac1f4f141334356107ab3d554dfd85d5d92cf01587d8f896e7",
+      "512": "558b5dc70eac74dccf00ded6a9b0c259694d23abda36e60c172862afd024279c",
+      "1024": "183c252e90e3412596e6e2de73e5b661b61ab336fb525723bad0ab99fd3205bc",
+      "2048": "f62acb9651bfca88b0350205132652746f66278f6f8cee48419c69027cfef733"
+    }
+  },
+  "server_exit_code": 0,
+  "source_readonly_unchanged": true,
+  "responses_file": "t54e-omni-3b-video.responses.json",
+  "responses_bytes": 1792563
+}

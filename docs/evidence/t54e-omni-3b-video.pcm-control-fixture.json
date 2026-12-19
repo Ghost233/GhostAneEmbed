@@ -1,0 +1,16 @@
+{
+  "schema": "ghostane-t54e-pcm-control-fixture-v1",
+  "source_video": "/Volumes/\u5916\u6302/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54e-omni-3b-video/tools/wemm_video_audio_reference/videos/video_chord_gradient_4s.mp4",
+  "source_sha256": "894d0d191f2675a77a7a694cded69b133608c80cff91cb0c84bc7c1fe3dafe6c",
+  "source_video_frames": 32,
+  "out_video": "/Volumes/\u5916\u6302/cache/ghostane-t54e-cache/videos/chord_pcm16k_mono_control.mov",
+  "out_sha256": "31ce6b13ac8e036fc0968a2f15775c83d84e03b60a1130731f16a1ea1593cd74",
+  "out_bytes": 315908,
+  "video_frames_bit_exact_copy": true,
+  "audio_format": "pcm_s16le 16000 Hz mono",
+  "audio_source": "official PyAV AudioResampler(fltp, mono, 16000) of original AAC track, quantized s16le",
+  "official_pyav_waveform_samples": 64000,
+  "pcm16_samples": 64000,
+  "pyav_decoded_pcm_vs_encoded_waveform_cos": 1.0,
+  "pyav_decoded_pcm_vs_encoded_waveform_max_abs": 0.0
+}

@@ -1,0 +1,17 @@
+{
+  "schema": "ghostane-t54e-official-model-with-native-frontend-v1",
+  "model_dir": "/Volumes/\u5916\u6302/cache/wemm-embedding-omni-3B-official",
+  "video": "/Volumes/\u5916\u6302/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54e-omni-3b-video/tools/wemm_video_audio_reference/videos/video_chord_gradient_4s.mp4",
+  "reference_npz": "/Volumes/\u5916\u6302/cache/ghostane-t54e-cache/references-3b-video/va-chord-gradient-mp4-text.npz",
+  "official_forward_cosine_vs_saved_npz_final": 1.0000000000000002,
+  "official_model_with_both_native_frontends_cosine_vs_official": 0.9996266230166586,
+  "official_model_with_native_audio_only_cosine_vs_official": 0.9998571769589153,
+  "official_model_with_native_video_only_cosine_vs_official": 0.9998593874070687,
+  "forward_seconds": {
+    "official": 8.745090124983108,
+    "both_native": 6.035768291010754,
+    "native_audio_only": 5.547316332987975,
+    "native_video_only": 6.0425721250067
+  },
+  "vectors_npz": "/Volumes/\u5916\u6302/cache/ghostane-t54e-cache/attribution-linear-resampler.npz"
+}

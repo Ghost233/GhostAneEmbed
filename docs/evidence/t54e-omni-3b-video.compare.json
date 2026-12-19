@@ -1,0 +1,632 @@
+{
+  "schema": "ghostane-t54e-omni-3b-video-independent-compare-v1",
+  "responses": "docs/evidence/t54e-omni-3b-video.responses.json",
+  "reference_dir": "/Volumes/外挂/cache/ghostane-t54e-cache/references-3b-video",
+  "threshold_cosine": 0.999,
+  "threshold_norm_err": 0.005,
+  "pure": [
+    {
+      "id": "pv-mp4-only",
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9998599543116945,
+        "norm_err": 0.00014004568830550124,
+        "cosine": 0.999792965428571,
+        "max_abs": 0.0016479492000000002
+      },
+      "cosine_vs_multiframe": 0.999792965428571,
+      "tokens": 66,
+      "expected_tokens": 66,
+      "path_uri_vector_identical": true,
+      "passed": true
+    },
+    {
+      "id": "pv-mp4-text-appended",
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999889636842029,
+        "norm_err": 1.1036315797130491e-05,
+        "cosine": 0.9996210242285518,
+        "max_abs": 0.002197265599999998
+      },
+      "cosine_vs_multiframe": 0.9996210242285518,
+      "tokens": 72,
+      "expected_tokens": 72,
+      "path_uri_vector_identical": true,
+      "passed": true
+    },
+    {
+      "id": "pv-mp4-array-video-first",
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9995056260917254,
+        "norm_err": 0.0004943739082745591,
+        "cosine": 0.9995180969898262,
+        "max_abs": 0.002822875980625
+      },
+      "cosine_vs_multiframe": 0.9995180969898262,
+      "tokens": 71,
+      "expected_tokens": 71,
+      "path_uri_vector_identical": true,
+      "passed": true
+    },
+    {
+      "id": "pv-mp4-explicit-middle",
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 1.0000542070521485,
+        "norm_err": 5.420705214853605e-05,
+        "cosine": 0.9991245375875246,
+        "max_abs": 0.0032958984000000004
+      },
+      "cosine_vs_multiframe": 0.9991245375875246,
+      "tokens": 73,
+      "expected_tokens": 73,
+      "path_uri_vector_identical": true,
+      "passed": true
+    },
+    {
+      "id": "pv-mov-resize-odd-frames",
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999178432258119,
+        "norm_err": 8.215677418810241e-05,
+        "cosine": 0.9998930335994444,
+        "max_abs": 0.00149059295665625
+      },
+      "cosine_vs_multiframe": 0.9998930335994444,
+      "tokens": 38,
+      "expected_tokens": 38,
+      "path_uri_vector_identical": true,
+      "passed": true
+    },
+    {
+      "id": "pv-mp4-two-frames-grid-t1",
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999375598263855,
+        "norm_err": 6.244017361445309e-05,
+        "cosine": 0.9999092339780992,
+        "max_abs": 0.0012207030749999993
+      },
+      "cosine_vs_multiframe": 0.9999092339780992,
+      "tokens": 18,
+      "expected_tokens": 18,
+      "path_uri_vector_identical": true,
+      "passed": true
+    },
+    {
+      "id": "pv-mp4-uniform-overflow-64",
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 1.0001068166814615,
+        "norm_err": 0.00010681668146150791,
+        "cosine": 0.9992144431157132,
+        "max_abs": 0.0030517578499999996
+      },
+      "cosine_vs_multiframe": 0.9992144431157132,
+      "tokens": 418,
+      "expected_tokens": 418,
+      "path_uri_vector_identical": true,
+      "passed": true
+    }
+  ],
+  "va": [
+    {
+      "id": "va-motion-tone-only",
+      "joint": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9998953405972489,
+        "norm_err": 0.00010465940275106167,
+        "cosine": 0.9997124338511584,
+        "max_abs": 0.002105712889375
+      },
+      "visual": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999320685278711,
+        "norm_err": 6.79314721289126e-05,
+        "cosine": 0.9999184095355892,
+        "max_abs": 0.001098632825000001
+      },
+      "joint_tokens": 168,
+      "expected_joint_tokens": 168,
+      "visual_tokens": 18,
+      "expected_visual_tokens": 18,
+      "joint_path_uri_identical": true,
+      "visual_false_equals_omit": true,
+      "cosine_joint_vs_visual_actual": 0.7539107333470935,
+      "cosine_joint_vs_visual_ref": 0.7574473097519974,
+      "budget_ok": true,
+      "passed": true
+    },
+    {
+      "id": "va-motion-tone-array-text-first",
+      "joint": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999693363282411,
+        "norm_err": 3.066367175885709e-05,
+        "cosine": 0.999441005783094,
+        "max_abs": 0.00244140625
+      },
+      "visual": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999657738093999,
+        "norm_err": 3.4226190600117334e-05,
+        "cosine": 0.9996139451576417,
+        "max_abs": 0.002441406300000004
+      },
+      "joint_tokens": 175,
+      "expected_joint_tokens": 175,
+      "visual_tokens": 25,
+      "expected_visual_tokens": 25,
+      "joint_path_uri_identical": true,
+      "visual_false_equals_omit": true,
+      "cosine_joint_vs_visual_actual": 0.7975895047495678,
+      "cosine_joint_vs_visual_ref": 0.7936755510964801,
+      "budget_ok": true,
+      "passed": true
+    },
+    {
+      "id": "va-chord-gradient-mp4-text",
+      "joint": {
+        "ok": false,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9998978428425724,
+        "norm_err": 0.0001021571574275626,
+        "cosine": 0.9988221962264329,
+        "max_abs": 0.00395965576203125
+      },
+      "visual": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9998204177495462,
+        "norm_err": 0.0001795822504537803,
+        "cosine": 0.999513316931106,
+        "max_abs": 0.003906250500000014
+      },
+      "joint_tokens": 188,
+      "expected_joint_tokens": 188,
+      "visual_tokens": 38,
+      "expected_visual_tokens": 38,
+      "joint_path_uri_identical": true,
+      "visual_false_equals_omit": true,
+      "cosine_joint_vs_visual_actual": 0.6168469887999237,
+      "cosine_joint_vs_visual_ref": 0.6135698787535867,
+      "budget_ok": true,
+      "passed": false
+    },
+    {
+      "id": "va-resize-odd-explicit-middle",
+      "joint": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 1.0000334831431006,
+        "norm_err": 3.348314310058775e-05,
+        "cosine": 0.9990596909911009,
+        "max_abs": 0.0043334961125
+      },
+      "visual": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.999901308022599,
+        "norm_err": 9.869197740097757e-05,
+        "cosine": 0.9992663112240968,
+        "max_abs": 0.00341796875
+      },
+      "joint_tokens": 195,
+      "expected_joint_tokens": 195,
+      "visual_tokens": 45,
+      "expected_visual_tokens": 45,
+      "joint_path_uri_identical": true,
+      "visual_false_equals_omit": true,
+      "cosine_joint_vs_visual_actual": 0.8120270103970596,
+      "cosine_joint_vs_visual_ref": 0.8141437022752265,
+      "budget_ok": true,
+      "passed": true
+    },
+    {
+      "id": "va-long-overflow-66s",
+      "joint": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999949288886832,
+        "norm_err": 5.071111316756749e-06,
+        "cosine": 0.9991604122452068,
+        "max_abs": 0.00366210935625
+      },
+      "visual": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999115239051223,
+        "norm_err": 8.847609487772079e-05,
+        "cosine": 0.9990827050233089,
+        "max_abs": 0.004028320299999999
+      },
+      "joint_tokens": 872,
+      "expected_joint_tokens": 872,
+      "visual_tokens": 422,
+      "expected_visual_tokens": 422,
+      "joint_path_uri_identical": true,
+      "visual_false_equals_omit": true,
+      "cosine_joint_vs_visual_actual": 0.6908206752689066,
+      "cosine_joint_vs_visual_ref": 0.692248556693698,
+      "budget_ok": true,
+      "passed": true
+    }
+  ],
+  "mrl": [
+    {
+      "scope": "pure-video",
+      "id": "pv-mp4-text-appended",
+      "dimension": 64,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 64,
+        "norm": 1.0001180464361594,
+        "norm_err": 0.00011804643615942467,
+        "cosine": 0.9998422105678927,
+        "max_abs": 0.005859375
+      },
+      "passed": true
+    },
+    {
+      "scope": "pure-video",
+      "id": "pv-mp4-text-appended",
+      "dimension": 128,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 128,
+        "norm": 1.0006057642812933,
+        "norm_err": 0.0006057642812933306,
+        "cosine": 0.9997855831397484,
+        "max_abs": 0.005859375
+      },
+      "passed": true
+    },
+    {
+      "scope": "pure-video",
+      "id": "pv-mp4-text-appended",
+      "dimension": 256,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 256,
+        "norm": 0.9997246048251449,
+        "norm_err": 0.00027539517485508647,
+        "cosine": 0.9996996515915442,
+        "max_abs": 0.004882811999999986
+      },
+      "passed": true
+    },
+    {
+      "scope": "pure-video",
+      "id": "pv-mp4-text-appended",
+      "dimension": 512,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 512,
+        "norm": 0.9999953278976658,
+        "norm_err": 4.6721023342355394e-06,
+        "cosine": 0.9996529777877037,
+        "max_abs": 0.0039062494999999864
+      },
+      "passed": true
+    },
+    {
+      "scope": "pure-video",
+      "id": "pv-mp4-text-appended",
+      "dimension": 1024,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 1024,
+        "norm": 1.0001604586733202,
+        "norm_err": 0.00016045867332015185,
+        "cosine": 0.9996179991281388,
+        "max_abs": 0.0029296875
+      },
+      "passed": true
+    },
+    {
+      "scope": "pure-video",
+      "id": "pv-mp4-text-appended",
+      "dimension": 2048,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999889636842029,
+        "norm_err": 1.1036315797130491e-05,
+        "cosine": 0.9996210242285518,
+        "max_abs": 0.002197265599999998
+      },
+      "passed": true
+    },
+    {
+      "scope": "joint",
+      "id": "va-motion-tone-only",
+      "dimension": 64,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 64,
+        "norm": 1.0001573762407228,
+        "norm_err": 0.0001573762407227619,
+        "cosine": 0.9998489870074024,
+        "max_abs": 0.00439453125
+      },
+      "passed": true
+    },
+    {
+      "scope": "visual",
+      "id": "va-motion-tone-only",
+      "dimension": 64,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 64,
+        "norm": 1.0000205723350954,
+        "norm_err": 2.057233509544787e-05,
+        "cosine": 0.9999671068364209,
+        "max_abs": 0.002929687450000003
+      },
+      "passed": true
+    },
+    {
+      "scope": "joint",
+      "id": "va-motion-tone-only",
+      "dimension": 128,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 128,
+        "norm": 0.9996903997567067,
+        "norm_err": 0.0003096002432932954,
+        "cosine": 0.9998057131103228,
+        "max_abs": 0.004394530999999993
+      },
+      "passed": true
+    },
+    {
+      "scope": "visual",
+      "id": "va-motion-tone-only",
+      "dimension": 128,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 128,
+        "norm": 0.999904011867746,
+        "norm_err": 9.598813225397684e-05,
+        "cosine": 0.9999593944459758,
+        "max_abs": 0.002441406200000003
+      },
+      "passed": true
+    },
+    {
+      "scope": "joint",
+      "id": "va-motion-tone-only",
+      "dimension": 256,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 256,
+        "norm": 0.9998631166955047,
+        "norm_err": 0.0001368833044953499,
+        "cosine": 0.9997714270221816,
+        "max_abs": 0.004150390599999998
+      },
+      "passed": true
+    },
+    {
+      "scope": "visual",
+      "id": "va-motion-tone-only",
+      "dimension": 256,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 256,
+        "norm": 0.9998356386937362,
+        "norm_err": 0.00016436130626384937,
+        "cosine": 0.999948809409319,
+        "max_abs": 0.0019531255000000136
+      },
+      "passed": true
+    },
+    {
+      "scope": "joint",
+      "id": "va-motion-tone-only",
+      "dimension": 512,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 512,
+        "norm": 0.9997502105798194,
+        "norm_err": 0.0002497894201806128,
+        "cosine": 0.9997357844680523,
+        "max_abs": 0.00344848632875
+      },
+      "passed": true
+    },
+    {
+      "scope": "visual",
+      "id": "va-motion-tone-only",
+      "dimension": 512,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 512,
+        "norm": 0.9999761405643492,
+        "norm_err": 2.385943565075266e-05,
+        "cosine": 0.9999281326327227,
+        "max_abs": 0.001953124974999998
+      },
+      "passed": true
+    },
+    {
+      "scope": "joint",
+      "id": "va-motion-tone-only",
+      "dimension": 1024,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 1024,
+        "norm": 0.9999772731517985,
+        "norm_err": 2.2726848201481964e-05,
+        "cosine": 0.9997058550143557,
+        "max_abs": 0.0029296875
+      },
+      "passed": true
+    },
+    {
+      "scope": "visual",
+      "id": "va-motion-tone-only",
+      "dimension": 1024,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 1024,
+        "norm": 1.0000677969064309,
+        "norm_err": 6.779690643088365e-05,
+        "cosine": 0.9999151121805242,
+        "max_abs": 0.0014648438000000041
+      },
+      "passed": true
+    },
+    {
+      "scope": "joint",
+      "id": "va-motion-tone-only",
+      "dimension": 2048,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9998953405972489,
+        "norm_err": 0.00010465940275106167,
+        "cosine": 0.9997124338511584,
+        "max_abs": 0.002105712889375
+      },
+      "passed": true
+    },
+    {
+      "scope": "visual",
+      "id": "va-motion-tone-only",
+      "dimension": 2048,
+      "check": {
+        "ok": true,
+        "finite": true,
+        "dim": 2048,
+        "norm": 0.9999320685278711,
+        "norm_err": 6.79314721289126e-05,
+        "cosine": 0.9999184095355892,
+        "max_abs": 0.001098632825000001
+      },
+      "passed": true
+    }
+  ],
+  "batch": {
+    "count": 3,
+    "items": [
+      {
+        "index": 0,
+        "kind": "text",
+        "check": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 1.0000564964335412,
+          "norm_err": 5.6496433541219915e-05,
+          "cosine": 0.9999999999999998,
+          "max_abs": 0.0
+        }
+      },
+      {
+        "index": 1,
+        "kind": "visual",
+        "check": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9999320685278711,
+          "norm_err": 6.79314721289126e-05,
+          "cosine": 0.9999184095355892,
+          "max_abs": 0.001098632825000001
+        }
+      },
+      {
+        "index": 2,
+        "kind": "joint",
+        "check": {
+          "ok": true,
+          "finite": true,
+          "dim": 2048,
+          "norm": 0.9998953405972489,
+          "norm_err": 0.00010465940275106167,
+          "cosine": 0.9997124338511584,
+          "max_abs": 0.002105712889375
+        }
+      }
+    ],
+    "passed": true
+  },
+  "pcm_control": {
+    "id": "va-chord-gradient-pcm16k-control",
+    "joint": {
+      "ok": true,
+      "finite": true,
+      "dim": 2048,
+      "norm": 0.9999482655575151,
+      "norm_err": 5.173444248485204e-05,
+      "cosine": 0.9992723152422536,
+      "max_abs": 0.0031738281499999986
+    },
+    "visual": {
+      "ok": true,
+      "finite": true,
+      "dim": 2048,
+      "norm": 0.9998204177495462,
+      "norm_err": 0.0001795822504537803,
+      "cosine": 0.999513316931106,
+      "max_abs": 0.003906250500000014
+    },
+    "joint_tokens": 188,
+    "expected_joint_tokens": 188,
+    "visual_tokens": 38,
+    "expected_visual_tokens": 38,
+    "passed": true
+  },
+  "all_passed": false,
+  "failed_items": [
+    "va:va-chord-gradient-mp4-text"
+  ]
+}

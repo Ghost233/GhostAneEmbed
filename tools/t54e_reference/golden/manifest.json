@@ -1,0 +1,44 @@
+{
+  "schema": "ghostane-t54e-video-audio-decode-golden-v1",
+  "description": "16 kHz mono float32 little-endian reference waveforms from official PyAV AudioResampler(format=fltp, layout=mono, rate=16000) for decode_video_audio_source offline regression",
+  "files": {
+    "t54e_chord_gradient_pyav16k_f32.raw": {
+      "samples": 64000,
+      "bytes": 256000,
+      "sha256": "d33e3721ed3abeb5a26a5fd3fb27c0635a03ad6195371dcb38bd53e4a7edffaa"
+    },
+    "t54e_motion_tone_2s_pyav16k_f32.raw": {
+      "samples": 32000,
+      "bytes": 128000,
+      "sha256": "5691ae541e7d32e8905209e7a1d24848fcdb7497ebace3ee6ae1fd7d5b35a138"
+    },
+    "t54e_audio_only_2s_44k1_mono_standalone_f32.raw": {
+      "samples": 32000,
+      "bytes": 128000,
+      "sha256": "af60e73ceb3121fa62abb3f956044bc1614efaad5eb31fc2a011031457bef147"
+    },
+    "t54e_multichannel_6ch_16k_fallback_f32.raw": {
+      "samples": 4000,
+      "bytes": 16000,
+      "sha256": "b9796eb8c04bf64e911b958ece4311601f006633f6850e710773c710d1017a13"
+    },
+    "t54e_stereo_16k_600ms_pyav16k_f32.raw": {
+      "samples": 9600,
+      "bytes": 38400,
+      "sha256": "5512f90fcbc2835aec15f853edd9000857fe7697a3a284ebabc331c5eb70684d"
+    },
+    "t54e_stereo_48k_750ms_pyav16k_f32.raw": {
+      "samples": 12000,
+      "bytes": 48000,
+      "sha256": "d9dc3ac1b498dd5bc3174e4237f9c8081ac2d2b6910b8992f2ed976fba30e68b"
+    }
+  },
+  "sources": {
+    "t54e_chord_gradient_pyav16k_f32.raw": "tools/wemm_video_audio_reference/videos/video_chord_gradient_4s.mp4",
+    "t54e_motion_tone_2s_pyav16k_f32.raw": "tools/wemm_video_audio_reference/videos/video_motion_tone_2s.mov",
+    "t54e_audio_only_2s_44k1_mono_standalone_f32.raw": "baseline native decode_audio_source (standalone path, unchanged by candidate) for tools/wemm_video_reference/videos/audio_only_2s.m4a",
+    "t54e_multichannel_6ch_16k_fallback_f32.raw": "baseline native decode_video_audio_source (>2 channel fallback, unchanged by candidate) for tools/t54e_reference/fixtures/t54e_multichannel_6ch_16k_250ms.mov",
+    "t54e_stereo_16k_600ms_pyav16k_f32.raw": "tools/t54e_reference/fixtures/t54e_stereo_16k_600ms.mov (official PyAV AudioResampler stereo->mono 16k)",
+    "t54e_stereo_48k_750ms_pyav16k_f32.raw": "tools/t54e_reference/fixtures/t54e_stereo_48k_750ms.mov (official PyAV AudioResampler stereo->mono 16k)"
+  }
+}
