@@ -116,7 +116,11 @@ bool looks_like_wemm_model_directory(const std::string &model_dir) {
   if (!dir_exists(model_dir)) return false;
   // An explicit EmbeddingGemma 2 Core ML package always wins.
   if (dir_exists(model_dir + "/EmbeddingGemma2Text.mlpackage")) return false;
-  if (file_exists(model_dir + "/config.json") && file_exists(model_dir + "/model.safetensors")) return true;
+  if (file_exists(model_dir + "/config.json") &&
+      (file_exists(model_dir + "/model.safetensors") ||
+       file_exists(model_dir + "/model.safetensors.index.json"))) {
+    return true;
+  }
   const std::string config_text = read_small_file(model_dir + "/config.json");
   if (config_text.find("WeMMEmbeddingOmniModel") != std::string::npos ||
       config_text.find("WeMMOmniEmbedding") != std::string::npos) {
@@ -131,12 +135,17 @@ bool validate_wemm_model_directory(const std::string &model_dir, std::string *er
     return false;
   };
   if (!dir_exists(model_dir)) return fail("WeMM model directory does not exist: '" + model_dir + "'");
-  for (const char *name : {"config.json", "tokenizer.json", "model.safetensors"}) {
+  for (const char *name : {"config.json", "tokenizer.json"}) {
     const std::string path = model_dir + "/" + name;
     if (!file_exists(path)) {
-      return fail("directory without a compatible WeMM-Embedding-Omni-0.9B checkpoint: missing '" +
+      return fail("directory without a compatible WeMM-Embedding-Omni checkpoint: missing '" +
                   std::string(name) + "' in '" + model_dir + "'");
     }
+  }
+  SafetensorsLayout layout;
+  std::string layout_error;
+  if (!resolve_safetensors_layout(model_dir, &layout, &layout_error)) {
+    return fail("directory without a compatible WeMM-Embedding-Omni checkpoint: " + layout_error);
   }
   WemmConfig config;
   try {
@@ -145,7 +154,7 @@ bool validate_wemm_model_directory(const std::string &model_dir, std::string *er
     return fail(std::string("invalid WeMM model configuration: ") + e.what());
   }
   try {
-    const SafetensorsFile weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    const SafetensorsFile weights = SafetensorsFile::open_model_dir_readonly(model_dir);
     std::string inventory_error;
     if (wemm_mlx_config_present(model_dir)) {
       WemmMlxQuantizationPlan plan;
@@ -285,8 +294,15 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   // weight preparation or private ANE compilation. 0 selects config max_tokens.
   std::size_t context_limit = 0;
   std::string context_error;
+  WemmConfig early_config;
   try {
-    const WemmConfig early_config = load_wemm_config(options.model_dir);
+    if (gguf_source) {
+      if (!wemm_gguf_load_config(options.model_dir, &early_config, &context_error)) {
+        return fail(std::string("invalid WeMM model configuration: ") + context_error);
+      }
+    } else {
+      early_config = load_wemm_config(options.model_dir);
+    }
     if (!resolve_wemm_context_limit(options.ctx_size, early_config.max_tokens, &context_limit,
                                     &context_error)) {
       return fail(context_error);
@@ -294,6 +310,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   } catch (const std::exception &e) {
     return fail(std::string("invalid WeMM model configuration: ") + e.what());
   }
+  s.info.model_name = wemm_model_name(early_config);
 
   if (!ane_quant_is_implemented(options.quant)) {
     return fail("requested --ane-quant mode is not implemented by this build");
@@ -321,16 +338,27 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       source_identity.weights_sha256 = source_sha;
       quant_input_version = compute_weight_source_sha256({{path_basename(options.model_dir), source_sha}});
     } else {
+      SafetensorsLayout layout;
+      std::string layout_error;
+      if (!resolve_safetensors_layout(options.model_dir, &layout, &layout_error)) {
+        return fail("invalid WeMM safetensors layout: " + layout_error);
+      }
       source_identity.config_sha256 = sha256_file(options.model_dir + "/config.json");
       source_identity.tokenizer_sha256 = sha256_file(options.model_dir + "/tokenizer.json");
       const double hash_start = now_ms();
-      source_identity.weights_sha256 = sha256_file(options.model_dir + "/model.safetensors");
+      source_identity.weights_sha256 =
+          wemm_safetensors_weights_sha256(options.model_dir, layout, &source_identity.weight_files);
       source_identity.weights_hash_ms = now_ms() - hash_start;
-      quant_input_version = compute_weight_source_sha256({
+      std::vector<std::pair<std::string, std::string>> components = {
           {"config.json", source_identity.config_sha256},
-          {"model.safetensors", source_identity.weights_sha256},
           {"tokenizer.json", source_identity.tokenizer_sha256},
-      });
+      };
+      if (layout.is_sharded) {
+        for (const auto &wf : source_identity.weight_files) components.push_back(wf);
+      } else {
+        components.emplace_back("model.safetensors", source_identity.weights_sha256);
+      }
+      quant_input_version = compute_weight_source_sha256(components);
     }
   }
   const std::string quant_device =
@@ -412,7 +440,23 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     s.info.vision_load_ms = v.load_ms;
     s.vision = std::move(vision);
   };
-  if (!gguf_source && wemm_vision_weights_present(options.model_dir, &vision_detail)) {
+  const bool vision_tower_supported = cfg.hidden_size == kWemmVisionOutHidden;
+  if (!gguf_source && !vision_tower_supported) {
+    s.info.vision_available = false;
+    s.info.vision_state = "unavailable";
+    s.info.vision_detail = "vision tower geometry is not yet adapted for hidden_size=" +
+                           std::to_string(cfg.hidden_size) + " (implemented: " +
+                           std::to_string(kWemmVisionOutHidden) +
+                           "); text-only serving active, image/video requests return HTTP 501";
+    s.info.vision_source_format = "none";
+    s.info.vision_source_file.clear();
+    s.info.vision_source_sha256.clear();
+    s.info.vision_source_dtype.clear();
+    s.info.vision_architecture.clear();
+    s.info.vision_projector_type.clear();
+    s.info.vision_source_tensors = 0;
+    s.info.vision_tensor_type_counts.clear();
+  } else if (!gguf_source && wemm_vision_weights_present(options.model_dir, &vision_detail)) {
     std::string vision_load_error;
     std::shared_ptr<const WemmVisionTower> vision = WemmVisionTower::load(options.model_dir, &vision_load_error);
     if (!vision) return fail(std::string("WeMM vision tower preparation failed: ") + vision_load_error);
@@ -482,6 +526,13 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     copy_audio_info(audio->load_info());
     audio_resource_sha256 = sha256_file(options.mmproj);
     s.audio = std::move(audio);
+  } else if (!gguf_source && cfg.hidden_size != kWemmAudioOutputHidden) {
+    s.info.audio_available = false;
+    s.info.audio_state = "unavailable";
+    s.info.audio_detail = "audio tower geometry is not yet adapted for hidden_size=" +
+                          std::to_string(cfg.hidden_size) + " (implemented: " +
+                          std::to_string(kWemmAudioOutputHidden) +
+                          "); text-only serving active, audio requests return HTTP 501";
   } else if (!gguf_source && wemm_audio_weights_present(options.model_dir, &audio_detail)) {
     std::string audio_load_error;
     std::shared_ptr<const WemmAudioTower> audio = WemmAudioTower::load(options.model_dir, &audio_load_error);
@@ -557,7 +608,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     s.metadata.weight_storage = prepare.weight_storage;
   }
   s.metadata.quant_selection = quant_resolution.selection;
-  s.metadata.function_name = "wemm_ane_24l_64";
+  s.metadata.function_name = wemm_function_name(cfg, kWemmShortBucketTokens);
   s.metadata.bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
   if (gguf_source) {
     const std::string weights_sha = source_identity.prehashed
@@ -601,15 +652,31 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     const std::string tokenizer_sha = source_identity.prehashed
                                           ? source_identity.tokenizer_sha256
                                           : sha256_file(options.model_dir + "/tokenizer.json");
-    const std::string weights_sha =
-        source_identity.prehashed
-            ? source_identity.weights_sha256
-            : (prepare.source_weights_sha256.empty() ? prepare.cache_key : prepare.source_weights_sha256);
-    s.metadata.weight_source_files = {
-        {"config.json", config_sha},
-        {"model.safetensors", weights_sha},
-        {"tokenizer.json", tokenizer_sha},
-    };
+    SafetensorsLayout layout;
+    std::string layout_error;
+    if (resolve_safetensors_layout(options.model_dir, &layout, &layout_error) && layout.is_sharded) {
+      std::vector<std::pair<std::string, std::string>> files = {
+          {"config.json", config_sha},
+          {"tokenizer.json", tokenizer_sha},
+      };
+      std::vector<std::pair<std::string, std::string>> shard_shas =
+          source_identity.prehashed ? source_identity.weight_files : prepare.source_weight_files;
+      if (shard_shas.empty()) {
+        (void)wemm_safetensors_weights_sha256(options.model_dir, layout, &shard_shas);
+      }
+      for (const auto &wf : shard_shas) files.push_back(wf);
+      s.metadata.weight_source_files = std::move(files);
+    } else {
+      const std::string weights_sha =
+          source_identity.prehashed
+              ? source_identity.weights_sha256
+              : (prepare.source_weights_sha256.empty() ? prepare.cache_key : prepare.source_weights_sha256);
+      s.metadata.weight_source_files = {
+          {"config.json", config_sha},
+          {"model.safetensors", weights_sha},
+          {"tokenizer.json", tokenizer_sha},
+      };
+    }
   }
   s.metadata.weight_source_sha256 = compute_weight_source_sha256(s.metadata.weight_source_files);
   {
@@ -644,8 +711,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       vision.format = "none";
       vision.profile = s.info.vision_profile;
       vision.compute_units = s.info.vision_compute_units;
-      vision.hidden = kWemmVisionHidden;
-      vision.out_hidden = kWemmVisionOutHidden;
+      vision.hidden = vision_tower_supported ? kWemmVisionHidden : 0;
+      vision.out_hidden = vision_tower_supported ? kWemmVisionOutHidden : 0;
       vision.detail = s.info.vision_detail;
     }
     s.metadata.vision_source = std::move(vision);

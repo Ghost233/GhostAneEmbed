@@ -639,7 +639,8 @@ int main(int argc, char **argv) {
         // The native WeMM marker id comes from the validated read-only config.
         try {
           const ghostane::WemmConfig wemm_config = ghostane::load_wemm_config(model_dir);
-          pooling_constraint = ghostane::wemm_pooling_constraint(wemm_config.embedding_token_id);
+          pooling_constraint = ghostane::wemm_pooling_constraint(
+              wemm_config.embedding_token_id, ghostane::wemm_model_name(wemm_config));
         } catch (const std::exception &config_error) {
           std::fprintf(stderr, "%s: invalid WeMM model configuration: %s\n", ghostane::kProgramName,
                        config_error.what());
@@ -727,7 +728,8 @@ int main(int argc, char **argv) {
                        error.c_str());
           return 1;
         }
-        pooling_constraint = ghostane::wemm_pooling_constraint(wemm_config.embedding_token_id);
+        pooling_constraint = ghostane::wemm_pooling_constraint(
+            wemm_config.embedding_token_id, ghostane::wemm_model_name(wemm_config));
         wemm_model_directory_mode = true;
         pooling_model_available = true;
         const ghostane::PoolingDecision pooling_decision = ghostane::resolve_pooling_constraint(

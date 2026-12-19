@@ -132,23 +132,35 @@ bool validate_wemm_config(const WemmConfig &cfg, std::string *error) {
     if (error != nullptr) *error = message;
     return false;
   };
-  if (cfg.hidden_size != 1024) return fail("hidden_size " + std::to_string(cfg.hidden_size) + " != 1024");
-  if (cfg.num_hidden_layers != 24) return fail("num_hidden_layers " + std::to_string(cfg.num_hidden_layers) + " != 24");
+  if (cfg.hidden_size <= 0) return fail("hidden_size must be positive");
+  if (cfg.num_hidden_layers <= 0) return fail("num_hidden_layers must be positive");
+  if (cfg.intermediate_size <= 0) return fail("intermediate_size must be positive");
+  if (cfg.vocab_size <= 0) return fail("vocab_size must be positive");
   if (static_cast<int>(cfg.layer_types.size()) != cfg.num_hidden_layers) return fail("layer_types length mismatch");
   for (const std::string &type : cfg.layer_types) {
     if (type != "linear_attention" && type != "full_attention") return fail("unsupported layer type " + type);
   }
-  if (cfg.linear_layers() != 18 || cfg.full_attention_layers() != 6) {
-    return fail("expected 18 linear_attention + 6 full_attention layers, got " +
-                std::to_string(cfg.linear_layers()) + "+" + std::to_string(cfg.full_attention_layers()));
+  if (cfg.full_attention_layers() > 0) {
+    if (cfg.num_attention_heads <= 0 || cfg.num_key_value_heads <= 0 || cfg.head_dim <= 0) {
+      return fail("unsupported full-attention geometry: dimensions must be positive");
+    }
+    if (cfg.num_attention_heads % cfg.num_key_value_heads != 0) {
+      return fail("unsupported full-attention geometry: num_attention_heads must be divisible by num_key_value_heads");
+    }
+    if (cfg.rotary_dim <= 0 || cfg.rotary_dim > cfg.head_dim || (cfg.rotary_dim % 2) != 0) {
+      return fail("unsupported rotary_dim " + std::to_string(cfg.rotary_dim) +
+                  " (expected even integer in 2.." + std::to_string(cfg.head_dim) + ")");
+    }
   }
-  if (cfg.num_attention_heads != 8 || cfg.num_key_value_heads != 2 || cfg.head_dim != 256) {
-    return fail("unsupported full-attention geometry");
-  }
-  if (cfg.linear_num_key_heads != 16 || cfg.linear_num_value_heads != 16 ||
-      cfg.linear_key_head_dim != 128 || cfg.linear_value_head_dim != 128 ||
-      cfg.linear_conv_kernel_dim != 4) {
-    return fail("unsupported GDN geometry");
+  if (cfg.linear_layers() > 0) {
+    if (cfg.linear_num_key_heads <= 0 || cfg.linear_num_value_heads <= 0 ||
+        cfg.linear_key_head_dim <= 0 || cfg.linear_value_head_dim <= 0 ||
+        cfg.linear_conv_kernel_dim <= 0) {
+      return fail("unsupported GDN geometry: dimensions must be positive");
+    }
+    if (cfg.linear_num_value_heads % cfg.linear_num_key_heads != 0) {
+      return fail("unsupported GDN geometry: linear_num_value_heads must be divisible by linear_num_key_heads");
+    }
   }
   if (cfg.hidden_act != "silu") return fail("unsupported hidden_act " + cfg.hidden_act);
   if (!cfg.attn_output_gate) return fail("attn_output_gate must be true");
@@ -173,10 +185,32 @@ bool validate_wemm_config(const WemmConfig &cfg, std::string *error) {
   return true;
 }
 
+std::string wemm_model_name(const WemmConfig &cfg) {
+  if (cfg.hidden_size == 1024 && cfg.num_hidden_layers == 24) return "wemm-embedding-omni-0.9b";
+  if (cfg.hidden_size == 2048 && cfg.num_hidden_layers == 24) return "wemm-embedding-omni-3b";
+  if (cfg.hidden_size == 2560 && cfg.num_hidden_layers == 32) return "wemm-embedding-omni-5b";
+  if (cfg.hidden_size == 4096 && cfg.num_hidden_layers == 32) return "wemm-embedding-omni-9b";
+  return "wemm-embedding-omni-h" + std::to_string(cfg.hidden_size) + "-l" +
+         std::to_string(cfg.num_hidden_layers);
+}
+
+std::string wemm_function_name(const WemmConfig &cfg, int bucket_tokens) {
+  if (cfg.hidden_size == 1024 && cfg.num_hidden_layers == 24 && bucket_tokens == 64) {
+    return "wemm_ane_24l_64";
+  }
+  return "wemm_ane_" + std::to_string(cfg.num_hidden_layers) + "l_h" +
+         std::to_string(cfg.hidden_size) + "_" + std::to_string(bucket_tokens);
+}
+
 WemmModel::WemmModel(const std::string &model_dir) : model_dir_(model_dir) {
   config_ = load_wemm_config(model_dir);
-  weights_path_ = model_dir + "/model.safetensors";
-  weights_ = SafetensorsFile::open_readonly(weights_path_);
+  SafetensorsLayout layout;
+  std::string layout_error;
+  if (!resolve_safetensors_layout(model_dir, &layout, &layout_error)) {
+    throw std::runtime_error("WeMM weights layout: " + layout_error);
+  }
+  weights_path_ = model_dir + "/" + (layout.is_sharded ? layout.index_file : layout.shard_files.front());
+  weights_ = SafetensorsFile::open_model_dir_readonly(model_dir);
   std::string source_error;
   source_ = WemmWeightSource::open(model_dir_, weights_, &source_error);
   if (!source_) throw std::runtime_error("WeMM weight source: " + source_error);

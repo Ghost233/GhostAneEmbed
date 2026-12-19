@@ -45,7 +45,8 @@ inline constexpr PoolingMode kGemmaNativePooling = PoolingMode::kMean;
 inline constexpr PoolingMode kWemmNativePooling = PoolingMode::kLast;
 
 PoolingConstraint gemma_pooling_constraint();
-PoolingConstraint wemm_pooling_constraint(int embedding_token_id);
+PoolingConstraint wemm_pooling_constraint(int embedding_token_id,
+                                          const std::string &model_name = "wemm-embedding-omni-0.9b");
 
 struct PoolingDecision {
   bool ok = true;
