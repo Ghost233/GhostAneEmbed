@@ -1,0 +1,91 @@
+work=/Volumes/外挂/cache/t45b-evidence-work/ghostane-t45b-audio-blackbox-QAVIy8
+cache=/Volumes/外挂/cache/t45b-evidence-work/ghostane-t45b-audio-blackbox-QAVIy8/cache
+raw=/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2
+reference profile=official-pytorch-fp32-cpu
+ok   official raw source snapshot captured before cold conversion
+
+[cold start: native audio conversion + Core ML compile, no --mmproj]
+ok   cold raw service becomes ready (/health 200 ok)
+ok   cold /props advertises audio modality from raw safetensors source
+PASS audio-tone440-only                   audio=tone440_0.8s.wav text=<none> http=200 dims=768 norm=1.000000004 cosine=0.999980210 prompt_tokens=24/24 finite=true latency_ms=52782.925
+PASS audio-chirp-only                     audio=chirp_0.5s.wav text=<none> http=200 dims=768 norm=1.000000011 cosine=0.999991381 prompt_tokens=17/17 finite=true latency_ms=124.225
+PASS audio-tone1k-text                    audio=tone1k_1.6s.wav text="a steady pure tone of one kilohertz" http=200 dims=768 norm=1.000000005 cosine=0.999916949 prompt_tokens=54/54 finite=true latency_ms=88.353
+PASS audio-speech-only                    audio=speech.wav text=<none> http=200 dims=768 norm=1.000000004 cosine=0.999997459 prompt_tokens=71/71 finite=true latency_ms=91.799
+PASS audio-speech-text                    audio=speech.wav text="a spoken sentence about a quick brown fox" http=200 dims=768 norm=1.000000003 cosine=0.999997009 prompt_tokens=80/80 finite=true latency_ms=91.470
+PASS audio-speech-explicit-placeholder    audio=speech.wav text="The spoken sentence: <|audio|> is a clear voice sample." http=200 dims=768 norm=1.000000002 cosine=0.999997716 prompt_tokens=82/82 finite=true latency_ms=91.986
+ok   cold: all 6 real HTTP audio requests pass finite/768d/L2/cosine>=0.999/token-count checks
+ok   cold audio request records native conversion generated with real timing/ops/weights
+ok   cold audio tower compiles once and loads via cpuAndNeuralEngine fp16
+ok   cold compute plan assigns 2414/3069 ops and 97.2448% weight to the Neural Engine
+ok   cold: generated audio cache manifest/package/report checksums verify as a hit (key=f3284e962bd6275e3070c9708df24acfc670b369e3f4f369e9720f14ce3beefa, manifest and artifact checksums verified (3 compiled files, 1 generated assets))
+ok   cold: content-addressed audio_generated entry contains package, conversion report and manifest
+ok   cold: conversion report records bucket/profile/device/248 weights/3069 ops/277 blobs and clean FP16 stats
+ok   cold: compiled audio manifest records audio_512/fp16/cpuAndNeuralEngine/converter version
+ok   cold: compiled cache key recomputes from generated package + raw source + runtime config
+ok   cold: compiled audio cache artifact validates checksum manifest (manifest and artifact checksums verified (4 compiled files, 0 generated assets))
+ok   generated-package key and compiled-artifact key are distinct content-addressed entries
+ok   cold service shuts down cleanly on SIGTERM
+ok   source directory inode/mtime/size/SHA-256 unchanged after cold conversion/compile
+
+[warm restart: generated package + compiled artifact cache hits, compile_calls=0]
+ok   warm raw service becomes ready (/health 200 ok)
+PASS audio-tone440-only                   audio=tone440_0.8s.wav text=<none> http=200 dims=768 norm=1.000000004 cosine=0.999980210 prompt_tokens=24/24 finite=true latency_ms=2774.941
+PASS audio-chirp-only                     audio=chirp_0.5s.wav text=<none> http=200 dims=768 norm=1.000000011 cosine=0.999991381 prompt_tokens=17/17 finite=true latency_ms=82.796
+PASS audio-tone1k-text                    audio=tone1k_1.6s.wav text="a steady pure tone of one kilohertz" http=200 dims=768 norm=1.000000005 cosine=0.999916949 prompt_tokens=54/54 finite=true latency_ms=86.184
+PASS audio-speech-only                    audio=speech.wav text=<none> http=200 dims=768 norm=1.000000004 cosine=0.999997459 prompt_tokens=71/71 finite=true latency_ms=96.179
+PASS audio-speech-text                    audio=speech.wav text="a spoken sentence about a quick brown fox" http=200 dims=768 norm=1.000000003 cosine=0.999997009 prompt_tokens=80/80 finite=true latency_ms=93.808
+PASS audio-speech-explicit-placeholder    audio=speech.wav text="The spoken sentence: <|audio|> is a clear voice sample." http=200 dims=768 norm=1.000000002 cosine=0.999997716 prompt_tokens=82/82 finite=true latency_ms=88.829
+ok   warm: all 6 real HTTP audio requests pass finite/768d/L2/cosine>=0.999/token-count checks
+ok   warm audio request reuses validated generated package without conversion
+ok   warm audio tower hits compiled content-addressed cache with compile_calls=0
+ok   warm cache-hit output vectors match cold conversion vectors (max abs diff 0.000000)
+ok   warm hit leaves generated and compiled cache manifests untouched
+ok   warm service shuts down cleanly on SIGTERM
+  timing: cold ready 36181.2 ms, warm ready 2344.4 ms
+
+[config.json change invalidates generated + compiled audio caches]
+ok   config-change variant cloned from read-only source: 
+ok   config-change variant service becomes ready
+ok   config-change variant serves audio after invalidation
+ok   config.json change selects new generated and compiled audio cache entries (no stale reuse)
+ok   config-variant: generated audio cache manifest/package/report checksums verify as a hit (key=908304a7ad621af6abcec4a44fa7341ba402b5df509f239f377215af188195d1, manifest and artifact checksums verified (3 compiled files, 1 generated assets))
+ok   config-variant: content-addressed audio_generated entry contains package, conversion report and manifest
+ok   config-variant: conversion report records bucket/profile/device/248 weights/3069 ops/277 blobs and clean FP16 stats
+ok   config-variant: compiled audio manifest records audio_512/fp16/cpuAndNeuralEngine/converter version
+ok   config-variant: compiled cache key recomputes from generated package + raw source + runtime config
+ok   config-variant: compiled audio cache artifact validates checksum manifest (manifest and artifact checksums verified (4 compiled files, 0 generated assets))
+ok   config-change variant service shuts down cleanly
+ok   config-change variant source remains unchanged by conversion
+
+[model.safetensors change invalidates generated + compiled audio caches]
+ok   weight-change variant cloned and one audio weight bit flipped: 
+ok   weight-change variant model.safetensors SHA-256 differs from official read-only source
+ok   weight-change variant service becomes ready
+ok   weight-change variant serves audio after invalidation
+ok   model.safetensors change selects new generated and compiled audio cache entries (no stale reuse)
+ok   source-variant: generated audio cache manifest/package/report checksums verify as a hit (key=93340f76e4442c59d122c9fe6651f04dd6840f3544fa526d3ab88386ade88bd3, manifest and artifact checksums verified (3 compiled files, 1 generated assets))
+ok   source-variant: content-addressed audio_generated entry contains package, conversion report and manifest
+ok   source-variant: conversion report records bucket/profile/device/248 weights/3069 ops/277 blobs and clean FP16 stats
+ok   source-variant: compiled audio manifest records audio_512/fp16/cpuAndNeuralEngine/converter version
+ok   source-variant: compiled cache key recomputes from generated package + raw source + runtime config
+ok   source-variant: compiled audio cache artifact validates checksum manifest (manifest and artifact checksums verified (4 compiled files, 0 generated assets))
+ok   audio weight change propagates to a new generated weight.bin SHA-256
+ok   weight-change variant service shuts down cleanly
+ok   weight-change variant source remains unchanged by conversion
+
+[pure-text raw safetensors directory without audio weights: honest unavailable + HTTP 501]
+ok   external pure-text fixture has zero audio_tower/embed_audio tensors and is cleanly absent
+ok   pure-text raw directory service becomes ready with text trunk available
+ok   pure-text /props advertises only text and never claims audio
+ok   pure-text /v1/models advertises only text and never claims audio
+ok   audio request on pure-text source returns HTTP 501 honest unavailable diagnostic
+ok   text request on pure-text source remains HTTP 200 / 768d
+ok   pure-text service recovers text requests after audio 501 rejection
+ok   startup log records honest unavailable audio tower reason
+ok   pure-text run performs no audio package conversion
+ok   pure-text service shuts down cleanly on SIGTERM
+
+[read-only official source preservation and cleanup]
+ok   official raw source directory inode/mtime/size/SHA-256 unchanged after all cold/warm runs
+
+60 checks, 0 failures (total 358.7 s)

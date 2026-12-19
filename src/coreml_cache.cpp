@@ -203,6 +203,7 @@ Json config_to_json(const CoreMlCacheConfig &config) {
   object.set("profile", Json(config.profile));
   object.set("requested_quant", Json(config.requested_quant));
   if (!config.source_dtype.empty()) object.set("source_dtype", Json(config.source_dtype));
+  if (!config.converter_version.empty()) object.set("converter_version", Json(config.converter_version));
   object.set("os_version", Json(config.os_version));
   return object;
 }
@@ -509,6 +510,13 @@ bool coreml_manifest_from_json(const Json &document, CoreMlCacheManifest *out, s
     }
     manifest.config.source_dtype = source_dtype->as_string();
   }
+  if (const Json *converter_version = config->find("converter_version"); converter_version != nullptr) {
+    if (!converter_version->is_string()) {
+      if (error != nullptr) *error = "manifest.config.converter_version must be a string";
+      return false;
+    }
+    manifest.config.converter_version = converter_version->as_string();
+  }
   if (bucket_tokens == 0 || bucket_tokens > static_cast<std::uint64_t>(SIZE_MAX)) {
     if (error != nullptr) *error = "manifest.config.bucket_tokens is out of range";
     return false;
@@ -575,6 +583,12 @@ bool scan_coreml_artifact(const std::string &artifact_dir, std::vector<CoreMlFil
 bool build_coreml_cache_manifest(const CoreMlSourceFingerprint &source, const CoreMlCacheConfig &config,
                                  const std::string &artifact_dir, CoreMlCacheManifest *out,
                                  std::string *error) {
+  return build_coreml_cache_manifest(source, config, artifact_dir, kCoreMlArtifactDirName, out, error);
+}
+
+bool build_coreml_cache_manifest(const CoreMlSourceFingerprint &source, const CoreMlCacheConfig &config,
+                                 const std::string &artifact_dir, const std::string &artifact_directory,
+                                 CoreMlCacheManifest *out, std::string *error) {
   std::vector<CoreMlFileDigest> files;
   std::uint64_t total = 0;
   if (!scan_coreml_artifact(artifact_dir, &files, &total, error)) return false;
@@ -584,7 +598,7 @@ bool build_coreml_cache_manifest(const CoreMlSourceFingerprint &source, const Co
   manifest.created_at = current_utc_timestamp();
   manifest.source = source;
   manifest.config = config;
-  manifest.artifact_directory = kCoreMlArtifactDirName;
+  manifest.artifact_directory = artifact_directory;
   manifest.artifact_files = std::move(files);
   manifest.artifact_bytes = total;
   *out = std::move(manifest);
@@ -668,12 +682,16 @@ CoreMlCacheValidation validate_coreml_cache_entry(const CoreMlCachePaths &paths,
   if (manifest.config.source_dtype != config.source_dtype) {
     return config_mismatch("source_dtype", manifest.config.source_dtype, config.source_dtype);
   }
+  if (manifest.config.converter_version != config.converter_version) {
+    return config_mismatch("converter_version", manifest.config.converter_version, config.converter_version);
+  }
   if (manifest.config.os_version != config.os_version) {
     return config_mismatch("os_version", manifest.config.os_version, config.os_version);
   }
-  if (manifest.artifact_directory != kCoreMlArtifactDirName) {
+  const std::string expected_artifact_directory = fs::path(paths.artifact_dir).filename().string();
+  if (manifest.artifact_directory != expected_artifact_directory) {
     return invalid("manifest artifact directory mismatch: found '" + manifest.artifact_directory + "', expected '" +
-                   std::string(kCoreMlArtifactDirName) + "'");
+                   expected_artifact_directory + "'");
   }
   if (manifest.artifact_files.empty()) {
     return invalid("manifest artifact inventory is empty");

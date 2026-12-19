@@ -29,6 +29,7 @@ class SafetensorsFile {
   static SafetensorsFile open_readonly(const std::string &path);
 
   bool contains(const std::string &name) const { return tensors_.count(name) != 0; }
+  std::vector<std::string> tensor_names() const;
   const SafetensorInfo &info(const std::string &name) const;
 
   // Decodes BF16 (or F32) tensor into FP32 row-major values. BF16 -> FP32 is
