@@ -1,0 +1,24 @@
+[final] w4 cold pack start 2026-12-19T02:08:25Z
+[final] w4 pack_exit=0 2026-12-19T02:09:04Z
+[2026-12-19T02:09:04Z] source snapshot: 9 files
+[cli] checks=24 failed=0
+[audit] failed=0
+[service] warm mode=w4a16
+[service] w4a16 ready=True ready_ms=2044.0842080279253 checks=415 failed=0
+[service] warm mode=fp16
+[service] fp16 ready=True ready_ms=30398.650874994928 checks=747 failed=0
+[service] warm mode=w8a16
+[service] w8a16 ready=True ready_ms=27456.682791991625 checks=1079 failed=0
+[service] warm mode=auto
+[service] auto ready=True ready_ms=27887.511165987235 checks=1100 failed=0
+[service] warm mode=original
+[service] original ready=False ready_ms=None checks=1101 failed=1
+[warn] markdown render failed: float() argument must be a string or a real number, not 'NoneType'
+[done] checks=1110 failed=2 all_passed=False
+wrote /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t31a-coreml-w4a16/docs/evidence/t31a-coreml-w4a16.json
+wrote /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t31a-coreml-w4a16/docs/evidence/t31a-coreml-w4a16.md
+wrote /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t31a-coreml-w4a16/docs/evidence/t31a-coreml-w4a16.responses.json
+FAIL [service] original: service ready: expected=HTTP 200 /health actual=ready=false exit=1
+FAIL [isolation] five IndexSignatures distinct at every MRL dimension 128/256/512/768: expected=5 distinct signatures per dimension actual=False
+[final] collector_exit=1 2026-12-19T02:11:04Z
+/tmp/ghostane-t31a-final.sh: line 26: /bin/ps: Operation not permitted

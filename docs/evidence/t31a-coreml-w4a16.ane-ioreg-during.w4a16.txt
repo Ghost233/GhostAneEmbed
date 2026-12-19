@@ -1,0 +1,5 @@
+PID: 94685
+creator_matches: 3
+| |   |         "IOUserClientCreator" = "pid 94685, ghost-ane-embed"
+| |       "IOUserClientCreator" = "pid 94685, ghost-ane-embed"
+| |       "IOUserClientCreator" = "pid 94685, ghost-ane-embed"

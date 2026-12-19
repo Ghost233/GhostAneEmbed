@@ -1,0 +1,78 @@
+{
+  "mode": "pack-only",
+  "status": "ok",
+  "valid": true,
+  "pack_complete": true,
+  "integrity_verified": true,
+  "integrity_reason": "manifest and artifact checksums verified (4 compiled files, 6 generated assets)",
+  "listened": false,
+  "backend": "coreml-gemma",
+  "model": "embeddinggemma-2",
+  "model_source": "/Volumes/外挂/cache/gemma-official/google-embeddinggemma-2",
+  "source_kind": "safetensors",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t31a-cache/evidence/w8a16",
+  "cache_root_source": "cli:--cache-dir",
+  "cache_key": "ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c",
+  "source_fingerprint": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+  "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t31a-cache/evidence/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c",
+  "manifest_path": "/Volumes/外挂/cache/ghostane-t31a-cache/evidence/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c/manifest.json",
+  "artifact_path": "/Volumes/外挂/cache/ghostane-t31a-cache/evidence/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c/EmbeddingGemma2Text.mlmodelc",
+  "cache_decision": "miss",
+  "cache_action": "compile",
+  "cache_reason": "cache manifest missing: no cache entry at '/Volumes/外挂/cache/ghostane-t31a-cache/evidence/w8a16/coreml/ecb63b132e07d0950202a59ba93718b219668404d3e2c6445d95374ddd912a4c'",
+  "compile_calls": 1,
+  "conversion_calls": 1,
+  "reused": false,
+  "function_name": "embed_64",
+  "bucket_tokens": 64,
+  "compute_units": "cpuAndNeuralEngine",
+  "profile": "w8a16",
+  "requested_quant": "w8a16",
+  "effective_profile": "w8a16",
+  "source_dtype": "bf16-safetensors",
+  "weight_conversion": "read-only-official-safetensors-to-coreml-w8a16-int8-per-output-channel-constexpr_affine_dequantize-fp16-activation",
+  "weight_precision": "int8-per-output-channel-affine",
+  "activation_precision": "fp16",
+  "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel",
+  "quantization": {
+    "source_tensors": 218,
+    "source_elements": 136708096,
+    "affine_dequantize_ops": 241,
+    "int8_payload_bytes": 136708096,
+    "scale_bytes": 427520,
+    "logical_zero_point_bytes": 213760,
+    "zero_rows": 0,
+    "clipped_values": 0,
+    "max_abs_dequantization_error": 0.0425415039062,
+    "rms_dequantization_error": 0.000553471259329
+  },
+  "output_dimensions": 768,
+  "mrl_dimensions": [128, 256, 512, 768],
+  "modalities": [
+    "text"
+  ],
+  "prepared_towers": [
+    "text"
+  ],
+  "lazy_media_towers": [],
+  "vision_available": false,
+  "audio_available": false,
+  "os_version": "Version 27.2.1 (Build 26B131)",
+  "compute_plan": {
+    "summary": "compute plan: function=embed_64 ops=4784; neural_engine ops=4322 weight=1.000000; unassigned ops=462 weight=0.000000",
+    "ops": 4784,
+    "neural_engine_ops": 4322,
+    "neural_engine_weight": 1,
+    "unassigned_ops": 462,
+    "unassigned_weight": 0
+  },
+  "timings_ms": {
+    "validate": 0.008709,
+    "conversion": 1441.104084,
+    "compile": 327.550083,
+    "load": 9535.0025,
+    "total": 24605.406584,
+    "process": 25623.802166
+  }
+}
+

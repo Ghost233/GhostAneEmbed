@@ -638,7 +638,7 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
     throw std::runtime_error(std::string("option '--ane-quant ") + ane_quant_mode_name(quant) +
                              "' is not supported by the WeMM ANE backend; implemented modes for WeMM are '" +
                              ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) +
-                             "' (w8a16 is Core ML EmbeddingGemma 2 only)");
+                             "' (w8a16 and w4a16 are Core ML EmbeddingGemma 2 only)");
   }
   s.quant_policy = resolved_policy != nullptr ? *resolved_policy
                                               : ane_quant_policy(AneQuantBackend::kWemmAnE, quant);

@@ -143,7 +143,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   if (!ane_quant_supported_for_backend(AneQuantBackend::kWemmAnE, options.quant)) {
     return fail(std::string("option '--ane-quant ") + ane_quant_mode_name(options.quant) +
                 "' is not supported by the WeMM ANE backend; implemented modes for WeMM are '" +
-                ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) + "' (w8a16 is Core ML EmbeddingGemma 2 only)");
+                ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) + "' (w8a16 and w4a16 are Core ML EmbeddingGemma 2 only)");
   }
   const double total_start = now_ms();
   std::shared_ptr<WemmEmbeddingEngine> engine(new WemmEmbeddingEngine());
