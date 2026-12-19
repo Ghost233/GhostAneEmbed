@@ -35,9 +35,11 @@ bool validate_audio_source_reference(const std::string &source, std::string *err
 bool decode_audio_source(const std::string &source, DecodedAudio *out, std::string *error);
 
 // T38 use_audio_in_video: decodes the audio track of a validated local video
-// file or data:video/...;base64 URI to mono 16 kHz float32 using the same
-// AudioToolbox converter. A video without audio or an unsupported container
-// fails with an explicit diagnostic; never performs network I/O.
+// file or data:video/...;base64 URI to mono 16 kHz float32 using AudioToolbox.
+// Validated stereo tracks (T54e) use explicit equal-power stereo->mono downmix
+// followed by mono AudioToolbox resampling; mono and >2-channel tracks keep the
+// direct ExtAudioFile converter path. A video without audio or an unsupported
+// container fails with an explicit diagnostic; never performs network I/O.
 bool decode_video_audio_source(const std::string &video_source, DecodedAudio *out, std::string *error);
 
 // Computes official Gemma4AudioFeatureExtractor log-mel features and pads them

@@ -202,6 +202,16 @@ if(BUILD_TESTING)
   target_compile_options(wemm_video_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_video_audio COMMAND wemm_video_audio_tests)
 
+  add_executable(wemm_video_audio_decode_tests tests/wemm_video_audio_decode_tests.cpp)
+  target_link_libraries(wemm_video_audio_decode_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_video_audio_decode_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_video_audio_decode
+    COMMAND wemm_video_audio_decode_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_video_audio_reference/videos"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/t54e_reference/golden"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/t54e_reference/fixtures"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_video_reference/videos/audio_only_2s.m4a")
+
   add_executable(wemm_audio_tests tests/wemm_audio_tests.cpp)
   target_link_libraries(wemm_audio_tests PRIVATE ghostane_core)
   target_compile_options(wemm_audio_tests PRIVATE -Wall -Wextra -Wpedantic)

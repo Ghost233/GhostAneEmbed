@@ -1,0 +1,16 @@
+{
+  "schema": "ghostane-t54e-offline-chord-probe-v1",
+  "video": "/Volumes/外挂/cache/ghostane-t54e-cache/videos/chord_pcm16k_mono_control.mov",
+  "ref_npz": "/Volumes/外挂/cache/ghostane-t54e-cache/references-3b-video-pcm-control/va-chord-gradient-pcm16k-control.npz",
+  "decoded_frames": 4,
+  "decoded_audio_samples": 64000,
+  "grid": [2, 4, 4],
+  "patches": 32,
+  "merged_tokens": 8,
+  "audio_feature": {"cos": 1, "max_abs": 5.10812e-05, "mean_abs": 3.5527e-08, "elements": 384000},
+  "pixel_values_videos": {"cos": 0.999946, "max_abs": 0.0156863, "mean_abs": 0.00539998, "elements": 49152},
+  "audio_embeds_native_frontend": {"cos": 1},
+  "audio_embeds_official_feature_compute_segment": {"cos": 1},
+  "video_embeds_native_frontend": {"cos": 0.999802},
+  "video_embeds_official_pixels_compute_segment": {"cos": 1}
+}

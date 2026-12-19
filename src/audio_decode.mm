@@ -253,6 +253,222 @@ static bool read_ext_audio_pcm(ExtAudioFileRef ext, AudioFileID file_id, bool fr
   return true;
 }
 
+// T54e: video-container stereo audio decoding. AudioToolbox's direct
+// ExtAudioFile stereo -> 16 kHz mono conversion differs from the official
+// PyAV/libswresample stereo -> mono (equal-power 1/sqrt(2) per channel) plus
+// mono resampling path on stereo inputs (the AAC decode itself already matches
+// PyAV). For validated video-track stereo sources only, decode native-rate
+// stereo float PCM, apply explicit equal-power downmix, and (when needed)
+// resample the mono stream to 16 kHz with AudioToolbox AudioConverter.
+// Standalone decode_audio_source, 16 kHz mono and >2-channel video tracks keep
+// the existing read_ext_audio_pcm behavior unchanged.
+constexpr UInt32 kStereoChunkFrames = 4096;
+constexpr float kStereoEqualPowerScale = 0.70710678118654752440f;
+constexpr std::size_t kDecodedSamplesLimit = static_cast<std::size_t>(kSampleRate) * 3600;
+
+bool set_stereo_client_format(ExtAudioFileRef ext, double sample_rate, std::string *error) {
+  AudioStreamBasicDescription format{};
+  format.mSampleRate = sample_rate;
+  format.mFormatID = kAudioFormatLinearPCM;
+  format.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
+  format.mBytesPerPacket = 8;
+  format.mFramesPerPacket = 1;
+  format.mBytesPerFrame = 8;
+  format.mChannelsPerFrame = 2;
+  format.mBitsPerChannel = 32;
+  const OSStatus status = ExtAudioFileSetProperty(ext, kExtAudioFileProperty_ClientDataFormat, sizeof(format), &format);
+  if (status != noErr) {
+    if (error) {
+      *error = "audio decode rejected: AudioToolbox cannot convert media to source-rate stereo float PCM (" +
+               os_status_message("ExtAudioFileSetProperty", status) + ")";
+    }
+    return false;
+  }
+  return true;
+}
+
+struct StereoDownmixSource {
+  ExtAudioFileRef ext = nullptr;
+  std::array<float, static_cast<std::size_t>(kStereoChunkFrames) * 2> native{};
+  std::vector<float> pending;
+  std::size_t pending_offset = 0;
+  bool eof = false;
+  bool failed = false;
+  std::string error;
+};
+
+OSStatus stereo_downmix_input(AudioConverterRef, UInt32 *io_packets, AudioBufferList *io_data,
+                              AudioStreamPacketDescription **, void *user_data) {
+  if (io_packets == nullptr || io_data == nullptr || user_data == nullptr) return kAudio_ParamError;
+  StereoDownmixSource *source = static_cast<StereoDownmixSource *>(user_data);
+  while (source->pending_offset >= source->pending.size()) {
+    if (source->eof) {
+      *io_packets = 0;
+      return noErr;
+    }
+    UInt32 frames = kStereoChunkFrames;
+    AudioBufferList input{};
+    input.mNumberBuffers = 1;
+    input.mBuffers[0].mNumberChannels = 2;
+    input.mBuffers[0].mDataByteSize = kStereoChunkFrames * 2 * sizeof(float);
+    input.mBuffers[0].mData = source->native.data();
+    const OSStatus status = ExtAudioFileRead(source->ext, &frames, &input);
+    if (status != noErr) {
+      source->failed = true;
+      source->error = "audio decode rejected: ExtAudioFileRead failed (" +
+                      os_status_message("ExtAudioFileRead", status) + ")";
+      return status;
+    }
+    if (frames == 0) {
+      source->eof = true;
+      *io_packets = 0;
+      return noErr;
+    }
+    source->pending.resize(frames);
+    source->pending_offset = 0;
+    for (UInt32 i = 0; i < frames; ++i) {
+      const float left = source->native[static_cast<std::size_t>(i) * 2];
+      const float right = source->native[static_cast<std::size_t>(i) * 2 + 1];
+      if (!std::isfinite(left) || !std::isfinite(right)) {
+        source->failed = true;
+        source->error = "audio decode rejected: decoded samples contain NaN or infinity";
+        return kAudioFileInvalidFileError;
+      }
+      // PyAV/libswresample stereo -> mono coefficients: 1/sqrt(2) per channel.
+      source->pending[i] = kStereoEqualPowerScale * (left + right);
+    }
+  }
+  const std::size_t available = source->pending.size() - source->pending_offset;
+  const UInt32 take = static_cast<UInt32>(std::min<std::size_t>(available, *io_packets));
+  io_data->mNumberBuffers = 1;
+  io_data->mBuffers[0].mNumberChannels = 1;
+  io_data->mBuffers[0].mDataByteSize = take * sizeof(float);
+  io_data->mBuffers[0].mData = source->pending.data() + source->pending_offset;
+  source->pending_offset += take;
+  *io_packets = take;
+  return noErr;
+}
+
+bool read_stereo_to_mono_16k_pcm(ExtAudioFileRef ext, double source_rate, std::vector<float> *samples,
+                                 std::string *error) {
+  samples->clear();
+  if (!set_stereo_client_format(ext, source_rate, error)) {
+    ExtAudioFileDispose(ext);
+    return false;
+  }
+  const bool already_16k = std::fabs(source_rate - static_cast<double>(kSampleRate)) <= 1e-6;
+  AudioConverterRef converter = nullptr;
+  if (!already_16k) {
+    AudioStreamBasicDescription mono_in{};
+    mono_in.mSampleRate = source_rate;
+    mono_in.mFormatID = kAudioFormatLinearPCM;
+    mono_in.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
+    mono_in.mBytesPerPacket = 4;
+    mono_in.mFramesPerPacket = 1;
+    mono_in.mBytesPerFrame = 4;
+    mono_in.mChannelsPerFrame = 1;
+    mono_in.mBitsPerChannel = 32;
+    AudioStreamBasicDescription mono_out = mono_in;
+    mono_out.mSampleRate = static_cast<double>(kSampleRate);
+    const OSStatus create_status = AudioConverterNew(&mono_in, &mono_out, &converter);
+    if (create_status != noErr || converter == nullptr) {
+      ExtAudioFileDispose(ext);
+      if (error) {
+        *error = "audio decode rejected: AudioToolbox cannot create stereo-to-16kHz mono converter (" +
+                 os_status_message("AudioConverterNew", create_status) + ")";
+      }
+      return false;
+    }
+    // High-quality mono resampling, best-effort: if a system rejects the
+    // complexity property, keep the converter default rather than failing.
+    UInt32 complexity = kAudioConverterSampleRateConverterComplexity_Mastering;
+    (void)AudioConverterSetProperty(converter, kAudioConverterSampleRateConverterComplexity,
+                                    sizeof(complexity), &complexity);
+    UInt32 quality = 127;  // kAudioConverterSampleRateConverterQuality_Max
+    (void)AudioConverterSetProperty(converter, kAudioConverterSampleRateConverterQuality,
+                                    sizeof(quality), &quality);
+  }
+  auto cleanup = [&]() {
+    if (converter != nullptr) {
+      AudioConverterDispose(converter);
+      converter = nullptr;
+    }
+    ExtAudioFileDispose(ext);
+    ext = nullptr;
+  };
+  StereoDownmixSource source;
+  source.ext = ext;
+  std::vector<float> output(kStereoChunkFrames);
+  while (true) {
+    UInt32 frames = kStereoChunkFrames;
+    if (converter != nullptr) {
+      AudioBufferList buffers{};
+      buffers.mNumberBuffers = 1;
+      buffers.mBuffers[0].mNumberChannels = 1;
+      buffers.mBuffers[0].mDataByteSize = kStereoChunkFrames * sizeof(float);
+      buffers.mBuffers[0].mData = output.data();
+      const OSStatus status = AudioConverterFillComplexBuffer(converter, stereo_downmix_input, &source,
+                                                              &frames, &buffers, nullptr);
+      if (source.failed) {
+        if (error) *error = source.error;
+        cleanup();
+        return false;
+      }
+      if (status != noErr && frames == 0) {
+        if (error) {
+          *error = "audio decode rejected: AudioToolbox stereo resample failed (" +
+                   os_status_message("AudioConverterFillComplexBuffer", status) + ")";
+        }
+        cleanup();
+        return false;
+      }
+      if (frames == 0) break;
+      for (UInt32 i = 0; i < frames; ++i) {
+        if (!std::isfinite(output[i])) {
+          if (error) *error = "audio decode rejected: decoded samples contain NaN or infinity";
+          cleanup();
+          return false;
+        }
+        samples->push_back(output[i]);
+      }
+    } else {
+      // Already 16 kHz stereo: stream native-rate stereo chunks and downmix.
+      AudioBufferList input{};
+      input.mNumberBuffers = 1;
+      input.mBuffers[0].mNumberChannels = 2;
+      input.mBuffers[0].mDataByteSize = kStereoChunkFrames * 2 * sizeof(float);
+      input.mBuffers[0].mData = source.native.data();
+      const OSStatus status = ExtAudioFileRead(ext, &frames, &input);
+      if (status != noErr) {
+        if (error) {
+          *error = "audio decode rejected: ExtAudioFileRead failed (" +
+                   os_status_message("ExtAudioFileRead", status) + ")";
+        }
+        cleanup();
+        return false;
+      }
+      if (frames == 0) break;
+      for (UInt32 i = 0; i < frames; ++i) {
+        const float left = source.native[static_cast<std::size_t>(i) * 2];
+        const float right = source.native[static_cast<std::size_t>(i) * 2 + 1];
+        if (!std::isfinite(left) || !std::isfinite(right)) {
+          if (error) *error = "audio decode rejected: decoded samples contain NaN or infinity";
+          cleanup();
+          return false;
+        }
+        samples->push_back(kStereoEqualPowerScale * (left + right));
+      }
+    }
+    if (samples->size() > kDecodedSamplesLimit) {
+      if (error) *error = "audio decode rejected: audio is longer than the 3600-second safety limit";
+      cleanup();
+      return false;
+    }
+  }
+  cleanup();
+  return true;
+}
+
 }  // namespace
 
 bool validate_audio_source_reference(const std::string &source, std::string *error) {
@@ -578,7 +794,18 @@ bool decode_video_audio_source(const std::string &video_source, DecodedAudio *ou
     return false;
   }
   std::vector<float> samples;
-  if (!read_ext_audio_pcm(ext, nullptr, false, nullptr, &samples, error)) return false;
+  AudioStreamBasicDescription source_format{};
+  UInt32 source_format_size = sizeof(source_format);
+  const bool have_source_format =
+      ExtAudioFileGetProperty(ext, kExtAudioFileProperty_FileDataFormat, &source_format_size, &source_format) == noErr;
+  const bool stereo_source =
+      have_source_format && source_format.mChannelsPerFrame == 2 && std::isfinite(source_format.mSampleRate) &&
+      source_format.mSampleRate > 0.0;
+  if (stereo_source) {
+    if (!read_stereo_to_mono_16k_pcm(ext, source_format.mSampleRate, &samples, error)) return false;
+  } else {
+    if (!read_ext_audio_pcm(ext, nullptr, false, nullptr, &samples, error)) return false;
+  }
   if (samples.size() < 161) {
     if (error) *error = "audio-in-video decode rejected: decoded audio has too few samples for one 10 ms mel frame";
     return false;

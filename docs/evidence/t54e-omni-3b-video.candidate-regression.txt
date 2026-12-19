@@ -1,0 +1,40 @@
+ok   golden files load with expected sample counts (chord 64000, tone 32000, standalone 32000, 6ch 4000, stereo16k 9600, stereo48k 12000)
+
+[original AAC 44.1 kHz stereo video track: explicit equal-power downmix + mono resample]
+ok   decode_video_audio_source accepts chord AAC 44.1k stereo MP4: 
+ok   chord stereo track decodes to exactly 64000 samples at 16 kHz (4.0 s): got 64000
+ok   chord decoded samples are all finite
+     chord waveform vs PyAV golden: cos=0.9999999997 mean_abs=0.00000407 max_abs=0.000400 rms=0.225932 (golden 0.225935)
+ok   chord 16k mono waveform matches PyAV/libswresample golden (cosine >= 0.9999): got 1.000000
+ok   chord waveform mean absolute error vs golden <= 1e-3: got 0.000004
+ok   chord decoded RMS preserves equal-power downmix gain within 0.1%
+ok   chord resampler tail (last 64 samples) aligns with golden: max_abs 0.000115
+ok   chord data:video/mp4 URI decodes to identical-length 16 kHz mono samples as local path (max_abs <= 1e-5):  [equal]
+
+[decode_wemm_video_audio_source: timestamps, frame order, common window and trimming]
+ok   decode_wemm_video_audio_source accepts chord AAC stereo fixture: 
+ok   joint sampling keeps source frame ordinals [0,8,16,24]
+ok   source metadata remains 32 frames @ 8 fps / 4.0 s
+ok   sampled frame PTS and relative timestamps remain [0,1,2,3] seconds
+ok   common window remains [0,4] s with video_end=4 s
+ok   trimmed joint audio retains exactly 64000 samples (4.0 s)
+ok   trimmed joint audio samples match decode_video_audio_source output (same 16 kHz mono path within AAC ULP tolerance 1e-5) [first_diff@0 0.00084178301 vs 0.000841782195 delta=8.14907253e-10 max_abs=2.98023224e-07]
+ok   trimmed joint audio waveform matches PyAV golden (cosine >= 0.9999): got 1.000000
+ok   trimmed joint resampler tail aligns with golden: max_abs 0.000115
+
+[validated stereo range: 16 kHz stereo and 48 kHz stereo PCM video tracks]
+ok   16k-stereo-pcm-no-resample: decodes stereo video track to expected 16 kHz mono sample count (9600): 
+     16k-stereo-pcm-no-resample: samples=9600 cos=1.0000000000 mean_abs=0.00000000 tail_max_abs=0.000000
+ok   16k-stereo-pcm-no-resample: stereo downmix/resample matches PyAV golden (cosine >= 0.9999, mean_abs <= 1e-3)
+ok   16k-stereo-pcm-no-resample: resampler/downmix tail (last 64 samples) aligns with golden
+ok   48k-stereo-pcm-resampled: decodes stereo video track to expected 16 kHz mono sample count (12000): 
+     48k-stereo-pcm-resampled: samples=12000 cos=0.9999998989 mean_abs=0.00000269 tail_max_abs=0.001628
+ok   48k-stereo-pcm-resampled: stereo downmix/resample matches PyAV golden (cosine >= 0.9999, mean_abs <= 1e-3)
+ok   48k-stereo-pcm-resampled: resampler/downmix tail (last 64 samples) aligns with golden
+
+[compatibility boundaries: 16 kHz mono, standalone audio, >2 channel fallback]
+ok   16 kHz mono PCM video track remains bit-identical to baseline/PyAV (32000 samples): 
+ok   standalone decode_audio_source (44.1 kHz mono AAC) remains unchanged vs baseline within AAC ULP tolerance 1e-5 (max_abs=0.000000):  [equal]
+ok   >2 channel video track keeps existing ExtAudioFile direct fallback bit-identical to baseline (6ch, 4000 samples): 
+
+27 checks, 0 failures

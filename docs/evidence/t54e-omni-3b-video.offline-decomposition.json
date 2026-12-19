@@ -1,0 +1,105 @@
+{
+  "schema": "ghostane-t54e-offline-decomposition-v1",
+  "purpose": "Separate pixel-decoder difference, AAC resampling difference and (after ANE window) native ANE FP16 execution difference; PCM control localizes the original AAC sample only.",
+  "threshold_cosine": 0.999,
+  "original_aac_44k_stereo_case": {
+    "isolated_compute_segments": {
+      "audio_tower_on_official_feature_cos": 1,
+      "vision_tower_on_official_pixels_cos": 1
+    },
+    "frontend_embeddings_cos_vs_official": {
+      "native_audio_embeds": 0.999926,
+      "native_video_embeds": 0.999802
+    },
+    "official_model_cpu_fp32_with_native_frontends": {
+      "native_audio_only_cos_vs_official": 0.9996449454256464,
+      "resampler_only_drop": 0.000355054574353586,
+      "native_video_only_cos_vs_official": 0.9998593874070687,
+      "pixel_only_drop": 0.00014061259293129957,
+      "both_native_frontends_cos_vs_official": 0.9994739591374066,
+      "both_native_frontends_drop": 0.0005260408625934465,
+      "passes_0.999": true
+    },
+    "frontend_pixel_cos": 0.999946,
+    "frontend_pixel_max_abs": 0.0156863,
+    "frontend_audio_feature_cos": 0.999995,
+    "frontend_audio_feature_max_abs": 0.775021,
+    "waveform_vs_pyav": {
+      "aac_raw_44k_stereo_decode_cos": 0.9999999990306051,
+      "aac_raw_44k_stereo_decode_max_abs": 0.00020173564553260803,
+      "resampled_16k_mono_cos_native_extaudiofile_vs_pyav": 0.9930722766830903,
+      "resampled_16k_mono_mean_abs": 0.019051858144492066,
+      "resampled_16k_mono_max_abs": 0.12601816281676292,
+      "note": "Raw AAC decode (44.1k stereo) matches PyAV/FFmpeg almost exactly; difference appears only in AudioToolbox 44.1k stereo -> 16k mono downmix/resample."
+    },
+    "native_service": {
+      "joint_cosine_vs_official": 0.9988221962253144,
+      "passes_0.999": false,
+      "cpu_official_model_with_native_frontends_cos_vs_official": 0.9994739591374066,
+      "service_cos_vs_cpu_official_model_with_native_frontends": 0.9994526681700809,
+      "ane_text_trunk_associated_drop": 0.0005473318299190622,
+      "frontend_drop": 0.0005260408625934465,
+      "total_service_drop": 0.0011778037746855707,
+      "note": "Original AAC service result is 0.99882220 (<0.999); PCM control below does not replace this record."
+    }
+  },
+  "pcm16k_mono_control": {
+    "fixture": "cache/videos/chord_pcm16k_mono_control.mov; exact H.264 stream copy, PCM s16le 16kHz mono quantized from official PyAV resampler output",
+    "official_pcm_control_final_cos_vs_original_aac_official": 0.9999992335637549,
+    "frontend_audio_feature_cos_vs_official": 1,
+    "frontend_audio_feature_max_abs": 5.10812e-05,
+    "frontend_pixel_cos_vs_official": 0.999946,
+    "frontend_pixel_max_abs": 0.0156863,
+    "official_model_cpu_fp32_with_native_frontends": {
+      "native_audio_only_cos_vs_official": 0.9999999772154057,
+      "resampler_only_drop": 2.2784594322367013e-08,
+      "native_video_only_cos_vs_official": 0.9998599075666071,
+      "pixel_only_drop": 0.0001400924333928577,
+      "both_native_frontends_cos_vs_official": 0.9998598708364996,
+      "both_native_frontends_drop": 0.00014012916350036875,
+      "passes_0.999": true
+    },
+    "native_service": {
+      "joint_cosine_vs_official": 0.9992723152413199,
+      "passes_0.999": true,
+      "cpu_official_model_with_native_frontends_cos_vs_official": 0.9998598708364996,
+      "service_cos_vs_cpu_official_model_with_native_frontends": 0.9994634579555642,
+      "ane_text_trunk_associated_drop": 0.0005365420444357616,
+      "frontend_drop": 0.00014012916350036875,
+      "total_service_drop": 0.0007276847586801249,
+      "visual_only_cosine_vs_official": 0.9995133169331896
+    }
+  },
+  "diagnostic_resampler_knob_not_adopted": {
+    "source": "docs/evidence/t54e-omni-3b-video.diagnostic-linear-resampler.json",
+    "extaudiofile_default_vs_pyav_16k_cos": 0.9930722766830903,
+    "extaudiofile_quality127_or_mastering_vs_pyav_16k_cos": 0.993072322,
+    "extaudiofile_complexity_linear_vs_pyav_16k_cos": 0.999582404,
+    "linear_audio_feature_cos_vs_official": 0.999994146,
+    "linear_audio_embeds_cos_vs_official": 0.999986514,
+    "linear_official_model_both_native_frontends_cos_vs_official": 0.9996266230166586,
+    "note": "Linear complexity only tested on this synthetic AAC chord fixture; linear interpolation may alias on general speech/music, so NOT adopted; shared resampler unchanged."
+  },
+  "summary": {
+    "threshold_cosine": 0.999,
+    "original_aac_service_pass": false,
+    "pcm_control_service_pass": true,
+    "cosine_drop_attribution": {
+      "unit": "1 - cosine (relative to official PyTorch CPU FP32 final vector)",
+      "original_aac": {
+        "pixel_decode_difference_official_model_native_video_only": 0.00014061259293129957,
+        "aac_44k_stereo_to_16k_mono_resampling_difference_official_model_native_audio_only": 0.000355054574353586,
+        "both_frontends_native_official_model": 0.0005260408625934465,
+        "ane_fp16_text_trunk_vs_official_cpu_fp32_same_native_frontend_inputs": 0.0005473318299190622,
+        "native_service_vs_official_total": 0.0011778037746855707
+      },
+      "pcm16k_control": {
+        "pixel_decode_difference_official_model_native_video_only": 0.0001400924333928577,
+        "resampling_difference_native_audio_only": 2.2784594322367013e-08,
+        "both_frontends_native_official_model": 0.00014012916350036875,
+        "ane_fp16_text_trunk_vs_official_cpu_fp32_same_native_frontend_inputs": 0.0005365420444357616,
+        "native_service_vs_official_total": 0.0007276847586801249
+      }
+    }
+  }
+}

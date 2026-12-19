@@ -1,0 +1,17 @@
+{
+  "schema": "ghostane-t54e-official-model-with-native-frontend-v1",
+  "model_dir": "/Volumes/\u5916\u6302/cache/wemm-embedding-omni-3B-official",
+  "video": "/Volumes/\u5916\u6302/cache/ghostane-t54e-cache/videos/chord_pcm16k_mono_control.mov",
+  "reference_npz": "/Volumes/\u5916\u6302/cache/ghostane-t54e-cache/references-3b-video-pcm-control/va-chord-gradient-pcm16k-control.npz",
+  "official_forward_cosine_vs_saved_npz_final": 1.0000000000000002,
+  "official_model_with_both_native_frontends_cosine_vs_official": 0.9998598708364996,
+  "official_model_with_native_audio_only_cosine_vs_official": 0.9999999772154057,
+  "official_model_with_native_video_only_cosine_vs_official": 0.9998599075666071,
+  "forward_seconds": {
+    "official": 5.511377999995602,
+    "both_native": 5.6905079999996815,
+    "native_audio_only": 5.912471249990631,
+    "native_video_only": 5.4986164159781765
+  },
+  "vectors_npz": "/Volumes/\u5916\u6302/cache/ghostane-t54e-cache/attribution-pcm-control.npz"
+}
