@@ -1,0 +1,128 @@
+UpdateCTestConfiguration  from :/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t53a-gguf-all-fidelity-rejections/build/DartConfiguration.tcl
+Parse Config file:/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t53a-gguf-all-fidelity-rejections/build/DartConfiguration.tcl
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t53a-gguf-all-fidelity-rejections/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 64
+    Start 64: gemma_gguf_f32_blackbox
+
+64: Test command: /opt/homebrew/bin/cmake "-E" "env" "GHOSTANE_GGUF_F32=/Volumes/外挂/cache/ghostane-t53a-gguf/embeddinggemma-2-F32.gguf" "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t53a-gguf-all-fidelity-rejections/build/gemma_gguf_blackbox_tests" "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t53a-gguf-all-fidelity-rejections/build/ghost-ane-embed" "" "" "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t53a-gguf-all-fidelity-rejections/tools/gemma_embedding_reference/references/google-embeddinggemma-2" "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t53a-gguf-all-fidelity-rejections/tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/cases.json"
+64: Working Directory: /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t53a-gguf-all-fidelity-rejections/build
+64: Test timeout computed to be: 1800
+64: [T15/T16a/T16b GGUF import blackbox] 1 source(s)
+64: ok   F32 GGUF source snapshot captured before conversion (F32)
+64: 
+64: ===== F32 source: /Volumes/外挂/cache/ghostane-t53a-gguf/embeddinggemma-2-F32.gguf (f32-gguf) =====
+64: 
+64: [cold conversion + Core ML compile + ANE load]
+64: ok   F32: cold model becomes ready (/health 200 ok)
+64: ok   F32: /health reports 503 loading while converting/compiling
+64: ok   F32: cold start records cache miss, compile action and one Core ML compile call
+64: ok   F32: cold start records real compile and load timing
+64: ok   F32: cold start records native GGUF conversion, zero overflow/non-finite, actual dtype and source SHA-256
+64: ok   F32: cold conversion timing recorded
+64: ok   F32: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+64: ok   F32: ready log records actual profile/compute units/bucket
+64: ok   F32: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+64: ok   F32: new content-addressed cache entry with manifest exists under <cache>/coreml
+64: ok   F32: cache manifest parses: 
+64: ok   F32: cache key is a distinct 64-hex content-addressed key
+64: ok   F32: manifest inventories 5 generated assets (no tokenizer.json)
+64: ok   F32: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+64: ok   F32: manifest source inventory records read-only GGUF basename/size/SHA-256
+64: ok   F32: cache entry validates against live GGUF fingerprint and generated asset checksums
+64: ok   F32: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+64: ok   F32: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+64: ok   F32: cache entry contains conversion_report.json and no synthesized tokenizer.json
+64: ok   F32: cache entry contains compiled .mlmodelc
+64: ok   F32: conversion report records GGUF source dtype, mapping stats, weights/table stats and package hashes
+64: 
+64: [HTTP metadata: /health, /props, /v1/models]
+64: ok   /health returns 200 ok once loaded
+64: ok   /props returns 200
+64: ok   /props body is valid JSON
+64: ok   /props reports model id embeddinggemma-2
+64: ok   /props reports function embed_64
+64: ok   /props reports 64-token bucket
+64: ok   /props reports actual fp16 profile
+64: ok   /props reports cpuAndNeuralEngine
+64: ok   /props reports 768 dimensions
+64: ok   /props reports requested_quant original
+64: ok   /props reports actual source_dtype=f32-gguf
+64: ok   /props reports actual fp16 execution and GGUF weight conversion route
+64: ok   /props reports text-only modalities for GGUF high-precision import
+64: ok   /props reports MRL dimensions [128, 256, 512, 768]
+64: ok   /props reports the served weight-source SHA-256
+64: ok   /v1/models lists embeddinggemma-2
+64: 
+64: [HTTP /tokenize and /detokenize against pinned Gemma 4 reference cases]
+64: ok   tokenizer reference cases parse: 
+64: ok   tokenizer reference contains tokenize and detokenize case arrays
+64: ok   all 43 official /tokenize cases match exactly (0 failures)
+64: ok   all 101 official /detokenize cases match exactly (0 failures)
+64: ok   F32/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.999000 (min 0.999984)
+64: ok   F32/cold: all native embedding values finite
+64: ok   F32/cold: MRL dimensions 128 cosine >= 0.999000 against reference (min 0.999990)
+64: ok   F32/cold: MRL dimensions 256 cosine >= 0.999000 against reference (min 0.999987)
+64: ok   F32/cold: MRL dimensions 512 cosine >= 0.999000 against reference (min 0.999986)
+64: ok   F32/cold: MRL dimensions 768 cosine >= 0.999000 against reference (min 0.999984)
+64: ok   F32/cold: all MRL replies echo the requested dimensions and vector length
+64: ok   F32/cold: all MRL embedding values finite
+64: ok   F32/cold: all MRL embeddings L2-normalized after renormalization
+64: ok   F32: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+64: ok   F32: cold service shuts down cleanly on SIGTERM
+64: 
+64: [warm cache hit: no conversion, no Core ML compile]
+64: ok   F32: warm cache entry becomes ready (/health 200 ok)
+64: ok   F32: warm start hits validated cache and does not call compileModelAtURL
+64: ok   F32: warm start reuses generated package/table without re-converting GGUF
+64: ok   F32: warm hit leaves the validated cache manifest untouched
+64: ok   F32/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.999000 (min 0.999984)
+64: ok   F32/warm: all native embedding values finite
+64: ok   F32/warm: MRL dimensions 128 cosine >= 0.999000 against reference (min 0.999990)
+64: ok   F32/warm: MRL dimensions 256 cosine >= 0.999000 against reference (min 0.999987)
+64: ok   F32/warm: MRL dimensions 512 cosine >= 0.999000 against reference (min 0.999986)
+64: ok   F32/warm: MRL dimensions 768 cosine >= 0.999000 against reference (min 0.999984)
+64: ok   F32/warm: all MRL replies echo the requested dimensions and vector length
+64: ok   F32/warm: all MRL embedding values finite
+64: ok   F32/warm: all MRL embeddings L2-normalized after renormalization
+64: ok   F32: warm output matches cold output (max abs diff 0.000000)
+64: ok   F32: warm service shuts down cleanly on SIGTERM
+64:   timing: F32 cold ready 35336.6 ms, warm ready 3127.0 ms
+64: ok   every configured GGUF source_dtype gets a distinct cache key under the same cache root
+64: 
+64: [read-only source preservation]
+64: ok   F32 GGUF source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+64: 
+64: [rejection diagnostics: malformed GGUF shapes/types/offsets/missing tensors]
+64: ok   missing tensor renamed (blk.0.proj.weight -> blk.0.pr0j.weight) rejected naming tensor and canonical slot: derived header written ()
+64: ok   missing tensor renamed (blk.0.proj.weight -> blk.0.pr0j.weight) rejected naming tensor and canonical slot
+64: ok   wrong tensor shape rejected with tensor name, actual and expected shapes: derived header written ()
+64: ok   wrong tensor shape rejected with tensor name, actual and expected shapes
+64: ok   unsupported graph tensor type Q4_0 rejected naming tensor, type, code and support set: derived header written ()
+64: ok   unsupported graph tensor type Q4_0 rejected naming tensor, type, code and support set
+64: ok   unsupported quantized ggml type Q8_1 rejected with tensor name and support-set diagnostic: derived header written ()
+64: ok   unsupported quantized ggml type Q8_1 rejected with tensor name and support-set diagnostic
+64: ok   misaligned tensor data offset rejected naming tensor and alignment: derived header written ()
+64: ok   misaligned tensor data offset rejected naming tensor and alignment
+64: ok   out-of-bounds tensor data offset rejected naming tensor and file size: derived header written ()
+64: ok   out-of-bounds tensor data offset rejected naming tensor and file size
+64: ok   architecture metadata mismatch rejected naming general.architecture: derived header written ()
+64: ok   architecture metadata mismatch rejected naming general.architecture
+64: ok   truncated GGUF header rejected with unexpected end of file
+64: ok   non-GGUF file rejected with bad magic diagnostic
+64: ok   F32 GGUF source unchanged after rejection runs on derived copies
+64: 
+64: 87 checks, 0 failures
+1/1 Test #64: gemma_gguf_f32_blackbox ..........   Passed   44.22 sec
+
+The following tests passed:
+	gemma_gguf_f32_blackbox
+
+100% tests passed out of 1
+
+Total Test time (real) =  44.23 sec

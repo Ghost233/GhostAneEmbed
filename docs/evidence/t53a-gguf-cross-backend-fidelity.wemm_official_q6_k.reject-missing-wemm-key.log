@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t53a-tmp/t53a-rejects/wemm_official_q6_k-missing-wemm-key.gguf",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t53a-cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "GGUF metadata 'wemm.embedding_token_id' is missing or not an integer (expected the WeMM-Embedding-Omni-0.9B <embedding> token id 248077)",
+  "timings_ms": {
+    "process": 61.668208
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t53a-cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: GGUF metadata 'wemm.embedding_token_id' is missing or not an integer (expected the WeMM-Embedding-Omni-0.9B <embedding> token id 248077)

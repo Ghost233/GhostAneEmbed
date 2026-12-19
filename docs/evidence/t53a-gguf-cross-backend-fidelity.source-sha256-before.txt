@@ -1,0 +1,15 @@
+0d4350867eddbb94af485501a3d07e9374c47779d88f8a39cd1abd6a8e2d0901  /Volumes/外挂/lmstudio/models/unsloth/embeddinggemma-2-GGUF/embeddinggemma-2-F16.gguf
+f315cbbb30dd487e44d501c8902abe88808755e43753a96beed1964f0a48aa4f  /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf
+1c454cde2f14bd712f265b9ee53f4780725a0d907dfeffa3af52848ef366454e  /Volumes/外挂/cache/ghostane-t53a-gguf/embeddinggemma-2-F32.gguf
+4e1661d3d692f2780816bea26b8975b43c68c2f739e4d0369616ae09cc25d833  /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf
+3ca6bcb655592ba93a237d501d1de7dbdbc0baeeb34eaa2607a4b3ddba70f764  /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q2_K.gguf
+68654c7b12a2f62b87f7a5bda334172c8c29c3e4a1f9f21c63726a591d26e518  /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q3_K_M.gguf
+30463a41ade041790ef57b09b0c0d7c048515b5d2b960f990da47e925f87eb00  /Volumes/外挂/cache/gemma-gguf-ud/embeddinggemma-2-UD-IQ4_K_XL.gguf
+dc84f042bc3ffbe6122b3b38b2fb299d66f5f37b276c9d458db85d4a4f1e6ba3  /Volumes/外挂/cache/gemma-gguf-ud/embeddinggemma-2-UD-Q6_K_XL.gguf
+08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b  /Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf
+f37cbdb2a1f0b29364f41d606cce5ea73ae95db65caa948587821bab21023834  /Volumes/外挂/cache/wemm-gguf/official-Q8_0/language-Q8_0.gguf
+1fc50074392296b07a6c90b06dd943be032eabae260f29c61b0b745b7d6b46e6  /Volumes/外挂/cache/wemm-gguf/generated/language-BF16.gguf
+974cf506f1ad80332f641ade7ee7a05a0e011e17d13aa2ceb6c4baa92faca085  /Volumes/外挂/cache/wemm-gguf/generated/language-F16.gguf
+a8ea17173f97fb0b86fe9baedb2a79633d7dc3aae7aeab79ca1de4396a5ed620  /Volumes/外挂/cache/wemm-gguf/generated/language-Q2_K.gguf
+020844c7c903312f76deda8d8dd98db99238505e059eaaed4500f5325a725e93  /Volumes/外挂/cache/wemm-gguf/generated/language-Q4_K_M.gguf
+bb3c4ce825b54e2beba93ac6cfeeb7ed0fe9844745f026c20716391b54f4ee5f  /Volumes/外挂/cache/wemm-gguf/generated/language-Q5_K_M.gguf

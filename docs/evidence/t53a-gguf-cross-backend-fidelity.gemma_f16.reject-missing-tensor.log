@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "coreml-gemma",
+  "model_source": "/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-missing-tensor.gguf",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t53a-cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "'/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-missing-tensor.gguf': GGUF file is missing tensor 'blk.0.proj.weight' (required for canonical 'language_model.layers.0.ple_block.per_layer_projection.weight')",
+  "timings_ms": {
+    "process": 64.133959
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t53a-cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: '/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-missing-tensor.gguf': GGUF file is missing tensor 'blk.0.proj.weight' (required for canonical 'language_model.layers.0.ple_block.per_layer_projection.weight')

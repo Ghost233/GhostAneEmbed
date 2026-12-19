@@ -1,0 +1,18 @@
+{
+  "format_version": "wemm-ane-fp16-repack-v3",
+  "profile": "ane-fp16",
+  "requested_quant": "original",
+  "source_dtype": "q8_0-gguf",
+  "weight_precision": "fp16",
+  "activation_precision": "fp16",
+  "bucket_tokens": 64,
+  "model_dir": "/Volumes/外挂/cache/wemm-gguf/official-Q8_0/language-Q8_0.gguf",
+  "config_sha256": "f37cbdb2a1f0b29364f41d606cce5ea73ae95db65caa948587821bab21023834",
+  "weights_sha256": "f37cbdb2a1f0b29364f41d606cce5ea73ae95db65caa948587821bab21023834",
+  "weights_bytes": 1268517216,
+  "weights_mtime_sec": 1797645951,
+  "weights_mtime_nsec": 164394889,
+  "cache_key": "98c7e6d6aa6df2dbe693a0ef1962808ca0610d693f64835ef25d38d52ee10f62",
+  "kernel_count": 96,
+  "source_kind": "gguf"
+}

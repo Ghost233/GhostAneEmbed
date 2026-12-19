@@ -1,6 +1,6 @@
 #pragma once
 
-// Native EmbeddingGemma 2 GGUF (F16 / BF16 high-precision, Q8_0 for T16a,
+// Native EmbeddingGemma 2 GGUF (F16 / BF16 / F32 high-precision, Q8_0 for T16a,
 // K-quant Q2_K/Q3_K/Q4_K/Q5_K/Q6_K for T16b and per-tensor mixed UD sources
 // with IQ4_NL/IQ4_XS for T16c) -> Core ML ML
 // Program converter. Parses the GGUF tensor namespace read-only through
@@ -36,7 +36,7 @@ bool looks_like_gemma_gguf_file(const std::string &path);
 bool validate_gemma_gguf_file(const std::string &path, std::string *error);
 
 // Reports the actual source dtype. Legacy llama-quantize sources keep the
-// embedding-table nominal name ("f16-gguf", "bf16-gguf", "q8_0-gguf",
+// embedding-table nominal name ("f16-gguf", "bf16-gguf", "f32-gguf", "q8_0-gguf",
 // "q2_k-gguf", "q3_k-gguf", "q4_k-gguf", "q5_k-gguf" or "q6_k-gguf").
 // Dynamic importance-matrix (Unsloth UD) recipes report every actual
 // non-empty per-tensor type in canonical order as
