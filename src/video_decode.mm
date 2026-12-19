@@ -1,5 +1,7 @@
 #include "video_decode.h"
 
+#include "wemm_video.h"
+
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
@@ -428,6 +430,137 @@ bool decode_video_source(const std::string &source, DecodedVideo *out, std::stri
     out->metadata = metadata;
     out->frame_indices = std::move(indices);
     out->frames = std::move(frames);
+    return true;
+  }
+}
+
+bool decode_wemm_video_source(const std::string &source, WemmDecodedVideo *out, std::string *error,
+                               int max_frames) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (out == nullptr) return fail("video output is null");
+  *out = WemmDecodedVideo{};
+  std::string validation_error;
+  if (!validate_video_source_reference(source, &validation_error)) return fail(validation_error);
+
+  TempFile temp;
+  std::string path = source;
+  std::string context = "video file";
+  if (classify_video_source(source) == VideoSourceKind::kDataUri) {
+    context = "video data URI";
+    const std::size_t comma = source.find(',');
+    std::vector<std::uint8_t> bytes;
+    std::string decode_error;
+    if (!decode_base64(source.substr(comma + 1), &bytes, &decode_error)) {
+      return fail("invalid video data URI base64 payload: " + decode_error);
+    }
+    const std::string header = ascii_lower(source.substr(0, comma));
+    const std::string suffix = (header.rfind("data:video/mp4", 0) == 0) ? ".mp4"
+                               : (header.rfind("data:video/m4v", 0) == 0) ? ".m4v"
+                                                                         : ".mov";
+    std::string stage_error;
+    if (!write_temp_video(bytes, suffix, &temp, &stage_error)) return fail(context + ": " + stage_error);
+    path = temp.path;
+  } else {
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec) || ec) return fail("video file not found: " + source);
+    if (!std::filesystem::is_regular_file(path, ec) || ec) return fail("video path is not a regular file: " + source);
+  }
+
+  @autoreleasepool {
+    NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]];
+    AVURLAsset *asset = url != nil ? [AVURLAsset URLAssetWithURL:url
+                                                          options:@{AVURLAssetPreferPreciseDurationAndTimingKey : @YES}]
+                                   : nil;
+    if (asset == nil) return fail(context + ": cannot open video file");
+    __block NSArray<AVAssetTrack *> *video_tracks = nil;
+    __block NSError *track_error = nil;
+    dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+    [asset loadTracksWithMediaType:AVMediaTypeVideo
+                 completionHandler:^(NSArray<AVAssetTrack *> *tracks, NSError *failure) {
+                   video_tracks = tracks;
+                   track_error = failure;
+                   dispatch_semaphore_signal(semaphore);
+                 }];
+    dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    if (video_tracks == nil) return fail(context + ": cannot load video track: " + ns_error(track_error));
+    if (video_tracks.count == 0) {
+      return fail(context + ": no decodable video track (audio-only, unsupported or corrupt video)");
+    }
+    AVAssetTrack *track = video_tracks.firstObject;
+    __block CMTime duration = kCMTimeZero;
+    __block CGSize natural_size = CGSizeZero;
+    __block float nominal_fps = 0.0f;
+    dispatch_semaphore_t property_sem = dispatch_semaphore_create(0);
+    [asset loadValuesAsynchronouslyForKeys:@[ @"duration" ]
+                         completionHandler:^{
+                           duration = asset.duration;
+                           dispatch_semaphore_signal(property_sem);
+                         }];
+    dispatch_semaphore_wait(property_sem, DISPATCH_TIME_FOREVER);
+    [track loadValuesAsynchronouslyForKeys:@[ @"naturalSize", @"nominalFrameRate" ]
+                         completionHandler:^{
+                           natural_size = track.naturalSize;
+                           nominal_fps = track.nominalFrameRate;
+                           dispatch_semaphore_signal(property_sem);
+                         }];
+    dispatch_semaphore_wait(property_sem, DISPATCH_TIME_FOREVER);
+    const double duration_seconds = CMTimeGetSeconds(duration);
+    if (!CMTIME_IS_NUMERIC(duration) || !std::isfinite(duration_seconds) || duration_seconds <= 0.0) {
+      return fail(context + ": video has an invalid or zero duration");
+    }
+    if (natural_size.width <= 0.0 || natural_size.height <= 0.0 || !std::isfinite(nominal_fps) ||
+        nominal_fps <= 0.0f) {
+      return fail(context + ": video track has invalid dimensions or frame rate");
+    }
+    // Pass 1 counts actual decoded frames (PyAV's stable actual frame count).
+    int total_frames = 0;
+    std::string read_error;
+    std::vector<DecodedImage> none;
+    if (!read_video_asset(path, context, {}, &none, &total_frames, &read_error)) return fail(read_error);
+    if (total_frames <= 0) return fail(context + ": video decoding produced no frames");
+    // PyAV uses stream.average_rate; AVFoundation exposes precise asset
+    // duration and actual frame count, giving the same average for constant
+    // frame rate containers (the fallback uses nominalFrameRate).
+    double source_fps = static_cast<double>(total_frames) / duration_seconds;
+    if (!std::isfinite(source_fps) || source_fps <= 0.0) source_fps = static_cast<double>(nominal_fps);
+    std::vector<int> indices;
+    std::string sampling_error;
+    if (!wemm_video_sample_indices(total_frames, source_fps, max_frames, &indices,
+                                   &sampling_error)) {
+      return fail(context + ": " + sampling_error);
+    }
+    std::vector<DecodedImage> frames;
+    int actual_frames = 0;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      frames.clear();
+      actual_frames = 0;
+      read_error.clear();
+      if (!read_video_asset(path, context, indices, &frames, &actual_frames, &read_error)) return fail(read_error);
+      if (actual_frames == total_frames && frames.size() == indices.size()) break;
+      total_frames = actual_frames;
+      if (total_frames <= 0) return fail(context + ": video decoding produced no frames");
+      if (!wemm_video_sample_indices(total_frames, source_fps, max_frames, &indices,
+                                     &sampling_error)) {
+        return fail(context + ": " + sampling_error);
+      }
+      if (attempt == 1) return fail(context + ": unstable video frame count across decode passes");
+    }
+    if (frames.empty()) return fail(context + ": video sampling produced no frames");
+    WemmDecodedVideo decoded;
+    decoded.metadata.total_frames = total_frames;
+    decoded.metadata.source_fps = source_fps;
+    decoded.metadata.duration_seconds = static_cast<double>(total_frames) / source_fps;
+    decoded.metadata.width = frames.front().width;
+    decoded.metadata.height = frames.front().height;
+    decoded.frame_indices = std::move(indices);
+    decoded.frames = std::move(frames);
+    for (const int index : decoded.frame_indices) {
+      decoded.frame_timestamps.push_back(static_cast<double>(index) / source_fps);
+    }
+    *out = std::move(decoded);
     return true;
   }
 }

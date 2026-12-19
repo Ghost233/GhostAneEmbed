@@ -1,0 +1,15 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t45a-gemma-vision-auto-convert/build
+    Start 28: gemma_converter
+1/5 Test #28: gemma_converter ..................   Passed    0.35 sec
+    Start 31: gemma_vision
+2/5 Test #31: gemma_vision .....................   Passed    0.40 sec
+    Start 32: gemma_vision_converter
+3/5 Test #32: gemma_vision_converter ...........   Passed    1.43 sec
+    Start 35: gemma_video
+4/5 Test #35: gemma_video ......................   Passed    0.35 sec
+    Start 36: gemma_cache
+5/5 Test #36: gemma_cache ......................   Passed    0.35 sec
+
+100% tests passed out of 5
+
+Total Test time (real) =   2.88 sec

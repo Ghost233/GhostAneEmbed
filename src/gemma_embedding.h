@@ -28,6 +28,13 @@ struct GemmaEmbeddingOptions {
   // weights with fp16 activations; w8a8 additionally inserts native MIL
   // quantize(int8)/dequantize(fp16) at every weight-int8 linear input with
   // calibrated per-input-channel int8 activation scales.
+  // T28/T29a: serving request mode (--ane-quant, default original). original
+  // and fp16 use the source fp16 ML Program; w8a16 is implemented only for the
+  // read-only official high-precision safetensors directory and emits int8
+  // per-output-channel affine-dequantized linear weights with fp16 activations.
+  // T31a adds w4a16 for the same read-only official safetensors source:
+  // nibble-packed int4 per-output-channel symmetric linear weights with fp16 scales
+  // and fp16 activations.
   AneQuantMode quant = AneQuantMode::kOriginal;
   // T32 replayable measurement records consulted only by explicit auto; explicit
   // original/fp16 ignore them.
@@ -156,6 +163,11 @@ struct GemmaEmbeddingInfo {
   std::uint64_t quantized_source_elements = 0;
   std::uint64_t affine_dequantize_ops = 0;
   std::uint64_t int8_weight_payload_bytes = 0;
+  // T31a W4A16 compression diagnostics parsed from conversion_report.json.
+  std::uint64_t blockwise_shift_scale_ops = 0;
+  std::uint64_t packed_int4_payload_bytes = 0;
+  std::uint64_t int4_blocks = 0;
+  std::uint64_t zero_weight_blocks = 0;
   std::uint64_t scale_bytes = 0;
   std::uint64_t logical_zero_point_bytes = 0;
   std::uint64_t zero_weight_rows = 0;
@@ -209,9 +221,12 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
 
  private:
   GemmaEmbeddingEngine();
-  EmbedResultKind embed_video(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
-  EmbedResultKind run_token_rows(const std::vector<float> &rows, std::size_t row_count, std::vector<float> *values,
-                                 std::string *function_out, std::size_t *bucket_tokens_out, std::string *error) const;
+  // T38: runs already-assembled float rows (ordinary token embeddings, media
+  // soft tokens and paired markers) through the planned text length bucket.
+  EmbedResultKind run_media_rows(const GemmaTextBucket &bucket, const std::vector<float> &rows, std::size_t row_count,
+                                 std::vector<float> *values, std::string *error) const;
+  // T35 multi-image document path: ordered <|image|> positions across 2+ images.
+  EmbedResultKind embed_images(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

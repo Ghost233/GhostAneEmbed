@@ -1,8 +1,13 @@
 #pragma once
 
-// T28: --ane-quant mode enumeration, strict parsing and backend policy metadata.
-// This module deliberately has no Core ML / ANE / model dependency so the CLI
-// contract and metadata strings are unit-testable without model weights.
+// T28/T29b/T31b: --ane-quant mode enumeration, strict parsing and backend policy
+// metadata. This module deliberately has no Core ML / ANE / model dependency so
+// the CLI contract and metadata strings are unit-testable without model weights.
+//
+// Implemented modes: original (default), explicit fp16 (Gemma Core ML and WeMM
+// private ANE), explicit auto (T32), explicit w8a16 (T29a Core ML official
+// safetensors + T29b WeMM private ANE) and explicit w4a16 (T31b WeMM private
+// ANE only). w8a8 remains a recognized reserved value that fails explicitly.
 
 #include <string>
 #include <vector>
@@ -11,10 +16,10 @@ namespace ghostane {
 
 // Requested execution quantization mode of --ane-quant. original (the default),
 // explicit fp16, explicit auto (T32: verified-record selection with fidelity
-// fallback), explicit w8a16 (T29a: Gemma Core ML weight-only) and explicit
-// w8a8 (T30a: Gemma Core ML int8 weights + int8 activations) are implemented;
-// w4a16 remains a reserved value that must fail explicitly.
-enum class AneQuantMode { kOriginal, kFp16, kAuto, kW8A16, kW8A8 };
+// fallback), explicit w8a16 (T29a Core ML + T29b WeMM private ANE),
+// explicit w8a8 (T30a Core ML official safetensors) and explicit w4a16
+// (T31a Core ML + T31b WeMM private ANE) are implemented.
+enum class AneQuantMode { kOriginal, kFp16, kAuto, kW8A16, kW8A8, kW4A16 };
 
 // Which formal serving backend resolves the requested mode into an effective
 // execution profile.
@@ -29,39 +34,53 @@ struct AneQuantParseResult {
   bool ok() const { return status == AneQuantParseStatus::kOk; }
 };
 
-// accepted: 'original', 'fp16', 'auto', 'w8a16' or 'w8a8' (case-sensitive).
+// accepted: 'original', 'fp16', 'auto', 'w8a16', 'w8a8' or 'w4a16' (case-sensitive).
 // Backend/source compatibility is checked by the selected model driver before
-// preparation. unsupported: known reserved mode 'w4a16'. unknown: any other value.
+// preparation. unknown: any other value.
 AneQuantParseResult parse_ane_quant_mode(const std::string &value);
 
 const char *ane_quant_mode_name(AneQuantMode mode);
 bool ane_quant_is_implemented(AneQuantMode mode);
-// Human-readable list of globally implemented modes: "original, fp16, auto, w8a16, w8a8".
+// Human-readable list of globally implemented modes: "original, fp16, auto, w8a16, w8a8, w4a16".
 const char *ane_quant_implemented_values();
-// Per-backend support: Gemma Core ML supports w8a16/w8a8; WeMM ANE does not.
+// Per-backend support: Gemma Core ML supports original, fp16, auto, w8a16, w8a8 and w4a16;
+// WeMM private ANE currently supports original, fp16, auto, w8a16 and w4a16.
+bool ane_quant_backend_supports(AneQuantBackend backend, AneQuantMode mode);
 bool ane_quant_supported_for_backend(AneQuantBackend backend, AneQuantMode mode);
+std::string ane_quant_unsupported_reason(AneQuantBackend backend, AneQuantMode mode);
 const char *ane_quant_backend_implemented_values(AneQuantBackend backend);
 const char *ane_quant_backend_name(AneQuantBackend backend);
 
 // Actual execution profiles eligible for --ane-quant auto selection in this build.
-// Explicit w8a16/w8a8 serve official safetensors text-only in T29a/T30a but are
-// not auto candidates yet; multi-profile auto switching extends this set later.
+// Explicit --ane-quant w8a16 (T29a/T29b), w8a8 (T30a) and w4a16 (T31a/T31b)
+// are implemented; multi-profile auto switching extends this set in T53c/T53d.
 const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend backend);
 
 struct AneQuantPolicy {
-  std::string requested_quant;       // original | fp16 | auto | w8a16 | w8a8 (user request)
+  std::string requested_quant;       // original | fp16 | auto | w8a16 | w8a8 | w4a16
+  std::string source_dtype;          // immutable read-only source precision label
+  std::string effective_profile;     // actual execution profile (never mislabeled)
+  std::string weight_conversion;     // explicit conversion / passthrough description
+  std::string weight_precision;      // independent weight precision label
+  std::string activation_precision;  // independent activation precision label
+  std::string weight_quantization;   // native weight quantization op/scheme or "none"
+  std::string activation_quantization;  // native activation quantization op/scheme or "none"
+  std::string activation_scale_decomposition;  // T30a decomposed scalar quantize/dequantize formula
+  std::string weight_storage;        // explicit on-disk/ANE weight storage representation
   std::string source_dtype;          // actual read-only weight source dtype
   std::string effective_profile;     // actual execution profile that results
   std::string weight_conversion;     // concrete source -> execution conversion route
-  std::string weight_precision;      // actual stored skeleton weight precision/encoding
+  std::string weight_precision;      // actual stored/compute weight precision
   std::string activation_precision;  // actual activation precision in the graph
   std::string weight_quantization;   // weight quantization op/granularity or "none"
   std::string activation_quantization;  // activation quantization op/granularity or "none"
   std::string activation_scale_decomposition;  // concrete scale-to-native-op lowering or empty
+  std::string weight_quantization;   // quantization op/granularity or "none"
+  std::string weight_storage;        // concrete weight representation / dequant route
 };
 
-// Resolves policy for an already validated, implemented mode; see
-// parse_ane_quant_mode for value validation and exit classification.
+// Resolves policy for a validated, backend-supported mode; see
+// parse_ane_quant_mode and ane_quant_backend_supports for validation.
 AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode);
 
 // Canonical source dtype / effective profile strings reported by each backend.
@@ -71,5 +90,17 @@ inline constexpr const char *kGemmaEffectiveProfile = "fp16";
 inline constexpr const char *kWemmEffectiveProfile = "ane-fp16+cpu-fp32";
 inline constexpr const char *kGemmaW8A16EffectiveProfile = "w8a16";
 inline constexpr const char *kGemmaW8A8EffectiveProfile = "w8a8";
+inline constexpr const char *kGemmaW4A16EffectiveProfile = "w4a16";
+inline constexpr const char *kWemmW8A16EffectiveProfile = "ane-w8a16+cpu-fp32";
+inline constexpr const char *kWemmW8A16WeightConversion =
+    "bf16-source-to-ane-w8a16-per-output-channel-int8-weights-fp16-activations";
+inline constexpr const char *kWemmW8A16WeightStorage =
+    "int8-qweight+fp16-per-output-channel-scale+int8-zero-point-ane-weight-file-constexpr-affine-dequantize";
+inline constexpr const char *kWemmW4A16EffectiveProfile = "ane-w4a16+cpu-fp32";
+inline constexpr const char *kWemmW4A16WeightConversion =
+    "bf16-source-to-ane-w4a16-per-output-channel-int4-packed-weights-fp16-activations";
+inline constexpr const char *kWemmW4A16WeightPrecision = "int4-per-output-channel-symmetric";
+inline constexpr const char *kWemmW4A16WeightStorage =
+    "int4-packed-qweight+fp16-per-output-channel-scale-ane-weight-file-blockwise-shift-scale";
 
 }  // namespace ghostane

@@ -1,0 +1,13 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t45b-gemma-audio-auto-convert/build
+    Start 26: gemma_converter
+1/4 Test #26: gemma_converter ..................   Passed    0.03 sec
+    Start 30: gemma_audio
+2/4 Test #30: gemma_audio ......................   Passed    0.18 sec
+    Start 31: gemma_audio_blackbox
+3/4 Test #31: gemma_audio_blackbox .............   Passed    0.09 sec
+    Start 34: gemma_cache
+4/4 Test #34: gemma_cache ......................   Passed    0.05 sec
+
+100% tests passed out of 4
+
+Total Test time (real) =   0.35 sec

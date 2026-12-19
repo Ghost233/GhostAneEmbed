@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t53b1-tmp/t53b1-rejects/alias-disagree",
+  "cache_root": "/private/tmp/ghostane-t53b1-tmp/t53b1-rejects/cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "invalid WeMM MLX quantization config: config.quantization and config.quantization_config disagree",
+  "timings_ms": {
+    "process": 7.872708
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /private/tmp/ghostane-t53b1-tmp/t53b1-rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: invalid WeMM MLX quantization config: config.quantization and config.quantization_config disagree

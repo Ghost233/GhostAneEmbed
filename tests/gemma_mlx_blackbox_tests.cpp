@@ -989,14 +989,15 @@ void verify_rejection(const std::string &exe, const SourceSpec &source, const st
     run_reject(dir, {"group_size=256", "supported group_size: 32, 64, 128"}, "group_size=256 rejected with supported group sizes");
   }
   {
-    const std::string dir = make_dir("mode-mxfp4");
-    check(write_config_with_rule(base, dir + "/config.json", 4, 32, "mxfp4", "", nullptr), "mode=mxfp4 derived config written");
-    run_reject(dir, {"mode 'mxfp4'", "only 'affine' is supported"}, "non-affine mode mxfp4 rejected with affine-only diagnostic");
+    const std::string dir = make_dir("mode-mxfp3");
+    check(write_config_with_rule(base, dir + "/config.json", 4, 32, "mxfp3", "", nullptr), "mode=mxfp3 derived config written");
+    run_reject(dir, {"mode 'mxfp3'", "supported modes: affine, mxfp4, mxfp8, nvfp4"}, "unsupported mode mxfp3 rejected with supported-modes diagnostic");
   }
   {
     const std::string dir = make_dir("mode-nvfp4");
     check(write_config_with_rule(base, dir + "/config.json", 4, 16, "nvfp4", "", nullptr), "mode=nvfp4 derived config written");
-    run_reject(dir, {"mode 'nvfp4'", "only 'affine' is supported"}, "non-affine mode nvfp4 rejected before group size");
+    run_reject(dir, {"MLX nvfp4 tensor", ".scales", "dtype 'BF16'", "expected U8 FP8 E4M3FN", "group_size=16"},
+               "nvfp4 mode is supported since T18b; affine-derived BF16 scales rejected as not U8 FP8 E4M3FN group scales");
   }
   {
     const std::string dir = make_dir("unknown-module-override");

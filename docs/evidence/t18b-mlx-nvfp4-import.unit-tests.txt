@@ -1,0 +1,124 @@
+
+[MLX affine raw decode vs MLX reference fixture: 2/3/4/5/6/8-bit x group 32/64/128 + BF16/F16 scales]
+ok   fixture contains 18 F32 scheme cases plus BF16 x2 and F16 x1 scale-encoding cases
+ok   all 21 MLX fixture cases decode to the MLX FP32 reference values (float32 q*scale+bias, tolerance 1e-5)
+ok   unsupported bits 7 rejected naming bits and module: MLX affine module 'language_model.layers.0.self_attn.q_proj' has unsupported bits=7 (supported bits: 2, 3, 4, 5, 6, 8)
+ok   unsupported bits 1 rejected: MLX affine module 'language_model.layers.0.self_attn.q_proj' has unsupported bits=1 (supported bits: 2, 3, 4, 5, 6, 8)
+ok   unsupported group_size 16 rejected naming group_size: MLX affine module 'language_model.layers.0.self_attn.q_proj' has unsupported group_size=16 (supported group_size: 32, 64, 128)
+ok   cols not divisible by group_size rejected: MLX affine module 'language_model.layers.0.self_attn.q_proj' has invalid shape [1, 32]: cols is not divisible by group_size=64 or packed width is not whole U32 words
+ok   truncated packed U32 weight rejected naming byte counts: MLX affine tensor 'language_model.layers.0.self_attn.q_proj.weight' packed weight byte size mismatch: expected 16, got 12
+ok   truncated scales rejected naming tensor: MLX affine tensor 'language_model.layers.0.self_attn.q_proj.scales' byte size mismatch: expected 4, got 2
+ok   truncated biases rejected naming tensor: MLX affine tensor 'language_model.layers.0.self_attn.q_proj.biases' byte size mismatch: expected 4, got 3
+ok   non-finite FP32 scale rejected naming scales tensor: MLX affine tensor 'language_model.layers.0.self_attn.q_proj.scales' contains non-finite value(s)
+ok   non-finite FP32 bias rejected naming biases tensor: MLX affine tensor 'language_model.layers.0.self_attn.q_proj.biases' contains non-finite value(s)
+
+[MLX quantization config parsing: 2/3/4/5/6/8-bit x group 32/64/128 and per-module overrides]
+ok   all 18 bit/group_size combinations accepted with expected source_dtype and 219 quantizable modules
+ok   equal quantization and quantization_config alias accepted: 
+ok   conflicting quantization and quantization_config alias rejected: config.quantization and config.quantization_config disagree
+ok   per-module false/true/object overrides recorded with bits and group_size; mixed source_dtype: 
+ok   uniform scheme with one disabled module stays mlx-affine-4bit-g64 (list override recorded): 
+ok   config disabling all 219 quantizable modules rejected: config.quantization marks no EmbeddingGemma 2 text-trunk module as quantized
+ok   missing quantization rejected: config.json is missing MLX quantization settings ('quantization' or 'quantization_config' object)
+ok   non-object quantization rejected: config.quantization must be a JSON object
+ok   bits=1 rejected with supported list: unsupported MLX affine bits=1 in config.quantization (supported bits: 2, 3, 4, 5, 6, 8)
+ok   bits=7 rejected: unsupported MLX affine bits=7 in config.quantization (supported bits: 2, 3, 4, 5, 6, 8)
+ok   non-integer bits rejected: config.quantization.bits must be an integer
+ok   string bits rejected: config.quantization.bits must be an integer
+ok   missing bits rejected: config.quantization.bits is missing (expected integer)
+ok   group_size=16 rejected: unsupported MLX affine group_size=16 in config.quantization (supported group_size: 32, 64, 128)
+ok   group_size=256 rejected: unsupported MLX affine group_size=256 in config.quantization (supported group_size: 32, 64, 128)
+ok   group_size 0 rejected: unsupported MLX affine group_size=0 in config.quantization (supported group_size: 32, 64, 128)
+ok   missing group_size rejected: config.quantization.group_size is missing (expected integer)
+ok   unknown mode mxfp3 rejected: unsupported MLX quantization mode 'mxfp3' in config.quantization (supported modes: affine, mxfp4, mxfp8, nvfp4)
+ok   nvfp4 bits=8 rejected naming mode and required bits: unsupported MLX nvfp4 bits=8 in config.quantization (nvfp4 requires bits=4, got bits=8)
+ok   nvfp4 group_size=32 rejected naming mode and required group_size: unsupported MLX nvfp4 group_size=32 in config.quantization (nvfp4 requires group_size=16, got group_size=32)
+ok   global_scale=true on affine rejected naming field: config.quantization.global_scale=true is only supported for MLX nvfp4 mode (mode is 'affine')
+ok   non-boolean global_scale rejected naming field: config.quantization.global_scale must be a boolean (true only with mode nvfp4)
+ok   unknown module override rejected: unsupported config.quantization module key 'language_model.layers.0.self_attn.typo_proj': not an EmbeddingGemma 2 text-trunk quantizable module
+ok   override missing bits rejected: config.quantization.language_model.layers.0.self_attn.q_proj.bits is missing (expected integer)
+ok   override invalid group_size rejected: unsupported MLX affine group_size=16 in config.quantization.language_model.layers.0.self_attn.q_proj (supported group_size: 32, 64, 128)
+ok   override nvfp4 wrong group_size rejected naming module: unsupported MLX nvfp4 group_size=32 in config.quantization.language_model.layers.0.self_attn.q_proj (nvfp4 requires group_size=16, got group_size=32)
+ok   override invalid type rejected: config.quantization.language_model.layers.0.self_attn.q_proj must be false, true, or an object with group_size, bits and mode
+
+[T18a MLX MXFP4/MXFP8 raw decode vs MLX fixture: E2M1/E4M3 codes, UE8M0 shared scales]
+ok   MXFP fixture contains 10 cases (mxfp4/mxfp8 quantized + raw E2M1 all codes + raw E4M3 all finite codes + E8M0 scale tables)
+ok   all 10 MLX MXFP fixture cases decode to the MLX FP32 reference values (tolerance 1e-6)
+ok   mxfp decoder rejects nvfp4 mode naming supported modes: MLX MXFP module 'language_model.layers.0.self_attn.q_proj' has unsupported mode 'nvfp4' (supported modes: mxfp4, mxfp8)
+ok   mxfp decoder rejects mxfp4 bits=8 naming module and required bits: MLX mxfp4 module 'language_model.layers.0.self_attn.q_proj' requires bits=4 (got bits=8)
+ok   mxfp decoder rejects mxfp4 group_size=64 naming module and required group_size: MLX mxfp4 module 'language_model.layers.0.self_attn.q_proj' requires group_size=32 (got group_size=64)
+ok   mxfp decoder rejects mxfp8 bits=4: MLX mxfp8 module 'language_model.layers.0.self_attn.q_proj' requires bits=8 (got bits=4)
+ok   mxfp decoder rejects mxfp8 group_size=16: MLX mxfp8 module 'language_model.layers.0.self_attn.q_proj' requires group_size=32 (got group_size=16)
+ok   mxfp decoder rejects input dimension not divisible by group_size=32: MLX mxfp4 module 'language_model.layers.0.self_attn.q_proj' has invalid shape [1, 48]: input dimension 48 is not divisible by group_size=32
+ok   mxfp decoder rejects truncated packed U32 weight bytes: MLX mxfp4 tensor 'language_model.layers.0.self_attn.q_proj.weight' packed byte size mismatch: expected 16, got 15
+ok   mxfp decoder rejects truncated U8 scales bytes: MLX mxfp4 tensor 'language_model.layers.0.self_attn.q_proj.scales' byte size mismatch: expected 1, got 0
+ok   mxfp decoder rejects E8M0 0xFF NaN scale at row/group: MLX mxfp4 tensor 'language_model.layers.0.self_attn.q_proj.scales' contains invalid E8M0 NaN scale code 0xFF at row 1 group 1
+ok   mxfp8 decoder rejects E4M3 NaN code 0x7F at row/col: MLX mxfp8 tensor 'language_model.layers.0.self_attn.q_proj.weight' contains invalid E4M3 NaN code 0x7F at row 0 col 5
+ok   mxfp8 decoder rejects E4M3 NaN code 0xFF at row/col: MLX mxfp8 tensor 'language_model.layers.0.self_attn.q_proj.weight' contains invalid E4M3 NaN code 0xFF at row 0 col 31
+ok   mxfp4 decoder rejects non-finite float32 overflow naming module row/col: MLX mxfp4 tensor 'language_model.layers.0.self_attn.q_proj.weight' decodes to non-finite float32 at row 0 col 0 (element code 0x07, E8M0 scale 0xFE)
+ok   mxfp8 decoder rejects non-finite float32 overflow naming module row/col: MLX mxfp8 tensor 'language_model.layers.0.self_attn.q_proj.weight' decodes to non-finite float32 at row 0 col 0 (element code 0x7E, E8M0 scale 0xFE)
+
+[T18a MLX MXFP4/MXFP8 quantization config parsing, per-module overrides including mixed affine and false]
+ok   mxfp4 group_size=32 bits=4 accepted: source_dtype=mlx-mxfp4-g32, 219 modules with mode=mxfp4/bits=4/g32: 
+ok   mxfp8 group_size=32 bits=8 accepted: source_dtype=mlx-mxfp8-g32, 219 modules with mode=mxfp8/bits=8/g32: 
+ok   equal quantization and quantization_config alias accepted for mxfp4: 
+ok   mxfp4 default with false/true/mxfp8/affine overrides yields source_dtype=mlx-mxfp-mixed and per-module modes: 
+ok   uniform mxfp4 with one false high-precision override stays mlx-mxfp4-g32: 
+ok   affine default with one mxfp4 per-module override yields mlx-mxfp-mixed: 
+ok   mxfp8 default with one mxfp4 per-module override yields mlx-mxfp-mixed: 
+ok   mxfp4 bits=8 rejected naming mode and required bits: unsupported MLX mxfp4 bits=8 in config.quantization (mxfp4 requires bits=4, got bits=8)
+ok   mxfp8 bits=4 rejected naming mode and required bits: unsupported MLX mxfp8 bits=4 in config.quantization (mxfp8 requires bits=8, got bits=4)
+ok   mxfp4 group_size=64 rejected naming mode and required group_size: unsupported MLX mxfp4 group_size=64 in config.quantization (mxfp4 requires group_size=32, got group_size=64)
+ok   mxfp8 group_size=16 rejected naming mode and required group_size: unsupported MLX mxfp8 group_size=16 in config.quantization (mxfp8 requires group_size=32, got group_size=16)
+ok   missing bits with mxfp4 rejected: config.quantization.bits is missing (expected integer)
+ok   missing group_size with mxfp8 rejected: config.quantization.group_size is missing (expected integer)
+ok   mxfp4 override with bits=8 rejected naming module: unsupported MLX mxfp4 bits=8 in config.quantization.language_model.layers.0.self_attn.q_proj (mxfp4 requires bits=4, got bits=8)
+ok   mxfp8 override with group_size=64 rejected naming module: unsupported MLX mxfp8 group_size=64 in config.quantization.language_model.layers.0.self_attn.q_proj (mxfp8 requires group_size=32, got group_size=64)
+ok   nvfp4 override with bits=8 rejected naming module: unsupported MLX nvfp4 bits=8 in config.quantization.language_model.layers.0.self_attn.q_proj (nvfp4 requires bits=4, got bits=8)
+ok   mxfp override with unknown extra field rejected: config.quantization.language_model.layers.0.self_attn.q_proj has unsupported field 'scale_dtype' (expected bits, group_size, mode, global_scale)
+ok   invalid override type under mxfp4 rejected: config.quantization.language_model.layers.0.self_attn.q_proj must be false, true, or an object with group_size, bits and mode
+ok   mxfp4 config disabling all 219 quantizable modules rejected: config.quantization marks no EmbeddingGemma 2 text-trunk module as quantized
+
+[T18b MLX NVFP4 quantization config parsing: group_size=16/bits=4, optional global_scale, mixed overrides]
+ok   nvfp4 group_size=16 bits=4 accepted: source_dtype=mlx-nvfp4-g16, 219 modules, no global_scale: 
+ok   nvfp4 global_scale=true default inherited by true/unlisted modules; object without global_scale opts out: 
+ok   nvfp4 default with false/mxfp4/mxfp8/affine/nvfp4+global_scale/true overrides yields source_dtype=mlx-nvfp4-mixed: 
+ok   mxfp4 default with one nvfp4 per-module override yields mlx-nvfp4-mixed: 
+ok   uniform nvfp4 with one false high-precision override stays mlx-nvfp4-g16: 
+ok   nvfp4 override with unknown extra field rejected: config.quantization.language_model.layers.0.self_attn.q_proj has unsupported field 'scale_dtype' (expected bits, group_size, mode, global_scale)
+ok   nvfp4 override with bits=8 rejected: unsupported MLX nvfp4 bits=8 in config.quantization.language_model.layers.0.self_attn.q_proj (nvfp4 requires bits=4, got bits=8)
+ok   nvfp4 override with group_size=32 rejected: unsupported MLX nvfp4 group_size=32 in config.quantization.language_model.layers.0.self_attn.q_proj (nvfp4 requires group_size=16, got group_size=32)
+ok   global_scale=true on affine override rejected: config.quantization.language_model.layers.0.self_attn.q_proj.global_scale=true is only supported for MLX nvfp4 mode (mode is 'affine')
+ok   nvfp4 override missing bits rejected: config.quantization.language_model.layers.0.self_attn.q_proj.bits is missing (expected integer)
+ok   nvfp4 override invalid type rejected: config.quantization.language_model.layers.0.self_attn.q_proj must be false, true, or an object with group_size, bits and mode
+
+[T18b MLX NVFP4 raw decode vs MLX fixture: E2M1 codes, E4M3FN group scales, optional global_scale]
+ok   NVFP4 fixture contains 9 cases (plain/global quantized, raw E2M1 all codes, raw E4M3FN all finite scale codes)
+ok   all 9 MLX NVFP4 fixture cases decode to the MLX FP32 reference values (tolerance 1e-6)
+ok   nvfp4 decoder rejects bits=8 naming module and required bits: MLX nvfp4 module 'language_model.layers.0.self_attn.q_proj' requires bits=4 (got bits=8)
+ok   nvfp4 decoder rejects group_size=32 naming module and required group_size: MLX nvfp4 module 'language_model.layers.0.self_attn.q_proj' requires group_size=16 (got group_size=32)
+ok   nvfp4 decoder rejects input dimension not divisible by group_size=16: MLX nvfp4 module 'language_model.layers.0.self_attn.q_proj' has invalid shape [1, 24]: input dimension 24 is not divisible by group_size=16
+ok   nvfp4 decoder rejects truncated packed U32 weight bytes: MLX nvfp4 tensor 'language_model.layers.0.self_attn.q_proj.weight' packed byte size mismatch: expected 8, got 7
+ok   nvfp4 decoder rejects truncated U8 scales bytes: MLX nvfp4 tensor 'language_model.layers.0.self_attn.q_proj.scales' byte size mismatch: expected 1, got 0
+ok   nvfp4 decoder rejects E4M3FN NaN scale 0x7F naming row/group: MLX nvfp4 tensor 'language_model.layers.0.self_attn.q_proj.scales' contains invalid E4M3FN NaN scale code 0x7F at row 1 group 1
+ok   nvfp4 decoder rejects E4M3FN NaN scale 0xFF naming row/group: MLX nvfp4 tensor 'language_model.layers.0.self_attn.q_proj.scales' contains invalid E4M3FN NaN scale code 0xFF at row 0 group 0
+ok   nvfp4 decoder rejects non-finite NaN global_scale: MLX nvfp4 tensor 'language_model.layers.0.self_attn.q_proj.global_scale' must be a finite positive float32 scalar (got nan)
+ok   nvfp4 decoder rejects infinite global_scale: MLX nvfp4 tensor 'language_model.layers.0.self_attn.q_proj.global_scale' must be a finite positive float32 scalar (got inf)
+ok   nvfp4 decoder rejects zero global_scale: MLX nvfp4 tensor 'language_model.layers.0.self_attn.q_proj.global_scale' must be a finite positive float32 scalar (got 0)
+ok   nvfp4 decoder rejects negative global_scale: MLX nvfp4 tensor 'language_model.layers.0.self_attn.q_proj.global_scale' must be a finite positive float32 scalar (got -1)
+
+[MLX directory detection, fingerprint and cache source_dtype/requested_quant isolation]
+ok   MLX Gemma directory with quantization config detected
+ok   raw safetensors Gemma directory without quantization is not MLX mode
+ok   missing directory is not MLX mode
+ok   directory carrying a Core ML package is not MLX mode
+ok   MLX source fingerprint succeeds: 
+ok   MLX fingerprint covers config/model/tokenizer files
+ok   MLX source fingerprint is deterministic
+ok   changing tokenizer.json changes the MLX source fingerprint
+ok   missing MLX config.json rejected with clear diagnostic
+ok   cache keys isolate MLX source_dtype (4bit/8bit/mixed) and requested_quant (original/fp16)
+ok   cache keys isolate MLX MXFP source_dtype (mxfp4-g32/mxfp8-g32/mxfp-mixed), affine dtypes and requested_quant
+ok   cache keys isolate MLX NVFP4 source_dtype (nvfp4-g16/nvfp4-mixed), other MLX dtypes and requested_quant
+
+108 checks, 0 failures

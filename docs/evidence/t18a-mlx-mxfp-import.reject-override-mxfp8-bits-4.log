@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t18a-tmp/rejects/override-mxfp8-bits-4': unsupported MLX mxfp8 bits=4 in config.quantization.language_model.layers.0.self_attn.q_proj (mxfp8 requires bits=8, got bits=4)

@@ -21,6 +21,7 @@
 #include "coreml_cache.h"
 #include "metrics.h"
 #include "gemma_audio_converter.h"
+#include "gemma_audio_cache.h"
 #include "wemm_weights.h"
 
 @interface GAEGemmaAudioCoreMlHolder : NSObject
@@ -35,14 +36,11 @@ namespace {
 namespace fs = std::filesystem;
 constexpr const char *kAudioBucketFunction = kGemmaAudioFunctionName;
 constexpr const char *kAudioPackageName = kGemmaAudioPackageName;
-constexpr const char *kCompiledDirName = "EmbeddingGemma2Audio.mlmodelc";
 constexpr int kBucketTokens = kGemmaAudioBucketTokens;
 constexpr int kBucketFrames = kGemmaAudioBucketFrames;
 constexpr int kChunk = 12;
 constexpr int kContext = 24;
 constexpr int kBlocks = (kBucketTokens + kChunk - 1) / kChunk;
-constexpr int kHeadDim = 128;
-constexpr int kHidden = 1024;
 constexpr int kSoftDim = 512;
 
 std::string ns_error(NSError *error) {
@@ -271,11 +269,31 @@ bool resolve_gemma_audio_resources(const GemmaAudioOptions &options, GemmaAudioR
     }
     out->detail = "incomplete audio package: " + reason;
   }
-  if (options.raw_safetensors && looks_like_gemma_audio_safetensors_directory(options.model_dir)) {
-    out->available = true;
-    out->needs_conversion = true;
-    out->source = "raw-safetensors";
-    out->detail = "native conversion from read-only official model.safetensors on first audio request";
+  if (options.raw_safetensors) {
+    GemmaAudioWeightReport inspection;
+    std::string inspection_error;
+    const GemmaAudioWeightInspection state =
+        inspect_gemma_audio_safetensors_weights(options.model_dir, &inspection, &inspection_error);
+    if (state == GemmaAudioWeightInspection::kPresent) {
+      out->available = true;
+      out->needs_conversion = true;
+      out->source = "raw-safetensors";
+      out->detail = "native conversion from read-only official model.safetensors on first audio request";
+      return true;
+    }
+    if (state == GemmaAudioWeightInspection::kAbsent) {
+      out->available = false;
+      out->source = "unavailable";
+      out->detail = "raw safetensors directory has no audio weights: " +
+                     (inspection.first_problem.empty() ? std::string("text-only source") : inspection.first_problem);
+      return true;
+    }
+    out->available = false;
+    out->source = "unavailable";
+    out->detail = "incomplete audio resources: " +
+                   (inspection.first_problem.empty() ?
+                        (inspection_error.empty() ? std::string("audio weight validation failed") : inspection_error)
+                        : inspection.first_problem);
     return true;
   }
   if (out->detail.empty()) {
@@ -321,142 +339,191 @@ bool GemmaAudioTower::Impl::ensure_loaded_locked(bool preload, std::string *erro
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
   };
     const auto total_start = Clock::now();
+    constexpr const char *kLog = "ghost-ane-embed";
     std::fprintf(stderr, "%s: gemma audio tower %s: state=unloaded -> loading function=%s source=%s\n",
-                 "ghost-ane-embed", preload ? "preload requested" : "lazy load requested", kAudioBucketFunction,
+                 kLog, preload ? "preload requested" : "lazy load requested", kAudioBucketFunction,
                  resources.source.c_str());
     if (options.metrics != nullptr) options.metrics->set_modality_tower("audio", "loading", true);
     std::string package_path = resources.package_path;
+    CoreMlSourceFingerprint raw_source;
+    bool has_raw_source = false;
     if (resources.needs_conversion) {
-      const std::string source_hash = sha256_file(options.model_dir + "/model.safetensors");
-      const fs::path generated_root = fs::path(options.cache_dir) / "audio_generated" / source_hash;
-      package_path = (generated_root / kAudioPackageName).string();
-      std::string reason;
-      if (!validate_package(package_path, &reason)) {
-        std::error_code ec;
-        fs::create_directories(generated_root, ec);
+      std::string fingerprint_error;
+      if (!compute_gemma_audio_source_fingerprint(options.model_dir, &raw_source, &fingerprint_error)) {
+        load_error = "cannot fingerprint read-only audio source: " + fingerprint_error;
+        return fail(load_error);
+      }
+      has_raw_source = true;
+      const CoreMlCacheConfig generation_config = gemma_audio_cache_config("");
+      const std::string generation_key = gemma_audio_generated_cache_key(raw_source, generation_config);
+      const CoreMlCachePaths generation_paths =
+          gemma_audio_generated_cache_paths(options.cache_dir, generation_key);
+      info.conversion_key = generation_key;
+      const auto validate_start = Clock::now();
+      std::string generation_reason;
+      const CoreMlCacheValidation generation_validation =
+          validate_coreml_cache_entry(generation_paths, raw_source, generation_config, &generation_reason);
+      info.conversion_validate_ms = elapsed_ms(validate_start);
+      package_path = generation_paths.artifact_dir;
+      if (generation_validation == CoreMlCacheValidation::kInvalid) {
+        std::fprintf(stderr,
+                     "%s: gemma audio generated cache invalid: key=%s manifest=%s reason=\"%s\" -> rebuilding\n",
+                     kLog, generation_key.c_str(), generation_paths.manifest_path.c_str(), generation_reason.c_str());
+        std::string invalidate_error;
+        if (!invalidate_gemma_audio_generated_entry(generation_paths, &invalidate_error)) {
+          load_error = "cannot invalidate invalid generated audio cache entry: " + invalidate_error;
+          return fail(load_error);
+        }
+      }
+      if (generation_validation == CoreMlCacheValidation::kHit) {
+        info.conversion_decision = "cache-hit";
+        info.conversion_report_path =
+            (fs::path(generation_paths.entry_dir) / kGemmaAudioReportName).string();
+        info.conversion_ms = 0.0;
+        std::fprintf(stderr,
+                     "%s: gemma audio native conversion ready: decision=cache-hit bucket_tokens=%d key=%s "
+                     "package=%s manifest=%s validate_ms=%.3f conversion_ms=0.000 reason=\"%s\"\n",
+                     kLog, kBucketTokens, generation_key.c_str(), generation_paths.artifact_dir.c_str(),
+                     generation_paths.manifest_path.c_str(), info.conversion_validate_ms,
+                     generation_reason.c_str());
+      } else {
+        std::string staging_dir;
+        std::string staging_error;
+        if (!prepare_gemma_audio_generation_staging(generation_paths, &staging_dir, &staging_error)) {
+          load_error = staging_error;
+          return fail(load_error);
+        }
         const auto convert_start = Clock::now();
         GemmaAudioConversionReport report;
         std::string convert_error;
-        std::fprintf(stderr, "%s: gemma audio native conversion requested: source=%s bucket_tokens=%d\n",
-                     "ghost-ane-embed", options.model_dir.c_str(), kBucketTokens);
-        if (!generate_gemma_audio_coreml_package(options.model_dir, generated_root.string(), kBucketTokens,
-                                                 &report, &convert_error)) {
+        std::fprintf(stderr, "%s: gemma audio native conversion requested: source=%s bucket_tokens=%d key=%s\n",
+                     kLog, options.model_dir.c_str(), kBucketTokens, generation_key.c_str());
+        if (!generate_gemma_audio_coreml_package(options.model_dir, staging_dir, kBucketTokens, &report,
+                                                 &convert_error)) {
+          discard_gemma_audio_generation_staging(staging_dir);
           load_error = convert_error;
           return fail(convert_error);
         }
+        CoreMlCacheManifest manifest;
+        std::string publish_error;
+        if (!publish_gemma_audio_generated_entry(generation_paths, staging_dir, raw_source, generation_config,
+                                                 &manifest, &publish_error)) {
+          discard_gemma_audio_generation_staging(staging_dir);
+          load_error = publish_error;
+          return fail(publish_error);
+        }
+        discard_gemma_audio_generation_staging(staging_dir);
         info.conversion_decision = "generated";
-        info.conversion_report_path = report.report_path;
+        info.conversion_report_path =
+            (fs::path(generation_paths.entry_dir) / kGemmaAudioReportName).string();
         info.conversion_ms = elapsed_ms(convert_start);
         std::fprintf(stderr,
                      "%s: gemma audio native conversion ready: decision=generated bucket_tokens=%d layers=%d "
-                     "ops=%zu blobs=%zu model_bytes=%llu weight_bytes=%llu conversion_ms=%.3f report=%s\n",
-                     "ghost-ane-embed", kBucketTokens, report.layers, report.operation_count, report.weight_blob_count,
-                     static_cast<unsigned long long>(report.model_bytes), static_cast<unsigned long long>(report.weight_bytes),
-                     info.conversion_ms, report.report_path.c_str());
-      } else {
-        info.conversion_decision = "cache-hit";
-        info.conversion_report_path = (generated_root / "conversion_report.json").string();
+                     "ops=%zu blobs=%zu model_bytes=%llu weight_bytes=%llu conversion_ms=%.3f key=%s package=%s "
+                     "manifest=%s report=%s\n",
+                     kLog, kBucketTokens, report.layers, report.operation_count, report.weight_blob_count,
+                     static_cast<unsigned long long>(report.model_bytes),
+                     static_cast<unsigned long long>(report.weight_bytes), info.conversion_ms,
+                     generation_key.c_str(), generation_paths.artifact_dir.c_str(),
+                     generation_paths.manifest_path.c_str(), info.conversion_report_path.c_str());
       }
+    } else {
+      info.conversion_decision = "not-applicable";
     }
     info.package_path = package_path;
-    CoreMlSourceFingerprint source;
+
+    CoreMlSourceFingerprint compile_source;
     std::string fingerprint_error;
-    try {
-      const fs::path pkg(package_path);
-      std::error_code ec;
-      std::string aggregate = "ghostane-embed-audio-source-v1";
-      for (const char *relative : {"Manifest.json", "Data/com.apple.CoreML/model.mlmodel", "Data/com.apple.CoreML/weights/weight.bin"}) {
-        const fs::path file = pkg / relative;
-        if (!regular_nonempty(file)) {
-          fingerprint_error = "audio package '" + package_path + "' is missing or has empty '" + relative + "'";
-          break;
-        }
-        CoreMlFileDigest digest;
-        digest.path = relative;
-        digest.bytes = fs::file_size(file, ec);
-        digest.sha256 = sha256_file(file.string());
-        aggregate += "|" + digest.path + "|" + std::to_string(digest.bytes) + "|" + digest.sha256;
-        source.files.push_back(std::move(digest));
-      }
-      if (fingerprint_error.empty()) source.sha256 = sha256_bytes(aggregate);
-    } catch (const std::exception &e) {
-      fingerprint_error = e.what();
-    }
-    if (!fingerprint_error.empty()) {
+    if (!fingerprint_gemma_audio_compiled_source(package_path, has_raw_source ? &raw_source : nullptr, &compile_source,
+                                                 &fingerprint_error)) {
       load_error = fingerprint_error;
       return fail(fingerprint_error);
     }
-    CoreMlCacheConfig config;
-    config.model_name = "embeddinggemma-2-audio";
-    config.function_name = kAudioBucketFunction;
-    config.bucket_tokens = kBucketTokens;
-    config.compute_units = "cpuAndNeuralEngine";
-    config.profile = "fp16";
-    config.requested_quant = "original";
     NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
-    config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
-    const std::string cache_key = compute_coreml_cache_key(source, config);
-    const fs::path entry_dir = fs::path(options.cache_dir) / "coreml_audio" / cache_key;
-    const fs::path artifact_dir = entry_dir / kCompiledDirName;
+    const CoreMlCacheConfig compile_config =
+        gemma_audio_cache_config(os_version != nil ? std::string(os_version.UTF8String) : "");
+    const std::string cache_key = compute_coreml_cache_key(compile_source, compile_config);
+    const CoreMlCachePaths compile_paths = gemma_audio_compiled_cache_paths(options.cache_dir, cache_key);
+    const fs::path artifact_dir(compile_paths.artifact_dir);
     info.cache_key = cache_key;
     info.cache_artifact_path = artifact_dir.string();
+    info.cache_manifest_path = compile_paths.manifest_path;
     MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
     configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
     configuration.functionName = @"audio_512";
     configuration.modelDisplayName = @"GhostAneEmbed Gemma audio_512";
     NSString *compiled_ns = [NSString stringWithUTF8String:artifact_dir.string().c_str()];
+    const auto validate_start = Clock::now();
+    std::string validation_reason;
+    CoreMlCacheValidation validation =
+        validate_coreml_cache_entry(compile_paths, compile_source, compile_config, &validation_reason);
+    info.cache_validate_ms = elapsed_ms(validate_start);
+    std::string decision = validation == CoreMlCacheValidation::kHit
+                               ? "hit"
+                               : (validation == CoreMlCacheValidation::kMiss ? "miss" : "invalid");
+    std::string action = validation == CoreMlCacheValidation::kHit ? "load" : "compile";
+    std::string reason = validation_reason;
     std::error_code ec;
-    bool hit = fs::is_directory(artifact_dir, ec) && !fs::is_empty(artifact_dir, ec);
-    std::string reason = hit ? "cache artifact present for content-addressed audio source" : "audio cache miss";
-    std::string decision = hit ? "hit" : "miss";
-    std::string action = hit ? "load" : "compile";
+    if (validation == CoreMlCacheValidation::kInvalid) {
+      std::string invalidate_error;
+      if (!invalidate_coreml_cache_entry(compile_paths, &invalidate_error)) {
+        std::fprintf(stderr, "%s: warning: cannot invalidate invalid compiled audio cache entry '%s': %s\n", kLog,
+                     compile_paths.entry_dir.c_str(), invalidate_error.c_str());
+      }
+    }
     double compile_ms = 0.0;
     double load_ms = 0.0;
     int compile_calls = 0;
     MLModel *model = nil;
     std::string cached_error;
-    if (hit) {
+    if (validation == CoreMlCacheValidation::kHit) {
       const auto load_start = Clock::now();
       model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
       load_ms = elapsed_ms(load_start);
       if (model == nil) {
-        decision = "miss";
+        decision = "invalid";
         action = "compile";
-        reason = "cached audio artifact failed to load: " + cached_error;
+        reason = "cached compiled audio artifact failed to load: " + cached_error;
+        std::string invalidate_error;
+        invalidate_coreml_cache_entry(compile_paths, &invalidate_error);
       }
     }
     if (model == nil) {
-      fs::create_directories(entry_dir, ec);
-      const std::string staging = (entry_dir / ("staging-audio-" + std::to_string(::getpid()))).string();
+      std::string staging;
+      if (!prepare_coreml_staging_path(compile_paths, &staging, &fingerprint_error)) {
+        load_error = fingerprint_error;
+        return fail(fingerprint_error);
+      }
       const auto compile_start = Clock::now();
       ++compile_calls;
       std::string compile_error;
       if (!compile_package_into([NSString stringWithUTF8String:package_path.c_str()], staging, &compile_error)) {
-        fs::remove_all(staging, ec);
+        discard_coreml_staging(staging);
         load_error = compile_error;
         return fail(compile_error);
       }
       compile_ms = elapsed_ms(compile_start);
-      fs::remove_all(artifact_dir, ec);
-      fs::rename(staging, artifact_dir, ec);
-      if (ec) {
-        load_error = "cannot publish compiled audio cache artifact: " + ec.message();
+      CoreMlCacheManifest manifest;
+      std::string manifest_error;
+      if (!build_coreml_cache_manifest(compile_source, compile_config, staging, kGemmaAudioArtifactDirName, &manifest,
+                                       &manifest_error)) {
+        discard_coreml_staging(staging);
+        load_error = "cannot record compiled audio cache manifest: " + manifest_error;
+        return fail(load_error);
+      }
+      if (!publish_coreml_cache_entry(compile_paths, staging, manifest, &manifest_error)) {
+        discard_coreml_staging(staging);
+        load_error = manifest_error;
         return fail(load_error);
       }
       const auto load_start = Clock::now();
       model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
       load_ms = elapsed_ms(load_start);
       if (model == nil) {
+        std::string invalidate_error;
+        invalidate_coreml_cache_entry(compile_paths, &invalidate_error);
         load_error = "failed to load audio_512 after compiling: " + cached_error;
         return fail(load_error);
-      }
-      std::string manifest_path = (entry_dir / "manifest.json").string();
-      std::string manifest = "{\"format\":\"ghostane-embed-audio-coreml-cache/1\",\"cache_key\":\"" + cache_key +
-                             "\",\"function\":\"audio_512\",\"bucket_tokens\":512,\"profile\":\"fp16\"}\n";
-      FILE *manifest_file = std::fopen(manifest_path.c_str(), "wb");
-      if (manifest_file != nullptr) {
-        std::fwrite(manifest.data(), 1, manifest.size(), manifest_file);
-        std::fclose(manifest_file);
       }
     }
     GAEGemmaAudioCoreMlHolder *holder = [[GAEGemmaAudioCoreMlHolder alloc] init];
@@ -504,11 +571,12 @@ bool GemmaAudioTower::Impl::ensure_loaded_locked(bool preload, std::string *erro
     std::fprintf(stderr,
                  "%s: gemma audio tower ready: state=%s function=audio_512 profile=fp16 "
                  "compute_units=cpuAndNeuralEngine bucket_tokens=512 cache_decision=%s cache_action=%s key=%s "
-                 "artifact=%s compile_ms=%.3f load_ms=%.3f total_ms=%.3f compile_calls=%d reason=\"%s\"\n",
-                 "ghost-ane-embed", preload ? "preloaded" : "lazy-loaded", decision.c_str(), action.c_str(),
-                 cache_key.c_str(), artifact_dir.string().c_str(),
+                 "manifest=%s artifact=%s validate_ms=%.3f compile_ms=%.3f load_ms=%.3f total_ms=%.3f "
+                 "compile_calls=%d reason=\"%s\"\n",
+                 kLog, preload ? "preloaded" : "lazy-loaded", decision.c_str(), action.c_str(), cache_key.c_str(),
+                 compile_paths.manifest_path.c_str(), artifact_dir.string().c_str(), info.cache_validate_ms,
                  compile_ms, load_ms, info.cache_total_ms, compile_calls, reason.c_str());
-    std::fprintf(stderr, "%s: %s\n", "ghost-ane-embed", info.compute_plan_summary.c_str());
+    std::fprintf(stderr, "%s: %s\n", kLog, info.compute_plan_summary.c_str());
   return true;
 }
 

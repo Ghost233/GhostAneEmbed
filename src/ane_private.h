@@ -7,6 +7,9 @@
 #include <string>
 #include <vector>
 
+#include "ane_w4a16.h"
+#include "ane_w8a16.h"
+
 namespace ghostane {
 namespace ane_private {
 
@@ -130,6 +133,17 @@ class LinearKernel {
   void load_fp16(const std::vector<std::uint16_t> &weight_fp16, int input_features,
                  int output_features, int spatial_length, const std::string &tag = {},
                  const std::string &library_path_override = {});
+  // T29b native W8A16 kernel: the ANE weight file stores per-output-channel
+  // symmetric int8 qweight + fp16 scales + int8 zero points; the MIL graph
+  // uses constexpr_affine_dequantize decoded by the ANE compiler while the
+  // activation path remains FP16 (A16).
+  void load_w8a16(const ane_w8a16::QuantizedWeight &weight, int spatial_length,
+                  const std::string &tag = {}, const std::string &library_path_override = {});
+  // T31b native W4A16 kernel: packed signed int4 qweight + fp16 per-group
+  // scales in the ANE weight file; constexpr_blockwise_shift_scale decodes
+  // natively to an FP16 conv weight while activations remain FP16 (A16).
+  void load_w4a16(const ane_w4a16::GroupedWeight &weight, int spatial_length,
+                  const std::string &tag = {}, const std::string &library_path_override = {});
 
   // input is row-major [sequence_length, input_features]; output is assigned
   // row-major [sequence_length, output_features] FP32 values. Throws
@@ -141,6 +155,11 @@ class LinearKernel {
   const std::string &identifier() const;
   const std::string &mil_program_sha256() const;
   const KernelTimings &timings() const;
+  // Prepared cache-blob bytes and the fp16 weight-payload equivalent used for
+  // W8A16 memory/weight-blob accounting ("fp16" precision kernels equal both).
+  std::size_t cached_weight_bytes() const;
+  std::size_t fp16_equivalent_weight_bytes() const;
+  const std::string &weight_precision() const;
 
  private:
   struct Impl;

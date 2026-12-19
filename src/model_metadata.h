@@ -85,6 +85,7 @@ struct ModelMetadata {
   std::string activation_scope;
   std::string activation_calibration;
   std::string activation_scale_decomposition;
+  std::string weight_storage;
   // T32 explicit auto selection report (empty decision for explicit modes).
   QuantSelectionReport quant_selection;
 };

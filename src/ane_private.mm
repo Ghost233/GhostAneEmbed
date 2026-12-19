@@ -588,6 +588,9 @@ struct LinearKernel::Impl {
   int input_features = 0;
   int output_features = 0;
   int spatial_length = 0;
+  std::string weight_precision = "fp16";
+  std::size_t cached_weight_bytes = 0;
+  std::size_t fp16_equivalent_weight_bytes = 0;
   std::vector<float> packed_input;
   std::vector<float> raw_output;
   std::vector<double> eval_ms;
@@ -595,6 +598,11 @@ struct LinearKernel::Impl {
   std::string identifier;
   std::string mil_program_sha256;
   KernelTimings timings;
+
+  void load_prepared(const std::vector<std::uint8_t> &weight_blob, const std::string &mil,
+                     const std::string &precision, std::size_t cached_bytes, std::size_t fp16_bytes,
+                     int input_features, int output_features, int spatial_length,
+                     const std::string &tag, const std::string &library_path_override);
 
   ~Impl() {
     if (kernel != nil) {
@@ -617,6 +625,11 @@ const std::string &LinearKernel::mil_program_sha256() const {
   return impl_->mil_program_sha256;
 }
 const KernelTimings &LinearKernel::timings() const { return impl_->timings; }
+std::size_t LinearKernel::cached_weight_bytes() const { return impl_->cached_weight_bytes; }
+std::size_t LinearKernel::fp16_equivalent_weight_bytes() const {
+  return impl_->fp16_equivalent_weight_bytes;
+}
+const std::string &LinearKernel::weight_precision() const { return impl_->weight_precision; }
 
 void LinearKernel::load(const std::vector<float> &weight, int input_features,
                         int output_features, int spatial_length, const std::string &tag,
@@ -625,27 +638,16 @@ void LinearKernel::load(const std::vector<float> &weight, int input_features,
             library_path_override);
 }
 
-void LinearKernel::load_fp16(const std::vector<std::uint16_t> &weight_fp16, int input_features,
-                             int output_features, int spatial_length, const std::string &tag,
-                             const std::string &library_path_override) {
-  if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
-  Impl &state = *impl_;
+void LinearKernel::Impl::load_prepared(const std::vector<std::uint8_t> &weight_blob,
+                                       const std::string &mil, const std::string &precision,
+                                       std::size_t cached_bytes, std::size_t fp16_bytes,
+                                       int input_features, int output_features, int spatial_length,
+                                       const std::string &tag, const std::string &library_path_override) {
+  Impl &state = *this;
   if (state.kernel != nil) {
     [state.kernel cleanup];
     state.kernel = nil;
     state.loaded = false;
-  }
-  if (spatial_length <= 0 || input_features <= 0 || output_features <= 0) {
-    throw AneBackendError("validate",
-                           "spatial_length/input_features/output_features must be positive");
-  }
-  if (spatial_length % 16 != 0) {
-    throw AneBackendError("validate", "persistent kernel spatial_length must be a multiple of 16");
-  }
-  const std::size_t weight_elements =
-      static_cast<std::size_t>(output_features) * static_cast<std::size_t>(input_features);
-  if (weight_fp16.size() != weight_elements) {
-    throw AneBackendError("validate", "weight element count mismatch for [out, in]");
   }
   const RuntimeProbe probe = probe_runtime(library_path_override);
   if (!probe.available) throw AneBackendError(probe.stage, probe.detail);
@@ -654,6 +656,9 @@ void LinearKernel::load_fp16(const std::vector<std::uint16_t> &weight_fp16, int 
   state.output_features = output_features;
   state.spatial_length = spatial_length;
   state.tag = tag;
+  state.weight_precision = precision;
+  state.cached_weight_bytes = cached_bytes;
+  state.fp16_equivalent_weight_bytes = fp16_bytes;
   state.eval_ms.clear();
   state.timings = KernelTimings{};
   state.timings.input_features = input_features;
@@ -661,7 +666,6 @@ void LinearKernel::load_fp16(const std::vector<std::uint16_t> &weight_fp16, int 
   state.timings.sequence_length = spatial_length;
   state.timings.padded_spatial = spatial_length;
 
-  const std::string mil = make_mil_program(input_features, output_features, spatial_length);
   state.mil_program_sha256 = sha256_bytes(mil);
 
   @autoreleasepool {
@@ -679,8 +683,6 @@ void LinearKernel::load_fp16(const std::vector<std::uint16_t> &weight_fp16, int 
       throw AneBackendError(stage, detail);
     };
     @try {
-      const std::vector<std::uint8_t> weight_blob =
-          build_fp16_weight_blob_from_bits(weight_fp16, weight_elements);
       NSData *mil_data = [NSData dataWithBytes:mil.data() length:mil.size()];
       NSData *weight_data = [NSData dataWithBytes:weight_blob.data() length:weight_blob.size()];
       NSDictionary *weights = @{
@@ -772,6 +774,89 @@ void LinearKernel::load_fp16(const std::vector<std::uint16_t> &weight_fp16, int 
       fail("objc_exception", ns_exception_to_string(exception));
     }
   }
+}
+
+void LinearKernel::load_fp16(const std::vector<std::uint16_t> &weight_fp16, int input_features,
+                             int output_features, int spatial_length, const std::string &tag,
+                             const std::string &library_path_override) {
+  if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
+  if (spatial_length <= 0 || input_features <= 0 || output_features <= 0) {
+    throw AneBackendError("validate",
+                           "spatial_length/input_features/output_features must be positive");
+  }
+  if (spatial_length % 16 != 0) {
+    throw AneBackendError("validate", "persistent kernel spatial_length must be a multiple of 16");
+  }
+  const std::size_t weight_elements =
+      static_cast<std::size_t>(output_features) * static_cast<std::size_t>(input_features);
+  if (weight_fp16.size() != weight_elements) {
+    throw AneBackendError("validate", "weight element count mismatch for [out, in]");
+  }
+  const std::vector<std::uint8_t> weight_blob =
+      build_fp16_weight_blob_from_bits(weight_fp16, weight_elements);
+  const std::string mil = make_mil_program(input_features, output_features, spatial_length);
+  impl_->load_prepared(weight_blob, mil, "fp16", weight_elements * sizeof(std::uint16_t),
+                       weight_elements * sizeof(std::uint16_t), input_features, output_features,
+                       spatial_length, tag, library_path_override);
+}
+
+void LinearKernel::load_w8a16(const ane_w8a16::QuantizedWeight &weight, int spatial_length,
+                              const std::string &tag, const std::string &library_path_override) {
+  if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
+  const int input_features = weight.input_features;
+  const int output_features = weight.output_features;
+  if (spatial_length <= 0 || input_features <= 0 || output_features <= 0) {
+    throw AneBackendError("validate",
+                           "spatial_length/input_features/output_features must be positive");
+  }
+  if (spatial_length % 16 != 0) {
+    throw AneBackendError("validate", "persistent kernel spatial_length must be a multiple of 16");
+  }
+  ane_w8a16::AneWeightFile file;
+  std::string mil;
+  std::size_t cached_bytes = 0;
+  try {
+    file = ane_w8a16::build_ane_weight_file(weight);
+    mil = ane_w8a16::make_mil_program(input_features, output_features, spatial_length, file.offsets);
+    cached_bytes = ane_w8a16::cache_blob_bytes(input_features, output_features);
+  } catch (const std::invalid_argument &error) {
+    throw AneBackendError("validate", error.what());
+  }
+  const std::size_t elements =
+      static_cast<std::size_t>(input_features) * static_cast<std::size_t>(output_features);
+  impl_->load_prepared(file.weight_bin, mil, ane_w8a16::kWeightPrecision, cached_bytes,
+                       elements * sizeof(std::uint16_t), input_features, output_features,
+                       spatial_length, tag, library_path_override);
+}
+
+void LinearKernel::load_w4a16(const ane_w4a16::GroupedWeight &weight, int spatial_length,
+                              const std::string &tag, const std::string &library_path_override) {
+  if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
+  const int input_features = weight.input_features;
+  const int output_features = weight.output_features;
+  if (spatial_length <= 0 || input_features <= 0 || output_features <= 0) {
+    throw AneBackendError("validate",
+                           "spatial_length/input_features/output_features must be positive");
+  }
+  if (spatial_length % 16 != 0) {
+    throw AneBackendError("validate", "persistent kernel spatial_length must be a multiple of 16");
+  }
+  ane_w4a16::AneWeightFile file;
+  std::string mil;
+  std::size_t cached_bytes = 0;
+  try {
+    file = ane_w4a16::build_ane_weight_file(weight);
+    mil = ane_w4a16::make_mil_program(input_features, output_features, weight.group_size,
+                                      spatial_length, file.offsets);
+    cached_bytes = ane_w4a16::cache_blob_bytes(input_features, output_features, weight.group_size);
+  } catch (const std::invalid_argument &error) {
+    throw AneBackendError("validate", error.what());
+  }
+  const std::size_t elements =
+      static_cast<std::size_t>(input_features) * static_cast<std::size_t>(output_features);
+  impl_->load_prepared(file.weight_bin, mil, ane_w4a16::kWeightPrecision, cached_bytes,
+                       elements * sizeof(std::uint16_t), input_features, output_features,
+                       spatial_length, tag, library_path_override);
 }
 
 void LinearKernel::evaluate(const float *input, int sequence_length, std::vector<float> &output) {

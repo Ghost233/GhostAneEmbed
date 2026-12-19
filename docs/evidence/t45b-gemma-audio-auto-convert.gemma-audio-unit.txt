@@ -1,0 +1,74 @@
+
+[audio weight inventory, missing-weight degradation, MIL build]
+ok   canonical audio inventory has 752 tensors
+ok   inventory partitions 480 clipped-linear scalars, 12 relative_k_proj and 12 per_dim_scale
+ok   inventory leaves 248 real weight tensors
+ok   complete official audio inventory is accepted with no read-only payload access err= problem=
+ok   complete audio safetensors directory recognized
+ok   raw audio-capable source resolves to auto conversion without --mmproj
+ok   config without audio_config is honestly absent (no error) err= problem=config.json declares no audio_config (text-only source) state=1
+ok   config without audio_config is not treated as audio-capable
+ok   text-only config resolves unavailable honestly
+ok   audio_config with zero audio_tower/embed_audio tensors is honestly absent
+ok   pure-text raw directory resolves unavailable without claiming audio
+ok   audio tower creation refuses unavailable resources (HTTP layer maps to 501)
+ok   package-mode text directory without audio package stays unavailable
+ok   partial audio inventory rejected as incomplete, naming the missing tensor
+ok   partial audio inventory is not advertised as audio-capable
+ok   partial audio weights resolve to incomplete unavailable diagnostic
+ok   unsupported audio tensor dtype is rejected with tensor diagnostic
+ok   wrong audio tensor shape is rejected with tensor diagnostic
+ok   corrupt audio safetensors is not advertised as available
+ok   audio_512 MIL program builds from provider interface: 
+ok   graph consumes every canonical audio tensor exactly once: 
+ok   graph requests 248 weights, 480 scalar clamps and 24 float vectors
+ok   audio_512 graph serializes 3239 MIL ops with 29 derived blobs for distinct clip bounds
+ok   serialized ML Program declares audio_512 inputs/outputs
+ok   derived relative-key/query-scale blobs are serialized
+ok   zero bucket size rejected by MIL builder
+ok   non-multiple-of-32 bucket rejected by MIL builder
+
+[audio content-addressed cache keys, manifests, invalidation and tamper recovery]
+ok   raw audio source fingerprint succeeds: 
+ok   same source + config yields deterministic content-addressed key
+ok   generated package cache path is content-addressed under audio_generated
+ok   config.json change invalidates generated audio cache key
+ok   model.safetensors change invalidates generated audio cache key
+ok   restoring source restores original key
+ok   converter version isolates incompatible generated graph entries
+ok   profile isolates generated audio cache entries
+ok   bucket tokens isolate generated audio cache entries
+ok   absent generated audio entry is a miss
+ok   unique generated audio staging directory prepared: 
+ok   generated audio entry published atomically: 
+ok   generated manifest records key, package directory, report inventory and converter version
+ok   published generated audio entry verifies manifest/package/report checksums: manifest and artifact checksums verified (3 compiled files, 1 generated assets)
+ok   tampered conversion report invalidates generated entry: manifest generated asset size mismatch for 'conversion_report.json': found 15 bytes, expected 36 bytes
+ok   invalid generated entry removes manifest and package assets for recovery
+ok   staging available after invalidation
+ok   regenerated audio entry republishes after invalidation: 
+ok   recovered generated audio entry validates as a hit
+ok   tampered generated package weight invalidates generated entry: manifest artifact size mismatch for 'Data/com.apple.CoreML/weights/weight.bin': found 15 bytes, expected 22 bytes
+ok   tampered generated package invalidated
+ok   staging after weight tamper
+ok   republish after weight tamper
+ok   compiled source fingerprint covers 3 package files + 3 raw source files: 
+ok   compiled audio cache path uses coreml_audio/<key>/EmbeddingGemma2Audio.mlmodelc
+ok   raw config change invalidates compiled audio cache key even with identical package bytes
+ok   OS version isolates compiled audio cache entries
+ok   converter version isolates compiled audio cache entries
+ok   absent compiled audio entry is a miss
+ok   compiled audio staging path prepared
+ok   compiled audio manifest built with audio artifact directory: 
+ok   compiled audio manifest records audio artifact name and converter version
+ok   compiled audio cache entry published: 
+ok   compiled audio cache validates checksum manifest: manifest and artifact checksums verified (2 compiled files, 0 generated assets)
+ok   tampered compiled audio artifact invalidates compiled cache: manifest artifact size mismatch for 'weights/weight.bin': found 24 bytes, expected 21 bytes
+ok   invalid compiled audio entry is removed before recompilation
+audio tone440_0.8s.wav samples=12800 frames=79 valid_tokens=20
+audio chirp_0.5s.wav samples=8000 frames=50 valid_tokens=13
+audio tone1k_1.6s.wav samples=25600 frames=159 valid_tokens=40
+audio speech.wav samples=42732 frames=267 valid_tokens=67
+
+63 checks, 0 failures
+gemma_audio_tests: PASS
