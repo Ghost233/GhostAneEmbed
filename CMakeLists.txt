@@ -1143,4 +1143,29 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_shared_media_reference/videos")
   set_tests_properties(shared_media_context_blackbox PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
+
+  # T54a1: cross-model interleaved input order and offline media limits.
+  add_executable(interleaved_order_offline_limits_blackbox_tests tests/interleaved_order_offline_limits_blackbox_tests.cpp)
+  target_link_libraries(interleaved_order_offline_limits_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(interleaved_order_offline_limits_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME interleaved_order_gemma_blackbox
+    COMMAND interleaved_order_offline_limits_blackbox_tests gemma $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_COREML_DIR}>,${GHOSTANE_GEMMA_COREML_DIR},$ENV{GHOSTANE_GEMMA_COREML_DIR}>"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_AUDIO_MODEL_DIR}>,${GHOSTANE_GEMMA_AUDIO_MODEL_DIR},$ENV{GHOSTANE_GEMMA_AUDIO_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/t54a1_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_shared_media_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio")
+  set_tests_properties(interleaved_order_gemma_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
+  add_test(NAME interleaved_order_wemm_blackbox
+    COMMAND interleaved_order_offline_limits_blackbox_tests wemm $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_interleave_reference/references/WeMM-Embedding-Omni-0.9B-interleave"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_vision_reference/images"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_audio_reference/audio"
+            "$<IF:$<BOOL:${WEMM_INTERLEAVE_TEST_CACHE_DIR}>,${WEMM_INTERLEAVE_TEST_CACHE_DIR},$ENV{GHOSTANE_WEMM_INTERLEAVE_TEST_CACHE_DIR}>")
+  set_tests_properties(interleaved_order_wemm_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
+
 endif()

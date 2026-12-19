@@ -1,0 +1,106 @@
+ok   T54-G-SETUP-MODEL                                materialize private combined Gemma model from read-only vision/audio sources
+     input:    /Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane + /Volumes/外挂/cache/t36-test-model -> /Volumes/外挂/cache/ghostane-t54a1-cache/work/ghostane-t54a1-blackbox-N1uB2c/model-both
+     expected: private hardlinks/copies with text+vision+audio packages; sources untouched
+     actual:   combined model ready
+ok   T54-G-SETUP-CACHE                                clone warm caches privately and seed compiled text artifact for combined model
+     input:    warm_main=/Volumes/外挂/cache/ghostane-wave5-main-cache;warm_audio=/Volumes/外挂/cache/t36-test-cache; target=/Volumes/外挂/cache/ghostane-t54a1-cache/work/ghostane-t54a1-blackbox-N1uB2c/cache
+     expected: private cache clone ready; when a warm text/vision cache is supplied, text embed_64 artifact is validated for combined source
+     actual:   seeded
+ok   T54-G-READY                                      real Gemma service becomes ready
+     input:    /private/tmp/ghostane-t54a1-build/ghost-ane-embed -m /Volumes/外挂/cache/ghostane-t54a1-cache/work/ghostane-t54a1-blackbox-N1uB2c/model-both --cache-dir /Volumes/外挂/cache/ghostane-t54a1-cache/work/ghostane-t54a1-blackbox-N1uB2c/cache -c 8192
+     expected: /health 200 ok within 900000 ms
+     actual:   ready=yes ready_ms=76329.0 loading_samples=2063
+ok   T54-G-PROPS                                      Gemma /props reports actual model, modalities, normalization and profile
+     input:    GET /props
+     expected: HTTP 200 with modalities including text, image, audio and actual fp16 profile
+     actual:   {"object":"model","id":"embeddinggemma-2","model":"embeddinggemma-2","alias":"","underlying_model":"embeddinggemma-2","owned_by":"ghostane","context_length":8192,"max_context_length":8192,"allow_truncate":false,"truncation_policy":"reject-overlong","modalities":["text","image","video","audio"],"modality_towers":{"text"
+ok   T54-G-TEXT-BASELINE                              plain text baseline before multimodal requests
+     input:    {"input":"hello world"}
+     expected: HTTP 200 single 768-d unit vector, prompt_tokens=4
+     actual:   HTTP 200 dims=768 items=1 prompt_tokens=4 total_tokens=4 function=embed_64 l2_norm=0.999999995
+ok   T54-G-IMAGE-TEXT-PATH                            messages text then image (local path) matches official text-first reference
+     input:    messages user content [text 'a yellow circle and a blue rectangle', image vision_gradient_96x96.png (path)]
+     expected: HTTP 200 single 768-d unit vector, prompt_tokens=268, cosine_vs_official(image-text-png-circle)>=0.999
+     actual:   HTTP 200 dims=768 items=1 prompt_tokens=268 total_tokens=268 function=embed_512 l2_norm=0.999999998 finite=true cosine=0.999979781
+ok   T54-G-IMAGE-TEXT-DATA-URI-IDENTICAL              same text+image order with image data URI returns byte-identical response
+     input:    messages user content [text, image data:image/png;base64,<vision_gradient_96x96.png>] 
+     expected: HTTP 200; full response body byte-identical to local-path request
+     actual:   HTTP 200 body={"model":"embeddinggemma-2","dimensions":768,"normalization":"l2","requested_quant":"original","source_dtype":"fp16-mlprogram+bf16-embedding-table","effective_p; byte_identical=true
+ok   T54-G-IMAGE-SWAPPED-PATH                         messages image then text (local path) matches official swapped-order reference
+     input:    messages user content [image vision_gradient_96x96.png (path), text 'a yellow circle and a blue rectangle']
+     expected: HTTP 200 single 768-d unit vector, prompt_tokens=267, cosine_vs_official(image-before-text)>=0.999
+     actual:   HTTP 200 dims=768 items=1 prompt_tokens=267 total_tokens=267 function=embed_512 l2_norm=0.999999995 finite=true cosine=0.999963960
+ok   T54-G-IMAGE-ORDER-SENSITIVE                      swapping image/text position changes vector like official pair
+     input:    same gradient PNG + text 'a yellow circle and a blue rectangle' in text-first vs image-first order
+     expected: text-first != image-first; cosine pair matches official pair (0.9266) and each vector <0.999 vs other reference
+     actual:   returned_pair_cosine=0.926811600 official_pair_cosine=0.926633431 wrong_ref_cos_a=0.926681057 wrong_ref_cos_b=0.926746005
+ok   T54-G-IMAGE-SWAPPED-OPENAI-URL-IDENTICAL         image_url data URI swapped order matches native image data/path response byte-identically
+     input:    messages user content [image_url{url:data:image/png;base64,<fixture>}, text]
+     expected: HTTP 200; full response body byte-identical to swapped local-path request
+     actual:   HTTP 200 body={"model":"embeddinggemma-2","dimensions":768,"normalization":"l2","requested_quant":"original","source_dtype":"fp16-mlprogram+bf16-embedding-table","effective_p; byte_identical=true
+ok   T54-G-AUDIO-TEXT-PATH                            messages text then audio (local path) matches official text-first reference
+     input:    messages user content [text 'a steady pure tone of one kilohertz', audio tone1k_1.6s.wav (path)]
+     expected: HTTP 200 single 768-d unit vector, prompt_tokens=54, cosine_vs_official(audio-tone1k-text)>=0.999
+     actual:   HTTP 200 dims=768 items=1 prompt_tokens=54 total_tokens=54 function=embed_64 l2_norm=1.000000005 finite=true cosine=0.999916949
+ok   T54-G-AUDIO-TEXT-DATA-URI-IDENTICAL              same text+audio order with audio data URI returns byte-identical response
+     input:    messages user content [text, audio data:audio/wav;base64,<tone1k_1.6s.wav>]
+     expected: HTTP 200; full response body byte-identical to local-path request
+     actual:   HTTP 200 body={"model":"embeddinggemma-2","dimensions":768,"normalization":"l2","requested_quant":"original","source_dtype":"fp16-mlprogram+bf16-embedding-table","effective_p; byte_identical=true
+ok   T54-G-AUDIO-SWAPPED-PATH                         messages audio then text (local path) matches official swapped-order reference
+     input:    messages user content [audio tone1k_1.6s.wav (path), text 'a steady pure tone of one kilohertz']
+     expected: HTTP 200 single 768-d unit vector, prompt_tokens=53, cosine_vs_official(audio-before-text)>=0.999
+     actual:   HTTP 200 dims=768 items=1 prompt_tokens=53 total_tokens=53 function=embed_64 l2_norm=1.000000001 finite=true cosine=0.999911673
+ok   T54-G-AUDIO-ORDER-SENSITIVE                      swapping audio/text position changes vector like official pair
+     input:    same tone1k_1.6s.wav + text 'a steady pure tone of one kilohertz' in text-first vs audio-first order
+     expected: text-first != audio-first; returned cosine matches official pair (~0.99359) and each <0.999 vs other reference
+     actual:   returned_pair_cosine=0.993932528 official_pair_cosine=0.993594772 wrong_ref_cos_a=0.993635904 wrong_ref_cos_b=0.993848316
+ok   T54-G-AUDIO-SWAPPED-OPENAI-INPUT-AUDIO-IDENTICAL OpenAI input_audio data+format swapped order matches native audio response byte-identically
+     input:    messages user content [input_audio{data:base64(tone1k_1.6s.wav),format:wav}, text]
+     expected: HTTP 200; full response body byte-identical to swapped local-path request
+     actual:   HTTP 200 body={"model":"embeddinggemma-2","dimensions":768,"normalization":"l2","requested_quant":"original","source_dtype":"fp16-mlprogram+bf16-embedding-table","effective_p; byte_identical=true
+ok   T54-G-AUDIO-MIDDLE-TEXT                          messages keeps audio placeholder between two text parts and matches official reference
+     input:    messages user content [text 'The spoken sentence:', audio speech.wav, text 'is a clear voice sample.']
+     expected: HTTP 200 single 768-d unit vector, prompt_tokens=82, cosine_vs_official(audio-speech-explicit-placeholder)>=0.999
+     actual:   HTTP 200 dims=768 items=1 prompt_tokens=82 total_tokens=82 function=embed_128 l2_norm=1.000000006 finite=true cosine=0.999997705
+ok   T54-G-MIXED-IMAGE-AUDIO-TEXT                     messages ordered text+image+audio shares T38 context and matches official mixed reference
+     input:    messages user content [text 'describe both one two three four', image gradient PNG, audio tone440_0.8s.wav]
+     expected: HTTP 200 single 768-d unit vector, prompt_tokens=290, cosine_vs_official(image-audio-text-full)>=0.999
+     actual:   HTTP 200 dims=768 items=1 prompt_tokens=290 total_tokens=290 function=embed_512 l2_norm=0.999999995 finite=true cosine=0.999970154
+ok   T54-G-NESTED-GROUPS-ORDERED                      nested Gemma message groups return one vector per independent group in input order
+     input:    messages=[[image-first group],[plain text 'hello world'],[audio-first group]]
+     expected: HTTP 200 3 vectors index=[0,1,2], usage=324/324, each vector equals its standalone request and matches its reference
+     actual:   HTTP 200 dims=768 items=3 prompt_tokens=324 total_tokens=324 cos=[g0=0.999963960,g1=1.000000000,g2=0.999911673] max_abs_vs_single=[g0=0.000000000,g1=0.000000000,g2=0.000000000]
+ok   T54-G-REJECT-REMOTE-IMAGE-HTTP                   remote http image in messages rejected without download
+     input:    messages content [type=image, image=http://example.com/a.png]
+     expected: HTTP 400 JSON error naming 'remote', 'never downloads'; no data vector; immediate text recovery HTTP 200 byte-identical
+     actual:   HTTP 400 body={"error":"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI"}; recovery_http=200 recovery_byte_identical=true
+ok   T54-G-REJECT-REMOTE-IMAGE-URL-HTTPS              remote https image_url in messages rejected without download
+     input:    messages content [type=image_url, image_url.url=https://example.com/a.png]
+     expected: HTTP 400 JSON error naming 'remote', 'never downloads'; no data vector; immediate text recovery HTTP 200 byte-identical
+     actual:   HTTP 400 body={"error":"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI"}; recovery_http=200 recovery_byte_identical=true
+ok   T54-G-REJECT-REMOTE-AUDIO-HTTPS                  remote https audio in messages rejected without download
+     input:    messages content [type=audio, audio=https://example.com/a.wav]
+     expected: HTTP 400 JSON error naming 'remote', 'never downloads'; no data vector; immediate text recovery HTTP 200 byte-identical
+     actual:   HTTP 400 body={"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"}; recovery_http=200 recovery_byte_identical=true
+ok   T54-G-REJECT-REMOTE-INPUT-AUDIO-HTTP             remote http input_audio url rejected without download
+     input:    messages content [type=input_audio, input_audio.url=http://example.com/a.wav]
+     expected: HTTP 400 JSON error naming 'remote', 'never downloads'; no data vector; immediate text recovery HTTP 200 byte-identical
+     actual:   HTTP 400 body={"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"}; recovery_http=200 recovery_byte_identical=true
+ok   T54-G-REJECT-FILE-SCHEME-AUDIO                   non-offline file URI audio rejected
+     input:    messages content [type=audio, audio=file:///tmp/a.wav]
+     expected: HTTP 400 JSON error naming 'scheme', 'only local file paths'; no data vector; immediate text recovery HTTP 200 byte-identical
+     actual:   HTTP 400 body={"error":"unsupported audio URI scheme: only local file paths and data:audio/...;base64,... data URIs are supported (HTTP 400)"}; recovery_http=200 recovery_byte_identical=true
+ok   T54-G-REJECT-MIXED-INPUT-MESSAGES                input and messages in one request rejected before backend
+     input:    input='hello world' + messages audio group
+     expected: HTTP 400 JSON error naming 'mutually exclusive', 'input', 'messages'; no data vector; immediate text recovery HTTP 200 byte-identical
+     actual:   HTTP 400 body={"error":"'input' and 'messages' are mutually exclusive; provide exactly one of them in a single request"}; recovery_http=200 recovery_byte_identical=true
+ok   T54-G-RECOVERY-MEDIA-BASELINE                    valid image+text request recovers byte-identically after all rejections
+     input:    same messages [text, image gradient path] baseline request
+     expected: HTTP 200; full response body identical to pre-rejection baseline
+     actual:   HTTP 200 body={"model":"embeddinggemma-2","dimensions":768,"normalization":"l2","requested_quant":"original","source_dtype":"fp16-mlprogram+bf16-embedding-table","effective_p; byte_identical=true
+ok   T54-G-SHUTDOWN                                   real Gemma service exits cleanly on SIGTERM (exact child pid)
+     input:    SIGTERM to exact child pid
+     expected: exit code 0
+     actual:   wait status=0
+
+T54a1 gemma: 26 checks, 0 failures
