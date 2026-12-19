@@ -1,0 +1,4 @@
+ghost-ane-embed: tokenizer loaded from '/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf' (gemma4, vocab=262144, merges=514906, added=24)
+ghost-ane-embed: Core ML cache root: /tmp/ghostane-t54c1-home/Library/Caches/GhostAneEmbed (source=default:$HOME/Library/Caches/GhostAneEmbed)
+ghost-ane-embed listening on http://127.0.0.1:8080 (loading EmbeddingGemma 2 GGUF native conversion (F16/BF16/Q8_0/K-quant text trunk -> Core ML embed_64; optional paired vision/audio towers); /health returns 503; read/write timeout=600s; parallelism=1)
+ghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf': option '--ane-quant w8a16' is not supported for GGUF source; W8A16 requires the read-only official high-precision EmbeddingGemma 2 safetensors directory (prebuilt/pre-quantized sources are rejected explicitly, never silently reported as w8a16)

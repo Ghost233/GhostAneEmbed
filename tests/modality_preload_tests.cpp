@@ -43,9 +43,20 @@ void test_cli_preload_all() {
   check(!chunk_check.ok() && chunk_check.error_exit_code == 2 && has(chunk_check.error, "--preload-all") &&
             has(chunk_check.error, "serving mode"),
         "--preload-all is rejected with exit 2 outside serving mode (--chunk-state-check)");
+  const auto alias = ghostane::parse_cli({"-m", "/model", "--preload-modalities"});
+  check(alias.ok() && alias.options.preload_all,
+        "--preload-modalities is accepted as a compatibility alias for --preload-all");
+  const auto alias_self_check = ghostane::parse_cli({"-m", "/model", "--self-check", "--preload-modalities"});
+  check(!alias_self_check.ok() && alias_self_check.error_exit_code == 2 &&
+            has(alias_self_check.error, "serving mode"),
+        "alias --preload-modalities is rejected with exit 2 outside serving mode");
+  const auto duplicate = ghostane::parse_cli({"-m", "/model", "--preload-all", "--preload-modalities"});
+  check(!duplicate.ok() && duplicate.error_exit_code == 2 && has(duplicate.error, "--preload-all"),
+        "combining --preload-all with --preload-modalities is rejected as a duplicate usage error");
   const std::string help = ghostane::help_text();
-  check(has(help, "--preload-all") && has(help, "preload") && has(help, "default") && has(help, "unavailable"),
-        "help documents --preload-all, its explicit/default semantics and unavailable towers");
+  check(has(help, "--preload-all") && has(help, "--preload-modalities") && has(help, "preload") &&
+            has(help, "default") && has(help, "unavailable"),
+        "help documents --preload-all, its compatibility alias, explicit/default semantics and unavailable towers");
 }
 
 void test_modality_tower_metadata() {

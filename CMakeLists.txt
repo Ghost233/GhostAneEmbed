@@ -47,7 +47,9 @@ add_library(ghostane_core STATIC
   src/gemma_embedding.mm
   src/gemma_media_context.cpp
   src/gemma_gguf_converter.cpp
+  src/gemma_gguf_media.cpp
   src/gemma_mlx_converter.cpp
+  src/gemma_mlx_media.cpp
   src/gemma_safetensors_converter.cpp
   src/gemma_task_prompt.cpp
   src/gemma_text_buckets.cpp
@@ -529,6 +531,11 @@ if(BUILD_TESTING)
   target_compile_options(gemma_ud_mixed_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME gemma_ud_mixed COMMAND gemma_ud_mixed_tests)
 
+  add_executable(gemma_gguf_media_tests tests/gemma_gguf_media_tests.cpp)
+  target_link_libraries(gemma_gguf_media_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_gguf_media_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_gguf_media COMMAND gemma_gguf_media_tests)
+
   add_executable(gemma_mlx_converter_tests tests/gemma_mlx_converter_tests.cpp)
   target_link_libraries(gemma_mlx_converter_tests PRIVATE ghostane_core)
   target_compile_options(gemma_mlx_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -536,6 +543,13 @@ if(BUILD_TESTING)
     GHOSTANE_T18A_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/gemma_mlx_mxfp_reference.json"
     GHOSTANE_T18B_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/gemma_mlx_nvfp4_reference.json")
   add_test(NAME gemma_mlx_converter COMMAND gemma_mlx_converter_tests)
+
+  # T54c2: MLX multi-tower media module inventory, per-tower group config,
+  # shared weight decoding and cache-source metadata (synthetic fixtures).
+  add_executable(gemma_mlx_media_tests tests/gemma_mlx_media_tests.cpp)
+  target_link_libraries(gemma_mlx_media_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_mlx_media_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_mlx_media COMMAND gemma_mlx_media_tests)
 
   add_executable(gemma_vision_tests tests/gemma_vision_tests.cpp)
   target_link_libraries(gemma_vision_tests PRIVATE ghostane_core)
@@ -728,6 +742,24 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_UD_REFERENCE_ROOT}/ud_iq4_k_xl")
   set_tests_properties(gemma_ud_mixed_blackbox PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
 
+
+  # T54c1: EmbeddingGemma 2 GGUF text pack paired with companion vision/audio
+  # media packages (read-only external media source, real process CLI/HTTP).
+  set(GHOSTANE_T54C1_MEDIA_DIR "" CACHE PATH "Read-only EmbeddingGemma 2 GGUF companion media source dir for T54c1")
+  add_executable(gemma_gguf_media_blackbox_tests tests/gemma_gguf_media_blackbox_tests.cpp)
+  target_link_libraries(gemma_gguf_media_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_gguf_media_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_gguf_media_blackbox
+    COMMAND gemma_gguf_media_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_BF16}>,${GHOSTANE_GEMMA_GGUF_BF16},$ENV{GHOSTANE_GEMMA_GGUF_BF16}>"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_Q8_0}>,${GHOSTANE_GEMMA_GGUF_Q8_0},$ENV{GHOSTANE_GEMMA_GGUF_Q8_0}>"
+            "$<IF:$<BOOL:${GHOSTANE_T54C1_MEDIA_DIR}>,${GHOSTANE_T54C1_MEDIA_DIR},$ENV{GHOSTANE_T54C1_MEDIA_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/references/google-embeddinggemma-2"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/t54c1_reference/references"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio")
+  set_tests_properties(gemma_gguf_media_blackbox PROPERTIES TIMEOUT 7200 SKIP_RETURN_CODE 77)
   # T17: read-only MLX affine quantized EmbeddingGemma 2 sources manifest generated
   # by tools/t17_reference/build_mlx_sources.py; override with
   # -DGHOSTANE_GEMMA_MLX_SOURCES_MANIFEST or the matching environment variable.
@@ -981,6 +1013,12 @@ if(BUILD_TESTING)
     GHOSTANE_T53C_RECORDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/evidence/t53c-records")
   add_test(NAME ane_quant_coreml_auto COMMAND ane_quant_coreml_auto_tests)
 
+  # T53d: pure C++ unit checks for WeMM private ANE multi-profile --ane-quant auto.
+  add_executable(wemm_ane_quant_auto_tests tests/wemm_ane_quant_auto_tests.cpp)
+  target_link_libraries(wemm_ane_quant_auto_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_ane_quant_auto_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_ane_quant_auto COMMAND wemm_ane_quant_auto_tests)
+
   add_executable(ane_w8a16_tests tests/ane_w8a16_tests.cpp)
   target_link_libraries(ane_w8a16_tests PRIVATE ghostane_core)
   target_compile_options(ane_w8a16_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -1127,6 +1165,21 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/references/google-embeddinggemma-2"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio")
   set_tests_properties(idle_unload_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # T54d: cross-family WeMM private-ANE modality tower reload acceptance
+  # (lazy default + --preload-modalities alias, idle release, reload, mixed
+  # requests, concurrency, memory and text continuity).
+  set(GHOSTANE_WEMM_MODEL_DIR "" CACHE PATH "Read-only official WeMM-Embedding-Omni-0.9B model directory for T54d blackbox tests")
+  set(GHOSTANE_T54D_WEMM_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache directory for T54d WeMM blackbox tests")
+  add_executable(wemm_tower_reload_blackbox_tests tests/wemm_tower_reload_blackbox_tests.cpp)
+  target_link_libraries(wemm_tower_reload_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_tower_reload_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_tower_reload_blackbox
+    COMMAND wemm_tower_reload_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_WEMM_MODEL_DIR}>,${GHOSTANE_WEMM_MODEL_DIR},$ENV{GHOSTANE_WEMM_MODEL_DIR}>"
+            "$<IF:$<BOOL:${GHOSTANE_T54D_WEMM_CACHE_DIR}>,${GHOSTANE_T54D_WEMM_CACHE_DIR},$ENV{GHOSTANE_T54D_WEMM_CACHE_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools")
+  set_tests_properties(wemm_tower_reload_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
   # T38: real-service shared multimodal context, -c/--allow-truncate and mixed
   # official-reference acceptance. Reuses read-only vision/audio model sources

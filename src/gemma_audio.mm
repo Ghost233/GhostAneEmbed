@@ -8,8 +8,11 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -22,6 +25,8 @@
 #include "metrics.h"
 #include "gemma_audio_converter.h"
 #include "gemma_audio_cache.h"
+#include "gemma_mlx_media.h"
+#include "json_dom.h"
 #include "wemm_weights.h"
 
 @interface GAEGemmaAudioCoreMlHolder : NSObject
@@ -77,6 +82,26 @@ bool validate_package(const fs::path &package, std::string *reason) {
     if (!regular_nonempty(package / relative)) {
       return fail("audio package '" + package.string() + "' is missing or has empty '" + relative + "'");
     }
+  }
+  // T54c1/T54c2: identify the actual tower from the ML Program function marker so a
+  // vision/text package cannot be misread as companion audio media.
+  auto read_text = [](const fs::path &path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  try {
+    const Json manifest = Json::parse(read_text(package / "Manifest.json"));
+    if (!manifest.is_object()) {
+      return fail("audio package '" + package.string() + "' has a non-object Manifest.json");
+    }
+  } catch (const std::exception &exception) {
+    return fail("audio package '" + package.string() + "' has invalid Manifest.json: " + exception.what());
+  }
+  const std::string model_bytes = read_text(package / "Data/com.apple.CoreML/model.mlmodel");
+  if (model_bytes.find("audio_512") == std::string::npos) {
+    return fail("audio package '" + package.string() +
+                "' model.mlmodel does not declare the audio_512 function (wrong or corrupted companion media "
+                "package; expected EmbeddingGemma2Audio.mlpackage)");
   }
   return true;
 }
@@ -237,7 +262,10 @@ bool resolve_gemma_audio_resources(const GemmaAudioOptions &options, GemmaAudioR
   out->source = "unavailable";
   std::error_code ec;
   const fs::path model_dir(options.model_dir);
-  const fs::path auto_package = model_dir / kAudioPackageName;
+  // T54c1: GGUF text packs are regular files; companion audio packages are
+  // auto-discovered in the containing directory. Directory sources unchanged.
+  const fs::path search_dir = fs::is_regular_file(model_dir, ec) ? model_dir.parent_path() : model_dir;
+  const fs::path auto_package = search_dir / kAudioPackageName;
   fs::path explicit_package;
   if (!options.mmproj.empty()) {
     const fs::path input(options.mmproj);
@@ -267,7 +295,38 @@ bool resolve_gemma_audio_resources(const GemmaAudioOptions &options, GemmaAudioR
       out->detail = "auto-discovered in model directory";
       return true;
     }
+    if (options.mlx_source) {
+      if (error) *error = "incomplete companion audio package in MLX source directory: " + reason;
+      return false;
+    }
     out->detail = "incomplete audio package: " + reason;
+  }
+  if (options.mlx_source) {
+    GemmaMlxMediaInspection inspection;
+    std::string inspection_error;
+    if (!inspect_gemma_mlx_media(options.model_dir, &inspection, &inspection_error)) {
+      if (error) *error = "MLX audio source inspection failed: " + inspection_error;
+      return false;
+    }
+    if (inspection.audio.present) {
+      if (!inspection.audio.valid) {
+        if (error) *error = "MLX audio tower is invalid: " + inspection.audio.first_problem;
+        return false;
+      }
+      out->available = true;
+      out->needs_conversion = true;
+      out->source = "mlx-native";
+      out->detail = inspection.audio.detail;
+      out->source_dtype = inspection.audio.source_dtype;
+      out->quantized_modules = inspection.audio.quantized_modules;
+      out->high_precision_modules = inspection.audio.high_precision_modules;
+      return true;
+    }
+    out->available = false;
+    out->source = "unavailable";
+    out->detail = "MLX source contains no audio_tower/embed_audio weights and no companion " +
+                  std::string(kAudioPackageName);
+    return true;
   }
   if (options.raw_safetensors) {
     GemmaAudioWeightReport inspection;
@@ -349,12 +408,18 @@ bool GemmaAudioTower::Impl::ensure_loaded_locked(bool preload, std::string *erro
     bool has_raw_source = false;
     if (resources.needs_conversion) {
       std::string fingerprint_error;
-      if (!compute_gemma_audio_source_fingerprint(options.model_dir, &raw_source, &fingerprint_error)) {
-        load_error = "cannot fingerprint read-only audio source: " + fingerprint_error;
+      const bool fingerprinted =
+          options.mlx_source ? compute_gemma_mlx_source_fingerprint(options.model_dir, &raw_source, &fingerprint_error)
+                             : compute_gemma_audio_source_fingerprint(options.model_dir, &raw_source,
+                                                                      &fingerprint_error);
+      if (!fingerprinted) {
+        load_error = std::string("cannot fingerprint read-only ") +
+                     (options.mlx_source ? "MLX multi-tower" : "audio") + " source: " + fingerprint_error;
         return fail(load_error);
       }
       has_raw_source = true;
-      const CoreMlCacheConfig generation_config = gemma_audio_cache_config("");
+      CoreMlCacheConfig generation_config = gemma_audio_cache_config("");
+      if (options.mlx_source) generation_config.converter_version = "native-audio-mlprogram-fp16-v1-mlx-multitower";
       const std::string generation_key = gemma_audio_generated_cache_key(raw_source, generation_config);
       const CoreMlCachePaths generation_paths =
           gemma_audio_generated_cache_paths(options.cache_dir, generation_key);
@@ -398,8 +463,12 @@ bool GemmaAudioTower::Impl::ensure_loaded_locked(bool preload, std::string *erro
         std::string convert_error;
         std::fprintf(stderr, "%s: gemma audio native conversion requested: source=%s bucket_tokens=%d key=%s\n",
                      kLog, options.model_dir.c_str(), kBucketTokens, generation_key.c_str());
-        if (!generate_gemma_audio_coreml_package(options.model_dir, staging_dir, kBucketTokens, &report,
-                                                 &convert_error)) {
+        const bool converted =
+            options.mlx_source ? generate_gemma_mlx_audio_package(options.model_dir, staging_dir, kBucketTokens,
+                                                                   &report, &convert_error)
+                               : generate_gemma_audio_coreml_package(options.model_dir, staging_dir, kBucketTokens,
+                                                                     &report, &convert_error);
+        if (!converted) {
           discard_gemma_audio_generation_staging(staging_dir);
           load_error = convert_error;
           return fail(convert_error);
@@ -420,12 +489,17 @@ bool GemmaAudioTower::Impl::ensure_loaded_locked(bool preload, std::string *erro
         std::fprintf(stderr,
                      "%s: gemma audio native conversion ready: decision=generated bucket_tokens=%d layers=%d "
                      "ops=%zu blobs=%zu model_bytes=%llu weight_bytes=%llu conversion_ms=%.3f key=%s package=%s "
-                     "manifest=%s report=%s\n",
+                     "manifest=%s report=%s%s\n",
                      kLog, kBucketTokens, report.layers, report.operation_count, report.weight_blob_count,
                      static_cast<unsigned long long>(report.model_bytes),
                      static_cast<unsigned long long>(report.weight_bytes), info.conversion_ms,
                      generation_key.c_str(), generation_paths.artifact_dir.c_str(),
-                     generation_paths.manifest_path.c_str(), info.conversion_report_path.c_str());
+                     generation_paths.manifest_path.c_str(), info.conversion_report_path.c_str(),
+                     options.mlx_source
+                         ? (" source_mode=" + report.source_mode + " source_dtype=" + report.source_dtype +
+                            " quantized_modules=" + std::to_string(report.quantized_modules) +
+                            " high_precision_modules=" + std::to_string(report.high_precision_modules)).c_str()
+                         : "");
       }
     } else {
       info.conversion_decision = "not-applicable";

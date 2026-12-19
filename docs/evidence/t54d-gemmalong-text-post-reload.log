@@ -1,0 +1,1 @@
+ghost-ane-embed: gemma text bucket lazy-loaded: state=loaded function=embed_512 profile=fp16 compute_units=cpuAndNeuralEngine bucket_tokens=512 slots=16 artifact=/tmp/ghostane-t54d-tmp/ghostane-t39b-2MDMbs/cache-warm/coreml/b322245091a939901d739fd4f36c9d6334d46f6a9f21089e8c37f4b25a796c4b/EmbeddingGemma2Text.mlmodelc load_ms=1839.039 compile_calls=0

@@ -50,10 +50,10 @@ const char *ane_quant_backend_implemented_values(AneQuantBackend backend);
 const char *ane_quant_backend_name(AneQuantBackend backend);
 
 // Actual execution profiles eligible for --ane-quant auto selection in this build.
-// T53c: Core ML implements all four actual profiles (fp16, w8a16, w8a8, w4a16)
-// for the read-only official safetensors source; prebuilt/GGUF/MLX sources
-// keep the honest fidelity baseline only. T53d extends the WeMM multi-profile
-// set later; its current auto contract remains the baseline profile only.
+// T53c/T53d: Core ML (official safetensors) implements fp16/w8a16/w8a8/w4a16
+// (prebuilt/GGUF/MLX keep the honest fidelity baseline only); WeMM private ANE
+// implements ane-fp16+cpu-fp32, ane-w8a16+cpu-fp32, ane-w8a8+cpu-fp32 and
+// ane-w4a16+cpu-fp32.
 const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend backend);
 
 // Read-only input source classes that bound which actual profiles --ane-quant

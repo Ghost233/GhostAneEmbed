@@ -84,9 +84,9 @@ struct QuantSelectionRequest {
   std::string model;
   std::string input_version;
   std::vector<std::string> implemented_profiles;
-  // T53c: current execution device (for example the Apple Silicon chip name).
-  // When non-empty, records measured on another device are filtered out before
-  // grouping so foreign performance/accuracy never qualifies this host.
+  // T53c/T53d: current execution device identity. When non-empty, records
+  // measured on another device are filtered out before grouping so foreign
+  // performance/accuracy never qualifies this host.
   std::string device;
 };
 
@@ -108,6 +108,10 @@ QuantSelectionReport select_quant_profile(const QuantSelectionRequest &request,
 struct AneQuantResolution {
   AneQuantPolicy policy;
   QuantSelectionReport selection;
+  // Actual mode the selected backend driver must prepare/execute. Explicit
+  // modes keep the requested mode; WeMM auto selects the profile's real mode
+  // or falls back to original fidelity. Core ML does not consume this field.
+  AneQuantMode execution_mode = AneQuantMode::kOriginal;
 };
 
 // Explicit original/fp16 resolve directly (records ignored: explicit selection
@@ -117,7 +121,8 @@ struct AneQuantResolution {
 AneQuantResolution resolve_ane_quant_policy(AneQuantBackend backend, AneQuantMode mode,
                                             const std::string &model,
                                             const std::string &input_version,
-                                            const QuantRecordSet &records);
+                                            const QuantRecordSet &records,
+                                            const std::string &device = {});
 
 // T53c context-aware form: enforces device/source-scoped eligibility and maps a
 // selected actual profile to its real execution policy (requested_quant stays
