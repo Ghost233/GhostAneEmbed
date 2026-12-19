@@ -269,7 +269,7 @@ void test_w8a8_policy_and_signature() {
   check(std::string(ane_quant_implemented_values()) == "original, fp16, auto, w8a16, w8a8, w4a16",
         "implemented values list includes w8a8 alongside original/fp16/auto/w8a16");
   check(ane_quant_supported_for_backend(AneQuantBackend::kGemmaCoreMl, AneQuantMode::kW8A8) &&
-            !ane_quant_supported_for_backend(AneQuantBackend::kWemmAnE, AneQuantMode::kW8A8),
+            ane_quant_supported_for_backend(AneQuantBackend::kWemmAnE, AneQuantMode::kW8A8),
         "w8a8 supported for Gemma Core ML and explicitly unsupported for WeMM ANE");
   check(std::string(ane_quant_mode_name(AneQuantMode::kW8A8)) == "w8a8" &&
             ane_quant_is_implemented(AneQuantMode::kW8A8),

@@ -8,7 +8,7 @@ namespace {
 std::string unsupported_message(const std::string &value) {
   return "option '--ane-quant' value '" + value +
          "' is not implemented in this build; implemented modes are 'original', 'fp16', 'auto', 'w8a16', 'w8a8' and 'w4a16' "
-         "(w8a16 and w4a16 are supported on Core ML official EmbeddingGemma 2 safetensors and WeMM private ANE; w8a8 is Core ML EmbeddingGemma 2 only)";
+         "(all six modes are supported on Core ML official EmbeddingGemma 2 safetensors and WeMM private ANE)";
 }
 
 std::string unknown_message(const std::string &value) {
@@ -87,9 +87,8 @@ bool ane_quant_is_implemented(AneQuantMode mode) {
 const char *ane_quant_implemented_values() { return "original, fp16, auto, w8a16, w8a8, w4a16"; }
 
 bool ane_quant_supported_for_backend(AneQuantBackend backend, AneQuantMode mode) {
-  if (!ane_quant_is_implemented(mode)) return false;
-  if (mode == AneQuantMode::kW8A8) return backend == AneQuantBackend::kGemmaCoreMl;
-  return true;
+  (void)backend;
+  return ane_quant_is_implemented(mode);
 }
 
 bool ane_quant_backend_supports(AneQuantBackend backend, AneQuantMode mode) {
@@ -104,12 +103,12 @@ std::string ane_quant_unsupported_reason(AneQuantBackend backend, AneQuantMode m
   if (!ane_quant_supported_for_backend(backend, mode)) {
     return "option '--ane-quant " + name + "' is not supported by the selected execution backend";
   }
-  return "option '--ane-quant " + name + "' is supported by the selected execution backend";
+  return {};
 }
 
 const char *ane_quant_backend_implemented_values(AneQuantBackend backend) {
-  return backend == AneQuantBackend::kGemmaCoreMl ? "original, fp16, auto, w8a16, w8a8, w4a16"
-                                                  : "original, fp16, auto, w8a16, w4a16";
+  (void)backend;
+  return "original, fp16, auto, w8a16, w8a8, w4a16";
 }
 
 const char *ane_quant_backend_name(AneQuantBackend backend) {
@@ -128,9 +127,6 @@ AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
   AneQuantPolicy policy;
   policy.requested_quant = ane_quant_mode_name(mode);
   policy.activation_quantization = "none";
-  if (mode == AneQuantMode::kW8A8 && backend != AneQuantBackend::kGemmaCoreMl) {
-    throw std::logic_error("w8a8 is not supported by the WeMM ANE backend");
-  }
   if ((mode == AneQuantMode::kW8A16 || mode == AneQuantMode::kW8A8) && backend == AneQuantBackend::kGemmaCoreMl) {
     policy.source_dtype = kGemmaSourceDtype;
     policy.weight_precision = "int8-per-output-channel-affine";
@@ -167,9 +163,6 @@ AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
   if (backend == AneQuantBackend::kGemmaCoreMl) {
     policy.source_dtype = kGemmaSourceDtype;
     policy.effective_profile = kGemmaEffectiveProfile;
-    // The compatible EmbeddingGemma 2 Core ML package is already an fp16 ML
-    // Program with a BF16 external embedding table; no second quantization is
-    // performed or needed in either implemented request mode.
     policy.weight_conversion = "source-fp16-passthrough-no-requantization";
     policy.weight_precision = "fp16";
     policy.activation_precision = "fp16";
@@ -178,6 +171,15 @@ AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
     return policy;
   }
   policy.source_dtype = kWemmSourceDtype;
+  if (mode == AneQuantMode::kW8A8) {
+    policy.effective_profile = kWemmW8A8EffectiveProfile;
+    policy.weight_conversion = kWemmW8A8WeightConversion;
+    policy.weight_precision = kWemmW8A8WeightPrecision;
+    policy.activation_precision = kWemmW8A8ActivationPrecision;
+    policy.weight_quantization = kWemmW8A8WeightQuantization;
+    policy.weight_storage = kWemmW8A8WeightStorage;
+    return policy;
+  }
   if (mode == AneQuantMode::kW8A16) {
     policy.effective_profile = kWemmW8A16EffectiveProfile;
     policy.weight_conversion = kWemmW8A16WeightConversion;

@@ -115,15 +115,15 @@ void test_parse_modes() {
   check(ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW8A16) &&
             ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW8A16) &&
             ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW8A8) &&
-            !ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW8A8) &&
+            ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW8A8) &&
             ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW4A16) &&
             ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW4A16),
-        "backend support matrix matches T29a/T29b/T30a/T31a/T31b");
+        "backend support matrix matches T29a/T29b/T30a/T30b/T31a/T31b");
   check(std::string(ghostane::ane_quant_backend_implemented_values(ghostane::AneQuantBackend::kGemmaCoreMl)) ==
                 "original, fp16, auto, w8a16, w8a8, w4a16" &&
             std::string(ghostane::ane_quant_backend_implemented_values(ghostane::AneQuantBackend::kWemmAnE)) ==
-                "original, fp16, auto, w8a16, w4a16",
-        "per-backend implemented mode lists match Core ML (6 modes) and WeMM (5 modes)");
+                "original, fp16, auto, w8a16, w8a8, w4a16",
+        "per-backend implemented mode lists match Core ML (6 modes) and WeMM (6 modes)");
   if (false) for (const char *value : {"__none__"}) {
     const auto parsed = ghostane::parse_ane_quant_mode(value);
     check(!parsed.ok() && parsed.status == ghostane::AneQuantParseStatus::kUnsupported,
@@ -232,6 +232,23 @@ void test_policy_metadata() {
             has(w8.weight_storage, "int8-qweight") && has(w8.weight_storage, "constexpr-affine-dequantize") &&
             has(w8.weight_storage, "fp16-per-output-channel-scale"),
         "WeMM w8a16 separately reports compressed int8 weights, fp16 activations and native MIL dequant route");
+  const auto w8a8 = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW8A8);
+  check(w8a8.requested_quant == "w8a8" && w8a8.source_dtype == "bf16-safetensors" &&
+            w8a8.effective_profile == "ane-w8a8+cpu-fp32" && w8a8.effective_profile != w8.effective_profile &&
+            has(w8a8.weight_conversion, "w8a8") && has(w8a8.weight_conversion, "int8") &&
+            has(w8a8.weight_conversion, "activations"),
+        "WeMM w8a8 reports actual profile ane-w8a8+cpu-fp32 and bf16->int8-weight/int8-activation conversion");
+  check(w8a8.weight_precision == "int8-per-output-channel-symmetric" &&
+            w8a8.activation_precision != "fp16" && has(w8a8.activation_precision, "int8") &&
+            has(w8a8.activation_precision, "per-input-channel") && has(w8a8.activation_precision, "calibrated") &&
+            has(w8a8.weight_quantization, "constexpr_affine_dequantize") &&
+            has(w8a8.weight_quantization, "quantize") && has(w8a8.weight_storage, "int8-qweight") &&
+            has(w8a8.weight_storage, "constexpr-affine-dequantize"),
+        "WeMM w8a8 separately reports int8 weights, calibrated per-input-channel int8 activations, both quantize routes and weight storage");
+  check(ghostane::ane_quant_supported_for_backend(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW8A8) &&
+            ghostane::ane_quant_backend_supports(ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kW8A8) &&
+            ghostane::ane_quant_backend_supports(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW8A8),
+        "backend support matrix implements w8a8 only on WeMM private ANE");
   const auto w4 = ghostane::ane_quant_policy(ghostane::AneQuantBackend::kWemmAnE, ghostane::AneQuantMode::kW4A16);
   check(w4.requested_quant == "w4a16" && w4.source_dtype == "bf16-safetensors" &&
             w4.effective_profile == "ane-w4a16+cpu-fp32" && w4.effective_profile != fp16.effective_profile &&
@@ -334,6 +351,7 @@ void test_cli_parsing() {
                              "'original', 'fp16', 'auto', 'w8a16', 'w8a8' and 'w4a16'",
                              "activation_precision", "weight_precision", "per-output-channel",
                              "activation_quantization", "per-input-channel", "quantize(int8)",
+                             "wemm-ane-w8a8", "ane-w8a8+cpu-fp32", "calibrat",
                              "wemm-ane-w4a16", "constexpr_blockwise_shift_scale", "int4",
                              "ane-w4a16+cpu-fp32"}) {
     check(has(help, needle), std::string("--help documents ") + needle);
@@ -524,6 +542,58 @@ void test_signature_and_metadata_reports() {
               string_is(root->find("activation_precision"), "fp16") &&
               string_is(root->find("weight_storage"), wemm.weight_storage),
           "WeMM w8a16 /props reports compressed weight precision, fp16 activation precision and storage route");
+  }
+  {
+    ghostane::ModelMetadata wemm = original;
+    wemm.model = "wemm-embedding-omni-0.9b";
+    wemm.default_dimensions = 1024;
+    wemm.mrl_dimensions = {64, 128, 256, 512, 1024};
+    wemm.source_dtype = "bf16-safetensors";
+    wemm.effective_profile = "ane-w8a8+cpu-fp32";
+    wemm.profile = "ane-w8a8+cpu-fp32";
+    wemm.requested_quant = "w8a8";
+    wemm.weight_conversion = "bf16-source-to-ane-w8a8-per-output-channel-int8-weights-per-input-channel-int8-calibrated-activations";
+    wemm.weight_precision = "int8-per-output-channel-symmetric";
+    wemm.activation_precision = "int8-per-input-channel-calibrated-symmetric-shared-unit-qdq-dequantized-to-fp16";
+    wemm.weight_quantization = ghostane::kWemmW8A8WeightQuantization;
+    wemm.weight_storage = "int8-qweight+fp16-per-output-channel-scale+int8-zero-point-ane-weight-file-constexpr-affine-dequantize";
+    const std::string preimage = ghostane::index_signature_preimage(wemm, 1024);
+    check(has(preimage, "|profile=ane-w8a8+cpu-fp32|") && has(preimage, "|requested_quant=w8a8") &&
+              !has(preimage, "requested_quant=w8a16") && !has(preimage, "requested_quant=fp16"),
+          "WeMM w8a8 preimage binds actual profile ane-w8a8+cpu-fp32 and requested_quant=w8a8");
+    ghostane::ModelMetadata w16 = wemm;
+    w16.requested_quant = "w8a16";
+    w16.profile = "ane-w8a16+cpu-fp32";
+    w16.effective_profile = "ane-w8a16+cpu-fp32";
+    ghostane::ModelMetadata orig = wemm;
+    orig.requested_quant = "original";
+    orig.profile = "ane-fp16+cpu-fp32";
+    orig.effective_profile = "ane-fp16+cpu-fp32";
+    bool all_distinct = true;
+    for (const std::size_t dim : {std::size_t{64}, std::size_t{128}, std::size_t{256}, std::size_t{512}, std::size_t{1024}}) {
+      const std::string s8 = ghostane::compute_index_signature(wemm, dim);
+      all_distinct = all_distinct && s8 != ghostane::compute_index_signature(w16, dim) &&
+                     s8 != ghostane::compute_index_signature(orig, dim);
+    }
+    check(all_distinct, "WeMM w8a8 IndexSignature differs from w8a16 and original at all five MRL dimensions");
+    std::string error;
+    const auto root = ghostane::json::parse(ghostane::render_model_metadata_json(wemm), &error);
+    check(root.has_value() && string_is(root->find("requested_quant"), "w8a8") &&
+              string_is(root->find("effective_profile"), "ane-w8a8+cpu-fp32") &&
+              string_is(root->find("profile"), "ane-w8a8+cpu-fp32") &&
+              string_is(root->find("source_dtype"), "bf16-safetensors") &&
+              string_is(root->find("weight_precision"), wemm.weight_precision) &&
+              string_is(root->find("activation_precision"), wemm.activation_precision) &&
+              string_is(root->find("weight_quantization"), wemm.weight_quantization) &&
+              string_is(root->find("weight_storage"), wemm.weight_storage),
+          "WeMM w8a8 /props separately reports actual profile, weight precision, int8 activation precision, quantization and storage");
+    const auto list = ghostane::json::parse(ghostane::render_model_list_json(wemm), &error);
+    const ghostane::json::Value *data = list ? list->find("data") : nullptr;
+    check(list.has_value() && data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 1 &&
+              string_is(data->array[0].find("requested_quant"), "w8a8") &&
+              string_is(data->array[0].find("effective_profile"), "ane-w8a8+cpu-fp32") &&
+              string_is(data->array[0].find("activation_precision"), wemm.activation_precision),
+          "WeMM w8a8 /v1/models data[0] carries the same actual profile and int8 activation precision");
   }
 
   {
@@ -789,6 +859,36 @@ void test_embedding_response_reports_quant() {
               string_is(wemm_root->find("activation_precision"), "fp16") &&
               !string_is(wemm_root->find("weight_storage"), ""),
           "WeMM w8a16 embedding response reports actual profile, weight precision, fp16 activation and weight_storage");
+  }
+  {
+    backend.metadata_ = fixture_metadata();
+    backend.metadata_.model = "wemm-embedding-omni-0.9b";
+    backend.metadata_.requested_quant = "w8a8";
+    backend.metadata_.source_dtype = "bf16-safetensors";
+    backend.metadata_.profile = "ane-w8a8+cpu-fp32";
+    backend.metadata_.effective_profile = "ane-w8a8+cpu-fp32";
+    backend.metadata_.weight_conversion = "bf16-source-to-ane-w8a8-per-output-channel-int8-weights-per-input-channel-int8-calibrated-activations";
+    backend.metadata_.weight_precision = "int8-per-output-channel-symmetric";
+    backend.metadata_.activation_precision = "int8-per-input-channel-calibrated-symmetric-shared-unit-qdq-dequantized-to-fp16";
+    backend.metadata_.weight_quantization = ghostane::kWemmW8A8WeightQuantization;
+    backend.metadata_.weight_storage = "int8-qweight+fp16-per-output-channel-scale+int8-zero-point-ane-weight-file-constexpr-affine-dequantize";
+    backend.metadata_.default_dimensions = 1024;
+    backend.metadata_.mrl_dimensions = {64, 128, 256, 512, 1024};
+    const auto wemm_w8 = post(R"({"input":"hello","dimensions":1024})");
+    const auto wemm_root = ghostane::json::parse(wemm_w8->body, &error);
+    check(wemm_w8.has_value() && wemm_w8->status == 200 && wemm_root.has_value() &&
+              string_is(wemm_root->find("requested_quant"), "w8a8") &&
+              string_is(wemm_root->find("profile"), "ane-w8a8+cpu-fp32") &&
+              string_is(wemm_root->find("effective_profile"), "ane-w8a8+cpu-fp32") &&
+              string_is(wemm_root->find("weight_precision"), backend.metadata_.weight_precision) &&
+              string_is(wemm_root->find("activation_precision"), backend.metadata_.activation_precision) &&
+              string_is(wemm_root->find("weight_quantization"), backend.metadata_.weight_quantization) &&
+              string_is(wemm_root->find("weight_storage"), backend.metadata_.weight_storage) &&
+              !string_is(wemm_root->find("index_signature"), ""),
+          "WeMM w8a8 embedding response reports actual profile, int8 weight/activation precision, quantization, storage and signature");
+    const auto *activation_signature = wemm_root ? wemm_root->find("index_signature") : nullptr;
+    check(string_is(activation_signature, ghostane::compute_index_signature(backend.metadata_, 1024)),
+          "WeMM w8a8 embedding response index_signature matches the ane-w8a8 profile preimage");
   }
   {
     backend.metadata_ = fixture_metadata();

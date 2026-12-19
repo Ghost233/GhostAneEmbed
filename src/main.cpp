@@ -320,7 +320,14 @@ int run_pack_only(const ghostane::CliOptions &options) {
     if (!md.weight_precision.empty()) {
       report.set("weight_precision", ghostane::Json(md.weight_precision));
       report.set("activation_precision", ghostane::Json(md.activation_precision));
+      report.set("weight_quantization", ghostane::Json(md.weight_quantization));
       report.set("weight_storage", ghostane::Json(md.weight_storage));
+    }
+    if (!prepare.activation_calibration.empty()) {
+      report.set("activation_calibration", ghostane::Json(prepare.activation_calibration));
+      report.set("activation_quant_kernel_count",
+                 ghostane::Json(static_cast<long long>(prepare.activation_quant_kernel_count)));
+      report.set("ane_model_count", ghostane::Json(static_cast<long long>(prepare.ane_model_count)));
     }
     report.set("cached_weight_bytes", ghostane::Json(static_cast<long long>(prepare.cached_weight_bytes)));
     report.set("fp16_equivalent_weight_bytes",

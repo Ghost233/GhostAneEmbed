@@ -1,0 +1,65 @@
+{
+ "ane_quant": "w8a8",
+ "ready": true,
+ "ready_ms": 6993.618011474609,
+ "props_requested_quant": "w8a8",
+ "props_modalities": [
+  "text",
+  "image",
+  "audio"
+ ],
+ "props_effective_profile": "ane-w8a8+cpu-fp32",
+ "props_weight_precision": "int8-per-output-channel-symmetric",
+ "props_activation_precision": "int8-per-input-channel-calibrated-symmetric-shared-unit-qdq-dequantized-to-fp16",
+ "props_weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel+mil-quantize-dequantize-int8-unit-scale-shared-kernel",
+ "props_weight_storage": "int8-qweight+fp16-per-output-channel-scale+int8-zero-point-ane-weight-file-constexpr-affine-dequantize",
+ "image_text": {
+  "status": 200,
+  "dim": 1024,
+  "finite": true,
+  "l2_norm": 1.0000879497148136,
+  "requested_quant": "w8a8",
+  "effective_profile": "ane-w8a8+cpu-fp32",
+  "weight_precision": "int8-per-output-channel-symmetric",
+  "activation_precision": "int8-per-input-channel-calibrated-symmetric-shared-unit-qdq-dequantized-to-fp16",
+  "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel+mil-quantize-dequantize-int8-unit-scale-shared-kernel",
+  "usage": {
+   "prompt_tokens": 74,
+   "total_tokens": 74
+  },
+  "error": null
+ },
+ "audio_text": {
+  "status": 200,
+  "dim": 1024,
+  "finite": true,
+  "l2_norm": 1.0003829046033972,
+  "requested_quant": "w8a8",
+  "effective_profile": "ane-w8a8+cpu-fp32",
+  "weight_precision": "int8-per-output-channel-symmetric",
+  "activation_precision": "int8-per-input-channel-calibrated-symmetric-shared-unit-qdq-dequantized-to-fp16",
+  "weight_quantization": "constexpr_affine_dequantize-int8-symmetric-per-output-channel+mil-quantize-dequantize-int8-unit-scale-shared-kernel",
+  "usage": {
+   "prompt_tokens": 167,
+   "total_tokens": 167
+  },
+  "error": null
+ },
+ "text_recovery": {
+  "status": 200,
+  "ok": true
+ },
+ "modalities_after": [
+  "text",
+  "image",
+  "audio"
+ ],
+ "exit_code": 0,
+ "multimodal_log": [
+  "ghost-ane-embed: wemm vision ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 blocks=12 original=96x96 resized=256x256 grid=16x16 patches=256 merged_tokens=64 preprocess_ms=0.584 patch_embed_ms=6.741 position_embed_ms=0.232 blocks_ms=202.950 merger_ms=6.317 vision_forward_ms=216.239 vision_total_ms=216.824",
+  "ghost-ane-embed: wemm multimodal request ok: tokens=74 chunks=2 image_tokens=64 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-w8a8+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.397 vision_ms=216.269 ane_forward_ms=346.755 total_ms=570.573 ane_layers=24 ane_kernels=384 ane_eval_ms=88.023 ane_pack_ms=54.959 ane_unpack_ms=62.981 cpu_aux_ms=137.782 embedding_lookup_ms=0.816 final_norm_pool_ms=0.011 other_ms=2.182 peak_rss_mb=1154.2",
+  "ghost-ane-embed: wemm audio ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=2.6707 samples=42732 decode_ms=10.751 features_ms=1145.990 conv_ms=34.485 whisper_ms=1949.879 qformer_ms=33.710 project_ms=1.606 audio_forward_ms=2019.680 audio_total_ms=3165.711"
+ ],
+ "kernel_log_count": 96,
+ "prepared_line": "ghost-ane-embed: wemm ANE trunk prepared: layers=24 (gdn=18 full_attention=6) kernels=96 profile=ane-w8a8+cpu-fp32 bucket=64 output_dim=1024 tokenizer_load_ms=225.6 weight_prepare_ms=990.1 ane_compile_ms=4498.4 ane_load_ms=716.2 total_prepare_ms=6934.5 peak_rss_mb=1092.2 cache_hit=true cache_enabled=1 cache_status=hit cache_key=1eb3b265d03c4e114f57d8ce1b2d6712390e6ecc5c4827d56e01edb79bc825d2 cache_lookup_ms=1.5 weights_hash_ms=0.0 cache_read_ms=169.4 cache_write_ms=0.0 source_weights_sha256=31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34 weight_precision=int8-per-output-channel-symmetric activation_precision=int8-per-input-channel-calibrated-symmetric-shared-unit-qdq-dequantized-to-fp16 weight_storage=int8-qweight+fp16-per-output-channel-scale+int8-zero-point-ane-weight-file-constexpr-affine-dequantize weight_quantization=constexpr_affine_dequantize-int8-symmetric-per-output-channel+mil-quantize-dequantize-int8-unit-scale-shared-kernel cached_weight_bytes=498417792 fp16_equivalent_weight_bytes=995229696 weight_blob_reduction_ratio=0.499193 activation_calibration=wemm-w8a8-cal-v2-852d82908d5ea27b activation_quant_kernels=3 ane_models=99"
+}
