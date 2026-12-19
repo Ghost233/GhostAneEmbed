@@ -1,0 +1,180 @@
+
+[T54d WeMM private-ANE tower reload: lazy default + explicit preload]
+ok   T54D-WEMM-LAZY-STARTUP-LAZY              default startup keeps WeMM vision/audio towers lazy and text trunk resident
+     input:    ghost-ane-embed -m <wemm> --modality-idle-timeout 2 --metrics -np 4 (startup stderr)
+     expected: preload-all requested=no preloaded_towers=[] lazy_unloaded_towers=[vision,audio]; both towers state=lazy-unloaded; idle timeout_seconds=2; no preloaded tower
+     actual:   preload_summary=yes; vision_lazy=yes; audio_lazy=yes; idle_config=yes
+ok   T54D-WEMM-LAZY-READY-TOWERS              lazy baseline reports available unloaded media towers and loaded text trunk
+     input:    GET /props and GET /metrics before any request lazy mode
+     expected: text loaded=yes; vision/audio available=yes loaded=no state=unloaded in both endpoints
+     actual:   props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=no state=unloaded}; audio{available=yes loaded=no state=unloaded}; metrics_ok=yes; memory_cross_check=yes
+ok   T54D-WEMM-LAZY-TEXT-BASELINE             text trunk serves 1024-d embedding without loading media towers
+     input:    POST /v1/embeddings {input:hello world} at ready
+     expected: HTTP 200, 1024 finite L2-ish bf16_prefix values, positive tokens; no wemm vision/audio tower lazy load in stderr delta
+     actual:   status=200; dims=1024; norm=0.999969; tokens=7; tower_load_in_delta=no
+ok   T54D-WEMM-LAZY-IMAGE                     image embedding succeeds against official reference; lazy load behavior
+     input:    POST /v1/embeddings {input:{image:square_gradient_96x96.png}}
+     expected: HTTP 200, 1024 finite values, cosine vs official CPU FP32 >= 0.999; vision lazy-loads, audio stays unloaded
+     actual:   status=200; dims=1024; norm=1.000250; tokens=70; reference_cos=0.999951209; lazy_pattern_ok=yes
+ok   T54D-WEMM-LAZY-IMAGE-STATE               after image request vision is loaded; audio follows lazy-or-preloaded state
+     input:    GET /props after image request
+     expected: text/vision loaded, audio available unloaded
+     actual:   text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=no state=unloaded}
+ok   T54D-WEMM-LAZY-AUDIO                     audio embedding succeeds against official reference; lazy load behavior
+     input:    POST /v1/embeddings {input:{audio:tone440_0.8s.wav}}
+     expected: HTTP 200, 1024 finite values, cosine vs official CPU FP32 >= 0.999; audio lazy-loads, no extra vision reload
+     actual:   status=200; dims=1024; norm=0.999824; tokens=162; reference_cos=0.999418283; lazy_pattern_ok=yes
+ok   T54D-WEMM-LAZY-AUDIO-STATE               after audio request all three towers are loaded
+     input:    GET /props after audio request
+     expected: text/vision/audio available=yes loaded=yes state=loaded
+     actual:   text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}
+ok   T54D-WEMM-LAZY-MIXED                     mixed interleaved image+audio+text sample matches official FP32 reference
+     input:    POST /v1/embeddings ordered parts: before <image square_gradient_96x96.png> between <audio tone440_0.8s.wav> after
+     expected: HTTP 200, 1024 finite values, prompt_tokens=226, cosine vs official CPU FP32 >= 0.999; no tower lazy load
+     actual:   status=200; dims=1024; tokens=226; reference_cos=0.999779938; lazy_load_in_delta=no
+ok   T54D-WEMM-LAZY-MEMORY-MEDIA-LOADED       loaded-towers memory observation cross-checks with independent libproc
+     input:    GET /metrics process RSS/footprint vs libproc proc_pid_rusage(pid) with vision+audio loaded
+     expected: metric and external RSS/footprint >0 and within max(25%, 64MiB)
+     actual:   metric_rss=1488437248 ext_rss=1488420864; metric_footprint=1452772664 ext_footprint=1452772664
+ok   T54D-WEMM-LAZY-IDLE-RELEASE              idle timer releases vision and audio towers while text trunk stays loaded
+     input:    wait more than --modality-idle-timeout 2 after last media request; poll GET /props
+     expected: vision/audio available=yes loaded=false state=unloaded; text available=yes loaded=true state=loaded
+     actual:   observed_in_s=2.02; props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=no state=unloaded}; audio{available=yes loaded=no state=unloaded}
+ok   T54D-WEMM-LAZY-IDLE-RELEASE-LOG          release log records unloading/unloaded transitions for both CPU towers
+     input:    service stderr after idle timer fires
+     expected: vision and audio loaded->unloading->unloaded and release summary released=[vision,audio]
+     actual:   vision_transition=yes; audio_transition=yes; summary=yes
+ok   T54D-WEMM-LAZY-IDLE-RELEASE-METRICS-MEMORY released state, metrics and independent memory observations are recorded
+     input:    GET /metrics after idle release; libproc proc_pid_rusage(pid)
+     expected: text loaded=1; vision/audio loaded=0 state=unloaded available=yes; RSS samples >0; metric/external cross-check; deltas vs loaded recorded (no direction assumed)
+     actual:   metrics_ok=yes; delta_ext_rss=-667189248; delta_ext_footprint=-745423448; cross_check=yes
+ok   T54D-WEMM-LAZY-TEXT-DURING-RELEASE       text requests remain continuously available and identical across media release
+     input:    background thread POST /v1/embeddings {input:hello world} every ~70ms across idle window, then one synchronous request
+     expected: at least one streamed request; every streamed response HTTP 200 1024 finite values identical to baseline
+     actual:   streamed_count=19; all_ok=yes; max_abs_vs_baseline=0.000000000
+ok   T54D-WEMM-LAZY-TEXT-AFTER-RELEASE        text embedding immediately after release is byte-identical to baseline
+     input:    POST /v1/embeddings {input:hello world} after /props shows vision/audio unloaded
+     expected: HTTP 200 1024 finite; body identical to pre-release baseline
+     actual:   status=200; identical=yes; max_abs=0.000000000
+ok   T54D-WEMM-LAZY-IMAGE-RELOAD              first image request after release transparently reloads vision and reproduces vector
+     input:    POST /v1/embeddings {input:{image:square_gradient_96x96.png}} after idle release
+     expected: HTTP 200 1024 finite; vision lazy-load log, no audio load; pre vs post cosine >=0.999999 max_abs <=1e-5; /props vision loaded audio unloaded
+     actual:   status=200; pre_vs_post_cos=1.000000000; max_abs=0.000000000; log_ok=yes; props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=no state=unloaded}
+ok   T54D-WEMM-LAZY-AUDIO-RELOAD              first audio request after release transparently reloads audio and reproduces vector
+     input:    POST /v1/embeddings {input:{audio:tone440_0.8s.wav}} after image reload
+     expected: HTTP 200 1024 finite; audio lazy-load log, no vision reload; pre vs post cosine >=0.999999 max_abs <=1e-5; /props all loaded
+     actual:   status=200; pre_vs_post_cos=1.000000000; max_abs=0.000000000; log_ok=yes; props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}
+ok   T54D-WEMM-LAZY-MIXED-RELOAD              mixed interleaved sample after reload reproduces pre-release vector with zero state pollution
+     input:    POST /v1/embeddings ordered parts before/image/between/audio/after after both towers reloaded
+     expected: HTTP 200 1024 finite prompt_tokens=226; pre vs post cosine >=0.999999 max_abs <=1e-5; no tower reload in delta
+     actual:   status=200; tokens=226; pre_vs_post_cos=1.000000000; max_abs=0.000000000; body_identical=yes
+ok   T54D-WEMM-LAZY-MEMORY-RELOADED           memory observation after reload cross-checks with libproc
+     input:    GET /metrics process RSS/footprint vs libproc after image+audio reloaded
+     expected: metric and external RSS/footprint >0 and close
+     actual:   metric_rss=1483849728 ext_rss=1483833344
+ok   T54D-WEMM-LAZY-CONCURRENT-BURST          concurrent image/audio/mixed/text requests racing idle deadline all succeed without deadlock/dangling refs
+     input:    5 concurrent POST /v1/embeddings (image, audio, mixed interleaved, text, image) with -np 4 started ~1.85s after reload activity (timeout 2s)
+     expected: all 5 HTTP 200 1024 finite; each vector identical to its pre-release baseline (max_abs <=1e-5); no hang
+     actual:   elapsed_ms=6176.2; release_events_before=1; after=1; [0:status=200,max_abs=0.000000000][1:status=200,max_abs=0.000000000][2:status=200,max_abs=0.000000000][3:status=200,max_abs=0.000000000][4:status=200,max_abs=0.000000000]
+ok   T54D-WEMM-LAZY-FINAL-IDLE-RELEASE        after concurrent traffic stops the idle timer releases both media towers again and keeps text loaded
+     input:    wait > --modality-idle-timeout 2 after burst; GET /props and stderr release events
+     expected: vision/audio available unloaded, text loaded; release events count >=2
+     actual:   observed_in_s=2.05; release_events=2; props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=no state=unloaded}; audio{available=yes loaded=no state=unloaded}
+ok   T54D-WEMM-LAZY-TEXT-FINAL                text embedding remains byte-identical after repeated media release/reload cycles
+     input:    POST /v1/embeddings {input:hello world} after final idle release
+     expected: HTTP 200 1024 finite; body identical to baseline
+     actual:   status=200; identical=yes
+ok   T54D-WEMM-LAZY-SHUTDOWN                  service exits cleanly with code 0 on SIGTERM to its exact child pid
+     input:    SIGTERM to exact ghost-ane-embed child pid
+     expected: WIFEXITED status 0
+     actual:   exit=0
+ok   T54D-WEMM-PRELOAD-STARTUP-PRELOAD        --preload-modalities prepares vision/audio towers and idle timer before readiness
+     input:    ghost-ane-embed -m <wemm> --preload-modalities --modality-idle-timeout 2 --metrics -np 4 (startup stderr)
+     expected: preload-all requested=yes preloaded_towers=[vision,audio]; both towers preload requested/ready state=preloaded; idle timeout_seconds=2 enabled=yes engine=wemm-private-ane
+     actual:   preload_summary=yes; vision_preloaded=yes; audio_preloaded=yes; idle_config=yes
+ok   T54D-WEMM-PRELOAD-READY-TOWERS           preloaded baseline reports all towers loaded
+     input:    GET /props and GET /metrics before any request preload mode
+     expected: text/vision/audio available=yes loaded=yes state=loaded in both endpoints
+     actual:   props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}; metrics_ok=yes; memory_cross_check=yes
+ok   T54D-WEMM-PRELOAD-TEXT-BASELINE          text trunk serves 1024-d embedding without loading media towers
+     input:    POST /v1/embeddings {input:hello world} at ready
+     expected: HTTP 200, 1024 finite L2-ish bf16_prefix values, positive tokens; no wemm vision/audio tower lazy load in stderr delta
+     actual:   status=200; dims=1024; norm=0.999969; tokens=7; tower_load_in_delta=no
+ok   T54D-WEMM-PRELOAD-IMAGE                  image embedding succeeds against official reference; preload load behavior
+     input:    POST /v1/embeddings {input:{image:square_gradient_96x96.png}}
+     expected: HTTP 200, 1024 finite values, cosine vs official CPU FP32 >= 0.999; no lazy tower load/compile
+     actual:   status=200; dims=1024; norm=1.000250; tokens=70; reference_cos=0.999951209; lazy_pattern_ok=yes
+ok   T54D-WEMM-PRELOAD-IMAGE-STATE            after image request vision is loaded; audio follows lazy-or-preloaded state
+     input:    GET /props after image request
+     expected: text/vision/audio loaded
+     actual:   text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}
+ok   T54D-WEMM-PRELOAD-AUDIO                  audio embedding succeeds against official reference; preload load behavior
+     input:    POST /v1/embeddings {input:{audio:tone440_0.8s.wav}}
+     expected: HTTP 200, 1024 finite values, cosine vs official CPU FP32 >= 0.999; no lazy tower load/compile
+     actual:   status=200; dims=1024; norm=0.999824; tokens=162; reference_cos=0.999418283; lazy_pattern_ok=yes
+ok   T54D-WEMM-PRELOAD-AUDIO-STATE            after audio request all three towers are loaded
+     input:    GET /props after audio request
+     expected: text/vision/audio available=yes loaded=yes state=loaded
+     actual:   text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}
+ok   T54D-WEMM-PRELOAD-MIXED                  mixed interleaved image+audio+text sample matches official FP32 reference
+     input:    POST /v1/embeddings ordered parts: before <image square_gradient_96x96.png> between <audio tone440_0.8s.wav> after
+     expected: HTTP 200, 1024 finite values, prompt_tokens=226, cosine vs official CPU FP32 >= 0.999; no tower lazy load
+     actual:   status=200; dims=1024; tokens=226; reference_cos=0.999779938; lazy_load_in_delta=no
+ok   T54D-WEMM-PRELOAD-MEMORY-MEDIA-LOADED    loaded-towers memory observation cross-checks with independent libproc
+     input:    GET /metrics process RSS/footprint vs libproc proc_pid_rusage(pid) with vision+audio loaded
+     expected: metric and external RSS/footprint >0 and within max(25%, 64MiB)
+     actual:   metric_rss=1496547328 ext_rss=1496530944; metric_footprint=1460194640 ext_footprint=1460194640
+ok   T54D-WEMM-PRELOAD-IDLE-RELEASE           idle timer releases vision and audio towers while text trunk stays loaded
+     input:    wait more than --modality-idle-timeout 2 after last media request; poll GET /props
+     expected: vision/audio available=yes loaded=false state=unloaded; text available=yes loaded=true state=loaded
+     actual:   observed_in_s=2.02; props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=no state=unloaded}; audio{available=yes loaded=no state=unloaded}
+ok   T54D-WEMM-PRELOAD-IDLE-RELEASE-LOG       release log records unloading/unloaded transitions for both CPU towers
+     input:    service stderr after idle timer fires
+     expected: vision and audio loaded->unloading->unloaded and release summary released=[vision,audio]
+     actual:   vision_transition=yes; audio_transition=yes; summary=yes
+ok   T54D-WEMM-PRELOAD-IDLE-RELEASE-METRICS-MEMORY released state, metrics and independent memory observations are recorded
+     input:    GET /metrics after idle release; libproc proc_pid_rusage(pid)
+     expected: text loaded=1; vision/audio loaded=0 state=unloaded available=yes; RSS samples >0; metric/external cross-check; deltas vs loaded recorded (no direction assumed)
+     actual:   metrics_ok=yes; delta_ext_rss=-667254784; delta_ext_footprint=-753336896; cross_check=yes
+ok   T54D-WEMM-PRELOAD-TEXT-DURING-RELEASE    text requests remain continuously available and identical across media release
+     input:    background thread POST /v1/embeddings {input:hello world} every ~70ms across idle window, then one synchronous request
+     expected: at least one streamed request; every streamed response HTTP 200 1024 finite values identical to baseline
+     actual:   streamed_count=18; all_ok=yes; max_abs_vs_baseline=0.000000000
+ok   T54D-WEMM-PRELOAD-TEXT-AFTER-RELEASE     text embedding immediately after release is byte-identical to baseline
+     input:    POST /v1/embeddings {input:hello world} after /props shows vision/audio unloaded
+     expected: HTTP 200 1024 finite; body identical to pre-release baseline
+     actual:   status=200; identical=yes; max_abs=0.000000000
+ok   T54D-WEMM-PRELOAD-IMAGE-RELOAD           first image request after release transparently reloads vision and reproduces vector
+     input:    POST /v1/embeddings {input:{image:square_gradient_96x96.png}} after idle release
+     expected: HTTP 200 1024 finite; vision lazy-load log, no audio load; pre vs post cosine >=0.999999 max_abs <=1e-5; /props vision loaded audio unloaded
+     actual:   status=200; pre_vs_post_cos=1.000000000; max_abs=0.000000000; log_ok=yes; props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=no state=unloaded}
+ok   T54D-WEMM-PRELOAD-AUDIO-RELOAD           first audio request after release transparently reloads audio and reproduces vector
+     input:    POST /v1/embeddings {input:{audio:tone440_0.8s.wav}} after image reload
+     expected: HTTP 200 1024 finite; audio lazy-load log, no vision reload; pre vs post cosine >=0.999999 max_abs <=1e-5; /props all loaded
+     actual:   status=200; pre_vs_post_cos=1.000000000; max_abs=0.000000000; log_ok=yes; props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}
+ok   T54D-WEMM-PRELOAD-MIXED-RELOAD           mixed interleaved sample after reload reproduces pre-release vector with zero state pollution
+     input:    POST /v1/embeddings ordered parts before/image/between/audio/after after both towers reloaded
+     expected: HTTP 200 1024 finite prompt_tokens=226; pre vs post cosine >=0.999999 max_abs <=1e-5; no tower reload in delta
+     actual:   status=200; tokens=226; pre_vs_post_cos=1.000000000; max_abs=0.000000000; body_identical=yes
+ok   T54D-WEMM-PRELOAD-MEMORY-RELOADED        memory observation after reload cross-checks with libproc
+     input:    GET /metrics process RSS/footprint vs libproc after image+audio reloaded
+     expected: metric and external RSS/footprint >0 and close
+     actual:   metric_rss=1515405312 ext_rss=1515405312
+ok   T54D-WEMM-PRELOAD-CONCURRENT-BURST       concurrent image/audio/mixed/text requests racing idle deadline all succeed without deadlock/dangling refs
+     input:    5 concurrent POST /v1/embeddings (image, audio, mixed interleaved, text, image) with -np 4 started ~1.85s after reload activity (timeout 2s)
+     expected: all 5 HTTP 200 1024 finite; each vector identical to its pre-release baseline (max_abs <=1e-5); no hang
+     actual:   elapsed_ms=9733.9; release_events_before=1; after=1; [0:status=200,max_abs=0.000000000][1:status=200,max_abs=0.000000000][2:status=200,max_abs=0.000000000][3:status=200,max_abs=0.000000000][4:status=200,max_abs=0.000000000]
+ok   T54D-WEMM-PRELOAD-FINAL-IDLE-RELEASE     after concurrent traffic stops the idle timer releases both media towers again and keeps text loaded
+     input:    wait > --modality-idle-timeout 2 after burst; GET /props and stderr release events
+     expected: vision/audio available unloaded, text loaded; release events count >=2
+     actual:   observed_in_s=2.04; release_events=2; props text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=no state=unloaded}; audio{available=yes loaded=no state=unloaded}
+ok   T54D-WEMM-PRELOAD-TEXT-FINAL             text embedding remains byte-identical after repeated media release/reload cycles
+     input:    POST /v1/embeddings {input:hello world} after final idle release
+     expected: HTTP 200 1024 finite; body identical to baseline
+     actual:   status=200; identical=yes
+ok   T54D-WEMM-PRELOAD-SHUTDOWN               service exits cleanly with code 0 on SIGTERM to its exact child pid
+     input:    SIGTERM to exact ghost-ane-embed child pid
+     expected: WIFEXITED status 0
+     actual:   exit=0
+
+44 checks, 0 failures

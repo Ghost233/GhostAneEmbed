@@ -868,9 +868,82 @@ std::vector<float> read_tensor(SafetensorsFile *weights, const std::string &name
 }
 }  // namespace
 
+namespace {
+// Shared config validation for both the eager load and the T54d header-only
+// probe so lazy availability is reported only for a truly supported tower.
+bool validate_wemm_vision_config_json(const std::string &model_dir, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  const Json root = Json::parse(read_text_file(model_dir + "/config.json"));
+  if (!root.contains("vision_config")) return fail("model config.json has no vision_config");
+  const Json &v = root.at("vision_config");
+  auto int_is = [&](const char *key, int expected) {
+    return v.contains(key) && v.at(key).is_number() && v.at(key).as_int() == expected;
+  };
+  if (v.contains("model_type") && v.at("model_type").as_string() != "qwen3_5") {
+    return fail("unsupported vision_config.model_type");
+  }
+  if (!int_is("depth", kWemmVisionDepth) || !int_is("hidden_size", kWemmVisionHidden) ||
+      !int_is("in_channels", kWemmImageChannels) ||
+      !int_is("intermediate_size", kWemmVisionIntermediate) ||
+      !int_is("num_heads", kWemmVisionHeads) || !int_is("out_hidden_size", kWemmVisionOutHidden) ||
+      !int_is("patch_size", kWemmImagePatchSize) ||
+      !int_is("spatial_merge_size", kWemmImageSpatialMergeSize) ||
+      !int_is("temporal_patch_size", kWemmImageTemporalPatchSize) ||
+      !int_is("num_position_embeddings", kWemmVisionPosRows)) {
+    return fail("unsupported WeMM vision_config geometry (expected Qwen3.5 0.9B vision tower)");
+  }
+  if (!v.contains("hidden_act") || v.at("hidden_act").as_string() != "gelu_pytorch_tanh") {
+    return fail("unsupported vision_config.hidden_act (expected gelu_pytorch_tanh)");
+  }
+  if (v.contains("deepstack_visual_indexes") && !v.at("deepstack_visual_indexes").as_array().empty()) {
+    return fail("vision deepstack indexes are not supported in this build");
+  }
+  auto root_int = [&](const char *key, int expected) {
+    return root.contains(key) && root.at(key).is_number() && root.at(key).as_int() == expected;
+  };
+  if (!root_int("image_token_id", kWemmImageTokenId) ||
+      !root_int("vision_start_token_id", kWemmVisionStartTokenId) ||
+      !root_int("vision_end_token_id", kWemmVisionEndTokenId) ||
+      !root_int("embedding_token_id", kWemmEmbeddingTokenId)) {
+    return fail("WeMM special token ids differ from the supported native template");
+  }
+  if (error) error->clear();
+  return true;
+}
+}  // namespace
+
 WemmVisionTower::WemmVisionTower() : impl_(std::make_unique<Impl>()) {}
 WemmVisionTower::~WemmVisionTower() = default;
 const WemmVisionLoadInfo &WemmVisionTower::load_info() const { return impl_->info; }
+
+bool WemmVisionTower::probe(const std::string &model_dir, WemmVisionLoadInfo *info, std::string *error) {
+  try {
+    std::string detail;
+    if (!wemm_vision_weights_present(model_dir, &detail)) {
+      if (error) *error = detail;
+      return false;
+    }
+    if (!validate_wemm_vision_config_json(model_dir, error)) return false;
+    WemmVisionLoadInfo load_info;
+    load_info.available = true;
+    load_info.state = "unloaded";
+    load_info.detail = "Qwen3.5 vision tower (12 blocks) + spatial merger 3072->3072->1024 present in read-only safetensors; CPU FP32 weights load lazily";
+    load_info.profile = "cpu-fp32";
+    load_info.compute_units = "cpu";
+    load_info.blocks = kWemmVisionDepth;
+    load_info.weight_tensors = 153;
+    load_info.weight_bytes_fp32 = 402371584;
+    if (info) *info = load_info;
+    if (error) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    if (error) *error = std::string("cannot probe WeMM vision weights: ") + e.what();
+    return false;
+  }
+}
 
 std::shared_ptr<const WemmVisionTower> WemmVisionTower::load(const std::string &model_dir,
                                                              std::string *error) {
@@ -880,40 +953,8 @@ std::shared_ptr<const WemmVisionTower> WemmVisionTower::load(const std::string &
   };
   const double start = now_ms();
   try {
-    const Json root = Json::parse(read_text_file(model_dir + "/config.json"));
-    if (!root.contains("vision_config")) return fail("model config.json has no vision_config");
-    const Json &v = root.at("vision_config");
-    auto int_is = [&](const char *key, int expected) {
-      return v.contains(key) && v.at(key).is_number() && v.at(key).as_int() == expected;
-    };
-    if (v.contains("model_type") && v.at("model_type").as_string() != "qwen3_5") {
-      return fail("unsupported vision_config.model_type");
-    }
-    if (!int_is("depth", kWemmVisionDepth) || !int_is("hidden_size", kWemmVisionHidden) ||
-        !int_is("in_channels", kWemmImageChannels) ||
-        !int_is("intermediate_size", kWemmVisionIntermediate) ||
-        !int_is("num_heads", kWemmVisionHeads) || !int_is("out_hidden_size", kWemmVisionOutHidden) ||
-        !int_is("patch_size", kWemmImagePatchSize) ||
-        !int_is("spatial_merge_size", kWemmImageSpatialMergeSize) ||
-        !int_is("temporal_patch_size", kWemmImageTemporalPatchSize) ||
-        !int_is("num_position_embeddings", kWemmVisionPosRows)) {
-      return fail("unsupported WeMM vision_config geometry (expected Qwen3.5 0.9B vision tower)");
-    }
-    if (!v.contains("hidden_act") || v.at("hidden_act").as_string() != "gelu_pytorch_tanh") {
-      return fail("unsupported vision_config.hidden_act (expected gelu_pytorch_tanh)");
-    }
-    if (v.contains("deepstack_visual_indexes") && !v.at("deepstack_visual_indexes").as_array().empty()) {
-      return fail("vision deepstack indexes are not supported in this build");
-    }
-    auto root_int = [&](const char *key, int expected) {
-      return root.contains(key) && root.at(key).is_number() && root.at(key).as_int() == expected;
-    };
-    if (!root_int("image_token_id", kWemmImageTokenId) ||
-        !root_int("vision_start_token_id", kWemmVisionStartTokenId) ||
-        !root_int("vision_end_token_id", kWemmVisionEndTokenId) ||
-        !root_int("embedding_token_id", kWemmEmbeddingTokenId)) {
-      return fail("WeMM special token ids differ from the supported native template");
-    }
+    std::string config_error;
+    if (!validate_wemm_vision_config_json(model_dir, &config_error)) return fail(config_error);
     SafetensorsFile weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
     std::shared_ptr<WemmVisionTower> tower(new WemmVisionTower());
     Impl &s = *tower->impl_;

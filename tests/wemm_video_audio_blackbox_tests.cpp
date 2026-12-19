@@ -471,7 +471,10 @@ Service spawn_service(const std::string &exe, const std::string &model_dir, cons
   remove_tree(home); fs::create_directories(home);
   s.log_path = work_dir + "/service-" + std::to_string(attempt) + ".log";
   const std::string out_path = work_dir + "/service-" + std::to_string(attempt) + ".stdout";
-  std::vector<std::string> args = {exe, "-m", model_dir, "--host", "127.0.0.1", "--port",
+  // T54d: media towers are lazy by default; these per-modality regressions
+  // explicitly preload them so startup/log assertions continue to cover the
+  // preloaded-then-served path.
+  std::vector<std::string> args = {exe, "-m", model_dir, "--preload-all", "--host", "127.0.0.1", "--port",
                                    std::to_string(s.port), "--cache-dir", cache_dir};
   const pid_t pid = ::fork();
   if (pid < 0) { std::perror("fork"); std::exit(2); }

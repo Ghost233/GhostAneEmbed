@@ -141,8 +141,13 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.alias = value;
     } else if (argument == "--metrics") {
       result.options.metrics = true;
-    } else if (argument == "--preload-all") {
+    } else if (argument == "--preload-all" || argument == "--preload-modalities") {
+      if (result.options.preload_all_explicit) {
+        result.error = "option '--preload-all' / '--preload-modalities' cannot be given more than once";
+        return result;
+      }
       result.options.preload_all = true;
+      result.options.preload_all_explicit = true;
     } else if (argument == "--idle-unload-seconds" || argument == "--modality-idle-timeout" ||
                argument.rfind("--idle-unload-seconds=", 0) == 0 ||
                argument.rfind("--modality-idle-timeout=", 0) == 0) {
@@ -802,18 +807,24 @@ std::string help_text() {
         "                             --self-check / --chunk-state-check).\n"
         "      --preload-all          Serving mode only (rejected with --self-check / --chunk-state-check,\n"
         "                             exit code 2). Explicitly preload every available media modality tower\n"
-        "                             (EmbeddingGemma 2 vision/audio) and the shared multimodal text bucket\n"
-        "                             before /health becomes ready, so the first media request performs no\n"
-        "                             tower compile/load. Default is disabled: media towers stay unloaded and\n"
-        "                             compile/load lazily on first use. Unavailable towers (for example a\n"
-        "                             text-only package or missing audio/vision resources) stay explicitly\n"
-        "                             reported as unavailable/no and are never claimed loaded or preloaded;\n"
-        "                             a failure preparing an available tower fails startup rather than\n"
-        "                             reporting ready. /props, /v1/models modality_towers and --metrics\n"
-        "                             loaded/info fields report the real lifecycle state.\n"
+        "                             (EmbeddingGemma 2 vision/audio and shared multimodal text bucket;\n"
+        "                             WeMM-Embedding-Omni vision/audio CPU towers) before /health becomes\n"
+        "                             ready, so the first media request performs no tower compile/load.\n"
+        "                             Default is disabled: media towers stay unloaded and compile/load\n"
+        "                             lazily on first use. --preload-modalities is accepted as a\n"
+        "                             compatibility alias; the option may be given at most once.\n"
+        "                             Unavailable towers (for example a text-only package or missing\n"
+        "                             audio/vision resources) stay explicitly reported as unavailable/no\n"
+        "                             and are never claimed loaded or preloaded; a failure preparing an\n"
+        "                             available tower fails startup rather than reporting ready. /props,\n"
+        "                             /v1/models modality_towers and --metrics loaded/info fields report\n"
+        "                             the real lifecycle state.\n"
         "      --idle-unload-seconds <seconds>\n"
         "                             Serving mode only (rejected with --self-check / --chunk-state-check /\n"
-        "                             --pack-only, exit code 2). Idle-unload EmbeddingGemma 2 media towers:\n"
+        "                             --pack-only, exit code 2). Idle-unload media towers for both model\n"
+        "                             families (EmbeddingGemma 2 Core ML vision/audio + shared embed_512;\n"
+        "                             WeMM-Embedding-Omni private ANE text trunk keeps running while its\n"
+        "                             CPU vision/audio towers are released and lazily reloaded):\n"
         "                             positive integer seconds 1-86400 enable automatic release; 0, off,\n"
         "                             disabled or none disable it (default: disabled, no automatic release).\n"
         "                             --modality-idle-timeout is accepted as a compatibility alias; the\n"
