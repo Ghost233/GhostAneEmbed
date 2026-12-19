@@ -1,0 +1,386 @@
+=== wemm_gguf_companion_tests (with real read-only files) ===
+
+[CLI --mmproj + --audio-mmproj dual companion mounting]
+ok   serving accepts -m text + -mm vision + --audio-mmproj audio
+ok   --pack-only accepts both --mmproj vision and --audio-mmproj audio
+ok   serving accepts --audio-mmproj alone (audio-only companion)
+ok   --audio-mmproj without -m rejected as usage error: option '--audio-mmproj' requires '-m' / '--model' naming a WeMM GGUF text pack
+ok   --audio-mmproj without value rejected: option '--audio-mmproj' requires a value
+ok   duplicate --audio-mmproj rejected as usage error: option '--audio-mmproj' cannot be given more than once
+ok   existing duplicate --mmproj rejection unchanged: option '--mmproj' cannot be given more than once
+ok   --audio-mmproj rejected outside serving/pack-only mode: option '--audio-mmproj' is only valid in serving mode
+ok   --audio-mmproj rejected in chunk-state mode: option '--audio-mmproj' is only valid in serving mode
+ok   --help documents --audio-mmproj, dual vision+audio mounting and preserves existing vision/audio honesty
+
+[companion resolver: classification, pairing and mismatch diagnostics]
+ok   no companion paths -> no towers
+ok   vision only via -mm
+ok   audio only via -mm (legacy single-resource semantics)
+ok   audio only via --audio-mmproj
+ok   vision via -mm + audio via --audio-mmproj -> both towers
+ok   audio.gguf passed to both -mm and --audio-mmproj rejected as duplicate audio -> WeMM GGUF companion resources rejected: both -mm/--mmproj '/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf' and --audio-mmproj '/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf' name WeMM audio GGUF projection resources (general.architecture=wemm_audio); pass the vision clip mmproj via -mm/--mmproj and the audio resou
+ok   vision mmproj passed to --audio-mmproj rejected as kind mismatch -> WeMM GGUF audio mmproj '/Volumes/外挂/cache/wemm-gguf-vision/mmproj.gguf' rejected: expected a WeMM audio GGUF projection resource (general.architecture=wemm_audio), but this file is a vision clip mmproj (general.architecture=clip); pass vision resources via -mm/--mmproj
+ok   vision via -mm + vision via --audio-mmproj rejected as kind mismatch -> WeMM GGUF audio mmproj '/Volumes/外挂/cache/wemm-gguf-vision/mmproj.gguf' rejected: expected a WeMM audio GGUF projection resource (general.architecture=wemm_audio), but this file is a vision clip mmproj (general.architecture=clip); pass vision resources via -mm/--mmproj
+ok   vision via -mm + language GGUF as --audio-mmproj rejected -> WeMM GGUF audio mmproj '/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf' rejected: unsupported WeMM GGUF vision mmproj: general.architecture='qwen35' (expected 'clip'); WeMM audio GGUF resource '/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf' rejected: unsupported WeMM audio GGUF arch
+ok   language GGUF as -mm rejected even with valid --audio-mmproj -> WeMM GGUF mmproj '/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf' rejected: unsupported WeMM GGUF vision mmproj: general.architecture='qwen35' (expected 'clip'); WeMM audio GGUF resource '/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf' rejected: unsupported WeMM audio GGUF architectu
+ok   missing --audio-mmproj file rejected naming path -> WeMM GGUF audio mmproj '/tmp/ghostane-t54b-tmp/ghostane-t54b-unit-42130/missing-audio.gguf' rejected: WeMM GGUF vision mmproj rejected: cannot open model file '/tmp/ghostane-t54b-tmp/ghostane-t54b-unit-42130/missing-audio.gguf': No such file or directory
+ok   non-GGUF --audio-mmproj rejected -> WeMM GGUF audio mmproj '/tmp/ghostane-t54b-tmp/ghostane-t54b-unit-42130/not-gguf.bin' rejected: WeMM GGUF vision mmproj rejected: '/tmp/ghostane-t54b-tmp/ghostane-t54b-unit-42130/not-gguf.bin' is not a GGUF file (bad magic)
+ok   truncated --audio-mmproj rejected -> WeMM GGUF audio mmproj '/tmp/ghostane-t54b-tmp/ghostane-t54b-unit-42130/truncated-audio.gguf' rejected: WeMM GGUF vision mmproj rejected: '/tmp/ghostane-t54b-tmp/ghostane-t54b-unit-42130/truncated-audio.gguf': unexpected end of file while reading GGUF metadata
+
+23 checks, 0 failures
+EXIT:0
+=== wemm_gguf_companion_tests (no env) ===
+
+[CLI --mmproj + --audio-mmproj dual companion mounting]
+ok   serving accepts -m text + -mm vision + --audio-mmproj audio
+ok   --pack-only accepts both --mmproj vision and --audio-mmproj audio
+ok   serving accepts --audio-mmproj alone (audio-only companion)
+ok   --audio-mmproj without -m rejected as usage error: option '--audio-mmproj' requires '-m' / '--model' naming a WeMM GGUF text pack
+ok   --audio-mmproj without value rejected: option '--audio-mmproj' requires a value
+ok   duplicate --audio-mmproj rejected as usage error: option '--audio-mmproj' cannot be given more than once
+ok   existing duplicate --mmproj rejection unchanged: option '--mmproj' cannot be given more than once
+ok   --audio-mmproj rejected outside serving/pack-only mode: option '--audio-mmproj' is only valid in serving mode
+ok   --audio-mmproj rejected in chunk-state mode: option '--audio-mmproj' is only valid in serving mode
+ok   --help documents --audio-mmproj, dual vision+audio mounting and preserves existing vision/audio honesty
+
+[companion resolver read-only real-file probe skipped; set GHOSTANE_T54B_* paths to run]
+
+10 checks, 0 failures
+EXIT:0
+=== wemm_vision_gguf_tests (with mmproj probe) ===
+
+[clip mmproj metadata]
+ok   official clip/mmproj container detected as a vision mmproj candidate
+ok   official WeMM-0.9B vision clip metadata accepted: 
+ok   accepted metadata clears the error diagnostic
+ok   qwen35 text pack metadata is not a vision mmproj candidate
+ok   mismatched architecture (qwen35 text pack as mmproj) rejected: unsupported WeMM GGUF vision mmproj: general.architecture='qwen35' (expected 'clip')
+ok   wemm_audio container is not a vision mmproj candidate
+ok   audio GGUF passed as vision mmproj rejected with architecture diagnostic
+ok   general.type != mmproj rejected: unsupported WeMM GGUF vision mmproj: general.type='model' (expected 'mmproj')
+ok   clip.has_vision_encoder=false (audio-only/other mmproj) rejected: unsupported WeMM GGUF vision mmproj: clip.has_vision_encoder=false (expected true)
+ok   missing clip.has_vision_encoder rejected: WeMM GGUF vision mmproj metadata 'clip.has_vision_encoder' is missing or not a boolean (expected true)
+ok   mismatched projector_type rejected: unsupported WeMM GGUF vision mmproj: clip.projector_type='mlp' (expected 'qwen3vl_merger')
+ok   clip.vision.projection_dim=768 rejected naming projection_dim: unsupported WeMM GGUF vision mmproj: clip.vision.projection_dim=768 (expected 1024)
+ok   clip.vision.image_size=1024 rejected naming image_size: unsupported WeMM GGUF vision mmproj: clip.vision.image_size=1024 (expected 768)
+ok   clip.vision.patch_size=14 rejected naming patch_size: unsupported WeMM GGUF vision mmproj: clip.vision.patch_size=14 (expected 16)
+ok   clip.vision.embedding_length=1024 rejected naming embedding_length: unsupported WeMM GGUF vision mmproj: clip.vision.embedding_length=1024 (expected 768)
+ok   clip.vision.feed_forward_length=4096 rejected naming feed_forward_length: unsupported WeMM GGUF vision mmproj: clip.vision.feed_forward_length=4096 (expected 3072)
+ok   clip.vision.block_count=24 rejected naming block_count: unsupported WeMM GGUF vision mmproj: clip.vision.block_count=24 (expected 12)
+ok   clip.vision.attention.head_count=16 rejected naming head_count: unsupported WeMM GGUF vision mmproj: clip.vision.attention.head_count=16 (expected 12)
+ok   clip.vision.spatial_merge_size=1 rejected naming spatial_merge_size: unsupported WeMM GGUF vision mmproj: clip.vision.spatial_merge_size=1 (expected 2)
+ok   mismatched layer_norm_epsilon rejected: unsupported WeMM GGUF vision mmproj: clip.vision.attention.layer_norm_epsilon=0.000100 (expected 0.000001)
+ok   clip.use_gelu=false rejected: unsupported WeMM GGUF vision mmproj: clip.use_gelu=false (expected true)
+ok   deepstack vision layers rejected: unsupported WeMM GGUF vision mmproj: deepstack vision layer 3 is enabled (deepstack is not supported in this build; expected all false)
+ok   mismatched clip.vision.image_mean rejected: unsupported WeMM GGUF vision mmproj: clip.vision.image_mean[2]=0.250000 (expected 0.500000)
+ok   malformed clip.vision.image_std rejected: WeMM GGUF vision mmproj metadata 'clip.vision.image_std' is missing or not a 3-element float array (expected [0.500000,0.500000,0.500000])
+
+[canonical <-> GGUF vision tensor mapping]
+ok   153 canonical vision tensors mapped (got 153)
+ok   unique canonical names (153) and raw GGUF tensor names (154 incl. patch temporal slice .1)
+ok   every canonical mapping has matching element count and type/quantization flags
+ok   50 quantizable matrices + 101 auxiliary norms/biases + 1 position table + 1 patch Conv3d tensor
+ok   patch Conv3d maps two [16,16,3,768] temporal slices into canonical [768,3,2,16,16]
+ok   both GGUF patch slice names resolve to the one canonical patch tensor
+ok   ViT block qkv maps GGUF ne [768,2304] to canonical [2304,768] matrix
+ok   ViT last block ffn_down maps to canonical MLP linear_fc2 [768,3072]
+ok   spatial merger maps mm.0/mm.2 to canonical linear_fc1/linear_fc2
+ok   merger LayerNorm maps v.post_ln as high-precision auxiliary
+
+[per-tensor type/shape rules]
+ok   2-D matrix weight type F32 accepted
+ok   2-D matrix weight type F16 accepted
+ok   2-D matrix weight type BF16 accepted
+ok   2-D matrix weight type Q8_0 accepted
+ok   2-D matrix weight type Q4_K accepted
+ok   2-D matrix weight type Q6_K accepted
+ok   2-D matrix weight type Q4_0 rejected: tensor 'v.blk.0.attn_qkv.weight' (canonical 'model.visual.blocks.0.attn.qkv.weight') has unsupported GGML type Q4_0 (expected F32, F16, BF16, Q8_0 or K-quant Q2_K..Q6_K)
+ok   wrong matrix shape rejected naming tensor, actual and expected shapes: tensor 'v.blk.0.attn_qkv.weight' (canonical 'model.visual.blocks.0.attn.qkv.weight') has shape [512, 2304], expected [768, 2304] ([2304, 768] canonical)
+ok   quantized v.blk.0.ln1.weight rejected as high-precision-only tensor: tensor 'v.blk.0.ln1.weight' (canonical 'model.visual.blocks.0.norm1.weight') is a high-precision norm/bias/position/patch tensor and must remain F32/F16/BF16; found Q8_0
+ok   quantized v.position_embd.weight rejected as high-precision-only tensor: tensor 'v.position_embd.weight' (canonical 'model.visual.pos_embed.weight') is a high-precision norm/bias/position/patch tensor and must remain F32/F16/BF16; found Q8_0
+ok   quantized v.patch_embd.weight rejected as high-precision-only tensor: tensor 'v.patch_embd.weight' (canonical 'model.visual.patch_embed.proj.weight') is a high-precision norm/bias/position/patch tensor and must remain F32/F16/BF16; found Q8_0
+ok   official F16 patch temporal slice accepted
+
+[CLI --mmproj validation and help]
+ok   --pack-only accepts -m text pack + --mmproj vision GGUF
+ok   serving -mm is accepted alongside -m
+ok   --mmproj without -m rejected as usage error: option '--mmproj' requires '-m' / '--model' naming a text model or WeMM GGUF text pack
+ok   duplicate --mmproj rejected as usage error: option '--mmproj' cannot be given more than once
+ok   --help documents WeMM GGUF --mmproj clip/qwen3vl_merger input and honest modalities
+
+[read-only probe official-mmproj-f16-f32: /Volumes/外挂/cache/wemm-gguf-vision/mmproj.gguf]
+ok   official-mmproj-f16-f32: validate_wemm_vision_gguf_file accepts read-only mmproj: 
+ok   official-mmproj-f16-f32: read_model succeeds: 
+ok   official-mmproj-f16-f32: 154 GGUF source tensors read
+ok   official-mmproj-f16-f32: source_dtype=f16+f32-mmproj (expected f16+f32-mmproj)
+ok   official-mmproj-f16-f32: manifest exposes format/source_dtype/type counts/153 canonical/154 GGUF mappings
+ok   official-mmproj-f16-f32: load_from_gguf succeeds: 
+ok   official-mmproj-f16-f32: load info honestly reports cpu-fp32, 12 blocks, 153/154 tensors, 402371584 FP32 bytes, source file/sha/sha256/clip/qwen3vl_merger
+
+58 checks, 0 failures
+EXIT:0
+=== wemm_gguf_audio_tests (with audio.gguf probe) ===
+
+[audio GGUF metadata/config validation]
+ok   wemm_audio architecture is recognized as candidate
+ok   valid wemm_audio protocol + config accepted: 
+ok   empty metadata is not an audio candidate
+ok   vision/other architecture rejected naming expected wemm_audio
+ok   missing general.architecture rejected
+ok   missing wemm.audio.protocol rejected
+ok   wrong protocol rejected with actual/expected diagnostic
+ok   missing wemm.audio.config rejected
+ok   malformed wemm.audio.config JSON rejected
+ok   malformed source_config_sha256 rejected
+ok   encoder_layers mismatch: WeMM audio GGUF config: unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)
+ok   d_model mismatch: WeMM audio GGUF config: unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)
+ok   mel bins mismatch: WeMM audio GGUF config: unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)
+ok   max positions mismatch: WeMM audio GGUF config: unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)
+ok   second_per_window mismatch: WeMM audio GGUF config: unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)
+ok   second_stride mismatch: WeMM audio GGUF config: unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)
+ok   activation_function mismatch: WeMM audio GGUF config: unsupported audio_config.activation_function (expected gelu)
+ok   scale_embedding true rejected: WeMM audio GGUF config: audio_config.scale_embedding=true is not supported
+ok   missing qformer_config rejected: WeMM audio GGUF config: audio_config has no qformer_config
+ok   qformer layers mismatch: WeMM audio GGUF config: unsupported WeMM qformer_config geometry (expected 2x768, 1 query, out 1024)
+ok   qformer query_length mismatch: WeMM audio GGUF config: unsupported WeMM qformer_config geometry (expected 2x768, 1 query, out 1024)
+ok   qformer out_hidden mismatch: WeMM audio GGUF config: unsupported WeMM qformer_config geometry (expected 2x768, 1 query, out 1024)
+ok   qformer hidden_act mismatch: WeMM audio GGUF config: unsupported qformer_config activation/position embedding settings
+
+[244-tensor canonical <-> official wemm_audio GGUF mapping]
+ok   mapping contains exactly 244 audio tensors (got 244)
+ok   every canonical name starts model.audio. and every GGUF name starts a.
+ok   canonical names and GGUF names are each unique
+ok   canonical and GGUF shapes have equal non-zero element counts
+ok   148 auxiliary high-precision tensors (biases/norm weights/q_tokens) and 96 2-D weights (got 148 auxiliary)
+ok   conv1.weight canonical [768,80,3] <-> GGUF [3,80,768] a.conv1.weight
+ok   conv1.bias official GGUF shape [1,768] maps to canonical [768] auxiliary tensor
+ok   embed_positions.weight canonical [1500,768] <-> GGUF [768,1500]
+ok   q_tokens canonical [1,1,768] <-> GGUF [768,1,1] high precision
+ok   audio_proj.weight canonical [1024,768] <-> GGUF [768,1024]
+ok   layers.11.fc2.weight canonical [768,3072] <-> GGUF [3072,768]
+ok   Whisper k_proj has weight only (no bias), matching official audio.gguf
+ok   qformer.bert.* compacts to a.qf.* in the GGUF mapping
+ok   Q-Former layer 1 cross-attention key weight maps to compact a.qf.* name
+
+[read-only audio GGUF inventory validation and diagnostics]
+ok   synthetic-full: accepted
+ok   missing-tensor: WeMM audio GGUF resource '/tmp/ghostane-t54b-tmp/ghostane-t44b-unit-Z8IO93/missing-tensor.gguf' rejected: WeMM audio GGUF resource is missing tensor 'a.audio_proj.bias' (canonical 'model.audio.audio_proj.bias')
+ok   extra-vision-tensor: WeMM audio GGUF resource '/tmp/ghostane-t54b-tmp/ghostane-t44b-unit-Z8IO93/extra-vision-tensor.gguf' rejected: WeMM audio GGUF resource contains unexpected tensor 'v.blk.0.attn_q.weight' (type F16); expected the exact 244-tensor wemm_audio inventory (vision/non-audio/extras are rejected)
+ok   wrong-shape: WeMM audio GGUF resource '/tmp/ghostane-t54b-tmp/ghostane-t44b-unit-Z8IO93/wrong-shape.gguf' rejected: tensor 'a.conv1.weight' (canonical 'model.audio.conv1.weight') has shape [3, 80, 512], expected [3, 80, 768] ([768, 80, 3] canonical)
+ok   quantized-bias-rejected: WeMM audio GGUF resource '/tmp/ghostane-t54b-tmp/ghostane-t44b-unit-Z8IO93/quantized-bias-rejected.gguf' rejected: tensor 'a.layer_norm.bias' (canonical 'model.audio.layer_norm.bias') is a norm/bias/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   unsupported-type: WeMM audio GGUF resource rejected: '/tmp/ghostane-t54b-tmp/ghostane-t44b-unit-Z8IO93/unsupported-type.gguf': GGUF tensor 'a.audio_proj.weight' has unsupported ggml type type_99 (code 99); GGUF import supports F32, F16, BF16, Q8_0 and K-quant Q2_K, Q3_K, Q4_K, Q5_K, Q6_K
+ok   quantized-q-tokens-rejected: WeMM audio GGUF resource '/tmp/ghostane-t54b-tmp/ghostane-t44b-unit-Z8IO93/quantized-q-tokens-rejected.gguf' rejected: tensor 'a.q_tokens' (canonical 'model.audio.q_tokens') is a norm/bias/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   wrong-architecture: WeMM audio GGUF resource '/tmp/ghostane-t54b-tmp/ghostane-t44b-unit-Z8IO93/wrong-architecture.gguf' rejected: unsupported WeMM audio GGUF architecture: general.architecture='qwen35' (expected 'wemm_audio' for an audio projection resource; vision mmproj/other GGUF packs are rejected by the audio importer)
+ok   wrong-protocol: WeMM audio GGUF resource '/tmp/ghostane-t54b-tmp/ghostane-t44b-unit-Z8IO93/wrong-protocol.gguf' rejected: unsupported WeMM audio GGUF protocol: wemm.audio.protocol='wemm_embedding_whisper30_qformer_v2' (expected 'wemm_embedding_whisper30_qformer_v1')
+ok   bad magic rejected: WeMM audio GGUF resource rejected: '/tmp/ghostane-t54b-tmp/ghostane-t44b-unit-Z8IO93/bad-magic.gguf' is not a GGUF file (bad magic)
+ok   truncated audio GGUF rejected: WeMM audio GGUF resource rejected: '/tmp/ghostane-t54b-tmp/ghostane-t44b-unit-Z8IO93/truncated.gguf': GGUF tensor 'a.audio_proj.bias' data range [216000864, 216004960) exceeds file size 216000864
+ok   missing --mmproj path rejected clearly: WeMM audio GGUF resource rejected: cannot open model file '/tmp/ghostane-t54b-tmp/ghostane-t44b-unit-Z8IO93/missing.gguf': No such file or directory
+ok   load_gguf rejects a non-audio GGUF (e.g. vision mmproj) clearly
+
+[audio GGUF decode reuse: F32/F16/Q8_0, shape and finite guards]
+ok   synthetic F16 q_proj GGUF written
+ok   synthetic F16 GGUF read-only mmap succeeds: 
+ok   F16 q_proj decoded row-major FP32 values widen exactly as expected
+ok   F32 conv1.bias GGUF shape [1,768] decodes to canonical 768 FP32 values
+ok   Q8_0 weight decodes through shared gguf::q8_0_dequantize path with exact block values
+ok   non-finite F16 payload rejected naming the tensor
+ok   wrong shape rejected naming both GGUF tensor and expected shape
+
+[official read-only audio.gguf probe: /Volumes/外挂/cache/wemm-gguf-audio/audio.gguf]
+ok   official audio.gguf mmap/header read succeeds: 
+ok   official 244-tensor wemm_audio inventory validates: 
+ok   official source dtype is f16-gguf (F16 weights + F32 aux)
+ok   official type counts F16=97, F32=147, total=244
+ok   every official audio.gguf tensor name resolves through the audio mapping
+ok   manifest details report architecture, protocol, source dtype, type counts and full 244 mapping
+ok   manifest records wemm.audio.config SHA-256 and upstream source_config_sha256
+ok   official decode model.audio.conv1.bias: 768 finite non-zero values
+ok   official decode model.audio.q_tokens: 768 finite non-zero values
+ok   official decode model.audio.embed_positions.weight: 1152000 finite non-zero values
+ok   official decode model.audio.layers.11.fc2.weight: 2359296 finite non-zero values
+ok   official decode model.audio.qformer.bert.encoder.layer.1.crossattention.self.key.weight: 589824 finite non-zero values
+ok   official decode model.audio.audio_proj.weight: 786432 finite non-zero values
+
+70 checks, 0 failures
+EXIT:0
+=== wemm_gguf_source_tests ===
+
+[GGUF qwen35 metadata -> WeMM config]
+ok   valid official qwen35 metadata accepted: 
+ok   geometry fields mapped from qwen35 metadata
+ok   recurrent_layers -> 18 linear_attention + 6 full_attention in official every-4th pattern
+ok   wemm.embedding_token_id and WeMM-0.9B bf16_prefix MRL contract populated
+ok   pooling/normalization/max_tokens/attention gate/rope contract populated
+ok   rope.freq_base and RMS epsilon carried from metadata
+ok   non-qwen35 architecture rejected: unsupported WeMM GGUF architecture: general.architecture='gemma-embedding2' (expected 'qwen35' for a WeMM-Embedding-Omni-0.9B GGUF text pack)
+ok   missing wemm.embedding_token_id rejected: GGUF metadata 'wemm.embedding_token_id' is missing or not an integer (expected the WeMM-Embedding-Omni-0.9B <embedding> token id 248077)
+ok   wrong block_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.block_count=23 (expected 24)
+ok   wrong embedding_length rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.embedding_length=512 (expected 1024)
+ok   wrong head_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.attention.head_count=16 (expected 8)
+ok   wrong ssm.group_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.group_count=8 (expected 16)
+ok   wrong ssm.inner_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.ssm.inner_size=1024 (expected 2048)
+ok   wrong rope.dimension_count rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.rope.dimension_count=128 (expected 64)
+ok   wrong vocab_size rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.vocab_size=151936 (expected 248078)
+ok   wrong full_attention_interval rejected: unsupported WeMM GGUF qwen35 architecture: qwen35.full_attention_interval=2 (expected 4)
+ok   recurrent pattern mismatch rejected: GGUF metadata 'qwen35.attention.recurrent_layers' pattern mismatch at layer 1: got 0 (expected 1 for the official every-4th full-attention pattern)
+ok   wrong recurrent array length rejected: GGUF metadata 'qwen35.attention.recurrent_layers' must list 24 booleans/integers
+ok   non-finite epsilon rejected: GGUF metadata 'qwen35.attention.layer_norm_rms_epsilon' is missing or not a finite float (expected 0.000001)
+ok   embedding_token_id outside vocab rejected: WeMM GGUF config: embedding_token_id out of range
+
+[Canonical WeMM <-> llama.cpp qwen35 GGUF tensor mapping]
+ok   mapping table lists all 320 WeMM-0.9B text-trunk tensors
+ok   canonical and GGUF names are unique and round-trip lookup resolves the same entry
+ok   embed_tokens -> token_embd.weight with reversed ne dims
+ok   final norm -> output_norm.weight
+ok   input/post-attention layernorms -> attn_norm/post_attention_norm
+ok   GDN quantized/attention projections mapped to qwen35 attn_qkv/attn_gate/ssm_beta/ssm_alpha/ssm_out
+ok   conv1d/A_log/dt_bias/gated norm mapped to ssm_conv1d/ssm_a/ssm_dt.bias/ssm_norm
+ok   full-attention q/k/v/o/q_norm/k_norm mapped to attn_q/attn_k/attn_v/attn_output/attn_q_norm/attn_k_norm
+ok   MLP gate/up/down mapped to ffn_gate/ffn_up/ffn_down
+ok   only zero-centered RMSNorm weights use +1 subtraction; gated ssm_norm stays direct; ssm_a uses log(-v)
+ok   non-text and off-pattern tensor names are not mapped
+
+[WemmWeightSource GGUF logical decoding + per-tensor transforms]
+ok   F32 attn_norm decoded through logical canonical name: 
+ok   RMSNorm +1 source offset subtracted exactly in FP32
+ok   describe reports canonical 1-D shape and source dtype
+ok   all-F32 synthetic tensor classifies as f32-gguf: f32-gguf
+ok   Qwen3_5RMSNormGated ssm_norm.weight is read directly without subtracting one
+ok   ssm_a decoded: 
+ok   ssm_a -exp(A_log) inverted to A_log within FP32 exp/log rounding
+ok   non-negative ssm_a rejected as invalid llama.cpp qwen35 -exp(A_log) transform: tensor 'blk.1.ssm_a' (canonical 'model.language_model.layers.1.linear_attn.A_log') ssm_a transform requires finite negative -exp(A_log) values; found 1.000000
+ok   F16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   F16 classification = f16-gguf, got f16-gguf
+ok   BF16 2-D tensor decoded exactly and reversed GGUF dims treated row-major: 
+ok   BF16 classification = bf16-gguf, got bf16-gguf
+ok   Q8_0 blocks decoded through gguf::q8_0_dequantize row-major canonical shape: 
+ok   Q8_0 classification = q8_0-gguf, got q8_0-gguf
+ok   row_to_float32 decodes only the requested Q8_0 canonical row
+ok   q2_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q2_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q2_k-gguf classification matches, got q2_k-gguf
+ok   q3_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q3_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q3_k-gguf classification matches, got q3_k-gguf
+ok   q4_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q4_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q4_k-gguf classification matches, got q4_k-gguf
+ok   q5_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q5_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q5_k-gguf classification matches, got q5_k-gguf
+ok   q6_k-gguf golden first two super-blocks decoded exactly through logical MLP down projection: 
+ok   q6_k-gguf remaining zero-scaled super-blocks decode to zero across full matrix
+ok   q6_k-gguf classification matches, got q6_k-gguf
+ok   quantized auxiliary/norm tensor rejected with tensor name and high-precision requirement: tensor 'blk.0.ssm_norm.weight' (canonical 'model.language_model.layers.0.linear_attn.norm.weight') is a norm/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   shape mismatch rejected naming tensor, expected and actual: tensor 'blk.0.attn_norm.weight' (canonical 'model.language_model.layers.0.input_layernorm.weight') has shape [512], expected [1024] ([1024] canonical)
+ok   missing mapped tensor rejected naming GGUF tensor: WeMM GGUF text pack is missing tensor 'blk.1.attn_norm.weight' (canonical 'model.language_model.layers.1.input_layernorm.weight')
+
+[GGUF text-pack inventory validation + mixed source_dtype]
+ok   metadata-only synthetic GGUF opens read-only: 
+ok   config parsed from metadata-only GGUF: 
+ok   inventory rejects missing text-trunk tensors naming token_embd.weight: WeMM GGUF text pack is missing tensor 'token_embd.weight' (canonical 'model.language_model.embed_tokens.weight')
+ok   synthetic media GGUF opens: 
+ok   vision/media tensor rejected as non-text outside T26 language pack scope: WeMM GGUF text pack contains unsupported non-text or extra tensor 'model.visual.blocks.0.attn.qkv.weight' (type BF16); T26 imports text-trunk language packs only (vision/audio/media tensors are rejected)
+ok   mixed Q6_K + BF16 + F32 synthetic model opens: 
+ok   mixed source_dtype summarises quantized tensor types as q6_k-gguf (embedding stays BF16), got q6_k-gguf
+ok   mixed K layout reports actual composition q4_k+q6_k-gguf, got q4_k+q6_k-gguf
+
+[WeMM GGUF source_dtype IndexSignature isolation across 5 bf16_prefix dimensions]
+ok   default BF16 safetensors keeps the legacy preimage without source_dtype
+ok   BF16 GGUF preimage appends |source_dtype=bf16-gguf
+ok   Q6_K GGUF preimage appends |source_dtype=q6_k-gguf
+ok   all 5 MRL dimensions (64/128/256/512/1024) isolate BF16 safetensors / BF16 GGUF / Q6_K GGUF / mixed K
+ok   explicit fp16 adds requested_quant after GGUF source_dtype
+
+[WeMM tokenizer from GGUF tokenizer.ggml.* metadata]
+ok   synthetic tokenizer metadata GGUF reads: 
+ok   tokenizer built from GGUF metadata: 
+ok   embedding token id and vocab size derived from tokenizer metadata
+ok   prompt template uses added special tokens and BPE merge 'a b' -> id 3, trailing <embedding>
+ok   longest added-token match recognizes <embedding> and appends trailing marker
+ok   unknown tokenizer.ggml.pre rejected: WeMM GGUF tokenizer.ggml.pre is missing or not 'qwen35'
+ok   unsupported tokenizer model rejected: WeMM GGUF tokenizer.ggml.model is missing or not 'gpt2'
+ok   missing <embedding> token rejected: WeMM GGUF tokenizer.ggml.tokens has no <embedding> token
+ok   token_type size mismatch rejected: WeMM GGUF tokenizer.ggml.token_type must be an integer array matching tokens (22 entries)
+ok   malformed merge rejected: WeMM GGUF tokenizer.ggml.merges[0] is malformed (expected 'left right' joined by a single space)
+ok   eos/embedding disagreement rejected: WeMM GGUF tokenizer.ggml.eos_token_id must equal the <embedding> token id 21
+
+88 checks, 0 failures
+EXIT:0
+=== wemm_interleave_tests ===
+
+[canonical placeholder parsing and native rendering]
+ok   ordered image/audio/image canonical prompt parses: 
+ok   parser preserves exact sequence order and raw text segments around placeholders
+ok   mixed image+audio block has no timestamps and exact <|audio_pad|> count
+ok   render strips each text segment and expands image/audio blocks in order
+ok   swapped image/audio positions parse in the new placeholder order
+ok   swapped prompt renders audio block before image block
+ok   missing placeholders for ordered media are rejected with counts
+ok   adjacent markers without text parse into adjacent media tokens
+ok   adjacent media blocks render with no spurious text
+ok   placeholder order that disagrees with ordered media is rejected
+ok   unreferenced trailing media are rejected
+ok   extra placeholders beyond ordered media are rejected
+ok   pair parses
+ok   render rejects fewer prepared images than placeholders
+ok   render rejects fewer prepared audio blocks than placeholders
+ok   render rejects extra prepared images
+
+[interleaved 3-D MRoPE positions with sequential audio]
+ok   two images with interleaved audio block build positions: 
+ok   first image block occupies T=3 with H/W 3..4 (2x2 merged grid)
+ok   vision_end, audio markers/pads and following text advance 1-D sequentially on T/H/W
+ok   second image block gets its own 3x3 MRoPE grid at base 13
+ok   trailing vision_end, text and <embedding> resume from max(grid)+1 sequentially
+ok   single-image grid prefix/grid/tail positions match official formula
+ok   image_pad total mismatch against grids rejected
+ok   temporal grid_t != 1 rejected for still-image interleaving
+ok   odd grid dimension rejected
+ok   sequence not ending in <embedding> rejected
+ok   video pad token in image/audio interleaved positions rejected
+ok   image block without preceding vision_start rejected
+
+28 checks, 0 failures
+EXIT:0
+=== pack_only_tests ===
+
+[CLI --pack-only]
+ok   --pack-only with model and cache dir parses
+ok   --pack-only sets pack_only
+ok   --pack-only preserves model and cache dir options
+ok   --pack-only without -m/--model is a usage error (exit 2)
+ok   --ane-quant fp16 is accepted in --pack-only mode and bound to the cache key
+ok   --ane-quant w8a16 is accepted in --pack-only mode and bound to the isolated cache key
+ok   --ane-quant w4a16 is accepted in --pack-only mode and bound to the isolated cache key
+ok   --ane-quant w8a8 is accepted in --pack-only mode and bound to the cache key
+ok   unknown --ane-quant value remains an explicit exit-2 rejection in --pack-only
+ok   --pack-only and --self-check are mutually exclusive
+ok   --pack-only and --chunk-state-check are mutually exclusive
+ok   --embedding is rejected with --pack-only as serving-only
+ok   --embeddings is rejected with --pack-only as serving-only
+ok   --metrics is rejected with --pack-only as serving-only
+ok   --alias is rejected with --pack-only as serving-only
+ok   --api-key is rejected with --pack-only as serving-only
+ok   --mmproj is accepted with --pack-only so explicit media packs are validated
+ok   --port is parsed but ignored by --pack-only (no listener is created)
+ok   --help documents --pack-only offline preparation, JSON output, no listening and warm reuse
+
+[cache entry invalidation for incomplete packs]
+ok   synthetic fingerprint
+ok   sibling entry staging prepared
+ok   sibling entry published
+ok   target entry staging prepared
+ok   manifest built before invalidation
+ok   target entry published
+ok   published target entry validates as hit before invalidation
+ok   invalidate_coreml_cache_entry succeeds
+ok   invalidation removes manifest.json so the pack is no longer marked valid
+ok   invalidation removes the cached artifact directory
+ok   invalidated entry is a miss, never a hit
+ok   invalidation leaves sibling cache entries untouched
+ok   invalidation is idempotent on an absent entry
+ok   invalidation is a no-op for an absent cache root
+
+33 checks, 0 failures
+EXIT:0

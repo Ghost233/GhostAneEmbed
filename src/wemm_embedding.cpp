@@ -190,9 +190,9 @@ struct WemmEmbeddingEngine::Impl {
   std::shared_ptr<const WemmVisionTower> vision;
   std::shared_ptr<const WemmAudioTower> audio;
   std::string model_dir;
-  std::string mmproj;
+  std::string vision_mmproj;
+  std::string audio_mmproj;
   bool gguf_source = false;
-  WemmGgufMmprojKind mmproj_kind = WemmGgufMmprojKind::kInvalid;
   MetricsRegistry *metrics = nullptr;
   std::shared_ptr<ModalityIdleController> idle;
   mutable std::mutex state_mutex;
@@ -263,8 +263,8 @@ bool WemmEmbeddingEngine::Impl::ensure_vision_loaded(std::string *error, bool pr
   const double start = now_ms();
   std::string load_error;
   std::shared_ptr<const WemmVisionTower> loaded =
-      (gguf_source && mmproj_kind == WemmGgufMmprojKind::kVision)
-          ? WemmVisionTower::load_from_gguf(mmproj, &load_error)
+      (gguf_source && !vision_mmproj.empty())
+          ? WemmVisionTower::load_from_gguf(vision_mmproj, &load_error)
           : WemmVisionTower::load(model_dir, &load_error);
   if (!loaded) {
     if (metrics != nullptr) metrics->set_modality_tower("vision", "unloaded", true);
@@ -319,7 +319,7 @@ bool WemmEmbeddingEngine::Impl::ensure_audio_loaded(std::string *error, bool pre
   const double start = now_ms();
   std::string load_error;
   std::shared_ptr<const WemmAudioTower> loaded =
-      (gguf_source && mmproj_kind == WemmGgufMmprojKind::kAudio) ? WemmAudioTower::load_gguf(mmproj, &load_error)
+      (gguf_source && !audio_mmproj.empty()) ? WemmAudioTower::load_gguf(audio_mmproj, &load_error)
                                        : WemmAudioTower::load(model_dir, &load_error);
   if (!loaded) {
     if (metrics != nullptr) metrics->set_modality_tower("audio", "unloaded", true);
@@ -454,6 +454,61 @@ WemmGgufMmprojKind classify_and_validate_wemm_mmproj(const std::string &path, st
   return WemmGgufMmprojKind::kInvalid;
 }
 
+bool resolve_wemm_gguf_companions(const std::string &mmproj, const std::string &audio_mmproj,
+                                  WemmGgufCompanions *out, std::string *error) {
+  WemmGgufCompanions resolved;
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (mmproj.empty() && audio_mmproj.empty()) {
+    if (out != nullptr) *out = resolved;
+    return true;
+  }
+  if (audio_mmproj.empty()) {
+    std::string detail;
+    const WemmGgufMmprojKind kind = classify_and_validate_wemm_mmproj(mmproj, &detail);
+    if (kind == WemmGgufMmprojKind::kInvalid) {
+      return fail("WeMM GGUF mmproj '" + mmproj + "' rejected: " +
+                  (detail.empty() ? std::string("invalid or unsupported GGUF resource") : detail));
+    }
+    if (kind == WemmGgufMmprojKind::kVision) resolved.vision_mmproj = mmproj;
+    else resolved.audio_mmproj = mmproj;
+    if (out != nullptr) *out = resolved;
+    return true;
+  }
+  std::string audio_error;
+  const WemmGgufMmprojKind audio_kind = classify_and_validate_wemm_mmproj(audio_mmproj, &audio_error);
+  if (audio_kind == WemmGgufMmprojKind::kInvalid) {
+    return fail("WeMM GGUF audio mmproj '" + audio_mmproj + "' rejected: " +
+                (audio_error.empty() ? std::string("invalid or unsupported GGUF resource") : audio_error));
+  }
+  if (audio_kind != WemmGgufMmprojKind::kAudio) {
+    return fail("WeMM GGUF audio mmproj '" + audio_mmproj +
+                "' rejected: expected a WeMM audio GGUF projection resource "
+                "(general.architecture=wemm_audio), but this file is a vision clip mmproj "
+                "(general.architecture=clip); pass vision resources via -mm/--mmproj");
+  }
+  resolved.audio_mmproj = audio_mmproj;
+  if (!mmproj.empty()) {
+    std::string vision_error;
+    const WemmGgufMmprojKind kind = classify_and_validate_wemm_mmproj(mmproj, &vision_error);
+    if (kind == WemmGgufMmprojKind::kInvalid) {
+      return fail("WeMM GGUF mmproj '" + mmproj + "' rejected: " +
+                  (vision_error.empty() ? std::string("invalid or unsupported GGUF resource") : vision_error));
+    }
+    if (kind == WemmGgufMmprojKind::kAudio) {
+      return fail("WeMM GGUF companion resources rejected: both -mm/--mmproj '" + mmproj +
+                  "' and --audio-mmproj '" + audio_mmproj +
+                  "' name WeMM audio GGUF projection resources (general.architecture=wemm_audio); "
+                  "pass the vision clip mmproj via -mm/--mmproj and the audio resource via --audio-mmproj");
+    }
+    resolved.vision_mmproj = mmproj;
+  }
+  if (out != nullptr) *out = resolved;
+  return true;
+}
+
 std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     const WemmEmbeddingOptions &options, std::string *error) {
   auto fail = [&](const std::string &message) -> std::shared_ptr<const WemmEmbeddingEngine> {
@@ -467,15 +522,16 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     return fail("option '--mmproj' is only supported for EmbeddingGemma 2 models and WeMM GGUF text packs; "
                 "WeMM safetensors model directories already carry their vision/audio weights in model.safetensors");
   }
+  if (!gguf_source && !options.audio_mmproj.empty()) {
+    return fail("option '--audio-mmproj' is only supported for WeMM GGUF text packs; WeMM safetensors "
+                "model directories already carry their vision/audio weights in model.safetensors");
+  }
   std::string validation_error;
-  WemmGgufMmprojKind mmproj_kind = WemmGgufMmprojKind::kInvalid;
+  WemmGgufCompanions companions;
   if (gguf_source) {
     if (!validate_wemm_gguf_file(options.model_dir, &validation_error)) return fail(validation_error);
-    if (!options.mmproj.empty()) {
-      mmproj_kind = classify_and_validate_wemm_mmproj(options.mmproj, &validation_error);
-      if (mmproj_kind == WemmGgufMmprojKind::kInvalid) {
-        return fail("WeMM GGUF mmproj '" + options.mmproj + "' rejected: " + validation_error);
-      }
+    if (!resolve_wemm_gguf_companions(options.mmproj, options.audio_mmproj, &companions, &validation_error)) {
+      return fail(validation_error);
     }
   } else if (!validate_wemm_model_directory(options.model_dir, &validation_error)) {
     return fail(validation_error);
@@ -528,7 +584,17 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   std::size_t context_limit = 0;
   std::string context_error;
   try {
-    const WemmConfig early_config = load_wemm_config(options.model_dir);
+    // T54b: a WeMM GGUF text pack is a single self-contained file; its config
+    // comes from qwen35.* metadata (as in WemmAneModel), never model_dir/config.json.
+    WemmConfig early_config;
+    if (gguf_source) {
+      std::string gguf_config_error;
+      if (!wemm_gguf_load_config(options.model_dir, &early_config, &gguf_config_error)) {
+        return fail("invalid WeMM model configuration: " + gguf_config_error);
+      }
+    } else {
+      early_config = load_wemm_config(options.model_dir);
+    }
     if (!resolve_wemm_context_limit(options.ctx_size, early_config.max_tokens, &context_limit,
                                     &context_error)) {
       return fail(context_error);
@@ -625,13 +691,14 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   }
   s.model = std::move(model);
   s.model_dir = options.model_dir;
-  s.mmproj = options.mmproj;
+  s.vision_mmproj = companions.vision_mmproj;
+  s.audio_mmproj = companions.audio_mmproj;
   s.gguf_source = gguf_source;
-  s.mmproj_kind = mmproj_kind;
   s.metrics = options.metrics;
 
-  // T54d + T44a: safetensors vision uses capability probing (lazy unloaded by
-  // default); GGUF clip mmproj loads its verified metadata + tensor inventory.
+  // T54d + T44a + T54b: safetensors vision uses capability probing (lazy unloaded
+  // by default); GGUF clip mmproj (optionally paired with --audio-mmproj) loads
+  // its verified metadata + tensor inventory.
   std::string vision_detail;
   auto adopt_vision = [&](std::shared_ptr<const WemmVisionTower> vision) {
     const WemmVisionLoadInfo &v = vision->load_info();
@@ -683,15 +750,18 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
       s.info.vision_detail = vision_detail;
       s.info.vision_source_format = "none";
     }
-  } else if (mmproj_kind == WemmGgufMmprojKind::kVision) {
+  } else if (gguf_source && !companions.vision_mmproj.empty()) {
     std::string vision_load_error;
-    std::shared_ptr<const WemmVisionTower> vision = WemmVisionTower::load_from_gguf(options.mmproj, &vision_load_error);
+    std::shared_ptr<const WemmVisionTower> vision =
+        WemmVisionTower::load_from_gguf(companions.vision_mmproj, &vision_load_error);
     if (!vision) return fail("WeMM GGUF vision mmproj preparation failed: " + vision_load_error);
     adopt_vision(std::move(vision));
   } else {
     s.info.vision_available = false;
     s.info.vision_state = "unavailable";
-    s.info.vision_detail = "text-only WeMM GGUF language pack (or audio-only --mmproj) has no vision tower; image/video requests return HTTP 501";
+    s.info.vision_detail = gguf_source
+        ? "text-only WeMM GGUF language pack (or audio-only --mmproj/--audio-mmproj) has no vision tower; image/video requests return HTTP 501"
+        : (vision_detail.empty() ? "no vision weights are present (model.visual.* tensors missing)" : vision_detail);
     s.info.vision_source_format = "none";
     s.info.vision_source_file.clear();
     s.info.vision_source_sha256.clear();
@@ -702,9 +772,9 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     s.info.vision_tensor_type_counts.clear();
   }
 
-  // T41/T44b: audio tower capability probe from the read-only safetensors
-  // directory or the independent -mm/--mmproj GGUF resource. Loaded lazily as
-  // CPU FP32; the private-ANE text trunk is unaffected by tower residency.
+  // T41/T44b/T54b: audio tower capability probe from the read-only safetensors
+  // directory or the independent -mm/--mmproj / --audio-mmproj GGUF resource.
+  // Loaded lazily as CPU FP32; the private-ANE text trunk is unaffected.
   std::string audio_detail;
   std::string audio_resource_sha256;
   auto copy_audio_info = [&](const WemmAudioLoadInfo &a) {
@@ -729,22 +799,22 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     s.info.audio_peak_rss_bytes = a.peak_rss_bytes;
     s.info.audio_load_ms = a.load_ms;
   };
-  if (gguf_source && mmproj_kind == WemmGgufMmprojKind::kAudio) {
+  if (gguf_source && !companions.audio_mmproj.empty()) {
     if (s.tokenizer.token_text(kWemmAudioStartTokenId) != "<|audio_start|>" ||
         s.tokenizer.token_text(kWemmAudioTokenId) != "<|audio_pad|>" ||
         s.tokenizer.token_text(kWemmAudioEndTokenId) != "<|audio_end|>") {
       return fail("WeMM GGUF text pack does not define the native audio marker tokens <|audio_start|>(" +
                   std::to_string(kWemmAudioStartTokenId) + "), <|audio_pad|>(" + std::to_string(kWemmAudioTokenId) +
                   "), <|audio_end|>(" + std::to_string(kWemmAudioEndTokenId) +
-                  ") required by the --mmproj audio GGUF resource");
+                  ") required by the -mm/--mmproj or --audio-mmproj audio GGUF resource");
     }
     WemmAudioLoadInfo probe_info;
     std::string probe_error;
-    if (!WemmAudioTower::probe_gguf(options.mmproj, &probe_info, &probe_error)) {
+    if (!WemmAudioTower::probe_gguf(companions.audio_mmproj, &probe_info, &probe_error)) {
       return fail(std::string("WeMM audio tower preparation failed: ") + probe_error);
     }
     copy_audio_info(probe_info);
-    audio_resource_sha256 = sha256_file(options.mmproj);
+    audio_resource_sha256 = sha256_file(companions.audio_mmproj);
   } else if (!gguf_source && wemm_audio_weights_present(options.model_dir, &audio_detail)) {
     WemmAudioLoadInfo probe_info;
     std::string probe_error;
@@ -758,7 +828,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     s.info.audio_detail = gguf_source
         ? (s.info.vision_available
                ? "WeMM GGUF vision mmproj contains clip visual projection tensors only; no audio tower weights are present"
-               : "no audio tower is loaded: WeMM GGUF text packs contain text-trunk tensors only and no -mm/--mmproj <audio.gguf> resource was provided")
+               : "no audio tower is loaded: WeMM GGUF text packs contain text-trunk tensors only and no -mm/--mmproj <audio.gguf> resource was provided (or --audio-mmproj <audio.gguf>)")
         : audio_detail;
   }
 
@@ -829,20 +899,28 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     s.metadata.weight_source_files = {{path_basename(options.model_dir), weights_sha}};
     if (s.vision) {
       const WemmVisionLoadInfo &v = s.vision->load_info();
-      std::string mmproj_key = v.source_file.empty() ? path_basename(options.mmproj) : v.source_file;
+      std::string mmproj_key = v.source_file.empty() ? path_basename(companions.vision_mmproj) : v.source_file;
       if (mmproj_key == path_basename(options.model_dir)) mmproj_key = "mmproj/" + mmproj_key;
       s.metadata.weight_source_files.emplace_back(mmproj_key, v.source_sha256);
     }
-    if (s.info.audio_available && !options.mmproj.empty()) {
-      if (audio_resource_sha256.empty()) audio_resource_sha256 = sha256_file(options.mmproj);
-      s.metadata.weight_source_files.push_back({path_basename(options.mmproj), audio_resource_sha256});
+    if (s.info.audio_available && !companions.audio_mmproj.empty()) {
+      if (audio_resource_sha256.empty()) audio_resource_sha256 = sha256_file(companions.audio_mmproj);
+      std::string audio_key = path_basename(companions.audio_mmproj);
+      if (audio_key == path_basename(options.model_dir)) audio_key = "audio/" + audio_key;
+      for (const auto &entry : s.metadata.weight_source_files) {
+        if (entry.first == audio_key) {
+          audio_key = "audio/" + path_basename(companions.audio_mmproj);
+          break;
+        }
+      }
+      s.metadata.weight_source_files.push_back({audio_key, audio_resource_sha256});
       AudioResourceMetadata &audio = s.metadata.audio_resource;
       audio.present = true;
       audio.format = s.info.audio_format;
       audio.architecture = s.info.audio_architecture;
       audio.protocol = s.info.audio_protocol;
       audio.source_dtype = s.info.audio_source_dtype;
-      audio.file = path_basename(options.mmproj);
+      audio.file = path_basename(companions.audio_mmproj);
       audio.sha256 = audio_resource_sha256;
       audio.config_sha256 = s.info.audio_config_sha256;
       audio.source_config_sha256 = s.info.audio_source_config_sha256;
@@ -2202,7 +2280,7 @@ EmbedResultKind WemmEmbeddingEngine::embed_audio_request(const MultimodalRequest
     if (error) {
       *error = "audio input is not available: no WeMM audio tower is loaded (a WeMM safetensors model directory "
                "is missing model.audio.* weights, or a WeMM GGUF text pack was started without "
-               "-mm/--mmproj <audio.gguf>); other modalities remain available";
+               "-mm/--mmproj <audio.gguf> or --audio-mmproj <audio.gguf>); other modalities remain available";
     }
     return EmbedResultKind::kNotImplemented;
   }
