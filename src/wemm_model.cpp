@@ -147,19 +147,28 @@ WemmModel::WemmModel(const std::string &model_dir) : model_dir_(model_dir) {
   config_ = load_wemm_config(model_dir);
   weights_path_ = model_dir + "/model.safetensors";
   weights_ = SafetensorsFile::open_readonly(weights_path_);
+  std::string source_error;
+  source_ = WemmWeightSource::open(model_dir_, weights_, &source_error);
+  if (!source_) throw std::runtime_error("WeMM weight source: " + source_error);
   embed_name_ = "model.language_model.embed_tokens.weight";
 
-  auto expect2d = [&](const std::string &name, std::int64_t rows, std::int64_t cols) {
-    const SafetensorInfo &info = weights_.info(name);
-    if (info.shape.size() != 2 || info.shape[0] != rows || info.shape[1] != cols) {
+  auto expectShape = [&](const std::string &name, const std::vector<std::int64_t> &expected) {
+    std::vector<std::int64_t> shape;
+    std::string error;
+    if (!source_->describe(name, nullptr, &shape, &error)) throw std::runtime_error(error);
+    if (shape != expected) {
       throw std::runtime_error("tensor '" + name + "' has unexpected shape");
     }
   };
-  auto expect1d = [&](const std::string &name, std::int64_t cols) {
-    const SafetensorInfo &info = weights_.info(name);
-    if (info.shape.size() != 1 || info.shape[0] != cols) {
-      throw std::runtime_error("tensor '" + name + "' has unexpected shape");
-    }
+  auto expect2d = [&](const std::string &name, std::int64_t rows, std::int64_t cols) {
+    expectShape(name, {rows, cols});
+  };
+  auto expect1d = [&](const std::string &name, std::int64_t cols) { expectShape(name, {cols}); };
+  auto load = [&](const std::string &name) {
+    std::vector<float> values;
+    std::string error;
+    if (!source_->to_float32(name, &values, &error)) throw std::runtime_error(error);
+    return values;
   };
 
   const int H = config_.hidden_size;
@@ -175,11 +184,11 @@ WemmModel::WemmModel(const std::string &model_dir) : model_dir_(model_dir) {
     expect2d(lname + "mlp.gate_proj.weight", config_.intermediate_size, H);
     expect2d(lname + "mlp.up_proj.weight", config_.intermediate_size, H);
     expect2d(lname + "mlp.down_proj.weight", H, config_.intermediate_size);
-    w.input_layernorm = weights_.to_float32(lname + "input_layernorm.weight");
-    w.post_attention_layernorm = weights_.to_float32(lname + "post_attention_layernorm.weight");
-    w.mlp_gate = weights_.to_float32(lname + "mlp.gate_proj.weight");
-    w.mlp_up = weights_.to_float32(lname + "mlp.up_proj.weight");
-    w.mlp_down = weights_.to_float32(lname + "mlp.down_proj.weight");
+    w.input_layernorm = load(lname + "input_layernorm.weight");
+    w.post_attention_layernorm = load(lname + "post_attention_layernorm.weight");
+    w.mlp_gate = load(lname + "mlp.gate_proj.weight");
+    w.mlp_up = load(lname + "mlp.up_proj.weight");
+    w.mlp_down = load(lname + "mlp.down_proj.weight");
     if (w.type == "linear_attention") {
       const int key_dim = config_.linear_num_key_heads * config_.linear_key_head_dim;
       const int value_dim = config_.linear_num_value_heads * config_.linear_value_head_dim;
@@ -189,23 +198,19 @@ WemmModel::WemmModel(const std::string &model_dir) : model_dir_(model_dir) {
       expect2d(lname + "linear_attn.in_proj_b.weight", config_.linear_num_value_heads, H);
       expect2d(lname + "linear_attn.in_proj_a.weight", config_.linear_num_value_heads, H);
       expect2d(lname + "linear_attn.out_proj.weight", H, value_dim);
-      const SafetensorInfo &conv = weights_.info(lname + "linear_attn.conv1d.weight");
-      if (conv.shape.size() != 3 || conv.shape[0] != conv_dim || conv.shape[1] != 1 ||
-          conv.shape[2] != config_.linear_conv_kernel_dim) {
-        throw std::runtime_error("tensor '" + lname + "linear_attn.conv1d.weight' has unexpected shape");
-      }
+      expectShape(lname + "linear_attn.conv1d.weight", {conv_dim, 1, config_.linear_conv_kernel_dim});
       expect1d(lname + "linear_attn.A_log", config_.linear_num_value_heads);
       expect1d(lname + "linear_attn.dt_bias", config_.linear_num_value_heads);
       expect1d(lname + "linear_attn.norm.weight", config_.linear_value_head_dim);
-      w.in_proj_qkv = weights_.to_float32(lname + "linear_attn.in_proj_qkv.weight");
-      w.in_proj_z = weights_.to_float32(lname + "linear_attn.in_proj_z.weight");
-      w.in_proj_b = weights_.to_float32(lname + "linear_attn.in_proj_b.weight");
-      w.in_proj_a = weights_.to_float32(lname + "linear_attn.in_proj_a.weight");
-      w.conv1d = weights_.to_float32(lname + "linear_attn.conv1d.weight");
-      w.a_log = weights_.to_float32(lname + "linear_attn.A_log");
-      w.dt_bias = weights_.to_float32(lname + "linear_attn.dt_bias");
-      w.gdn_norm = weights_.to_float32(lname + "linear_attn.norm.weight");
-      w.out_proj = weights_.to_float32(lname + "linear_attn.out_proj.weight");
+      w.in_proj_qkv = load(lname + "linear_attn.in_proj_qkv.weight");
+      w.in_proj_z = load(lname + "linear_attn.in_proj_z.weight");
+      w.in_proj_b = load(lname + "linear_attn.in_proj_b.weight");
+      w.in_proj_a = load(lname + "linear_attn.in_proj_a.weight");
+      w.conv1d = load(lname + "linear_attn.conv1d.weight");
+      w.a_log = load(lname + "linear_attn.A_log");
+      w.dt_bias = load(lname + "linear_attn.dt_bias");
+      w.gdn_norm = load(lname + "linear_attn.norm.weight");
+      w.out_proj = load(lname + "linear_attn.out_proj.weight");
     } else {
       const int q_out = config_.num_attention_heads * config_.head_dim * 2;
       const int kv_out = config_.num_key_value_heads * config_.head_dim;
@@ -215,17 +220,17 @@ WemmModel::WemmModel(const std::string &model_dir) : model_dir_(model_dir) {
       expect2d(lname + "self_attn.o_proj.weight", H, config_.num_attention_heads * config_.head_dim);
       expect1d(lname + "self_attn.q_norm.weight", config_.head_dim);
       expect1d(lname + "self_attn.k_norm.weight", config_.head_dim);
-      w.q_proj = weights_.to_float32(lname + "self_attn.q_proj.weight");
-      w.k_proj = weights_.to_float32(lname + "self_attn.k_proj.weight");
-      w.v_proj = weights_.to_float32(lname + "self_attn.v_proj.weight");
-      w.o_proj = weights_.to_float32(lname + "self_attn.o_proj.weight");
-      w.q_norm = weights_.to_float32(lname + "self_attn.q_norm.weight");
-      w.k_norm = weights_.to_float32(lname + "self_attn.k_norm.weight");
+      w.q_proj = load(lname + "self_attn.q_proj.weight");
+      w.k_proj = load(lname + "self_attn.k_proj.weight");
+      w.v_proj = load(lname + "self_attn.v_proj.weight");
+      w.o_proj = load(lname + "self_attn.o_proj.weight");
+      w.q_norm = load(lname + "self_attn.q_norm.weight");
+      w.k_norm = load(lname + "self_attn.k_norm.weight");
     }
   }
   const std::string norm_name = "model.language_model.norm.weight";
   expect1d(norm_name, H);
-  final_norm_weight_ = weights_.to_float32(norm_name);
+  final_norm_weight_ = load(norm_name);
 }
 
 namespace {
@@ -473,7 +478,11 @@ void WemmModel::forward(const std::vector<int> &input_ids, WemmForwardTrace &tra
   // Token embedding via mmap row lookup (BF16 -> FP32 widening per row).
   std::vector<float> hidden(static_cast<std::size_t>(L) * H);
   for (int t = 0; t < L; ++t) {
-    const std::vector<float> row = weights_.row_to_float32(embed_name_, input_ids[t]);
+    std::vector<float> row;
+    std::string row_error;
+    if (!source_->row_to_float32(embed_name_, input_ids[t], &row, &row_error)) {
+      throw std::runtime_error(row_error);
+    }
     std::copy(row.begin(), row.end(), hidden.begin() + static_cast<std::size_t>(t) * H);
   }
   trace.token_embeddings = hidden;
@@ -544,7 +553,11 @@ void WemmModel::process_chunk(const std::vector<int> &chunk_ids, WemmChunkState 
   const bool capture = trace != nullptr && capture_hidden_states;
   std::vector<float> hidden(static_cast<std::size_t>(C) * H);
   for (int t = 0; t < C; ++t) {
-    const std::vector<float> row = weights_.row_to_float32(embed_name_, chunk_ids[static_cast<std::size_t>(t)]);
+    std::vector<float> row;
+    std::string row_error;
+    if (!source_->row_to_float32(embed_name_, chunk_ids[static_cast<std::size_t>(t)], &row, &row_error)) {
+      throw std::runtime_error(row_error);
+    }
     std::copy(row.begin(), row.end(), hidden.begin() + static_cast<std::size_t>(t) * H);
   }
   if (capture) trace->token_embeddings.insert(trace->token_embeddings.end(), hidden.begin(), hidden.end());

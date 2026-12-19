@@ -1,0 +1,94 @@
+{
+  "format": "ghostane-embed-coreml-cache-manifest/1",
+  "cache_key": "f3284e962bd6275e3070c9708df24acfc670b369e3f4f369e9720f14ce3beefa",
+  "created_at": "2026-12-18T23:14:47Z",
+  "source": {
+    "sha256": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+    "files": [
+      {
+        "path": "1_Pooling/config.json",
+        "bytes": 90,
+        "sha256": "8759bdf7c77efc7df7723f64856a593c8943b71ee38baf2a88771fbaf78438f9"
+      },
+      {
+        "path": "2_Normalize/config.json",
+        "bytes": 97,
+        "sha256": "cdb09dfca347a56aa2d691744e38d5ad3c7cbc2834e7181272b9a15328b82524"
+      },
+      {
+        "path": "README.md",
+        "bytes": 22234,
+        "sha256": "2c058c304c68221f1de80979594036eff3972b2bce686bb7b0f43621a6b0b011"
+      },
+      {
+        "path": "config.json",
+        "bytes": 4455,
+        "sha256": "b8f1e9931b57fbc054acdb445c41765d55b0074c58d145fa82839941ad1b5bb3"
+      },
+      {
+        "path": "config_sentence_transformers.json",
+        "bytes": 1565,
+        "sha256": "031e56a498d33c349ab489a21885bcfe25b4fcba841149dc99e1e90d4a7c28f5"
+      },
+      {
+        "path": "model.safetensors",
+        "bytes": 1488915288,
+        "sha256": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+      },
+      {
+        "path": "modules.json",
+        "bytes": 413,
+        "sha256": "3d02572a0455b832de67fb8e63a54981bc7e8b46e337c95e917bd8122a533bfd"
+      },
+      {
+        "path": "tokenizer.json",
+        "bytes": 32170510,
+        "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+      },
+      {
+        "path": "tokenizer_config.json",
+        "bytes": 1599,
+        "sha256": "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874"
+      }
+    ]
+  },
+  "config": {
+    "model_name": "embeddinggemma-2-audio",
+    "function_name": "audio_512",
+    "bucket_tokens": 512,
+    "compute_units": "cpuAndNeuralEngine",
+    "profile": "fp16",
+    "requested_quant": "original",
+    "converter_version": "native-audio-mlprogram-fp16-v1",
+    "os_version": ""
+  },
+  "artifact": {
+    "directory": "EmbeddingGemma2Audio.mlpackage",
+    "file_count": 3,
+    "bytes": 586790378,
+    "files": [
+      {
+        "path": "Data/com.apple.CoreML/model.mlmodel",
+        "bytes": 372673,
+        "sha256": "a9474fc0ee8afe6425e0652a252513ffb3e617de41dcb7ec77c576b01ff0c393"
+      },
+      {
+        "path": "Data/com.apple.CoreML/weights/weight.bin",
+        "bytes": 586417088,
+        "sha256": "ca72661f4ca0cd7cd6f191e5eeb6b5f9f1ecc1cc07f1380e5f1e40cf65baea2e"
+      },
+      {
+        "path": "Manifest.json",
+        "bytes": 617,
+        "sha256": "d1e7de8b974456250e398a86cdb62b9c2bfc6fd41bc63da63c311a3a386d1dc3"
+      }
+    ]
+  },
+  "generated_files": [
+    {
+      "path": "conversion_report.json",
+      "bytes": 1032,
+      "sha256": "58792068641ae1c2b6ca6d2e62e9c1018dd2ffea46ede24ce9369d042d33f776"
+    }
+  ]
+}

@@ -19,6 +19,7 @@
 #include "quant_selection.h"
 #include "wemm_tokenizer.h"
 #include "wemm_audio.h"
+#include "wemm_mlx_source.h"
 #include "wemm_task_prompt.h"
 #include "wemm_vision.h"
 #include "wemm_weights.h"
@@ -99,13 +100,31 @@ bool validate_wemm_model_directory(const std::string &model_dir, std::string *er
                   std::string(name) + "' in '" + model_dir + "'");
     }
   }
+  WemmConfig config;
   try {
-    (void)load_wemm_config(model_dir);
+    config = load_wemm_config(model_dir);
   } catch (const std::exception &e) {
     return fail(std::string("invalid WeMM model configuration: ") + e.what());
   }
   try {
-    (void)SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    const SafetensorsFile weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    std::string inventory_error;
+    if (wemm_mlx_config_present(model_dir)) {
+      WemmMlxQuantizationPlan plan;
+      std::string plan_error;
+      if (!wemm_mlx_load_plan(model_dir, &plan, &plan_error)) {
+        return fail("invalid WeMM MLX affine quantization config: " + plan_error);
+      }
+      const WemmWeightSource source(weights, plan);
+      if (!source.validate_mlx_inventory(config, &inventory_error)) {
+        return fail("invalid MLX affine WeMM source: " + inventory_error);
+      }
+    } else {
+      const WemmWeightSource source(weights);
+      if (!source.validate_dense_inventory(config, &inventory_error)) {
+        return fail("invalid WeMM safetensors source: " + inventory_error);
+      }
+    }
   } catch (const std::exception &e) {
     return fail(std::string("read-only WeMM safetensors source rejected: ") + e.what());
   }
@@ -140,6 +159,11 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   if (!validate_wemm_model_directory(options.model_dir, &validation_error)) {
     return fail(validation_error);
   }
+  if (!ane_quant_supported_for_backend(AneQuantBackend::kWemmAnE, options.quant)) {
+    return fail(std::string("option '--ane-quant ") + ane_quant_mode_name(options.quant) +
+                "' is not supported by the WeMM ANE backend; implemented modes for WeMM are '" +
+                ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) + "' (w8a16 is Core ML EmbeddingGemma 2 only)");
+  }
   const double total_start = now_ms();
   std::shared_ptr<WemmEmbeddingEngine> engine(new WemmEmbeddingEngine());
   Impl &s = *engine->impl_;
@@ -162,6 +186,11 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
 
   if (!ane_quant_is_implemented(options.quant)) {
     return fail("requested --ane-quant mode is not implemented by this build");
+  }
+  if (!ane_quant_supported_for_backend(AneQuantBackend::kWemmAnE, options.quant)) {
+    return fail("option '--ane-quant " + std::string(ane_quant_mode_name(options.quant)) +
+                "' is not supported by the WeMM private ANE backend (implemented modes for WeMM are " +
+                ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) + ")");
   }
   // T32: explicit auto needs the read-only input version (the same aggregate
   // /props reports as weight_source_sha256) before resolving the cache key and
@@ -211,7 +240,11 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.info.requested_quant = quant_policy.requested_quant;
   s.info.source_dtype = prepare.source_dtype;
   s.info.effective_profile = quant_policy.effective_profile;
-  s.info.weight_conversion = quant_policy.weight_conversion;
+  s.info.weight_conversion =
+      prepare.weight_conversion.empty() ? quant_policy.weight_conversion : prepare.weight_conversion;
+  s.info.weight_precision = prepare.weight_precision;
+  s.info.activation_precision = prepare.activation_precision;
+  s.info.weight_storage = prepare.weight_storage;
   if (s.tokenizer.embedding_token_id() != cfg.embedding_token_id) {
     return fail("tokenizer <embedding> id " + std::to_string(s.tokenizer.embedding_token_id()) +
                 " does not match config embedding_token_id " + std::to_string(cfg.embedding_token_id));
@@ -312,7 +345,14 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.requested_quant = quant_policy.requested_quant;
   s.metadata.source_dtype = prepare.source_dtype;
   s.metadata.effective_profile = quant_policy.effective_profile;
-  s.metadata.weight_conversion = quant_policy.weight_conversion;
+  s.metadata.weight_conversion = s.info.weight_conversion;
+  s.metadata.weight_precision = !prepare.weight_precision.empty() ? prepare.weight_precision : quant_policy.weight_precision;
+  s.metadata.activation_precision =
+      !prepare.activation_precision.empty() ? prepare.activation_precision : quant_policy.activation_precision;
+  s.metadata.weight_quantization = quant_policy.weight_quantization;
+  if (options.quant == AneQuantMode::kW8A16) {
+    s.metadata.weight_storage = prepare.weight_storage;
+  }
   s.metadata.quant_selection = quant_resolution.selection;
   s.metadata.function_name = "wemm_ane_24l_64";
   s.metadata.bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
@@ -349,43 +389,51 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.info.peak_rss_mb = peak_rss_mb();
   std::fprintf(stderr,
                "%s: wemm ANE trunk prepared: layers=%d (gdn=%d full_attention=%d) kernels=%d "
-               "profile=ane-fp16+cpu-fp32 bucket=%d output_dim=%d tokenizer_load_ms=%.1f "
+               "profile=%s bucket=%d output_dim=%d tokenizer_load_ms=%.1f "
                "weight_prepare_ms=%.1f ane_compile_ms=%.1f ane_load_ms=%.1f total_prepare_ms=%.1f "
                "peak_rss_mb=%.1f cache_hit=%s cache_enabled=%d cache_status=%s cache_key=%s "
                "cache_lookup_ms=%.1f weights_hash_ms=%.1f cache_read_ms=%.1f cache_write_ms=%.1f "
-               "source_weights_sha256=%s\n",
+               "source_weights_sha256=%s weight_precision=%s activation_precision=%s weight_storage=%s "
+               "cached_weight_bytes=%zu fp16_equivalent_weight_bytes=%zu weight_blob_reduction_ratio=%.6f\n",
                kProgramName, prepare.layers, prepare.gdn_layers, prepare.full_attention_layers,
-               prepare.kernel_count, kWemmShortBucketTokens, cfg.output_dimension,
+               prepare.kernel_count, s.info.effective_profile.c_str(), kWemmShortBucketTokens, cfg.output_dimension,
                s.info.tokenizer_load_ms, prepare.weight_prepare_ms, prepare.ane_compile_ms,
                prepare.ane_load_ms, s.info.total_prepare_ms, s.info.peak_rss_mb,
                prepare.cache_hit ? "true" : "false", prepare.cache_enabled ? 1 : 0,
                prepare.cache_status.c_str(),
                prepare.cache_key.empty() ? "none" : prepare.cache_key.c_str(), prepare.cache_lookup_ms,
                prepare.weights_hash_ms, prepare.cache_read_ms, prepare.cache_write_ms,
-               prepare.source_weights_sha256.empty() ? "none" : prepare.source_weights_sha256.c_str());
+               prepare.source_weights_sha256.empty() ? "none" : prepare.source_weights_sha256.c_str(),
+               prepare.weight_precision.c_str(), prepare.activation_precision.c_str(),
+               prepare.weight_storage.c_str(), prepare.cached_weight_bytes,
+               prepare.fp16_equivalent_weight_bytes, prepare.weight_blob_reduction_ratio);
   for (std::size_t i = 0; i < prepare.kernels.size(); ++i) {
     const WemmKernelStat &k = prepare.kernels[i];
     std::fprintf(stderr,
-                 "%s: wemm kernel %03zu/%03d %-24s %4d->%4d L=%d compile_ms=%.1f load_ms=%.1f\n",
+                 "%s: wemm kernel %03zu/%03d %-24s %4d->%4d L=%d compile_ms=%.1f load_ms=%.1f "
+                 "weight_precision=%s cached_weight_bytes=%zu fp16_equivalent_weight_bytes=%zu\n",
                  kProgramName, i + 1, prepare.kernel_count, k.tag.c_str(), k.input_features,
-                 k.output_features, k.spatial_length, k.compile_ms, k.load_ms);
+                 k.output_features, k.spatial_length, k.compile_ms, k.load_ms, k.weight_precision.c_str(),
+                 k.cached_weight_bytes, k.fp16_equivalent_weight_bytes);
   }
   std::fprintf(stderr,
-               "%s: wemm ANE kernels: device=ane+cpu profile=ane-fp16+cpu-fp32 trunk_ane="
+               "%s: wemm ANE kernels: device=ane+cpu profile=%s trunk_ane="
                "24_layers_all_linear_mlp gdn_state_dtype=fp32 cpu_aux=gdn_recurrence_attention_softmax_rope_rmsnorm_gate_residual_"
-               "embedding_lookup_pooling formal_ane_success=true\n",
-               kProgramName);
+               "embedding_lookup_pooling formal_ane_success=true weight_precision=%s activation_precision=%s\n",
+               kProgramName, s.info.effective_profile.c_str(), prepare.weight_precision.c_str(),
+               prepare.activation_precision.c_str());
   if (s.info.vision_available) {
     std::fprintf(stderr,
                  "%s: wemm vision tower: state=loaded available=yes profile=%s compute_units=%s "
                  "device_scope=vision_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 "
                  "blocks=%d hidden=%d out_hidden=%d weight_tensors=%zu weight_bytes_fp32=%zu "
                  "load_ms=%.1f peak_rss_mb=%.1f modalities=[text,image] "
-                 "text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32\n",
+                 "text_trunk=device=privateANE+CPU profile=%s\n",
                  kProgramName, s.info.vision_profile.c_str(), s.info.vision_compute_units.c_str(),
                  s.info.vision_blocks, kWemmVisionHidden, kWemmVisionOutHidden,
                  s.info.vision_weight_tensors, s.info.vision_weight_bytes_fp32, s.info.vision_load_ms,
-                 static_cast<double>(s.info.vision_peak_rss_bytes) / (1024.0 * 1024.0));
+                 static_cast<double>(s.info.vision_peak_rss_bytes) / (1024.0 * 1024.0),
+                 s.info.effective_profile.c_str());
   } else {
     std::fprintf(stderr,
                  "%s: wemm vision tower: state=unavailable available=no reason=\"%s\" "
@@ -399,12 +447,13 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                  "device_scope=audio_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 "
                  "whisper_layers=%d qformer_layers=%d hidden=%d out_hidden=%d weight_tensors=%zu "
                  "weight_bytes_fp32=%zu load_ms=%.1f peak_rss_mb=%.1f modalities=[text,image,audio] "
-                 "text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32\n",
+                 "text_trunk=device=privateANE+CPU profile=%s\n",
                  kProgramName, s.info.audio_profile.c_str(), s.info.audio_compute_units.c_str(),
                  s.info.audio_whisper_layers, s.info.audio_qformer_layers, kWemmAudioWhisperHidden,
                  kWemmAudioOutputHidden, s.info.audio_weight_tensors, s.info.audio_weight_bytes_fp32,
                  s.info.audio_load_ms,
-                 static_cast<double>(s.info.audio_peak_rss_bytes) / (1024.0 * 1024.0));
+                 static_cast<double>(s.info.audio_peak_rss_bytes) / (1024.0 * 1024.0),
+                 s.info.effective_profile.c_str());
   } else {
     std::fprintf(stderr,
                  "%s: wemm audio tower: state=unavailable available=no reason=\"%s\" "
@@ -414,9 +463,11 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   }
   std::fprintf(stderr,
                "%s: wemm ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
-               "profile=ane-fp16+cpu-fp32 weight_conversion=%s\n",
+               "profile=%s weight_conversion=%s weight_precision=%s activation_precision=%s weight_storage=%s\n",
                kProgramName, s.info.requested_quant.c_str(), s.info.source_dtype.c_str(),
-               s.info.effective_profile.c_str(), s.info.weight_conversion.c_str());
+               s.info.effective_profile.c_str(), s.info.effective_profile.c_str(),
+               s.info.weight_conversion.c_str(), prepare.weight_precision.c_str(),
+               prepare.activation_precision.c_str(), prepare.weight_storage.c_str());
   std::fprintf(stderr,
                "%s: wemm task prompts: source=config_sentence_transformers.json configured=%zu "
                "mode=raw/query/document+prompt_name\n",
@@ -537,12 +588,13 @@ EmbedResultKind WemmEmbeddingEngine::forward_short_locked(const std::vector<int>
                "%s: wemm request ok: tokens=%d dim=%d ane_layers=%d ane_kernels=%d "
                "tokenize_ms=%.3f forward_ms=%.3f total_ms=%.3f ane_eval_ms=%.3f ane_pack_ms=%.3f "
                "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
-               "other_ms=%.3f peak_rss_mb=%.1f\n",
+               "other_ms=%.3f peak_rss_mb=%.1f profile=%s weight_precision=%s activation_precision=%s\n",
                kProgramName, token_count, static_cast<int>(requested_dimension), stats.ane_layers,
                stats.ane_kernel_evaluations, tokenize_ms, stats.forward_ms, total_ms,
                stats.ane_eval_ms, stats.ane_pack_ms, stats.ane_unpack_ms, stats.cpu_aux_ms,
                stats.embedding_lookup_ms, stats.final_norm_pool_ms,
-               stats.forward_ms - accounted, peak_rss_mb());
+               stats.forward_ms - accounted, peak_rss_mb(), s.info.effective_profile.c_str(),
+               s.info.weight_precision.c_str(), s.info.activation_precision.c_str());
   return EmbedResultKind::kOk;
 }
 
@@ -676,13 +728,22 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
     return EmbedResultKind::kRejected;
   }
   std::lock_guard<std::mutex> inference_lock(s.inference_mutex);
+  const bool has_image = !request.images.empty() || !request.image.empty();
   if (!request.audio.empty()) {
-    if (!request.image.empty()) {
+    if (has_image) {
       if (error) *error = "simultaneous audio and image inputs are not supported in this build";
       return EmbedResultKind::kRejected;
     }
     return embed_audio_request(request, requested_dimension, out, error);
   }
+  if (request.images.size() > 1) {
+    if (error) {
+      *error = "multiple images are not supported by this WeMM backend in this build; send one image per flat sample "
+               "or use a single-image request";
+    }
+    return EmbedResultKind::kRejected;
+  }
+  const std::string &image_source = !request.images.empty() ? request.images.front() : request.image;
   if (!s.vision || !s.info.vision_available) {
     if (error) {
       *error = "image input is not available: this WeMM model directory has no vision weights "
@@ -704,7 +765,7 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
 
   DecodedImage decoded;
   std::string decode_error;
-  if (!decode_image_source(request.image, &decoded, &decode_error)) {
+  if (!decode_image_source(image_source, &decoded, &decode_error)) {
     if (error) *error = "image input rejected: " + decode_error;
     return EmbedResultKind::kRejected;
   }
@@ -814,13 +875,14 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
                            stats.final_norm_pool_ms;
   std::fprintf(stderr,
                "%s: wemm multimodal request ok: tokens=%d chunks=%d image_tokens=%d dim=%d "
-               "text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu "
+               "text_trunk_device=privateANE+CPU text_profile=%s vision_device=cpu "
                "vision_profile=cpu-fp32 tokenize_ms=%.3f vision_ms=%.3f ane_forward_ms=%.3f "
                "total_ms=%.3f ane_layers=%d ane_kernels=%d ane_eval_ms=%.3f ane_pack_ms=%.3f "
                "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
                "other_ms=%.3f peak_rss_mb=%.1f\n",
                kProgramName, token_count, stats.sequence_chunks, stats.image_tokens,
-               static_cast<int>(requested_dimension), tokenize_ms, vision_ms, stats.forward_ms, total_ms,
+               static_cast<int>(requested_dimension), s.info.effective_profile.c_str(), tokenize_ms, vision_ms,
+               stats.forward_ms, total_ms,
                stats.ane_layers, stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms,
                stats.ane_unpack_ms, stats.cpu_aux_ms, stats.embedding_lookup_ms,
                stats.final_norm_pool_ms, stats.forward_ms - accounted, peak_rss_mb());
@@ -970,13 +1032,14 @@ EmbedResultKind WemmEmbeddingEngine::embed_audio_request(const MultimodalRequest
                            stats.final_norm_pool_ms;
   std::fprintf(stderr,
                "%s: wemm audio request ok: tokens=%d chunks=%d audio_tokens=%d audio_groups=%d dim=%d "
-               "text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu "
+               "text_trunk_device=privateANE+CPU text_profile=%s audio_device=cpu "
                "audio_profile=cpu-fp32 tokenize_ms=%.3f decode_ms=%.3f audio_ms=%.3f ane_forward_ms=%.3f "
                "total_ms=%.3f ane_layers=%d ane_kernels=%d ane_eval_ms=%.3f ane_pack_ms=%.3f "
                "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
                "other_ms=%.3f peak_rss_mb=%.1f\n",
                kProgramName, token_count, stats.sequence_chunks, stats.audio_tokens,
-               static_cast<int>(groups.group_tokens.size()), s.info.output_dimension, tokenize_ms,
+               static_cast<int>(groups.group_tokens.size()), s.info.output_dimension,
+               s.info.effective_profile.c_str(), tokenize_ms,
                decode_ms, audio_ms, stats.forward_ms, total_ms, stats.ane_layers,
                stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms,
                stats.ane_unpack_ms, stats.cpu_aux_ms, stats.embedding_lookup_ms,

@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t27-tmp/t27-rejects/missing-model",
+  "cache_root": "/private/tmp/ghostane-t27-tmp/t27-rejects/cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "directory without a compatible WeMM-Embedding-Omni-0.9B checkpoint: missing 'model.safetensors' in '/private/tmp/ghostane-t27-tmp/t27-rejects/missing-model'",
+  "timings_ms": {
+    "process": 1.269875
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /private/tmp/ghostane-t27-tmp/t27-rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: directory without a compatible WeMM-Embedding-Omni-0.9B checkpoint: missing 'model.safetensors' in '/private/tmp/ghostane-t27-tmp/t27-rejects/missing-model'

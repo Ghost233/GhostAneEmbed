@@ -1,0 +1,7 @@
+audio-tone440-only frames=79 max_abs=0.000564 cosine=1.000000000 valid_tokens=20/20 PASS
+audio-chirp-only frames=50 max_abs=0.000439 cosine=1.000000000 valid_tokens=13/13 PASS
+audio-tone1k-text frames=159 max_abs=0.000220 cosine=0.999999999 valid_tokens=40/40 PASS
+audio-speech-only frames=267 max_abs=0.000314 cosine=1.000000001 valid_tokens=67/67 PASS
+audio-speech-text frames=267 max_abs=0.000314 cosine=1.000000001 valid_tokens=67/67 PASS
+audio-speech-explicit-placeholder frames=267 max_abs=0.000314 cosine=1.000000001 valid_tokens=67/67 PASS
+gemma_audio_blackbox: 6 checks, 0 failures

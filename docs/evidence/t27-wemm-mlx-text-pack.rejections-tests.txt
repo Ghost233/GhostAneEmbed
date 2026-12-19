@@ -1,0 +1,43 @@
+
+[rejection diagnostics: non-affine config, bad bits/groups, unknown modules, missing tensors/stats, wrong shapes/dtypes, stray stats, non-text tensor, read-only derived copies]
+ok   rejection base config readable from read-only source: 
+ok   bits=1 config written
+ok   bits=1 rejected with supported bit-width list
+ok   bits=7 config written
+ok   bits=7 rejected with supported bit-width list
+ok   group_size=16 config written
+ok   group_size=16 rejected with supported group sizes
+ok   group_size=256 config written
+ok   group_size=256 rejected with supported group sizes
+ok   mode=mxfp4 config written
+ok   non-affine mode mxfp4 rejected with affine-only diagnostic
+ok   quant_method=bitsandbytes config written
+ok   non-affine quant_method bitsandbytes rejected
+ok   unknown module config written
+ok   unknown per-module override rejected naming key
+ok   override bits=9 config written
+ok   per-module override bits=9 rejected naming module
+ok   disagreeing alias config written
+ok   quantization and quantization_config disagreement rejected
+ok   config without quantization settings written
+ok   quantized U32 tensors without MLX quantization settings rejected clearly
+ok   embed_tokens=false config written against quantized model
+ok   stray scales/biases for a config-disabled module rejected
+ok   missing .scales tensor rejected naming module and tensor: derived sparse safetensors written
+ok   missing .scales tensor rejected naming module and tensor
+ok   missing .biases tensor rejected naming module and tensor: derived sparse safetensors written
+ok   missing .biases tensor rejected naming module and tensor
+ok   missing packed .weight tensor rejected naming module and tensor: derived sparse safetensors written
+ok   missing packed .weight tensor rejected naming module and tensor
+ok   wrong scales shape rejected with actual and expected grouped shape: derived sparse safetensors written
+ok   wrong scales shape rejected with actual and expected grouped shape
+ok   non-U32 packed weight dtype rejected naming tensor and expected dtype: derived sparse safetensors written
+ok   non-U32 packed weight dtype rejected naming tensor and expected dtype
+ok   missing high-precision A_log tensor rejected naming tensor: derived sparse safetensors written
+ok   missing high-precision A_log tensor rejected naming tensor
+ok   non-text/media tensor in MLX text package rejected with scope diagnostic: derived sparse safetensors written
+ok   non-text/media tensor in MLX text package rejected with scope diagnostic
+ok   missing tokenizer.json rejected with diagnostic
+ok   missing model.safetensors rejected with diagnostic
+
+39 checks, 0 failures

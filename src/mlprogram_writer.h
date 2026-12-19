@@ -18,6 +18,7 @@ inline constexpr int kDataTypeBool = 1;
 inline constexpr int kDataTypeString = 2;
 inline constexpr int kDataTypeFloat16 = 10;
 inline constexpr int kDataTypeFloat32 = 11;
+inline constexpr int kDataTypeInt8 = 21;
 inline constexpr int kDataTypeInt32 = 23;
 
 using Shape = std::vector<std::int64_t>;
@@ -51,8 +52,10 @@ struct ModelSpec {
 // 64-byte blob header; data follows the header and is padded to 64 bytes.
 class WeightBlobStore {
  public:
-  // Returns the byte offset of the new blob's metadata header.
-  std::uint64_t append(const std::vector<std::uint8_t> &raw_bytes);
+  // Returns the byte offset of the new blob's metadata header. blob_version is
+  // the per-entry storage format written at header offset 4: 1 for FP16/F32
+  // dense weights and 4 for INT8 compressed payloads / zero points.
+  std::uint64_t append(const std::vector<std::uint8_t> &raw_bytes, std::uint32_t blob_version = 1);
   std::size_t count() const;
   std::uint64_t file_size() const;
   // Full weight.bin bytes (file header + blob headers + data).
@@ -62,6 +65,7 @@ class WeightBlobStore {
   struct Entry {
     std::uint64_t offset = 0;
     std::uint64_t size = 0;  // unpadded payload bytes
+    std::uint32_t blob_version = 1;
     std::vector<std::uint8_t> data;
   };
   std::vector<Entry> entries_;
@@ -87,6 +91,19 @@ class MilProgram {
   Value const_f16_bytes(const std::vector<std::uint8_t> &raw_little_endian, const Shape &shape);
   Value const_blob(WeightBlobStore &store, const std::vector<std::uint8_t> &raw_little_endian,
                    const Shape &shape, const std::string &name_hint = "W");
+
+  // Emits MIL constexpr_affine_dequantize with signed INT8 quantized_data,
+  // FP16 per-channel scale and INT8 zero_point attributes stored in
+  // weight.bin. The output is a dequantized FP16 tensor with quantized_data's
+  // shape; activations are not quantized. Each operation appends its own
+  // quantized payload, scale and zero-point blobs.
+  Value constexpr_affine_dequantize(WeightBlobStore &store,
+                                    const std::vector<std::uint8_t> &quantized_int8,
+                                    const Shape &shape,
+                                    const std::vector<std::uint16_t> &scale_fp16_bits,
+                                    const Shape &scale_shape,
+                                    const std::vector<std::uint8_t> &zero_point_int8,
+                                    int axis, const std::string &name_hint = "W");
 
   using Inputs = std::vector<std::pair<std::string, std::vector<Value>>>;
   Value op(const std::string &type, const Inputs &inputs, int out_data_type, const Shape &out_shape,

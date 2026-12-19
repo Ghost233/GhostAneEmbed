@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t18a-tmp/rejects/override-nvfp4': unsupported MLX quantization mode 'nvfp4' in config.quantization.language_model.layers.0.self_attn.q_proj (supported modes: affine, mxfp4, mxfp8; 'nvfp4' is reserved for T18b and not implemented)

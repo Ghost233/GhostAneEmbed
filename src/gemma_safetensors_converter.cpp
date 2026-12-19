@@ -532,9 +532,9 @@ float float16_bits_to_float(std::uint16_t bits) {
   return value;
 }
 
-bool convert_raw_tensor_to_fp16(const std::string &name, const GemmaTensorDescriptor &info,
-                                const std::vector<std::uint8_t> &raw, std::vector<std::uint16_t> *bits,
-                                GemmaWeightStats *stats, std::string *error) {
+bool decode_raw_tensor_to_float32(const std::string &name, const GemmaTensorDescriptor &info,
+                                  const std::vector<std::uint8_t> &raw, std::vector<float> *values,
+                                  GemmaWeightStats *stats, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error != nullptr) *error = message;
     return false;
@@ -585,41 +585,23 @@ bool convert_raw_tensor_to_fp16(const std::string &name, const GemmaTensorDescri
   else if (info.dtype == "Q5_K") ++s.q5_k_tensors;
   else if (info.dtype == "Q6_K") ++s.q6_k_tensors;
   else ++s.f32_tensors;
-  bits->clear();
-  bits->reserve(static_cast<std::size_t>(elements));
-  std::uint64_t overflow = 0;
-  std::uint64_t nonfinite = 0;
+  values->clear();
+  values->reserve(static_cast<std::size_t>(elements));
   auto consume = [&](float value) {
     if (!std::isfinite(value)) {
-      ++nonfinite;
       ++s.nonfinite_count;
       if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
-      bits->push_back(0x7e00u);
+      values->push_back(value);
       return;
     }
     s.max_abs = std::max(s.max_abs, static_cast<double>(std::fabs(value)));
-    const std::uint16_t converted = float32_to_float16_bits(value);
-    if ((converted & 0x7c00u) == 0x7c00u) {
-      ++overflow;
-      ++s.overflow_count;
-      if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
-    }
-    bits->push_back(converted);
+    values->push_back(value);
   };
   if (info.dtype == "F16") {
     for (std::uint64_t i = 0; i < elements; ++i) {
       const std::uint16_t raw_bits = static_cast<std::uint16_t>(raw[i * 2] |
                                                                 (static_cast<std::uint16_t>(raw[i * 2 + 1]) << 8));
-      if ((raw_bits & 0x7c00u) == 0x7c00u) {
-        ++nonfinite;
-        ++s.nonfinite_count;
-        if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
-        bits->push_back(0x7e00u);
-        continue;
-      }
-      const float value = float16_bits_to_float(raw_bits);
-      s.max_abs = std::max(s.max_abs, static_cast<double>(std::fabs(value)));
-      bits->push_back(raw_bits);
+      consume(float16_bits_to_float(raw_bits));
     }
   } else if (info.dtype == "Q8_0") {
     const std::uint64_t blocks = elements / gguf::kQ8_0BlockElements;
@@ -658,6 +640,39 @@ bool convert_raw_tensor_to_fp16(const std::string &name, const GemmaTensorDescri
       }
       consume(value);
     }
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
+bool convert_raw_tensor_to_fp16(const std::string &name, const GemmaTensorDescriptor &info,
+                                const std::vector<std::uint8_t> &raw, std::vector<std::uint16_t> *bits,
+                                GemmaWeightStats *stats, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  GemmaWeightStats local;
+  GemmaWeightStats &s = stats != nullptr ? *stats : local;
+  std::vector<float> values;
+  if (!decode_raw_tensor_to_float32(name, info, raw, &values, &s, error)) return false;
+  bits->clear();
+  bits->reserve(values.size());
+  std::uint64_t overflow = 0;
+  std::uint64_t nonfinite = 0;
+  for (const float value : values) {
+    if (!std::isfinite(value)) {
+      ++nonfinite;
+      bits->push_back(0x7e00u);
+      continue;
+    }
+    const std::uint16_t converted = float32_to_float16_bits(value);
+    if ((converted & 0x7c00u) == 0x7c00u) {
+      ++overflow;
+      ++s.overflow_count;
+      if (s.first_problem_tensor.empty()) s.first_problem_tensor = name;
+    }
+    bits->push_back(converted);
   }
   if (overflow != 0 || nonfinite != 0) {
     std::string message = "tensor '" + name + "' failed FP16 conversion:";
@@ -1019,6 +1034,15 @@ bool read_tensor_to_fp16(const GemmaWeightSource &source, const std::string &nam
   return convert_raw_tensor_to_fp16(name, info, raw, bits, stats, error);
 }
 
+bool read_tensor_to_fp32(const GemmaWeightSource &source, const std::string &name,
+                         const std::vector<std::int64_t> &shape, std::vector<float> *values,
+                         GemmaWeightStats *stats, std::string *error) {
+  GemmaTensorDescriptor info;
+  std::vector<std::uint8_t> raw;
+  if (!source.read_raw(name, shape, &raw, &info, error)) return false;
+  return decode_raw_tensor_to_float32(name, info, raw, values, stats, error);
+}
+
 mlp::Value tensor_blob(GemmaGraph &graph, const GemmaWeightSource &source, const std::string &name,
                        const std::vector<std::int64_t> &shape, GemmaWeightStats *stats,
                        const std::string &hint) {
@@ -1028,7 +1052,113 @@ mlp::Value tensor_blob(GemmaGraph &graph, const GemmaWeightSource &source, const
   return graph.program.const_blob(graph.blobs, bits_to_bytes(bits), shape, hint);
 }
 
+mlp::Value quantized_linear_blob(GemmaGraph &graph, const GemmaWeightSource &source, const std::string &name,
+                                 const std::vector<std::int64_t> &shape, GemmaWeightStats *weights,
+                                 GemmaW8A16QuantStats *quantization, std::uint64_t *affine_ops,
+                                 const std::string &hint) {
+  std::vector<float> values;
+  std::string error;
+  if (!read_tensor_to_fp32(source, name, shape, &values, weights, &error)) throw std::runtime_error(error);
+  std::vector<std::uint8_t> quantized;
+  std::vector<std::uint16_t> scales;
+  if (!quantize_gemma_linear_weight_w8a16(values, shape, &quantized, &scales, quantization, &error)) {
+    throw std::runtime_error(error);
+  }
+  const mlp::Shape scale_shape{shape[0]};
+  const std::vector<std::uint8_t> zero_points(static_cast<std::size_t>(shape[0]), 0);
+  ++(*affine_ops);
+  return graph.program.constexpr_affine_dequantize(graph.blobs, quantized, shape, scales, scale_shape, zero_points,
+                                                   0, hint);
+}
+
 }  // namespace
+
+bool quantize_gemma_linear_weight_w8a16(const std::vector<float> &values,
+                                        const std::vector<std::int64_t> &shape,
+                                        std::vector<std::uint8_t> *quantized_int8,
+                                        std::vector<std::uint16_t> *scales_fp16,
+                                        GemmaW8A16QuantStats *stats, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (shape.size() != 2 || shape[0] <= 0 || shape[1] <= 0) {
+    return fail("W8A16 linear weight shape must be 2-D with positive dimensions");
+  }
+  const std::uint64_t rows = static_cast<std::uint64_t>(shape[0]);
+  const std::uint64_t cols = static_cast<std::uint64_t>(shape[1]);
+  const std::uint64_t elements = rows * cols;
+  if (values.size() != elements) {
+    return fail("W8A16 linear weight shape/elements mismatch: shape has " + std::to_string(elements) +
+                " elements but received " + std::to_string(values.size()));
+  }
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    if (!std::isfinite(values[i])) {
+      return fail("W8A16 linear weight contains a non-finite value at element " + std::to_string(i));
+    }
+  }
+  GemmaW8A16QuantStats local;
+  if (stats != nullptr) local = *stats;
+  local.source_tensors += 1;
+  local.source_elements += elements;
+  local.int8_bytes += elements;
+  local.scale_bytes += rows * 2;
+  local.zero_point_bytes += rows;
+  std::vector<std::uint8_t> q;
+  std::vector<std::uint16_t> scales;
+  q.reserve(static_cast<std::size_t>(elements));
+  scales.reserve(static_cast<std::size_t>(rows));
+  for (std::uint64_t row = 0; row < rows; ++row) {
+    const float *src = values.data() + row * cols;
+    float max_abs = 0.0f;
+    for (std::uint64_t col = 0; col < cols; ++col) max_abs = std::max(max_abs, std::fabs(src[col]));
+    std::uint16_t scale_bits = 0x3c00u;  // 1.0: all-zero row stays an exact zero tensor
+    float effective_scale = 1.0f;
+    if (max_abs > 0.0f) {
+      const float raw_scale = max_abs / 127.0f;
+      if (!std::isfinite(raw_scale)) {
+        return fail("W8A16 scale overflow on output channel " + std::to_string(row) + " (max_abs " +
+                    std::to_string(max_abs) + ")");
+      }
+      scale_bits = float32_to_float16_bits(raw_scale);
+      if ((scale_bits & 0x7c00u) == 0x7c00u) {
+        return fail("W8A16 scale overflow on output channel " + std::to_string(row) +
+                    ": fp16 scale is not finite (max_abs " + std::to_string(max_abs) + ")");
+      }
+      if (scale_bits == 0) scale_bits = 0x0001u;  // smallest positive fp16 subnormal
+      effective_scale = float16_bits_to_float(scale_bits);
+      if (!(effective_scale > 0.0f) || !std::isfinite(effective_scale)) {
+        return fail("W8A16 scale underflow on output channel " + std::to_string(row));
+      }
+    } else {
+      ++local.zero_rows;
+    }
+    scales.push_back(scale_bits);
+    for (std::uint64_t col = 0; col < cols; ++col) {
+      long long quantized = 0;
+      if (max_abs > 0.0f) {
+        quantized = static_cast<long long>(std::nearbyint(src[col] / effective_scale));
+        if (quantized > 127) {
+          quantized = 127;
+          ++local.clipped_values;
+        } else if (quantized < -127) {
+          quantized = -127;
+          ++local.clipped_values;
+        }
+      }
+      q.push_back(static_cast<std::uint8_t>(static_cast<std::int8_t>(quantized)));
+      const double error = static_cast<double>(static_cast<float>(quantized) * effective_scale) -
+                           static_cast<double>(src[col]);
+      local.max_abs_error = std::max(local.max_abs_error, std::fabs(error));
+      local.sum_squared_error += error * error;
+    }
+  }
+  if (quantized_int8 != nullptr) *quantized_int8 = std::move(q);
+  if (scales_fp16 != nullptr) *scales_fp16 = std::move(scales);
+  if (stats != nullptr) *stats = local;
+  if (error != nullptr) error->clear();
+  return true;
+}
 
 bool validate_gemma_weight_source(const Json &config, const GemmaWeightSource &source, std::string *error) {
   try {
@@ -1059,18 +1189,37 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
 
     GemmaPackageReport report;
     GemmaGraph graph;
+    const bool w8a16 = options.quantize_linear_weights_w8a16;
+    auto linear_weight = [&](const std::string &name, const std::vector<std::int64_t> &shape,
+                             const std::string &hint) -> mlp::Value {
+      if (!w8a16) return tensor_blob(graph, source, name, shape, &report.weights, hint);
+      return quantized_linear_blob(graph, source, name, shape, &report.weights, &report.quantization,
+                                   &report.affine_dequantize_ops, hint);
+    };
 
     // ---------- weights -> MIL constants in weight.bin ----------
     const std::vector<std::int64_t> hidden_shape = {arch.hidden};
     const std::vector<std::int64_t> square = {arch.hidden, arch.hidden};
-    const mlp::Value w_proj = tensor_blob(graph, source, "language_model.embedding_projection.weight",
-                                          {arch.embedding_dim, arch.hidden}, &report.weights, "Wproj");
+    const mlp::Value w_proj = linear_weight("language_model.embedding_projection.weight",
+                                            {arch.embedding_dim, arch.hidden}, "Wproj");
     const mlp::Value w_norm = tensor_blob(graph, source, "language_model.norm.weight", hidden_shape,
                                           &report.weights, "Wnorm");
     const mlp::Value w_ple_norm = tensor_blob(graph, source, "language_model.ple.per_layer_projection_norm.weight",
                                               hidden_shape, &report.weights, "Wplen");
     std::vector<std::uint16_t> ple_bits;
-    {
+    std::vector<std::uint8_t> ple_quantized;
+    std::vector<std::uint16_t> ple_scales;
+    if (w8a16) {
+      std::vector<float> ple_values;
+      std::string ple_error;
+      const std::vector<std::int64_t> ple_shape = {static_cast<std::int64_t>(arch.layers) * arch.hidden, arch.hidden};
+      if (!read_tensor_to_fp32(source, "language_model.ple.per_layer_model_projection.weight", ple_shape,
+                               &ple_values, &report.weights, &ple_error) ||
+          !quantize_gemma_linear_weight_w8a16(ple_values, ple_shape, &ple_quantized, &ple_scales,
+                                              &report.quantization, &ple_error)) {
+        throw std::runtime_error(ple_error);
+      }
+    } else {
       std::string ple_error;
       if (!read_tensor_to_fp16(source, "language_model.ple.per_layer_model_projection.weight",
                                {static_cast<std::int64_t>(arch.layers) * arch.hidden, arch.hidden},
@@ -1097,23 +1246,37 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
       lv.pre_feedforward_layernorm = tensor_blob(graph, source, p + "pre_feedforward_layernorm.weight", hidden_shape, &report.weights, "Wln");
       lv.post_feedforward_layernorm = tensor_blob(graph, source, p + "post_feedforward_layernorm.weight", hidden_shape, &report.weights, "Wln");
       lv.ple_post_norm = tensor_blob(graph, source, p + "ple_block.post_per_layer_input_norm.weight", hidden_shape, &report.weights, "Wln");
-      lv.q_proj = tensor_blob(graph, source, p + "self_attn.q_proj.weight", {static_cast<std::int64_t>(arch.num_heads) * hd, arch.hidden}, &report.weights, "Wq");
-      lv.k_proj = tensor_blob(graph, source, p + "self_attn.k_proj.weight", {static_cast<std::int64_t>(kv_heads) * hd, arch.hidden}, &report.weights, "Wk");
-      lv.v_proj = tensor_blob(graph, source, p + "self_attn.v_proj.weight", {static_cast<std::int64_t>(kv_heads) * hd, arch.hidden}, &report.weights, "Wv");
-      lv.o_proj = tensor_blob(graph, source, p + "self_attn.o_proj.weight", {arch.hidden, static_cast<std::int64_t>(arch.num_heads) * hd}, &report.weights, "Wo");
+      lv.q_proj = linear_weight(p + "self_attn.q_proj.weight", {static_cast<std::int64_t>(arch.num_heads) * hd, arch.hidden}, "Wq");
+      lv.k_proj = linear_weight(p + "self_attn.k_proj.weight", {static_cast<std::int64_t>(kv_heads) * hd, arch.hidden}, "Wk");
+      lv.v_proj = linear_weight(p + "self_attn.v_proj.weight", {static_cast<std::int64_t>(kv_heads) * hd, arch.hidden}, "Wv");
+      lv.o_proj = linear_weight(p + "self_attn.o_proj.weight", {arch.hidden, static_cast<std::int64_t>(arch.num_heads) * hd}, "Wo");
       lv.q_norm = tensor_blob(graph, source, p + "self_attn.q_norm.weight", {hd}, &report.weights, "Wqn");
       lv.k_norm = tensor_blob(graph, source, p + "self_attn.k_norm.weight", {hd}, &report.weights, "Wkn");
-      lv.gate_proj = tensor_blob(graph, source, p + "mlp.gate_proj.weight", {arch.intermediate, arch.hidden}, &report.weights, "Wgate");
-      lv.up_proj = tensor_blob(graph, source, p + "mlp.up_proj.weight", {arch.intermediate, arch.hidden}, &report.weights, "Wup");
-      lv.down_proj = tensor_blob(graph, source, p + "mlp.down_proj.weight", {arch.hidden, arch.intermediate}, &report.weights, "Wdown");
-      lv.ple_gate = tensor_blob(graph, source, p + "ple_block.per_layer_input_gate.weight", square, &report.weights, "Wpg");
-      lv.ple_proj = tensor_blob(graph, source, p + "ple_block.per_layer_projection.weight", square, &report.weights, "Wpp");
-      std::vector<std::uint16_t> slab;
-      slab.reserve(static_cast<std::size_t>(arch.hidden) * arch.hidden);
-      const std::size_t slab_offset = static_cast<std::size_t>(i) * arch.hidden * arch.hidden;
-      slab.insert(slab.end(), ple_bits.begin() + static_cast<std::ptrdiff_t>(slab_offset),
-                  ple_bits.begin() + static_cast<std::ptrdiff_t>(slab_offset + static_cast<std::size_t>(arch.hidden) * arch.hidden));
-      lv.ple_w = graph.program.const_blob(graph.blobs, bits_to_bytes(slab), square, "Wplew");
+      lv.gate_proj = linear_weight(p + "mlp.gate_proj.weight", {arch.intermediate, arch.hidden}, "Wgate");
+      lv.up_proj = linear_weight(p + "mlp.up_proj.weight", {arch.intermediate, arch.hidden}, "Wup");
+      lv.down_proj = linear_weight(p + "mlp.down_proj.weight", {arch.hidden, arch.intermediate}, "Wdown");
+      lv.ple_gate = linear_weight(p + "ple_block.per_layer_input_gate.weight", square, "Wpg");
+      lv.ple_proj = linear_weight(p + "ple_block.per_layer_projection.weight", square, "Wpp");
+      const std::size_t slab_elements = static_cast<std::size_t>(arch.hidden) * arch.hidden;
+      const std::size_t slab_offset = static_cast<std::size_t>(i) * slab_elements;
+      if (w8a16) {
+        std::vector<std::uint8_t> slab_q(ple_quantized.begin() + static_cast<std::ptrdiff_t>(slab_offset),
+                                         ple_quantized.begin() + static_cast<std::ptrdiff_t>(slab_offset + slab_elements));
+        const std::size_t scale_offset = static_cast<std::size_t>(i) * static_cast<std::size_t>(arch.hidden);
+        std::vector<std::uint16_t> slab_scales(
+            ple_scales.begin() + static_cast<std::ptrdiff_t>(scale_offset),
+            ple_scales.begin() + static_cast<std::ptrdiff_t>(scale_offset + static_cast<std::size_t>(arch.hidden)));
+        const std::vector<std::uint8_t> zero_points(static_cast<std::size_t>(arch.hidden), 0);
+        ++report.affine_dequantize_ops;
+        lv.ple_w = graph.program.constexpr_affine_dequantize(graph.blobs, slab_q, square, slab_scales,
+                                                             {arch.hidden}, zero_points, 0, "Wplew");
+      } else {
+        std::vector<std::uint16_t> slab;
+        slab.reserve(slab_elements);
+        slab.insert(slab.end(), ple_bits.begin() + static_cast<std::ptrdiff_t>(slab_offset),
+                    ple_bits.begin() + static_cast<std::ptrdiff_t>(slab_offset + slab_elements));
+        lv.ple_w = graph.program.const_blob(graph.blobs, bits_to_bytes(slab), square, "Wplew");
+      }
       std::vector<std::uint16_t> scalar_bits;
       std::string scalar_error;
       if (!read_tensor_to_fp16(source, p + "layer_scalar", {1}, &scalar_bits, &report.weights, &scalar_error)) {
@@ -1310,8 +1473,12 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     doc.set("model_name", Json("embeddinggemma-2"));
     doc.set("function_name", Json(function_name));
     doc.set("bucket_tokens", Json(bucket));
-    doc.set("profile", Json("fp16"));
+    doc.set("profile", Json(w8a16 ? "w8a16" : "fp16"));
     doc.set("target_compute_units", Json("cpuAndNeuralEngine"));
+    doc.set("weight_precision", Json(w8a16 ? "int8-per-output-channel-affine" : "float16"));
+    doc.set("activation_precision", Json("float16"));
+    doc.set("weight_quantization",
+            Json(w8a16 ? "constexpr_affine_dequantize-int8-symmetric-per-output-channel" : "none"));
     doc.set("source_directory_is_read_only", Json(true));
     doc.set("source_kind", Json(options.source_kind));
     doc.set("source_dtype", Json(options.source_dtype));
@@ -1350,6 +1517,34 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     weights_doc.set("max_abs", Json(report.weights.max_abs));
     weights_doc.set("fp16_max_finite", Json(65504.0));
     doc.set("weights", std::move(weights_doc));
+    if (w8a16) {
+      Json quant = Json::object();
+      quant.set("scheme", Json("w8a16"));
+      quant.set("weight_precision", Json("int8"));
+      quant.set("activation_precision", Json("float16"));
+      quant.set("op", Json("constexpr_affine_dequantize"));
+      quant.set("granularity", Json("per-output-channel"));
+      quant.set("axis", Json(0));
+      quant.set("quantization_mode", Json("linear_symmetric"));
+      quant.set("rounding", Json("round-to-nearest-even"));
+      Json int8_range = Json::array();
+      int8_range.push(Json(-127));
+      int8_range.push(Json(127));
+      quant.set("int8_range", std::move(int8_range));
+      quant.set("zero_point_dtype", Json("int8"));
+      quant.set("scale_dtype", Json("float16"));
+      quant.set("source_tensors", Json(static_cast<long long>(report.quantization.source_tensors)));
+      quant.set("source_elements", Json(static_cast<long long>(report.quantization.source_elements)));
+      quant.set("affine_dequantize_ops", Json(static_cast<long long>(report.affine_dequantize_ops)));
+      quant.set("int8_payload_bytes", Json(static_cast<long long>(report.quantization.int8_bytes)));
+      quant.set("scale_bytes", Json(static_cast<long long>(report.quantization.scale_bytes)));
+      quant.set("logical_zero_point_bytes", Json(static_cast<long long>(report.quantization.zero_point_bytes)));
+      quant.set("zero_rows", Json(static_cast<long long>(report.quantization.zero_rows)));
+      quant.set("clipped_values", Json(static_cast<long long>(report.quantization.clipped_values)));
+      quant.set("max_abs_dequantization_error", Json(report.quantization.max_abs_error));
+      quant.set("rms_dequantization_error", Json(report.quantization.rms_error()));
+      doc.set("quantization", std::move(quant));
+    }
     Json table_doc = Json::object();
     table_doc.set("file", Json("embeddings.bf16"));
     table_doc.set("source_dtype", Json(report.embedding_table_source_dtype));
@@ -1400,7 +1595,8 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     const std::string prefix = options.source_kind == "safetensors-directory" ? "Gemma safetensors conversion failed: "
                                : (options.source_kind == "gguf-file" ? "Gemma GGUF conversion failed: "
                                : (options.source_kind == "mlx-affine-directory" ? "Gemma MLX affine conversion failed: "
-                                                                                 : "Gemma conversion failed: "));
+                               : (options.source_kind == "mlx-mxfp-directory" ? "Gemma MLX MXFP conversion failed: "
+                                                                                 : "Gemma conversion failed: ")));
     if (error != nullptr) *error = prefix + e.what();
     return false;
   }
@@ -1408,7 +1604,8 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
 
 bool generate_gemma_coreml_package(const std::string &model_dir, const std::string &output_dir,
                                    const CoreMlSourceFingerprint *source_fingerprint,
-                                   GemmaPackageReport *report_out, std::string *error) {
+                                   GemmaPackageReport *report_out, std::string *error,
+                                   bool quantize_linear_weights_w8a16) {
   try {
     std::string read_error;
     bool arch_ok = false;
@@ -1423,6 +1620,7 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
     const SafetensorsWeightSource source(file);
     GemmaPackageOptions options;
     options.tokenizer_source_path = model_dir + "/tokenizer.json";
+    options.quantize_linear_weights_w8a16 = quantize_linear_weights_w8a16;
     return generate_gemma_package_from_source(arch.config, source, options, output_dir, source_fingerprint,
                                               report_out, error);
   } catch (const std::exception &e) {

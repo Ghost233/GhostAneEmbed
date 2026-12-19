@@ -85,6 +85,34 @@ std::string serialize_string_value(const std::string &text) {
   return value;
 }
 
+// MILSpec.Value with a tensor immediate value (INT32 scalar).
+std::string serialize_i32_scalar_value(std::int32_t value) {
+  std::string packed;
+  append_varint(packed, unsigned32(value));
+  std::string repeated;
+  field_message(repeated, 1, packed);
+  std::string tensor;
+  field_message(tensor, 2, repeated);
+  std::string immediate;
+  field_message(immediate, 1, tensor);
+  std::string out;
+  field_message(out, 2, serialize_value_type(kDataTypeInt32, {}));
+  field_message(out, 3, immediate);
+  return out;
+}
+
+// MILSpec.Value with a typed tensor stored as an external weight blob.
+std::string serialize_blob_value(int data_type, const Shape &shape, const std::string &file_name,
+                                 std::uint64_t offset) {
+  std::string out;
+  field_message(out, 2, serialize_value_type(data_type, shape));
+  std::string blob;
+  field_message(blob, 1, file_name);
+  field_varint(blob, 2, offset);
+  field_message(out, 5, blob);
+  return out;
+}
+
 std::string serialize_named_value_type(const std::string &name, int data_type, const Shape &shape) {
   std::string out;
   field_message(out, 1, name);
@@ -136,10 +164,11 @@ std::string serialize_feature_description(const ModelFeature &feature) {
 
 }  // namespace
 
-std::uint64_t WeightBlobStore::append(const std::vector<std::uint8_t> &raw_bytes) {
+std::uint64_t WeightBlobStore::append(const std::vector<std::uint8_t> &raw_bytes, std::uint32_t blob_version) {
   Entry entry;
   entry.offset = next_offset_;
   entry.size = raw_bytes.size();
+  entry.blob_version = blob_version;
   entry.data = raw_bytes;
   const std::uint64_t padded = (entry.size + 63u) & ~static_cast<std::uint64_t>(63u);
   entries_.push_back(std::move(entry));
@@ -161,9 +190,8 @@ std::string WeightBlobStore::serialize() const {
     if (out.size() != entry.offset) throw std::runtime_error("weight blob offset invariant violated");
     std::string header(64, '\0');
     const std::uint32_t magic = 0xdeadbeefu;
-    const std::uint32_t blob_version = 1;
     std::memcpy(header.data(), &magic, 4);
-    std::memcpy(header.data() + 4, &blob_version, 4);
+    std::memcpy(header.data() + 4, &entry.blob_version, 4);
     std::memcpy(header.data() + 8, &entry.size, 8);
     const std::uint64_t data_offset = entry.offset + 64;
     std::memcpy(header.data() + 16, &data_offset, 8);
@@ -340,6 +368,78 @@ Value MilProgram::const_blob(WeightBlobStore &store, const std::vector<std::uint
   impl_->blob_cache.emplace(std::move(key), result);
   (void)name_hint;
   return result;
+}
+
+Value MilProgram::constexpr_affine_dequantize(WeightBlobStore &store,
+                                              const std::vector<std::uint8_t> &quantized_int8,
+                                              const Shape &shape,
+                                              const std::vector<std::uint16_t> &scale_fp16_bits,
+                                              const Shape &scale_shape,
+                                              const std::vector<std::uint8_t> &zero_point_int8,
+                                              int axis, const std::string &name_hint) {
+  (void)name_hint;
+  if (shape.empty() || shape.size() != 2) {
+    throw std::runtime_error("constexpr_affine_dequantize requires a non-empty 2-D quantized_data shape");
+  }
+  for (const std::int64_t dim : shape) {
+    if (dim <= 0) throw std::runtime_error("constexpr_affine_dequantize dimensions must be positive");
+  }
+  int normalized_axis = axis < 0 ? axis + static_cast<int>(shape.size()) : axis;
+  if (normalized_axis < 0 || normalized_axis >= static_cast<int>(shape.size())) {
+    throw std::runtime_error("constexpr_affine_dequantize axis is out of range");
+  }
+  const std::uint64_t elements = static_cast<std::uint64_t>(element_count(shape));
+  if (quantized_int8.size() != elements) {
+    throw std::runtime_error("constexpr_affine_dequantize quantized_data has " +
+                             std::to_string(quantized_int8.size()) + " bytes, expected " +
+                             std::to_string(shape[0]) + " * " + std::to_string(shape[1]) +
+                             " = " + std::to_string(elements));
+  }
+  if (scale_shape.size() != 1 || scale_shape[0] != shape[static_cast<std::size_t>(normalized_axis)]) {
+    throw std::runtime_error("constexpr_affine_dequantize scale shape must be one-dimensional with " +
+                             std::to_string(shape[static_cast<std::size_t>(normalized_axis)]) +
+                             " values (one scale per channel on axis " + std::to_string(normalized_axis) + ")");
+  }
+  const std::size_t channels = static_cast<std::size_t>(scale_shape[0]);
+  if (scale_fp16_bits.size() != channels) {
+    throw std::runtime_error("constexpr_affine_dequantize scale count " +
+                             std::to_string(scale_fp16_bits.size()) + " does not match scale shape " +
+                             std::to_string(channels));
+  }
+  if (zero_point_int8.size() != channels) {
+    throw std::runtime_error("constexpr_affine_dequantize zero_point count " +
+                             std::to_string(zero_point_int8.size()) +
+                             " does not match one zero point per channel");
+  }
+
+  // ML Program's execution-plan loader distinguishes compressed INT8 blobs
+  // (entry version 4) from dense FP16 blobs (entry version 1). A mismatched
+  // version compiles but fails plan construction with Core ML error -14.
+  const std::uint64_t q_offset = store.append(quantized_int8, 4u);
+  std::vector<std::uint8_t> scale_bytes;
+  scale_bytes.reserve(channels * 2);
+  for (const std::uint16_t bits : scale_fp16_bits) {
+    scale_bytes.push_back(static_cast<std::uint8_t>(bits & 0xffu));
+    scale_bytes.push_back(static_cast<std::uint8_t>(bits >> 8));
+  }
+  const std::uint64_t scale_offset = store.append(scale_bytes, 1u);
+  const std::uint64_t zero_offset = store.append(zero_point_int8, 4u);
+
+  const std::string name = impl_->next_name();
+  std::string operation;
+  field_message(operation, 1, "constexpr_affine_dequantize");
+  field_message(operation, 3, serialize_named_value_type(name, kDataTypeFloat16, shape));
+  auto add_attribute = [&](const std::string &key, const std::string &value) {
+    field_message(operation, 5, serialize_attribute_map_entry(key, value));
+  };
+  add_attribute("axis", serialize_i32_scalar_value(normalized_axis));
+  add_attribute("name", serialize_string_value(name));
+  add_attribute("quantized_data", serialize_blob_value(kDataTypeInt8, shape, impl_->weight_file_name, q_offset));
+  add_attribute("scale", serialize_blob_value(kDataTypeFloat16, scale_shape, impl_->weight_file_name, scale_offset));
+  add_attribute("zero_point",
+                serialize_blob_value(kDataTypeInt8, scale_shape, impl_->weight_file_name, zero_offset));
+  impl_->operations.push_back({std::move(operation)});
+  return Value{name, kDataTypeFloat16, shape};
 }
 
 Value MilProgram::op(const std::string &type, const Inputs &inputs, int out_data_type, const Shape &out_shape,
