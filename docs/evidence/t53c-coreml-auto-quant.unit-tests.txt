@@ -1,0 +1,73 @@
+
+[T53c implemented and source-scoped profiles]
+ok   Core ML implemented auto-selectable profiles are fp16/w8a16/w8a8/w4a16
+ok   WeMM private ANE implemented auto-selectable profile set remains the fidelity baseline only
+ok   official safetensors source admits all four Core ML actual profiles
+ok   prebuilt/quantized Core ML source kind 1 keeps the honest fidelity fp16 range
+ok   prebuilt/quantized Core ML source kind 2 keeps the honest fidelity fp16 range
+ok   prebuilt/quantized Core ML source kind 3 keeps the honest fidelity fp16 range
+ok   WeMM source kind 0 keeps its baseline auto contract
+ok   WeMM source kind 1 keeps its baseline auto contract
+ok   WeMM source kind 2 keeps its baseline auto contract
+ok   WeMM source kind 3 keeps its baseline auto contract
+
+[source-scoped auto selection and selected policies]
+ok   raw official auto ranks all four qualified measured profiles by throughput and selects w4a16
+ok   auto-selected w4a16 reports requested_quant=auto with the real W4A16 policy fields
+ok   auto-selected w8a16 carries the real W8A16 weight/activation policy while requested_quant stays auto
+ok   auto-selected w8a8 carries the real W8A8 weight/activation calibration policy while requested_quant stays auto
+ok   qualified w8a16 record is excluded on prebuilt/GGUF/MLX source and auto falls back to fidelity fp16 (source kind 1)
+ok   qualified w8a16 record is excluded on prebuilt/GGUF/MLX source and auto falls back to fidelity fp16 (source kind 2)
+ok   qualified w8a16 record is excluded on prebuilt/GGUF/MLX source and auto falls back to fidelity fp16 (source kind 3)
+
+[record device matching and source matching]
+ok   record device containing the current chip identity matches and selects w8a16
+ok   faster record from another device is not borrowed; auto reports no-matching-records and falls back to fp16
+ok   other-device record is filtered before grouping: it cannot poison or beat the current-device candidate
+ok   selection log includes the matched execution device, selected profile and input version
+ok   record from another read-only source version never qualifies this source and falls back to fp16
+
+[accuracy qualification, damaged records and fidelity fallback]
+ok   all four insufficiently accurate/damaged record groups are rejected and auto falls back to fidelity
+ok   rejections name FP16 >=0.999, W8A16/W8A8 >=0.995, W4A16 same-source >=0.995 and false precision gates
+ok   fallback policy is the safety fidelity fp16 baseline while requested_quant remains auto
+ok   damaged/incomplete records (missing accuracy/performance or non-positive latency) are rejected, never guessed
+ok   W4A16 record against an official reference is rejected even at high throughput
+ok   inclusive exact thresholds (FP16 0.999, W8A16 0.995) qualify and faster measured w8a16 wins
+
+[explicit selection precedence over records]
+ok   explicit --ane-quant original ignores faster records and keeps its own requested/effective policy
+ok   explicit --ane-quant fp16 ignores faster records and keeps its own requested/effective policy
+ok   explicit --ane-quant w8a16 ignores faster records and keeps its own requested/effective policy
+ok   explicit --ane-quant w8a8 ignores faster records and keeps its own requested/effective policy
+ok   explicit --ane-quant w4a16 ignores faster records and keeps its own requested/effective policy
+
+[auto low-bit signature, cache, metadata and HTTP isolation]
+ok   auto-selected w4a16 preimage names actual profile w4a16 and requested_quant=auto, distinct from explicit w4a16/fp16/original
+ok   IndexSignatures for auto w4a16 differ from explicit w4a16/auto fp16/original at every MRL dimension
+ok   Core ML cache key separates auto-selected w4a16 from explicit w4a16, auto fp16 and original
+ok   auto w4a16 /props render is strict JSON: 
+ok   /props reports requested_quant=auto with actual w4a16 profile and independent weight/activation fields
+ok   /props quant_selection reports selected w4a16, device, ranked qualified candidates and empty rejections
+ok   /v1/models data[0] carries the same auto w4a16 metadata and quant_selection
+ok   /v1/embeddings reports requested_quant=auto, actual w4a16, quant_selection and matching auto IndexSignature
+ok   explicit w4a16 metadata has no auto quant_selection report and stays requested_quant=w4a16
+ok   selection log reports selected w4a16, device, ranked profiles and input version
+
+[replayable T53c record fixtures]
+ok   fixture all-four-qualified.json loads as provided records: 
+ok   replay all-four-qualified: four measured candidates rank w4a16 > w8a16 > fp16 > w8a8 and select w4a16
+ok   fixture select-w8a16.json loads as provided records: 
+ok   replay select-w8a16: wrong-reference w4a16 rejected; measured w8a16 274.077 > fp16 265.615 > w8a8 247.871 selects w8a16
+ok   fixture select-w8a8.json loads as provided records: 
+ok   replay select-w8a8: sole measured qualified w8a8 record selects actual w8a8 with its activation policy
+ok   fixture reject-accuracy-and-gates.json loads as provided records: 
+ok   replay reject-accuracy-and-gates: all four rejected, fidelity fp16 baseline restored with requested_quant=auto
+ok   fixture damaged-records.json loads as provided records: 
+ok   replay damaged-records: incomplete/zero-performance records are rejected and auto falls back to fp16
+ok   fixture wrong-device.json loads as provided records: 
+ok   replay wrong-device: Apple M4 Max record never qualifies current Apple M5 Pro and falls back to fp16
+ok   fixture wrong-source.json loads as provided records: 
+ok   replay wrong-source: other input_version records never qualify this source and fall back to fp16
+
+57 checks, 0 failures

@@ -1,0 +1,82 @@
+
+[audio GGUF metadata/config validation]
+ok   wemm_audio architecture is recognized as candidate
+ok   valid wemm_audio protocol + config accepted: 
+ok   empty metadata is not an audio candidate
+ok   vision/other architecture rejected naming expected wemm_audio
+ok   missing general.architecture rejected
+ok   missing wemm.audio.protocol rejected
+ok   wrong protocol rejected with actual/expected diagnostic
+ok   missing wemm.audio.config rejected
+ok   malformed wemm.audio.config JSON rejected
+ok   malformed source_config_sha256 rejected
+ok   encoder_layers mismatch: WeMM audio GGUF config: unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)
+ok   d_model mismatch: WeMM audio GGUF config: unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)
+ok   mel bins mismatch: WeMM audio GGUF config: unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)
+ok   max positions mismatch: WeMM audio GGUF config: unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)
+ok   second_per_window mismatch: WeMM audio GGUF config: unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)
+ok   second_stride mismatch: WeMM audio GGUF config: unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)
+ok   activation_function mismatch: WeMM audio GGUF config: unsupported audio_config.activation_function (expected gelu)
+ok   scale_embedding true rejected: WeMM audio GGUF config: audio_config.scale_embedding=true is not supported
+ok   missing qformer_config rejected: WeMM audio GGUF config: audio_config has no qformer_config
+ok   qformer layers mismatch: WeMM audio GGUF config: unsupported WeMM qformer_config geometry (expected 2x768, 1 query, out 1024)
+ok   qformer query_length mismatch: WeMM audio GGUF config: unsupported WeMM qformer_config geometry (expected 2x768, 1 query, out 1024)
+ok   qformer out_hidden mismatch: WeMM audio GGUF config: unsupported WeMM qformer_config geometry (expected 2x768, 1 query, out 1024)
+ok   qformer hidden_act mismatch: WeMM audio GGUF config: unsupported qformer_config activation/position embedding settings
+
+[244-tensor canonical <-> official wemm_audio GGUF mapping]
+ok   mapping contains exactly 244 audio tensors (got 244)
+ok   every canonical name starts model.audio. and every GGUF name starts a.
+ok   canonical names and GGUF names are each unique
+ok   canonical and GGUF shapes have equal non-zero element counts
+ok   148 auxiliary high-precision tensors (biases/norm weights/q_tokens) and 96 2-D weights (got 148 auxiliary)
+ok   conv1.weight canonical [768,80,3] <-> GGUF [3,80,768] a.conv1.weight
+ok   conv1.bias official GGUF shape [1,768] maps to canonical [768] auxiliary tensor
+ok   embed_positions.weight canonical [1500,768] <-> GGUF [768,1500]
+ok   q_tokens canonical [1,1,768] <-> GGUF [768,1,1] high precision
+ok   audio_proj.weight canonical [1024,768] <-> GGUF [768,1024]
+ok   layers.11.fc2.weight canonical [768,3072] <-> GGUF [3072,768]
+ok   Whisper k_proj has weight only (no bias), matching official audio.gguf
+ok   qformer.bert.* compacts to a.qf.* in the GGUF mapping
+ok   Q-Former layer 1 cross-attention key weight maps to compact a.qf.* name
+
+[read-only audio GGUF inventory validation and diagnostics]
+ok   synthetic-full: accepted
+ok   missing-tensor: WeMM audio GGUF resource '/tmp/ghostane-t44b-tmp/ghostane-t44b-unit-q6lz11/missing-tensor.gguf' rejected: WeMM audio GGUF resource is missing tensor 'a.audio_proj.bias' (canonical 'model.audio.audio_proj.bias')
+ok   extra-vision-tensor: WeMM audio GGUF resource '/tmp/ghostane-t44b-tmp/ghostane-t44b-unit-q6lz11/extra-vision-tensor.gguf' rejected: WeMM audio GGUF resource contains unexpected tensor 'v.blk.0.attn_q.weight' (type F16); expected the exact 244-tensor wemm_audio inventory (vision/non-audio/extras are rejected)
+ok   wrong-shape: WeMM audio GGUF resource '/tmp/ghostane-t44b-tmp/ghostane-t44b-unit-q6lz11/wrong-shape.gguf' rejected: tensor 'a.conv1.weight' (canonical 'model.audio.conv1.weight') has shape [3, 80, 512], expected [3, 80, 768] ([768, 80, 3] canonical)
+ok   quantized-bias-rejected: WeMM audio GGUF resource '/tmp/ghostane-t44b-tmp/ghostane-t44b-unit-q6lz11/quantized-bias-rejected.gguf' rejected: tensor 'a.layer_norm.bias' (canonical 'model.audio.layer_norm.bias') is a norm/bias/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   unsupported-type: WeMM audio GGUF resource rejected: '/tmp/ghostane-t44b-tmp/ghostane-t44b-unit-q6lz11/unsupported-type.gguf': GGUF tensor 'a.audio_proj.weight' has unsupported ggml type type_99 (code 99); GGUF import supports F32, F16, BF16, Q8_0 and K-quant Q2_K, Q3_K, Q4_K, Q5_K, Q6_K
+ok   quantized-q-tokens-rejected: WeMM audio GGUF resource '/tmp/ghostane-t44b-tmp/ghostane-t44b-unit-q6lz11/quantized-q-tokens-rejected.gguf' rejected: tensor 'a.q_tokens' (canonical 'model.audio.q_tokens') is a norm/bias/auxiliary tensor and must remain high precision F32/F16/BF16; found Q8_0
+ok   wrong-architecture: WeMM audio GGUF resource '/tmp/ghostane-t44b-tmp/ghostane-t44b-unit-q6lz11/wrong-architecture.gguf' rejected: unsupported WeMM audio GGUF architecture: general.architecture='qwen35' (expected 'wemm_audio' for an audio projection resource; vision mmproj/other GGUF packs are rejected by the audio importer)
+ok   wrong-protocol: WeMM audio GGUF resource '/tmp/ghostane-t44b-tmp/ghostane-t44b-unit-q6lz11/wrong-protocol.gguf' rejected: unsupported WeMM audio GGUF protocol: wemm.audio.protocol='wemm_embedding_whisper30_qformer_v2' (expected 'wemm_embedding_whisper30_qformer_v1')
+ok   bad magic rejected: WeMM audio GGUF resource rejected: '/tmp/ghostane-t44b-tmp/ghostane-t44b-unit-q6lz11/bad-magic.gguf' is not a GGUF file (bad magic)
+ok   truncated audio GGUF rejected: WeMM audio GGUF resource rejected: '/tmp/ghostane-t44b-tmp/ghostane-t44b-unit-q6lz11/truncated.gguf': GGUF tensor 'a.audio_proj.bias' data range [216000864, 216004960) exceeds file size 216000864
+ok   missing --mmproj path rejected clearly: WeMM audio GGUF resource rejected: cannot open model file '/tmp/ghostane-t44b-tmp/ghostane-t44b-unit-q6lz11/missing.gguf': No such file or directory
+ok   load_gguf rejects a non-audio GGUF (e.g. vision mmproj) clearly
+
+[audio GGUF decode reuse: F32/F16/Q8_0, shape and finite guards]
+ok   synthetic F16 q_proj GGUF written
+ok   synthetic F16 GGUF read-only mmap succeeds: 
+ok   F16 q_proj decoded row-major FP32 values widen exactly as expected
+ok   F32 conv1.bias GGUF shape [1,768] decodes to canonical 768 FP32 values
+ok   Q8_0 weight decodes through shared gguf::q8_0_dequantize path with exact block values
+ok   non-finite F16 payload rejected naming the tensor
+ok   wrong shape rejected naming both GGUF tensor and expected shape
+
+[official read-only audio.gguf probe: /Volumes/外挂/cache/wemm-gguf-audio/audio.gguf]
+ok   official audio.gguf mmap/header read succeeds: 
+ok   official 244-tensor wemm_audio inventory validates: 
+ok   official source dtype is f16-gguf (F16 weights + F32 aux)
+ok   official type counts F16=97, F32=147, total=244
+ok   every official audio.gguf tensor name resolves through the audio mapping
+ok   manifest details report architecture, protocol, source dtype, type counts and full 244 mapping
+ok   manifest records wemm.audio.config SHA-256 and upstream source_config_sha256
+ok   official decode model.audio.conv1.bias: 768 finite non-zero values
+ok   official decode model.audio.q_tokens: 768 finite non-zero values
+ok   official decode model.audio.embed_positions.weight: 1152000 finite non-zero values
+ok   official decode model.audio.layers.11.fc2.weight: 2359296 finite non-zero values
+ok   official decode model.audio.qformer.bert.encoder.layer.1.crossattention.self.key.weight: 589824 finite non-zero values
+ok   official decode model.audio.audio_proj.weight: 786432 finite non-zero values
+
+70 checks, 0 failures

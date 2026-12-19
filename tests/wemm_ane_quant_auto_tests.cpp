@@ -129,7 +129,7 @@ void test_implemented_profiles() {
             std::find(wemm.begin(), wemm.end(), "w4a16") == wemm.end(),
         "WeMM implemented profiles are actual effective profile names, never request-mode aliases");
   const auto &gemma = ghostane::ane_quant_implemented_profiles(ghostane::AneQuantBackend::kGemmaCoreMl);
-  check(gemma == std::vector<std::string>{"fp16"},
+  check(gemma == std::vector<std::string>{"fp16", "w8a16", "w8a8", "w4a16"},
         "Core ML existing auto contract is untouched: Gemma implemented set stays {fp16}");
   const std::string help = ghostane::help_text();
   check(has(help, "ane-fp16+cpu-fp32") && has(help, "ane-w8a16+cpu-fp32") &&

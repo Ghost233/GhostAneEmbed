@@ -1,0 +1,107 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t16c-ud-mixed-precision/build
+      Start  6: wemm_audio
+      Start 41: gemma_vision_converter
+      Start 20: http_timeout
+      Start 30: concurrency
+ 1/48 Test #30: concurrency ......................   Passed    3.21 sec
+      Start 62: wemm_gguf_source
+ 2/48 Test #41: gemma_vision_converter ...........   Passed    3.25 sec
+      Start 11: wemm_selfcheck
+ 3/48 Test #11: wemm_selfcheck ...................   Passed    0.22 sec
+      Start 26: shared_media_audio_decode
+ 4/48 Test #26: shared_media_audio_decode ........   Passed    0.29 sec
+      Start 86: modality_idle
+ 5/48 Test #20: http_timeout .....................   Passed    4.26 sec
+      Start 13: wemm_chunk_state
+ 6/48 Test #86: modality_idle ....................   Passed    0.61 sec
+      Start 42: gemma_audio
+ 7/48 Test  #6: wemm_audio .......................   Passed    4.66 sec
+      Start 73: ane_quant
+ 8/48 Test #13: wemm_chunk_state .................   Passed    0.42 sec
+      Start 76: ane_w4a16
+ 9/48 Test #62: wemm_gguf_source .................   Passed    1.51 sec
+      Start 75: ane_w8a16
+10/48 Test #73: ane_quant ........................   Passed    0.07 sec
+      Start 60: wemm_mlx_source
+11/48 Test #42: gemma_audio ......................   Passed    0.37 sec
+      Start 40: gemma_vision
+12/48 Test #76: ane_w4a16 ........................   Passed    0.07 sec
+      Start 61: wemm_mlx_mxfp_source
+13/48 Test #75: ane_w8a16 ........................   Passed    0.04 sec
+      Start 45: gemma_video
+14/48 Test #60: wemm_mlx_source ..................   Passed    0.05 sec
+      Start 67: pack_only
+15/48 Test #61: wemm_mlx_mxfp_source .............   Passed    0.04 sec
+      Start 81: offline_selfcheck
+16/48 Test #67: pack_only ........................   Passed    0.04 sec
+      Start 74: ane_quant_auto
+17/48 Test #81: offline_selfcheck ................   Passed    0.04 sec
+      Start 23: gemma_text_buckets
+18/48 Test #40: gemma_vision .....................   Passed    0.09 sec
+      Start 39: gemma_mlx_converter
+19/48 Test #74: ane_quant_auto ...................   Passed    0.02 sec
+      Start 33: gemma_tokenizer_json
+20/48 Test #23: gemma_text_buckets ...............   Passed    0.02 sec
+      Start  4: wemm_vision
+21/48 Test  #4: wemm_vision ......................   Passed    0.02 sec
+      Start 22: cli_long_text
+22/48 Test #39: gemma_mlx_converter ..............   Passed    0.03 sec
+      Start 50: http_auth
+23/48 Test #33: gemma_tokenizer_json .............   Passed    0.03 sec
+      Start 84: modality_preload
+24/48 Test #22: cli_long_text ....................   Passed    0.02 sec
+      Start 17: embedding_http
+25/48 Test #84: modality_preload .................   Passed    0.02 sec
+      Start  5: wemm_video
+26/48 Test #50: http_auth ........................   Passed    0.03 sec
+      Start 82: instance_alias
+27/48 Test #45: gemma_video ......................   Passed    0.14 sec
+      Start 10: wemm_tokenizer
+28/48 Test #10: wemm_tokenizer ...................   Passed    0.01 sec
+      Start  3: wemm_unit
+29/48 Test #82: instance_alias ...................   Passed    0.02 sec
+      Start 18: gemma_task_prompt
+30/48 Test #17: embedding_http ...................   Passed    0.04 sec
+31/48 Test  #5: wemm_video .......................   Passed    0.03 sec
+      Start 80: selfcheck_cli
+      Start 35: coreml_w8a16
+32/48 Test  #3: wemm_unit ........................   Passed    0.02 sec
+      Start 29: metrics
+33/48 Test #18: gemma_task_prompt ................   Passed    0.02 sec
+      Start 25: shared_media_http
+34/48 Test #80: selfcheck_cli ....................   Passed    0.02 sec
+      Start 24: gemma_media_context
+35/48 Test #35: coreml_w8a16 .....................   Passed    0.02 sec
+      Start 36: coreml_w4a16
+36/48 Test #29: metrics ..........................   Passed    0.02 sec
+      Start 46: gemma_cache
+37/48 Test #25: shared_media_http ................   Passed    0.02 sec
+      Start 34: gemma_converter
+38/48 Test #24: gemma_media_context ..............   Passed    0.02 sec
+      Start 37: gemma_gguf_converter
+39/48 Test #36: coreml_w4a16 .....................   Passed    0.02 sec
+      Start 27: model_metadata
+40/48 Test #27: model_metadata ...................   Passed    0.02 sec
+      Start 28: pooling
+41/48 Test #28: pooling ..........................   Passed    0.02 sec
+      Start 38: gemma_ud_mixed
+42/48 Test #34: gemma_converter ..................   Passed    0.06 sec
+      Start 12: wemm_ane_segment
+43/48 Test #38: gemma_ud_mixed ...................   Passed    0.02 sec
+      Start 14: wemm_serving
+44/48 Test #37: gemma_gguf_converter .............   Passed    0.07 sec
+      Start 19: wemm_task_prompt
+45/48 Test #14: wemm_serving .....................***Skipped   0.02 sec
+46/48 Test #19: wemm_task_prompt .................***Skipped   0.01 sec
+47/48 Test #46: gemma_cache ......................   Passed    0.11 sec
+48/48 Test #12: wemm_ane_segment .................***Skipped   0.09 sec
+
+100% tests passed out of 48
+
+Total Test time (real) =   5.12 sec
+
+The following tests did not run:
+	 12 - wemm_ane_segment (Skipped)
+	 14 - wemm_serving (Skipped)
+	 19 - wemm_task_prompt (Skipped)
+EXIT_RC=0

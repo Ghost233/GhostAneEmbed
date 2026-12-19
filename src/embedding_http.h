@@ -110,6 +110,12 @@ class EmbeddingBackend {
                                          std::string *error) const = 0;
   // True when POST /v1/embeddings may accept a JSON array of raw-text strings.
   virtual bool supports_text_batches() const { return false; }
+  // T43b: true for backends that encode one sample with arbitrary ordered
+  // interleaving of several images, several audio sources and text, including
+  // audio content parts in ordered messages and nested message batches. When
+  // false the HTTP layer preserves the earlier single-image/single-audio
+  // boundaries and rejects messages audio parts explicitly.
+  virtual bool supports_interleaved_media() const { return false; }
   // Raw-string compatibility wrapper over embed_text_batch: converts each
   // string to a raw TextRequest with the homogeneous validated MRL width.
   virtual EmbedResultKind embed_raw_text_batch(const std::vector<std::string> &texts,

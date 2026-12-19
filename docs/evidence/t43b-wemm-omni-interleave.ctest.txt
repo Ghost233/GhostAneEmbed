@@ -1,0 +1,29 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t43b-wemm-omni-interleave/build
+      Start  3: wemm_unit
+ 1/12 Test  #3: wemm_unit ........................   Passed    0.11 sec
+      Start  4: wemm_vision
+ 2/12 Test  #4: wemm_vision ......................   Passed    0.09 sec
+      Start  5: wemm_video
+ 3/12 Test  #5: wemm_video .......................   Passed    0.35 sec
+      Start  6: wemm_audio
+ 4/12 Test  #6: wemm_audio .......................   Passed    5.50 sec
+      Start  7: wemm_interleave
+ 5/12 Test  #7: wemm_interleave ..................   Passed    0.03 sec
+      Start 12: wemm_tokenizer
+ 6/12 Test #12: wemm_tokenizer ...................   Passed    0.91 sec
+      Start 18: embedding_http
+ 7/12 Test #18: embedding_http ...................   Passed    0.33 sec
+      Start 20: wemm_task_prompt
+ 8/12 Test #20: wemm_task_prompt .................   Passed    0.95 sec
+      Start 26: shared_media_http
+ 9/12 Test #26: shared_media_http ................   Passed    0.42 sec
+      Start 27: interleaved_media_http
+10/12 Test #27: interleaved_media_http ...........   Passed    0.02 sec
+      Start 41: gemma_vision
+11/12 Test #41: gemma_vision .....................   Passed    0.45 sec
+      Start 46: gemma_video
+12/12 Test #46: gemma_video ......................   Passed    0.60 sec
+
+100% tests passed out of 12
+
+Total Test time (real) =   9.86 sec

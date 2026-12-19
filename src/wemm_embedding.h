@@ -8,13 +8,23 @@
 #include "embedding_http.h"
 #include "quant_selection.h"
 #include "wemm_ane_model.h"
+#include "wemm_interleave.h"
 
 namespace ghostane {
 
 class WemmVisionTower;
 
+// Classifies and validates an explicit -mm/--mmproj GGUF companion resource
+// paired with a WeMM GGUF text pack: clip/mmproj -> kVision, wemm_audio -> kAudio.
+enum class WemmGgufMmprojKind { kInvalid, kVision, kAudio };
+WemmGgufMmprojKind classify_and_validate_wemm_mmproj(const std::string &path, std::string *error);
+
 struct WemmEmbeddingOptions {
   std::string model_dir;
+  // T44a/T44b: optional read-only WeMM-0.9B GGUF vision mmproj (clip) or audio
+  // projection GGUF (wemm_audio) passed via -mm/--mmproj, valid only with a WeMM
+  // GGUF language text pack. Empty keeps text-only GGUF behavior (modalities=[text]).
+  std::string mmproj;
   // Cache root for prepared WeMM weight blobs: <cache_dir>/wemm-ane-fp16 for
   // original/fp16/auto-fp16, <cache_dir>/wemm-ane-w8a16 for w8a16,
   // <cache_dir>/wemm-ane-w8a8 for w8a8 and <cache_dir>/wemm-ane-w4a16 for w4a16
@@ -64,6 +74,15 @@ struct WemmEmbeddingInfo {
   std::string vision_detail;
   std::string vision_profile = "cpu-fp32";
   std::string vision_compute_units = "cpu";
+  std::string vision_source_format = "safetensors";
+  std::string vision_source_path;
+  std::string vision_source_file = "model.safetensors";
+  std::string vision_source_sha256;
+  std::string vision_source_dtype = "bf16-safetensors";
+  std::string vision_architecture;
+  std::string vision_projector_type;
+  std::size_t vision_source_tensors = 0;
+  std::vector<std::pair<std::string, std::size_t>> vision_tensor_type_counts;
   int vision_blocks = 0;
   std::size_t vision_weight_tensors = 0;
   std::size_t vision_weight_bytes_fp32 = 0;
@@ -74,6 +93,15 @@ struct WemmEmbeddingInfo {
   std::string audio_detail;
   std::string audio_profile = "cpu-fp32";
   std::string audio_compute_units = "cpu";
+  std::string audio_format = "safetensors";
+  std::string audio_source_dtype = "bf16-safetensors";
+  std::string audio_resource_path;
+  std::string audio_architecture;
+  std::string audio_protocol;
+  std::string audio_config_sha256;
+  std::string audio_source_config_sha256;
+  std::string audio_weight_source;
+  std::size_t audio_resource_bytes = 0;
   int audio_whisper_layers = 0;
   int audio_qformer_layers = 0;
   std::size_t audio_weight_tensors = 0;
@@ -128,6 +156,9 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
                                  std::string *error) const override;
   // T25c: POST /v1/embeddings accepts a JSON array of raw-text strings.
   bool supports_text_batches() const override { return true; }
+  // T43b: one sample may interleave multiple images, multiple audio sources
+  // and text in any order (ordered flat parts and messages content parts).
+  bool supports_interleaved_media() const override { return true; }
   // T25c: tokenizes/validates every element before any forward so an overlong
   // item rejects the whole batch (400) naming its index and produces no partial
   // vectors. Valid items then run in input order under one inference lock, each
@@ -183,10 +214,27 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   // T41: one flat audio-only or audio+text sample. Caller holds inference_mutex.
   EmbedResultKind embed_audio_request(const MultimodalRequest &request, std::size_t requested_dimension,
                                       EmbeddingVector *out, std::string *error) const;
-  // T42: one flat video-only or video+text sample (audio-less video frames;
-  // audio track joint encoding remains T43a). Caller holds inference_mutex.
+  // T42: one flat video-only or video+text sample (visual frames only).
+  // Caller holds inference_mutex.
   EmbedResultKind embed_video_request(const MultimodalRequest &request, std::size_t requested_dimension,
                                       EmbeddingVector *out, std::string *error) const;
+  // T43a: one flat video sample with use_audio_in_video=true. Decodes the
+  // video's own audio track, runs the CPU FP32 vision and audio towers, and
+  // scatters both video_pad and audio_pad embeddings into the private-ANE
+  // stateful text trunk under the official joint timestamp/MRoPE template.
+  // Caller holds inference_mutex.
+  EmbedResultKind embed_video_audio_request(const MultimodalRequest &request,
+                                            std::size_t requested_dimension,
+                                            EmbeddingVector *out, std::string *error) const;
+  // T43b: ordered multi-image / multi-audio / mixed image+audio+text sample.
+  // Renders the native official-placeholder prompt, projects every media item
+  // in order, builds per-image 3-D MRoPE with sequential audio positions and
+  // scatters both <|image_pad|> and <|audio_pad|> into the private ANE trunk.
+  // Caller holds inference_mutex.
+  EmbedResultKind embed_interleaved_request(const MultimodalRequest &request,
+                                            const std::vector<WemmInterleaveMedia> &media,
+                                            std::size_t requested_dimension, EmbeddingVector *out,
+                                            std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

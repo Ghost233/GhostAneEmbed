@@ -116,14 +116,20 @@ const char *ane_quant_backend_name(AneQuantBackend backend) {
 }
 
 const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend backend) {
-  // T53d: WeMM private ANE auto may choose among all four actual profiles that
-  // this build can prepare and execute. Core ML keeps the T32 fidelity-only
-  // implemented set; its multi-profile auto contract is owned by T53c.
-  static const std::vector<std::string> gemma = {kGemmaEffectiveProfile};
+  // T53c/T53d: both Core ML (official safetensors) and WeMM private ANE have
+  // four real selectable execution profiles in this build.
+  static const std::vector<std::string> gemma = {kGemmaEffectiveProfile, kGemmaW8A16EffectiveProfile,
+                                                 kGemmaW8A8EffectiveProfile, kGemmaW4A16EffectiveProfile};
   static const std::vector<std::string> wemm = {
       kWemmEffectiveProfile, kWemmW8A16EffectiveProfile,
       kWemmW8A8EffectiveProfile, kWemmW4A16EffectiveProfile};
   return backend == AneQuantBackend::kGemmaCoreMl ? gemma : wemm;
+}
+
+std::vector<std::string> ane_quant_source_profiles(AneQuantBackend backend, AneQuantSourceKind source) {
+  if (backend != AneQuantBackend::kGemmaCoreMl) return ane_quant_implemented_profiles(backend);
+  if (source != AneQuantSourceKind::kOfficialSafetensors) return {kGemmaEffectiveProfile};
+  return ane_quant_implemented_profiles(backend);
 }
 
 AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
