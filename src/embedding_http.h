@@ -20,6 +20,8 @@ struct EmbeddingVector {
   bool truncated = false;
   std::string function_name;  // actually executed Core ML function (e.g. embed_128)
   std::size_t bucket_tokens = 0;
+  // T24: evaluated stateful chunk count for WeMM long-context text (1..512).
+  std::size_t chunk_count = 0;
 };
 
 enum class EmbedResultKind { kOk, kRejected, kInternalError, kNotImplemented };

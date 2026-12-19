@@ -440,9 +440,14 @@ Service spawn_service(const std::string &exe, const std::string &model_dir, cons
   Service service;
   service.port = reserve_free_port();
   service.output_path = tmp_dir + "/service-" + std::to_string(service.port) + ".log";
+  // T24 changed the default WeMM context to the model maximum (32768). This
+  // T23/T25b/T25c regression suite pins its historical 64-token rejection
+  // boundary explicitly so the short-bucket, MRL and batch contracts remain
+  // exercised against the same token counts; T24 long-context is covered by
+  // wemm_long_context_blackbox_tests.
   std::vector<std::string> args = {"-m", model_dir, "--host", "127.0.0.1", "--port",
                                    std::to_string(service.port), "--cache-dir",
-                                   cache_dir.empty() ? tmp_dir + "/cache" : cache_dir};
+                                   cache_dir.empty() ? tmp_dir + "/cache" : cache_dir, "-c", "64"};
   args.insert(args.end(), extra_args.begin(), extra_args.end());
   std::vector<std::string> env_storage;
   for (char **item = environ; item != nullptr && *item != nullptr; ++item) {

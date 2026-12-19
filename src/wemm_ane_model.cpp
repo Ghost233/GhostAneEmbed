@@ -1085,6 +1085,7 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
       unpack_after += t.unpack_total_ms;
     }
     stats->token_count = L;
+    stats->sequence_chunks = 1;
     stats->ane_layers = s.config.num_hidden_layers;
     stats->ane_kernel_evaluations = static_cast<int>(s.kernels.size());
     stats->embedding_lookup_ms = lookup_ms;

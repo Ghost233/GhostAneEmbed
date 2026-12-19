@@ -493,20 +493,9 @@ int main(int argc, char **argv) {
       wemm_model_directory_mode =
           !gemma_safetensors_mode && ghostane::looks_like_wemm_model_directory(model_dir);
       if (wemm_model_directory_mode) {
-        if (parsed.options.allow_truncate) {
-          std::fprintf(stderr,
-                       "%s: option '--allow-truncate' is only supported for EmbeddingGemma 2 serving; "
-                       "WeMM serving keeps the fixed 64-token short bucket and rejects overlong inputs\n",
-                       ghostane::kProgramName);
-          return 1;
-        }
-        if (parsed.options.ctx_size_explicit && parsed.options.ctx_size != 0 && parsed.options.ctx_size != 64) {
-          std::fprintf(stderr,
-                       "%s: -c/--ctx-size %zu is only supported for EmbeddingGemma 2 serving; "
-                       "WeMM serving keeps the fixed 64-token short bucket\n",
-                       ghostane::kProgramName, parsed.options.ctx_size);
-          return 1;
-        }
+        // T24: WeMM serving accepts -c/--ctx-size (0 = config max_tokens 32768)
+        // and --allow-truncate; WemmEmbeddingEngine validates the real limits
+        // against the validated model configuration before preparing weights.
         if (!parsed.options.mmproj.empty()) {
           std::fprintf(stderr, "%s: option '--mmproj' is only supported for EmbeddingGemma 2 models\n",
                        ghostane::kProgramName);
@@ -735,6 +724,8 @@ int main(int argc, char **argv) {
         options.cache_dir = cache_dir;
         options.quant = quant_mode;
         options.quant_records = quant_records;
+        options.ctx_size = ctx_size;
+        options.allow_truncate = allow_truncate;
         std::string error;
         std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
             ghostane::WemmEmbeddingEngine::load(options, &error);

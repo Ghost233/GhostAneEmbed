@@ -17,9 +17,11 @@ constexpr std::uint16_t kDefaultPort = 8080;
 constexpr int kDefaultTimeoutSeconds = 600;
 constexpr int kMinTimeoutSeconds = 1;
 constexpr int kMaxTimeoutSeconds = 86400;
-// EmbeddingGemma 2 serving context size (-c/--ctx-size). 0 selects the model
-// default (largest length bucket actually present in the package).
-constexpr int kMaxContextTokens = 8192;
+// Serving context size (-c/--ctx-size). 0 selects the model default. The CLI
+// accepts up to the largest supported model maximum (WeMM 32768 tokens); each
+// model then enforces its own real maximum at load (WeMM config max_tokens,
+// EmbeddingGemma 2 package bucket maximum 8192).
+constexpr int kMaxContextTokens = 32768;
 // HTTP dispatch worker lanes (-np/--parallel).
 constexpr int kDefaultParallelism = 1;
 constexpr int kMinParallelism = 1;

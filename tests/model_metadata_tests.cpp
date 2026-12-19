@@ -538,6 +538,51 @@ void test_t07_bucket_and_truncation_metadata() {
   const auto plain_root = ghostane::json::parse(ghostane::render_model_metadata_json(plain), &error);
   check(plain_root && plain_root->find("length_buckets") == nullptr,
         "metadata without declared buckets does not emit Gemma bucket fields");
+  check(is_int_value(plain_root->find("max_context_length"), 64) &&
+            plain_root->find("allow_truncate") && !plain_root->find("allow_truncate")->boolean,
+        "default metadata reports max_context_length/allow_truncate without inventing length buckets");
+}
+
+void test_wemm_long_context_metadata() {
+  std::printf("\n[T24: WeMM context limit and truncation metadata]\n");
+  ghostane::ModelMetadata wemm;
+  wemm.model = "wemm-embedding-omni-0.9b";
+  wemm.context_length = 2048;
+  wemm.max_context_length = 32768;
+  wemm.default_dimensions = 1024;
+  wemm.mrl_dimensions = {64, 128, 256, 512, 1024};
+  wemm.normalization = "bf16_prefix";
+  wemm.function_name = "wemm_ane_24l_64";
+  wemm.bucket_tokens = 64;
+  wemm.allow_truncate = true;
+  std::string error;
+  const auto props = ghostane::json::parse(ghostane::render_model_metadata_json(wemm), &error);
+  check(props.has_value(), "WeMM long-context /props is strict JSON: " + error);
+  if (!props.has_value()) return;
+  check(is_int_value(props->find("context_length"), 2048) &&
+            is_int_value(props->find("max_context_length"), 32768) &&
+            is_int_value(props->find("bucket_tokens"), 64),
+        "WeMM /props reports effective context 2048, real model maximum 32768 and real 64-token chunk kernels");
+  check(props->find("allow_truncate") && props->find("allow_truncate")->type == ghostane::json::Value::Type::Boolean &&
+            props->find("allow_truncate")->boolean &&
+            is_string_value(props->find("truncation_policy"), "explicit-truncate-to-context-limit"),
+        "WeMM /props reports allow_truncate=true and explicit-truncate-to-context-limit policy");
+  check(props->find("length_buckets") == nullptr,
+        "WeMM /props does not invent Gemma length buckets; it reports its real stateful chunk contract");
+  wemm.allow_truncate = false;
+  wemm.context_length = 32768;
+  const auto reject_props = ghostane::json::parse(ghostane::render_model_metadata_json(wemm), &error);
+  check(reject_props && is_int_value(reject_props->find("context_length"), 32768) &&
+            reject_props->find("allow_truncate") && !reject_props->find("allow_truncate")->boolean &&
+            is_string_value(reject_props->find("truncation_policy"), "reject-overlong"),
+        "WeMM default /props reports context 32768, allow_truncate=false and reject-overlong policy");
+  const auto models = ghostane::json::parse(ghostane::render_model_list_json(wemm), &error);
+  const auto *data = models ? models->find("data") : nullptr;
+  check(data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 1 &&
+            is_int_value(data->array[0].find("context_length"), 32768) &&
+            is_int_value(data->array[0].find("max_context_length"), 32768) &&
+            data->array[0].find("allow_truncate") && !data->array[0].find("allow_truncate")->boolean,
+        "/v1/models data[0] exposes the same WeMM context maximum and truncation policy as /props");
 }
 
 }  // namespace
@@ -552,6 +597,7 @@ int main() {
   test_metadata_handler();
   test_wemm_mrl_metadata();
   test_t07_bucket_and_truncation_metadata();
+  test_wemm_long_context_metadata();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }

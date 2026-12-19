@@ -19,6 +19,7 @@
 #include "quant_selection.h"
 #include "wemm_tokenizer.h"
 #include "wemm_audio.h"
+#include "wemm_long_context.h"
 #include "wemm_mlx_source.h"
 #include "wemm_task_prompt.h"
 #include "wemm_vision.h"
@@ -184,6 +185,20 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
     return fail(std::string("failed to load WeMM config_sentence_transformers.json prompts: ") + e.what());
   }
 
+  // T24: resolve -c/--ctx-size against the validated model maximum before any
+  // weight preparation or private ANE compilation. 0 selects config max_tokens.
+  std::size_t context_limit = 0;
+  std::string context_error;
+  try {
+    const WemmConfig early_config = load_wemm_config(options.model_dir);
+    if (!resolve_wemm_context_limit(options.ctx_size, early_config.max_tokens, &context_limit,
+                                    &context_error)) {
+      return fail(context_error);
+    }
+  } catch (const std::exception &e) {
+    return fail(std::string("invalid WeMM model configuration: ") + e.what());
+  }
+
   if (!ane_quant_is_implemented(options.quant)) {
     return fail("requested --ane-quant mode is not implemented by this build");
   }
@@ -235,6 +250,11 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   const WemmConfig &cfg = model->config();
   s.info.output_dimension = cfg.output_dimension;
   s.info.bucket_tokens = kWemmShortBucketTokens;
+  s.info.context_length = context_limit;
+  s.info.max_context_length = static_cast<std::size_t>(cfg.max_tokens);
+  s.info.allow_truncate = options.allow_truncate;
+  s.info.truncation_policy =
+      options.allow_truncate ? "explicit-truncate-to-context-limit" : "reject-overlong";
   s.info.embedding_token_id = cfg.embedding_token_id;
   s.info.vocab_size = cfg.vocab_size;
   s.info.requested_quant = quant_policy.requested_quant;
@@ -305,7 +325,9 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   }
 
   s.metadata.model = s.info.model_name;
-  s.metadata.context_length = static_cast<std::size_t>(kWemmShortBucketTokens);
+  s.metadata.context_length = s.info.context_length;
+  s.metadata.max_context_length = s.info.max_context_length;
+  s.metadata.allow_truncate = s.info.allow_truncate;
   s.metadata.modalities = {"text"};
   if (s.info.vision_available) s.metadata.modalities.push_back("image");
   if (s.info.audio_available) s.metadata.modalities.push_back("audio");
@@ -387,6 +409,11 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   const double total_end = now_ms();
   s.info.total_prepare_ms = total_end - total_start;
   s.info.peak_rss_mb = peak_rss_mb();
+  std::fprintf(stderr,
+               "%s: wemm text context: context_length=%zu tokens max_context_length=%zu tokens "
+               "chunk_tokens=%d allow_truncate=%s truncation_policy=%s\n",
+               kProgramName, s.info.context_length, s.info.max_context_length, kWemmShortBucketTokens,
+               s.info.allow_truncate ? "true" : "false", s.info.truncation_policy.c_str());
   std::fprintf(stderr,
                "%s: wemm ANE trunk prepared: layers=%d (gdn=%d full_attention=%d) kernels=%d "
                "profile=%s bucket=%d output_dim=%d tokenizer_load_ms=%.1f "
@@ -509,20 +536,21 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text(const std::string &text, Emb
   return embed_text(request, out, error);
 }
 
-EmbedResultKind WemmEmbeddingEngine::tokenize_raw_text_locked(const std::string &text,
-                                                              std::vector<int> *token_ids,
-                                                              int *token_count,
-                                                              std::string *error) const {
+EmbedResultKind WemmEmbeddingEngine::prepare_text_locked(const std::string &text,
+                                                         std::vector<int> *token_ids,
+                                                         int *original_count, bool *truncated,
+                                                         std::string *error) const {
   Impl &s = *impl_;
   token_ids->clear();
-  if (token_count != nullptr) *token_count = 0;
+  if (original_count != nullptr) *original_count = 0;
+  if (truncated != nullptr) *truncated = false;
   std::string tokenize_error;
   if (!s.tokenizer.encode_prompt(text, token_ids, &tokenize_error)) {
     if (error != nullptr) *error = "WeMM tokenization failed: " + tokenize_error;
     return EmbedResultKind::kInternalError;
   }
   const int count = static_cast<int>(token_ids->size());
-  if (token_count != nullptr) *token_count = count;
+  if (original_count != nullptr) *original_count = count;
   if (count <= 0) {
     if (error != nullptr) *error = "WeMM tokenization produced no tokens";
     return EmbedResultKind::kInternalError;
@@ -534,29 +562,37 @@ EmbedResultKind WemmEmbeddingEngine::tokenize_raw_text_locked(const std::string 
     }
     return EmbedResultKind::kInternalError;
   }
-  if (count > s.info.bucket_tokens) {
-    if (error != nullptr) {
-      *error = "input is too long: " + std::to_string(count) + " tokens (native WeMM user-turn "
-               "template plus trailing <embedding> marker, including any configured task prompt) exceeds the " +
-               std::to_string(s.info.bucket_tokens) +
-               "-token short-text bucket; long-context chunked serving is not implemented in this "
-               "build (no silent truncation)";
-    }
+  const WemmTextRunPlan plan =
+      plan_wemm_text_run(*token_ids, s.info.context_length, s.info.allow_truncate);
+  if (!plan.ok) {
+    token_ids->clear();
+    if (error != nullptr) *error = plan.error;
     return EmbedResultKind::kRejected;
   }
+  *token_ids = plan.token_ids;
+  if (truncated != nullptr) *truncated = plan.truncated;
   return EmbedResultKind::kOk;
 }
 
-EmbedResultKind WemmEmbeddingEngine::forward_short_locked(const std::vector<int> &token_ids,
-                                                          double tokenize_ms, double request_start,
-                                                          std::size_t requested_dimension,
-                                                          EmbeddingVector *out,
-                                                          std::string *error) const {
+EmbedResultKind WemmEmbeddingEngine::forward_text_locked(const std::vector<int> &token_ids,
+                                                         double tokenize_ms, double request_start,
+                                                         std::size_t requested_dimension,
+                                                         int original_token_count, bool truncated,
+                                                         EmbeddingVector *out,
+                                                         std::string *error) const {
   Impl &s = *impl_;
   WemmRequestStats stats;
   std::vector<float> values;
+  const int token_count = static_cast<int>(token_ids.size());
+  const bool chunked = token_count > kWemmShortBucketTokens;
   try {
-    s.model->forward_short(token_ids, &values, &stats, static_cast<int>(requested_dimension));
+    if (chunked) {
+      WemmSequenceInput input;
+      input.input_ids = token_ids;
+      s.model->forward_sequence(input, &values, &stats, static_cast<int>(requested_dimension));
+    } else {
+      s.model->forward_short(token_ids, &values, &stats, static_cast<int>(requested_dimension));
+    }
   } catch (const std::exception &e) {
     if (error != nullptr) *error = std::string("WeMM ANE forward failed: ") + e.what();
     std::fprintf(stderr, "%s: wemm request error: %s\n", kProgramName, e.what());
@@ -572,9 +608,20 @@ EmbedResultKind WemmEmbeddingEngine::forward_short_locked(const std::vector<int>
       return EmbedResultKind::kInternalError;
     }
   }
-  const int token_count = static_cast<int>(token_ids.size());
+  const std::size_t chunks =
+      stats.sequence_chunks > 0
+          ? static_cast<std::size_t>(stats.sequence_chunks)
+          : (chunked ? (static_cast<std::size_t>(token_count) + kWemmShortBucketTokens - 1) /
+                           kWemmShortBucketTokens
+                     : std::size_t{1});
   out->values = std::move(values);
   out->token_count = static_cast<std::size_t>(token_count);
+  out->original_token_count =
+      original_token_count > 0 ? static_cast<std::size_t>(original_token_count) : out->token_count;
+  out->truncated = truncated;
+  out->function_name = s.metadata.function_name;
+  out->bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
+  out->chunk_count = chunks;
   const double total_ms = now_ms() - request_start;
   std::fprintf(stderr,
                "%s: wemm native pooling: strategy=last marker=%s marker_token_id=%d final_token_id=%d "
@@ -588,13 +635,16 @@ EmbedResultKind WemmEmbeddingEngine::forward_short_locked(const std::vector<int>
                "%s: wemm request ok: tokens=%d dim=%d ane_layers=%d ane_kernels=%d "
                "tokenize_ms=%.3f forward_ms=%.3f total_ms=%.3f ane_eval_ms=%.3f ane_pack_ms=%.3f "
                "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
-               "other_ms=%.3f peak_rss_mb=%.1f profile=%s weight_precision=%s activation_precision=%s\n",
+               "other_ms=%.3f peak_rss_mb=%.1f profile=%s weight_precision=%s activation_precision=%s "
+               "chunks=%zu truncated=%s original_tokens=%d context_limit=%zu chunk_tokens=%d\n",
                kProgramName, token_count, static_cast<int>(requested_dimension), stats.ane_layers,
                stats.ane_kernel_evaluations, tokenize_ms, stats.forward_ms, total_ms,
                stats.ane_eval_ms, stats.ane_pack_ms, stats.ane_unpack_ms, stats.cpu_aux_ms,
                stats.embedding_lookup_ms, stats.final_norm_pool_ms,
                stats.forward_ms - accounted, peak_rss_mb(), s.info.effective_profile.c_str(),
-               s.info.weight_precision.c_str(), s.info.activation_precision.c_str());
+               s.info.weight_precision.c_str(), s.info.activation_precision.c_str(), chunks,
+               truncated ? "true" : "false", original_token_count, s.info.context_length,
+               kWemmShortBucketTokens);
   return EmbedResultKind::kOk;
 }
 
@@ -610,22 +660,25 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text_at_dimension(const std::stri
   std::lock_guard<std::mutex> inference_lock(s.inference_mutex);
   const double request_start = now_ms();
   std::vector<int> token_ids;
-  int token_count = 0;
+  int original_tokens = 0;
+  bool truncated = false;
   std::string tokenize_error;
   const EmbedResultKind prepared =
-      tokenize_raw_text_locked(text, &token_ids, &token_count, &tokenize_error);
+      prepare_text_locked(text, &token_ids, &original_tokens, &truncated, &tokenize_error);
   const double tokenize_ms = now_ms() - request_start;
   if (prepared != EmbedResultKind::kOk) {
     if (prepared == EmbedResultKind::kRejected) {
       std::fprintf(stderr,
-                   "%s: wemm request rejected: tokens=%d limit=%d tokenize_ms=%.3f total_ms=%.3f\n",
-                   kProgramName, token_count, s.info.bucket_tokens, tokenize_ms,
-                   now_ms() - request_start);
+                   "%s: wemm request rejected: tokens=%d limit=%zu allow_truncate=%s tokenize_ms=%.3f "
+                   "total_ms=%.3f\n",
+                   kProgramName, original_tokens, s.info.context_length,
+                   s.info.allow_truncate ? "true" : "false", tokenize_ms, now_ms() - request_start);
     }
     if (error != nullptr) *error = tokenize_error;
     return prepared;
   }
-  return forward_short_locked(token_ids, tokenize_ms, request_start, requested_dimension, out, error);
+  return forward_text_locked(token_ids, tokenize_ms, request_start, requested_dimension,
+                             original_tokens, truncated, out, error);
 }
 
 EmbedResultKind WemmEmbeddingEngine::embed_raw_text_batch(const std::vector<std::string> &texts,
@@ -651,6 +704,8 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text_batch(const std::vector<std:
   struct PreparedItem {
     std::vector<int> token_ids;
     int token_count = 0;
+    int original_token_count = 0;
+    bool truncated = false;
     double tokenize_ms = 0.0;
   };
   std::vector<PreparedItem> prepared;
@@ -664,15 +719,18 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text_batch(const std::vector<std:
     PreparedItem item;
     const double tokenize_start = now_ms();
     std::string item_error;
-    const EmbedResultKind kind =
-        tokenize_raw_text_locked(texts[i], &item.token_ids, &item.token_count, &item_error);
+    const EmbedResultKind kind = prepare_text_locked(
+        texts[i], &item.token_ids, &item.original_token_count, &item.truncated, &item_error);
+    item.token_count = static_cast<int>(item.token_ids.size());
     item.tokenize_ms = now_ms() - tokenize_start;
     tokenize_total_ms += item.tokenize_ms;
     if (kind != EmbedResultKind::kOk) {
       if (kind == EmbedResultKind::kRejected) {
         std::fprintf(stderr,
-                     "%s: wemm batch rejected: index=%zu tokens=%d limit=%d tokenize_ms=%.3f total_ms=%.3f\n",
-                     kProgramName, i, item.token_count, s.info.bucket_tokens, item.tokenize_ms,
+                     "%s: wemm batch rejected: index=%zu tokens=%d limit=%zu allow_truncate=%s "
+                     "tokenize_ms=%.3f total_ms=%.3f\n",
+                     kProgramName, i, item.original_token_count, s.info.context_length,
+                     s.info.allow_truncate ? "true" : "false", item.tokenize_ms,
                      now_ms() - tokenize_start);
       } else {
         std::fprintf(stderr, "%s: wemm batch element error: index=%zu tokenize_ms=%.3f\n",
@@ -687,18 +745,19 @@ EmbedResultKind WemmEmbeddingEngine::embed_raw_text_batch(const std::vector<std:
     total_tokens += static_cast<std::size_t>(item.token_count);
     prepared.push_back(std::move(item));
   }
-  // Phase 2: each sample is a fresh request: forward_short_locked calls
-  // WemmAneModel::forward_short, which allocates fresh per-sample buffers and
-  // starts all 18 GDN conv/recurrence states and 6 full-attention layers from
-  // zero state. No 24-layer state survives from one element to the next.
+  // Phase 2: each sample is a fresh request. Short samples use the 64-token
+  // short bucket; longer samples run stateful 64-token chunks with fresh
+  // zero-initialized GDN conv/recurrence and attention KV state. No state
+  // survives from one element to the next.
   out->reserve(prepared.size());
   for (std::size_t i = 0; i < prepared.size(); ++i) {
     EmbeddingVector item_out;
     std::string item_error;
     const double total_start = now_ms() - prepared[i].tokenize_ms;
     const EmbedResultKind kind =
-        forward_short_locked(prepared[i].token_ids, prepared[i].tokenize_ms, total_start,
-                             requested_dimension, &item_out, &item_error);
+        forward_text_locked(prepared[i].token_ids, prepared[i].tokenize_ms, total_start,
+                            requested_dimension, prepared[i].original_token_count,
+                            prepared[i].truncated, &item_out, &item_error);
     if (kind != EmbedResultKind::kOk) {
       std::fprintf(stderr, "%s: wemm batch element error: index=%zu\n", kProgramName, i);
       if (error != nullptr) {

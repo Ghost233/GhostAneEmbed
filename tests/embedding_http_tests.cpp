@@ -111,6 +111,20 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
     out->truncated = truncated;
     out->function_name = function_name;
     out->bucket_tokens = bucket_tokens;
+    out->chunk_count = chunk_count;
+    if (wemm_text_execution) {
+      // T24 fake long-context backend: original token count is the tokenized
+      // length (1 + text bytes when vary_by_text), truncate_text is explicitly
+      // capped at truncate_limit with the real original count preserved.
+      const std::size_t original = out->token_count;
+      const bool item_truncated = !truncate_text.empty() && text == truncate_text;
+      out->original_token_count = original;
+      out->truncated = item_truncated;
+      if (item_truncated) out->token_count = truncate_limit;
+      out->function_name = "wemm_ane_24l_64";
+      out->bucket_tokens = 64;
+      out->chunk_count = (out->token_count + 63) / 64;
+    }
     return kind;
   }
   bool supports_text_batches() const override { return supports_batch; }
@@ -136,6 +150,10 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
   bool vary_by_text = false;
   bool supports_task_routing = true;
   bool bf16_prefix_pooled = false;
+  bool wemm_text_execution = false;
+  std::string truncate_text;
+  std::size_t truncate_limit = 0;
+  std::size_t chunk_count = 0;
   mutable int calls = 0;
   mutable std::size_t last_dimensions = 0;
   mutable std::string last_text;
@@ -809,6 +827,118 @@ void test_t07_observed_bucket_and_truncation_fields() {
   const auto wemm_bucket_resp = post(R"({"input":"hello world"})", &wemm_bucket);
   check(wemm_bucket_resp.status == 200 && !contains(wemm_bucket_resp.body, "\"function\""),
         "backends that do not report a selected bucket omit the Gemma bucket fields");
+}
+
+void test_t24_wemm_long_context_response_fields() {
+  std::printf("\n[T24: WeMM long-context limit and truncation fields in /v1/embeddings]\n");
+  FakeBackend backend;
+  backend.name = "wemm-embedding-omni-0.9b";
+  backend.metadata_.model = "wemm-embedding-omni-0.9b";
+  backend.metadata_.default_dimensions = 1024;
+  backend.metadata_.mrl_dimensions = {64, 128, 256, 512, 1024};
+  backend.metadata_.normalization = "bf16_prefix";
+  backend.metadata_.context_length = 2048;
+  backend.metadata_.max_context_length = 32768;
+  backend.metadata_.allow_truncate = false;
+  backend.metadata_.function_name = "wemm_ane_24l_64";
+  backend.metadata_.bucket_tokens = 64;
+  backend.values.assign(1024, 0.03125f);
+  backend.token_count = 65;
+  backend.wemm_text_execution = true;
+  std::string error;
+  {
+    const auto within = post(R"({"input":"long but inside"})", &backend);
+    check(within.status == 200, "WeMM long-context within-limit response is 200");
+    const auto root = ghostane::json::parse(within.body, &error);
+    check(root.has_value(), "WeMM long-context response is strict JSON: " + error);
+    if (root.has_value()) {
+      check(root->find("context_length") && root->find("context_length")->integer == 2048 &&
+                root->find("max_context_length") && root->find("max_context_length")->integer == 32768 &&
+                root->find("allow_truncate") && root->find("allow_truncate")->type == ghostane::json::Value::Type::Boolean &&
+                !root->find("allow_truncate")->boolean &&
+                root->find("truncation_policy") && root->find("truncation_policy")->string == "reject-overlong",
+            "response exposes effective context 2048, model max 32768 and reject-overlong policy");
+      check(root->find("truncated") && !root->find("truncated")->boolean &&
+                root->find("original_tokens") && root->find("original_tokens")->integer == 65 &&
+                root->find("function") && root->find("function")->string == "wemm_ane_24l_64" &&
+                root->find("bucket_tokens") && root->find("bucket_tokens")->integer == 64 &&
+                root->find("usage")->find("prompt_tokens")->integer == 65,
+            "within-limit response marks truncated=false, original/evaluated tokens 65 and 64-token chunks");
+      const auto *data = root->find("data");
+      const auto *item = data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 1
+                             ? &data->array[0] : nullptr;
+      check(item && item->find("truncated") && !item->find("truncated")->boolean &&
+                item->find("original_tokens") && item->find("original_tokens")->integer == 65 &&
+                item->find("evaluated_tokens") && item->find("evaluated_tokens")->integer == 65 &&
+                item->find("chunks") && item->find("chunks")->integer == 2,
+            "single response data[0] exposes evaluated_tokens=65 and chunks=2");
+    }
+  }
+  backend.metadata_.allow_truncate = true;
+  backend.token_count = 8192;
+  backend.truncate_text = "overlong";
+  backend.truncate_limit = 2048;
+  {
+    const auto truncated = post(R"({"input":"overlong"})", &backend);
+    check(truncated.status == 200, "WeMM explicit truncation response is 200");
+    const auto root = ghostane::json::parse(truncated.body, &error);
+    if (root.has_value()) {
+      check(root->find("truncated") && root->find("truncated")->boolean &&
+                root->find("original_tokens") && root->find("original_tokens")->integer == 8192 &&
+                root->find("usage")->find("prompt_tokens")->integer == 2048 &&
+                root->find("usage")->find("total_tokens")->integer == 2048 &&
+                root->find("allow_truncate") && root->find("allow_truncate")->boolean &&
+                root->find("truncation_policy") &&
+                root->find("truncation_policy")->string == "explicit-truncate-to-context-limit",
+            "truncated response reports original 8192, evaluated usage 2048 and explicit-truncate policy");
+      const auto *data = root->find("data");
+      const auto *item = data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 1
+                             ? &data->array[0] : nullptr;
+      check(item && item->find("truncated") && item->find("truncated")->boolean &&
+                item->find("original_tokens") && item->find("original_tokens")->integer == 8192 &&
+                item->find("evaluated_tokens") && item->find("evaluated_tokens")->integer == 2048 &&
+                item->find("chunks") && item->find("chunks")->integer == 32,
+            "truncated data[0] exposes original_tokens=8192, evaluated_tokens=2048 and chunks=32");
+    }
+  }
+  // Batch: per-item truncation state is independent, not one aggregate flag.
+  backend.bf16_prefix_pooled = true;
+  backend.vary_by_text = true;
+  backend.truncate_text = "long item";
+  backend.truncate_limit = 300;
+  {
+    const auto batch = post(R"({"input":["short","long item"]})", &backend);
+    check(batch.status == 200, "WeMM mixed truncation batch is 200");
+    const auto root = ghostane::json::parse(batch.body, &error);
+    const auto *data = root ? root->find("data") : nullptr;
+    const bool shape = data && data->type == ghostane::json::Value::Type::Array && data->array.size() == 2;
+    check(shape, "WeMM batch response has two ordered data items");
+    if (shape) {
+      const auto &first = data->array[0];
+      const auto &second = data->array[1];
+      check(first.find("truncated") && !first.find("truncated")->boolean &&
+                first.find("original_tokens")->integer == 6 && first.find("evaluated_tokens")->integer == 6 &&
+                first.find("chunks")->integer == 1,
+            "batch data[0] is untouched: truncated=false, original/evaluated 6, chunks=1");
+      check(second.find("truncated") && second.find("truncated")->boolean &&
+                second.find("original_tokens")->integer == 10 && second.find("evaluated_tokens")->integer == 300 &&
+                second.find("chunks")->integer == 5,
+            "batch data[1] is truncated: original 10 (fake byte-count), evaluated 300, chunks=5");
+      check(root->find("usage")->find("prompt_tokens")->integer == 306 &&
+                root->find("context_length")->integer == 2048 &&
+                root->find("max_context_length")->integer == 32768 &&
+                root->find("allow_truncate")->boolean,
+            "batch usage sums evaluated tokens only (306) and carries context limit/policy");
+    }
+  }
+  // One-element batch stays byte-identical to the single-string request.
+  backend.vary_by_text = false;
+  backend.token_count = 65;
+  backend.truncate_text.clear();
+  const auto single = post(R"({"input":"same sample"})", &backend);
+  const auto one = post(R"({"input":["same sample"]})", &backend);
+  check(single.status == 200 && one.status == 200 && single.body == one.body,
+        "WeMM one-element batch response is byte-identical to the single-string response with T24 fields");
 }
 
 void test_native_pooling_overrides() {
@@ -1771,6 +1901,7 @@ int main() {
   test_backend_failures();
   test_weMM_backend_dimension();
   test_t07_observed_bucket_and_truncation_fields();
+  test_t24_wemm_long_context_response_fields();
   test_native_pooling_overrides();
   test_text_batch_order_and_usage();
   test_text_batch_validation_and_recovery();
