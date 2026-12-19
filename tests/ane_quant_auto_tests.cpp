@@ -607,12 +607,17 @@ void test_cli_auto_and_records() {
     check(parsed.ok() && parsed.options.ane_quant == ghostane::AneQuantMode::kAuto && !parsed.options.ane_quant_records_explicit,
           "--ane-quant auto alone is valid and uses no records source");
   }
-  for (const char *value : {"w8a8", "w4a16"}) {
+  {
+    const auto parsed = ghostane::parse_cli({"--ane-quant", "w8a8"});
+    check(parsed.ok() && parsed.options.ane_quant == ghostane::AneQuantMode::kW8A8,
+          "--ane-quant w8a8 is accepted as an explicit WeMM private ANE mode");
+  }
+  for (const char *value : {"w4a16"}) {
     const auto parsed = ghostane::parse_cli({"--ane-quant", value});
     check(!parsed.ok() && parsed.error_exit_code == 1 && has(parsed.error, std::string("'") + value + "'") &&
               has(parsed.error, "original") && has(parsed.error, "fp16") && has(parsed.error, "auto") &&
               has(parsed.error, "reserved but unsupported"),
-          std::string("--ane-quant ") + value + " remains reserved/unsupported with exit 1 naming implemented modes");
+          std::string("--ane-quant ") + value + " remains reserved/unsupported with exit 1 naming implemented modes incl w8a8");
   }
   {
     const std::string help = ghostane::help_text();

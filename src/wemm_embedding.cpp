@@ -162,7 +162,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   if (!ane_quant_supported_for_backend(AneQuantBackend::kWemmAnE, options.quant)) {
     return fail(std::string("option '--ane-quant ") + ane_quant_mode_name(options.quant) +
                 "' is not supported by the WeMM ANE backend; implemented modes for WeMM are '" +
-                ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) + "' (w8a16 is Core ML EmbeddingGemma 2 only)");
+                ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) + "'");
   }
   const double total_start = now_ms();
   std::shared_ptr<WemmEmbeddingEngine> engine(new WemmEmbeddingEngine());
@@ -245,6 +245,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.info.weight_precision = prepare.weight_precision;
   s.info.activation_precision = prepare.activation_precision;
   s.info.weight_storage = prepare.weight_storage;
+  s.info.weight_quantization = prepare.weight_quantization;
+  s.info.activation_calibration = prepare.activation_calibration;
   if (s.tokenizer.embedding_token_id() != cfg.embedding_token_id) {
     return fail("tokenizer <embedding> id " + std::to_string(s.tokenizer.embedding_token_id()) +
                 " does not match config embedding_token_id " + std::to_string(cfg.embedding_token_id));
@@ -350,7 +352,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.activation_precision =
       !prepare.activation_precision.empty() ? prepare.activation_precision : quant_policy.activation_precision;
   s.metadata.weight_quantization = quant_policy.weight_quantization;
-  if (options.quant == AneQuantMode::kW8A16) {
+  if (options.quant == AneQuantMode::kW8A16 || options.quant == AneQuantMode::kW8A8) {
     s.metadata.weight_storage = prepare.weight_storage;
   }
   s.metadata.quant_selection = quant_resolution.selection;
@@ -394,7 +396,9 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                "peak_rss_mb=%.1f cache_hit=%s cache_enabled=%d cache_status=%s cache_key=%s "
                "cache_lookup_ms=%.1f weights_hash_ms=%.1f cache_read_ms=%.1f cache_write_ms=%.1f "
                "source_weights_sha256=%s weight_precision=%s activation_precision=%s weight_storage=%s "
-               "cached_weight_bytes=%zu fp16_equivalent_weight_bytes=%zu weight_blob_reduction_ratio=%.6f\n",
+               "weight_quantization=%s cached_weight_bytes=%zu fp16_equivalent_weight_bytes=%zu "
+               "weight_blob_reduction_ratio=%.6f activation_calibration=%s activation_quant_kernels=%d "
+               "ane_models=%d\n",
                kProgramName, prepare.layers, prepare.gdn_layers, prepare.full_attention_layers,
                prepare.kernel_count, s.info.effective_profile.c_str(), kWemmShortBucketTokens, cfg.output_dimension,
                s.info.tokenizer_load_ms, prepare.weight_prepare_ms, prepare.ane_compile_ms,
@@ -405,23 +409,43 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                prepare.weights_hash_ms, prepare.cache_read_ms, prepare.cache_write_ms,
                prepare.source_weights_sha256.empty() ? "none" : prepare.source_weights_sha256.c_str(),
                prepare.weight_precision.c_str(), prepare.activation_precision.c_str(),
-               prepare.weight_storage.c_str(), prepare.cached_weight_bytes,
-               prepare.fp16_equivalent_weight_bytes, prepare.weight_blob_reduction_ratio);
+               prepare.weight_storage.c_str(), prepare.weight_quantization.c_str(),
+               prepare.cached_weight_bytes, prepare.fp16_equivalent_weight_bytes,
+               prepare.weight_blob_reduction_ratio,
+               prepare.activation_calibration.empty() ? "none" : prepare.activation_calibration.c_str(),
+               prepare.activation_quant_kernel_count, prepare.ane_model_count);
   for (std::size_t i = 0; i < prepare.kernels.size(); ++i) {
     const WemmKernelStat &k = prepare.kernels[i];
     std::fprintf(stderr,
                  "%s: wemm kernel %03zu/%03d %-24s %4d->%4d L=%d compile_ms=%.1f load_ms=%.1f "
-                 "weight_precision=%s cached_weight_bytes=%zu fp16_equivalent_weight_bytes=%zu\n",
+                 "weight_precision=%s cached_weight_bytes=%zu fp16_equivalent_weight_bytes=%zu "
+                 "activation_precision=%s private_models=%d activation_kernel=%s "
+                 "activation_channels=%d activation_scale_hash=%s\n",
                  kProgramName, i + 1, prepare.kernel_count, k.tag.c_str(), k.input_features,
                  k.output_features, k.spatial_length, k.compile_ms, k.load_ms, k.weight_precision.c_str(),
-                 k.cached_weight_bytes, k.fp16_equivalent_weight_bytes);
+                 k.cached_weight_bytes, k.fp16_equivalent_weight_bytes, k.activation_precision.c_str(),
+                 k.private_models, k.activation_kernel.empty() ? "none" : k.activation_kernel.c_str(),
+                 k.activation_channels, k.activation_scale_hash.empty() ? "none" : k.activation_scale_hash.c_str());
+  }
+  for (std::size_t i = 0; i < prepare.activation_kernels.size(); ++i) {
+    const WemmKernelStat &k = prepare.activation_kernels[i];
+    std::fprintf(stderr,
+                 "%s: wemm activation kernel %03zu/%03d %-24s %4d->%4d L=%d compile_ms=%.1f load_ms=%.1f "
+                 "weight_precision=%s activation_precision=%s scale_fp16_hex=0x3c00 zero_point=0 "
+                 "private_models=%d\n",
+                 kProgramName, i + 1, prepare.activation_quant_kernel_count, k.tag.c_str(),
+                 k.input_features, k.output_features, k.spatial_length, k.compile_ms, k.load_ms,
+                 k.weight_precision.c_str(), k.activation_precision.c_str(), k.private_models);
   }
   std::fprintf(stderr,
                "%s: wemm ANE kernels: device=ane+cpu profile=%s trunk_ane="
                "24_layers_all_linear_mlp gdn_state_dtype=fp32 cpu_aux=gdn_recurrence_attention_softmax_rope_rmsnorm_gate_residual_"
-               "embedding_lookup_pooling formal_ane_success=true weight_precision=%s activation_precision=%s\n",
+               "embedding_lookup_pooling formal_ane_success=true weight_precision=%s activation_precision=%s "
+               "weight_quantization=%s activation_calibration=%s activation_quant_kernels=%d ane_models=%d\n",
                kProgramName, s.info.effective_profile.c_str(), prepare.weight_precision.c_str(),
-               prepare.activation_precision.c_str());
+               prepare.activation_precision.c_str(), prepare.weight_quantization.c_str(),
+               prepare.activation_calibration.empty() ? "none" : prepare.activation_calibration.c_str(),
+               prepare.activation_quant_kernel_count, prepare.ane_model_count);
   if (s.info.vision_available) {
     std::fprintf(stderr,
                  "%s: wemm vision tower: state=loaded available=yes profile=%s compute_units=%s "
@@ -463,11 +487,14 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   }
   std::fprintf(stderr,
                "%s: wemm ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
-               "profile=%s weight_conversion=%s weight_precision=%s activation_precision=%s weight_storage=%s\n",
+               "profile=%s weight_conversion=%s weight_precision=%s activation_precision=%s weight_storage=%s "
+               "weight_quantization=%s activation_calibration=%s\n",
                kProgramName, s.info.requested_quant.c_str(), s.info.source_dtype.c_str(),
                s.info.effective_profile.c_str(), s.info.effective_profile.c_str(),
                s.info.weight_conversion.c_str(), prepare.weight_precision.c_str(),
-               prepare.activation_precision.c_str(), prepare.weight_storage.c_str());
+               prepare.activation_precision.c_str(), prepare.weight_storage.c_str(),
+               prepare.weight_quantization.c_str(),
+               prepare.activation_calibration.empty() ? "none" : prepare.activation_calibration.c_str());
   std::fprintf(stderr,
                "%s: wemm task prompts: source=config_sentence_transformers.json configured=%zu "
                "mode=raw/query/document+prompt_name\n",
