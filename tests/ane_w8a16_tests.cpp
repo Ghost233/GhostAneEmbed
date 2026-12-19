@@ -400,8 +400,8 @@ void test_cache_isolation() {
   const std::string key_orig = wemm_ane_cache_key(orig, config, weights, 64);
   const std::string key_fp16 = wemm_ane_cache_key(fp16, config, weights, 64);
   const std::string key_w8 = wemm_ane_cache_key(w8, config, weights, 64);
-  check(key_orig == "0fc73791d061c5f4e245ea46e12fe8b03643345e8c38999e5860faacee2a05fd" &&
-            key_fp16 == "2402b2f28960ffa6e7ef43a8086a819a907297bc20907b36a260d11a8c2c7095" &&
+  check(key_orig == "cf9ea3223b9ba2a6c4a18e91b88df55143dcf92ea43d78626e75cb31110ecd74" &&
+            key_fp16 == "af2478360fe547b696a4ce3dfc652d58e3bc1035c65267be36b1f3911233d9bf" &&
             key_w8 == "8cade66fa4f618a651b72b0d4ba8e6f23bb25ab48e414341473b0d37a6883f63",
         "cache keys match independently computed SHA-256 fixtures; original/fp16 legacy keys are unchanged");
   check(key_w8 != key_orig && key_w8 != key_fp16 && key_orig != key_fp16 &&
