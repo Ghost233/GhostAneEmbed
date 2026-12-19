@@ -672,7 +672,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                                            &quant_resolution.policy,
                                            source_identity.prehashed ? &source_identity : nullptr);
   } catch (const std::exception &e) {
-    return fail(std::string("WeMM 24-layer ANE trunk preparation failed: ") + e.what());
+    return fail("WeMM " + std::to_string(early_config.num_hidden_layers) +
+                "-layer ANE trunk preparation failed: " + e.what());
   }
   const WemmPrepareStats &prepare = model->prepare_stats();
   s.info.layers = prepare.layers;
@@ -1157,11 +1158,11 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                  k.weight_precision.c_str(), k.activation_precision.c_str(), k.private_models);
   }
   std::fprintf(stderr,
-               "%s: wemm ANE kernels: device=ane+cpu profile=%s trunk_ane="
-               "24_layers_all_linear_mlp gdn_state_dtype=fp32 cpu_aux=gdn_recurrence_attention_softmax_rope_rmsnorm_gate_residual_"
+               "%s: wemm ANE kernels: device=ane+cpu profile=%s trunk_ane=%d_layers_all_linear_mlp "
+               "gdn_state_dtype=fp32 cpu_aux=gdn_recurrence_attention_softmax_rope_rmsnorm_gate_residual_"
                "embedding_lookup_pooling formal_ane_success=true weight_precision=%s activation_precision=%s "
                "weight_quantization=%s activation_calibration=%s activation_quant_kernels=%d ane_models=%d\n",
-               kProgramName, s.info.effective_profile.c_str(), prepare.weight_precision.c_str(),
+               kProgramName, s.info.effective_profile.c_str(), prepare.layers, prepare.weight_precision.c_str(),
                prepare.activation_precision.c_str(), prepare.weight_quantization.c_str(),
                prepare.activation_calibration.empty() ? "none" : prepare.activation_calibration.c_str(),
                prepare.activation_quant_kernel_count, prepare.ane_model_count);
