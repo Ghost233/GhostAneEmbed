@@ -835,6 +835,11 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     return fail("requested --ane-quant mode is not implemented by this build");
   }
   if (!ane_quant_supported_for_backend(AneQuantBackend::kGemmaCoreMl, options.quant)) {
+    if (options.quant == AneQuantMode::kW4A16) {
+      return fail("option '--ane-quant w4a16' is not supported by the EmbeddingGemma 2 Core ML backend; "
+                  "w4a16 is implemented only on the WeMM private ANE backend (Gemma Core ML supports "
+                  "original, fp16, auto and w8a16)");
+    }
     return fail("requested --ane-quant mode is not supported by the EmbeddingGemma 2 Core ML backend");
   }
   const bool gguf_mode = looks_like_gemma_gguf_file(options.model_dir);

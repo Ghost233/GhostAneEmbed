@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "ane_w4a16.h"
 #include "ane_w8a16.h"
 
 namespace ghostane {
@@ -137,6 +138,11 @@ class LinearKernel {
   // uses constexpr_affine_dequantize decoded by the ANE compiler while the
   // activation path remains FP16 (A16).
   void load_w8a16(const ane_w8a16::QuantizedWeight &weight, int spatial_length,
+                  const std::string &tag = {}, const std::string &library_path_override = {});
+  // T31b native W4A16 kernel: packed signed int4 qweight + fp16 per-group
+  // scales in the ANE weight file; constexpr_blockwise_shift_scale decodes
+  // natively to an FP16 conv weight while activations remain FP16 (A16).
+  void load_w4a16(const ane_w4a16::GroupedWeight &weight, int spatial_length,
                   const std::string &tag = {}, const std::string &library_path_override = {});
 
   // input is row-major [sequence_length, input_features]; output is assigned

@@ -19,6 +19,7 @@
 
 #include "ane_private.h"
 #include "ane_quant.h"
+#include "ane_w4a16.h"
 #include "ane_w8a16.h"
 #include "json_dom.h"
 #include "wemm_attention.h"
@@ -203,6 +204,14 @@ bool manifest_matches(const Json &manifest, const std::string &cache_key, const 
   if (cache_spec.mode == AneQuantMode::kW8A16 &&
       (!str_is("weight_precision", cache_spec.weight_precision) ||
        !str_is("activation_precision", cache_spec.activation_precision))) {
+    return false;
+  }
+  if (cache_spec.mode == AneQuantMode::kW4A16 &&
+      (!str_is("weight_precision", cache_spec.weight_precision) ||
+       !str_is("activation_precision", cache_spec.activation_precision) ||
+       !str_is("weight_quantization", cache_spec.weight_quantization) ||
+       !str_is("weight_storage", cache_spec.weight_storage) ||
+       !str_is("effective_profile", cache_spec.manifest_profile))) {
     return false;
   }
   if (!int_is("bucket_tokens", kWemmShortBucketTokens) || !int_is("weights_bytes", static_cast<long long>(weights_bytes)) ||
@@ -449,8 +458,11 @@ struct WemmAneModel::Impl {
     manifest.set("profile", Json(cache_spec.manifest_profile));
     manifest.set("requested_quant", Json(cache_spec.requested_quant));
     manifest.set("source_dtype", Json(source_dtype.empty() ? kWemmSourceDtype : source_dtype));
+    manifest.set("effective_profile", Json(quant_policy.effective_profile));
+    manifest.set("weight_conversion", Json(quant_policy.weight_conversion));
     manifest.set("weight_precision", Json(cache_spec.weight_precision));
     manifest.set("activation_precision", Json(cache_spec.activation_precision));
+    manifest.set("weight_quantization", Json(cache_spec.weight_quantization));
     manifest.set("weight_storage", Json(cache_spec.weight_storage));
     manifest.set("bucket_tokens", Json(kWemmShortBucketTokens));
     manifest.set("cache_key", Json(cache_key));
@@ -600,6 +612,13 @@ struct WemmAneModel::Impl {
     register_kernel(index, std::move(kernel), input_features, output_features, tag);
   }
 
+  void load_kernel_w4a16(int index, const ane_w4a16::GroupedWeight &weight, int input_features,
+                         int output_features, const std::string &tag) {
+    auto kernel = std::make_unique<ane_private::LinearKernel>();
+    kernel->load_w4a16(weight, kWemmShortBucketTokens, tag);
+    register_kernel(index, std::move(kernel), input_features, output_features, tag);
+  }
+
   // Loads one ANE projection. sources lists the read-only safetensors weight
   // matrices concatenated row-wise into the fused [out_rows, in_cols] weight.
   void load_linear(int index, const std::string &tag, int in_cols, int out_rows,
@@ -618,6 +637,20 @@ struct WemmAneModel::Impl {
               weight.input_features == in_cols && weight.output_features == out_rows) {
             cache_read_ms += now_ms() - read_start;
             load_kernel_w8a16(index, weight, in_cols, out_rows, tag);
+            return;
+          }
+        }
+      } else if (quant_mode == AneQuantMode::kW4A16) {
+        std::vector<std::uint8_t> bytes;
+        const std::size_t expected = wemm_ane_cached_weight_bytes(quant_mode, in_cols, out_rows);
+        if (read_bytes_file(blob_path, expected, &bytes)) {
+          ane_w4a16::GroupedWeight weight;
+          std::string decode_error;
+          if (ane_w4a16::decode_cache_blob(bytes, &weight, &decode_error) &&
+              weight.input_features == in_cols && weight.output_features == out_rows &&
+              weight.group_size == in_cols) {
+            cache_read_ms += now_ms() - read_start;
+            load_kernel_w4a16(index, weight, in_cols, out_rows, tag);
             return;
           }
         }
@@ -648,6 +681,27 @@ struct WemmAneModel::Impl {
     }
     if (fused.size() != elements) {
       throw std::runtime_error("fused weight '" + tag + "' has unexpected element count");
+    }
+    if (quant_mode == AneQuantMode::kW4A16) {
+      ane_w4a16::GroupedWeight quantized;
+      try {
+        quantized = ane_w4a16::quantize_group_symmetric(fused, in_cols, out_rows, in_cols);
+      } catch (const std::invalid_argument &error) {
+        throw std::runtime_error("W4A16 quantization failed for '" + tag + "': " + error.what());
+      }
+      std::vector<float>().swap(fused);
+      const std::vector<std::uint8_t> blob = ane_w4a16::encode_cache_blob(quantized);
+      if (cache_enabled) {
+        const double write_start = now_ms();
+        const bool ok = write_bytes_atomic(blob_path, blob.data(), blob.size());
+        cache_write_ms += now_ms() - write_start;
+        if (!ok) {
+          cache_enabled = false;
+          cache_status = "write_failed_disabled";
+        }
+      }
+      load_kernel_w4a16(index, quantized, in_cols, out_rows, tag);
+      return;
     }
     if (quant_mode == AneQuantMode::kW8A16) {
       ane_w8a16::QuantizedWeight quantized;
@@ -750,7 +804,7 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
     throw std::runtime_error(std::string("option '--ane-quant ") + ane_quant_mode_name(quant) +
                              "' is not supported by the WeMM ANE backend; implemented modes for WeMM are '" +
                              ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) +
-                             "' (w8a16 is Core ML EmbeddingGemma 2 only)");
+                             "' (w4a16 is supported only on the WeMM private ANE backend)");
   }
   s.quant_mode = quant;
   s.cache_spec = wemm_ane_cache_spec(quant);
@@ -835,9 +889,11 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   s.prepare.source_dtype = s.source_dtype;
   s.prepare.effective_profile = s.quant_policy.effective_profile;
   s.prepare.weight_conversion = s.source->is_mlx_affine()
-                                    ? (quant == AneQuantMode::kW8A16
-                                           ? "mlx-affine-dequant-to-cpu-fp32-then-ane-w8a16"
-                                           : "mlx-affine-dequant-to-cpu-fp32-then-ane-fp16")
+                                    ? (quant == AneQuantMode::kW4A16
+                                           ? "mlx-affine-dequant-to-cpu-fp32-then-ane-w4a16"
+                                           : (quant == AneQuantMode::kW8A16
+                                                  ? "mlx-affine-dequant-to-cpu-fp32-then-ane-w8a16"
+                                                  : "mlx-affine-dequant-to-cpu-fp32-then-ane-fp16"))
                                     : s.quant_policy.weight_conversion;
   s.prepare.weight_precision = s.quant_policy.weight_precision;
   s.prepare.activation_precision = s.quant_policy.activation_precision;

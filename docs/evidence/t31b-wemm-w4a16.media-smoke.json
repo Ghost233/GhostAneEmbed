@@ -1,0 +1,62 @@
+{
+ "ane_quant": "w4a16",
+ "ready": true,
+ "ready_ms": 6814.085960388184,
+ "props_modalities": [
+  "text",
+  "image",
+  "audio"
+ ],
+ "props_profile": "ane-w4a16+cpu-fp32",
+ "props_effective_profile": "ane-w4a16+cpu-fp32",
+ "props_weight_precision": "int4-per-output-channel-symmetric",
+ "props_activation_precision": "fp16",
+ "props_weight_quantization": "constexpr_blockwise_shift_scale-int4-symmetric-per-output-channel",
+ "props_weight_storage": "int4-packed-qweight+fp16-per-output-channel-scale-ane-weight-file-blockwise-shift-scale",
+ "image_text": {
+  "status": 200,
+  "dim": 1024,
+  "finite": true,
+  "l2_norm": 0.9998601582910164,
+  "requested_quant": "w4a16",
+  "effective_profile": "ane-w4a16+cpu-fp32",
+  "weight_precision": "int4-per-output-channel-symmetric",
+  "activation_precision": "fp16",
+  "usage": {
+   "prompt_tokens": 74,
+   "total_tokens": 74
+  },
+  "error": null
+ },
+ "audio_text": {
+  "status": 200,
+  "dim": 1024,
+  "finite": true,
+  "l2_norm": 1.0000212246547895,
+  "requested_quant": "w4a16",
+  "effective_profile": "ane-w4a16+cpu-fp32",
+  "weight_precision": "int4-per-output-channel-symmetric",
+  "activation_precision": "fp16",
+  "usage": {
+   "prompt_tokens": 167,
+   "total_tokens": 167
+  },
+  "error": null
+ },
+ "text_recovery": {
+  "status": 200,
+  "ok": true
+ },
+ "exit_code": 0,
+ "multimodal_log": [
+  "ghost-ane-embed: wemm vision ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 blocks=12 original=96x96 resized=256x256 grid=16x16 patches=256 merged_tokens=64 preprocess_ms=0.870 patch_embed_ms=1.197 position_embed_ms=0.411 blocks_ms=170.840 merger_ms=7.888 vision_forward_ms=180.336 vision_total_ms=181.206",
+  "ghost-ane-embed: wemm multimodal request ok: tokens=74 chunks=2 image_tokens=64 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-w4a16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.280 vision_ms=180.374 ane_forward_ms=303.694 total_ms=488.767 ane_layers=24 ane_kernels=192 ane_eval_ms=51.478 ane_pack_ms=32.307 ane_unpack_ms=57.134 cpu_aux_ms=157.389 embedding_lookup_ms=1.538 final_norm_pool_ms=0.013 other_ms=3.835 peak_rss_mb=1310.8",
+  "ghost-ane-embed: wemm audio ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=2.6707 samples=42732 decode_ms=2.558 features_ms=1281.127 conv_ms=21.399 whisper_ms=1383.738 qformer_ms=25.323 project_ms=0.633 audio_forward_ms=1431.092 audio_total_ms=2712.231",
+  "ghost-ane-embed: wemm audio request ok: tokens=167 chunks=3 audio_tokens=150 audio_groups=1 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-w4a16+cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 tokenize_ms=0.133 decode_ms=2.558 audio_ms=2712.488 ane_forward_ms=635.016 total_ms=3350.073 ane_layers=24 ane_kernels=288 ane_eval_ms=79.337 ane_pack_ms=60.421 ane_unpack_ms=113.556 cpu_aux_ms=378.321 embedding_lookup_ms=0.924 final_norm_pool_ms=0.029 other_ms=2.428 peak_rss_mb=1377.9"
+ ],
+ "image_ok": true,
+ "audio_ok": true,
+ "explicit_media_ane_attribution": true,
+ "pass": true,
+ "audit_note": "media smoke executed separately against warm w4a16 cache after full collector; vision/audio towers CPU FP32, text trunk W4A16 private ANE"
+}

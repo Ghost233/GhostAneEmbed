@@ -35,8 +35,9 @@ struct WemmPrepareStats {
   double ane_compile_ms = 0.0;
   double ane_load_ms = 0.0;
   double total_prepare_ms = 0.0;
-  // Prepared weight cache: --cache-dir/wemm-ane-fp16 for original/fp16 and
-  // --cache-dir/wemm-ane-w8a16 for explicit w8a16.
+  // Prepared weight cache: --cache-dir/wemm-ane-fp16 for original/fp16,
+  // --cache-dir/wemm-ane-w8a16 for explicit w8a16 and
+  // --cache-dir/wemm-ane-w4a16 for explicit w4a16.
   // Cache keys cover the read-only config hash, full weights SHA-256, profile
   // and short bucket; a warm hit verifies the source stat gate and all blobs.
   bool cache_enabled = false;
@@ -117,9 +118,10 @@ struct WemmSequenceInput {
 // heavy linear projections and MLP on the private AppleNeuralEngine backend,
 // while GDN recurrence state and lightweight auxiliary math stay CPU FP32.
 // Weights are read from the read-only safetensors source; original/fp16 widen
-// them to ANE FP16, while explicit w8a16 stores per-output-channel symmetric
-// int8 weights (fp16 scales, fp16 activations) decoded natively by the ANE
-// compiler. The source directory is never modified.
+// them to ANE FP16, explicit w8a16 stores per-output-channel symmetric int8
+// weights (fp16 scales, fp16 activations) and explicit w4a16 stores grouped
+// signed-int4 weights (fp16 per-group scales, fp16 activations), both decoded
+// natively by the ANE compiler. The source directory is never modified.
 class WemmAneModel {
  public:
   explicit WemmAneModel(const std::string &model_dir, const std::string &cache_dir = {},
