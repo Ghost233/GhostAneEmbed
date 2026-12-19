@@ -163,7 +163,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   if (!ane_quant_supported_for_backend(AneQuantBackend::kWemmAnE, options.quant)) {
     return fail(std::string("option '--ane-quant ") + ane_quant_mode_name(options.quant) +
                 "' is not supported by the WeMM ANE backend; implemented modes for WeMM are '" +
-                ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) + "' (w8a16 and w4a16 are Core ML EmbeddingGemma 2 only)");
+                ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) +
+                "' (w8a8 is reserved and unsupported)");
   }
   const double total_start = now_ms();
   std::shared_ptr<WemmEmbeddingEngine> engine(new WemmEmbeddingEngine());
@@ -356,7 +357,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.activation_precision =
       !prepare.activation_precision.empty() ? prepare.activation_precision : quant_policy.activation_precision;
   s.metadata.weight_quantization = quant_policy.weight_quantization;
-  if (options.quant == AneQuantMode::kW8A16) {
+  if (options.quant == AneQuantMode::kW8A16 || options.quant == AneQuantMode::kW4A16) {
     s.metadata.weight_storage = prepare.weight_storage;
   }
   s.metadata.quant_selection = quant_resolution.selection;
@@ -399,7 +400,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                "weight_prepare_ms=%.1f ane_compile_ms=%.1f ane_load_ms=%.1f total_prepare_ms=%.1f "
                "peak_rss_mb=%.1f cache_hit=%s cache_enabled=%d cache_status=%s cache_key=%s "
                "cache_lookup_ms=%.1f weights_hash_ms=%.1f cache_read_ms=%.1f cache_write_ms=%.1f "
-               "source_weights_sha256=%s weight_precision=%s activation_precision=%s weight_storage=%s "
+               "source_weights_sha256=%s weight_precision=%s activation_precision=%s "
+               "weight_quantization=%s weight_storage=%s "
                "cached_weight_bytes=%zu fp16_equivalent_weight_bytes=%zu weight_blob_reduction_ratio=%.6f\n",
                kProgramName, prepare.layers, prepare.gdn_layers, prepare.full_attention_layers,
                prepare.kernel_count, s.info.effective_profile.c_str(), kWemmShortBucketTokens, cfg.output_dimension,
@@ -411,6 +413,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
                prepare.weights_hash_ms, prepare.cache_read_ms, prepare.cache_write_ms,
                prepare.source_weights_sha256.empty() ? "none" : prepare.source_weights_sha256.c_str(),
                prepare.weight_precision.c_str(), prepare.activation_precision.c_str(),
+               quant_policy.weight_quantization.c_str(),
                prepare.weight_storage.c_str(), prepare.cached_weight_bytes,
                prepare.fp16_equivalent_weight_bytes, prepare.weight_blob_reduction_ratio);
   for (std::size_t i = 0; i < prepare.kernels.size(); ++i) {

@@ -1272,7 +1272,8 @@ void test_cli(const std::string &exe, const std::string &home, const std::string
   for (const char *needle : {"--ane-quant", "original", "fp16", "auto", "w8a16", "w8a8", "w4a16",
                              "'original', 'fp16', 'auto', 'w8a16' and 'w4a16'", "--ane-quant-records", "requested_quant",
                              "source_dtype", "effective_profile", "quant_selection", "wemm-ane-w8a16",
-                             "constexpr_affine_dequantize", "exit code 2"}) {
+                             "wemm-ane-w4a16", "constexpr_affine_dequantize", "constexpr_blockwise_shift_scale",
+                             "int4-per-output-channel-symmetric", "exit code 2"}) {
     check(has(help.output, needle), std::string("--help documents ") + needle);
   }
   for (const char *value : {"w8a8"}) {
@@ -1316,6 +1317,17 @@ void test_cli(const std::string &exe, const std::string &home, const std::string
     const Capture r = run_capture(exe, {"--ane-quant", "w8a16", "--version"}, 15000, home, tmpdir);
     check(exited_ok(r.status) && has(r.output, "ghost-ane-embed"),
           "--ane-quant w8a16 parses and with --version exits 0");
+  }
+  {
+    const Capture r = run_capture(exe, {"--ane-quant", "w4a16", "--version"}, 15000, home, tmpdir);
+    check(exited_ok(r.status) && has(r.output, "ghost-ane-embed"),
+          "--ane-quant w4a16 parses and with --version exits 0");
+  }
+  {
+    const Capture r = run_capture(exe, {"--ane-quant", "w4a16", "--self-check", "-m", "/nonexistent"}, 15000, home,
+                                  tmpdir);
+    check(WIFEXITED(r.status) && WEXITSTATUS(r.status) == 2 && has(r.output, "only valid in serving mode"),
+          "--ane-quant w4a16 with --self-check is rejected as serving-only (exit 2)");
   }
   {
     const Capture r = run_capture(exe, {"--ane-quant", "w8a16", "--self-check", "-m", "/nonexistent"}, 15000, home,

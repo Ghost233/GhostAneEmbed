@@ -611,8 +611,13 @@ void test_cli_auto_and_records() {
     const auto parsed = ghostane::parse_cli({"--ane-quant", value});
     check(!parsed.ok() && parsed.error_exit_code == 1 && has(parsed.error, std::string("'") + value + "'") &&
               has(parsed.error, "original") && has(parsed.error, "fp16") && has(parsed.error, "auto") &&
-              has(parsed.error, "reserved but unsupported"),
+              has(parsed.error, "w4a16") && has(parsed.error, "reserved but unsupported"),
           std::string("--ane-quant ") + value + " remains reserved/unsupported with exit 1 naming implemented modes");
+  }
+  {
+    const auto parsed = ghostane::parse_cli({"--ane-quant", "w4a16"});
+    check(parsed.ok() && parsed.options.ane_quant == ghostane::AneQuantMode::kW4A16 && parsed.options.ane_quant_explicit,
+          "--ane-quant w4a16 is accepted by CLI parsing for explicit WeMM private-ANE validation");
   }
   {
     const std::string help = ghostane::help_text();

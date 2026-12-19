@@ -829,6 +829,36 @@ void LinearKernel::load_w8a16(const ane_w8a16::QuantizedWeight &weight, int spat
                        spatial_length, tag, library_path_override);
 }
 
+void LinearKernel::load_w4a16(const ane_w4a16::GroupedWeight &weight, int spatial_length,
+                              const std::string &tag, const std::string &library_path_override) {
+  if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
+  const int input_features = weight.input_features;
+  const int output_features = weight.output_features;
+  if (spatial_length <= 0 || input_features <= 0 || output_features <= 0) {
+    throw AneBackendError("validate",
+                           "spatial_length/input_features/output_features must be positive");
+  }
+  if (spatial_length % 16 != 0) {
+    throw AneBackendError("validate", "persistent kernel spatial_length must be a multiple of 16");
+  }
+  ane_w4a16::AneWeightFile file;
+  std::string mil;
+  std::size_t cached_bytes = 0;
+  try {
+    file = ane_w4a16::build_ane_weight_file(weight);
+    mil = ane_w4a16::make_mil_program(input_features, output_features, weight.group_size,
+                                      spatial_length, file.offsets);
+    cached_bytes = ane_w4a16::cache_blob_bytes(input_features, output_features, weight.group_size);
+  } catch (const std::invalid_argument &error) {
+    throw AneBackendError("validate", error.what());
+  }
+  const std::size_t elements =
+      static_cast<std::size_t>(input_features) * static_cast<std::size_t>(output_features);
+  impl_->load_prepared(file.weight_bin, mil, ane_w4a16::kWeightPrecision, cached_bytes,
+                       elements * sizeof(std::uint16_t), input_features, output_features,
+                       spatial_length, tag, library_path_override);
+}
+
 void LinearKernel::evaluate(const float *input, int sequence_length, std::vector<float> &output) {
   if (impl_ == nullptr || !impl_->loaded || impl_->kernel == nil) {
     throw AneBackendError("validate", "LinearKernel::evaluate called before a successful load");
