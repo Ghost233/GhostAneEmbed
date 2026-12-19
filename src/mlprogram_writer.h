@@ -20,6 +20,7 @@ inline constexpr int kDataTypeFloat16 = 10;
 inline constexpr int kDataTypeFloat32 = 11;
 inline constexpr int kDataTypeInt8 = 21;
 inline constexpr int kDataTypeInt32 = 23;
+inline constexpr int kDataTypeInt4 = 25;
 
 using Shape = std::vector<std::int64_t>;
 
@@ -46,6 +47,12 @@ struct ModelSpec {
   std::string opset = "CoreML8";
   std::vector<ModelFeature> inputs;
   std::vector<ModelFeature> outputs;
+  // T31a: emit the classic single-function ModelDescription (input/output
+  // fields) instead of the iOS18+ multi-function FunctionDescription fields.
+  // coremltools 9.0 emits this form for single-function ML Programs; the
+  // multi-function form triggers runtime fallback/incorrect results for the
+  // iOS18 constexpr blockwise weight op on this Core ML build.
+  bool classic_single_function_description = false;
 };
 
 // Appends FP16 weight tensors as MIL blob v2 entries. Offsets point at each
@@ -103,7 +110,21 @@ class MilProgram {
                                     const std::vector<std::uint16_t> &scale_fp16_bits,
                                     const Shape &scale_shape,
                                     const std::vector<std::uint8_t> &zero_point_int8,
-                                    int axis, const std::string &name_hint = "W");
+                                   int axis, const std::string &name_hint = "W");
+
+  // Emits MIL constexpr_blockwise_shift_scale (CoreML8 / iOS 18) with a
+  // signed INT4 nibble-packed weight tensor and FP16 block scales as native
+  // external weight blobs. packed_int4_data stores two two's-complement
+  // int4 values per byte, low nibble first; one fp16 scale covers each block
+  // implied by data_shape / scale_shape. Symmetric quantization is expressed
+  // by omitting the optional offset input (implicit zero). The output is an
+  // FP16 tensor with data_shape; activations are not quantized.
+  Value constexpr_blockwise_shift_scale(WeightBlobStore &store,
+                                        const std::vector<std::uint8_t> &packed_int4_data,
+                                        const Shape &data_shape,
+                                        const std::vector<std::uint16_t> &scale_fp16_bits,
+                                        const Shape &scale_shape,
+                                        const std::string &name_hint = "W");
 
   using Inputs = std::vector<std::pair<std::string, std::vector<Value>>>;
   Value op(const std::string &type, const Inputs &inputs, int out_data_type, const Shape &out_shape,

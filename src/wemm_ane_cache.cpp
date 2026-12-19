@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 
+#include "ane_w4a16.h"
 #include "ane_w8a16.h"
 #include "wemm_weights.h"
 
@@ -9,7 +10,8 @@ namespace ghostane {
 namespace {
 
 AneQuantMode validate_mode(AneQuantMode mode) {
-  if (mode != AneQuantMode::kOriginal && mode != AneQuantMode::kFp16 && mode != AneQuantMode::kAuto && mode != AneQuantMode::kW8A16) {
+  if (mode != AneQuantMode::kOriginal && mode != AneQuantMode::kFp16 && mode != AneQuantMode::kAuto &&
+      mode != AneQuantMode::kW8A16 && mode != AneQuantMode::kW4A16) {
     throw std::invalid_argument("unsupported --ane-quant mode for WeMM cache");
   }
   return mode;
@@ -22,6 +24,17 @@ WemmAnECacheSpec wemm_ane_cache_spec(AneQuantMode mode) {
   WemmAnECacheSpec spec;
   spec.mode = mode;
   spec.requested_quant = ane_quant_mode_name(mode);
+  if (mode == AneQuantMode::kW4A16) {
+    spec.cache_root_name = "wemm-ane-w4a16";
+    spec.format_version = "wemm-ane-w4a16-repack-v1";
+    spec.manifest_profile = kWemmW4A16EffectiveProfile;
+    spec.blob_extension = ".w4a16";
+    spec.weight_precision = ane_w4a16::kWeightPrecision;
+    spec.activation_precision = ane_w4a16::kActivationPrecision;
+    spec.weight_quantization = ane_w4a16::kWeightQuantization;
+    spec.weight_storage = ane_w4a16::kCacheWeightStorage;
+    return spec;
+  }
   if (mode == AneQuantMode::kW8A16) {
     spec.cache_root_name = "wemm-ane-w8a16";
     spec.format_version = "wemm-ane-w8a16-repack-v1";
@@ -29,6 +42,7 @@ WemmAnECacheSpec wemm_ane_cache_spec(AneQuantMode mode) {
     spec.blob_extension = ".w8a16";
     spec.weight_precision = ane_w8a16::kWeightPrecision;
     spec.activation_precision = ane_w8a16::kActivationPrecision;
+    spec.weight_quantization = "constexpr_affine_dequantize-int8-symmetric-per-output-channel";
     spec.weight_storage = "int8-qweight+fp16-per-output-channel-scale+int8-zero-point";
     return spec;
   }
@@ -40,6 +54,7 @@ WemmAnECacheSpec wemm_ane_cache_spec(AneQuantMode mode) {
   spec.blob_extension = ".fp16";
   spec.weight_precision = "fp16";
   spec.activation_precision = "fp16";
+  spec.weight_quantization = "none";
   spec.weight_storage = "fp16-row-major-ane-weight-file";
   return spec;
 }
@@ -54,7 +69,9 @@ std::string wemm_ane_index_identity(const std::string &canonical_model_dir, AneQ
   const WemmAnECacheSpec spec = wemm_ane_cache_spec(mode);
   std::string identity = canonical_model_dir + "\nrequested_quant=" + spec.requested_quant;
   if (!source_dtype.empty()) identity += "\nsource_dtype=" + source_dtype;
-  if (mode == AneQuantMode::kW8A16) identity += "\ncache_format=" + spec.format_version;
+  if (mode == AneQuantMode::kW8A16 || mode == AneQuantMode::kW4A16) {
+    identity += "\ncache_format=" + spec.format_version;
+  }
   return identity;
 }
 
@@ -83,6 +100,9 @@ std::size_t wemm_ane_cached_weight_bytes(AneQuantMode mode, int input_features, 
     throw std::invalid_argument("cached weight size requires positive features");
   }
   if (mode == AneQuantMode::kW8A16) return ane_w8a16::cache_blob_bytes(input_features, output_features);
+  if (mode == AneQuantMode::kW4A16) {
+    return ane_w4a16::cache_blob_bytes(input_features, output_features, input_features);
+  }
   return static_cast<std::size_t>(input_features) * static_cast<std::size_t>(output_features) *
          sizeof(std::uint16_t);
 }

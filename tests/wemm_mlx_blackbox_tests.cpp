@@ -1266,7 +1266,7 @@ void verify_rejection(const std::string &exe, const ManifestSource &source, cons
   {
     std::string dir = make_dir("mode-mxfp4");
     check(write_config_mutated(*base_config, dir + "/config.json", [](Json &q) { q.set("mode", Json("mxfp4")); }), "mode=mxfp4 config written");
-    run_reject(dir, {"mode 'mxfp4'", "only 'affine' is supported"}, "non-affine mode mxfp4 rejected with affine-only diagnostic");
+    run_reject(dir, {"mxfp4 requires group_size=32", "group_size=64"}, "mode=mxfp4 with affine group_size=64 rejected with MXFP grouping diagnostic");
   }
   {
     std::string dir = make_dir("quant-method-bitsandbytes");

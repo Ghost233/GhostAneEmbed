@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t53b1-tmp/t53b1-rejects/overflow-mxfp4",
+  "cache_root": "/private/tmp/ghostane-t53b1-tmp/t53b1-rejects/cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "invalid MLX MXFP WeMM source: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' decodes to non-finite float32 at row 0 col 0 (element code 0x0F, E8M0 scale 0xFE)",
+  "timings_ms": {
+    "process": 11.813792
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /private/tmp/ghostane-t53b1-tmp/t53b1-rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: invalid MLX MXFP WeMM source: MLX mxfp4 tensor 'model.language_model.layers.0.mlp.gate_proj.weight' decodes to non-finite float32 at row 0 col 0 (element code 0x0F, E8M0 scale 0xFE)

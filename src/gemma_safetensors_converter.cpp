@@ -1071,6 +1071,27 @@ mlp::Value quantized_linear_blob(GemmaGraph &graph, const GemmaWeightSource &sou
                                                    0, hint);
 }
 
+mlp::Value quantized_linear_blob_w4(GemmaGraph &graph, const GemmaWeightSource &source, const std::string &name,
+                                    const std::vector<std::int64_t> &shape, GemmaWeightStats *weights,
+                                    GemmaW4A16QuantStats *quantization, std::uint64_t *blockwise_ops,
+                                    const std::string &hint) {
+  std::vector<float> values;
+  std::string error;
+  if (!read_tensor_to_fp32(source, name, shape, &values, weights, &error)) throw std::runtime_error(error);
+  std::vector<std::uint8_t> packed;
+  std::vector<std::uint16_t> scales;
+  if (!quantize_gemma_linear_weight_w4a16(values, shape, &packed, &scales, quantization, &error,
+                                              static_cast<int>(shape[1]))) {
+    throw std::runtime_error(error);
+  }
+  // Candidate T31a per-output-channel layout: one symmetric int4 scale per
+  // output row (block size = input features) is accepted by ANE scheduling
+  // where grouped block32 scales fall back to CPU.
+  const mlp::Shape scale_shape{shape[0], 1};
+  ++(*blockwise_ops);
+  return graph.program.constexpr_blockwise_shift_scale(graph.blobs, packed, shape, scales, scale_shape, hint);
+}
+
 }  // namespace
 
 bool quantize_gemma_linear_weight_w8a16(const std::vector<float> &values,
@@ -1160,6 +1181,111 @@ bool quantize_gemma_linear_weight_w8a16(const std::vector<float> &values,
   return true;
 }
 
+bool quantize_gemma_linear_weight_w4a16(const std::vector<float> &values,
+                                        const std::vector<std::int64_t> &shape,
+                                        std::vector<std::uint8_t> *packed_int4,
+                                        std::vector<std::uint16_t> *scales_fp16,
+                                        GemmaW4A16QuantStats *stats, std::string *error, int requested_block_size) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (shape.size() != 2 || shape[0] <= 0 || shape[1] <= 0) {
+    return fail("W4A16 linear weight shape must be 2-D with positive dimensions");
+  }
+  const std::uint64_t rows = static_cast<std::uint64_t>(shape[0]);
+  const std::uint64_t cols = static_cast<std::uint64_t>(shape[1]);
+  const std::uint64_t elements = rows * cols;
+  if (values.size() != elements) {
+    return fail("W4A16 linear weight shape/elements mismatch: shape has " + std::to_string(elements) +
+                " elements but received " + std::to_string(values.size()));
+  }
+  if (requested_block_size <= 0) return fail("W4A16 block size must be positive");
+  const std::uint64_t block_size = static_cast<std::uint64_t>(requested_block_size);
+  if (cols % block_size != 0) {
+    return fail("W4A16 linear weight input feature dimension " + std::to_string(cols) +
+                " is not divisible by block size " + std::to_string(block_size));
+  }
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    if (!std::isfinite(values[i])) {
+      return fail("W4A16 linear weight contains a non-finite value at element " + std::to_string(i));
+    }
+  }
+  GemmaW4A16QuantStats local;
+  if (stats != nullptr) local = *stats;
+  local.source_tensors += 1;
+  local.source_elements += elements;
+  local.packed_int4_bytes += (elements + 1) / 2;
+  local.scale_bytes += (elements / block_size) * 2;
+  local.blocks += elements / block_size;
+  const std::size_t expected_bytes = static_cast<std::size_t>((elements + 1) / 2);
+  std::vector<std::uint8_t> packed;
+  packed.reserve(expected_bytes);
+  std::vector<std::uint16_t> scales;
+  scales.reserve(static_cast<std::size_t>(elements / block_size));
+  std::uint64_t value_index = 0;
+  for (std::uint64_t row = 0; row < rows; ++row) {
+    const float *row_values = values.data() + row * cols;
+    for (std::uint64_t group = 0; group < cols / block_size; ++group) {
+      const float *src = row_values + group * block_size;
+      float max_abs = 0.0f;
+      for (std::uint64_t i = 0; i < block_size; ++i) max_abs = std::max(max_abs, std::fabs(src[i]));
+      std::uint16_t scale_bits = 0x3c00u;  // 1.0: all-zero block stays an exact zero tensor
+      float effective_scale = 1.0f;
+      if (max_abs > 0.0f) {
+        const float raw_scale = max_abs / 7.0f;
+        if (!std::isfinite(raw_scale)) {
+          return fail("W4A16 scale overflow on row " + std::to_string(row) + " block " + std::to_string(group) +
+                      " (max_abs " + std::to_string(max_abs) + ")");
+        }
+        scale_bits = float32_to_float16_bits(raw_scale);
+        if ((scale_bits & 0x7c00u) == 0x7c00u) {
+          return fail("W4A16 scale overflow on row " + std::to_string(row) + " block " + std::to_string(group) +
+                      ": fp16 scale is not finite (max_abs " + std::to_string(max_abs) + ")");
+        }
+        if (scale_bits == 0) scale_bits = 0x0001u;  // smallest positive fp16 subnormal
+        effective_scale = float16_bits_to_float(scale_bits);
+        if (!(effective_scale > 0.0f) || !std::isfinite(effective_scale)) {
+          return fail("W4A16 scale underflow on row " + std::to_string(row) + " block " + std::to_string(group));
+        }
+      } else {
+        ++local.zero_blocks;
+      }
+      scales.push_back(scale_bits);
+      for (std::uint64_t i = 0; i < block_size; ++i) {
+        long long quantized = 0;
+        if (max_abs > 0.0f) {
+          quantized = static_cast<long long>(std::nearbyint(src[i] / effective_scale));
+          if (quantized > 7) {
+            quantized = 7;
+            ++local.clipped_values;
+          } else if (quantized < -7) {
+            quantized = -7;
+            ++local.clipped_values;
+          }
+        }
+        const std::uint8_t nibble = static_cast<std::uint8_t>(quantized) & 0x0fu;
+        if ((value_index & 1u) == 0) {
+          packed.push_back(nibble);
+        } else {
+          packed.back() = static_cast<std::uint8_t>(packed.back() | (nibble << 4));
+        }
+        ++value_index;
+        const double error = static_cast<double>(static_cast<float>(quantized) * effective_scale) -
+                             static_cast<double>(src[i]);
+        local.max_abs_error = std::max(local.max_abs_error, std::fabs(error));
+        local.sum_squared_error += error * error;
+      }
+    }
+  }
+  if (packed.size() != expected_bytes) return fail("W4A16 packed payload size invariant violated");
+  if (packed_int4 != nullptr) *packed_int4 = std::move(packed);
+  if (scales_fp16 != nullptr) *scales_fp16 = std::move(scales);
+  if (stats != nullptr) *stats = local;
+  if (error != nullptr) error->clear();
+  return true;
+}
+
 bool validate_gemma_weight_source(const Json &config, const GemmaWeightSource &source, std::string *error) {
   try {
     const Architecture arch = parse_architecture(config);
@@ -1190,11 +1316,19 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     GemmaPackageReport report;
     GemmaGraph graph;
     const bool w8a16 = options.quantize_linear_weights_w8a16;
+    const bool w4a16 = options.quantize_linear_weights_w4a16;
+    if (w8a16 && w4a16) throw std::runtime_error("W8A16 and W4A16 weight quantization are mutually exclusive");
     auto linear_weight = [&](const std::string &name, const std::vector<std::int64_t> &shape,
                              const std::string &hint) -> mlp::Value {
-      if (!w8a16) return tensor_blob(graph, source, name, shape, &report.weights, hint);
-      return quantized_linear_blob(graph, source, name, shape, &report.weights, &report.quantization,
-                                   &report.affine_dequantize_ops, hint);
+      if (w8a16) {
+        return quantized_linear_blob(graph, source, name, shape, &report.weights, &report.quantization,
+                                     &report.affine_dequantize_ops, hint);
+      }
+      if (w4a16) {
+        return quantized_linear_blob_w4(graph, source, name, shape, &report.weights, &report.quantization_w4,
+                                        &report.blockwise_shift_scale_ops, hint);
+      }
+      return tensor_blob(graph, source, name, shape, &report.weights, hint);
     };
 
     // ---------- weights -> MIL constants in weight.bin ----------
@@ -1209,6 +1343,8 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     std::vector<std::uint16_t> ple_bits;
     std::vector<std::uint8_t> ple_quantized;
     std::vector<std::uint16_t> ple_scales;
+    std::vector<std::uint8_t> ple_w4_packed;
+    std::vector<std::uint16_t> ple_w4_scales;
     if (w8a16) {
       std::vector<float> ple_values;
       std::string ple_error;
@@ -1217,6 +1353,16 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
                                &ple_values, &report.weights, &ple_error) ||
           !quantize_gemma_linear_weight_w8a16(ple_values, ple_shape, &ple_quantized, &ple_scales,
                                               &report.quantization, &ple_error)) {
+        throw std::runtime_error(ple_error);
+      }
+    } else if (w4a16) {
+      std::vector<float> ple_values;
+      std::string ple_error;
+      const std::vector<std::int64_t> ple_shape = {static_cast<std::int64_t>(arch.layers) * arch.hidden, arch.hidden};
+      if (!read_tensor_to_fp32(source, "language_model.ple.per_layer_model_projection.weight", ple_shape,
+                               &ple_values, &report.weights, &ple_error) ||
+          !quantize_gemma_linear_weight_w4a16(ple_values, ple_shape, &ple_w4_packed, &ple_w4_scales,
+                                              &report.quantization_w4, &ple_error, arch.hidden)) {
         throw std::runtime_error(ple_error);
       }
     } else {
@@ -1270,6 +1416,18 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
         ++report.affine_dequantize_ops;
         lv.ple_w = graph.program.constexpr_affine_dequantize(graph.blobs, slab_q, square, slab_scales,
                                                              {arch.hidden}, zero_points, 0, "Wplew");
+      } else if (w4a16) {
+        std::vector<std::uint8_t> slab_packed(ple_w4_packed.begin() + static_cast<std::ptrdiff_t>(slab_offset / 2),
+                                              ple_w4_packed.begin() + static_cast<std::ptrdiff_t>((slab_offset + slab_elements) / 2));
+        const std::size_t block_scale_elements = static_cast<std::size_t>(arch.hidden);
+        const std::size_t scale_offset = static_cast<std::size_t>(i) * block_scale_elements;
+        std::vector<std::uint16_t> slab_scales(
+            ple_w4_scales.begin() + static_cast<std::ptrdiff_t>(scale_offset),
+            ple_w4_scales.begin() + static_cast<std::ptrdiff_t>(scale_offset + block_scale_elements));
+        const mlp::Shape ple_scale_shape{arch.hidden, 1};
+        ++report.blockwise_shift_scale_ops;
+        lv.ple_w = graph.program.constexpr_blockwise_shift_scale(graph.blobs, slab_packed, square, slab_scales,
+                                                                 ple_scale_shape, "Wplew");
       } else {
         std::vector<std::uint16_t> slab;
         slab.reserve(slab_elements);
@@ -1404,6 +1562,10 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
                    {"local_bias", 65552, {1, 1, bucket, bucket}},
                    {"pool", 65552, {slots, bucket}}};
     spec.outputs = {{"embedding", 65568, {slots, kEmbedding}}};
+    // iOS18 blockwise INT4 weight op requires the coremltools-compatible
+    // single-function description form; multi-function descriptions make this
+    // Core ML build schedule the whole graph on CPU with wrong outputs.
+    spec.classic_single_function_description = w4a16;
     const std::string model_bytes = graph.program.serialize_model(spec);
     const std::string weight_bytes = graph.blobs.serialize();
 
@@ -1473,12 +1635,15 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     doc.set("model_name", Json("embeddinggemma-2"));
     doc.set("function_name", Json(function_name));
     doc.set("bucket_tokens", Json(bucket));
-    doc.set("profile", Json(w8a16 ? "w8a16" : "fp16"));
+    doc.set("profile", Json(w8a16 ? "w8a16" : (w4a16 ? "w4a16" : "fp16")));
     doc.set("target_compute_units", Json("cpuAndNeuralEngine"));
-    doc.set("weight_precision", Json(w8a16 ? "int8-per-output-channel-affine" : "float16"));
+    doc.set("weight_precision",
+            Json(w8a16 ? "int8-per-output-channel-affine"
+                        : (w4a16 ? "int4-per-output-channel-symmetric" : "float16")));
     doc.set("activation_precision", Json("float16"));
     doc.set("weight_quantization",
-            Json(w8a16 ? "constexpr_affine_dequantize-int8-symmetric-per-output-channel" : "none"));
+            Json(w8a16 ? "constexpr_affine_dequantize-int8-symmetric-per-output-channel"
+                        : (w4a16 ? "constexpr_blockwise_shift_scale-int4-symmetric-per-output-channel" : "none")));
     doc.set("source_directory_is_read_only", Json(true));
     doc.set("source_kind", Json(options.source_kind));
     doc.set("source_dtype", Json(options.source_dtype));
@@ -1544,6 +1709,40 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
       quant.set("max_abs_dequantization_error", Json(report.quantization.max_abs_error));
       quant.set("rms_dequantization_error", Json(report.quantization.rms_error()));
       doc.set("quantization", std::move(quant));
+    } else if (w4a16) {
+      Json quant = Json::object();
+      quant.set("scheme", Json("w4a16"));
+      quant.set("weight_precision", Json("int4"));
+      quant.set("activation_precision", Json("float16"));
+      quant.set("op", Json("constexpr_blockwise_shift_scale"));
+      quant.set("granularity", Json("per-output-channel"));
+      quant.set("block_size", Json("input_features"));
+      quant.set("scale_shape", Json("[out, 1]"));
+      quant.set("axis", Json(0));
+      quant.set("quantization_mode", Json("linear_symmetric"));
+      quant.set("rounding", Json("round-to-nearest-even"));
+      {
+        Json int4_range = Json::array();
+        int4_range.push(Json(-7));
+        int4_range.push(Json(7));
+        quant.set("int4_range", std::move(int4_range));
+      }
+      quant.set("packed_dtype", Json("int4"));
+      quant.set("nibble_order", Json("low-nibble-first"));
+      quant.set("signed_encoding", Json("twos-complement"));
+      quant.set("scale_dtype", Json("float16"));
+      quant.set("offset", Json("omitted-implicit-zero"));
+      quant.set("source_tensors", Json(static_cast<long long>(report.quantization_w4.source_tensors)));
+      quant.set("source_elements", Json(static_cast<long long>(report.quantization_w4.source_elements)));
+      quant.set("blocks", Json(static_cast<long long>(report.quantization_w4.blocks)));
+      quant.set("blockwise_shift_scale_ops", Json(static_cast<long long>(report.blockwise_shift_scale_ops)));
+      quant.set("packed_int4_payload_bytes", Json(static_cast<long long>(report.quantization_w4.packed_int4_bytes)));
+      quant.set("scale_bytes", Json(static_cast<long long>(report.quantization_w4.scale_bytes)));
+      quant.set("zero_blocks", Json(static_cast<long long>(report.quantization_w4.zero_blocks)));
+      quant.set("clipped_values", Json(static_cast<long long>(report.quantization_w4.clipped_values)));
+      quant.set("max_abs_dequantization_error", Json(report.quantization_w4.max_abs_error));
+      quant.set("rms_dequantization_error", Json(report.quantization_w4.rms_error()));
+      doc.set("quantization", std::move(quant));
     }
     Json table_doc = Json::object();
     table_doc.set("file", Json("embeddings.bf16"));
@@ -1606,7 +1805,8 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
 bool generate_gemma_coreml_package(const std::string &model_dir, const std::string &output_dir,
                                    const CoreMlSourceFingerprint *source_fingerprint,
                                    GemmaPackageReport *report_out, std::string *error,
-                                   bool quantize_linear_weights_w8a16) {
+                                   bool quantize_linear_weights_w8a16,
+                                   bool quantize_linear_weights_w4a16) {
   try {
     std::string read_error;
     bool arch_ok = false;
@@ -1622,6 +1822,7 @@ bool generate_gemma_coreml_package(const std::string &model_dir, const std::stri
     GemmaPackageOptions options;
     options.tokenizer_source_path = model_dir + "/tokenizer.json";
     options.quantize_linear_weights_w8a16 = quantize_linear_weights_w8a16;
+    options.quantize_linear_weights_w4a16 = quantize_linear_weights_w4a16;
     return generate_gemma_package_from_source(arch.config, source, options, output_dir, source_fingerprint,
                                               report_out, error);
   } catch (const std::exception &e) {

@@ -1,0 +1,513 @@
+# T31b unit tests (captured 2026-12-19T01:36:22Z)
+
+## ./build/ane_w4a16_tests
+
+[W4A16 symmetric int4 quantization exact cases]
+ok   quantized weight records shape, packed int4 qweight and fp16 per-group scales
+ok   scales are fp16(max_abs/7): 0.5 for group0, 0.0625 for group1, zero row stays 0
+ok   signed int4 q values are packed row-major with the even input in the low nibble
+ok   unpacked int4 qweight is [7,-2,7,-1] for row0 and zeros for row1
+ok   dequantize_to_fp32 is exact fp32 q*scale for the reference groups
+ok   dequantize_to_fp16_bits matches fp16 q*scale for the reference groups
+ok   ties round to even (0.5 -> 0, 0.75 -> 1) with fp16 scale 0.0625
+ok   unpack sign-extends all signed int4 codes [-8,7], including -8
+ok   W4A16 constants pin 4-bit signed range [-8,7] and honest per-output-channel production precision
+
+[W4A16 bounds, errors and error quantification]
+ok   all fp16 scales finite non-negative and every q in [-8,7]
+ok   grouped int4 relative RMSE stays below 12% (got 0.081281)
+ok   grouped int4 stores 0.5 byte per weight plus one fp16 scale per 32-input group in the study layout
+ok   max-abs elements saturate near symmetric int4 extremes without wrap
+ok   NaN source weight is rejected
+ok   Inf source weight is rejected
+ok   non-positive input_features is rejected
+ok   negative output_features is rejected
+ok   element count mismatch is rejected
+ok   group_size 0 is rejected
+ok   non-divisible group size is rejected
+ok   odd input_features cannot be packed into int4 pairs and is rejected
+ok   all-zero matrix quantizes to zero packed qweight and zero scales
+
+[ANE W4A16 weight file + constexpr blockwise shift scale MIL]
+ok   ANE weight file starts with the 64-byte two-blob outer header matching Core ML iOS18 output
+ok   BLOBFILE offsets point at 64-byte aligned blob headers (int4 data at 64, fp16 scales next)
+ok   int4 data header has magic/type=8/packed payload size/data_start=128
+ok   scale header has magic/type=1(fp16)/payload size=out*2/data_start=header+64
+ok   packed int4 qweight payload is stored row-major directly after the data header
+ok   fp16 scales are stored little-endian row-major [out, in/group] after the scale header
+ok   per-output-channel scales are 2 bytes per output row
+ok   MIL keeps FP32 IOSurface input and casts activations to FP16 (A16)
+ok   MIL compressed data is signed int4 [out,in,1,1] BLOBFILE at the qweight header offset using iOS18 string/uint64 syntax
+ok   MIL scale is fp16 [out,1,1,1] BLOBFILE at the scale header offset (single block per output channel)
+ok   MIL dequantizes to an fp16 [out,in,1,1] conv weight and runs the fp16 convolution
+ok   MIL never substitutes int8 affine dequantize or an uncompressed fp16 weight constant
+ok   MIL references exactly two weight.bin blobs (int4 qweight, fp16 scales)
+ok   MIL generation is deterministic
+ok   MIL generation rejects non-positive dimensions and non-divisible group sizes
+ok   ANE weight file builder rejects inconsistent packed qweight counts
+ok   ANE weight file builder rejects non-finite fp16 scales
+ok   small exact case payload bytes are literally E7 F7 00 00 (low nibble first)
+
+[W4A16 cache blob serialization]
+ok   cache blob size is 24-byte header + out*in/2 packed int4 + out*(in/group) fp16 scales
+ok   cache blob magic is W4A16Q01, distinct from W8A16Q01
+ok   cache blob header records input_features, output_features, group_size and reserved=0
+ok   cache blob stores packed qweight and fp16 scale bits exactly
+ok   cache blob decode round-trips dims/group/packed qweight/scales: 
+ok   cache blob decode rejects wrong magic (including W8A16 magic)
+ok   cache blob decode rejects W8A16Q01 magic
+ok   cache blob decode rejects truncated payload
+ok   cache blob decode rejects trailing bytes
+ok   cache blob decode rejects non-finite fp16 scales
+ok   cache blob decode rejects negative fp16 scales
+ok   cache blob decode rejects a group size that does not divide inputs
+ok   cache blob decode rejects zero dimensions
+ok   cache blob encode rejects inconsistent packed weight buffers
+
+[weight blob compression accounting]
+ok   compression stats count fp16 weight 2N bytes, packed int4 N/2 bytes and fp16 per-output-channel scales 2*out
+ok   cache blob total bytes include 24-byte header + packed qweight + fp16 per-channel scales
+ok   ANE weight file bytes include outer header + two aligned typed headers + int4/fp16 payloads and stay below fp16
+ok   cache blob weight storage reduction vs fp16 is reported honestly (about 74.8% for this kernel)
+ok   representative 1024->8224 kernel reports ~74.9% cache weight storage reduction (~0.502 bytes/weight)
+
+[WeMM W4A16 cache root/key/index/format isolation]
+ok   w4a16 uses its own wemm-ane-w4a16 cache root; original/fp16 and w8a16 stay untouched
+ok   w4a16 has a distinct cache format version
+ok   w4a16 manifest profile is the actual effective profile ane-w4a16+cpu-fp32
+ok   w4a16 cache blobs use .w4a16 extension distinct from .fp16 and .w8a16
+ok   w4a16 cache spec reports compressed int4 weights, fp16 activations, quantization op and storage
+ok   cache root helper isolates the w4a16 directory from w8a16 and fp16
+ok   index identity/path are content-addressed per mode and live only under the w4a16 root
+ok   w4a16 cache key matches independently computed SHA-256 fixture, differs from fp16/w8a16 and varies with bucket
+ok   prepared per-kernel cache blob size switches to packed int4+fp16 per-output-channel scales only for w4a16
+ok   unknown quant mode enum values are rejected by cache helpers
+
+69 checks, 0 failures
+exit_code=0
+
+## ./build/ane_quant_tests
+
+[ane quant parsing]
+ok   original parses to kOriginal
+ok   fp16 parses to kFp16
+ok   auto parses to kAuto (T32 automatic selection)
+ok   w8a16 parses to kW8A16 as an implemented mode
+ok   w4a16 parses to kW4A16 as an implemented WeMM private-ANE mode
+ok   mode names are canonical lowercase strings
+ok   original, fp16, auto, w8a16 and w4a16 are implemented in this build
+ok   implemented values list includes w8a16 and w4a16
+ok   w8a16 is supported on both Gemma Core ML (T29a) and WeMM private ANE (T29b)
+ok   per-backend implemented mode lists report w4a16 only on WeMM private ANE
+ok   w4a16 is supported on WeMM private ANE and explicitly rejected on Gemma Core ML
+ok   'w8a8' is classified as a known but unimplemented mode
+ok   'w8a8' error explains the implemented modes
+ok   unknown value '' is rejected as a usage error
+ok   unknown value 'ORIGINAL' is rejected as a usage error
+ok   unknown value 'Fp16' is rejected as a usage error
+ok   unknown value 'W4A16' is rejected as a usage error
+ok   unknown value 'fp32' is rejected as a usage error
+ok   unknown value 'int8' is rejected as a usage error
+ok   unknown value 'original ' is rejected as a usage error
+ok   unknown value 'q4' is rejected as a usage error
+ok   unknown value '2' is rejected as a usage error
+
+[strategy metadata]
+ok   Gemma original requested_quant reports the requested mode
+ok   Gemma source_dtype names the fp16 ML Program + bf16 external embedding table
+ok   Gemma original effective_profile is fp16 (source ML Program execution)
+ok   Gemma original reports source passthrough, not an unqualified original precision
+ok   Gemma original separately reports fp16 weights, fp16 activations and no second quantization
+ok   WeMM original requested_quant reports the requested mode
+ok   WeMM original source_dtype reports the read-only bf16 safetensors source
+ok   WeMM original effective_profile reports the actual ANE FP16 + CPU FP32 execution profile
+ok   WeMM original does not pretend original stayed unconverted; required BF16->ANE FP16 is named
+ok   WeMM original separately reports fp16 weights and fp16 activations
+ok   Gemma fp16 requested_quant reports the requested mode
+ok   Gemma source_dtype names the fp16 ML Program + bf16 external embedding table
+ok   Gemma fp16 effective_profile is fp16 (source ML Program execution)
+ok   Gemma fp16 reports source passthrough, not an unqualified original precision
+ok   Gemma fp16 separately reports fp16 weights, fp16 activations and no second quantization
+ok   WeMM fp16 requested_quant reports the requested mode
+ok   WeMM fp16 source_dtype reports the read-only bf16 safetensors source
+ok   WeMM fp16 effective_profile reports the actual ANE FP16 + CPU FP32 execution profile
+ok   WeMM fp16 does not pretend original stayed unconverted; required BF16->ANE FP16 is named
+ok   WeMM fp16 separately reports fp16 weights and fp16 activations
+ok   Gemma w8a16 reports requested_quant=w8a16 and actual effective_profile=w8a16
+ok   Gemma w8a16 separately reports compressed int8 weights and fp16 activations
+ok   Gemma w8a16 names the native Core ML affine dequantize operation and granularity
+ok   Gemma w8a16 weight_conversion names int8 compressed storage and fp16 execution
+ok   Gemma w8a16 source_dtype remains the read-only official safetensors source
+ok   requested_quant distinguishes original from fp16 while effective_profile states actual execution
+ok   w8a16 is supported on both WeMM private ANE and Gemma Core ML official safetensors
+ok   WeMM w8a16 reports actual profile ane-w8a16+cpu-fp32 and bf16->int8-weight/fp16-activation conversion
+ok   WeMM w8a16 separately reports compressed int8 weights, fp16 activations and native MIL dequant route
+ok   WeMM w4a16 reports actual profile ane-w4a16+cpu-fp32 and bf16->grouped int4-weight/fp16-activation conversion
+ok   WeMM w4a16 separately reports compressed int4 weights, fp16 activations, quantization op and native MIL dequant storage
+ok   Gemma Core ML w4a16 policy is explicitly rejected, never reported as fp16
+ok   auto baseline policy keeps requested_quant=auto with the original fidelity effective profile
+
+[CLI --ane-quant]
+ok   default CLI mode is original without an explicit flag
+ok   --ane-quant original is accepted
+ok   --ane-quant fp16 is accepted and recorded
+ok   --ane-quant w8a16 is accepted and recorded for backend validation
+ok   --ane-quant w4a16 is accepted and recorded for backend validation
+ok   --ane-quant auto is accepted and recorded
+ok   --ane-quant without a value is a usage error (exit 2)
+ok   --ane-quant w8a8 exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant bogus is an unknown value with exit code 2
+ok   --ane-quant FP16 is an unknown value with exit code 2
+ok   --ane-quant auto2 is an unknown value with exit code 2
+ok   --ane-quant is rejected with --self-check as serving-only
+ok   --ane-quant cannot be repeated
+ok   --help documents --ane-quant
+ok   --help documents original
+ok   --help documents fp16
+ok   --help documents auto
+ok   --help documents w8a16
+ok   --help documents w8a8
+ok   --help documents w4a16
+ok   --help documents requested_quant
+ok   --help documents source_dtype
+ok   --help documents effective_profile
+ok   --help documents --ane-quant-records
+ok   --help documents 'original', 'fp16', 'auto', 'w8a16' and 'w4a16'
+ok   --help documents activation_precision
+ok   --help documents weight_precision
+ok   --help documents per-output-channel
+ok   --help documents wemm-ane-w4a16
+ok   --help documents constexpr_blockwise_shift_scale
+ok   --help documents int4
+ok   --help documents per-output-channel
+ok   --help documents ane-w4a16+cpu-fp32
+ok   --help documents unknown value exit code 2
+
+[IndexSignature and metadata fields]
+ok   default metadata is original request mode with fp16 weights/activations and no weight quantization
+ok   original mode keeps the exact backward-compatible v1 signature preimage (no extra suffix)
+ok   explicit fp16 signature preimage appends requested_quant=fp16
+ok   original and fp16 IndexSignatures differ at dimension 128
+ok   original and fp16 IndexSignatures differ at dimension 256
+ok   original and fp16 IndexSignatures differ at dimension 512
+ok   original and fp16 IndexSignatures differ at dimension 768
+ok   w8a16 signature preimage records actual profile=w8a16 and requested_quant=w8a16
+ok   w8a16 IndexSignature differs from original and fp16 at dimension 128
+ok   w8a16 IndexSignature differs from original and fp16 at dimension 256
+ok   w8a16 IndexSignature differs from original and fp16 at dimension 512
+ok   w8a16 IndexSignature differs from original and fp16 at dimension 768
+ok   /props reports actual w8a16 profile, compressed weight precision and fp16 activation precision separately
+ok   /v1/models data[0] carries w8a16 requested/actual profiles and separate weight/activation precision
+ok   WeMM original/fp16 signatures also differ by requested_quant
+ok   WeMM w8a16 preimage binds actual profile ane-w8a16+cpu-fp32 and requested_quant=w8a16
+ok   WeMM w8a16 IndexSignature differs from both original and fp16
+ok   WeMM w8a16 /props reports compressed weight precision, fp16 activation precision and storage route
+ok   WeMM w4a16 preimage binds actual profile ane-w4a16+cpu-fp32 and requested_quant=w4a16, distinct from fp16/original
+ok   WeMM w4a16 /props separately reports effective profile, int4 weight precision, fp16 activation, quantization op and storage
+ok   WeMM w4a16 /v1/models data[0] reports the same separate profile/precision/quantization/storage fields
+ok   original /props document is strict JSON: 
+ok   /props reports requested_quant=original
+ok   /props reports source_dtype
+ok   /props reports effective_profile and profile
+ok   /props reports the weight conversion route
+ok   fp16 /props document is strict JSON: 
+ok   /props reports requested_quant=fp16
+ok   /props reports source_dtype=bf16-safetensors
+ok   /props reports actual WeMM ANE profile in both effective_profile and profile
+ok   /props fp16 index_signature matches the fp16 preimage hash
+ok   /props WeMM original and fp16 signatures differ
+ok   WeMM /props index_signatures covers all five bf16_prefix MRL dimensions
+ok   /v1/models data[0] carries requested_quant, source_dtype and profile
+
+[/v1/embeddings quant reporting]
+ok   original embedding response is 200 strict JSON: 
+ok   embedding response reports requested_quant, source dtype, actual profile and separate weight/activation precision
+ok   fp16 embedding response is 200 strict JSON: 
+ok   fp16 embedding response reports requested_quant=fp16 and actual profile=fp16
+ok   embedding response index_signature differs between original and fp16
+ok   w8a16 embedding response is 200 strict JSON: 
+ok   w8a16 embedding response reports actual profile and independently reports int8 weights vs fp16 activations
+ok   embedding response index_signature differs between original and w8a16
+ok   WeMM w8a16 embedding response reports actual profile, weight precision, fp16 activation and weight_storage
+ok   WeMM w4a16 embedding response reports actual profile, int4 weight precision, fp16 activation, quantization op and weight_storage
+
+[Core ML cache requested_quant separation]
+ok   default Core ML cache config requested_quant is original
+ok   original and fp16 select different content-addressed Core ML cache keys
+ok   original and fp16 Core ML cache entry directories are distinct
+ok   fp16 manifest builds successfully: 
+ok   manifest config records requested_quant=fp16 alongside actual profile=fp16
+ok   manifest roundtrip preserves requested_quant and fp16 cache key
+ok   original manifest builds successfully: 
+ok   manifest JSON contains requested_quant to tamper/verify
+ok   tampered manifest requested_quant parses as fp16 and no longer matches original config key/validation
+ok   tampered requested_quant changes the derived key, so validation rejects reuse
+ok   w8a16 selects a third independent Core ML cache key
+ok   w8a16 manifest builds successfully: 
+ok   w8a16 manifest records requested_quant=w8a16 alongside actual profile=w8a16
+ok   w8a16 manifest roundtrip preserves requested_quant, actual profile and cache key
+
+147 checks, 0 failures
+exit_code=0
+
+## ./build/ane_quant_auto_tests
+
+[replayable record parsing]
+ok   valid v1 record document parses: 
+ok   record retains request provenance and actual-profile/accuracy/performance fields
+ok   parse alone does not claim a CLI records source was provided
+ok   empty records array is a valid zero-candidate document
+ok   record with no accuracy/performance blocks parses as missing data (not fabricated)
+ok   partial accuracy block is rejected with an accuracy diagnostic: quant records: records[0].accuracy is missing field 'reference'
+ok   malformed record document is rejected: not json
+ok   malformed record document is rejected: []
+ok   malformed record document is rejected: {"format":"wrong","records":[]}
+ok   malformed record document is rejected: {"format":"GhostAneEmbed|quant-selection-records-v1","records":{}}
+ok   record without an actual effective_profile is rejected (never guessed from request name): quant records: records[0] is missing field 'effective_profile'
+ok   record without input_version is rejected: quant records: records[0] is missing field 'input_version'
+ok   file loader marks records as provided, records source path and parses entries: 
+ok   missing records file is an explicit error, not silently treated as valid data: cannot read quant records file '/tmp/ghostane-t31b-tmp/ghostane-t32-unit-67028.json.missing': No such file or directory
+
+[zero qualified candidates -> fidelity fallback]
+ok   no records source falls back to original with reason no-records-source and reports input_version
+ok   provided empty records source falls back with reason no-records
+ok   records from another backend never qualify this backend (reason no-matching-records)
+ok   records from another model never qualify this model
+ok   records for another input version never qualify this weight source
+ok   accuracy-qualified low-precision profile not implemented in this build falls back to original
+ok   all matching profiles rejected (accuracy + not implemented) falls back with no-qualified-profiles
+
+[one qualified candidate and actual-profile deduplication]
+ok   one accuracy-qualified implemented candidate is selected as fastest-qualified-profile
+ok   candidate report carries measured performance and request provenance
+ok   original and fp16 records for the same actual fp16 profile count as ONE actual candidate
+ok   deduplicated candidate retains both request names only as provenance
+ok   same-actual-profile duplicates use conservative worst measured latency/throughput (no optimistic double count)
+ok   any accuracy-failing record for an actual profile rejects that whole actual profile
+
+[multiple qualified candidates and accuracy rejection]
+ok   multiple qualified profiles rank by highest measured throughput; all four actual profiles remain distinct
+ok   with two implemented qualified candidates the faster measured actual profile wins
+ok   accuracy-failing candidates are removed even when listed fastest; only the qualified profile is selected
+ok   rejection details name the applicable common thresholds 0.999 (FP16) and 0.995 (W8A8)
+ok   exact threshold values pass (0.999 FP16 and 0.995 W8A16 inclusive) and ranking is independent of threshold margin
+ok   equal throughput tie-breaks by lower measured p50 latency
+ok   full performance tie-break is deterministic by effective_profile lexicographic order
+
+[accuracy gates, references and missing data]
+ok   a false per-bucket/dimension gate rejects the candidate
+ok   a false finite gate rejects the candidate
+ok   a false L2-normalization gate rejects the candidate
+ok   record without accuracy measurements is rejected (no accuracy claim without data)
+ok   record without measured performance is rejected (reason missing-performance)
+ok   non-positive measured latency is invalid performance, never proof of speed
+ok   non-positive measured throughput is invalid performance
+ok   unknown accuracy reference kind is rejected
+ok   W4A16 requires the same-source CPU FP32 dequantized reference, not an official FP32 claim
+ok   W4A16 with same-source dequantized reference >= 0.995 passes
+ok   W4A16 below 0.995 dequantized cosine is rejected
+ok   W8A16 requires an official PyTorch reference, not the dequantized reference
+ok   already-quantized source FP16 against same-source dequantized reference >= 0.995 passes
+ok   dequantized-reference FP16 below 0.995 is rejected
+ok   unknown actual profile class cannot be accuracy-qualified
+ok   official BF16 reference is accepted for Gemma high-precision FP16
+
+[policy resolution and explicit-mode priority]
+ok   explicit original ignores records and stays requested_quant=original (explicit selection priority)
+ok   explicit fp16 ignores records even when a different recorded profile looks faster
+ok   auto without records falls back to original fidelity policy reported as requested_quant=auto, effective_profile=fp16
+ok   auto with a verified record selects the recorded actual fp16 profile while requested_quant stays auto
+ok   auto falls back to fidelity when the recorded qualified low-precision profile is not implemented
+ok   WeMM auto resolves its own backend baseline profile from a WeMM record reported as ane-fp16+cpu-fp32
+ok   WeMM auto never borrows performance/accuracy records from Gemma backend
+ok   selection log summary reports decision, reason, input_version and no selected profile
+
+[CLI --ane-quant auto and --ane-quant-records]
+ok   --ane-quant auto with --ane-quant-records <path> parses and records the source path
+ok   records option alongside explicit original is accepted (records ignored; explicit selection precedence)
+ok   --ane-quant-records without value exits 2
+ok   --ane-quant-records with empty value exits 2
+ok   duplicate --ane-quant-records is a usage error
+ok   --ane-quant-records is serving-only
+ok   --ane-quant auto alone is valid and uses no records source
+ok   --ane-quant w8a8 remains reserved/unsupported with exit 1 naming implemented modes
+ok   --ane-quant w4a16 is accepted by CLI parsing for explicit WeMM private-ANE validation
+ok   --help documents --ane-quant-records
+ok   --help documents auto
+ok   --help documents fastest
+ok   --help documents no-records-source
+ok   --help documents quant_selection
+ok   --help documents requested_quant=auto
+ok   --help documents original', 'fp16', 'auto', 'w8a16' and 'w4a16
+
+[auto signature, metadata and cache isolation]
+ok   auto fallback signature preimage is isolated by |requested_quant=auto from original and fp16
+ok   auto IndexSignature differs from original and fp16 at dimension 128
+ok   auto IndexSignature differs from original and fp16 at dimension 256
+ok   auto IndexSignature differs from original and fp16 at dimension 512
+ok   auto IndexSignature differs from original and fp16 at dimension 768
+ok   auto /props is strict JSON: 
+ok   /props distinguishes requested_quant=auto from actual effective_profile/profile=fp16
+ok   /props quant_selection reports fallback decision, reason, input_version and null selected_profile/records_source
+ok   /v1/models data[0] carries the same auto requested_quant/effective_profile/quant_selection
+ok   quant_selection selected report exposes qualified candidates, request provenance, metrics and rejected profiles
+ok   explicit original/fp16 metadata has no auto quant_selection object
+ok   /v1/embeddings also reports requested_quant=auto, actual profile, quant_selection and auto IndexSignature
+ok   Core ML cache key separates auto from original and fp16 even when effective profile is identical
+ok   auto Core ML cache entry directory is distinct from original/fp16
+
+[replayable record files: zero/one/multiple qualified candidates]
+ok   replayable fixture zero-qualified-accuracy-fail.json loads: 
+ok   replay zero-qualified-accuracy-fail: both fp16 (<0.999) and w8a8 (<0.995) rejected; fidelity fallback
+ok   replayable fixture zero-qualified-unimplemented.json loads: 
+ok   replay zero-qualified-unimplemented: qualified w8a16 is not implemented by current build -> fidelity fallback
+ok   same replay file selects w8a16 once a build implements that actual profile
+ok   replayable fixture zero-unrelated-backend-version.json loads: 
+ok   replay zero-unrelated-backend-version: WeMM backend and other input_version records never match Gemma
+ok   replayable fixture one-qualified-selected-duplicate.json loads: 
+ok   replay one-qualified-selected-duplicate: original+fp16 records are ONE actual fp16 candidate and selected
+ok   replay one-qualified-selected-duplicate: provenance names kept and conservative worst metrics used
+ok   replayable fixture multiple-qualified-mixed-accuracy.json loads: 
+ok   replay multiple-qualified current build: accuracy-failing w8a8 removed, unimplemented w8a16/w4a16 excluded, fp16 chosen
+ok   replay multiple-qualified future build: fastest qualified w4a16 (540>320>240.1) wins after w8a8 accuracy rejection
+ok   replayable fixture precision-gates-fail.json loads: 
+ok   replay precision-gates-fail: non-finite/non-normalized accuracy gates and zero performance reject both candidates
+
+103 checks, 0 failures
+exit_code=0
+
+## ./build/ane_w8a16_tests
+
+[fp16 helpers]
+ok   0x3c00 is fp16 1.0
+ok   0xbc00 is fp16 -1.0
+ok   0x0000 is fp16 zero
+ok   0x8000 is fp16 negative zero
+ok   float_to_fp16_bits encodes +/-1.0
+ok   1/128 is exact fp16 0x2000
+ok   0.5 and 2.0 are exact fp16
+ok   finite fp16 bits round-trip exactly: 1
+ok   finite fp16 bits round-trip exactly: 1023
+ok   finite fp16 bits round-trip exactly: 1024
+ok   finite fp16 bits round-trip exactly: 13653
+ok   finite fp16 bits round-trip exactly: 31743
+ok   finite fp16 bits round-trip exactly: 64511
+
+[W8A16 per-output-channel quantization]
+ok   quantized weight records shape, qweight[out,in] and scales[out]
+ok   row 0 scale is exact fp16 1/128 (0x2000)
+ok   all-zero row has scale 0
+ok   qweight is row-major [out,in] with exact q=127,-64,1,0 for row0 and zeros for row1
+ok   exact dequantization reproduces q*scale in fp16 (zero row stays +0)
+ok   dequantize_to_fp32 widens the same exact fp16 values
+
+[W8A16 bounds, errors and error quantification]
+ok   all scales finite non-negative and every q in [-127,127]
+ok   per-row reconstruction error is within half an fp16 scale step
+ok   relative RMSE stays below 2% on varied rows (got 0.012919)
+ok   max-abs elements saturate within symmetric int8 range [-127,127]
+ok   NaN source weight is rejected
+ok   Inf source weight is rejected
+ok   non-positive input_features is rejected
+ok   negative output_features is rejected
+ok   weight element count mismatch is rejected
+ok   all-zero matrix quantizes to zero qweight and zero scales
+
+[ANE W8A16 weight file + constexpr affine MIL]
+ok   ANE weight file starts with the 64-byte outer header used by prepared kernels
+ok   BLOBFILE offsets point at 64-byte aligned blob headers (q at 64, then scale, then zero point)
+ok   qweight header has magic/type=4(int8)/payload size=out*in/data_start=128
+ok   scale header has magic/type=1(fp16)/payload size=out*2/data_start=header+64
+ok   zero-point header has magic/type=4(int8)/payload size=out/data_start=header+64
+ok   int8 qweight payload is stored row-major directly after the qweight header
+ok   fp16 per-output-channel scales are stored little-endian after the scale header
+ok   symmetric int8 zero-point payload is all zeros
+ok   ANE weight file contains exactly the outer header and three blobs
+ok   MIL keeps FP32 IOSurface input and casts activations to FP16 (A16)
+ok   MIL quantized_data is int8 [out,in,1,1] BLOBFILE at the qweight header offset
+ok   MIL scale (fp16) and zero_point (int8) reference their own weight.bin blob headers
+ok   MIL dequantizes to an fp16 [out,in,1,1] conv weight and runs the fp16 convolution
+ok   MIL never embeds an uncompressed fp16 [out,in] weight constant
+ok   MIL references exactly three weight.bin blobs (qweight, scale, zero point)
+ok   MIL generation is deterministic
+ok   MIL generation rejects non-positive dimensions
+ok   ANE weight file builder rejects inconsistent qweight counts
+
+[W8A16 cache blob serialization]
+ok   cache blob size is 16-byte header + out*in int8 + out fp16 scales
+ok   cache blob magic is W8A16Q01
+ok   cache blob header records input_features and output_features
+ok   cache blob stores qweight and fp16 scale bits exactly
+ok   cache blob decode round-trips dims/qweight/scales: 
+ok   cache blob decode rejects wrong magic
+ok   cache blob decode rejects truncated payload
+ok   cache blob decode rejects trailing bytes
+ok   cache blob decode rejects non-finite fp16 scales
+ok   cache blob decode rejects zero dimensions
+ok   cache blob encode rejects inconsistent quantized weight buffers
+
+[weight blob compression accounting]
+ok   compression stats count fp16 weight bytes 2N, int8 qweight N, fp16 scales 2*out and int8 zeros out
+ok   cache blob total bytes include serialization header + qweight + fp16 scales
+ok   ANE weight file bytes include outer header + three aligned typed headers + int8/fp16 payloads
+ok   cache blob weight storage reduction is reported against fp16 (about 49.8%)
+ok   representative 1024->8224 kernel reports ~50% cache weight storage reduction
+
+[WeMM cache root/key/index/format isolation]
+ok   cache specs name requested_quant original/fp16/w8a16
+ok   w8a16 uses its own wemm-ane-w8a16 cache root; original/fp16 keep wemm-ane-fp16 entries
+ok   w8a16 has a distinct cache format version from T28 original/fp16
+ok   w8a16 manifest profile is ane-w8a16; original/fp16 stay ane-fp16
+ok   w8a16 cache blobs use .w8a16 extension distinct from .fp16
+ok   w8a16 cache spec reports compressed int8 weights and fp16 activations
+ok   cache root helper isolates w8a16 directory from original/fp16
+ok   index identities keep original/fp16 legacy strings and give w8a16 its own mode+format identity
+ok   index paths are content-addressed per mode and w8a16 lives only under its isolated root
+ok   cache keys match independently computed SHA-256 fixtures; original/fp16 legacy keys are unchanged
+ok   w8a16 cache key differs from original/fp16 and varies with bucket
+ok   prepared per-kernel cache blob size switches to int8+scale encoding only for w8a16
+ok   unknown quant mode enum values are rejected by cache helpers
+
+76 checks, 0 failures
+exit_code=0
+
+## ./build/pack_only_tests
+
+[CLI --pack-only]
+ok   --pack-only with model and cache dir parses
+ok   --pack-only sets pack_only
+ok   --pack-only preserves model and cache dir options
+ok   --pack-only without -m/--model is a usage error (exit 2)
+ok   --ane-quant fp16 is accepted in --pack-only mode and bound to the cache key
+ok   --ane-quant w8a16 is accepted in --pack-only mode and bound to the isolated cache key
+ok   --ane-quant w4a16 is accepted in --pack-only mode and bound to the isolated cache key
+ok   unimplemented --ane-quant w8a8 remains an explicit non-zero rejection in --pack-only
+ok   --pack-only and --self-check are mutually exclusive
+ok   --pack-only and --chunk-state-check are mutually exclusive
+ok   --embedding is rejected with --pack-only as serving-only
+ok   --embeddings is rejected with --pack-only as serving-only
+ok   --metrics is rejected with --pack-only as serving-only
+ok   --alias is rejected with --pack-only as serving-only
+ok   --api-key is rejected with --pack-only as serving-only
+ok   --mmproj is accepted with --pack-only so explicit media packs are validated
+ok   --port is parsed but ignored by --pack-only (no listener is created)
+ok   --help documents --pack-only offline preparation, JSON output, no listening and warm reuse
+
+[cache entry invalidation for incomplete packs]
+ok   synthetic fingerprint
+ok   sibling entry staging prepared
+ok   sibling entry published
+ok   target entry staging prepared
+ok   manifest built before invalidation
+ok   target entry published
+ok   published target entry validates as hit before invalidation
+ok   invalidate_coreml_cache_entry succeeds
+ok   invalidation removes manifest.json so the pack is no longer marked valid
+ok   invalidation removes the cached artifact directory
+ok   invalidated entry is a miss, never a hit
+ok   invalidation leaves sibling cache entries untouched
+ok   invalidation is idempotent on an absent entry
+ok   invalidation is a no-op for an absent cache root
+
+32 checks, 0 failures
+exit_code=0
