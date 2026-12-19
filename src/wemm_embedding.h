@@ -113,9 +113,14 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   // through forward_short with fresh zero-initialized 18 GDN + 6 attention
   // states; dimensions=0 selects the native default, otherwise every item pools
   // natively at the requested MRL dimension.
-  EmbedResultKind embed_raw_text_batch(const std::vector<std::string> &texts,
-                                       std::vector<EmbeddingVector> *out, std::string *error,
-                                       std::size_t dimensions = 0) const override;
+  // T25d: every all-text batch (raw/query/document/prompt_name, including
+  // per-item input_type in flat object arrays) is routed and tokenized for the
+  // whole batch before any ANE forward, under one inference lock. Any rejected
+  // item clears the output and names its index; valid items run in input order
+  // with fresh zero-initialized state at the homogeneous requested MRL width.
+  EmbedResultKind embed_text_batch(const std::vector<TextRequest> &requests,
+                                   std::vector<EmbeddingVector> *out,
+                                   std::string *error) const override;
   // T25a + T25b: data-driven WeMM task semantics (unwrapping rendered user
   // turns with official _plain_text() rules and applying configured
   // query/document/prompt_name instructions once) at request.dimensions MRL.

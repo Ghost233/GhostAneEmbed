@@ -1,0 +1,630 @@
+=== wemm_tests ===
+
+[bf16]
+ok   0x3f80 -> 1.0
+ok   0xbf80 -> -1.0
+ok   0x3f00 -> 0.5
+ok   0x4000 -> 2.0
+ok   0x0000 -> 0.0
+ok   tie rounds to even (1.0)
+ok   above tie rounds up
+ok   0.1f rounds to nearest bf16
+ok   NaN stays NaN
+ok   inf encodes as bf16 inf
+
+[rmsnorm and l2norm]
+ok   rmsnorm applies (1+weight)
+ok   rmsnorm can use plain weight (no +1)
+ok   l2norm uses rsqrt(sum + eps)
+ok   l2norm of zero is finite zero
+
+[activations]
+ok   sigmoid(0) = 0.5
+ok   sigmoid saturates
+ok   silu(x) = x*sigmoid(x)
+ok   softplus(0) = ln 2
+ok   softplus large is linear
+ok   softplus very negative is 0
+
+[bf16_prefix MRL pooling]
+ok   dim 2 has length 2
+ok   prefix of 2 normalized from first 2 dims only
+ok   dim 4 has length 4
+ok   dim 4 uses first 4 dims of the bf16 prefix
+ok   pooled values are bf16-representable
+ok   native pooling uses output_dimension
+ok   bf16 rounding precedes normalization
+ok   all_finite rejects infinity
+ok   all_finite accepts finite values
+ok   zero hidden pools to finite zero
+
+[GDN FP32 recurrence]
+ok   recurrence output shape
+ok   step 0 matches hand calculation
+ok   step 1 matches hand calculation
+ok   beta=0 leaves state zero
+ok   strong decay forgets prior state (only current write remains)
+
+[causal conv1d + silu]
+ok   conv output shape
+ok   t=0 conv
+ok   t=1 conv
+ok   t=2 conv
+ok   t=3 conv
+
+[causal full attention with output gate]
+ok   attention output shape
+ok   row0 attends causally to token 0 and is gated
+ok   row1 mixes values with causal softmax and gate
+ok   GQA output shape
+ok   GQA head 0 row0
+
+[stateful causal conv1d + silu]
+ok   chunked conv shape matches full sequence
+ok   chunked conv outputs match full-sequence conv+silu
+ok   conv state retains the last kernel-1 raw projected inputs per channel
+ok   zeroed conv state reproduces the first request exactly
+
+[stateful GDN recurrence]
+ok   chunked GDN outputs match the carried FP32 recurrence state
+ok   recurrence state matrix is finite and updated across chunks
+ok   zeroed recurrence state reproduces the first request exactly
+
+[stateful full attention cache]
+ok   chunked GQA attention with KV cache matches full causal attention
+ok   cleared KV cache reproduces the first request exactly
+
+54 checks, 0 failures
+EXIT:0
+
+=== model_metadata_tests ===
+
+[weight source fingerprint]
+ok   weight source aggregate matches independent SHA-256 fixture
+ok   weight source aggregate is independent of component ordering
+ok   changing one weight source component changes the aggregate deterministically
+
+[index signature]
+ok   default model id is embeddinggemma-2
+ok   default context length is the 64-token short bucket
+ok   default normalization is l2
+ok   default output dimensions are 768
+ok   MRL dimensions are [128, 256, 512, 768] in ascending order
+ok   default execution profile is fp16
+ok   default compute units are cpuAndNeuralEngine
+ok   signature preimage covers model, dimension, normalization, source fingerprint and profile
+ok   768-dim index signature matches independent SHA-256 fixture
+ok   128-dim index signature matches independent SHA-256 fixture
+ok   256-dim index signature matches independent SHA-256 fixture
+ok   512-dim index signature matches independent SHA-256 fixture
+ok   index signature is deterministic for repeated calls
+ok   signature for dimension 128 is a 64-char SHA-256 hex
+ok   signature for dimension 256 is a 64-char SHA-256 hex
+ok   signature for dimension 512 is a 64-char SHA-256 hex
+ok   signature for dimension 768 is a 64-char SHA-256 hex
+ok   model change changes the index signature
+ok   dimension change changes the index signature
+ok   normalization change changes the index signature
+ok   source fingerprint change changes the index signature
+ok   execution profile change changes the index signature
+ok   compute-unit change changes the index signature
+
+[dimension validation]
+ok   dimensions=128 is accepted
+ok   is_supported_dimensions accepts 128
+ok   dimensions=256 is accepted
+ok   is_supported_dimensions accepts 256
+ok   dimensions=512 is accepted
+ok   is_supported_dimensions accepts 512
+ok   dimensions=768 is accepted
+ok   is_supported_dimensions accepts 768
+ok   dimensions=0 is rejected with an error naming dimensions
+ok   dimensions=-1 is rejected with an error naming dimensions
+ok   dimensions=-128 is rejected with an error naming dimensions
+ok   dimensions=64 is rejected with an error naming dimensions
+ok   dimensions=127 is rejected with an error naming dimensions
+ok   dimensions=257 is rejected with an error naming dimensions
+ok   dimensions=384 is rejected with an error naming dimensions
+ok   dimensions=513 is rejected with an error naming dimensions
+ok   dimensions=1024 is rejected with an error naming dimensions
+ok   dimensions=4096 is rejected with an error naming dimensions
+
+[MRL truncation and re-normalization]
+ok   truncating to 2 dimensions returns a 2-dimensional vector
+ok   leading [3, 4] truncates to [3, 4] and re-normalizes to [0.6, 0.8]
+ok   native 4 dimensions return a 4-dimensional vector
+ok   native-dimension output is L2-normalized to unit length
+ok   normalized norm is 1
+ok   zero dimensions fails normalization with a dimensions diagnostic
+ok   dimensions beyond the native vector fail normalization
+ok   zero-norm leading slice is rejected instead of emitting NaNs
+ok   non-finite leading slice is rejected
+
+[model metadata documents]
+ok   metadata document is strict JSON: 
+ok   metadata object is a model
+ok   metadata id is embeddinggemma-2
+ok   metadata model is embeddinggemma-2
+ok   metadata owned_by is ghostane
+ok   context_length is 64 tokens
+ok   output_dimensions is 768
+ok   normalization is l2
+ok   profile is fp16
+ok   compute_units is cpuAndNeuralEngine
+ok   function is embed_64
+ok   bucket_tokens is 64
+ok   modalities reports [text]
+ok   mrl_dimensions reports [128, 256, 512, 768]
+ok   weight_source_sha256 is the aggregate source fingerprint
+ok   weight_source_files lists all five read-only source files
+ok   weight_source_files records the exact SHA-256 of each source file
+ok   index_signature is the deterministic 768-dimension signature
+ok   index_signature_preimage exposes the exact signed preimage
+ok   index_signature_algorithm is sha256
+ok   index_signatures carries one signature per supported dimension
+ok   index_signatures[128] matches fixture
+ok   index_signatures[256] matches fixture
+ok   index_signatures[512] matches fixture
+ok   index_signatures[768] matches fixture
+ok   /v1/models document is strict JSON: 
+ok   /v1/models object is list
+ok   /v1/models has one model entry
+ok   /v1/models data[0].id is embeddinggemma-2
+ok   /v1/models data[0].context_length is 64
+ok   /v1/models data[0].index_signature matches /props
+ok   /v1/models data[0] carries per-dimension signatures
+
+[metadata HTTP handler]
+ok   unrelated paths are left to other handlers
+ok   POST /props is rejected with 405 and names GET
+ok   GET /props while loading returns 503 status=loading ready=false
+ok   GET /props with no model loaded returns 503 status=not_loaded
+ok   GET /props without an embedding backend never reports ready metadata
+ok   GET /props ready returns 200 (query string ignored)
+ok   GET /props ready body is strict JSON: 
+ok   /props ready returns full model capabilities and default index signature
+ok   POST /v1/models is rejected with 405 and names GET
+ok   GET /v1/models while loading returns 503 status=loading ready=false
+ok   GET /v1/models with no model loaded returns 503 status=not_loaded
+ok   GET /v1/models without an embedding backend never reports ready metadata
+ok   GET /v1/models ready returns 200 (query string ignored)
+ok   GET /v1/models ready body is strict JSON: 
+ok   /v1/models ready wraps the same capability document as a model list
+
+[WeMM MRL dimensions and per-dimension IndexSignatures]
+ok   WeMM 1024 preimage uses the canonical model id, bf16_prefix, weight source, profile and compute units
+ok   WeMM dimension 64 signature matches independent SHA-256 fixture
+ok   WeMM dimension 64 is supported
+ok   WeMM dimension 64 passes validate_dimensions
+ok   WeMM dimension 128 signature matches independent SHA-256 fixture
+ok   WeMM dimension 128 is supported
+ok   WeMM dimension 128 passes validate_dimensions
+ok   WeMM dimension 256 signature matches independent SHA-256 fixture
+ok   WeMM dimension 256 is supported
+ok   WeMM dimension 256 passes validate_dimensions
+ok   WeMM dimension 512 signature matches independent SHA-256 fixture
+ok   WeMM dimension 512 is supported
+ok   WeMM dimension 512 passes validate_dimensions
+ok   WeMM dimension 1024 signature matches independent SHA-256 fixture
+ok   WeMM dimension 1024 is supported
+ok   WeMM dimension 1024 passes validate_dimensions
+ok   WeMM invalid dimension 0 is rejected naming the supported set
+ok   WeMM invalid dimension -64 is rejected naming the supported set
+ok   WeMM invalid dimension 1 is rejected naming the supported set
+ok   WeMM invalid dimension 32 is rejected naming the supported set
+ok   WeMM invalid dimension 63 is rejected naming the supported set
+ok   WeMM invalid dimension 65 is rejected naming the supported set
+ok   WeMM invalid dimension 127 is rejected naming the supported set
+ok   WeMM invalid dimension 129 is rejected naming the supported set
+ok   WeMM invalid dimension 513 is rejected naming the supported set
+ok   WeMM invalid dimension 768 is rejected naming the supported set
+ok   WeMM invalid dimension 2048 is rejected naming the supported set
+ok   WeMM invalid dimension 4096 is rejected naming the supported set
+ok   WeMM explicit fp16 appends |requested_quant=fp16 to every dimension preimage
+ok   WeMM fp16 per-dimension signatures match independent fixtures and differ from original
+ok   WeMM /props document is strict JSON: 
+ok   WeMM /props reports output_dimensions=1024, normalization=bf16_prefix and actual ANE/CPU profile
+ok   WeMM /props mrl_dimensions is [64, 128, 256, 512, 1024]
+ok   WeMM /props default 1024 index_signature and preimage match independent fixtures
+ok   WeMM /props index_signatures carries independent fixtures for all five dimensions
+ok   WeMM /v1/models data[0] exposes the same dimensions, normalization and signatures
+
+[T07: length buckets, context limit and truncation metadata]
+ok   T07 metadata JSON parses: 
+ok   context_length reports the effective -c limit (128)
+ok   max_context_length reports the model maximum (8192)
+ok   allow_truncate reports the serving mode flag
+ok   truncation_policy reports explicit truncation when --allow-truncate is active
+ok   length_buckets lists every discovered bucket
+ok   length_buckets[0] records function/tokens/slots/schedule for embed_64
+ok   length_buckets[last] records winl8192_b512
+ok   default truncation_policy is reject-overlong when --allow-truncate is off
+ok   /v1/models data[0] carries length_buckets, max_context_length and allow_truncate
+ok   metadata without declared buckets does not emit Gemma bucket fields
+
+147 checks, 0 failures
+EXIT:0
+
+=== ane_quant_tests ===
+
+[ane quant parsing]
+ok   original parses to kOriginal
+ok   fp16 parses to kFp16
+ok   auto parses to kAuto (T32 automatic selection)
+ok   w8a16 parses to kW8A16 as an implemented mode
+ok   mode names are canonical lowercase strings
+ok   original, fp16, auto and w8a16 are implemented in this build
+ok   implemented values list includes auto and w8a16
+ok   w8a16 is supported on both Gemma Core ML (T29a) and WeMM private ANE (T29b)
+ok   per-backend implemented mode lists report original/fp16/auto/w8a16 on both backends
+ok   'w8a8' is classified as a known but unimplemented mode
+ok   'w8a8' error explains the implemented original/fp16/auto/w8a16 modes
+ok   'w4a16' is classified as a known but unimplemented mode
+ok   'w4a16' error explains the implemented original/fp16/auto/w8a16 modes
+ok   unknown value '' is rejected as a usage error
+ok   unknown value 'ORIGINAL' is rejected as a usage error
+ok   unknown value 'Fp16' is rejected as a usage error
+ok   unknown value 'fp32' is rejected as a usage error
+ok   unknown value 'int8' is rejected as a usage error
+ok   unknown value 'original ' is rejected as a usage error
+ok   unknown value 'q4' is rejected as a usage error
+ok   unknown value '2' is rejected as a usage error
+
+[strategy metadata]
+ok   Gemma original requested_quant reports the requested mode
+ok   Gemma source_dtype names the fp16 ML Program + bf16 external embedding table
+ok   Gemma original effective_profile is fp16 (source ML Program execution)
+ok   Gemma original reports source passthrough, not an unqualified original precision
+ok   Gemma original separately reports fp16 weights, fp16 activations and no second quantization
+ok   WeMM original requested_quant reports the requested mode
+ok   WeMM original source_dtype reports the read-only bf16 safetensors source
+ok   WeMM original effective_profile reports the actual ANE FP16 + CPU FP32 execution profile
+ok   WeMM original does not pretend original stayed unconverted; required BF16->ANE FP16 is named
+ok   WeMM original separately reports fp16 weights and fp16 activations
+ok   Gemma fp16 requested_quant reports the requested mode
+ok   Gemma source_dtype names the fp16 ML Program + bf16 external embedding table
+ok   Gemma fp16 effective_profile is fp16 (source ML Program execution)
+ok   Gemma fp16 reports source passthrough, not an unqualified original precision
+ok   Gemma fp16 separately reports fp16 weights, fp16 activations and no second quantization
+ok   WeMM fp16 requested_quant reports the requested mode
+ok   WeMM fp16 source_dtype reports the read-only bf16 safetensors source
+ok   WeMM fp16 effective_profile reports the actual ANE FP16 + CPU FP32 execution profile
+ok   WeMM fp16 does not pretend original stayed unconverted; required BF16->ANE FP16 is named
+ok   WeMM fp16 separately reports fp16 weights and fp16 activations
+ok   Gemma w8a16 reports requested_quant=w8a16 and actual effective_profile=w8a16
+ok   Gemma w8a16 separately reports compressed int8 weights and fp16 activations
+ok   Gemma w8a16 names the native Core ML affine dequantize operation and granularity
+ok   Gemma w8a16 weight_conversion names int8 compressed storage and fp16 execution
+ok   Gemma w8a16 source_dtype remains the read-only official safetensors source
+ok   requested_quant distinguishes original from fp16 while effective_profile states actual execution
+ok   w8a16 is supported on both WeMM private ANE and Gemma Core ML official safetensors
+ok   WeMM w8a16 reports actual profile ane-w8a16+cpu-fp32 and bf16->int8-weight/fp16-activation conversion
+ok   WeMM w8a16 separately reports compressed int8 weights, fp16 activations and native MIL dequant route
+ok   auto baseline policy keeps requested_quant=auto with the original fidelity effective profile
+
+[CLI --ane-quant]
+ok   default CLI mode is original without an explicit flag
+ok   --ane-quant original is accepted
+ok   --ane-quant fp16 is accepted and recorded
+ok   --ane-quant w8a16 is accepted and recorded for backend validation
+ok   --ane-quant auto is accepted and recorded
+ok   --ane-quant without a value is a usage error (exit 2)
+ok   --ane-quant w8a8 exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant w4a16 exits non-zero (1) with an explicit unsupported-mode diagnostic
+ok   --ane-quant bogus is an unknown value with exit code 2
+ok   --ane-quant FP16 is an unknown value with exit code 2
+ok   --ane-quant auto2 is an unknown value with exit code 2
+ok   --ane-quant is rejected with --self-check as serving-only
+ok   --ane-quant cannot be repeated
+ok   --help documents --ane-quant
+ok   --help documents original
+ok   --help documents fp16
+ok   --help documents auto
+ok   --help documents w8a16
+ok   --help documents w8a8
+ok   --help documents w4a16
+ok   --help documents requested_quant
+ok   --help documents source_dtype
+ok   --help documents effective_profile
+ok   --help documents --ane-quant-records
+ok   --help documents 'original', 'fp16', 'auto' and 'w8a16'
+ok   --help documents activation_precision
+ok   --help documents weight_precision
+ok   --help documents per-output-channel
+ok   --help documents unknown value exit code 2
+
+[IndexSignature and metadata fields]
+ok   default metadata is original request mode with fp16 weights/activations and no weight quantization
+ok   original mode keeps the exact backward-compatible v1 signature preimage (no extra suffix)
+ok   explicit fp16 signature preimage appends requested_quant=fp16
+ok   original and fp16 IndexSignatures differ at dimension 128
+ok   original and fp16 IndexSignatures differ at dimension 256
+ok   original and fp16 IndexSignatures differ at dimension 512
+ok   original and fp16 IndexSignatures differ at dimension 768
+ok   w8a16 signature preimage records actual profile=w8a16 and requested_quant=w8a16
+ok   w8a16 IndexSignature differs from original and fp16 at dimension 128
+ok   w8a16 IndexSignature differs from original and fp16 at dimension 256
+ok   w8a16 IndexSignature differs from original and fp16 at dimension 512
+ok   w8a16 IndexSignature differs from original and fp16 at dimension 768
+ok   /props reports actual w8a16 profile, compressed weight precision and fp16 activation precision separately
+ok   /v1/models data[0] carries w8a16 requested/actual profiles and separate weight/activation precision
+ok   WeMM original/fp16 signatures also differ by requested_quant
+ok   WeMM w8a16 preimage binds actual profile ane-w8a16+cpu-fp32 and requested_quant=w8a16
+ok   WeMM w8a16 IndexSignature differs from both original and fp16
+ok   WeMM w8a16 /props reports compressed weight precision, fp16 activation precision and storage route
+ok   original /props document is strict JSON: 
+ok   /props reports requested_quant=original
+ok   /props reports source_dtype
+ok   /props reports effective_profile and profile
+ok   /props reports the weight conversion route
+ok   fp16 /props document is strict JSON: 
+ok   /props reports requested_quant=fp16
+ok   /props reports source_dtype=bf16-safetensors
+ok   /props reports actual WeMM ANE profile in both effective_profile and profile
+ok   /props fp16 index_signature matches the fp16 preimage hash
+ok   /props WeMM original and fp16 signatures differ
+ok   WeMM /props index_signatures covers all five bf16_prefix MRL dimensions
+ok   /v1/models data[0] carries requested_quant, source_dtype and profile
+
+[/v1/embeddings quant reporting]
+ok   original embedding response is 200 strict JSON: 
+ok   embedding response reports requested_quant, source dtype, actual profile and separate weight/activation precision
+ok   fp16 embedding response is 200 strict JSON: 
+ok   fp16 embedding response reports requested_quant=fp16 and actual profile=fp16
+ok   embedding response index_signature differs between original and fp16
+ok   w8a16 embedding response is 200 strict JSON: 
+ok   w8a16 embedding response reports actual profile and independently reports int8 weights vs fp16 activations
+ok   embedding response index_signature differs between original and w8a16
+ok   WeMM w8a16 embedding response reports actual profile, weight precision, fp16 activation and weight_storage
+
+[Core ML cache requested_quant separation]
+ok   default Core ML cache config requested_quant is original
+ok   original and fp16 select different content-addressed Core ML cache keys
+ok   original and fp16 Core ML cache entry directories are distinct
+ok   fp16 manifest builds successfully: 
+ok   manifest config records requested_quant=fp16 alongside actual profile=fp16
+ok   manifest roundtrip preserves requested_quant and fp16 cache key
+ok   original manifest builds successfully: 
+ok   manifest JSON contains requested_quant to tamper/verify
+ok   tampered manifest requested_quant parses as fp16 and no longer matches original config key/validation
+ok   tampered requested_quant changes the derived key, so validation rejects reuse
+ok   w8a16 selects a third independent Core ML cache key
+ok   w8a16 manifest builds successfully: 
+ok   w8a16 manifest records requested_quant=w8a16 alongside actual profile=w8a16
+ok   w8a16 manifest roundtrip preserves requested_quant, actual profile and cache key
+
+134 checks, 0 failures
+EXIT:0
+
+=== instance_alias_tests ===
+
+[CLI -a/--alias]
+ok   -a <name> is accepted in serving mode: 
+ok   --alias <name> is accepted in serving mode: 
+ok   --alias with --help is accepted and shows help
+ok   -a without a value is usage error exit 2
+ok   empty --alias value is usage error exit 2
+ok   whitespace-only alias is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   alias containing a control character, line separator or invalid UTF-8 is rejected with exit 2
+ok   valid alias value is accepted: gemma-a
+ok   valid alias value is accepted: 中文别名
+ok   valid alias value is accepted: my alias
+ok   duplicate -a/--alias is rejected with exit 2
+ok   duplicate identical alias is rejected with exit 2
+ok   --alias is rejected outside serving mode
+ok   help documents -a, --alias <name>
+ok   help explains the preserved underlying model information
+
+[POST /v1/embeddings model binding without alias]
+ok   explicit matching instance model is accepted
+ok   response model is the instance model id
+ok   matching model reaches the backend once
+ok   explicit mismatched model is rejected with HTTP 400
+ok   mismatch error names the served model and states the instance only serves it
+ok   mismatched model never reaches the embedding backend
+ok   omitted model still embeds and reports the instance model id
+
+[metadata default instance]
+ok   /props exposes the canonical id, empty alias and underlying_model when no alias was given
+
+[metadata alias binding]
+ok   exposed_model_id returns the configured alias
+ok   exposed_model_id falls back to the canonical model id without an alias
+ok   alias does not change the IndexSignature preimage or value
+ok   /props with alias is strict JSON: 
+ok   /props id and model are bound to the alias
+ok   /props preserves the alias and underlying_model fields
+ok   /props signature stays keyed by the underlying canonical model
+ok   alias binding preserves capability fields
+ok   /v1/models with alias is strict JSON: 
+ok   /v1/models wraps the aliased capability document with preserved underlying model
+
+[metadata alias passed by serving process]
+ok   handler alias binds /props to the alias while preserving the underlying model
+ok   handler alias never mutates the loaded backend metadata
+
+[POST /v1/embeddings alias binding]
+ok   matching alias request embeds and reports the alias as model
+ok   response index_signature stays keyed by underlying model and dimensions
+ok   omitted model embeds and reports the alias as model
+ok   cross-instance alias is rejected with HTTP 400 naming the served alias
+ok   underlying canonical id on an aliased instance is rejected with HTTP 400 naming the served alias
+ok   other alias is rejected with HTTP 400 naming the served alias
+ok   all mismatched model requests are rejected before the backend
+ok   null and empty request model are still rejected as malformed
+ok   malformed model values never reach the backend
+ok   handler alias binds the accepted and reported model id
+ok   underlying model name is rejected when the instance is bound to an alias
+ok   handler alias does not mutate backend metadata
+ok   WeMM-shaped aliased instance accepts its alias and reports it
+ok   WeMM-shaped aliased instance rejects another instance's alias
+
+57 checks, 0 failures
+EXIT:0
+
+=== gemma_task_prompt_tests ===
+
+[official EmbeddingGemma 2 prompt table]
+ok   prompt table has all 20 official config entries
+ok   official prompt BitextMining -> task: search result | query: 
+ok   official prompt Classification -> task: classification | query: 
+ok   official prompt Clustering -> task: clustering | query: 
+ok   official prompt CodeRetrieval -> task: code retrieval | query: 
+ok   official prompt Document -> title: none | text: 
+ok   official prompt FactChecking -> task: fact checking | query: 
+ok   official prompt InstructionRetrieval -> task: code retrieval | query: 
+ok   official prompt MultilabelClassification -> task: classification | query: 
+ok   official prompt PairClassification -> task: sentence similarity | query: 
+ok   official prompt QuestionAnswering -> task: question answering | query: 
+ok   official prompt Reranking -> task: search result | query: 
+ok   official prompt Retrieval -> task: search result | query: 
+ok   official prompt Retrieval-document -> title: none | text: 
+ok   official prompt Retrieval-query -> task: search result | query: 
+ok   official prompt STS -> task: sentence similarity | query: 
+ok   official prompt SearchQuery -> task: search result | query: 
+ok   official prompt SentenceSimilarity -> task: sentence similarity | query: 
+ok   official prompt Summarization -> task: sentence similarity | query: 
+ok   official prompt document -> title: none | text: 
+ok   official prompt query -> task: search result | query: 
+ok   SearchQuery resolves to the official search result query template
+ok   Document resolves to the official untitled document template
+ok   search_query alias resolves to official SearchQuery
+ok   search_document alias resolves to official Document
+ok   case-insensitive clustering resolves to official Clustering
+ok   Classification resolves to the official classification template
+ok   STS resolves to the official sentence similarity template
+
+[input_type routing: raw default, query and document]
+ok   raw routing succeeds
+ok   raw leaves text untouched and selects no task template
+ok   query routing succeeds
+ok   query prepends the official SearchQuery template exactly once
+ok   document routing succeeds
+ok   document prepends the official untitled Document template exactly once
+ok   prompt_name Classification routing succeeds
+ok   Classification prompt_name applies the official classification template
+ok   Clustering prompt_name applies the official clustering template
+ok   STS prompt_name applies the official sentence similarity template
+ok   prompt_name combined with non-raw input_type is rejected with a conflict diagnostic
+ok   unknown prompt_name is rejected with the offending name
+ok   raw without prompt_name is accepted unchanged
+
+[no duplicate templates and preserved markers]
+ok   already query-prefixed input is accepted
+ok   query input already carrying the official SearchQuery template is not prefixed again
+ok   input with another official query template is accepted
+ok   existing official task template is preserved without stacking a second one
+ok   Classification prompt_name does not duplicate its existing official prefix
+ok   already formatted untitled document is accepted
+ok   document input already carrying title: none | text: is not prefixed again
+ok   manually titled official document is preserved and not duplicated
+ok   title text without the official | text: separator still receives the document template
+ok   blank title without a real title is not mistaken for an official document
+ok   applying query routing twice is idempotent
+ok   applying document routing twice is idempotent
+ok   raw keeps literal task-prefix text and special-token markers unchanged
+ok   query template addition preserves literal special-token markers in the input
+ok   empty query content still receives exactly the official template
+ok   prompt_name Document is accepted with default raw input_type
+
+57 checks, 0 failures
+EXIT:0
+
+=== wemm_task_prompt_tests ===
+ok   official WeMM-Embedding-Omni-0.9B config declares prompts={}
+
+[config_sentence_transformers.json prompt loading]
+ok   official model directory loads with zero configured prompts
+ok   missing config_sentence_transformers.json is treated as an empty prompt map
+ok   data-driven prompts load query/document/arbitrary prompt keys verbatim
+ok   config without a prompts field is treated as an empty prompt map
+ok   empty prompt templates are ignored while non-empty sibling prompts remain available
+ok   unconfigured prompt lookup returns nullptr
+ok   invalid config prompts (array) fail loading explicitly
+ok   invalid config prompts (number) fail loading explicitly
+ok   invalid config prompts (nonstring_value) fail loading explicitly
+ok   invalid config prompts (malformed) fail loading explicitly
+
+[official prompts={} : raw/query/document fallback]
+ok   official prompts={} leaves raw input unchanged without fabricating a prefix
+ok   official prompts={} leaves query input unchanged without fabricating a prefix
+ok   official prompts={} leaves document input unchanged without fabricating a prefix
+ok   prompt_name on official prompts={} is rejected as unconfigured, naming the value
+
+[configured prompts: raw/query/document/prompt_name]
+ok   raw ignores configured query/document prompts and adds nothing
+ok   query injects the configured query instruction plus the official newline separator
+ok   document injects the configured document instruction plus the official newline separator
+ok   prompt_name selects an arbitrary configured prompt key when input_type is raw/omitted
+ok   unknown prompt_name is rejected with 400 diagnostic naming value and configured keys
+ok   configured prompt_name combined with non-raw input_type is rejected as a conflict
+ok   query falls back to no prefix when the config has no query prompt
+ok   document still applies when only its configured prompt exists
+
+[idempotence: never stack a task prefix already present]
+ok   already prefixed query text is preserved with exactly one prefix
+ok   already prefixed document text is preserved with exactly one prefix
+ok   leading whitespace before an existing configured prompt does not cause a duplicate prefix
+ok   raw never rewrites or claims a task prefix even when text resembles one
+ok   configured prompt strings are matched verbatim, including trailing whitespace
+
+[official _plain_text() pre-rendered user turn unwrapping]
+ok   chat-template output with leading newlines, closing newline and trailing <embedding> unwraps once to plain user content
+ok   pre-rendered user turn without trailing <embedding> unwraps once to plain user content
+ok   pre-rendered user turn closed without trailing newline unwraps once to plain user content
+ok   malformed pre-rendered user turn is rejected with the official diagnostic
+ok   malformed pre-rendered user turn is rejected with the official diagnostic
+ok   malformed pre-rendered user turn is rejected with the official diagnostic
+ok   native-looking text not starting with the user-turn template is left to raw text handling
+ok   _plain_text only lstrips newlines, matching the official helper
+ok   pre-rendered raw user turn receives the configured query task prompt after unwrapping
+ok   pre-rendered user turn that already carries the configured prompt retains one prefix
+
+[exact token IDs vs official processor fixtures]
+ok   raw-hello: routed user content tokenizes exactly like the official processor fixture
+ok   raw-hello: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   raw-zh: routed user content tokenizes exactly like the official processor fixture
+ok   raw-zh: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   raw-whitespace: routed user content tokenizes exactly like the official processor fixture
+ok   raw-whitespace: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   query-hello: routed user content tokenizes exactly like the official processor fixture
+ok   query-hello: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   query-zh: routed user content tokenizes exactly like the official processor fixture
+ok   query-zh: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   query-whitespace: routed user content tokenizes exactly like the official processor fixture
+ok   query-whitespace: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   document-hello: routed user content tokenizes exactly like the official processor fixture
+ok   document-hello: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   document-zh: routed user content tokenizes exactly like the official processor fixture
+ok   document-zh: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   raw-Classification: routed user content tokenizes exactly like the official processor fixture
+ok   raw-Classification: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   raw-trailing-space: routed user content tokenizes exactly like the official processor fixture
+ok   raw-trailing-space: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   raw-boundary-57: routed user content tokenizes exactly like the official processor fixture
+ok   raw-boundary-57: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   query-boundary-66: routed user content tokenizes exactly like the official processor fixture
+ok   query-boundary-66: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   classification-boundary-64: routed user content tokenizes exactly like the official processor fixture
+ok   classification-boundary-64: ends with exactly one <embedding> (248077) and one native user-turn wrapper pair
+ok   official prompts={} raw token IDs equal the official raw fixture
+ok   official prompts={} query token IDs equal the official raw fixture
+ok   official prompts={} document token IDs equal the official raw fixture
+ok   query-hello already-prefixed text: idempotent routing yields official single-prefix/single-marker IDs
+ok   query-hello pre-rendered prefixed user turn: idempotent routing yields official single-prefix/single-marker IDs
+ok   document-hello already-prefixed text: idempotent routing yields official single-prefix/single-marker IDs
+ok   document-hello pre-rendered prefixed user turn: idempotent routing yields official single-prefix/single-marker IDs
+ok   raw-Classification already-prefixed text: idempotent routing yields official single-prefix/single-marker IDs
+ok   raw-Classification pre-rendered prefixed user turn: idempotent routing yields official single-prefix/single-marker IDs
+ok   pre-rendered whitespace user content is trimmed exactly like the official raw fixture
+
+74 checks, 0 failures
+EXIT:0

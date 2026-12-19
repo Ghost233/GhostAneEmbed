@@ -520,18 +520,21 @@ bool parse_messages(const json::Value &messages, MessagesInput *out, std::string
 
 }  // namespace
 
-EmbedResultKind EmbeddingBackend::embed_raw_text_batch(const std::vector<std::string> &texts,
-                                                    std::vector<EmbeddingVector> *out,
-                                                    std::string *error,
-                                                    std::size_t dimensions) const {
+EmbedResultKind EmbeddingBackend::embed_text_batch(const std::vector<TextRequest> &requests,
+                                                   std::vector<EmbeddingVector> *out,
+                                                   std::string *error) const {
+  if (out == nullptr) {
+    if (error) *error = "null text batch embedding output";
+    return EmbedResultKind::kInternalError;
+  }
   out->clear();
-  out->reserve(texts.size());
-  for (std::size_t i = 0; i < texts.size(); ++i) {
+  out->reserve(requests.size());
+  for (std::size_t i = 0; i < requests.size(); ++i) {
     EmbeddingVector item;
     std::string item_error;
-    const TextRequest request{texts[i], TextInputType::kRaw, std::string{}, dimensions};
-    const EmbedResultKind kind = embed_text(request, &item, &item_error);
+    const EmbedResultKind kind = embed_text(requests[i], &item, &item_error);
     if (kind != EmbedResultKind::kOk) {
+      out->clear();
       if (error) {
         if (item_error.empty()) {
           item_error = kind == EmbedResultKind::kRejected
@@ -546,6 +549,24 @@ EmbedResultKind EmbeddingBackend::embed_raw_text_batch(const std::vector<std::st
     out->push_back(std::move(item));
   }
   return EmbedResultKind::kOk;
+}
+
+EmbedResultKind EmbeddingBackend::embed_raw_text_batch(const std::vector<std::string> &texts,
+                                                    std::vector<EmbeddingVector> *out,
+                                                    std::string *error,
+                                                    std::size_t dimensions) const {
+  // Compatibility wrapper over the task-aware batch seam: raw strings become
+  // ordered raw TextRequests with the homogeneous validated MRL width.
+  std::vector<TextRequest> requests;
+  requests.reserve(texts.size());
+  for (const std::string &text : texts) {
+    TextRequest request;
+    request.text = text;
+    request.input_type = TextInputType::kRaw;
+    request.dimensions = dimensions;
+    requests.push_back(std::move(request));
+  }
+  return embed_text_batch(requests, out, error);
 }
 
 std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
@@ -1075,7 +1096,12 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     if (batch_text) return "batch element at index " + std::to_string(index) + ": " + detail;
     return detail;
   };
-  if (use_general) {
+  bool any_multimodal_general = false;
+  for (const SamplePlan &sample : general_samples) any_multimodal_general = any_multimodal_general || sample.multimodal;
+  const bool general_all_text_batch = use_general && !any_multimodal_general;
+  if (use_general && !general_all_text_batch) {
+    // Mixed multimodal/media batches keep per-sample dispatch because each
+    // media sample uses the model driver's modality tower path.
     results.clear();
     results.reserve(general_samples.size());
     kind = EmbedResultKind::kOk;
@@ -1105,37 +1131,32 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       }
       results.push_back(std::move(item));
     }
-  } else if (batch_text) {
-    if (!prompt_name.empty() && effective_input_type != TextInputType::kRaw) {
+  } else if (general_all_text_batch || batch_text) {
+    if (!use_general && !prompt_name.empty() && effective_input_type != TextInputType::kRaw) {
       return json_error(400, "'prompt_name' '" + prompt_name +
                                "' cannot be combined with non-raw 'input_type' '" +
                                std::string(text_input_type_name(effective_input_type)) +
                                "'; omit 'input_type' (default raw) when selecting a configured model prompt_name");
     }
-    if (effective_input_type == TextInputType::kRaw && prompt_name.empty()) {
-      // T25c: raw-text batches carry the validated MRL width through the
-      // backend batch seam. Native bf16_prefix backends (WeMM) evaluate all
-      // elements at that width in one isolated batch; l2 backends return their
-      // native width and the HTTP layer applies its MRL rule below.
-      kind = backend->embed_raw_text_batch(raw_texts, &results, &backend_error, requested_dimensions);
+    // T25d: every all-text batch (string arrays, nested text message groups,
+    // and all-text flat-object arrays) carries its per-item TextRequest
+    // (input_type, prompt_name, requested MRL width) through the single task
+    // batch seam. Backends with native bf16_prefix pooling evaluate atomically
+    // at the requested width; l2 backends return native width for MRL below.
+    std::vector<TextRequest> batch_requests;
+    if (use_general) {
+      batch_requests.reserve(general_samples.size());
+      for (const SamplePlan &sample : general_samples) {
+        batch_requests.push_back(
+            TextRequest{sample.text, sample.input_type, prompt_name, requested_dimensions});
+      }
     } else {
-      results.clear();
-      results.reserve(raw_texts.size());
-      kind = EmbedResultKind::kOk;
-      for (std::size_t i = 0; i < raw_texts.size(); ++i) {
-        EmbeddingVector item;
-        std::string item_error;
-        const TextRequest text_request{raw_texts[i], effective_input_type, prompt_name, requested_dimensions};
-        const EmbedResultKind item_kind = backend->embed_text(text_request, &item, &item_error);
-        if (item_kind != EmbedResultKind::kOk) {
-          results.clear();
-          backend_error = classify_error(i, item_error, item_kind);
-          kind = item_kind;
-          break;
-        }
-        results.push_back(std::move(item));
+      batch_requests.reserve(raw_texts.size());
+      for (const std::string &text : raw_texts) {
+        batch_requests.push_back(TextRequest{text, effective_input_type, prompt_name, requested_dimensions});
       }
     }
+    kind = backend->embed_text_batch(batch_requests, &results, &backend_error);
   } else {
     results.resize(1);
     if (multimodal) {
