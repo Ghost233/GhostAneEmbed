@@ -1,0 +1,63 @@
+
+[rejection diagnostics: MXFP bits/group/mode/overrides, missing tensors, wrong grouping/scales/weight dtype, unexpected biases, invalid E8M0/E4M3 encodings, overflow, read-only derived copies]
+ok   MXFP4 rejection base config readable
+ok   MXFP8 rejection base config readable
+ok   mxfp4 bits=8 derived config written
+ok   mxfp4 bits=8 rejected naming mode and required bits=4
+ok   mxfp4 group_size=64 derived config written
+ok   mxfp4 group_size=64 rejected naming mode and required group_size=32
+ok   mxfp4 group_size=16 derived config written
+ok   mxfp4 group_size=16 rejected naming required group_size=32
+ok   mxfp8 bits=4 derived config written
+ok   mxfp8 bits=4 rejected naming mode and required bits=8
+ok   mxfp8 group_size=64 derived config written
+ok   mxfp8 group_size=64 rejected naming required group_size=32
+ok   mode=nvfp4 derived config written
+ok   nvfp4 mode is supported since T18b; MXFP-derived [rows, cols/32] scales rejected as wrong NVFP4 group_size=16 shape
+ok   mode=mxfp3 derived config written
+ok   unknown mode mxfp3 rejected with supported modes
+ok   unknown override derived config written
+ok   unknown per-module override key rejected under mxfp4
+ok   override mxfp8 bits=4 derived config written
+ok   per-module mxfp8 override bits=4 rejected naming module and required bits
+ok   override mxfp4 group=64 derived config written
+ok   per-module mxfp4 override group_size=64 rejected naming module and required group_size=32
+ok   override nvfp4 derived config written
+ok   per-module nvfp4 override is supported since T18b; MXFP-derived scales rejected as wrong NVFP4 group_size=16 shape
+ok   missing tokenizer.json rejected with MXFP diagnostic
+ok   missing model.safetensors rejected with MXFP diagnostic
+ok   config without quantization derived copy written
+ok   removed MLX quantization config falls back to raw safetensors path and explicitly rejects U32 packed weights
+ok   mxfp4 config written
+ok   missing-scales derived sparse safetensors written
+ok   missing MXFP .scales tensor rejected naming module, scales tensor and required group_size=32
+ok   mxfp4 config written
+ok   missing-weight derived sparse safetensors written
+ok   missing MXFP packed .weight tensor rejected naming module
+ok   mxfp4 config written
+ok   wrong-grouping scales shape derived sparse safetensors written
+ok   scales shape [512,32] (group_size 64 grouping) rejected naming module and expected [512,64] for group_size=32
+ok   mxfp4 config written
+ok   wrong-scales-dtype derived sparse safetensors written
+ok   MXFP scales dtype F32 rejected naming tensor and expected U8 UE8M0 shared exponent bytes
+ok   mxfp4 config written
+ok   wrong-weight-dtype derived sparse safetensors written
+ok   non-U32 MXFP packed weight dtype rejected naming tensor and expected U32
+ok   mxfp4 config written
+ok   wrong-weight-shape derived sparse safetensors written
+ok   wrong MXFP packed weight shape rejected naming module and expected packed shape
+ok   mxfp4 config written
+ok   unexpected-biases derived sparse safetensors written
+ok   unexpected .biases tensor on MXFP module rejected naming tensor and no-biases rule
+ok   mxfp4 config written
+ok   invalid E8M0 0xFF scale derived sparse safetensors written
+ok   E8M0 0xFF NaN scale encoding rejected naming module, scales tensor and row/group
+ok   mxfp4 config written
+ok   overflow E8M0 0xFE scale derived sparse safetensors written
+ok   E8M0 exponent overflow to non-finite float32 rejected naming module and row/col
+ok   mxfp8 config written
+ok   invalid E4M3 NaN code derived sparse safetensors written
+ok   E4M3 0x7F NaN encoding rejected naming module, weight tensor and row/col
+
+58 checks, 0 failures
+EXIT_RC=0

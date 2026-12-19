@@ -20,6 +20,7 @@
 
 #include "json_dom.h"
 #include "wemm_tensor.h"
+#include "wemm_video.h"
 #include "wemm_weights.h"
 
 namespace ghostane {
@@ -359,6 +360,176 @@ bool prepare_wemm_vision_inputs(const DecodedImage &image, WemmImagePreprocessIn
   return true;
 }
 
+namespace {
+
+DecodedImage transpose_rgb(const DecodedImage &image) {
+  DecodedImage out;
+  out.width = image.height;
+  out.height = image.width;
+  out.rgb.resize(image.rgb.size());
+  for (int y = 0; y < image.height; ++y) {
+    for (int x = 0; x < image.width; ++x) {
+      const std::size_t src = (static_cast<std::size_t>(y) * image.width + x) * 3;
+      const std::size_t dst = (static_cast<std::size_t>(x) * image.height + y) * 3;
+      out.rgb[dst] = image.rgb[src];
+      out.rgb[dst + 1] = image.rgb[src + 1];
+      out.rgb[dst + 2] = image.rgb[src + 2];
+    }
+  }
+  return out;
+}
+
+// Pillow 13 libImaging/Resample.c picks a vertical-first two-pass order when
+// downscaling height much more than width; mirror the condition documented by
+// the official _DecodedVideo._resize_rgb so rounded uint8 intermediates match.
+std::vector<std::uint8_t> resize_bicubic_antialias_pillow13(const DecodedImage &image, int target_width,
+                                                             int target_height) {
+  if (image.width == target_width && image.height == target_height) return image.rgb;
+  const bool vertical_first = image.height > target_height &&
+                              image.height - target_height > 2 * (image.width - target_width);
+  if (!vertical_first) return resize_bicubic_antialias(image, target_width, target_height);
+  const DecodedImage transposed = transpose_rgb(image);
+  DecodedImage transposed_out;
+  transposed_out.width = target_height;
+  transposed_out.height = target_width;
+  transposed_out.rgb = resize_bicubic_antialias(transposed, target_height, target_width);
+  return transpose_rgb(transposed_out).rgb;
+}
+
+bool wemm_video_smart_resize(int width, int height, int *target_width, int *target_height, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (width <= 0 || height <= 0) return fail("video frame width and height must be positive");
+  const double ratio = static_cast<double>(std::max(width, height)) /
+                       static_cast<double>(std::min(width, height));
+  if (ratio > 200.0) {
+    char buffer[128];
+    std::snprintf(buffer, sizeof(buffer), "absolute aspect ratio must be smaller than 200, got %.6f", ratio);
+    return fail(buffer);
+  }
+  const double factor = 64.0;  // official _fetch_image image_patch_size=32 * spatial_merge 2
+  const double min_pixels = 4.0 * 32.0 * 32.0;    // item min_pixels 4096
+  const double max_pixels = 256.0 * 32.0 * 32.0;  // item max_pixels 262144
+  const double h = static_cast<double>(height), w = static_cast<double>(width);
+  double h_bar = std::max(factor, python_round(h / factor) * factor);
+  double w_bar = std::max(factor, python_round(w / factor) * factor);
+  if (h_bar * w_bar > max_pixels) {
+    const double beta = std::sqrt((h * w) / max_pixels);
+    h_bar = std::floor(h / beta / factor) * factor;
+    w_bar = std::floor(w / beta / factor) * factor;
+  } else if (h_bar * w_bar < min_pixels) {
+    const double beta = std::sqrt(min_pixels / (h * w));
+    h_bar = std::ceil(h * beta / factor) * factor;
+    w_bar = std::ceil(w * beta / factor) * factor;
+  }
+  if (h_bar <= 0.0 || w_bar <= 0.0) return fail("video frame smart_resize produced invalid dimensions");
+  if (target_width) *target_width = static_cast<int>(w_bar);
+  if (target_height) *target_height = static_cast<int>(h_bar);
+  return true;
+}
+
+}  // namespace
+
+bool prepare_wemm_video_inputs(const std::vector<DecodedImage> &frames,
+                               WemmVideoPreprocessInfo *out, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (out == nullptr) return fail("null video preprocessing output");
+  *out = WemmVideoPreprocessInfo{};
+  if (frames.empty()) return fail("video input produced no decoded frames");
+  const int source_width = frames.front().width;
+  const int source_height = frames.front().height;
+  if (source_width <= 0 || source_height <= 0) return fail("decoded video frame has no pixels");
+  const std::size_t expected_bytes = static_cast<std::size_t>(source_width) * source_height * 3;
+  for (const DecodedImage &frame : frames) {
+    if (frame.width != source_width || frame.height != source_height) {
+      return fail("decoded video frames do not share one size");
+    }
+    if (frame.rgb.size() != expected_bytes) return fail("decoded video frame buffer is not RGB8 rows x cols x 3");
+  }
+  int target_w = 0, target_h = 0;
+  std::string resize_error;
+  if (!wemm_video_smart_resize(source_width, source_height, &target_w, &target_h, &resize_error)) {
+    return fail(resize_error);
+  }
+  if (target_w % kWemmImagePatchSize != 0 || target_h % kWemmImagePatchSize != 0) {
+    return fail("resized video frame dimensions do not form a patch grid");
+  }
+  const int grid_h = target_h / kWemmImagePatchSize;
+  const int grid_w = target_w / kWemmImagePatchSize;
+  if (grid_h <= 0 || grid_w <= 0 || grid_h % kWemmImageSpatialMergeSize != 0 ||
+      grid_w % kWemmImageSpatialMergeSize != 0) {
+    return fail("resized video frame dimensions do not form an even merged patch grid");
+  }
+  const int sampled_frames = static_cast<int>(frames.size());
+  const int padded_frames = sampled_frames + (sampled_frames % kWemmImageTemporalPatchSize);
+  const int grid_t = padded_frames / kWemmImageTemporalPatchSize;
+  const int patches = grid_t * grid_h * grid_w;
+  const int merged_tokens = patches / (kWemmImageSpatialMergeSize * kWemmImageSpatialMergeSize);
+  std::vector<std::vector<std::uint8_t>> resized;
+  resized.reserve(static_cast<std::size_t>(sampled_frames));
+  for (const DecodedImage &frame : frames) {
+    resized.push_back(resize_bicubic_antialias_pillow13(frame, target_w, target_h));
+    if (resized.back().size() != static_cast<std::size_t>(target_w) * target_h * 3) {
+      return fail("resized video frame buffer has wrong size");
+    }
+  }
+  WemmVideoPreprocessInfo info;
+  info.original_width = source_width;
+  info.original_height = source_height;
+  info.resized_width = target_w;
+  info.resized_height = target_h;
+  info.sampled_frames = sampled_frames;
+  info.padded_frames = padded_frames;
+  info.grid_t = grid_t;
+  info.grid_h = grid_h;
+  info.grid_w = grid_w;
+  info.patches = patches;
+  info.merged_tokens = merged_tokens;
+  info.pixel_values.assign(static_cast<std::size_t>(patches) * kWemmVisionPatchChannels, 0.0f);
+  const int merged_h = grid_h / kWemmImageSpatialMergeSize;
+  const int merged_w = grid_w / kWemmImageSpatialMergeSize;
+  const float normalize = 127.5f;
+  const int patch_pixels = kWemmImagePatchSize * kWemmImagePatchSize;
+  std::size_t token = 0;
+  for (int t = 0; t < grid_t; ++t) {
+    for (int br = 0; br < merged_h; ++br) {
+      for (int bc = 0; bc < merged_w; ++bc) {
+        for (int ir = 0; ir < kWemmImageSpatialMergeSize; ++ir) {
+          for (int ic = 0; ic < kWemmImageSpatialMergeSize; ++ic) {
+            const int patch_y = br * kWemmImageSpatialMergeSize + ir;
+            const int patch_x = bc * kWemmImageSpatialMergeSize + ic;
+            float *dst_base = info.pixel_values.data() + token * kWemmVisionPatchChannels;
+            for (int c = 0; c < kWemmImageChannels; ++c) {
+              for (int tt = 0; tt < kWemmImageTemporalPatchSize; ++tt) {
+                const int frame_index = std::min(2 * t + tt, sampled_frames - 1);
+                const std::uint8_t *src = resized[static_cast<std::size_t>(frame_index)].data();
+                float *dst = dst_base + (c * kWemmImageTemporalPatchSize + tt) * patch_pixels;
+                for (int ph = 0; ph < kWemmImagePatchSize; ++ph) {
+                  const int sy = patch_y * kWemmImagePatchSize + ph;
+                  const std::uint8_t *row =
+                      src + (static_cast<std::size_t>(sy) * target_w + patch_x * kWemmImagePatchSize) * 3;
+                  float *dst_row = dst + ph * kWemmImagePatchSize;
+                  for (int pw = 0; pw < kWemmImagePatchSize; ++pw) {
+                    dst_row[pw] = (static_cast<float>(row[pw * 3 + c]) - normalize) / normalize;
+                  }
+                }
+              }
+            }
+            ++token;
+          }
+        }
+      }
+    }
+  }
+  *out = std::move(info);
+  return true;
+}
+
 bool wemm_split_canonical_image_prompt(const std::string &canonical_text, std::string *before,
                                        std::string *after, std::string *error) {
   static const std::string kMarker = "<|image|>";
@@ -637,25 +808,27 @@ std::shared_ptr<const WemmVisionTower> WemmVisionTower::load(const std::string &
   }
 }
 
-bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vector<float> *image_embeds,
-                              WemmVisionStats *stats, std::string *error) const {
+bool WemmVisionTower::project_grid(int grid_t, int grid_h, int grid_w, int patches, int merged_tokens,
+                                   const std::vector<float> &pixel_values, std::vector<float> *out,
+                                   WemmVisionStats *stats, std::string *error) const {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
     return false;
   };
   if (!impl_ || !impl_->info.available) return fail("WeMM vision tower is not loaded");
-  if (image_embeds == nullptr) return fail("null vision output");
-  if (prepared.grid_t != 1 || prepared.grid_h <= 0 || prepared.grid_w <= 0 ||
-      prepared.grid_h % kWemmImageSpatialMergeSize != 0 || prepared.grid_w % kWemmImageSpatialMergeSize != 0) {
+  if (out == nullptr) return fail("null vision output");
+  if (grid_t <= 0 || grid_h <= 0 || grid_w <= 0 ||
+      grid_h % kWemmImageSpatialMergeSize != 0 || grid_w % kWemmImageSpatialMergeSize != 0) {
     return fail("invalid vision patch grid");
   }
-  const int S = prepared.patches;
-  if (S != prepared.grid_h * prepared.grid_w) return fail("patch count does not match image grid");
-  const int N = prepared.merged_tokens;
+  const int S = patches;
+  const int slice_patches = grid_h * grid_w;
+  if (S != grid_t * slice_patches) return fail("patch count does not match vision grid");
+  const int N = merged_tokens;
   if (N != S / (kWemmImageSpatialMergeSize * kWemmImageSpatialMergeSize)) {
     return fail("merged token count does not match patch count");
   }
-  if (prepared.pixel_values.size() != static_cast<std::size_t>(S) * kWemmVisionPatchChannels) {
+  if (pixel_values.size() != static_cast<std::size_t>(S) * kWemmVisionPatchChannels) {
     return fail("prepared pixel_values has wrong size");
   }
   const Impl &s = *impl_;
@@ -663,12 +836,13 @@ bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vect
   out_stats.blocks = kWemmVisionDepth;
   out_stats.patches = S;
   out_stats.merged_tokens = N;
+  out_stats.temporal_slices = grid_t;
   const double total_start = now_ms();
 
   // 1. Conv3d patch embedding as a [S,1536] x [768,1536]^T linear + bias.
   double t0 = now_ms();
   std::vector<float> hidden;
-  linear_forward(prepared.pixel_values.data(), s.patch_w.data(), s.patch_b.data(), S,
+  linear_forward(pixel_values.data(), s.patch_w.data(), s.patch_b.data(), S,
                  kWemmVisionPatchChannels, kWemmVisionHidden, hidden);
   out_stats.patch_embed_ms = now_ms() - t0;
 
@@ -676,26 +850,26 @@ bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vect
   // followed by pixel-shuffle token reordering into merged-block order.
   t0 = now_ms();
   const int side = kWemmVisionPosGridSide;
-  const std::vector<float> h_idxs = linspace_float(0.0f, static_cast<float>(side - 1), prepared.grid_h);
-  const std::vector<float> w_idxs = linspace_float(0.0f, static_cast<float>(side - 1), prepared.grid_w);
-  std::vector<int> h_floor(prepared.grid_h), h_ceil(prepared.grid_h);
-  std::vector<int> w_floor(prepared.grid_w), w_ceil(prepared.grid_w);
-  std::vector<float> dh(prepared.grid_h), dw(prepared.grid_w);
-  for (int i = 0; i < prepared.grid_h; ++i) {
+  const std::vector<float> h_idxs = linspace_float(0.0f, static_cast<float>(side - 1), grid_h);
+  const std::vector<float> w_idxs = linspace_float(0.0f, static_cast<float>(side - 1), grid_w);
+  std::vector<int> h_floor(grid_h), h_ceil(grid_h);
+  std::vector<int> w_floor(grid_w), w_ceil(grid_w);
+  std::vector<float> dh(grid_h), dw(grid_w);
+  for (int i = 0; i < grid_h; ++i) {
     h_floor[i] = static_cast<int>(h_idxs[static_cast<std::size_t>(i)]);
     h_ceil[i] = std::min(h_floor[i] + 1, side - 1);
     dh[i] = h_idxs[static_cast<std::size_t>(i)] - static_cast<float>(h_floor[i]);
   }
-  for (int i = 0; i < prepared.grid_w; ++i) {
+  for (int i = 0; i < grid_w; ++i) {
     w_floor[i] = static_cast<int>(w_idxs[static_cast<std::size_t>(i)]);
     w_ceil[i] = std::min(w_floor[i] + 1, side - 1);
     dw[i] = w_idxs[static_cast<std::size_t>(i)] - static_cast<float>(w_floor[i]);
   }
-  std::vector<float> pos_grid(static_cast<std::size_t>(prepared.grid_h) * prepared.grid_w * kWemmVisionHidden);
-  for (int yi = 0; yi < prepared.grid_h; ++yi) {
+  std::vector<float> pos_grid(static_cast<std::size_t>(grid_h) * grid_w * kWemmVisionHidden);
+  for (int yi = 0; yi < grid_h; ++yi) {
     const int r0 = h_floor[yi] * side, r2 = h_ceil[yi] * side;
     const float dy = dh[yi];
-    for (int xi = 0; xi < prepared.grid_w; ++xi) {
+    for (int xi = 0; xi < grid_w; ++xi) {
       const float dx = dw[xi];
       const float weights[4] = {(1.0f - dy) * (1.0f - dx), (1.0f - dy) * dx, dy * (1.0f - dx), dy * dx};
       const int rows[4] = {r0 + w_floor[xi], r0 + w_ceil[xi], r2 + w_floor[xi], r2 + w_ceil[xi]};
@@ -704,14 +878,18 @@ bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vect
       const float *p2 = s.pos_embed.data() + static_cast<std::size_t>(rows[2]) * kWemmVisionHidden;
       const float *p3 = s.pos_embed.data() + static_cast<std::size_t>(rows[3]) * kWemmVisionHidden;
       float *dst = pos_grid.data() +
-                   (static_cast<std::size_t>(yi) * prepared.grid_w + xi) * kWemmVisionHidden;
+                   (static_cast<std::size_t>(yi) * grid_w + xi) * kWemmVisionHidden;
       for (int d = 0; d < kWemmVisionHidden; ++d) {
         dst[d] = weights[0] * p0[d] + weights[1] * p1[d] + weights[2] * p2[d] + weights[3] * p3[d];
       }
     }
   }
-  const int merged_h = prepared.grid_h / kWemmImageSpatialMergeSize;
-  const int merged_w = prepared.grid_w / kWemmImageSpatialMergeSize;
+  const int merged_h = grid_h / kWemmImageSpatialMergeSize;
+  const int merged_w = grid_w / kWemmImageSpatialMergeSize;
+  // Reorder one spatial frame's position grid into merged-block order, then
+  // repeat it for every temporal slice (fast_pos_embed_interpolate repeats
+  // the single spatial grid t times before pixel-shuffle reordering).
+  std::vector<float> pos_ordered(static_cast<std::size_t>(slice_patches) * kWemmVisionHidden);
   int token = 0;
   for (int br = 0; br < merged_h; ++br) {
     for (int bc = 0; bc < merged_w; ++bc) {
@@ -720,12 +898,19 @@ bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vect
           const int y = br * kWemmImageSpatialMergeSize + ir;
           const int x = bc * kWemmImageSpatialMergeSize + ic;
           const float *src = pos_grid.data() +
-                             (static_cast<std::size_t>(y) * prepared.grid_w + x) * kWemmVisionHidden;
-          float *dst = hidden.data() + static_cast<std::size_t>(token) * kWemmVisionHidden;
-          for (int d = 0; d < kWemmVisionHidden; ++d) dst[d] += src[d];
+                             (static_cast<std::size_t>(y) * grid_w + x) * kWemmVisionHidden;
+          float *dst = pos_ordered.data() + static_cast<std::size_t>(token) * kWemmVisionHidden;
+          std::copy(src, src + kWemmVisionHidden, dst);
           ++token;
         }
       }
+    }
+  }
+  for (int slice = 0; slice < grid_t; ++slice) {
+    for (int p = 0; p < slice_patches; ++p) {
+      float *dst = hidden.data() + (static_cast<std::size_t>(slice) * slice_patches + p) * kWemmVisionHidden;
+      const float *src = pos_ordered.data() + static_cast<std::size_t>(p) * kWemmVisionHidden;
+      for (int d = 0; d < kWemmVisionHidden; ++d) dst[d] += src[d];
     }
   }
   out_stats.position_embed_ms = now_ms() - t0;
@@ -739,7 +924,7 @@ bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vect
     inv_freq[static_cast<std::size_t>(i)] =
         static_cast<float>(1.0 / std::pow(10000.0, static_cast<double>(2 * i) / 32.0));
   }
-  const int max_hw = std::max(prepared.grid_h, prepared.grid_w);
+  const int max_hw = std::max(grid_h, grid_w);
   std::vector<float> freq_table(static_cast<std::size_t>(max_hw) * rot_half);
   for (int p = 0; p < max_hw; ++p) {
     for (int i = 0; i < rot_half; ++i) {
@@ -747,8 +932,8 @@ bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vect
           static_cast<float>(p) * inv_freq[static_cast<std::size_t>(i)];
     }
   }
-  std::vector<float> cos_table(static_cast<std::size_t>(S) * kWemmVisionHeadDim);
-  std::vector<float> sin_table(static_cast<std::size_t>(S) * kWemmVisionHeadDim);
+  std::vector<float> cos_spatial(static_cast<std::size_t>(slice_patches) * kWemmVisionHeadDim);
+  std::vector<float> sin_spatial(static_cast<std::size_t>(slice_patches) * kWemmVisionHeadDim);
   token = 0;
   for (int br = 0; br < merged_h; ++br) {
     for (int bc = 0; bc < merged_w; ++bc) {
@@ -758,8 +943,8 @@ bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vect
           const int col = bc * kWemmImageSpatialMergeSize + ic;
           const float *fr = freq_table.data() + static_cast<std::size_t>(row) * rot_half;
           const float *fc = freq_table.data() + static_cast<std::size_t>(col) * rot_half;
-          float *cdst = cos_table.data() + static_cast<std::size_t>(token) * kWemmVisionHeadDim;
-          float *sdst = sin_table.data() + static_cast<std::size_t>(token) * kWemmVisionHeadDim;
+          float *cdst = cos_spatial.data() + static_cast<std::size_t>(token) * kWemmVisionHeadDim;
+          float *sdst = sin_spatial.data() + static_cast<std::size_t>(token) * kWemmVisionHeadDim;
           for (int i = 0; i < 32; ++i) {
             const float theta = i < rot_half ? fr[i] : fc[i - rot_half];
             const float c = std::cos(theta), sn = std::sin(theta);
@@ -769,6 +954,16 @@ bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vect
           ++token;
         }
       }
+    }
+  }
+  std::vector<float> cos_table(static_cast<std::size_t>(S) * kWemmVisionHeadDim);
+  std::vector<float> sin_table(static_cast<std::size_t>(S) * kWemmVisionHeadDim);
+  for (int slice = 0; slice < grid_t; ++slice) {
+    for (int p = 0; p < slice_patches; ++p) {
+      const std::size_t dst = (static_cast<std::size_t>(slice) * slice_patches + p) * kWemmVisionHeadDim;
+      const std::size_t src = static_cast<std::size_t>(p) * kWemmVisionHeadDim;
+      std::copy(cos_spatial.begin() + src, cos_spatial.begin() + src + kWemmVisionHeadDim, cos_table.begin() + dst);
+      std::copy(sin_spatial.begin() + src, sin_spatial.begin() + src + kWemmVisionHeadDim, sin_table.begin() + dst);
     }
   }
   out_stats.position_embed_ms += now_ms() - t0;
@@ -809,41 +1004,44 @@ bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vect
       }
     }
     attn_concat.assign(static_cast<std::size_t>(S) * kWemmVisionHidden, 0.0f);
-    // Query-tiled bidirection attention bounds the score workspace to
-    // kQueryTile x S (e.g. 256 x 32768 floats) instead of S^2, so even the
-    // largest official target (8,388,608 px -> 32768 patches) stays memory-
-    // feasible. Softmax is still computed over all S keys per query.
+    // Query-tiled bidirectional attention, bounded to one temporal slice
+    // (official cu_seqlens repeats grid_h*grid_w per temporal pair): each
+    // slice attends only over its own grid_h*grid_w patches. For images
+    // grid_t=1 and this is exactly the full S=grid_h*grid_w sequence.
     constexpr int kQueryTile = 256;
-    for (int h = 0; h < heads; ++h) {
-      const float *qh = q_head.data() + static_cast<std::size_t>(h) * S * head_dim;
-      const float *kh = k_head.data() + static_cast<std::size_t>(h) * S * head_dim;
-      const float *vh = v_head.data() + static_cast<std::size_t>(h) * S * head_dim;
-      for (int q0 = 0; q0 < S; q0 += kQueryTile) {
-        const int qn = std::min(kQueryTile, S - q0);
-        scores.assign(static_cast<std::size_t>(qn) * S, 0.0f);
-        cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, qn, S, head_dim, attn_scale,
-                    qh + static_cast<std::size_t>(q0) * head_dim, head_dim, kh, head_dim, 0.0f,
-                    scores.data(), S);
-        for (int r = 0; r < qn; ++r) {
-          float *row = scores.data() + static_cast<std::size_t>(r) * S;
-          float max_value = row[0];
-          for (int j = 1; j < S; ++j) max_value = std::max(max_value, row[j]);
-          double sum = 0.0;
-          for (int j = 0; j < S; ++j) {
-            const float e = std::exp(row[j] - max_value);
-            row[j] = e;
-            sum += e;
+    for (int slice = 0; slice < grid_t; ++slice) {
+      const int s0 = slice * slice_patches;
+      for (int h = 0; h < heads; ++h) {
+        const float *qh = q_head.data() + (static_cast<std::size_t>(h) * S + s0) * head_dim;
+        const float *kh = k_head.data() + (static_cast<std::size_t>(h) * S + s0) * head_dim;
+        const float *vh = v_head.data() + (static_cast<std::size_t>(h) * S + s0) * head_dim;
+        for (int q0 = 0; q0 < slice_patches; q0 += kQueryTile) {
+          const int qn = std::min(kQueryTile, slice_patches - q0);
+          scores.assign(static_cast<std::size_t>(qn) * slice_patches, 0.0f);
+          cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, qn, slice_patches, head_dim, attn_scale,
+                      qh + static_cast<std::size_t>(q0) * head_dim, head_dim, kh, head_dim, 0.0f,
+                      scores.data(), slice_patches);
+          for (int r = 0; r < qn; ++r) {
+            float *row = scores.data() + static_cast<std::size_t>(r) * slice_patches;
+            float max_value = row[0];
+            for (int j = 1; j < slice_patches; ++j) max_value = std::max(max_value, row[j]);
+            double sum = 0.0;
+            for (int j = 0; j < slice_patches; ++j) {
+              const float e = std::exp(row[j] - max_value);
+              row[j] = e;
+              sum += e;
+            }
+            const float inv = static_cast<float>(1.0 / sum);
+            for (int j = 0; j < slice_patches; ++j) row[j] *= inv;
           }
-          const float inv = static_cast<float>(1.0 / sum);
-          for (int j = 0; j < S; ++j) row[j] *= inv;
+          // Row stride of attn_concat [S, 768] is 768; columns for this head
+          // start at h * head_dim. Output rows continue at global row s0+q0.
+          cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, qn, head_dim, slice_patches, 1.0f,
+                      scores.data(), slice_patches, vh, head_dim, 0.0f,
+                      attn_concat.data() + static_cast<std::size_t>(s0 + q0) * kWemmVisionHidden +
+                          static_cast<std::size_t>(h) * head_dim,
+                      kWemmVisionHidden);
         }
-        // Row stride of attn_concat [S, 768] is 768; columns for this head
-        // start at h * head_dim. Output rows continue at q0.
-        cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, qn, head_dim, S, 1.0f,
-                    scores.data(), S, vh, head_dim, 0.0f,
-                    attn_concat.data() + static_cast<std::size_t>(q0) * kWemmVisionHidden +
-                        static_cast<std::size_t>(h) * head_dim,
-                    kWemmVisionHidden);
       }
     }
     linear_forward(attn_concat.data(), w.proj_w.data(), w.proj_b.data(), S, kWemmVisionHidden,
@@ -881,9 +1079,25 @@ bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vect
   out_stats.forward_ms = now_ms() - total_start;
   out_stats.total_ms = out_stats.forward_ms;
   if (!all_finite(projected)) return fail("vision tower produced a non-finite projected embedding");
-  *image_embeds = std::move(projected);
+  *out = std::move(projected);
   if (stats) *stats = out_stats;
   return true;
+}
+
+bool WemmVisionTower::project(const WemmImagePreprocessInfo &prepared, std::vector<float> *image_embeds,
+                              WemmVisionStats *stats, std::string *error) const {
+  if (prepared.grid_t != 1) {
+    if (error) *error = "single-image vision projection requires image_grid_thw[0] == 1";
+    return false;
+  }
+  return project_grid(prepared.grid_t, prepared.grid_h, prepared.grid_w, prepared.patches,
+                      prepared.merged_tokens, prepared.pixel_values, image_embeds, stats, error);
+}
+
+bool WemmVisionTower::project(const WemmVideoPreprocessInfo &prepared, std::vector<float> *video_embeds,
+                              WemmVisionStats *stats, std::string *error) const {
+  return project_grid(prepared.grid_t, prepared.grid_h, prepared.grid_w, prepared.patches,
+                      prepared.merged_tokens, prepared.pixel_values, video_embeds, stats, error);
 }
 
 bool WemmVisionTower::encode_image(const DecodedImage &image, std::vector<float> *image_embeds,

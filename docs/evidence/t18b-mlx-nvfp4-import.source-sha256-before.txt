@@ -1,0 +1,9 @@
+eeb28ad677dba9cf44ff4ba7cb8bb19c27198fdd4188cdd81dc0289a5159aa3f  /Volumes/外挂/cache/gemma-mlx-nvfp4/uniform-nvfp4-g16/config.json
+055559150650fde6631dc2249053fb684d93fdfb197f4048cea564a2d6b569ed  /Volumes/外挂/cache/gemma-mlx-nvfp4/uniform-nvfp4-g16/model.safetensors
+4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4  /Volumes/外挂/cache/gemma-mlx-nvfp4/uniform-nvfp4-g16/tokenizer.json
+ce5e4d765bea77d500064bae09eb4eb13ccca79b9c29a9748c3f100a45e89c44  /Volumes/外挂/cache/gemma-mlx-nvfp4/uniform-nvfp4-g16-global-scale/config.json
+f53263cc3c890217cb2787e1862ce1bea9be22e66a2ceff75f29fece56148ffc  /Volumes/外挂/cache/gemma-mlx-nvfp4/uniform-nvfp4-g16-global-scale/model.safetensors
+4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4  /Volumes/外挂/cache/gemma-mlx-nvfp4/uniform-nvfp4-g16-global-scale/tokenizer.json
+a077febb222d5f4a31681d5de34dc4d935db3be20c61836f4b7201bf02f94d8c  /Volumes/外挂/cache/gemma-mlx-nvfp4/mixed-overrides/config.json
+2f7939fce7167ef91c7c38748635a629f9023c1bbf90a9c4af27601b9db89757  /Volumes/外挂/cache/gemma-mlx-nvfp4/mixed-overrides/model.safetensors
+4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4  /Volumes/外挂/cache/gemma-mlx-nvfp4/mixed-overrides/tokenizer.json

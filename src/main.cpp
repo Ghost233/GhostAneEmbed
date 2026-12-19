@@ -37,6 +37,7 @@
 #include "tokenizer_http.h"
 #include "wemm_chunk_check.h"
 #include "wemm_embedding.h"
+#include "wemm_gguf_source.h"
 #include "wemm_model.h"
 
 namespace {
@@ -126,6 +127,13 @@ ghostane::Json gemma_pack_report(const ghostane::CacheDirResolution &cache_resol
   report.set("weight_precision", ghostane::Json(md.weight_precision));
   report.set("activation_precision", ghostane::Json(md.activation_precision));
   report.set("weight_quantization", ghostane::Json(md.weight_quantization));
+  if (!md.activation_quantization.empty() && md.activation_quantization != "none") {
+    report.set("activation_quantization", ghostane::Json(md.activation_quantization));
+  }
+  if (!md.activation_scope.empty()) report.set("activation_scope", ghostane::Json(md.activation_scope));
+  if (!md.activation_calibration.empty()) {
+    report.set("activation_calibration", ghostane::Json(md.activation_calibration));
+  }
   if (info.affine_dequantize_ops != 0) {
     ghostane::Json quant = ghostane::Json::object();
     quant.set("source_tensors", ghostane::Json(static_cast<long long>(info.quantized_source_tensors)));
@@ -135,6 +143,40 @@ ghostane::Json gemma_pack_report(const ghostane::CacheDirResolution &cache_resol
     quant.set("scale_bytes", ghostane::Json(static_cast<long long>(info.scale_bytes)));
     quant.set("logical_zero_point_bytes", ghostane::Json(static_cast<long long>(info.logical_zero_point_bytes)));
     quant.set("zero_rows", ghostane::Json(static_cast<long long>(info.zero_weight_rows)));
+    quant.set("clipped_values", ghostane::Json(static_cast<long long>(info.clipped_weight_values)));
+    quant.set("max_abs_dequantization_error", ghostane::Json(info.max_abs_quantization_error));
+    quant.set("rms_dequantization_error", ghostane::Json(info.rms_quantization_error));
+    if (info.activation_quantize_ops != 0) {
+      quant.set("activation_quantize_ops", ghostane::Json(static_cast<long long>(info.activation_quantize_ops)));
+      quant.set("activation_dequantize_ops", ghostane::Json(static_cast<long long>(info.activation_dequantize_ops)));
+      quant.set("activation_quantized_linear_ops",
+                ghostane::Json(static_cast<long long>(info.activation_quantized_linear_ops)));
+      quant.set("activation_total_weight_linear_ops",
+                ghostane::Json(static_cast<long long>(info.activation_total_weight_linear_ops)));
+      quant.set("activation_scale_channels", ghostane::Json(static_cast<long long>(info.activation_scale_channels)));
+      quant.set("activation_scale_bytes", ghostane::Json(static_cast<long long>(info.activation_scale_bytes)));
+      quant.set("activation_logical_zero_point_bytes",
+                ghostane::Json(static_cast<long long>(info.activation_logical_zero_point_bytes)));
+    }
+    report.set("quantization", std::move(quant));
+  }
+  if (info.blockwise_shift_scale_ops != 0) {
+    ghostane::Json quant = ghostane::Json::object();
+    quant.set("scheme", ghostane::Json("w4a16"));
+    quant.set("op", ghostane::Json("constexpr_blockwise_shift_scale"));
+    quant.set("granularity", ghostane::Json("per-output-channel"));
+    quant.set("block_size", ghostane::Json("input_features"));
+    quant.set("scale_shape", ghostane::Json("[out, 1]"));
+    quant.set("axis", ghostane::Json(0));
+    quant.set("packed_dtype", ghostane::Json("int4"));
+    quant.set("nibble_order", ghostane::Json("low-nibble-first"));
+    quant.set("source_tensors", ghostane::Json(static_cast<long long>(info.quantized_source_tensors)));
+    quant.set("source_elements", ghostane::Json(static_cast<long long>(info.quantized_source_elements)));
+    quant.set("blocks", ghostane::Json(static_cast<long long>(info.int4_blocks)));
+    quant.set("blockwise_shift_scale_ops", ghostane::Json(static_cast<long long>(info.blockwise_shift_scale_ops)));
+    quant.set("packed_int4_payload_bytes", ghostane::Json(static_cast<long long>(info.packed_int4_payload_bytes)));
+    quant.set("scale_bytes", ghostane::Json(static_cast<long long>(info.scale_bytes)));
+    quant.set("zero_blocks", ghostane::Json(static_cast<long long>(info.zero_weight_blocks)));
     quant.set("clipped_values", ghostane::Json(static_cast<long long>(info.clipped_weight_values)));
     quant.set("max_abs_dequantization_error", ghostane::Json(info.max_abs_quantization_error));
     quant.set("rms_dequantization_error", ghostane::Json(info.rms_quantization_error));
@@ -210,112 +252,115 @@ int run_pack_only(const ghostane::CliOptions &options) {
   std::error_code ec;
   const bool is_directory = std::filesystem::is_directory(model_source, ec);
   std::string backend = "coreml-gemma";
+  auto run_wemm_pack_only = [&](bool gguf_source) -> int {
+    backend = "wemm-ane";
+    if (!options.mmproj.empty()) {
+      return fail_report("wemm-ane", "option '--mmproj' is only supported for EmbeddingGemma 2 models");
+    }
+    std::string error;
+    const bool valid = gguf_source ? ghostane::validate_wemm_gguf_file(model_source, &error)
+                                   : ghostane::validate_wemm_model_directory(model_source, &error);
+    if (!valid) return fail_report("wemm-ane", error);
+    ghostane::WemmEmbeddingOptions wemm_options;
+    wemm_options.model_dir = model_source;
+    wemm_options.cache_dir = cache_resolution.path;
+    wemm_options.quant = options.ane_quant;
+    std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
+        ghostane::WemmEmbeddingEngine::load(wemm_options, &error);
+    if (!loaded) return fail_report("wemm-ane", error);
+    const ghostane::WemmEmbeddingInfo &info = loaded->info();
+    const ghostane::WemmPrepareStats &prepare = info.prepare;
+    const bool cache_reusable =
+        prepare.cache_enabled && (prepare.cache_hit || prepare.cache_status == "miss_prepared");
+    const std::string manifest_path =
+        prepare.cache_dir.empty() ? std::string() : prepare.cache_dir + "/manifest.json";
+    std::error_code manifest_ec;
+    const bool manifest_present =
+        !manifest_path.empty() && std::filesystem::is_regular_file(manifest_path, manifest_ec);
+    if (!cache_reusable || !manifest_present) {
+      std::error_code remove_ec;
+      if (!manifest_path.empty()) std::filesystem::remove(manifest_path, remove_ec);
+      return fail_report("wemm-ane", "prepared WeMM weight cache is incomplete or unavailable: cache_enabled=" +
+                                         std::string(prepare.cache_enabled ? "true" : "false") +
+                                         " cache_status=" + prepare.cache_status +
+                                         (manifest_present ? "" : " (manifest missing)"));
+    }
+    const ghostane::ModelMetadata &md = loaded->metadata();
+    ghostane::Json report = ghostane::Json::object();
+    report.set("mode", ghostane::Json("pack-only"));
+    report.set("status", ghostane::Json("ok"));
+    report.set("valid", ghostane::Json(true));
+    report.set("pack_complete", ghostane::Json(true));
+    report.set("integrity_verified", ghostane::Json(true));
+    report.set("integrity_reason", ghostane::Json("WeMM weight-repack cache manifest verified/published (cache_status=" + prepare.cache_status + ")"));
+    report.set("listened", ghostane::Json(false));
+    report.set("backend", ghostane::Json("wemm-ane"));
+    report.set("model", ghostane::Json(info.model_name));
+    report.set("model_source", ghostane::Json(model_source));
+    report.set("source_kind", ghostane::Json(gguf_source ? "wemm-gguf" : "wemm-safetensors"));
+    report.set("cache_root", ghostane::Json(cache_resolution.path));
+    report.set("cache_root_source", ghostane::Json(cache_resolution.source));
+    report.set("cache_key", ghostane::Json(prepare.cache_key));
+    report.set("cache_entry_dir", ghostane::Json(prepare.cache_dir));
+    report.set("manifest_path", ghostane::Json(manifest_path));
+    report.set("cache_enabled", ghostane::Json(prepare.cache_enabled));
+    report.set("cache_hit", ghostane::Json(prepare.cache_hit));
+    report.set("cache_status", ghostane::Json(prepare.cache_status));
+    report.set("cache_decision", ghostane::Json(prepare.cache_hit ? "hit" : "miss"));
+    report.set("cache_action", ghostane::Json(prepare.cache_hit ? "load" : "prepare"));
+    report.set("reused", ghostane::Json(prepare.cache_hit));
+    report.set("function_name", ghostane::Json(md.function_name));
+    report.set("bucket_tokens", ghostane::Json(static_cast<long long>(md.bucket_tokens)));
+    report.set("compute_units", ghostane::Json(md.compute_units));
+    report.set("profile", ghostane::Json(md.profile));
+    report.set("requested_quant", ghostane::Json(md.requested_quant));
+    report.set("effective_profile", ghostane::Json(md.effective_profile));
+    report.set("source_dtype", ghostane::Json(md.source_dtype));
+    report.set("weight_conversion", ghostane::Json(md.weight_conversion));
+    if (!md.weight_precision.empty()) {
+      report.set("weight_precision", ghostane::Json(md.weight_precision));
+      report.set("activation_precision", ghostane::Json(md.activation_precision));
+      report.set("weight_quantization", ghostane::Json(md.weight_quantization));
+      report.set("weight_storage", ghostane::Json(md.weight_storage));
+    }
+    if (!prepare.activation_calibration.empty()) {
+      report.set("activation_calibration", ghostane::Json(prepare.activation_calibration));
+      report.set("activation_quant_kernel_count",
+                 ghostane::Json(static_cast<long long>(prepare.activation_quant_kernel_count)));
+      report.set("ane_model_count", ghostane::Json(static_cast<long long>(prepare.ane_model_count)));
+    }
+    report.set("cached_weight_bytes", ghostane::Json(static_cast<long long>(prepare.cached_weight_bytes)));
+    report.set("fp16_equivalent_weight_bytes",
+               ghostane::Json(static_cast<long long>(prepare.fp16_equivalent_weight_bytes)));
+    report.set("weight_blob_reduction_ratio", ghostane::Json(prepare.weight_blob_reduction_ratio));
+    report.set("output_dimensions", ghostane::Json(static_cast<long long>(md.default_dimensions)));
+    ghostane::Json modalities = ghostane::Json::array();
+    for (const std::string &modality : md.modalities) modalities.push(ghostane::Json(modality));
+    report.set("modalities", std::move(modalities));
+    ghostane::Json prepared = ghostane::Json::array();
+    prepared.push(ghostane::Json("text"));
+    if (info.vision_available) prepared.push(ghostane::Json("vision"));
+    report.set("prepared_towers", std::move(prepared));
+    ghostane::Json timings = ghostane::Json::object();
+    timings.set("tokenizer_load", ghostane::Json(info.tokenizer_load_ms));
+    timings.set("weight_prepare", ghostane::Json(info.weight_prepare_ms));
+    timings.set("ane_compile", ghostane::Json(info.ane_compile_ms));
+    timings.set("ane_load", ghostane::Json(info.ane_load_ms));
+    timings.set("total", ghostane::Json(info.total_prepare_ms));
+    timings.set("process", ghostane::Json(elapsed_ms()));
+    report.set("timings_ms", std::move(timings));
+    print_pack_report(report);
+    std::fprintf(stderr, "%s: pack-only ok backend=wemm-ane model=%s cache_key=%s cache_status=%s manifest=%s\n",
+                 ghostane::kProgramName, info.model_name.c_str(), prepare.cache_key.c_str(),
+                 prepare.cache_status.c_str(), manifest_path.c_str());
+    return 0;
+  };
   try {
     if (is_directory) {
       const bool gemma_safetensors_mode = ghostane::looks_like_gemma_safetensors_directory(model_source);
       const bool wemm_mode = !gemma_safetensors_mode && ghostane::looks_like_wemm_model_directory(model_source);
       if (wemm_mode) {
-        backend = "wemm-ane";
-        if (!options.mmproj.empty()) {
-          return fail_report("wemm-ane", "option '--mmproj' is only supported for EmbeddingGemma 2 models");
-        }
-        std::string error;
-        if (!ghostane::validate_wemm_model_directory(model_source, &error)) {
-          return fail_report("wemm-ane", error);
-        }
-        ghostane::WemmEmbeddingOptions wemm_options;
-        wemm_options.model_dir = model_source;
-        wemm_options.cache_dir = cache_resolution.path;
-        wemm_options.quant = options.ane_quant;
-        std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
-            ghostane::WemmEmbeddingEngine::load(wemm_options, &error);
-        if (!loaded) return fail_report("wemm-ane", error);
-        const ghostane::WemmEmbeddingInfo &info = loaded->info();
-        const ghostane::WemmPrepareStats &prepare = info.prepare;
-        const bool cache_reusable =
-            prepare.cache_enabled && (prepare.cache_hit || prepare.cache_status == "miss_prepared");
-        const std::string manifest_path =
-            prepare.cache_dir.empty() ? std::string() : prepare.cache_dir + "/manifest.json";
-        std::error_code manifest_ec;
-        const bool manifest_present =
-            !manifest_path.empty() && std::filesystem::is_regular_file(manifest_path, manifest_ec);
-        if (!cache_reusable || !manifest_present) {
-          std::error_code remove_ec;
-          if (!manifest_path.empty()) std::filesystem::remove(manifest_path, remove_ec);
-          return fail_report("wemm-ane", "prepared WeMM weight cache is incomplete or unavailable: cache_enabled=" +
-                                             std::string(prepare.cache_enabled ? "true" : "false") +
-                                             " cache_status=" + prepare.cache_status +
-                                             (manifest_present ? "" : " (manifest missing)"));
-        }
-        const ghostane::ModelMetadata &md = loaded->metadata();
-        ghostane::Json report = ghostane::Json::object();
-        report.set("mode", ghostane::Json("pack-only"));
-        report.set("status", ghostane::Json("ok"));
-        report.set("valid", ghostane::Json(true));
-        report.set("pack_complete", ghostane::Json(true));
-        report.set("integrity_verified", ghostane::Json(true));
-        report.set("integrity_reason", ghostane::Json("WeMM weight-repack cache manifest verified/published (cache_status=" + prepare.cache_status + ")"));
-        report.set("listened", ghostane::Json(false));
-        report.set("backend", ghostane::Json("wemm-ane"));
-        report.set("model", ghostane::Json(info.model_name));
-        report.set("model_source", ghostane::Json(model_source));
-        report.set("source_kind", ghostane::Json("wemm-safetensors"));
-        report.set("cache_root", ghostane::Json(cache_resolution.path));
-        report.set("cache_root_source", ghostane::Json(cache_resolution.source));
-        report.set("cache_key", ghostane::Json(prepare.cache_key));
-        report.set("cache_entry_dir", ghostane::Json(prepare.cache_dir));
-        report.set("manifest_path", ghostane::Json(manifest_path));
-        report.set("cache_enabled", ghostane::Json(prepare.cache_enabled));
-        report.set("cache_hit", ghostane::Json(prepare.cache_hit));
-        report.set("cache_status", ghostane::Json(prepare.cache_status));
-        report.set("cache_decision", ghostane::Json(prepare.cache_hit ? "hit" : "miss"));
-        report.set("cache_action", ghostane::Json(prepare.cache_hit ? "load" : "prepare"));
-        report.set("reused", ghostane::Json(prepare.cache_hit));
-        report.set("function_name", ghostane::Json(md.function_name));
-        report.set("bucket_tokens", ghostane::Json(static_cast<long long>(md.bucket_tokens)));
-        report.set("compute_units", ghostane::Json(md.compute_units));
-        report.set("profile", ghostane::Json(md.profile));
-        report.set("requested_quant", ghostane::Json(md.requested_quant));
-        report.set("effective_profile", ghostane::Json(md.effective_profile));
-        report.set("source_dtype", ghostane::Json(md.source_dtype));
-        report.set("weight_conversion", ghostane::Json(md.weight_conversion));
-        if (!md.weight_precision.empty()) {
-          report.set("weight_precision", ghostane::Json(md.weight_precision));
-          report.set("activation_precision", ghostane::Json(md.activation_precision));
-          report.set("weight_quantization", ghostane::Json(md.weight_quantization));
-          report.set("weight_storage", ghostane::Json(md.weight_storage));
-        }
-        if (!prepare.activation_calibration.empty()) {
-          report.set("activation_calibration", ghostane::Json(prepare.activation_calibration));
-          report.set("activation_quant_kernel_count",
-                     ghostane::Json(static_cast<long long>(prepare.activation_quant_kernel_count)));
-          report.set("ane_model_count", ghostane::Json(static_cast<long long>(prepare.ane_model_count)));
-        }
-        report.set("cached_weight_bytes", ghostane::Json(static_cast<long long>(prepare.cached_weight_bytes)));
-        report.set("fp16_equivalent_weight_bytes",
-                   ghostane::Json(static_cast<long long>(prepare.fp16_equivalent_weight_bytes)));
-        report.set("weight_blob_reduction_ratio", ghostane::Json(prepare.weight_blob_reduction_ratio));
-        report.set("output_dimensions", ghostane::Json(static_cast<long long>(md.default_dimensions)));
-        ghostane::Json modalities = ghostane::Json::array();
-        for (const std::string &modality : md.modalities) modalities.push(ghostane::Json(modality));
-        report.set("modalities", std::move(modalities));
-        ghostane::Json prepared = ghostane::Json::array();
-        prepared.push(ghostane::Json("text"));
-        if (info.vision_available) prepared.push(ghostane::Json("vision"));
-        report.set("prepared_towers", std::move(prepared));
-        ghostane::Json timings = ghostane::Json::object();
-        timings.set("tokenizer_load", ghostane::Json(info.tokenizer_load_ms));
-        timings.set("weight_prepare", ghostane::Json(info.weight_prepare_ms));
-        timings.set("ane_compile", ghostane::Json(info.ane_compile_ms));
-        timings.set("ane_load", ghostane::Json(info.ane_load_ms));
-        timings.set("total", ghostane::Json(info.total_prepare_ms));
-        timings.set("process", ghostane::Json(elapsed_ms()));
-        report.set("timings_ms", std::move(timings));
-        print_pack_report(report);
-        std::fprintf(stderr, "%s: pack-only ok backend=wemm-ane model=%s cache_key=%s cache_status=%s manifest=%s\n",
-                     ghostane::kProgramName, info.model_name.c_str(), prepare.cache_key.c_str(),
-                     prepare.cache_status.c_str(), manifest_path.c_str());
-        return 0;
+        return run_wemm_pack_only(false);
       }
 
       std::string error;
@@ -342,6 +387,7 @@ int run_pack_only(const ghostane::CliOptions &options) {
         vision_options.model_dir = model_source;
         vision_options.mmproj = audio_resources.source == "explicit" ? std::string() : options.mmproj;
         vision_options.cache_dir = cache_resolution.path;
+        vision_options.raw_safetensors = gemma_safetensors_mode;
         ghostane::GemmaVisionResources vision_resources;
         resolve_error.clear();
         if (!ghostane::resolve_gemma_vision_resources(vision_options, &vision_resources, &resolve_error)) {
@@ -374,6 +420,9 @@ int run_pack_only(const ghostane::CliOptions &options) {
     if (metadata->tensor_count == 0) {
       return fail_report("coreml-gemma", "option '--pack-only' requires a full model source; '" + model_source +
                                          "' is a tokenizer-only GGUF file without model tensors");
+    }
+    if (ghostane::wemm_gguf_metadata_is_candidate(*metadata)) {
+      return run_wemm_pack_only(true);
     }
     if (!ghostane::validate_gemma_gguf_file(model_source, &error)) {
       return fail_report("coreml-gemma", error);
@@ -563,41 +612,104 @@ int main(int argc, char **argv) {
       std::fprintf(stderr, "\n");
       resolve_cache_directory();
     } else {
-      if (parsed.options.pooling_explicit) {
-        std::fprintf(stderr,
-                     "%s: option '--pooling' is only valid with a loaded embedding model directory "
-                     "(EmbeddingGemma 2 Core ML or WeMM-Embedding-Omni-0.9B)\n",
-                     ghostane::kProgramName);
-        return 1;
-      }
       std::string error;
       const std::optional<ghostane::gguf::Metadata> metadata =
           ghostane::gguf::read_metadata(parsed.options.model, &error);
-      if (!metadata) {
-        std::fprintf(stderr, "%s: failed to load tokenizer from '%s': %s\n", ghostane::kProgramName,
-                     parsed.options.model.c_str(), error.c_str());
-        return 1;
-      }
-      if (metadata->tensor_count != 0 && !ghostane::validate_gemma_gguf_file(parsed.options.model, &error)) {
-        std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
-        return 1;
-      }
-      gguf_tokenizer = ghostane::GemmaTokenizer::from_metadata(*metadata, parsed.options.model, &error);
-      if (!gguf_tokenizer) {
-        std::fprintf(stderr, "%s: failed to load tokenizer from '%s': %s\n", ghostane::kProgramName,
-                     parsed.options.model.c_str(), error.c_str());
-        return 1;
-      }
-      std::fprintf(stderr, "%s: tokenizer loaded from '%s' (gemma4, vocab=%zu, merges=%zu, added=%zu)\n",
-                   ghostane::kProgramName, parsed.options.model.c_str(), gguf_tokenizer->vocabulary_size(),
-                   gguf_tokenizer->merge_count(), gguf_tokenizer->added_token_count());
-      if (metadata->tensor_count != 0) {
-        // T15/T16a: a complete supported GGUF is a full text-trunk model source;
-        // metadata-only GGUF files keep the T02 tokenizer-only serving mode.
-        gguf_model_file_mode = true;
+      const bool wemm_gguf_mode = metadata.has_value() && metadata->tensor_count != 0 &&
+                                  ghostane::wemm_gguf_metadata_is_candidate(*metadata);
+      if (wemm_gguf_mode) {
+        // T26: a WeMM GGUF language pack (qwen35 + wemm.embedding_token_id) is a
+        // self-contained text-trunk model source served by the WeMM private-ANE
+        // driver, sharing the same fixed 64-token bucket and pooling constraints.
+        if (parsed.options.allow_truncate) {
+          std::fprintf(stderr,
+                       "%s: option '--allow-truncate' is only supported for EmbeddingGemma 2 serving; "
+                       "WeMM serving keeps the fixed 64-token short bucket and rejects overlong inputs\n",
+                       ghostane::kProgramName);
+          return 1;
+        }
+        if (parsed.options.ctx_size_explicit && parsed.options.ctx_size != 0 && parsed.options.ctx_size != 64) {
+          std::fprintf(stderr,
+                       "%s: -c/--ctx-size %zu is only supported for EmbeddingGemma 2 serving; "
+                       "WeMM serving keeps the fixed 64-token short bucket\n",
+                       ghostane::kProgramName, parsed.options.ctx_size);
+          return 1;
+        }
+        if (!parsed.options.mmproj.empty()) {
+          std::fprintf(stderr, "%s: option '--mmproj' is only supported for EmbeddingGemma 2 models\n",
+                       ghostane::kProgramName);
+          return 1;
+        }
+        if (!ghostane::validate_wemm_gguf_file(parsed.options.model, &error)) {
+          std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
+          return 1;
+        }
+        ghostane::WemmConfig wemm_config;
+        if (!ghostane::wemm_gguf_load_config(parsed.options.model, &wemm_config, &error)) {
+          std::fprintf(stderr, "%s: invalid WeMM model configuration: %s\n", ghostane::kProgramName,
+                       error.c_str());
+          return 1;
+        }
+        pooling_constraint = ghostane::wemm_pooling_constraint(wemm_config.embedding_token_id);
+        wemm_model_directory_mode = true;
+        pooling_model_available = true;
+        const ghostane::PoolingDecision pooling_decision = ghostane::resolve_pooling_constraint(
+            pooling_constraint, parsed.options.pooling_explicit, parsed.options.pooling);
+        if (!pooling_decision.ok) {
+          std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, pooling_decision.error.c_str());
+          return 1;
+        }
+        std::fprintf(stderr,
+                     "%s: pooling constraint: model=%s native=%s normalization=%s requested=%s action=%s",
+                     ghostane::kProgramName, pooling_constraint.model.c_str(),
+                     ghostane::pooling_mode_name(pooling_decision.effective),
+                     pooling_constraint.normalization.c_str(),
+                     parsed.options.pooling_explicit
+                         ? ghostane::pooling_mode_name(parsed.options.pooling)
+                         : "omitted",
+                     parsed.options.pooling_explicit ? "accepted-explicit-native" : "accepted-native");
+        if (!pooling_constraint.marker.empty()) {
+          std::fprintf(stderr, " marker=%s marker_token_id=%d", pooling_constraint.marker.c_str(),
+                       pooling_constraint.marker_token_id);
+        }
+        std::fprintf(stderr, "\n");
         model_directory_mode = true;
         model_dir = parsed.options.model;
         resolve_cache_directory();
+      } else {
+        if (parsed.options.pooling_explicit) {
+          std::fprintf(stderr,
+                       "%s: option '--pooling' is only valid with a loaded embedding model directory "
+                       "(EmbeddingGemma 2 Core ML or WeMM-Embedding-Omni-0.9B)\n",
+                       ghostane::kProgramName);
+          return 1;
+        }
+        if (!metadata) {
+          std::fprintf(stderr, "%s: failed to load tokenizer from '%s': %s\n", ghostane::kProgramName,
+                       parsed.options.model.c_str(), error.c_str());
+          return 1;
+        }
+        if (metadata->tensor_count != 0 && !ghostane::validate_gemma_gguf_file(parsed.options.model, &error)) {
+          std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
+          return 1;
+        }
+        gguf_tokenizer = ghostane::GemmaTokenizer::from_metadata(*metadata, parsed.options.model, &error);
+        if (!gguf_tokenizer) {
+          std::fprintf(stderr, "%s: failed to load tokenizer from '%s': %s\n", ghostane::kProgramName,
+                       parsed.options.model.c_str(), error.c_str());
+          return 1;
+        }
+        std::fprintf(stderr, "%s: tokenizer loaded from '%s' (gemma4, vocab=%zu, merges=%zu, added=%zu)\n",
+                     ghostane::kProgramName, parsed.options.model.c_str(), gguf_tokenizer->vocabulary_size(),
+                     gguf_tokenizer->merge_count(), gguf_tokenizer->added_token_count());
+        if (metadata->tensor_count != 0) {
+          // T15/T16a: a complete supported GGUF is a full text-trunk model source;
+          // metadata-only GGUF files keep the T02 tokenizer-only serving mode.
+          gguf_model_file_mode = true;
+          model_directory_mode = true;
+          model_dir = parsed.options.model;
+          resolve_cache_directory();
+        }
       }
     }
   }
@@ -952,7 +1064,44 @@ int main(int argc, char **argv) {
                      static_cast<unsigned long long>(info.logical_zero_point_bytes),
                      static_cast<unsigned long long>(info.zero_weight_rows),
                      static_cast<unsigned long long>(info.clipped_weight_values),
+                    info.max_abs_quantization_error, info.rms_quantization_error);
+      }
+      if (info.blockwise_shift_scale_ops != 0) {
+        std::fprintf(stderr,
+                     "%s: gemma w4a16 quantization profile=%s weight_precision=%s activation_precision=%s "
+                     "op=constexpr_blockwise_shift_scale granularity=per-output-channel block_size=input_features axis=0 "
+                     "packing=two-signed-int4-per-byte-low-nibble-first scale_dtype=fp16 offset=omitted-implicit-zero "
+                     "source_tensors=%llu source_elements=%llu blocks=%llu blockwise_ops=%llu "
+                     "packed_int4_payload_bytes=%llu scale_bytes=%llu zero_blocks=%llu clipped_values=%llu "
+                     "max_abs_dequantization_error=%.9g rms_dequantization_error=%.9g\n",
+                     ghostane::kProgramName, info.cache_profile.c_str(), info.weight_precision.c_str(),
+                     info.activation_precision.c_str(),
+                     static_cast<unsigned long long>(info.quantized_source_tensors),
+                     static_cast<unsigned long long>(info.quantized_source_elements),
+                     static_cast<unsigned long long>(info.int4_blocks),
+                     static_cast<unsigned long long>(info.blockwise_shift_scale_ops),
+                     static_cast<unsigned long long>(info.packed_int4_payload_bytes),
+                     static_cast<unsigned long long>(info.scale_bytes),
+                     static_cast<unsigned long long>(info.zero_weight_blocks),
+                     static_cast<unsigned long long>(info.clipped_weight_values),
                      info.max_abs_quantization_error, info.rms_quantization_error);
+      }
+      if (info.activation_quantize_ops != 0) {
+        std::fprintf(stderr,
+                     "%s: gemma w8a8 activation quantization profile=%s activation_precision=%s "
+                     "op=quantize+dequantize output_dtype=int8 activation_granularity=per-input-channel axis=-1 "
+                     "zero_point=0 scale_dtype=float16 quantize_ops=%llu dequantize_ops=%llu "
+                     "quantized_linear_ops=%llu/%llu scale_channels=%llu scale_bytes=%llu "
+                     "logical_zero_point_bytes=%llu calibration=%s scope=\"%s\"\n",
+                     ghostane::kProgramName, info.cache_profile.c_str(), info.activation_precision.c_str(),
+                     static_cast<unsigned long long>(info.activation_quantize_ops),
+                     static_cast<unsigned long long>(info.activation_dequantize_ops),
+                     static_cast<unsigned long long>(info.activation_quantized_linear_ops),
+                     static_cast<unsigned long long>(info.activation_total_weight_linear_ops),
+                     static_cast<unsigned long long>(info.activation_scale_channels),
+                     static_cast<unsigned long long>(info.activation_scale_bytes),
+                     static_cast<unsigned long long>(info.activation_logical_zero_point_bytes),
+                     info.activation_calibration.c_str(), info.activation_scope.c_str());
       }
       if (info.gguf_mode) {
         std::fprintf(stderr,

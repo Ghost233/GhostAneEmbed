@@ -24,21 +24,34 @@ struct EmbeddingVector {
 
 enum class EmbedResultKind { kOk, kRejected, kInternalError, kNotImplemented };
 
-// One multimodal embedding sample. The HTTP layer has already canonicalized the
-// text into the official prompt form: one <|image|> placeholder per ordered
-// image, or one <|video|>/<|audio|> placeholder, at the requested position
-// (appended after text for flat objects without explicit placeholders).
-// images preserves the exact input/conent order of local paths or
-// data:image/...;base64 URIs (T35 interleaved multi-image documents); image is
-// the legacy single-image mirror (non-empty only when there is exactly one
-// image). video/audio are local paths or data URIs; remote URLs are rejected
-// before reaching a backend. At most one media kind is non-empty in a sample.
+// One media item of a flat multimodal embedding sample. kAudioInVideo names
+// the audio track read from the same local video source when
+// use_audio_in_video=true; its placeholder is <|audio|>.
+enum class MultimodalMediaKind { kImage, kAudio, kVideo, kAudioInVideo };
+
+struct MultimodalMediaItem {
+  MultimodalMediaKind kind = MultimodalMediaKind::kImage;
+  std::string source;
+};
+
+// One flat multimodal embedding sample (T38 shared media context). The HTTP
+// layer canonicalizes text into the official prompt form where every media
+// item has exactly one placeholder in its requested position (explicit
+// placeholder in text keeps that position; otherwise appended after the text
+// of the owning flat part in media-field order). media lists the sample's
+// media items in part order; at most one direct item per modality is accepted
+// in this ticket's flat contract (multi-image interleaving stays with T35).
+// image/audio/video sources are local paths or data:image|audio|video/...;base64
+// URIs; remote URLs are rejected before reaching a backend. text, image, audio
+// and video remain populated for the corresponding direct single-media fields
+// for backward compatibility.
 struct MultimodalRequest {
   std::string text;
   std::string image;                 // single-image mirror for one-image requests
   std::vector<std::string> images;  // ordered image sources (one per <|image|>)
   std::string video;
   std::string audio;  // local audio path or data:audio/...;base64 URI (T36)
+  std::vector<MultimodalMediaItem> media;
   // T25b: requested MRL output dimension (validated by the HTTP layer). Native
   // bf16_prefix backends truncate and normalize at this dimension themselves;
   // l2 backends return their native width and the HTTP layer applies MRL.
@@ -95,16 +108,20 @@ class EmbeddingBackend {
                                          std::string *error) const = 0;
   // True when POST /v1/embeddings may accept a JSON array of raw-text strings.
   virtual bool supports_text_batches() const { return false; }
-  // Evaluates independent raw-text samples in order. The default implementation
-  // delegates each sample to embed_text (raw, prompt_name empty) without sharing
-  // per-sample state and prefixes any failure with its batch index so the whole
-  // request can be rejected. dimensions is the HTTP-validated MRL width: l2
-  // backends return native width and HTTP applies MRL, while native bf16_prefix
-  // backends pool every item at that width themselves.
+  // Raw-string compatibility wrapper over embed_text_batch: converts each
+  // string to a raw TextRequest with the homogeneous validated MRL width.
   virtual EmbedResultKind embed_raw_text_batch(const std::vector<std::string> &texts,
                                               std::vector<EmbeddingVector> *out,
                                               std::string *error,
                                               std::size_t dimensions = 0) const;
+  // T25d: Evaluates independent task-routed text samples in order. Each request
+  // carries its own input_type/prompt_name/dimensions; the default implementation
+  // delegates per sample to embed_text (keeping l2 backends' native width for the
+  // HTTP MRL step), clears output and prefixes any failure with its batch index.
+  // Backends may override with an atomic whole-batch path (WeMM does).
+  virtual EmbedResultKind embed_text_batch(const std::vector<TextRequest> &requests,
+                                           std::vector<EmbeddingVector> *out,
+                                           std::string *error) const;
   // Encodes one text after model-specific task routing. Raw requests keep the
   // exact embed_raw_text contract; backends that do not implement task
   // semantics explicitly reject non-raw input types or prompt_name.

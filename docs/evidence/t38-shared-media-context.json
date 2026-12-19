@@ -1,0 +1,1183 @@
+{
+  "issue": "Ghost233/GhostAneEmbed#50",
+  "ticket": "T38 shared media context",
+  "generated_at_utc": "2026-12-19T01:16:28Z",
+  "runtime_version": "ghost-ane-embed 0.1.0",
+  "host": "Darwin 27.2.0 arm64",
+  "reference_cases_sha256": "a43d299198ea9fbcc3ab91ef0e3a1a8461b06a2907fb8f0c8e3260b2b4326019",
+  "inputs": {
+    "exe": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed",
+    "vision_model_dir_readonly": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane",
+    "audio_model_dir_readonly": "/Volumes/外挂/cache/t36-test-model",
+    "reference_dir": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/tools/gemma_shared_media_reference/references/google-embeddinggemma-2",
+    "images_dir": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/tools/gemma_vision_reference/images",
+    "audio_dir": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/tools/gemma_audio_reference/audio",
+    "videos_dir": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/tools/gemma_shared_media_reference/videos",
+    "warm_cache_source_readonly": "/Volumes/外挂/cache/ghostane-wave5-main-cache",
+    "warm_audio_cache_source_readonly": "/Volumes/外挂/cache/t36-test-cache",
+    "temp_root_private": "/tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX",
+    "temp_cache_clone": "/tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache",
+    "home": "/tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/home",
+    "tmp": "/tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/tmp"
+  },
+  "details": [
+    {
+      "id": "image-audio-text-full-D128",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128",
+      "dimensions": 128,
+      "cosine": 0.999981429396,
+      "l2_norm": 1.00000001083,
+      "prompt_tokens": 290,
+      "pass": true
+    },
+    {
+      "id": "image-audio-text-full-D256",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256",
+      "dimensions": 256,
+      "cosine": 0.999973451943,
+      "l2_norm": 1.00000000122,
+      "prompt_tokens": 290,
+      "pass": true
+    },
+    {
+      "id": "image-audio-text-full-D512",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512",
+      "dimensions": 512,
+      "cosine": 0.999970465357,
+      "l2_norm": 0.999999998775,
+      "prompt_tokens": 290,
+      "pass": true
+    },
+    {
+      "id": "image-audio-text-full",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "prompt": "describe both one two three four <|image|> <|audio|>",
+      "reference_rows": 290,
+      "expected_function": "embed_512",
+      "expected_bucket_tokens": 512,
+      "http_status": 200,
+      "prompt_tokens": 290,
+      "original_tokens": 290,
+      "function": "embed_512",
+      "bucket_tokens": 512,
+      "truncated": false,
+      "l2_norm": 0.999999995388,
+      "cosine_768": 0.999970153563,
+      "elapsed_ms": 84822.5665,
+      "pass_768": true,
+      "mrl_cosine": {
+        "128": 0.999981429396,
+        "256": 0.999973451943,
+        "512": 0.999970465357
+      }
+    },
+    {
+      "id": "image-audio-text-truncated-3-D128",
+      "input": "image-audio-text-truncated-3: text=\"describe both one\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128",
+      "dimensions": 128,
+      "cosine": 0.999985062773,
+      "l2_norm": 0.99999999454,
+      "prompt_tokens": 287,
+      "pass": true
+    },
+    {
+      "id": "image-audio-text-truncated-3-D256",
+      "input": "image-audio-text-truncated-3: text=\"describe both one\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256",
+      "dimensions": 256,
+      "cosine": 0.999979792935,
+      "l2_norm": 1.00000000548,
+      "prompt_tokens": 287,
+      "pass": true
+    },
+    {
+      "id": "image-audio-text-truncated-3-D512",
+      "input": "image-audio-text-truncated-3: text=\"describe both one\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512",
+      "dimensions": 512,
+      "cosine": 0.999976670069,
+      "l2_norm": 1.0000000027,
+      "prompt_tokens": 287,
+      "pass": true
+    },
+    {
+      "id": "image-audio-text-truncated-3",
+      "input": "image-audio-text-truncated-3: text=\"describe both one\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "prompt": "describe both one <|image|> <|audio|>",
+      "reference_rows": 287,
+      "expected_function": "embed_512",
+      "expected_bucket_tokens": 512,
+      "http_status": 200,
+      "prompt_tokens": 287,
+      "original_tokens": 287,
+      "function": "embed_512",
+      "bucket_tokens": 512,
+      "truncated": false,
+      "l2_norm": 0.999999998424,
+      "cosine_768": 0.99997588796,
+      "elapsed_ms": 462.302333,
+      "pass_768": true,
+      "mrl_cosine": {
+        "128": 0.999985062773,
+        "256": 0.999979792935,
+        "512": 0.999976670069
+      }
+    },
+    {
+      "id": "image-audio-text-truncated-2-D128",
+      "input": "image-audio-text-truncated-2: text=\"describe both one two\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128",
+      "dimensions": 128,
+      "cosine": 0.999983424818,
+      "l2_norm": 1.00000001263,
+      "prompt_tokens": 288,
+      "pass": true
+    },
+    {
+      "id": "image-audio-text-truncated-2-D256",
+      "input": "image-audio-text-truncated-2: text=\"describe both one two\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256",
+      "dimensions": 256,
+      "cosine": 0.99997591028,
+      "l2_norm": 0.999999998905,
+      "prompt_tokens": 288,
+      "pass": true
+    },
+    {
+      "id": "image-audio-text-truncated-2-D512",
+      "input": "image-audio-text-truncated-2: text=\"describe both one two\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512",
+      "dimensions": 512,
+      "cosine": 0.999973272387,
+      "l2_norm": 0.999999993217,
+      "prompt_tokens": 288,
+      "pass": true
+    },
+    {
+      "id": "image-audio-text-truncated-2",
+      "input": "image-audio-text-truncated-2: text=\"describe both one two\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "prompt": "describe both one two <|image|> <|audio|>",
+      "reference_rows": 288,
+      "expected_function": "embed_512",
+      "expected_bucket_tokens": 512,
+      "http_status": 200,
+      "prompt_tokens": 288,
+      "original_tokens": 288,
+      "function": "embed_512",
+      "bucket_tokens": 512,
+      "truncated": false,
+      "l2_norm": 1.0000000061,
+      "cosine_768": 0.999972794228,
+      "elapsed_ms": 464.217875,
+      "pass_768": true,
+      "mrl_cosine": {
+        "128": 0.999983424818,
+        "256": 0.99997591028,
+        "512": 0.999973272387
+      }
+    },
+    {
+      "id": "image-audio-protected-only-D128",
+      "input": "image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128",
+      "dimensions": 128,
+      "cosine": 0.999986710975,
+      "l2_norm": 1.00000000609,
+      "prompt_tokens": 283,
+      "pass": true
+    },
+    {
+      "id": "image-audio-protected-only-D256",
+      "input": "image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256",
+      "dimensions": 256,
+      "cosine": 0.999980002914,
+      "l2_norm": 1.00000000339,
+      "prompt_tokens": 283,
+      "pass": true
+    },
+    {
+      "id": "image-audio-protected-only-D512",
+      "input": "image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512",
+      "dimensions": 512,
+      "cosine": 0.999973545102,
+      "l2_norm": 1.00000000027,
+      "prompt_tokens": 283,
+      "pass": true
+    },
+    {
+      "id": "image-audio-protected-only",
+      "input": "image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "prompt": "<|image|> <|audio|>",
+      "reference_rows": 283,
+      "expected_function": "embed_512",
+      "expected_bucket_tokens": 512,
+      "http_status": 200,
+      "prompt_tokens": 283,
+      "original_tokens": 283,
+      "function": "embed_512",
+      "bucket_tokens": 512,
+      "truncated": false,
+      "l2_norm": 0.999999996281,
+      "cosine_768": 0.999972483874,
+      "elapsed_ms": 462.613667,
+      "pass_768": true,
+      "mrl_cosine": {
+        "128": 0.999986710975,
+        "256": 0.999980002914,
+        "512": 0.999973545102
+      }
+    },
+    {
+      "id": "image-audio-video-text-D128",
+      "input": "image-audio-video-text: text=\"describe both\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=128",
+      "dimensions": 128,
+      "cosine": 0.99995296659,
+      "l2_norm": 1.00000001018,
+      "prompt_tokens": 533,
+      "pass": true
+    },
+    {
+      "id": "image-audio-video-text-D256",
+      "input": "image-audio-video-text: text=\"describe both\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=256",
+      "dimensions": 256,
+      "cosine": 0.999934933716,
+      "l2_norm": 1.00000000114,
+      "prompt_tokens": 533,
+      "pass": true
+    },
+    {
+      "id": "image-audio-video-text-D512",
+      "input": "image-audio-video-text: text=\"describe both\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=512",
+      "dimensions": 512,
+      "cosine": 0.999923523343,
+      "l2_norm": 0.999999992194,
+      "prompt_tokens": 533,
+      "pass": true
+    },
+    {
+      "id": "image-audio-video-text",
+      "input": "image-audio-video-text: text=\"describe both\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov",
+      "prompt": "describe both <|image|> <|audio|> <|video|>",
+      "reference_rows": 533,
+      "expected_function": "embed_768",
+      "expected_bucket_tokens": 768,
+      "http_status": 200,
+      "prompt_tokens": 533,
+      "original_tokens": 533,
+      "function": "embed_768",
+      "bucket_tokens": 768,
+      "truncated": false,
+      "l2_norm": 1.00000000826,
+      "cosine_768": 0.999923322764,
+      "elapsed_ms": 81499.459708,
+      "pass_768": true,
+      "mrl_cosine": {
+        "128": 0.99995296659,
+        "256": 0.999934933716,
+        "512": 0.999923523343
+      }
+    },
+    {
+      "id": "image-audio-video-explicit-order-D128",
+      "input": "image-audio-video-explicit-order: text=\"before <|video|> middle <|audio|> after <|image|>\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=128",
+      "dimensions": 128,
+      "cosine": 0.999955148562,
+      "l2_norm": 1.00000000124,
+      "prompt_tokens": 534,
+      "pass": true
+    },
+    {
+      "id": "image-audio-video-explicit-order-D256",
+      "input": "image-audio-video-explicit-order: text=\"before <|video|> middle <|audio|> after <|image|>\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=256",
+      "dimensions": 256,
+      "cosine": 0.999933641882,
+      "l2_norm": 1.00000000822,
+      "prompt_tokens": 534,
+      "pass": true
+    },
+    {
+      "id": "image-audio-video-explicit-order-D512",
+      "input": "image-audio-video-explicit-order: text=\"before <|video|> middle <|audio|> after <|image|>\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=512",
+      "dimensions": 512,
+      "cosine": 0.99992409891,
+      "l2_norm": 0.999999998651,
+      "prompt_tokens": 534,
+      "pass": true
+    },
+    {
+      "id": "image-audio-video-explicit-order",
+      "input": "image-audio-video-explicit-order: text=\"before <|video|> middle <|audio|> after <|image|>\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov",
+      "prompt": "before <|video|> middle <|audio|> after <|image|>",
+      "reference_rows": 534,
+      "expected_function": "embed_768",
+      "expected_bucket_tokens": 768,
+      "http_status": 200,
+      "prompt_tokens": 534,
+      "original_tokens": 534,
+      "function": "embed_768",
+      "bucket_tokens": 768,
+      "truncated": false,
+      "l2_norm": 0.999999992116,
+      "cosine_768": 0.999922753451,
+      "elapsed_ms": 746.132042,
+      "pass_768": true,
+      "mrl_cosine": {
+        "128": 0.999955148562,
+        "256": 0.999933641882,
+        "512": 0.99992409891
+      }
+    },
+    {
+      "id": "audio-video-text-D128",
+      "input": "audio-video-text: text=\"moving bars with a steady tone\"; audio=tone1k_1.6s.wav; video=video_motion_tone_audio_2s.mov; dimensions=128",
+      "dimensions": 128,
+      "cosine": 0.999913754771,
+      "l2_norm": 1.00000001373,
+      "prompt_tokens": 298,
+      "pass": true
+    },
+    {
+      "id": "audio-video-text-D256",
+      "input": "audio-video-text: text=\"moving bars with a steady tone\"; audio=tone1k_1.6s.wav; video=video_motion_tone_audio_2s.mov; dimensions=256",
+      "dimensions": 256,
+      "cosine": 0.999866630397,
+      "l2_norm": 1.00000000189,
+      "prompt_tokens": 298,
+      "pass": true
+    },
+    {
+      "id": "audio-video-text-D512",
+      "input": "audio-video-text: text=\"moving bars with a steady tone\"; audio=tone1k_1.6s.wav; video=video_motion_tone_audio_2s.mov; dimensions=512",
+      "dimensions": 512,
+      "cosine": 0.99984162161,
+      "l2_norm": 0.999999991978,
+      "prompt_tokens": 298,
+      "pass": true
+    },
+    {
+      "id": "audio-video-text",
+      "input": "audio-video-text: text=\"moving bars with a steady tone\"; audio=tone1k_1.6s.wav; video=video_motion_tone_audio_2s.mov",
+      "prompt": "moving bars with a steady tone <|audio|> <|video|>",
+      "reference_rows": 298,
+      "expected_function": "embed_512",
+      "expected_bucket_tokens": 512,
+      "http_status": 200,
+      "prompt_tokens": 298,
+      "original_tokens": 298,
+      "function": "embed_512",
+      "bucket_tokens": 512,
+      "truncated": false,
+      "l2_norm": 1.0000000029,
+      "cosine_768": 0.999838535829,
+      "elapsed_ms": 371.105083,
+      "pass_768": true,
+      "mrl_cosine": {
+        "128": 0.999913754771,
+        "256": 0.999866630397,
+        "512": 0.99984162161
+      }
+    },
+    {
+      "id": "use-audio-in-video-text-D128",
+      "input": "use-audio-in-video-text: text=\"watch and listen\"; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true; dimensions=128",
+      "dimensions": 128,
+      "cosine": 0.999928354291,
+      "l2_norm": 1.00000000634,
+      "prompt_tokens": 305,
+      "pass": true
+    },
+    {
+      "id": "use-audio-in-video-text-D256",
+      "input": "use-audio-in-video-text: text=\"watch and listen\"; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true; dimensions=256",
+      "dimensions": 256,
+      "cosine": 0.999884364925,
+      "l2_norm": 0.999999995176,
+      "prompt_tokens": 305,
+      "pass": true
+    },
+    {
+      "id": "use-audio-in-video-text-D512",
+      "input": "use-audio-in-video-text: text=\"watch and listen\"; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true; dimensions=512",
+      "dimensions": 512,
+      "cosine": 0.999876343078,
+      "l2_norm": 1.00000000001,
+      "prompt_tokens": 305,
+      "pass": true
+    },
+    {
+      "id": "use-audio-in-video-text",
+      "input": "use-audio-in-video-text: text=\"watch and listen\"; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true",
+      "prompt": "watch and listen <|video|> <|audio|>",
+      "reference_rows": 305,
+      "expected_function": "embed_512",
+      "expected_bucket_tokens": 512,
+      "http_status": 200,
+      "prompt_tokens": 305,
+      "original_tokens": 305,
+      "function": "embed_512",
+      "bucket_tokens": 512,
+      "truncated": false,
+      "l2_norm": 1.00000000647,
+      "cosine_768": 0.999872973783,
+      "elapsed_ms": 357.856625,
+      "pass_768": true,
+      "mrl_cosine": {
+        "128": 0.999928354291,
+        "256": 0.999884364925,
+        "512": 0.999876343078
+      }
+    },
+    {
+      "id": "audio-only-tone440-D128",
+      "input": "audio-only-tone440: text=<none>; audio=tone440_0.8s.wav; dimensions=128",
+      "dimensions": 128,
+      "cosine": 0.999991230475,
+      "l2_norm": 0.999999982533,
+      "prompt_tokens": 24,
+      "pass": true
+    },
+    {
+      "id": "audio-only-tone440-D256",
+      "input": "audio-only-tone440: text=<none>; audio=tone440_0.8s.wav; dimensions=256",
+      "dimensions": 256,
+      "cosine": 0.99998268523,
+      "l2_norm": 1.00000000327,
+      "prompt_tokens": 24,
+      "pass": true
+    },
+    {
+      "id": "audio-only-tone440-D512",
+      "input": "audio-only-tone440: text=<none>; audio=tone440_0.8s.wav; dimensions=512",
+      "dimensions": 512,
+      "cosine": 0.999980878685,
+      "l2_norm": 0.999999996697,
+      "prompt_tokens": 24,
+      "pass": true
+    },
+    {
+      "id": "audio-only-tone440",
+      "input": "audio-only-tone440: text=<none>; audio=tone440_0.8s.wav",
+      "prompt": "<|audio|>",
+      "reference_rows": 24,
+      "expected_function": "embed_64",
+      "expected_bucket_tokens": 64,
+      "http_status": 200,
+      "prompt_tokens": 24,
+      "original_tokens": 24,
+      "function": "embed_64",
+      "bucket_tokens": 64,
+      "truncated": false,
+      "l2_norm": 1.00000000399,
+      "cosine_768": 0.999980210278,
+      "elapsed_ms": 62.251083,
+      "pass_768": true,
+      "mrl_cosine": {
+        "128": 0.999991230475,
+        "256": 0.99998268523,
+        "512": 0.999980878685
+      }
+    },
+    {
+      "id": "image-audio-long-text-D128",
+      "input": "image-audio-long-text: text=\"red green blue yellow black white red green blue yellow black white red green blue yellow black whit...(5779 chars)\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128",
+      "dimensions": 128,
+      "cosine": 0.99996994445,
+      "l2_norm": 1.00000000119,
+      "prompt_tokens": 1304,
+      "pass": true
+    },
+    {
+      "id": "image-audio-long-text-D256",
+      "input": "image-audio-long-text: text=\"red green blue yellow black white red green blue yellow black white red green blue yellow black whit...(5779 chars)\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256",
+      "dimensions": 256,
+      "cosine": 0.999954036868,
+      "l2_norm": 1.00000000062,
+      "prompt_tokens": 1304,
+      "pass": true
+    },
+    {
+      "id": "image-audio-long-text-D512",
+      "input": "image-audio-long-text: text=\"red green blue yellow black white red green blue yellow black white red green blue yellow black whit...(5779 chars)\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512",
+      "dimensions": 512,
+      "cosine": 0.999941833868,
+      "l2_norm": 1.00000000333,
+      "prompt_tokens": 1304,
+      "pass": true
+    },
+    {
+      "id": "image-audio-long-text",
+      "input": "image-audio-long-text: text=\"red green blue yellow black white red green blue yellow black white red green blue yellow black whit...(5779 chars)\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "prompt": "red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow black white red green blue yellow ...(long text case)",
+      "reference_rows": 1304,
+      "expected_function": "winp1536_b512",
+      "expected_bucket_tokens": 1536,
+      "http_status": 200,
+      "prompt_tokens": 1304,
+      "original_tokens": 1304,
+      "function": "winp1536_b512",
+      "bucket_tokens": 1536,
+      "truncated": false,
+      "l2_norm": 1.00000000145,
+      "cosine_768": 0.999938958929,
+      "elapsed_ms": 36439.941709,
+      "pass_768": true,
+      "mrl_cosine": {
+        "128": 0.99996994445,
+        "256": 0.999954036868,
+        "512": 0.999941833868
+      }
+    },
+    {
+      "id": "exact-full-290",
+      "input": "describe both one two three four <|image|> <|audio|>; rows=290; -c 290",
+      "expected_prompt_tokens": 290,
+      "prompt_tokens": 290,
+      "truncated": false,
+      "cosine_768": 0.999970153563,
+      "over_limit_status": 400,
+      "over_limit_error": "{\"error\":\"multimodal input is too long: 291 evaluated tokens exceeds the configured 290-token context limit; start the service with --allow-truncate to explicitly truncate text tokens (media soft tokens and their paired markers are never truncated)\"}"
+    },
+    {
+      "id": "explicit-truncate-290-to-288",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; -c 288 --allow-truncate",
+      "original_rows": 290,
+      "evaluated_rows": 288,
+      "truncated": true,
+      "function": "embed_512",
+      "bucket_tokens": 512,
+      "cosine_768_official_truncated_2": 0.999972794228,
+      "max_abs_vs_direct_shorter_prompt": 0
+    },
+    {
+      "id": "explicit-truncate-290-to-protected-283",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; -c 283 --allow-truncate",
+      "original_rows": 290,
+      "evaluated_rows": 283,
+      "truncated": true,
+      "function": "embed_512",
+      "bucket_tokens": 512,
+      "cosine_768_official_protected_283": 0.999972483874,
+      "max_abs_vs_direct_bare_prompt": 0,
+      "protected_overflow_status": 400,
+      "protected_overflow_error": "{\"error\":\"multimodal input exceeds the configured 283-token context limit even after truncating every text token: media soft tokens and their paired markers require at least 337 evaluated tokens and are never truncated\"}"
+    }
+  ],
+  "records": [
+    {
+      "id": "T38-CLI-HELP",
+      "title": "--help documents shared media context and truncation protection",
+      "input": "ghost-ane-embed --help",
+      "expected": "exit 0; mentions Shared media context (T38), use_audio_in_video audio track, never truncated, --allow-truncate",
+      "actual": "exit=0",
+      "pass": true
+    },
+    {
+      "id": "T38-SETUP-FARMS",
+      "title": "read-only sources materialized into private temporary model farms",
+      "input": "/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane + /Volumes/外挂/cache/t36-test-model",
+      "expected": "text-only, text+vision+audio (both), vision-only dirs with hardlinks/copies",
+      "actual": "both=/tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-both; text_only=/tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-text-only; vision_only=/tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-vision-only",
+      "pass": true
+    },
+    {
+      "id": "T38-SETUP-CACHE",
+      "title": "warm cache trees cloned to private cache (shared sources never written)",
+      "input": "/Volumes/外挂/cache/ghostane-wave5-main-cache + /Volumes/外挂/cache/t36-test-cache -> /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache",
+      "expected": "cache clone contains coreml + coreml_audio (read-only sources untouched)",
+      "actual": "cloned",
+      "pass": true
+    },
+    {
+      "id": "T38-SETUP-SEED",
+      "title": "compiled text artifact seeded for each private model farm cache key (when warm cache is supplied)",
+      "input": "coreml_cache manifest/source fingerprint -> combined, text-only, vision-only keys",
+      "expected": "all three private cache keys have validated manifests",
+      "actual": "warm_cache_supplied=yes; both=yes; text_only=yes; vision_only=yes",
+      "pass": true
+    },
+    {
+      "id": "T38-A-READY",
+      "title": "service becomes ready (default)",
+      "input": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed -m /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-both --cache-dir /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache --metrics",
+      "expected": "/health 200 ok within 900000 ms",
+      "actual": "ready=yes; ready_ms=38740.6",
+      "pass": true
+    },
+    {
+      "id": "T38-A-TEXT-BEFORE",
+      "title": "plain text works before mixed media on the same instance",
+      "input": "{\"input\":\"hello world\"}",
+      "expected": "HTTP 200 prompt_tokens=4",
+      "actual": "HTTP 200 body_prefix={\"model\":\"embeddinggemma-2\",\"dimensions\":768,\"normalization\":\"l2\",\"requested_quant\":\"original\",\"source_dtype\":\"fp16-mlpr",
+      "pass": true
+    },
+    {
+      "id": "T38-A-REF-image-audio-text-full",
+      "title": "official FP32 mixed-modality reference for image-audio-text-full (768d)",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "expected": "HTTP 200; prompt_tokens=original_tokens=290; function=embed_512; truncated=false; finite; L2 norm ~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999995 cosine_vs_official=0.999970154 elapsed_ms=84822.6",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-text-full-D128",
+      "title": "MRL leading-128 renormalized official reference for image-audio-text-full",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128",
+      "expected": "HTTP 200; dimensions=128; prompt_tokens=290; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=128 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000011 cosine_vs_official-MRL128=0.999981429",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-text-full-D256",
+      "title": "MRL leading-256 renormalized official reference for image-audio-text-full",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256",
+      "expected": "HTTP 200; dimensions=256; prompt_tokens=290; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=256 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000001 cosine_vs_official-MRL256=0.999973452",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-text-full-D512",
+      "title": "MRL leading-512 renormalized official reference for image-audio-text-full",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512",
+      "expected": "HTTP 200; dimensions=512; prompt_tokens=290; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=512 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999999 cosine_vs_official-MRL512=0.999970465",
+      "pass": true
+    },
+    {
+      "id": "T38-A-REF-image-audio-text-truncated-3",
+      "title": "official FP32 mixed-modality reference for image-audio-text-truncated-3 (768d)",
+      "input": "image-audio-text-truncated-3: text=\"describe both one\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "expected": "HTTP 200; prompt_tokens=original_tokens=287; function=embed_512; truncated=false; finite; L2 norm ~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=287 total_tokens=287 original_tokens=287 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999998 cosine_vs_official=0.999975888 elapsed_ms=462.3",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-text-truncated-3-D128",
+      "title": "MRL leading-128 renormalized official reference for image-audio-text-truncated-3",
+      "input": "image-audio-text-truncated-3: text=\"describe both one\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128",
+      "expected": "HTTP 200; dimensions=128; prompt_tokens=287; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=128 prompt_tokens=287 total_tokens=287 original_tokens=287 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999995 cosine_vs_official-MRL128=0.999985063",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-text-truncated-3-D256",
+      "title": "MRL leading-256 renormalized official reference for image-audio-text-truncated-3",
+      "input": "image-audio-text-truncated-3: text=\"describe both one\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256",
+      "expected": "HTTP 200; dimensions=256; prompt_tokens=287; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=256 prompt_tokens=287 total_tokens=287 original_tokens=287 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000005 cosine_vs_official-MRL256=0.999979793",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-text-truncated-3-D512",
+      "title": "MRL leading-512 renormalized official reference for image-audio-text-truncated-3",
+      "input": "image-audio-text-truncated-3: text=\"describe both one\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512",
+      "expected": "HTTP 200; dimensions=512; prompt_tokens=287; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=512 prompt_tokens=287 total_tokens=287 original_tokens=287 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000003 cosine_vs_official-MRL512=0.999976670",
+      "pass": true
+    },
+    {
+      "id": "T38-A-REF-image-audio-text-truncated-2",
+      "title": "official FP32 mixed-modality reference for image-audio-text-truncated-2 (768d)",
+      "input": "image-audio-text-truncated-2: text=\"describe both one two\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "expected": "HTTP 200; prompt_tokens=original_tokens=288; function=embed_512; truncated=false; finite; L2 norm ~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=288 total_tokens=288 original_tokens=288 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000006 cosine_vs_official=0.999972794 elapsed_ms=464.2",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-text-truncated-2-D128",
+      "title": "MRL leading-128 renormalized official reference for image-audio-text-truncated-2",
+      "input": "image-audio-text-truncated-2: text=\"describe both one two\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128",
+      "expected": "HTTP 200; dimensions=128; prompt_tokens=288; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=128 prompt_tokens=288 total_tokens=288 original_tokens=288 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000013 cosine_vs_official-MRL128=0.999983425",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-text-truncated-2-D256",
+      "title": "MRL leading-256 renormalized official reference for image-audio-text-truncated-2",
+      "input": "image-audio-text-truncated-2: text=\"describe both one two\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256",
+      "expected": "HTTP 200; dimensions=256; prompt_tokens=288; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=256 prompt_tokens=288 total_tokens=288 original_tokens=288 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999999 cosine_vs_official-MRL256=0.999975910",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-text-truncated-2-D512",
+      "title": "MRL leading-512 renormalized official reference for image-audio-text-truncated-2",
+      "input": "image-audio-text-truncated-2: text=\"describe both one two\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512",
+      "expected": "HTTP 200; dimensions=512; prompt_tokens=288; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=512 prompt_tokens=288 total_tokens=288 original_tokens=288 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999993 cosine_vs_official-MRL512=0.999973272",
+      "pass": true
+    },
+    {
+      "id": "T38-A-REF-image-audio-protected-only",
+      "title": "official FP32 mixed-modality reference for image-audio-protected-only (768d)",
+      "input": "image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "expected": "HTTP 200; prompt_tokens=original_tokens=283; function=embed_512; truncated=false; finite; L2 norm ~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=283 total_tokens=283 original_tokens=283 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999996 cosine_vs_official=0.999972484 elapsed_ms=462.6",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-protected-only-D128",
+      "title": "MRL leading-128 renormalized official reference for image-audio-protected-only",
+      "input": "image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128",
+      "expected": "HTTP 200; dimensions=128; prompt_tokens=283; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=128 prompt_tokens=283 total_tokens=283 original_tokens=283 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000006 cosine_vs_official-MRL128=0.999986711",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-protected-only-D256",
+      "title": "MRL leading-256 renormalized official reference for image-audio-protected-only",
+      "input": "image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256",
+      "expected": "HTTP 200; dimensions=256; prompt_tokens=283; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=256 prompt_tokens=283 total_tokens=283 original_tokens=283 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000003 cosine_vs_official-MRL256=0.999980003",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-protected-only-D512",
+      "title": "MRL leading-512 renormalized official reference for image-audio-protected-only",
+      "input": "image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512",
+      "expected": "HTTP 200; dimensions=512; prompt_tokens=283; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=512 prompt_tokens=283 total_tokens=283 original_tokens=283 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000000 cosine_vs_official-MRL512=0.999973545",
+      "pass": true
+    },
+    {
+      "id": "T38-A-REF-image-audio-video-text",
+      "title": "official FP32 mixed-modality reference for image-audio-video-text (768d)",
+      "input": "image-audio-video-text: text=\"describe both\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov",
+      "expected": "HTTP 200; prompt_tokens=original_tokens=533; function=embed_768; truncated=false; finite; L2 norm ~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=533 total_tokens=533 original_tokens=533 function=embed_768 bucket_tokens=768 truncated=false l2_norm=1.000000008 cosine_vs_official=0.999923323 elapsed_ms=81499.5",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-video-text-D128",
+      "title": "MRL leading-128 renormalized official reference for image-audio-video-text",
+      "input": "image-audio-video-text: text=\"describe both\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=128",
+      "expected": "HTTP 200; dimensions=128; prompt_tokens=533; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=128 prompt_tokens=533 total_tokens=533 original_tokens=533 function=embed_768 bucket_tokens=768 truncated=false l2_norm=1.000000010 cosine_vs_official-MRL128=0.999952967",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-video-text-D256",
+      "title": "MRL leading-256 renormalized official reference for image-audio-video-text",
+      "input": "image-audio-video-text: text=\"describe both\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=256",
+      "expected": "HTTP 200; dimensions=256; prompt_tokens=533; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=256 prompt_tokens=533 total_tokens=533 original_tokens=533 function=embed_768 bucket_tokens=768 truncated=false l2_norm=1.000000001 cosine_vs_official-MRL256=0.999934934",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-video-text-D512",
+      "title": "MRL leading-512 renormalized official reference for image-audio-video-text",
+      "input": "image-audio-video-text: text=\"describe both\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=512",
+      "expected": "HTTP 200; dimensions=512; prompt_tokens=533; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=512 prompt_tokens=533 total_tokens=533 original_tokens=533 function=embed_768 bucket_tokens=768 truncated=false l2_norm=0.999999992 cosine_vs_official-MRL512=0.999923523",
+      "pass": true
+    },
+    {
+      "id": "T38-A-REF-image-audio-video-explicit-order",
+      "title": "official FP32 mixed-modality reference for image-audio-video-explicit-order (768d)",
+      "input": "image-audio-video-explicit-order: text=\"before <|video|> middle <|audio|> after <|image|>\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov",
+      "expected": "HTTP 200; prompt_tokens=original_tokens=534; function=embed_768; truncated=false; finite; L2 norm ~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=534 total_tokens=534 original_tokens=534 function=embed_768 bucket_tokens=768 truncated=false l2_norm=0.999999992 cosine_vs_official=0.999922753 elapsed_ms=746.1",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-video-explicit-order-D128",
+      "title": "MRL leading-128 renormalized official reference for image-audio-video-explicit-order",
+      "input": "image-audio-video-explicit-order: text=\"before <|video|> middle <|audio|> after <|image|>\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=128",
+      "expected": "HTTP 200; dimensions=128; prompt_tokens=534; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=128 prompt_tokens=534 total_tokens=534 original_tokens=534 function=embed_768 bucket_tokens=768 truncated=false l2_norm=1.000000001 cosine_vs_official-MRL128=0.999955149",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-video-explicit-order-D256",
+      "title": "MRL leading-256 renormalized official reference for image-audio-video-explicit-order",
+      "input": "image-audio-video-explicit-order: text=\"before <|video|> middle <|audio|> after <|image|>\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=256",
+      "expected": "HTTP 200; dimensions=256; prompt_tokens=534; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=256 prompt_tokens=534 total_tokens=534 original_tokens=534 function=embed_768 bucket_tokens=768 truncated=false l2_norm=1.000000008 cosine_vs_official-MRL256=0.999933642",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-video-explicit-order-D512",
+      "title": "MRL leading-512 renormalized official reference for image-audio-video-explicit-order",
+      "input": "image-audio-video-explicit-order: text=\"before <|video|> middle <|audio|> after <|image|>\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; video=video_motion_tone_audio_2s.mov; dimensions=512",
+      "expected": "HTTP 200; dimensions=512; prompt_tokens=534; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=512 prompt_tokens=534 total_tokens=534 original_tokens=534 function=embed_768 bucket_tokens=768 truncated=false l2_norm=0.999999999 cosine_vs_official-MRL512=0.999924099",
+      "pass": true
+    },
+    {
+      "id": "T38-A-REF-audio-video-text",
+      "title": "official FP32 mixed-modality reference for audio-video-text (768d)",
+      "input": "audio-video-text: text=\"moving bars with a steady tone\"; audio=tone1k_1.6s.wav; video=video_motion_tone_audio_2s.mov",
+      "expected": "HTTP 200; prompt_tokens=original_tokens=298; function=embed_512; truncated=false; finite; L2 norm ~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=298 total_tokens=298 original_tokens=298 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000003 cosine_vs_official=0.999838536 elapsed_ms=371.1",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-audio-video-text-D128",
+      "title": "MRL leading-128 renormalized official reference for audio-video-text",
+      "input": "audio-video-text: text=\"moving bars with a steady tone\"; audio=tone1k_1.6s.wav; video=video_motion_tone_audio_2s.mov; dimensions=128",
+      "expected": "HTTP 200; dimensions=128; prompt_tokens=298; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=128 prompt_tokens=298 total_tokens=298 original_tokens=298 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000014 cosine_vs_official-MRL128=0.999913755",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-audio-video-text-D256",
+      "title": "MRL leading-256 renormalized official reference for audio-video-text",
+      "input": "audio-video-text: text=\"moving bars with a steady tone\"; audio=tone1k_1.6s.wav; video=video_motion_tone_audio_2s.mov; dimensions=256",
+      "expected": "HTTP 200; dimensions=256; prompt_tokens=298; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=256 prompt_tokens=298 total_tokens=298 original_tokens=298 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000002 cosine_vs_official-MRL256=0.999866630",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-audio-video-text-D512",
+      "title": "MRL leading-512 renormalized official reference for audio-video-text",
+      "input": "audio-video-text: text=\"moving bars with a steady tone\"; audio=tone1k_1.6s.wav; video=video_motion_tone_audio_2s.mov; dimensions=512",
+      "expected": "HTTP 200; dimensions=512; prompt_tokens=298; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=512 prompt_tokens=298 total_tokens=298 original_tokens=298 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999992 cosine_vs_official-MRL512=0.999841622",
+      "pass": true
+    },
+    {
+      "id": "T38-A-REF-use-audio-in-video-text",
+      "title": "official FP32 mixed-modality reference for use-audio-in-video-text (768d)",
+      "input": "use-audio-in-video-text: text=\"watch and listen\"; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true",
+      "expected": "HTTP 200; prompt_tokens=original_tokens=305; function=embed_512; truncated=false; finite; L2 norm ~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=305 total_tokens=305 original_tokens=305 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000006 cosine_vs_official=0.999872974 elapsed_ms=357.9",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-use-audio-in-video-text-D128",
+      "title": "MRL leading-128 renormalized official reference for use-audio-in-video-text",
+      "input": "use-audio-in-video-text: text=\"watch and listen\"; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true; dimensions=128",
+      "expected": "HTTP 200; dimensions=128; prompt_tokens=305; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=128 prompt_tokens=305 total_tokens=305 original_tokens=305 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000006 cosine_vs_official-MRL128=0.999928354",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-use-audio-in-video-text-D256",
+      "title": "MRL leading-256 renormalized official reference for use-audio-in-video-text",
+      "input": "use-audio-in-video-text: text=\"watch and listen\"; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true; dimensions=256",
+      "expected": "HTTP 200; dimensions=256; prompt_tokens=305; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=256 prompt_tokens=305 total_tokens=305 original_tokens=305 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999995 cosine_vs_official-MRL256=0.999884365",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-use-audio-in-video-text-D512",
+      "title": "MRL leading-512 renormalized official reference for use-audio-in-video-text",
+      "input": "use-audio-in-video-text: text=\"watch and listen\"; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true; dimensions=512",
+      "expected": "HTTP 200; dimensions=512; prompt_tokens=305; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=512 prompt_tokens=305 total_tokens=305 original_tokens=305 function=embed_512 bucket_tokens=512 truncated=false l2_norm=1.000000000 cosine_vs_official-MRL512=0.999876343",
+      "pass": true
+    },
+    {
+      "id": "T38-A-REF-audio-only-tone440",
+      "title": "official FP32 mixed-modality reference for audio-only-tone440 (768d)",
+      "input": "audio-only-tone440: text=<none>; audio=tone440_0.8s.wav",
+      "expected": "HTTP 200; prompt_tokens=original_tokens=24; function=embed_64; truncated=false; finite; L2 norm ~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=24 total_tokens=24 original_tokens=24 function=embed_64 bucket_tokens=64 truncated=false l2_norm=1.000000004 cosine_vs_official=0.999980210 elapsed_ms=62.3",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-audio-only-tone440-D128",
+      "title": "MRL leading-128 renormalized official reference for audio-only-tone440",
+      "input": "audio-only-tone440: text=<none>; audio=tone440_0.8s.wav; dimensions=128",
+      "expected": "HTTP 200; dimensions=128; prompt_tokens=24; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=128 prompt_tokens=24 total_tokens=24 original_tokens=24 function=embed_64 bucket_tokens=64 truncated=false l2_norm=0.999999983 cosine_vs_official-MRL128=0.999991230",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-audio-only-tone440-D256",
+      "title": "MRL leading-256 renormalized official reference for audio-only-tone440",
+      "input": "audio-only-tone440: text=<none>; audio=tone440_0.8s.wav; dimensions=256",
+      "expected": "HTTP 200; dimensions=256; prompt_tokens=24; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=256 prompt_tokens=24 total_tokens=24 original_tokens=24 function=embed_64 bucket_tokens=64 truncated=false l2_norm=1.000000003 cosine_vs_official-MRL256=0.999982685",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-audio-only-tone440-D512",
+      "title": "MRL leading-512 renormalized official reference for audio-only-tone440",
+      "input": "audio-only-tone440: text=<none>; audio=tone440_0.8s.wav; dimensions=512",
+      "expected": "HTTP 200; dimensions=512; prompt_tokens=24; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=512 prompt_tokens=24 total_tokens=24 original_tokens=24 function=embed_64 bucket_tokens=64 truncated=false l2_norm=0.999999997 cosine_vs_official-MRL512=0.999980879",
+      "pass": true
+    },
+    {
+      "id": "T38-A-REF-image-audio-long-text",
+      "title": "official FP32 mixed-modality reference for image-audio-long-text (768d)",
+      "input": "image-audio-long-text: text=\"red green blue yellow black white red green blue yellow black white red green blue yellow black whit...(5779 chars)\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "expected": "HTTP 200; prompt_tokens=original_tokens=1304; function=winp1536_b512; truncated=false; finite; L2 norm ~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=1304 total_tokens=1304 original_tokens=1304 function=winp1536_b512 bucket_tokens=1536 truncated=false l2_norm=1.000000001 cosine_vs_official=0.999938959 elapsed_ms=36439.9",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-long-text-D128",
+      "title": "MRL leading-128 renormalized official reference for image-audio-long-text",
+      "input": "image-audio-long-text: text=\"red green blue yellow black white red green blue yellow black white red green blue yellow black whit...(5779 chars)\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=128",
+      "expected": "HTTP 200; dimensions=128; prompt_tokens=1304; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=128 prompt_tokens=1304 total_tokens=1304 original_tokens=1304 function=winp1536_b512 bucket_tokens=1536 truncated=false l2_norm=1.000000001 cosine_vs_official-MRL128=0.999969944",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-long-text-D256",
+      "title": "MRL leading-256 renormalized official reference for image-audio-long-text",
+      "input": "image-audio-long-text: text=\"red green blue yellow black white red green blue yellow black white red green blue yellow black whit...(5779 chars)\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=256",
+      "expected": "HTTP 200; dimensions=256; prompt_tokens=1304; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=256 prompt_tokens=1304 total_tokens=1304 original_tokens=1304 function=winp1536_b512 bucket_tokens=1536 truncated=false l2_norm=1.000000001 cosine_vs_official-MRL256=0.999954037",
+      "pass": true
+    },
+    {
+      "id": "T38-A-MRL-image-audio-long-text-D512",
+      "title": "MRL leading-512 renormalized official reference for image-audio-long-text",
+      "input": "image-audio-long-text: text=\"red green blue yellow black white red green blue yellow black white red green blue yellow black whit...(5779 chars)\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; dimensions=512",
+      "expected": "HTTP 200; dimensions=512; prompt_tokens=1304; finite L2~1; cosine>=0.999",
+      "actual": "HTTP 200 dims=512 prompt_tokens=1304 total_tokens=1304 original_tokens=1304 function=winp1536_b512 bucket_tokens=1536 truncated=false l2_norm=1.000000003 cosine_vs_official-MRL512=0.999941834",
+      "pass": true
+    },
+    {
+      "id": "T38-A-REMOTE-MIXED-400",
+      "title": "remote media in a mixed sample is rejected before backend",
+      "input": "input:{image:http://example.com/a.png, audio:tone440_0.8s.wav}",
+      "expected": "HTTP 400 naming remote URL and never downloads; no data vector",
+      "actual": "HTTP 400 body={\"error\":\"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI\"}",
+      "pass": true
+    },
+    {
+      "id": "T38-A-REPEAT-STABLE",
+      "title": "same mixed sample after other modalities and rejections returns identical vector",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "expected": "HTTP 200; cosine>=0.999999; max_abs<=1e-5",
+      "actual": "HTTP 200 dims=768 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false cosine=1.000000000 max_abs=0.000000000",
+      "pass": true
+    },
+    {
+      "id": "T38-A-TEXT-AFTER",
+      "title": "plain text response is unchanged after mixed-media requests on the same instance",
+      "input": "{\"input\":\"hello world\"}",
+      "expected": "HTTP 200 byte-identical to pre-media text response",
+      "actual": "HTTP 200 identical=yes",
+      "pass": true
+    },
+    {
+      "id": "T38-A-SHUTDOWN",
+      "title": "service exits cleanly on SIGTERM (exact child pid 50213)",
+      "input": "SIGTERM to exact child pid",
+      "expected": "exit code 0",
+      "actual": "exit status 0",
+      "pass": true
+    },
+    {
+      "id": "T38-B-READY",
+      "title": "service becomes ready (c290)",
+      "input": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed -m /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-both --cache-dir /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache -c",
+      "expected": "/health 200 ok within 900000 ms",
+      "actual": "ready=yes; ready_ms=38573.4",
+      "pass": true
+    },
+    {
+      "id": "T38-B-EXACT-FULL",
+      "title": "context limit 290 accepts an exactly-full 290-row mixed sample",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "expected": "HTTP 200; prompt_tokens=original_tokens=290; truncated=false; function=embed_512; cosine>=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false l2_norm=0.999999995 cosine_vs_official=0.999970154",
+      "pass": true
+    },
+    {
+      "id": "T38-B-OVER-LIMIT-400",
+      "title": "291-row mixed sample exceeds -c 290 and is rejected without a vector",
+      "input": "text=\"describe both one two three four five\" (7 tokens + one separator + 2 placeholders + bos/eos -> 291 rows); image=gradient PNG; audio=tone440",
+      "expected": "HTTP 400 containing 291, 290, --allow-truncate, never truncated; no data/vector",
+      "actual": "HTTP 400 body={\"error\":\"multimodal input is too long: 291 evaluated tokens exceeds the configured 290-token context limit; start the service with --allow-truncate to explicitly truncate text tokens (media soft tokens and their paired markers are never truncated)\"}",
+      "pass": true
+    },
+    {
+      "id": "T38-B-OVER-RECOVER",
+      "title": "exact-full sample recovers identically immediately after 400 rejection",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "expected": "HTTP 200; prompt_tokens=290; vector identical to pre-rejection exact-full response (cosine>=0.999999)",
+      "actual": "HTTP 200 dims=768 prompt_tokens=290 total_tokens=290 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=false cosine=1.000000000",
+      "pass": true
+    },
+    {
+      "id": "T38-B-SHUTDOWN",
+      "title": "service exits cleanly on SIGTERM (exact child pid 51324)",
+      "input": "SIGTERM to exact child pid",
+      "expected": "exit code 0",
+      "actual": "exit status 0",
+      "pass": true
+    },
+    {
+      "id": "T38-C-READY",
+      "title": "service becomes ready (c288-allow-truncate)",
+      "input": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed -m /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-both --cache-dir /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache -c",
+      "expected": "/health 200 ok within 900000 ms",
+      "actual": "ready=yes; ready_ms=38546.8",
+      "pass": true
+    },
+    {
+      "id": "T38-C-EXPLICIT-TRUNCATE-2",
+      "title": "explicit truncation drops two trailing text tokens; media blocks stay paired",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; -c 288 --allow-truncate",
+      "expected": "HTTP 200; prompt_tokens=288; original_tokens=290; truncated=true; function=embed_512; cosine vs official 288-row truncated-2 prompt >=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=288 total_tokens=288 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=true l2_norm=1.000000006 cosine_vs_official-288=0.999972794",
+      "pass": true
+    },
+    {
+      "id": "T38-C-TRUNCATED-EQUALS-SHORTER",
+      "title": "explicitly truncated full prompt equals sending the shorter canonical prompt directly",
+      "input": "image-audio-text-truncated-2: text=\"describe both one two\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "expected": "truncated full: 288 rows/truncated=true equals direct shorter: 288 rows/truncated=false; max_abs<=1e-5; cosine>=0.999",
+      "actual": "truncated=HTTP 200 dims=768 prompt_tokens=288 total_tokens=288 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=true | direct=HTTP 200 dims=768 prompt_tokens=288 total_tokens=288 original_tokens=288 function=embed_512 bucket_tokens=512 truncated=false cosine=0.999972794 max_abs=0.000000000",
+      "pass": true
+    },
+    {
+      "id": "T38-C-SHUTDOWN",
+      "title": "service exits cleanly on SIGTERM (exact child pid 53129)",
+      "input": "SIGTERM to exact child pid",
+      "expected": "exit code 0",
+      "actual": "exit status 0",
+      "pass": true
+    },
+    {
+      "id": "T38-D-READY",
+      "title": "service becomes ready (c283-allow-truncate)",
+      "input": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed -m /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-both --cache-dir /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache -c",
+      "expected": "/health 200 ok within 900000 ms",
+      "actual": "ready=yes; ready_ms=39439.6",
+      "pass": true
+    },
+    {
+      "id": "T38-D-TRUNCATE-TO-PROTECTED",
+      "title": "deep explicit truncation removes all text but keeps every media soft token and marker",
+      "input": "image-audio-text-full: text=\"describe both one two three four\"; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav; -c 283 --allow-truncate",
+      "expected": "HTTP 200; prompt_tokens=283; original_tokens=290; truncated=true; function=embed_512; cosine vs official 283-row bare <|image|> <|audio|> >=0.999",
+      "actual": "HTTP 200 dims=768 prompt_tokens=283 total_tokens=283 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=true l2_norm=0.999999996 cosine_vs_official-283=0.999972484",
+      "pass": true
+    },
+    {
+      "id": "T38-D-PROTECTED-EQUALS-BARE",
+      "title": "deeply truncated full prompt equals the canonical bare image+audio sample",
+      "input": "image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "expected": "direct bare sample: 283 rows/truncated=false; max_abs<=1e-5 vs deep truncated; cosine>=0.999",
+      "actual": "deep=HTTP 200 dims=768 prompt_tokens=283 total_tokens=283 original_tokens=290 function=embed_512 bucket_tokens=512 truncated=true | direct=HTTP 200 dims=768 prompt_tokens=283 total_tokens=283 original_tokens=283 function=embed_512 bucket_tokens=512 truncated=false cosine=0.999972484 max_abs=0.000000000",
+      "pass": true
+    },
+    {
+      "id": "T38-D-PROTECTED-OVERFLOW-400",
+      "title": "media blocks alone exceeding the limit are rejected, never silently truncated",
+      "input": "image=landscape JPEG (264 soft tokens -> 266 rows incl markers); audio=speech.wav (67 soft -> 69 rows); bos/eos=2 -> 337 protected rows; text removable; -c 283 --allow-truncate",
+      "expected": "HTTP 400 naming 337 protected rows, 283 context limit and never truncated; no data/vector",
+      "actual": "HTTP 400 body={\"error\":\"multimodal input exceeds the configured 283-token context limit even after truncating every text token: media soft tokens and their paired markers require at least 337 evaluated tokens and are never truncated\"}",
+      "pass": true
+    },
+    {
+      "id": "T38-D-PROTECTED-RECOVER",
+      "title": "valid sample recovers identically after protected-overflow rejection",
+      "input": "image-audio-protected-only: text=<none>; image=vision_gradient_96x96.png; audio=tone440_0.8s.wav",
+      "expected": "HTTP 200; prompt_tokens=283; cosine>=0.999999 vs pre-rejection bare sample",
+      "actual": "HTTP 200 dims=768 prompt_tokens=283 total_tokens=283 original_tokens=283 function=embed_512 bucket_tokens=512 truncated=false cosine=1.000000000",
+      "pass": true
+    },
+    {
+      "id": "T38-D-SHUTDOWN",
+      "title": "service exits cleanly on SIGTERM (exact child pid 53467)",
+      "input": "SIGTERM to exact child pid",
+      "expected": "exit code 0",
+      "actual": "exit status 0",
+      "pass": true
+    },
+    {
+      "id": "T38-E-READY",
+      "title": "service becomes ready (text-only)",
+      "input": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed -m /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-text-only --cache-dir /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache",
+      "expected": "/health 200 ok within 900000 ms",
+      "actual": "ready=yes; ready_ms=38947.9",
+      "pass": true
+    },
+    {
+      "id": "T38-E-MISSING-VISION-MIXED-501",
+      "title": "mixed image+audio on a text-only instance returns explicit 501 for the missing vision tower",
+      "input": "text-only model dir; image=gradient PNG; audio=tone440",
+      "expected": "HTTP 501 naming image input not available and vision resources; no data",
+      "actual": "HTTP 501 body={\"error\":\"image input is not available: this model instance has no vision resources (EmbeddingGemma2Vision.mlpackage and position_embeddings.f16). Start with -m <model-dir> containing the vision pack or pass -mm/--mmproj <path>; text-only requests remain fully available\"}",
+      "pass": true
+    },
+    {
+      "id": "T38-E-MISSING-AUDIO-501",
+      "title": "audio-only request on a text-only instance returns explicit 501 for the missing audio tower",
+      "input": "text-only model dir; audio=tone440",
+      "expected": "HTTP 501 naming audio input not available; no data",
+      "actual": "HTTP 501 body={\"error\":\"audio input is not available: this model instance has no audio resources (EmbeddingGemma2Audio.mlpackage or convertible official audio_tower/embed_audio weights). Start with -m <model-dir> containing the audio pack, pass -mm/--mmproj <audio-package-dir>, or use raw official safetensors; text and image requests remain available where supported\"}",
+      "pass": true
+    },
+    {
+      "id": "T38-E-MISSING-AIV-501",
+      "title": "use_audio_in_video=true on a text-only instance returns explicit 501 without partial work",
+      "input": "text-only model dir; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true",
+      "expected": "HTTP 501 naming unavailable video vision resources; no data",
+      "actual": "HTTP 501 body={\"error\":\"video input is not available: this model instance has no vision resources (EmbeddingGemma2Vision.mlpackage with vision_140 and position_embeddings.f16). Start with -m <model-dir> containing the vision pack or pass -mm/--mmproj <path>; text-only requests remain fully available\"}",
+      "pass": true
+    },
+    {
+      "id": "T38-E-TEXT-RECOVER",
+      "title": "text-only instance keeps serving identical text after mixed-media 501 rejections",
+      "input": "{\"input\":\"hello world\"}",
+      "expected": "HTTP 200 byte-identical to pre-rejection text response",
+      "actual": "HTTP 200 identical=yes",
+      "pass": true
+    },
+    {
+      "id": "T38-E-SHUTDOWN",
+      "title": "service exits cleanly on SIGTERM (exact child pid 53785)",
+      "input": "SIGTERM to exact child pid",
+      "expected": "exit code 0",
+      "actual": "exit status 0",
+      "pass": true
+    },
+    {
+      "id": "T38-F-READY",
+      "title": "service becomes ready (vision-only)",
+      "input": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t38-shared-media-context/build/ghost-ane-embed -m /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/model-vision-only --cache-dir /tmp/ghostane-t38-tmp/ghostane-t38-blackbox-BOqVNX/cache",
+      "expected": "/health 200 ok within 900000 ms",
+      "actual": "ready=yes; ready_ms=39356.3",
+      "pass": true
+    },
+    {
+      "id": "T38-F-MISSING-AUDIO-MIXED-501",
+      "title": "mixed image+audio on a vision-only instance returns 501 for the missing audio tower before encoding",
+      "input": "vision-only model dir (no audio package); image=gradient PNG; audio=tone440",
+      "expected": "HTTP 501 naming audio input not available/no audio resources; no data",
+      "actual": "HTTP 501 body={\"error\":\"audio input is not available: this model instance has no audio resources (EmbeddingGemma2Audio.mlpackage or convertible official audio_tower/embed_audio weights). Start with -m <model-dir> containing the audio pack, pass -mm/--mmproj <audio-package-dir>, or use raw official safetensors; text and image requests remain available where supported\"}",
+      "pass": true
+    },
+    {
+      "id": "T38-F-MISSING-AUDIO-VIDEO-MIXED-501",
+      "title": "mixed audio+video on a vision-only instance returns 501 for audio even though video is available",
+      "input": "vision-only model dir; audio=tone440; video=video_motion_tone_audio_2s.mov",
+      "expected": "HTTP 501 naming audio input not available; no data",
+      "actual": "HTTP 501 body={\"error\":\"audio input is not available: this model instance has no audio resources (EmbeddingGemma2Audio.mlpackage or convertible official audio_tower/embed_audio weights). Start with -m <model-dir> containing the audio pack, pass -mm/--mmproj <audio-package-dir>, or use raw official safetensors; text and image requests remain available where supported\"}",
+      "pass": true
+    },
+    {
+      "id": "T38-F-MISSING-AUDIO-IN-VIDEO-501",
+      "title": "use_audio_in_video=true on a vision-only instance returns 501 because the audio track tower is missing",
+      "input": "vision-only model dir; video=video_motion_tone_audio_2s.mov; use_audio_in_video=true",
+      "expected": "HTTP 501 naming audio input not available; no data",
+      "actual": "HTTP 501 body={\"error\":\"audio input is not available: this model instance has no audio resources (EmbeddingGemma2Audio.mlpackage or convertible official audio_tower/embed_audio weights). Start with -m <model-dir> containing the audio pack, pass -mm/--mmproj <audio-package-dir>, or use raw official safetensors; text and image requests remain available where supported\"}",
+      "pass": true
+    },
+    {
+      "id": "T38-F-IMAGE-RECOVER",
+      "title": "valid image request recovers identically after missing-audio 501 rejections",
+      "input": "image=gradient PNG on vision-only instance",
+      "expected": "HTTP 200; cosine>=0.999999 vs pre-rejection image response",
+      "actual": "HTTP 200 dims=768 prompt_tokens=260 total_tokens=260 original_tokens=260 function=embed_512 bucket_tokens=512 truncated=false cosine=1.000000000",
+      "pass": true
+    },
+    {
+      "id": "T38-F-SHUTDOWN",
+      "title": "service exits cleanly on SIGTERM (exact child pid 54186)",
+      "input": "SIGTERM to exact child pid",
+      "expected": "exit code 0",
+      "actual": "exit status 0",
+      "pass": true
+    }
+  ],
+  "summary": {
+    "checks": 77,
+    "failures": 0,
+    "all_passed": true
+  }
+}
+

@@ -1014,23 +1014,20 @@ void LinearKernel::load_w8a16(const ane_w8a16::QuantizedWeight &weight, int spat
 }
 
 void LinearKernel::load_w8a8(const ane_w8a16::QuantizedWeight &effective_weight,
-                              const std::vector<std::uint16_t> &activation_scales_fp16,
-                              const SharedActivationKernel *shared_activation, int spatial_length,
-                              const std::string &tag, const std::string &library_path_override) {
+                             const std::vector<std::uint16_t> &activation_scales_fp16,
+                             const SharedActivationKernel *shared_activation, int spatial_length,
+                             const std::string &tag, const std::string &library_path_override) {
   if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
   const int input_features = effective_weight.input_features;
   const int output_features = effective_weight.output_features;
   if (spatial_length <= 0 || input_features <= 0 || output_features <= 0) {
     throw AneBackendError("validate", "spatial_length/input_features/output_features must be positive");
   }
-  if (spatial_length % 16 != 0) {
-    throw AneBackendError("validate", "persistent kernel spatial_length must be a multiple of 16");
-  }
   if (shared_activation == nullptr || !shared_activation->loaded() ||
       shared_activation->input_features() != input_features ||
       shared_activation->spatial_length() != spatial_length) {
     throw AneBackendError("validate",
-                           "W8A8 requires a loaded SharedActivationKernel matching input_features and spatial_length");
+                          "W8A8 requires a loaded SharedActivationKernel matching input_features and spatial_length");
   }
   std::string scale_error;
   if (!ane_w8a8::valid_channel_activation_scales(activation_scales_fp16, input_features, &scale_error)) {
@@ -1040,10 +1037,6 @@ void LinearKernel::load_w8a8(const ane_w8a16::QuantizedWeight &effective_weight,
   std::string conv_mil;
   std::size_t cached_bytes = 0;
   try {
-    // effective_weight is the same per-output-channel int8 quantized weight as
-    // W8A16 (cold path in WemmModel or decoded from the .w8a8 cache blob). The
-    // conv kernel consumes integer q produced by
-    // the shared unit-scale ANE activation qdq kernel.
     file = ane_w8a16::build_ane_weight_file(effective_weight);
     conv_mil = ane_w8a8::make_conv_mil_program(input_features, output_features, spatial_length, file.offsets);
     cached_bytes = ane_w8a8::cache_blob_bytes(input_features, output_features);
@@ -1064,6 +1057,33 @@ void LinearKernel::load_w8a8(const ane_w8a16::QuantizedWeight &effective_weight,
     impl_->activation_inv_scales[static_cast<std::size_t>(j)] = 1.0f / scale;
     impl_->activation_dequant_scales[static_cast<std::size_t>(j)] = scale;
   }
+}
+
+void LinearKernel::load_w4a16(const ane_w4a16::GroupedWeight &weight, int spatial_length,
+                              const std::string &tag, const std::string &library_path_override) {
+  if (impl_ == nullptr) impl_ = std::make_unique<Impl>();
+  const int input_features = weight.input_features;
+  const int output_features = weight.output_features;
+  if (spatial_length <= 0 || input_features <= 0 || output_features <= 0) {
+    throw AneBackendError("validate",
+                          "spatial_length/input_features/output_features must be positive");
+  }
+  ane_w4a16::AneWeightFile file;
+  std::string mil;
+  std::size_t cached_bytes = 0;
+  try {
+    file = ane_w4a16::build_ane_weight_file(weight);
+    mil = ane_w4a16::make_mil_program(input_features, output_features, weight.group_size,
+                                      spatial_length, file.offsets);
+    cached_bytes = ane_w4a16::cache_blob_bytes(input_features, output_features, weight.group_size);
+  } catch (const std::invalid_argument &error) {
+    throw AneBackendError("validate", error.what());
+  }
+  const std::size_t elements =
+      static_cast<std::size_t>(input_features) * static_cast<std::size_t>(output_features);
+  impl_->load_prepared(file.weight_bin, mil, ane_w4a16::kWeightPrecision, cached_bytes,
+                       elements * sizeof(std::uint16_t), input_features, output_features,
+                       spatial_length, tag, library_path_override);
 }
 
 void LinearKernel::evaluate(const float *input, int sequence_length, std::vector<float> &output) {

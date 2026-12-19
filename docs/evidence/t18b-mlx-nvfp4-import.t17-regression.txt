@@ -1,0 +1,34 @@
+
+[rejection diagnostics: bits/group/mode/missing scales/biases/wrong shapes/read-only derived copies]
+ok   MLX rejection base config readable
+ok   bits=1 derived config written
+ok   bits=1 rejected with supported bit-width list
+ok   bits=7 derived config written
+ok   bits=7 rejected with supported bit-width list
+ok   group_size=16 derived config written
+ok   group_size=16 rejected with supported group sizes
+ok   group_size=256 derived config written
+ok   group_size=256 rejected with supported group sizes
+ok   mode=mxfp3 derived config written
+ok   unsupported mode mxfp3 rejected with supported-modes diagnostic
+ok   mode=nvfp4 derived config written
+ok   nvfp4 mode is supported since T18b; affine-derived BF16 scales rejected as not U8 FP8 E4M3FN group scales
+ok   unknown override derived config written
+ok   unknown per-module override key rejected
+ok   override bits=9 derived config written
+ok   per-module override bits=9 rejected naming module
+ok   missing-scales derived sparse safetensors written
+ok   missing .scales tensor rejected naming module and scales tensor
+ok   missing-biases derived sparse safetensors written
+ok   missing .biases tensor rejected naming module and biases tensor
+ok   missing-weight derived sparse safetensors written
+ok   missing packed .weight tensor rejected naming module
+ok   wrong-scales-shape derived sparse safetensors written
+ok   wrong scales shape rejected with actual and expected grouped shape
+ok   wrong-weight-dtype derived sparse safetensors written
+ok   non-U32 packed weight dtype rejected naming tensor and expected dtype
+ok   missing tokenizer.json rejected with diagnostic
+ok   missing model.safetensors rejected with diagnostic
+
+29 checks, 0 failures
+EXIT_RC=0

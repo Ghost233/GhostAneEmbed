@@ -96,3 +96,30 @@ ctest --test-dir build --output-on-failure
 T34 覆盖扁平单图与单图+文本输入、本地路径与 data URI、ImageIO/CoreGraphics PNG/JPEG/WebP 解码、视觉塔懒加载与内容寻址缓存、
 远程 URL 400 拒绝、缺视觉资源文本模式与精确模态声明、MRL 128/256/512/768。T33 有序 messages 批次、T35 交错多图、T36 音频、
 T37 视频、T39a/T39b 预加载/空闲卸载、T07 更长文本桶不在本单范围。
+
+## T45a 官方 safetensors 视觉包自动转换证据采集
+
+`collect_auto_convert_evidence.py`（仅标准库，外部采集器；运行时零 Python）直接用官方只读
+EmbeddingGemma 2 safetensors 目录作为 `-m`，在外部独立缓存上驱动真实 `ghost-ane-embed` 进程：
+冷启动首次图片请求触发一次原生转换（`vision_140` + `vision_280` 多函数 FP16 ML Program + `position_embeddings.f16`）
+并按函数各编译一次；热启动同缓存验证转换 `cache-hit calls=0` 与编译 `cache_decision=hit compile_calls=0`；
+CoW 克隆源翻转视觉权重后验证新源指纹失效重转；移除 `vision_config` 的纯文本 CoW 克隆验证 `vision` 诚实 `unavailable`
+且图片/视频返回 501、文本仍 200；并对照 `tools/gemma_vision_reference/references/.../vision_cases.json` 与
+`tools/gemma_video_reference/references/.../video_cases.json` 的官方 FP32 参考向量，逐项记录余弦、L2、tokens、
+输入版本、实际档位、设备、耗时与源只读快照。
+
+```bash
+HOME=/tmp/ghostane-t45a-home CFFIXED_USER_HOME=/tmp/ghostane-t45a-home TMPDIR=/tmp/ghostane-t45a-tmp \
+python3 -B tools/gemma_vision_reference/collect_auto_convert_evidence.py \
+  --binary build/ghost-ane-embed \
+  --official-dir /Volumes/外挂/cache/gemma-official/google-embeddinggemma-2 \
+  --work-dir /Volumes/外挂/cache/t45a-evidence-work \
+  --home-dir /tmp/ghostane-t45a-home \
+  --tmp-dir /tmp/ghostane-t45a-tmp \
+  --out-dir docs/evidence --prefix t45a-gemma-vision-auto-convert
+# 预期 exit 0 且 summary.all_passed=true；冷缓存目录自动新建于 --work-dir/cache-t45a-<UTC>，不写共享缓存或只读源
+```
+
+纯单元测试：`build/gemma_vision_converter_tests`（`ctest -R '^gemma_vision_converter$'`）覆盖源检测/拒绝、
+合成张量源的双函数 MIL 构建、逐函数 const blob 发射与共享 weight blob offset、确定性 digest 及
+`vision_280`/`vision_140`/`requested_quant`/`model_name` 缓存键隔离与 raw 源指纹失效；不编译 Core ML、不启动服务。

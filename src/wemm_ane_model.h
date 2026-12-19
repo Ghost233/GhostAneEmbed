@@ -41,8 +41,7 @@ struct WemmPrepareStats {
   double ane_load_ms = 0.0;
   double total_prepare_ms = 0.0;
   // Prepared weight cache: --cache-dir/wemm-ane-fp16 for original/fp16,
-  // --cache-dir/wemm-ane-w8a16 for explicit w8a16 and --cache-dir/wemm-ane-w8a8
-  // for explicit w8a8.
+  // --cache-dir/wemm-ane-w8a16, wemm-ane-w8a8, and wemm-ane-w4a16.
   // Cache keys cover the read-only config hash, full weights SHA-256, profile
   // and short bucket; a warm hit verifies the source stat gate and all blobs.
   bool cache_enabled = false;
@@ -82,6 +81,7 @@ struct WemmRequestStats {
   int sequence_chunks = 0;
   int image_tokens = 0;
   int audio_tokens = 0;
+  int video_tokens = 0;
   int ane_layers = 0;
   // Actual private ANE model evaluations: W8A8 counts both the activation
   // quantize/dequantize kernel and the affine-dequantized int8-weight conv
@@ -129,6 +129,10 @@ struct WemmSequenceInput {
   // (<|audio_pad|>, id 248076) consumed sequentially by the stateful trunk.
   int audio_token_id = -1;
   std::vector<float> audio_embeddings;
+  // T42: same masked-scatter contract for video placeholder tokens
+  // (<|video_pad|>, id 248057), consumed in timestamped block order.
+  int video_token_id = -1;
+  std::vector<float> video_embeddings;
 };
 
 // WeMM-Embedding-Omni-0.9B text trunk executed as 24 mixed layers with all
@@ -136,11 +140,8 @@ struct WemmSequenceInput {
 // while GDN recurrence state and lightweight auxiliary math stay CPU FP32.
 // Weights are read from the read-only safetensors source; original/fp16 widen
 // them to ANE FP16, explicit w8a16 stores per-output-channel symmetric int8
-// weights (fp16 scales, fp16 activations) decoded natively by the ANE compiler,
-// and explicit w8a8 additionally quantizes/dequantizes activations to/from
-// calibrated symmetric per-input-channel int8 around a shared weightless ANE unit-scale kernel
-// before each affine-dequantized int8-weight conv kernel. The source directory
-// is never modified.
+// weights (fp16 scales/activations), w8a8 adds shared unit-scale ANE activation qdq
+// with per-input-channel fp16 scales, and w4a16 stores packed signed-int4 weights.
 class WemmAneModel {
  public:
   explicit WemmAneModel(const std::string &model_dir, const std::string &cache_dir = {},

@@ -21,10 +21,20 @@ struct GemmaEmbeddingOptions {
   std::string model_dir;
   std::string cache_dir;
   std::string mmproj;  // explicit -mm/--mmproj vision package; empty = auto-discover
+  // T28/T29a/T30a: serving request mode (--ane-quant, default original).
+  // original and fp16 use the source fp16 ML Program; w8a16 and w8a8 are
+  // implemented only for the read-only official high-precision safetensors
+  // directory. w8a16 emits int8 per-output-channel affine-dequantized linear
+  // weights with fp16 activations; w8a8 additionally inserts native MIL
+  // quantize(int8)/dequantize(fp16) at every weight-int8 linear input with
+  // calibrated per-input-channel int8 activation scales.
   // T28/T29a: serving request mode (--ane-quant, default original). original
   // and fp16 use the source fp16 ML Program; w8a16 is implemented only for the
   // read-only official high-precision safetensors directory and emits int8
   // per-output-channel affine-dequantized linear weights with fp16 activations.
+  // T31a adds w4a16 for the same read-only official safetensors source:
+  // nibble-packed int4 per-output-channel symmetric linear weights with fp16 scales
+  // and fp16 activations.
   AneQuantMode quant = AneQuantMode::kOriginal;
   // T32 replayable measurement records consulted only by explicit auto; explicit
   // original/fp16 ignore them.
@@ -145,16 +155,33 @@ struct GemmaEmbeddingInfo {
   std::string weight_precision = "fp16";
   std::string activation_precision = "fp16";
   std::string weight_quantization = "none";
+  std::string activation_quantization = "none";
+  std::string activation_scope;
+  std::string activation_calibration;
+  std::string activation_scale_decomposition;
   std::uint64_t quantized_source_tensors = 0;
   std::uint64_t quantized_source_elements = 0;
   std::uint64_t affine_dequantize_ops = 0;
   std::uint64_t int8_weight_payload_bytes = 0;
+  // T31a W4A16 compression diagnostics parsed from conversion_report.json.
+  std::uint64_t blockwise_shift_scale_ops = 0;
+  std::uint64_t packed_int4_payload_bytes = 0;
+  std::uint64_t int4_blocks = 0;
+  std::uint64_t zero_weight_blocks = 0;
   std::uint64_t scale_bytes = 0;
   std::uint64_t logical_zero_point_bytes = 0;
   std::uint64_t zero_weight_rows = 0;
   std::uint64_t clipped_weight_values = 0;
   double max_abs_quantization_error = 0.0;
   double rms_quantization_error = 0.0;
+  // T30a W8A8 activation quantization diagnostics parsed from conversion_report.json.
+  std::uint64_t activation_quantize_ops = 0;
+  std::uint64_t activation_dequantize_ops = 0;
+  std::uint64_t activation_quantized_linear_ops = 0;
+  std::uint64_t activation_total_weight_linear_ops = 0;
+  std::uint64_t activation_scale_channels = 0;
+  std::uint64_t activation_scale_bytes = 0;
+  std::uint64_t activation_logical_zero_point_bytes = 0;
 };
 
 // Fast, read-only validation of a compatible EmbeddingGemma 2 Core ML model
@@ -194,17 +221,12 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
 
  private:
   GemmaEmbeddingEngine();
-  EmbedResultKind embed_video(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
-  // T36 audio-only sample path (one <|audio|> placeholder and audio tower).
-  EmbedResultKind embed_audio(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
-  // T35 image document path: one or more images in ordered <|image|> positions.
+  // T38: runs already-assembled float rows (ordinary token embeddings, media
+  // soft tokens and paired markers) through the planned text length bucket.
+  EmbedResultKind run_media_rows(const GemmaTextBucket &bucket, const std::vector<float> &rows, std::size_t row_count,
+                                 std::vector<float> *values, std::string *error) const;
+  // T35 multi-image document path: ordered <|image|> positions across 2+ images.
   EmbedResultKind embed_images(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
-  // Executes arbitrary assembled rows through the smallest available text
-  // bucket >= max(row_count, minimum_bucket_tokens); input_label customizes
-  // rejection diagnostics (video by default, image for T35).
-  EmbedResultKind run_token_rows(const std::vector<float> &rows, std::size_t row_count, std::vector<float> *values,
-                                 std::string *function_out, std::size_t *bucket_tokens_out, std::string *error,
-                                 std::size_t minimum_bucket_tokens = 0, const char *input_label = "video") const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

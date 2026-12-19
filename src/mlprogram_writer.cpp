@@ -139,6 +139,16 @@ std::string serialize_argument_names(const std::vector<Value> &values) {
   return argument;
 }
 
+// MILSpec.Argument with one literal binding carrying a Value. CoreML8
+// constexpr ops pass their constant operands as inputs rather than attributes.
+std::string serialize_literal_argument(const std::string &value_bytes) {
+  std::string binding;
+  field_message(binding, 2, value_bytes);
+  std::string argument;
+  field_message(argument, 1, binding);
+  return argument;
+}
+
 // ArrayFeatureType.ArrayDataType values used by Model.description.
 constexpr std::int64_t kArrayFloat16 = 65552;
 
@@ -210,8 +220,13 @@ struct MilProgram::Impl {
   };
   std::string weight_file_name;
   std::vector<OpNode> operations;
+  std::vector<std::vector<OpNode>> completed_functions;
   std::map<std::string, Value> immediate_cache;
   std::map<std::string, Value> blob_cache;
+  // Blob payload offsets persist across functions so weights are stored once
+  // in weight.bin, while blob const operations are re-emitted per function
+  // body (each function block must define every value it references).
+  std::map<std::string, std::uint64_t> blob_offsets;
   std::uint64_t counter = 0;
 
   std::string next_name() { return "op_" + std::to_string(++counter); }
@@ -339,7 +354,14 @@ Value MilProgram::const_blob(WeightBlobStore &store, const std::vector<std::uint
   const auto cached = impl_->blob_cache.find(key);
   if (cached != impl_->blob_cache.end()) return cached->second;
   const std::string name = impl_->next_name();
-  const std::uint64_t offset = store.append(raw_little_endian);
+  std::uint64_t offset = 0;
+  const auto known = impl_->blob_offsets.find(key);
+  if (known != impl_->blob_offsets.end()) {
+    offset = known->second;
+  } else {
+    offset = store.append(raw_little_endian);
+    impl_->blob_offsets.emplace(key, offset);
+  }
   std::string value;
   field_message(value, 2, serialize_value_type(kDataTypeFloat16, shape));
   std::string blob;
@@ -430,6 +452,165 @@ Value MilProgram::constexpr_affine_dequantize(WeightBlobStore &store,
   return Value{name, kDataTypeFloat16, shape};
 }
 
+
+Value MilProgram::quantize_fp16_to_int8(const Value &input, const std::vector<std::uint16_t> &scale_fp16_bits,
+                                        int axis, const std::string &name_hint) {
+  (void)name_hint;
+  if (input.data_type != kDataTypeFloat16) {
+    throw std::runtime_error("quantize activation input must be float16 for W8A8");
+  }
+  if (input.shape.empty()) throw std::runtime_error("quantize activation input must have rank >= 1");
+  const int normalized_axis = axis < 0 ? axis + static_cast<int>(input.shape.size()) : axis;
+  if (normalized_axis < 0 || normalized_axis >= static_cast<int>(input.shape.size())) {
+    throw std::runtime_error("quantize activation axis is out of range");
+  }
+  const std::size_t channels = static_cast<std::size_t>(input.shape[static_cast<std::size_t>(normalized_axis)]);
+  if (channels == 0 || scale_fp16_bits.size() != channels) {
+    throw std::runtime_error("quantize activation per-input-channel scale count " +
+                             std::to_string(scale_fp16_bits.size()) + " does not match " + std::to_string(channels) +
+                             " input channels on axis " + std::to_string(normalized_axis));
+  }
+  for (const std::uint16_t bits : scale_fp16_bits) {
+    if ((bits & 0x7c00u) == 0x7c00u || bits == 0) {
+      throw std::runtime_error("quantize activation scale must be a positive finite fp16 value");
+    }
+  }
+  const Value scale = const_f16_bits(scale_fp16_bits, {static_cast<std::int64_t>(channels)});
+  const Value output_dtype = const_string("int8");
+  const Value axis_value = const_i32({axis}, {});
+  return op("quantize", {{"input", {input}}, {"scale", {scale}}, {"output_dtype", {output_dtype}}, {"axis", {axis_value}}},
+            kDataTypeInt8, input.shape);
+}
+
+Value MilProgram::dequantize_int8_to_fp16(const Value &input, const std::vector<std::uint16_t> &scale_fp16_bits,
+                                          int axis, const std::string &name_hint) {
+  (void)name_hint;
+  if (input.data_type != kDataTypeInt8) {
+    throw std::runtime_error("dequantize activation input must be int8 for W8A8");
+  }
+  if (input.shape.empty()) throw std::runtime_error("dequantize activation input must have rank >= 1");
+  const int normalized_axis = axis < 0 ? axis + static_cast<int>(input.shape.size()) : axis;
+  if (normalized_axis < 0 || normalized_axis >= static_cast<int>(input.shape.size())) {
+    throw std::runtime_error("dequantize activation axis is out of range");
+  }
+  const std::size_t channels = static_cast<std::size_t>(input.shape[static_cast<std::size_t>(normalized_axis)]);
+  if (channels == 0 || scale_fp16_bits.size() != channels) {
+    throw std::runtime_error("dequantize activation per-input-channel scale count " +
+                             std::to_string(scale_fp16_bits.size()) + " does not match " + std::to_string(channels) +
+                             " input channels on axis " + std::to_string(normalized_axis));
+  }
+  for (const std::uint16_t bits : scale_fp16_bits) {
+    if ((bits & 0x7c00u) == 0x7c00u || bits == 0) {
+      throw std::runtime_error("dequantize activation scale must be a positive finite fp16 value");
+    }
+  }
+  const Value scale = const_f16_bits(scale_fp16_bits, {static_cast<std::int64_t>(channels)});
+  const Value axis_value = const_i32({axis}, {});
+  return op("dequantize", {{"input", {input}}, {"scale", {scale}}, {"axis", {axis_value}}}, kDataTypeFloat16,
+            input.shape);
+}
+
+
+namespace {
+void validate_scalar_scale_bits(std::uint16_t bits, const char *op) {
+  if ((bits & 0x7c00u) == 0x7c00u || bits == 0) {
+    throw std::runtime_error(std::string(op) + " activation scalar scale must be a positive finite fp16 value");
+  }
+}
+}  // namespace
+
+Value MilProgram::quantize_fp16_to_int8_scalar(const Value &input, std::uint16_t scale_fp16_bits,
+                                               const std::string &name_hint) {
+  (void)name_hint;
+  if (input.data_type != kDataTypeFloat16) {
+    throw std::runtime_error("quantize activation input must be float16 for W8A8");
+  }
+  if (input.shape.empty()) throw std::runtime_error("quantize activation input must have rank >= 1");
+  validate_scalar_scale_bits(scale_fp16_bits, "quantize");
+  const Value scale = const_f16_bits({scale_fp16_bits}, {});
+  const Value output_dtype = const_string("int8");
+  return op("quantize", {{"input", {input}}, {"scale", {scale}}, {"output_dtype", {output_dtype}}}, kDataTypeInt8,
+            input.shape);
+}
+
+Value MilProgram::dequantize_int8_to_fp16_scalar(const Value &input, std::uint16_t scale_fp16_bits,
+                                                 const std::string &name_hint) {
+  (void)name_hint;
+  if (input.data_type != kDataTypeInt8) {
+    throw std::runtime_error("dequantize activation input must be int8 for W8A8");
+  }
+  if (input.shape.empty()) throw std::runtime_error("dequantize activation input must have rank >= 1");
+  validate_scalar_scale_bits(scale_fp16_bits, "dequantize");
+  const Value scale = const_f16_bits({scale_fp16_bits}, {});
+  return op("dequantize", {{"input", {input}}, {"scale", {scale}}}, kDataTypeFloat16, input.shape);
+}
+
+Value MilProgram::constexpr_blockwise_shift_scale(WeightBlobStore &store,
+                                                  const std::vector<std::uint8_t> &packed_int4_data,
+                                                  const Shape &data_shape,
+                                                  const std::vector<std::uint16_t> &scale_fp16_bits,
+                                                  const Shape &scale_shape,
+                                                  const std::string &name_hint) {
+  (void)name_hint;
+  if (data_shape.empty()) {
+    throw std::runtime_error("constexpr_blockwise_shift_scale requires a non-empty data shape");
+  }
+  for (const std::int64_t dim : data_shape) {
+    if (dim <= 0) throw std::runtime_error("constexpr_blockwise_shift_scale data dimensions must be positive");
+  }
+  if (scale_shape.size() != data_shape.size()) {
+    throw std::runtime_error("constexpr_blockwise_shift_scale scale_shape must have the same rank as data_shape");
+  }
+  std::int64_t scale_count = 1;
+  for (std::size_t i = 0; i < scale_shape.size(); ++i) {
+    if (scale_shape[i] <= 0) {
+      throw std::runtime_error("constexpr_blockwise_shift_scale scale dimensions must be positive");
+    }
+    if (data_shape[i] % scale_shape[i] != 0) {
+      throw std::runtime_error("constexpr_blockwise_shift_scale scale dimensions must divide the corresponding data dimensions");
+    }
+    scale_count *= scale_shape[i];
+  }
+  const std::int64_t elements = element_count(data_shape);
+  const std::size_t expected_packed = static_cast<std::size_t>((elements + 1) / 2);
+  if (packed_int4_data.size() != expected_packed) {
+    throw std::runtime_error("constexpr_blockwise_shift_scale packed_int4_data has " +
+                             std::to_string(packed_int4_data.size()) + " bytes, expected " +
+                             std::to_string(expected_packed) + " for " + std::to_string(elements) +
+                             " logical int4 elements");
+  }
+  if (static_cast<std::int64_t>(scale_fp16_bits.size()) != scale_count) {
+    throw std::runtime_error("constexpr_blockwise_shift_scale scale count " +
+                             std::to_string(scale_fp16_bits.size()) + " does not match scale_shape (" +
+                             std::to_string(scale_count) + " blocks)");
+  }
+  // Core ML weight.bin entry versions verified against coremltools 9.0:
+  // nibble-packed INT4 payloads use version 8, dense FP16 uses version 1.
+  const std::uint64_t data_offset = store.append(packed_int4_data, 8u);
+  std::vector<std::uint8_t> scale_bytes;
+  scale_bytes.reserve(scale_fp16_bits.size() * 2);
+  for (const std::uint16_t bits : scale_fp16_bits) {
+    scale_bytes.push_back(static_cast<std::uint8_t>(bits & 0xffu));
+    scale_bytes.push_back(static_cast<std::uint8_t>(bits >> 8));
+  }
+  const std::uint64_t scale_offset = store.append(scale_bytes, 1u);
+  const std::string name = impl_->next_name();
+  std::string operation;
+  field_message(operation, 1, "constexpr_blockwise_shift_scale");
+  auto add_input = [&](const std::string &key, const std::string &value) {
+    std::string entry;
+    field_message(entry, 1, key);
+    field_message(entry, 2, serialize_literal_argument(value));
+    field_message(operation, 2, entry);
+  };
+  add_input("data", serialize_blob_value(kDataTypeInt4, data_shape, impl_->weight_file_name, data_offset));
+  add_input("scale", serialize_blob_value(kDataTypeFloat16, scale_shape, impl_->weight_file_name, scale_offset));
+  field_message(operation, 3, serialize_named_value_type(name, kDataTypeFloat16, data_shape));
+  field_message(operation, 5, serialize_attribute_map_entry("name", serialize_string_value(name)));
+  impl_->operations.push_back({std::move(operation)});
+  return Value{name, kDataTypeFloat16, data_shape};
+}
+
 Value MilProgram::op(const std::string &type, const Inputs &inputs, int out_data_type, const Shape &out_shape,
                      const std::string &out_name) {
   const std::string name = out_name.empty() ? impl_->next_name() : out_name;
@@ -449,30 +630,18 @@ Value MilProgram::op(const std::string &type, const Inputs &inputs, int out_data
 
 std::size_t MilProgram::operation_count() const { return impl_->operations.size(); }
 
-std::string MilProgram::serialize_model(const ModelSpec &spec) const {
-  // MILSpec.Function
-  std::string function;
-  for (const ModelFeature &input : spec.inputs) {
-    field_message(function, 1, serialize_named_value_type(input.name, static_cast<int>(input.coreml_data_type == kArrayFloat16 ? kDataTypeFloat16 : kDataTypeFloat32), input.shape));
-  }
-  field_message(function, 2, spec.opset);
-  std::string block;
-  for (const ModelFeature &output : spec.outputs) field_message(block, 2, output.name);
-  for (const auto &op : impl_->operations) field_message(block, 3, op.serialized);
-  std::string specialization_entry;
-  field_message(specialization_entry, 1, spec.opset);
-  field_message(specialization_entry, 2, block);
-  field_message(function, 3, specialization_entry);
+void MilProgram::begin_function() {
+  impl_->completed_functions.push_back(std::move(impl_->operations));
+  impl_->operations.clear();
+  // Immediates and blob const operations belong to one function body; emit
+  // fresh const operations for the next body while keeping weight offsets.
+  impl_->immediate_cache.clear();
+  impl_->blob_cache.clear();
+}
 
-  // MILSpec.Program { version = 1; map<string, Function> functions = 2; }
-  std::string program;
-  field_varint(program, 1, 1);
-  std::string function_entry;
-  field_message(function_entry, 1, spec.function_name);
-  field_message(function_entry, 2, function);
-  field_message(program, 2, function_entry);
+namespace {
 
-  // CoreML.Specification.ModelDescription with one FunctionDescription.
+std::string serialize_function_description(const ModelSpec &spec) {
   std::string function_description;
   field_message(function_description, 1, spec.function_name);
   for (const ModelFeature &input : spec.inputs) {
@@ -481,11 +650,84 @@ std::string MilProgram::serialize_model(const ModelSpec &spec) const {
   for (const ModelFeature &output : spec.outputs) {
     field_message(function_description, 3, serialize_feature_description(output));
   }
+  return function_description;
+}
+
+template <typename OpNode>
+std::string serialize_function(const ModelSpec &spec, const std::vector<OpNode> &operations) {
+  std::string function;
+  for (const ModelFeature &input : spec.inputs) {
+    field_message(function, 1,
+                  serialize_named_value_type(input.name,
+                                             static_cast<int>(input.coreml_data_type == kArrayFloat16
+                                                                  ? kDataTypeFloat16
+                                                                  : kDataTypeFloat32),
+                                             input.shape));
+  }
+  field_message(function, 2, spec.opset);
+  std::string block;
+  for (const ModelFeature &output : spec.outputs) field_message(block, 2, output.name);
+  for (const auto &op : operations) field_message(block, 3, op.serialized);
+  std::string specialization_entry;
+  field_message(specialization_entry, 1, spec.opset);
+  field_message(specialization_entry, 2, block);
+  field_message(function, 3, specialization_entry);
+  return function;
+}
+
+}  // namespace
+
+std::string MilProgram::serialize_model(const ModelSpec &spec) const {
+  const std::string function = serialize_function(spec, impl_->operations);
+  const bool classic = spec.classic_single_function || spec.classic_single_function_description;
+  const std::string mil_function_name = classic ? "main" : spec.function_name;
+  std::string program;
+  field_varint(program, 1, 1);
+  std::string function_entry;
+  field_message(function_entry, 1, mil_function_name);
+  field_message(function_entry, 2, function);
+  field_message(program, 2, function_entry);
   std::string description;
-  field_message(description, 20, function_description);
-  field_message(description, 21, spec.function_name);
+  if (classic) {
+    for (const ModelFeature &input : spec.inputs) {
+      field_message(description, 1, serialize_feature_description(input));
+    }
+    for (const ModelFeature &output : spec.outputs) {
+      field_message(description, 10, serialize_feature_description(output));
+    }
+  } else {
+    field_message(description, 20, serialize_function_description(spec));
+    field_message(description, 21, spec.function_name);
+  }
 
   // CoreML.Specification.Model { int32 specificationVersion = 1; ModelDescription description = 2; mlProgram = 502; }
+  std::string model;
+  field_varint(model, 1, spec.specification_version);
+  field_message(model, 2, description);
+  field_message(model, 502, program);
+  return model;
+}
+
+std::string MilProgram::serialize_multi_function_model(const std::vector<ModelSpec> &specs,
+                                                       const std::string &default_function) const {
+  if (specs.empty()) throw std::runtime_error("multi-function model requires at least one function");
+  if (specs.size() != impl_->completed_functions.size() + 1) {
+    throw std::runtime_error("multi-function model specification count does not match committed function bodies");
+  }
+  std::string program;
+  field_varint(program, 1, 1);
+  std::string description;
+  for (std::size_t i = 0; i < specs.size(); ++i) {
+    const auto &operations =
+        i < impl_->completed_functions.size() ? impl_->completed_functions[i] : impl_->operations;
+    const std::string function = serialize_function(specs[i], operations);
+    std::string function_entry;
+    field_message(function_entry, 1, specs[i].function_name);
+    field_message(function_entry, 2, function);
+    field_message(program, 2, function_entry);
+    field_message(description, 20, serialize_function_description(specs[i]));
+  }
+  field_message(description, 21, default_function);
   std::string model;
   field_varint(model, 1, 9);
   field_message(model, 2, description);
