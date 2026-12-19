@@ -706,6 +706,138 @@ std::shared_ptr<WemmAudioTower> WemmAudioTower::build_from_reader(const AudioWei
   }
 }
 
+namespace {
+// Shared config validation for eager load and the T54d header-only probe.
+bool validate_wemm_audio_model_config(const std::string &model_dir, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  const Json root = Json::parse(read_text_file(model_dir + "/config.json"));
+  if (!root.contains("audio_config")) return fail("model config.json has no audio_config");
+  const Json &a = root.at("audio_config");
+  std::string config_error;
+  if (!validate_wemm_audio_config_json(a, &config_error)) return fail(config_error);
+  auto root_int = [&](const char *key, int expected) {
+    return root.contains(key) && root.at(key).is_number() && root.at(key).as_int() == expected;
+  };
+  if (!root_int("audio_token_id", kWemmAudioTokenId) ||
+      !root_int("embedding_dimension", kWemmAudioOutputHidden)) {
+    return fail("WeMM audio special token id or output dimension differs from the supported native audio template");
+  }
+  if (error) error->clear();
+  return true;
+}
+
+void fill_wemm_audio_gguf_info(const gguf::MappedModel &model, const std::string &audio_gguf_path,
+                               bool lazy, WemmAudioLoadInfo *target) {
+  auto meta_string = [&model](const char *key) -> std::string {
+    const auto it = model.metadata().values.find(key);
+    if (it == model.metadata().values.end() || it->second.kind != gguf::MetaValue::Kind::String) {
+      return std::string();
+    }
+    return it->second.string;
+  };
+  WemmAudioLoadInfo &info = *target;
+  info.format = "gguf";
+  info.source_dtype = wemm_gguf_audio_source_dtype(model);
+  info.resource_path = audio_gguf_path;
+  info.resource_bytes = model.file_size();
+  info.architecture = meta_string("general.architecture");
+  info.protocol = meta_string("wemm.audio.protocol");
+  info.config_sha256 = sha256_bytes(meta_string("wemm.audio.config"));
+  info.source_config_sha256 = meta_string("wemm.audio.source_config_sha256");
+  info.weight_source = "read-only-" + info.source_dtype + "-decoded-to-cpu-fp32";
+  info.profile = "cpu-fp32";
+  info.compute_units = "cpu";
+  info.whisper_layers = kWemmAudioWhisperLayers;
+  info.qformer_layers = kWemmAudioQFormerLayers;
+  info.hidden = kWemmAudioWhisperHidden;
+  info.out_hidden = kWemmAudioOutputHidden;
+  std::size_t tensors = 0;
+  std::size_t bytes = 0;
+  for (const WemmGgufAudioTensorMapping &mapping : wemm_gguf_audio_tensor_mappings()) {
+    std::size_t product = 1;
+    for (const std::int64_t dim : mapping.canonical_shape) {
+      if (dim > 0) product *= static_cast<std::size_t>(dim);
+    }
+    bytes += product * sizeof(float);
+    ++tensors;
+  }
+  info.weight_tensors = tensors;
+  info.weight_bytes_fp32 = bytes;
+  info.detail = "Whisper encoder (12 blocks) + 2-layer Q-Former (1 query / 10-frame window) + audio_proj 768->1024 " +
+                std::string(lazy ? "present in read-only WeMM audio GGUF (" : "loaded from read-only WeMM audio GGUF (") +
+                info.architecture + ", " + std::to_string(info.weight_tensors) + " tensors, source_dtype=" +
+                info.source_dtype + ")" + (lazy ? "; CPU FP32 weights load lazily" : " as CPU FP32");
+}
+}  // namespace
+
+bool WemmAudioTower::probe(const std::string &model_dir, WemmAudioLoadInfo *out, std::string *error) {
+  try {
+    std::string config_error;
+    if (!validate_wemm_audio_model_config(model_dir, &config_error)) {
+      if (error) *error = config_error;
+      return false;
+    }
+    std::string detail;
+    if (!wemm_audio_weights_present(model_dir, &detail)) {
+      if (error) *error = detail;
+      return false;
+    }
+    WemmAudioLoadInfo info;
+    info.available = true;
+    info.state = "unloaded";
+    info.format = "safetensors";
+    info.source_dtype = "bf16-safetensors";
+    info.resource_path = model_dir + "/model.safetensors";
+    info.architecture = "WeMMEmbeddingOmniAudio";
+    info.protocol = "safetensors-config";
+    info.weight_source = "read-only-bf16-safetensors-widened-to-cpu-fp32";
+    info.profile = "cpu-fp32";
+    info.compute_units = "cpu";
+    info.whisper_layers = kWemmAudioWhisperLayers;
+    info.qformer_layers = kWemmAudioQFormerLayers;
+    info.hidden = kWemmAudioWhisperHidden;
+    info.out_hidden = kWemmAudioOutputHidden;
+    info.weight_tensors = 244;
+    info.weight_bytes_fp32 = 431389696;
+    info.detail = "Whisper encoder (12 blocks) + 2-layer Q-Former (1 query / 10-frame window) + audio_proj 768->1024 present in read-only BF16 safetensors; CPU FP32 weights load lazily";
+    if (out) *out = info;
+    if (error) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    if (error) *error = std::string("cannot probe WeMM audio weights: ") + e.what();
+    return false;
+  }
+}
+
+bool WemmAudioTower::probe_gguf(const std::string &audio_gguf_path, WemmAudioLoadInfo *out, std::string *error) {
+  try {
+    gguf::MappedModel model;
+    std::string read_error;
+    if (!gguf::read_model(audio_gguf_path, &model, &read_error)) {
+      if (error) *error = "WeMM audio GGUF resource rejected: " + read_error;
+      return false;
+    }
+    std::string validation_error;
+    if (!wemm_gguf_audio_validate_model(model, &validation_error)) {
+      if (error) *error = "WeMM audio GGUF resource rejected: " + validation_error;
+      return false;
+    }
+    WemmAudioLoadInfo info;
+    info.available = true;
+    info.state = "unloaded";
+    fill_wemm_audio_gguf_info(model, audio_gguf_path, true, &info);
+    if (out) *out = info;
+    if (error) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    if (error) *error = std::string("cannot probe WeMM audio GGUF weights: ") + e.what();
+    return false;
+  }
+}
+
 std::shared_ptr<const WemmAudioTower> WemmAudioTower::load(const std::string &model_dir,
                                                            std::string *error) {
   auto fail = [&](const std::string &message) -> std::shared_ptr<const WemmAudioTower> {
@@ -714,18 +846,8 @@ std::shared_ptr<const WemmAudioTower> WemmAudioTower::load(const std::string &mo
   };
   const double start = now_ms();
   try {
-    const Json root = Json::parse(read_text_file(model_dir + "/config.json"));
-    if (!root.contains("audio_config")) return fail("model config.json has no audio_config");
-    const Json &a = root.at("audio_config");
     std::string config_error;
-    if (!validate_wemm_audio_config_json(a, &config_error)) return fail(config_error);
-    auto root_int = [&](const char *key, int expected) {
-      return root.contains(key) && root.at(key).is_number() && root.at(key).as_int() == expected;
-    };
-    if (!root_int("audio_token_id", kWemmAudioTokenId) ||
-        !root_int("embedding_dimension", kWemmAudioOutputHidden)) {
-      return fail("WeMM audio special token id or output dimension differs from the supported native audio template");
-    }
+    if (!validate_wemm_audio_model_config(model_dir, &config_error)) return fail(config_error);
     SafetensorsFile weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
     AudioWeightReader reader = [&weights](const std::string &name, const std::vector<long long> &expected) {
       return read_tensor(&weights, name, expected);
@@ -788,27 +910,9 @@ std::shared_ptr<const WemmAudioTower> WemmAudioTower::load_gguf(const std::strin
     std::shared_ptr<WemmAudioTower> tower = build_from_reader(reader, error);
     if (!tower) return nullptr;
     WemmAudioLoadInfo &info = tower->impl_->info;
-    auto meta_string = [&model](const char *key) -> std::string {
-      const auto it = model.metadata().values.find(key);
-      if (it == model.metadata().values.end() || it->second.kind != gguf::MetaValue::Kind::String) {
-        return std::string();
-      }
-      return it->second.string;
-    };
-    info.format = "gguf";
-    info.source_dtype = wemm_gguf_audio_source_dtype(model);
-    info.resource_path = audio_gguf_path;
-    info.resource_bytes = model.file_size();
-    info.architecture = meta_string("general.architecture");
-    info.protocol = meta_string("wemm.audio.protocol");
-    info.config_sha256 = sha256_bytes(meta_string("wemm.audio.config"));
-    info.source_config_sha256 = meta_string("wemm.audio.source_config_sha256");
-    info.weight_source = "read-only-" + info.source_dtype + "-decoded-to-cpu-fp32";
+    fill_wemm_audio_gguf_info(model, audio_gguf_path, false, &info);
     info.load_ms = now_ms() - start;
     info.peak_rss_bytes = process_rss_bytes();
-    info.detail = "Whisper encoder (12 blocks) + 2-layer Q-Former (1 query / 10-frame window) + audio_proj 768->1024 loaded from read-only WeMM audio GGUF (" +
-                  info.architecture + ", " + std::to_string(info.weight_tensors) + " tensors, source_dtype=" +
-                  info.source_dtype + ") as CPU FP32";
     return tower;
   } catch (const std::exception &e) {
     return fail(std::string("cannot load WeMM audio weights from GGUF: ") + e.what());

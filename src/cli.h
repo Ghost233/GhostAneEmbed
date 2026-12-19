@@ -39,9 +39,12 @@ struct CliOptions {
   std::string model;
   bool embeddings_flag = false;   // --embedding / --embeddings (llama-server compatibility)
   bool metrics = false;           // --metrics (enable Prometheus GET /metrics; default disabled)
-  // T39a --preload-all: serving only. Default false keeps modality towers lazy;
-  // true compiles/loads all available media towers before readiness.
+  // T39a/T54d --preload-all: serving only. Default false keeps modality towers lazy;
+  // true compiles/loads all available media towers before readiness. Both model
+  // families (EmbeddingGemma 2 Core ML and WeMM private ANE) honor it.
+  // --preload-modalities is accepted as a compatibility alias.
   bool preload_all = false;
+  bool preload_all_explicit = false;
   // T39b --idle-unload-seconds: serving only. Default 0 disables automatic
   // release of idle EmbeddingGemma 2 media towers; positive integer seconds
   // enables the idle timer. off/disabled/none/0 are explicit disable spellings.

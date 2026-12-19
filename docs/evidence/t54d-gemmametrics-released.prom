@@ -1,0 +1,88 @@
+# HELP ghostane_http_requests_total Total application HTTP requests dispatched to the handler, classified by normalized endpoint, method and final status code. /metrics scrapes are excluded.
+# TYPE ghostane_http_requests_total counter
+# HELP ghostane_http_request_duration_seconds Application request handler processing duration in seconds, measured with the monotonic steady clock, classified by normalized endpoint. /metrics scrapes are excluded.
+# TYPE ghostane_http_request_duration_seconds histogram
+# HELP ghostane_embedding_prompt_tokens_total Sum of actual encoded prompt tokens reported by successful POST /v1/embeddings responses (usage.prompt_tokens). Rejected and failed requests never increment this counter.
+# TYPE ghostane_embedding_prompt_tokens_total counter
+# HELP ghostane_embedding_total_tokens_total Sum of actual encoded total tokens reported by successful POST /v1/embeddings responses (usage.total_tokens).
+# TYPE ghostane_embedding_total_tokens_total counter
+# HELP ghostane_requests_in_flight Application requests currently executing in an HTTP handler (blocking POST /v1/embeddings requests run on the -np dispatch workers; lightweight control endpoints run directly on connection threads).
+# TYPE ghostane_requests_in_flight gauge
+# HELP ghostane_request_queue_depth Fully parsed POST /v1/embeddings requests queued in-process waiting for one of the dispatch workers selected by -np/--parallel. HTTP connection readers, direct control endpoints and the OS listen backlog are not counted.
+# TYPE ghostane_request_queue_depth gauge
+# HELP ghostane_process_resident_memory_bytes Live process resident set size in bytes from mach_task_basic_info.resident_size (same quantity as ps -o rss=, which reports KiB).
+# TYPE ghostane_process_resident_memory_bytes gauge
+# HELP ghostane_process_physical_footprint_bytes Live process physical footprint in bytes from task_vm_info.phys_footprint.
+# TYPE ghostane_process_physical_footprint_bytes gauge
+# HELP ghostane_modality_tower_loaded Whether the named modality tower is currently loaded (1) or not (0), as last reported by the tower lifecycle owner. Absent tower names are unknown rather than unloaded.
+# TYPE ghostane_modality_tower_loaded gauge
+# HELP ghostane_modality_tower_info Info-style gauge (always 1) carrying the last reported modality tower state and availability labels for T39a load and T39b release verification.
+# TYPE ghostane_modality_tower_info gauge
+# HELP ghostane_modality_tower_memory_bytes Optional backend-supplied modality tower memory observation in bytes; omitted when the backend has no measurement, never invented as zero.
+# TYPE ghostane_modality_tower_memory_bytes gauge
+# HELP ghostane_modality_tower_process_rss_bytes Process resident set size sampled with mach_task_basic_info at the last modality tower state report; a coarse whole-process memory observation for external correlation, not isolated per-tower accounting.
+# TYPE ghostane_modality_tower_process_rss_bytes gauge
+ghostane_http_requests_total{endpoint="/health",method="GET",status="200"} 1
+ghostane_http_requests_total{endpoint="/health",method="GET",status="503"} 6331
+ghostane_http_requests_total{endpoint="/props",method="GET",status="200"} 33
+ghostane_http_requests_total{endpoint="/v1/embeddings",method="POST",status="200"} 31
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="0.01"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="0.025"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="0.05"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="0.1"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="0.25"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="0.5"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="1"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="2.5"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="5"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="10"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="30"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="60"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/health",le="+Inf"} 6332
+ghostane_http_request_duration_seconds_sum{endpoint="/health"} 0.005848187
+ghostane_http_request_duration_seconds_count{endpoint="/health"} 6332
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="0.01"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="0.025"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="0.05"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="0.1"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="0.25"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="0.5"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="1"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="2.5"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="5"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="10"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="30"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="60"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/props",le="+Inf"} 33
+ghostane_http_request_duration_seconds_sum{endpoint="/props"} 0.001856878
+ghostane_http_request_duration_seconds_count{endpoint="/props"} 33
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="0.01"} 25
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="0.025"} 26
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="0.05"} 28
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="0.1"} 28
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="0.25"} 29
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="0.5"} 30
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="1"} 31
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="2.5"} 31
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="5"} 31
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="10"} 31
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="30"} 31
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="60"} 31
+ghostane_http_request_duration_seconds_bucket{endpoint="/v1/embeddings",le="+Inf"} 31
+ghostane_http_request_duration_seconds_sum{endpoint="/v1/embeddings"} 1.62364896
+ghostane_http_request_duration_seconds_count{endpoint="/v1/embeddings"} 31
+ghostane_embedding_prompt_tokens_total 998
+ghostane_embedding_total_tokens_total 998
+ghostane_requests_in_flight 0
+ghostane_request_queue_depth 0
+ghostane_process_resident_memory_bytes 241795072
+ghostane_process_physical_footprint_bytes 407127888
+ghostane_modality_tower_loaded{tower="audio"} 0
+ghostane_modality_tower_loaded{tower="text"} 1
+ghostane_modality_tower_loaded{tower="vision"} 0
+ghostane_modality_tower_info{tower="audio",state="unloaded",available="yes"} 1
+ghostane_modality_tower_info{tower="text",state="loaded",available="yes"} 1
+ghostane_modality_tower_info{tower="vision",state="unloaded",available="yes"} 1
+ghostane_modality_tower_process_rss_bytes{tower="audio"} 241385472
+ghostane_modality_tower_process_rss_bytes{tower="text"} 1253130240
+ghostane_modality_tower_process_rss_bytes{tower="vision"} 242073600

@@ -126,7 +126,13 @@ bool save_evidence_file(const std::string &name, const std::string &content) {
   const std::string dir = evidence_dir();
   if (dir.empty()) return true;
   make_dirs(dir);
-  return write_text(dir + "/" + name, content);
+  std::string final_name = name;
+  const char *prefix = std::getenv("GHOSTANE_TEST_EVIDENCE_PREFIX");
+  const std::string old_prefix = "t39b-idle-unload.";
+  if (prefix != nullptr && *prefix != '\0' && name.rfind(old_prefix, 0) == 0) {
+    final_name = std::string(prefix) + name.substr(old_prefix.size());
+  }
+  return write_text(dir + "/" + final_name, content);
 }
 
 std::string make_temp_dir(const std::string &prefix) {
@@ -622,8 +628,10 @@ std::vector<double> parse_number_vector(const ghostane::Json *value) {
 
 struct ReferenceVectors {
   std::string image_request;
+  std::string image_path;
   std::vector<double> image;
   std::string audio_request;
+  std::string audio_path;
   std::vector<double> audio;
 };
 
@@ -635,6 +643,7 @@ bool load_references(const std::string &vision_ref_dir, const std::string &image
     for (const auto &item : vision.at("cases").as_array()) {
       if (item.at("id").as_string() != "image-png-gradient-only") continue;
       const std::string image_path = images_dir + "/" + item.at("image_file").as_string();
+      out->image_path = image_path;
       out->image_request = "{\"input\":{\"image\":" + ghostane::Json(image_path).dump(-1) + "}}";
       const ghostane::Json *mrl = item.find("mrl_embeddings");
       if (mrl != nullptr) out->image = parse_number_vector(mrl->find("768"));
@@ -644,6 +653,7 @@ bool load_references(const std::string &vision_ref_dir, const std::string &image
     for (const auto &item : audio.at("cases").as_array()) {
       if (item.at("id").as_string() != "audio-tone440-only") continue;
       const std::string audio_path = audio_fixtures_dir + "/" + item.at("audio_file").as_string();
+      out->audio_path = audio_path;
       out->audio_request = "{\"input\":{\"audio\":" + ghostane::Json(audio_path).dump(-1) + "}}";
       out->audio = parse_number_vector(item.find("embedding"));
       break;
@@ -855,6 +865,14 @@ struct IdleRunResult {
   double text_stream_min_cos = 2.0;
   double text_stream_max_abs = -1.0;
   EmbedReply text_after_release;
+  EmbedReply long_text_before;
+  EmbedReply long_text_after_release;
+  std::string long_text_reload_delta;
+  double long_text_second_release_s = 0.0;
+  std::string long_text_second_release_delta;
+  std::string props_after_long_text_reload;
+  EmbedReply mixed_before;
+  EmbedReply mixed_after_reload;
   std::string image_reload_delta;
   EmbedReply image_reload;
   double image_reload_ms = 0.0;
@@ -893,6 +911,14 @@ IdleRunResult run_idle_enabled_scenario(const std::string &exe, const std::strin
   const std::string image_body = references.image_request;
   const std::string audio_body = references.audio_request;
   const std::string text_body = R"({"input":"hello world"})";
+  // T54d: 160 repeats of "hello world" tokenize into the 257..512 token band
+  // (about 323 tokens), which routes pure text to the shared embed_512 bucket
+  // under the media lease.
+  std::string long_text;
+  for (int i = 0; i < 160; ++i) long_text += "hello world ";
+  const std::string long_text_body = "{\"input\":\"" + long_text + "\"}";
+  const std::string mixed_body = "{\"input\":{\"image\":" + ghostane::Json(references.image_path).dump(-1) +
+                                 ",\"audio\":" + ghostane::Json(references.audio_path).dump(-1) + "}}";
   for (;;) {
     ++result.attempts;
     const auto start = std::chrono::steady_clock::now();
@@ -1028,6 +1054,39 @@ IdleRunResult run_idle_enabled_scenario(const std::string &exe, const std::strin
              std::fabs(result.audio_before.l2_norm - 1.0) <= 1e-4 &&
              cosine(result.audio_before.values, references.audio) >= 0.999 && result.audio_before.prompt_tokens > 0 &&
              !has(result.pre_audio_delta, "lazy load requested") && !has(result.pre_audio_delta, "compile_calls=1"));
+  {
+    const std::size_t mark = read_file(service.child.output_path).size();
+    result.long_text_before = embed(post_json(service.port, "/v1/embeddings", long_text_body, 240));
+    const std::string delta = read_file(service.child.output_path).substr(mark);
+    save_evidence_file("t39b-idle-unload.long-text-pre-release.json", result.long_text_before.body);
+    expect("T54D-GEMMA-LONG-TEXT-BASELINE",
+           "257..512-token pure text uses the shared embed_512 bucket while preloaded",
+           "POST /v1/embeddings repeated hello world x90 on preloaded service with --idle-unload-seconds 2",
+           "HTTP 200, 768 finite L2 values, prompt_tokens in (256, 512]; no lazy bucket/tower load",
+           "status=" + std::to_string(result.long_text_before.status) + "; dims=" +
+               std::to_string(result.long_text_before.dimensions) + "; tokens=" +
+               std::to_string(result.long_text_before.prompt_tokens) + "; finite=" +
+               (result.long_text_before.finite ? "yes" : "no") + "; norm=" +
+               fmt_double(result.long_text_before.l2_norm, 6),
+           result.long_text_before.status == 200 && result.long_text_before.dimensions == 768 &&
+               result.long_text_before.finite && std::fabs(result.long_text_before.l2_norm - 1.0) <= 1e-4 &&
+               result.long_text_before.prompt_tokens > 256 && result.long_text_before.prompt_tokens <= 512 &&
+               !has(delta, "embed_512") && !has(delta, "lazy load requested"));
+    result.mixed_before = embed(post_json(service.port, "/v1/embeddings", mixed_body, 300));
+    save_evidence_file("t39b-idle-unload.mixed-pre-release.json", result.mixed_before.body);
+    expect("T54D-GEMMA-MIXED-BASELINE",
+           "mixed image+audio sample encodes against the preloaded towers before idle release",
+           "POST /v1/embeddings {input:{image:vision_gradient_96x96.png,audio:tone440_0.8s.wav}}",
+           "HTTP 200, 768 finite L2 values, positive tokens",
+           "status=" + std::to_string(result.mixed_before.status) + "; dims=" +
+               std::to_string(result.mixed_before.dimensions) + "; tokens=" +
+               std::to_string(result.mixed_before.prompt_tokens) + "; finite=" +
+               (result.mixed_before.finite ? "yes" : "no") + "; norm=" +
+               fmt_double(result.mixed_before.l2_norm, 6),
+           result.mixed_before.status == 200 && result.mixed_before.dimensions == 768 &&
+               result.mixed_before.finite && std::fabs(result.mixed_before.l2_norm - 1.0) <= 1e-4 &&
+               result.mixed_before.prompt_tokens > 0);
+  }
   result.mem_before_idle = sample_memory(service, scrape_metrics(service));
   expect("T39B-MEMORY-MEDIA-LOADED",
          "memory observation after preloaded image and audio traffic cross-checks with libproc",
@@ -1164,6 +1223,63 @@ IdleRunResult run_idle_enabled_scenario(const std::string &exe, const std::strin
              cosine(result.text_before.values, result.text_after_release.values) >= 0.999999 &&
              max_abs_diff(result.text_before.values, result.text_after_release.values) <= 1e-5);
   save_evidence_file("t39b-idle-unload.text-post-release.json", result.text_after_release.body);
+
+  // T54d: pure text in the 257..512 token band reloads the shared embed_512
+  // bucket after release, stays byte-identical, and is tracked for a later
+  // idle release instead of leaking a permanently resident handle.
+  {
+    const std::size_t mark = read_file(service.child.output_path).size();
+    result.long_text_after_release = embed(post_json(service.port, "/v1/embeddings", long_text_body, 300));
+    result.long_text_reload_delta = read_file(service.child.output_path).substr(mark);
+    save_evidence_file("t39b-idle-unload.long-text-post-reload.log", result.long_text_reload_delta);
+    save_evidence_file("t39b-idle-unload.long-text-post-reload.json", result.long_text_after_release.body);
+    expect("T54D-GEMMA-LONG-TEXT-RELOAD",
+           "long pure text reloads shared embed_512 after idle release with identical vector and lease protection",
+           "POST /v1/embeddings repeated hello world x90 after vision/audio/embed_512 idle release",
+           "HTTP 200 768 finite L2, prompt_tokens in (256,512], body identical to baseline; log shows embed_512 lazy-loaded with compile_calls=0 and no tower reload; request completes during/after release without dangling handle",
+           "status=" + std::to_string(result.long_text_after_release.status) + "; tokens=" +
+               std::to_string(result.long_text_after_release.prompt_tokens) + "; identical=" +
+               (result.long_text_after_release.body == result.long_text_before.body ? "yes" : "no") +
+               "; embed512_reloaded=" +
+               (has(result.long_text_reload_delta, "gemma text bucket lazy-loaded: state=loaded function=embed_512")
+                    ? "yes"
+                    : "no") +
+               "; compile_calls_one=" + (has(result.long_text_reload_delta, "compile_calls=1") ? "yes" : "no"),
+           result.long_text_after_release.status == 200 && result.long_text_after_release.dimensions == 768 &&
+               result.long_text_after_release.finite && result.long_text_after_release.prompt_tokens > 256 &&
+               result.long_text_after_release.prompt_tokens <= 512 &&
+               result.long_text_after_release.body == result.long_text_before.body &&
+               has(result.long_text_reload_delta, "gemma text bucket lazy-loaded: state=loaded function=embed_512") &&
+               !has(result.long_text_reload_delta, "compile_calls=1") &&
+               !has(result.long_text_reload_delta, "gemma vision tower ready") &&
+               !has(result.long_text_reload_delta, "gemma audio tower ready"));
+    const auto second_start = std::chrono::steady_clock::now();
+    const std::string second_marker = "modality idle unload: timeout_ms=2000 released=[embed_512]";
+    bool second_released = false;
+    std::string second_log;
+    for (int i = 0; i < 400; ++i) {
+      second_log = read_file(service.child.output_path);
+      if (count_occurrences(second_log, second_marker) >= 1) {
+        second_released = true;
+        break;
+      }
+      ::usleep(25 * 1000);
+    }
+    result.long_text_second_release_s = seconds_since(second_start);
+    result.props_after_long_text_reload = get(service.port, "/props").body;
+    save_evidence_file("t39b-idle-unload.props-after-long-text-release.json", result.props_after_long_text_reload);
+    save_evidence_file("t39b-idle-unload.long-text-second-release.log", second_log);
+    expect("T54D-GEMMA-LONG-TEXT-IDLE-TRACKING",
+           "reloaded shared embed_512 is tracked by the idle controller and released again after a full idle window",
+           "wait > 2s after long text reload; inspect stderr and GET /props",
+           "second idle release released=[embed_512]; text trunk stays loaded; vision/audio remain available unloaded",
+           "observed_in_s=" + fmt_double(result.long_text_second_release_s, 2) + "; second_release=" +
+               (second_released ? "yes" : "no") + "; props " + tower_summary(result.props_after_long_text_reload),
+           second_released &&
+               props_tower_is(result.props_after_long_text_reload, "text", true, true, "loaded") &&
+               props_tower_is(result.props_after_long_text_reload, "vision", true, false, "unloaded") &&
+               props_tower_is(result.props_after_long_text_reload, "audio", true, false, "unloaded"));
+  }
 
   // Reload image from the compiled cache after release.
   {
@@ -1311,38 +1427,44 @@ IdleRunResult run_idle_enabled_scenario(const std::string &exe, const std::strin
   result.release_events_before_burst = static_cast<int>(count_occurrences(
       read_file(service.child.output_path), "modality idle unload: timeout_ms=2000 released=["));
   std::this_thread::sleep_for(std::chrono::milliseconds(1850));
-  EmbedReply burst_replies[4];
+  EmbedReply burst_replies[5];
   const auto burst_start = std::chrono::steady_clock::now();
-  std::thread burst_threads[4];
-  for (int i = 0; i < 4; ++i) {
+  std::thread burst_threads[5];
+  for (int i = 0; i < 5; ++i) {
     burst_threads[i] = std::thread([&, i] {
-      burst_replies[i] =
-          embed(post_json(service.port, "/v1/embeddings", (i % 2 == 0) ? image_body : audio_body, 300));
+      const std::string &body = i == 4 ? mixed_body : ((i % 2 == 0) ? image_body : audio_body);
+      burst_replies[i] = embed(post_json(service.port, "/v1/embeddings", body, 300));
     });
   }
   for (std::thread &thread : burst_threads) thread.join();
   result.burst_elapsed_ms = seconds_since(burst_start) * 1000.0;
   result.release_events_after_burst = static_cast<int>(count_occurrences(
       read_file(service.child.output_path), "modality idle unload: timeout_ms=2000 released=["));
-  result.burst_count = 4;
+  result.burst_count = 5;
   result.burst_all_ok = true;
-  for (int i = 0; i < 4; ++i) {
+  result.mixed_after_reload = burst_replies[4];
+  for (int i = 0; i < 5; ++i) {
     const EmbedReply &reply = burst_replies[i];
-    const EmbedReply &expected = (i % 2 == 0) ? result.image_before : result.audio_before;
+    const EmbedReply &expected = i == 4 ? result.mixed_before : ((i % 2 == 0) ? result.image_before : result.audio_before);
     if (reply.status != 200 || reply.dimensions != 768 || !reply.finite ||
         std::fabs(reply.l2_norm - 1.0) > 1e-4 || reply.prompt_tokens <= 0) {
       result.burst_all_ok = false;
       continue;
     }
     const double cos = cosine(expected.values, reply.values);
-    if (i % 2 == 0) result.burst_min_image_cos = std::min(result.burst_min_image_cos, cos);
-    else result.burst_min_audio_cos = std::min(result.burst_min_audio_cos, cos);
+    if (i == 4) {
+      if (cos < 0.999999 || max_abs_diff(expected.values, reply.values) > 1e-5) result.burst_all_ok = false;
+    } else if (i % 2 == 0) {
+      result.burst_min_image_cos = std::min(result.burst_min_image_cos, cos);
+    } else {
+      result.burst_min_audio_cos = std::min(result.burst_min_audio_cos, cos);
+    }
     result.burst_max_abs = std::max(result.burst_max_abs, max_abs_diff(expected.values, reply.values));
   }
   expect("T39B-CONCURRENT-REQUESTS-TIMER",
-         "concurrent image/audio requests racing the idle deadline all succeed without dangling handles or crashes",
-         "4 concurrent POST /v1/embeddings (2 image, 2 audio) with -np 4 starting ~1.85s after reload activity began (timeout 2s)",
-         "all 4 HTTP 200 768 finite L2; vectors identical to pre-release baselines; release timer may either wait for in-flight lease or release then reload within the burst",
+         "concurrent image/audio/mixed image+audio requests racing the idle deadline all succeed without dangling handles or crashes",
+         "5 concurrent POST /v1/embeddings (2 image, 2 audio, 1 mixed image+audio) with -np 4 starting ~1.85s after reload activity began (timeout 2s)",
+         "all 5 HTTP 200 768 finite L2; image/audio/mixed vectors identical to pre-release baselines; release timer may either wait for in-flight lease or release then reload within the burst",
          "release_events_before=" + std::to_string(result.release_events_before_burst) + "; after=" +
              std::to_string(result.release_events_after_burst) + "; elapsed_ms=" +
              fmt_double(result.burst_elapsed_ms, 1) + "; all_ok=" + (result.burst_all_ok ? "yes" : "no") +
@@ -1364,8 +1486,9 @@ IdleRunResult run_idle_enabled_scenario(const std::string &exe, const std::strin
   result.prom_final_released = scrape_metrics(service);
   result.mem_final_release = sample_memory(service, result.prom_final_released);
   result.log_final = read_file(service.child.output_path);
-  const std::string final_release_marker =
-      "modality idle unload: timeout_ms=2000 released=[vision,audio,embed_512]";
+  // Count with the same release-summary prefix used for release_events_after_burst:
+  // a post-burst release may legitimately cover only the shared embed_512 bucket.
+  const std::string final_release_marker = "modality idle unload: timeout_ms=2000 released=[";
   for (int i = 0; i < 40 && static_cast<int>(count_occurrences(result.log_final, final_release_marker)) <=
                                 result.release_events_after_burst;
        ++i) {
@@ -1633,6 +1756,18 @@ int main(int argc, char **argv) {
     idle.set("text_final_status", I(run.text_final.status));
     idle.set("text_final_cosine_vs_baseline", F(cosine(run.text_before.values, run.text_final.values)));
     idle.set("text_final_max_abs_vs_baseline", F(max_abs_diff(run.text_before.values, run.text_final.values)));
+    idle.set("t54d_long_text_tokens", I(static_cast<long long>(run.long_text_before.prompt_tokens)));
+    idle.set("t54d_long_text_reload_status", I(run.long_text_after_release.status));
+    idle.set("t54d_long_text_reload_body_identical",
+             B(run.long_text_after_release.body == run.long_text_before.body && !run.long_text_before.body.empty()));
+    idle.set("t54d_long_text_reload_log", S(run.long_text_reload_delta));
+    idle.set("t54d_long_text_second_release_observed_s", F(run.long_text_second_release_s));
+    idle.set("t54d_props_after_long_text_release", S(run.props_after_long_text_reload));
+    idle.set("t54d_mixed_before_status", I(run.mixed_before.status));
+    idle.set("t54d_mixed_after_status", I(run.mixed_after_reload.status));
+    idle.set("t54d_mixed_pre_vs_post_cosine", F(cosine(run.mixed_before.values, run.mixed_after_reload.values)));
+    idle.set("t54d_mixed_pre_vs_post_max_abs",
+             F(max_abs_diff(run.mixed_before.values, run.mixed_after_reload.values)));
     idle.set("shutdown_exit_ok", B(exited_ok(run.exit_status)));
     idle.set("memory_preloaded_ready", memory_json(run.mem_ready));
     idle.set("memory_before_idle_release", memory_json(run.mem_before_idle));

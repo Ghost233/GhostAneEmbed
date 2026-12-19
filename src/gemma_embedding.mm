@@ -1896,6 +1896,12 @@ EmbedResultKind run_gemma_text_bucket(ImplT &impl, const GemmaTextBucket &bucket
   @autoreleasepool {
     GAEGemmaCoreMlHolder *holder = load_gemma_bucket_handle(impl, bucket, error);
     if (holder == nullptr) return EmbedResultKind::kInternalError;
+    // The shared multimodal bucket may have been lazily reloaded by this text
+    // request after an idle release; keep the idle controller's residency view
+    // truthful so it can be released again on a later idle window.
+    if (bucket.function == "embed_512" && impl.idle) {
+      impl.idle->note_loaded(ModalityIdleController::Resource::kMultimodalText, true);
+    }
     MLModel *model = holder.model;
     if (model == nil) {
       if (error) *error = "Core ML function " + bucket.function + " is no longer available";
@@ -2132,6 +2138,15 @@ EmbedResultKind GemmaEmbeddingEngine::embed_raw_text(const std::string &text, Em
   if (evaluated_ids.empty() || evaluated_ids.size() != plan.evaluated_tokens) {
     if (error) *error = "explicit truncation produced an inconsistent evaluated token sequence";
     return EmbedResultKind::kInternalError;
+  }
+  // T54d: pure text routed to the shared multimodal embed_512 bucket uses the
+  // same Core ML handle the idle controller may release. Take the media lease
+  // so an idle release can never unload/replace that handle while this request
+  // is in flight; short text (embed_64/long buckets) stays on the always-online
+  // trunk and does not take the media lease.
+  std::optional<ModalityIdleController::Lease> text_shared_bucket_lease;
+  if (plan.bucket.function == "embed_512" && impl_->idle) {
+    text_shared_bucket_lease.emplace(impl_->idle->lock_media());
   }
   EmbeddingVector result;
   const EmbedResultKind kind = run_gemma_text_bucket(*impl_, plan.bucket, evaluated_ids, &result, error);

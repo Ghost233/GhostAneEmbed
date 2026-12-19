@@ -1166,6 +1166,21 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio")
   set_tests_properties(idle_unload_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # T54d: cross-family WeMM private-ANE modality tower reload acceptance
+  # (lazy default + --preload-modalities alias, idle release, reload, mixed
+  # requests, concurrency, memory and text continuity).
+  set(GHOSTANE_WEMM_MODEL_DIR "" CACHE PATH "Read-only official WeMM-Embedding-Omni-0.9B model directory for T54d blackbox tests")
+  set(GHOSTANE_T54D_WEMM_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache directory for T54d WeMM blackbox tests")
+  add_executable(wemm_tower_reload_blackbox_tests tests/wemm_tower_reload_blackbox_tests.cpp)
+  target_link_libraries(wemm_tower_reload_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_tower_reload_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_tower_reload_blackbox
+    COMMAND wemm_tower_reload_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_WEMM_MODEL_DIR}>,${GHOSTANE_WEMM_MODEL_DIR},$ENV{GHOSTANE_WEMM_MODEL_DIR}>"
+            "$<IF:$<BOOL:${GHOSTANE_T54D_WEMM_CACHE_DIR}>,${GHOSTANE_T54D_WEMM_CACHE_DIR},$ENV{GHOSTANE_T54D_WEMM_CACHE_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools")
+  set_tests_properties(wemm_tower_reload_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
   # T38: real-service shared multimodal context, -c/--allow-truncate and mixed
   # official-reference acceptance. Reuses read-only vision/audio model sources
   # and private cloned warm caches; skips when model/reference inputs are absent.

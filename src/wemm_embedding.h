@@ -13,6 +13,7 @@
 namespace ghostane {
 
 class WemmVisionTower;
+class MetricsRegistry;
 
 // Classifies and validates an explicit -mm/--mmproj GGUF companion resource
 // paired with a WeMM GGUF text pack: clip/mmproj -> kVision, wemm_audio -> kAudio.
@@ -48,6 +49,15 @@ struct WemmEmbeddingOptions {
   // chunks up to the model maximum; overlong input rejects by default.
   std::size_t ctx_size = 0;
   bool allow_truncate = false;
+  // T54d: media tower lifecycle policy. Default false keeps the vision/audio
+  // CPU towers unloaded until the first media request; true (--preload-all /
+  // --preload-modalities) prepares every available tower before readiness.
+  bool preload_all = false;
+  // T54d: idle-unload window in seconds for loaded WeMM media towers (0
+  // disables automatic release). The private-ANE text trunk stays resident.
+  int modality_idle_timeout_seconds = 0;
+  // Optional lifecycle observation sink (/metrics), nullptr for standalone use.
+  MetricsRegistry *metrics = nullptr;
 };
 
 struct WemmEmbeddingInfo {
@@ -151,6 +161,9 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
 
   const std::string &model_name() const override;
   const ModelMetadata &metadata() const override;
+  // Thread-safe snapshot with live modality_towers / audio_resource.loaded
+  // state for /props, /v1/models and embeddings request validation.
+  ModelMetadata metadata_copy() const override;
   std::size_t embedding_dimension() const;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
