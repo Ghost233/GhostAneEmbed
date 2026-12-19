@@ -27,6 +27,33 @@ struct ModalityTowerStatus {
   std::string state = "unavailable";
 };
 
+// T44a: honest vision source metadata for /props and /v1/models. Reports the
+// resource that actually supplied the WeMM vision tower (read-only safetensors
+// checkpoint, separate read-only GGUF clip mmproj, or none) together with its
+// fingerprint, per-tensor source types and CPU FP32 execution facts. Never
+// used as an ANE claim; the text trunk's ANE profile remains separate.
+struct VisionSourceMetadata {
+  bool available = false;
+  std::string state = "unavailable";
+  std::string format = "none";
+  std::string file;
+  std::string sha256;
+  std::string source_dtype;
+  std::string architecture;
+  std::string projector_type;
+  std::string profile = "cpu-fp32";
+  std::string compute_units = "cpu";
+  std::string execution = "accelerate-cblas-sgemm+scalar-fp32";
+  int blocks = 0;
+  int hidden = 0;
+  int out_hidden = 0;
+  std::size_t source_tensors = 0;
+  std::size_t weight_tensors = 0;
+  std::size_t weight_bytes_fp32 = 0;
+  std::vector<std::pair<std::string, std::size_t>> tensor_type_counts;
+  std::string detail;
+};
+
 // Capability description of the single loaded embedding model. It is also the
 // input to the deterministic IndexSignature: model id, output dimensions,
 // normalization protocol, read-only weight source fingerprint, execution
@@ -90,6 +117,8 @@ struct ModelMetadata {
   int pooling_marker_token_id = -1;
   std::string weight_source_sha256;
   std::vector<std::pair<std::string, std::string>> weight_source_files;
+  // T44a: WeMM vision source metadata; absent for backends that do not report it.
+  std::optional<VisionSourceMetadata> vision_source;
   std::string profile = "fp16";
   std::string compute_units = "cpuAndNeuralEngine";
   std::string function_name = "embed_64";
