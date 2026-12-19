@@ -52,8 +52,13 @@ std::string index_signature_preimage(const ModelMetadata &metadata, std::size_t 
   const bool wemm_gguf_source =
       metadata.source_dtype.size() > 5 &&
       metadata.source_dtype.compare(metadata.source_dtype.size() - 5, 5, "-gguf") == 0;
-  if (metadata.model == "wemm-embedding-omni-0.9b" &&
-      (metadata.source_dtype.rfind("mlx-", 0) == 0 || wemm_gguf_source)) {
+  // T16c: EmbeddingGemma 2 GGUF sources (including UD mixed recipes) also
+  // append their actual per-tensor source_dtype so recipes never share an
+  // IndexSignature even when converted weight artifacts coincide.
+  const bool gemma_gguf_source = metadata.model == "embeddinggemma-2" && wemm_gguf_source;
+  if ((metadata.model == "wemm-embedding-omni-0.9b" &&
+       (metadata.source_dtype.rfind("mlx-", 0) == 0 || wemm_gguf_source)) ||
+      gemma_gguf_source) {
     preimage += "|source_dtype=" + metadata.source_dtype;
   }
   // T28: original (the default) keeps the exact v1 preimage for compatibility.
@@ -164,6 +169,20 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
     body += "}";
   }
   body += "}";
+  if (!metadata.media_sources.empty()) {
+    body += ",\"media_sources\":{";
+    for (std::size_t i = 0; i < metadata.media_sources.size(); ++i) {
+      const MediaSourceStatus &source = metadata.media_sources[i];
+      if (i != 0) body += ",";
+      body += json::quote(source.name) + ":{";
+      body += "\"available\":" + std::string(source.available ? "true" : "false");
+      body += ",\"source\":" + json::quote(source.source);
+      body += ",\"package\":" + json::quote(source.package_path);
+      body += ",\"function\":" + json::quote(source.function_name);
+      body += ",\"detail\":" + json::quote(source.detail);
+      body += "}";
+    }
+  }
   if (metadata.audio_resource.present) {
     const AudioResourceMetadata &audio = metadata.audio_resource;
     body += ",\"audio_resource\":{";
@@ -301,6 +320,24 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
             json::quote(compute_index_signature(metadata, dimensions[i]));
   }
   body += "}";
+  if (!metadata.media_sources.empty()) {
+    body += ",\"media_sources\":{";
+    for (std::size_t i = 0; i < metadata.media_sources.size(); ++i) {
+      const MediaSourceStatus &source = metadata.media_sources[i];
+      if (i != 0) body += ",";
+      body += json::quote(source.name) + ":{";
+      body += "\"available\":" + std::string(source.available ? "true" : "false");
+      body += ",\"source\":" + json::quote(source.source);
+      body += ",\"package\":" + json::quote(source.package_path);
+      body += ",\"function\":" + json::quote(source.function_name);
+      body += ",\"detail\":" + json::quote(source.detail);
+      body += ",\"source_dtype\":" + json::quote(source.source_dtype);
+      body += ",\"quantized_modules\":" + std::to_string(source.quantized_modules);
+      body += ",\"high_precision_modules\":" + std::to_string(source.high_precision_modules);
+      body += "}";
+    }
+    body += "}";
+  }
   body += "}";
   return body;
 }
@@ -317,6 +354,7 @@ std::string render_quant_selection_json(const ModelMetadata &metadata) {
   body += ",\"reason\":" + json::quote(report.reason);
   body += ",\"detail\":" + json::quote(report.detail);
   body += ",\"input_version\":" + json::quote(report.input_version);
+  if (!report.device.empty()) body += ",\"device\":" + json::quote(report.device);
   body += ",\"records_source\":" + (report.records_provided ? json::quote(report.records_source) : "null");
   body += ",\"records_provided\":";
   body += report.records_provided ? "true" : "false";

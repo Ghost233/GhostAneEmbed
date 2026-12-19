@@ -1,0 +1,103 @@
+ok   independent official + same-source Q8_0 dequant FP32 media references load (13 cases each): 
+ok   external companion media source tree is populated and read-only (no write permission bits)
+
+[live service: BF16 GGUF paired with both companion media]
+ok   BF16 two-tower service becomes ready
+  timing: BF16 ready 29018.8 ms saw_loading_503=yes
+ok   BF16: /props modalities=[text,image,video,audio] honestly reports both paired towers
+ok   BF16: text loaded, vision/audio available+unloaded at startup (lazy towers)
+ok   BF16: /props media_sources reports explicit vision/audio packages and functions
+ok   BF16: /props reports source_dtype=bf16-gguf fp16/original/cpuAndNeuralEngine
+ok   BF16: weight_source_files binds text trunk + both media towers into the signature
+ok   BF16: /v1/models exposes the same modalities and IndexSignature as /props
+ok   BF16: plain text request works on the paired GGUF service
+ok   BF16: all 13 media cases x 4 dimensions pass finite/L2/usage/layout/cosine thresholds (52/52, min cosine=0.999860)
+  accuracy: BF16 min_cosine=0.999860048 worst=image-text-jpeg-explicit-placeholder/768 min_official_768_cosine=0.999860048
+ok   BF16: text-only embedding unchanged before/after media tower loading
+ok   BF16: service remains healthy after all media requests
+ok   BF16: service shuts down cleanly on SIGTERM
+ok   BF16: logs expose content-addressed text/embed_512/vision/audio cache keys
+ok   BF16: first run for this GGUF source generates GGUF text + embed_512 packages
+ok   BF16: cold media cache compiles vision and audio towers once each
+ok   BF16: startup logs lazy explicit vision/audio towers for GGUF source
+ok   BF16: cold text/embed512 keys recorded
+
+[live service: Q8_0 GGUF paired with both companion media]
+ok   Q8_0 two-tower service becomes ready
+  timing: Q8_0 ready 29965.4 ms saw_loading_503=yes
+ok   Q8_0: /props modalities=[text,image,video,audio] honestly reports both paired towers
+ok   Q8_0: text loaded, vision/audio available+unloaded at startup (lazy towers)
+ok   Q8_0: /props media_sources reports explicit vision/audio packages and functions
+ok   Q8_0: /props reports source_dtype=q8_0-gguf fp16/original/cpuAndNeuralEngine
+ok   Q8_0: weight_source_files binds text trunk + both media towers into the signature
+ok   Q8_0: /v1/models exposes the same modalities and IndexSignature as /props
+ok   Q8_0: plain text request works on the paired GGUF service
+ok   Q8_0: all 13 media cases x 4 dimensions pass finite/L2/usage/layout/cosine thresholds (52/52, min cosine=0.999862)
+  accuracy: Q8_0 min_cosine=0.999861986 worst=image-text-jpeg-explicit-placeholder/768 min_official_768_cosine=0.999806381
+ok   Q8_0: text-only embedding unchanged before/after media tower loading
+ok   Q8_0: service remains healthy after all media requests
+ok   Q8_0: service shuts down cleanly on SIGTERM
+ok   Q8_0: logs expose content-addressed text/embed_512/vision/audio cache keys
+ok   Q8_0: first run for this GGUF source generates GGUF text + embed_512 packages
+ok   Q8_0: warm media caches load vision and audio towers without recompiling
+ok   Q8_0: startup logs lazy explicit vision/audio towers for GGUF source
+ok   Q8_0: cold text/embed512 keys recorded
+ok   Q8_0: different GGUF content/dtype selects distinct text and embed_512 cache keys
+ok   Q8_0: unchanged media towers reuse their compiled cache entries (cross-dtype key isolation)
+ok   Q8_0: GGUF dtype change produces a distinct IndexSignature
+
+[live service: bare GGUF text pack (missing companion media)]
+ok   bare GGUF text pack service becomes ready (warm text cache)
+ok   bare GGUF /props reports modalities=[text] and unavailable vision/audio (no false media)
+ok   bare GGUF image request returns explicit HTTP 501 vision-unavailable diagnostic
+ok   bare GGUF audio request returns explicit HTTP 501 audio-unavailable diagnostic
+ok   bare GGUF text request recovers HTTP 200 after media rejections
+ok   bare GGUF startup logs honest unavailable towers and never generates multimodal text bucket
+ok   bare GGUF warm text trunk reuses the BF16 text cache (decision=hit compile_calls=0)
+
+[live service: vision-only companion --mmproj]
+ok   GGUF + vision-only --mmproj service becomes ready
+ok   vision-only --mmproj reports modalities=[text,image,video], audio unavailable in towers/media_sources
+ok   vision-only GGUF image+text request HTTP 200 cosine>=0.999
+ok   vision-only GGUF audio request returns HTTP 501 without loading audio
+
+[live service: audio-only companion --mmproj]
+ok   GGUF + audio-only --mmproj service becomes ready
+ok   audio-only --mmproj reports modalities=[text,audio], vision unavailable in towers/media_sources
+ok   audio-only GGUF audio+text request HTTP 200 cosine>=0.999
+ok   audio-only GGUF image request returns HTTP 501 without loading vision
+
+[CLI mismatch, corruption and conflict diagnostics]
+ok   T54C1-REJECT-MISSING-PATH: exit 1 with explicit diagnostic
+ok   T54C1-REJECT-SWAPPED-VISION: exit 1 with explicit diagnostic
+ok   T54C1-REJECT-SWAPPED-AUDIO: exit 1 with explicit diagnostic
+ok   T54C1-REJECT-CORRUPT-MANIFEST: exit 1 with explicit diagnostic
+ok   T54C1-REJECT-MISSING-POSITION: exit 1 with explicit diagnostic
+ok   T54C1-REJECT-QUANT-CONFLICT: exit 1 with explicit diagnostic
+ok   T54C1-REJECT-SELFCHECK-MMPROJ: exit 2 with explicit diagnostic
+
+[live service: auto-discovered wrong vision package beside GGUF]
+ok   GGUF with auto-discovered mismatched vision package still starts text-only
+ok   auto-discovered wrong vision package is not advertised (modalities=[text], towers unavailable)
+ok   wrong auto vision package returns 501 for images while text stays 200
+ok   auto-discovered wrong vision package diagnostic names missing vision_140/vision_280 markers
+
+[single-tower change cache invalidation and signature isolation]
+ok   vision-only changed media variant cloned from read-only source: 
+ok   vision-changed variant service becomes ready
+ok   vision-changed variant still serves image, audio and text HTTP 200
+ok   vision-only tower change changes IndexSignature and vision source digest; audio digest unchanged
+ok   vision-only tower change invalidates vision compiled cache key (miss/compile)
+ok   unchanged audio tower keeps its compiled cache key (hit/compile_calls=0)
+ok   audio-only changed media variant cloned from read-only source: 
+ok   audio-changed variant service becomes ready
+ok   audio-changed variant still serves image, audio and text HTTP 200
+ok   audio-only tower change changes IndexSignature and audio source digest; vision digest unchanged
+ok   audio-only tower change invalidates audio compiled cache key (miss/compile)
+ok   unchanged vision tower keeps its compiled cache key (hit/compile_calls=0)
+
+[read-only source preservation]
+ok   companion media source tree inode/mtime/size/SHA-256 unchanged by all test runs
+ok   GGUF text sources (BF16/Q8_0) inode/mtime/size/SHA-256 unchanged by all test runs
+
+79 checks, 0 failures, 130 evidence items

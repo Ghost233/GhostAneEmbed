@@ -193,6 +193,20 @@ ghostane::Json gemma_pack_report(const ghostane::CacheDirResolution &cache_resol
   ghostane::Json modalities = ghostane::Json::array();
   for (const std::string &modality : md.modalities) modalities.push(ghostane::Json(modality));
   report.set("modalities", std::move(modalities));
+  report.set("weight_source_sha256", ghostane::Json(md.weight_source_sha256));
+  if (!md.media_sources.empty()) {
+    ghostane::Json media_sources = ghostane::Json::object();
+    for (const ghostane::MediaSourceStatus &source : md.media_sources) {
+      ghostane::Json entry = ghostane::Json::object();
+      entry.set("available", ghostane::Json(source.available));
+      entry.set("source", ghostane::Json(source.source));
+      entry.set("package", ghostane::Json(source.package_path));
+      entry.set("function", ghostane::Json(source.function_name));
+      entry.set("detail", ghostane::Json(source.detail));
+      media_sources.set(source.name, std::move(entry));
+    }
+    report.set("media_sources", std::move(media_sources));
+  }
   ghostane::Json prepared = ghostane::Json::array();
   prepared.push(ghostane::Json("text"));
   report.set("prepared_towers", std::move(prepared));
@@ -956,6 +970,9 @@ int main(int argc, char **argv) {
         options.quant_records = quant_records;
         options.ctx_size = ctx_size;
         options.allow_truncate = allow_truncate;
+        options.preload_all = preload_all;
+        options.modality_idle_timeout_seconds = modality_idle_timeout_seconds;
+        options.metrics = &metrics;
         std::string error;
         std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
             ghostane::WemmEmbeddingEngine::load(options, &error);
@@ -976,29 +993,39 @@ int main(int argc, char **argv) {
           return;
         }
         const ghostane::WemmEmbeddingInfo &info = loaded->info();
-        metrics.set_modality_tower("text", "loaded", true);
-        metrics.set_modality_tower("vision", info.vision_available ? "loaded" : "unavailable",
-                                   info.vision_available);
-        metrics.set_modality_tower("audio", info.audio_available ? "loaded" : "unavailable",
-                                   info.audio_available);
+        const ghostane::ModelMetadata ready_md = loaded->metadata_copy();
         {
+          // T54d: engine already registered live lifecycle states through
+          // options.metrics; summarize the actual ready-time tower state from
+          // the locked metadata snapshot.
           std::string preloaded;
+          std::string lazy_unloaded;
           std::string unavailable;
           auto add = [](std::string &dst, const char *name) { if (!dst.empty()) dst += ","; dst += name; };
-          if (info.vision_available) add(preloaded, "vision"); else add(unavailable, "vision");
-          if (info.audio_available) add(preloaded, "audio"); else add(unavailable, "audio");
+          auto classify = [&](const char *name) {
+            bool available = false;
+            std::string state = "unavailable";
+            for (const ghostane::ModalityTowerStatus &tower : ready_md.modality_towers) {
+              if (tower.name == name) { available = tower.available; state = tower.state; break; }
+            }
+            if (!available) add(unavailable, name);
+            else if (state == "loaded") add(preloaded, name);
+            else add(lazy_unloaded, name);
+          };
+          classify("vision");
+          classify("audio");
           std::fprintf(stderr,
-                       "%s: preload-all: requested=%s preloaded_towers=[%s] lazy_unloaded_towers=[] "
-                       "unavailable_towers=[%s] shared_text_bucket=%s note=wemm-towers-loaded-during-engine-load\n",
-                       ghostane::kProgramName, preload_all ? "yes" : "no", preloaded.c_str(), unavailable.c_str(),
-                       (info.vision_available || info.audio_available) ? "available" : "none");
+                       "%s: preload-all: requested=%s preloaded_towers=[%s] lazy_unloaded_towers=[%s] "
+                       "unavailable_towers=[%s] shared_text_bucket=none note=wemm-cpu-media-towers-lazy-or-preloaded\n",
+                       ghostane::kProgramName, preload_all ? "yes" : "no", preloaded.c_str(),
+                       lazy_unloaded.c_str(), unavailable.c_str());
         }
         std::fprintf(stderr,
                      "%s: embedding engine ready: model=%s compute_units=privateANE+CPU profile=%s "
                      "bucket=%d tokens output_dim=%d ane_trunk_layers=%d ane_kernels=%d (/health 200 ok)\n",
                      ghostane::kProgramName, info.model_name.c_str(), info.effective_profile.c_str(), info.bucket_tokens,
                      info.output_dimension, info.layers, info.kernel_count);
-        const ghostane::ModelMetadata &md = loaded->metadata();
+        const ghostane::ModelMetadata &md = ready_md;
         std::fprintf(stderr,
                      "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
                      "profile=%s weight_conversion=%s weight_precision=%s activation_precision=%s "
@@ -1008,12 +1035,6 @@ int main(int argc, char **argv) {
                      md.weight_precision.c_str(), md.activation_precision.c_str(), md.weight_quantization.c_str(),
                      md.weight_storage.c_str());
         log_quant_selection(md);
-        if (modality_idle_timeout_seconds > 0) {
-          std::fprintf(stderr,
-                       "%s: modality idle unload: timeout_seconds=%d applied=no "
-                       "reason=wemm-towers-prepared-during-engine-load (text/vision/audio stay resident)\n",
-                       ghostane::kProgramName, modality_idle_timeout_seconds);
-        }
         return;
       }
       ghostane::GemmaEmbeddingOptions options;
@@ -1274,7 +1295,7 @@ int main(int argc, char **argv) {
                  wemm_model_directory_mode
                      ? "WeMM-Embedding-Omni-0.9B private ANE trunk (24 layers; CPU FP32 GDN/attention aux)"
                       : (gguf_model_file_mode
-                             ? "EmbeddingGemma 2 GGUF native conversion (F16/BF16 high-precision or Q8_0 -> Core ML embed_64)"
+                              ? "EmbeddingGemma 2 GGUF native conversion (F16/BF16/Q8_0/K-quant text trunk -> Core ML embed_64; optional paired vision/audio towers)"
                              : "EmbeddingGemma 2 Core ML model"),
                   server.timeout_seconds(), server.parallelism());
   } else {

@@ -22,6 +22,8 @@ struct GemmaWeightStats {
   std::uint64_t f16_tensors = 0;
   std::uint64_t f32_tensors = 0;
   std::uint64_t q8_0_tensors = 0;
+  std::uint64_t iq4_nl_tensors = 0;
+  std::uint64_t iq4_xs_tensors = 0;
   std::uint64_t q2_k_tensors = 0;
   std::uint64_t q3_k_tensors = 0;
   std::uint64_t q4_k_tensors = 0;
@@ -142,8 +144,9 @@ struct GemmaPackageReport {
 // in canonical row-major order. dtype "Q8_0" carries packed GGUF Q8_0 blocks
 // (34 bytes per 32 elements); dtype "Q2_K", "Q3_K", "Q4_K", "Q5_K" or "Q6_K"
 // carries packed GGML K-quant super-blocks (256 elements per block,
-// 84/110/144/176/210 bytes). The shared conversion path dequantizes them
-// natively to FP32 before FP16/BF16 encoding.
+// 84/110/144/176/210 bytes). dtype "IQ4_NL" carries 18-byte/32-element blocks
+// and "IQ4_XS" carries 136-byte/256-element blocks (T16c). The shared
+// conversion path dequantizes them natively to FP32 before FP16/BF16 encoding.
 struct GemmaTensorDescriptor {
   std::string dtype;  // "F32", "F16", "BF16", "Q8_0", "Q2_K".."Q6_K" (or an internal dequantized FP32 stream)
   std::vector<std::int64_t> shape;
@@ -206,6 +209,9 @@ std::uint16_t float32_to_bfloat16_bits(float value);
 // little-endian FP16 bits. Rejects missing/wrong-dtype/wrong-shape tensors
 // and non-finite or FP16-overflowing values with a diagnostic that names the
 // tensor; stats always accumulate what was observed.
+bool encode_gemma_fp16_tensor(const std::string &name, const std::string &source_dtype,
+                              const std::vector<float> &values, std::vector<std::uint16_t> *bits,
+                              GemmaWeightStats *stats, std::string *error);
 bool convert_safetensors_tensor_to_fp16(const SafetensorsFile &file, const std::string &name,
                                         const std::vector<std::int64_t> &expected_shape,
                                         std::vector<std::uint16_t> *bits,

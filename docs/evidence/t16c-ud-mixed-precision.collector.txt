@@ -1,0 +1,6 @@
+collecting UD-Q4_K_XL (ud-mixed-f32+q4_k+q5_k+q6_k+q8_0-gguf): /Volumes/外挂/cache/gemma-gguf-ud/embeddinggemma-2-UD-Q4_K_XL.gguf
+collecting UD-Q5_K_XL (ud-mixed-f32+q5_k+q6_k+q8_0-gguf): /Volumes/外挂/cache/gemma-gguf-ud/embeddinggemma-2-UD-Q5_K_XL.gguf
+collecting UD-Q6_K_XL (ud-mixed-f32+bf16+q6_k+q8_0-gguf): /Volumes/外挂/cache/gemma-gguf-ud/embeddinggemma-2-UD-Q6_K_XL.gguf
+collecting UD-IQ4_K_XL (ud-mixed-f32+f16+q4_k+q6_k+iq4_nl+iq4_xs-gguf): /Volumes/外挂/cache/gemma-gguf-ud/embeddinggemma-2-UD-IQ4_K_XL.gguf
+wrote docs/evidence/t16c-ud-mixed-precision.json checks 155 pass 0 fail all_pass True
+EXIT_RC=0

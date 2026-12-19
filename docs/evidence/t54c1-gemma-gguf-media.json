@@ -1,0 +1,1064 @@
+{
+  "format": "ghostane-embed-t54c1-evidence/1",
+  "checks_total": 79,
+  "checks_failed": 0,
+  "verdict": "PASS",
+  "evidence_items": 130,
+  "environment": {
+    "bf16_gguf": "/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf",
+    "bf16_gguf_sha256": "f315cbbb30dd487e44d501c8902abe88808755e43753a96beed1964f0a48aa4f",
+    "q8_0_gguf": "/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf",
+    "q8_0_gguf_sha256": "4e1661d3d692f2780816bea26b8975b43c68c2f739e4d0369616ae09cc25d833",
+    "media_dir": "/Volumes/外挂/cache/gemma-gguf-media",
+    "cache_root": "/Volumes/外挂/cache/ghostane-t54c1-cache/t54c1-evidence-cache",
+    "home": "/tmp/ghostane-t54c1-home",
+    "tmpdir": "/tmp/ghostane-t54c1-tmp",
+    "official_media_reference_sha256": "0c7bfd42faf0255a506ed478031c87e94d328308a375cc4599f12c57c4e9c817",
+    "q8_0_dequant_reference_sha256": "bc5370761d58f9ba3b469e3280c3cc30e4b26aeffe842f1e77f03f577a872316",
+    "vision_cases_sha256": "0866890d9729fefda23ed4d6bba766018c23e6235303c92a8d2a9d51295d88c5",
+    "audio_cases_sha256": "8725b6a03fce3d24bb31c555f19a77a4df94e9a1ac5c829b83880d7b2d2ff89e"
+  },
+  "evidence": [
+    {
+      "id": "T54C1-SOURCE-READONLY",
+      "group": "source",
+      "input": "chmod a-w companion media tree /Volumes/外挂/cache/gemma-gguf-media",
+      "expected": "all regular files/dirs carry no write permission bits",
+      "actual": "files=15 write_bits=none",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-STARTUP",
+      "group": "performance",
+      "input": "-m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf --mmproj /Volumes/外挂/cache/gemma-gguf-media/both",
+      "expected": "service becomes ready after /health 503 loading then 200 ok; record ready_ms",
+      "actual": "ready=yes ready_ms=29018 saw_loading_503=yes",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-PROPS",
+      "group": "metadata",
+      "input": "GET /props; -m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf --mmproj /Volumes/外挂/cache/gemma-gguf-media/both",
+      "expected": "modalities=[text,image,video,audio]; vision/audio available=true loaded=false; media_sources explicit packages; source_dtype=bf16-gguf",
+      "actual": "modalities=[text,image,video,audio] source_dtype=bf16-gguf signature=7f00710dbf8c2c7fbcab222f022499c561fdd90d70517d2eb12d21665afc3854 weight_source_sha256=00143b1719191bfee7a3eb2fbee1f7c166d8fdbc30ea9350ceca143693ab4ba7 media_sources=present",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-TEXT",
+      "group": "positive",
+      "input": "POST /v1/embeddings {\"input\":\"hello world\"}",
+      "expected": "HTTP 200, 768d finite L2-normalized text vector, prompt_tokens=4",
+      "actual": "HTTP 200 body_prefix={\"model\":\"embeddinggemma-2\",\"dimensions\":768,\"normalization\":\"l2\",\"requested_quant\":\"original\",\"source_dtype\":\"bf16-gguf\",\"effective_profile\":\"fp16\",\"profile\":\"",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-png-gradient-only-768",
+      "group": "accuracy-native",
+      "input": "case=image-png-gradient-only modality=image media=vision_gradient_96x96.png prompt=\"\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=260 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=5.82e-09 cosine=0.999985499 function=embed_512 bucket_tokens=512 prompt_tokens=260 truncated=false index_signature=7f00710dbf8c latency_ms=60522",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-png-gradient-only-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-png-gradient-only modality=image media=vision_gradient_96x96.png prompt=\"\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=260 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=7.24e-09 cosine=0.999993867 function=embed_512 bucket_tokens=512 prompt_tokens=260 truncated=false index_signature=69b2085f3f6b latency_ms=426",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-png-gradient-only-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-png-gradient-only modality=image media=vision_gradient_96x96.png prompt=\"\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=260 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=4.34e-09 cosine=0.999988386 function=embed_512 bucket_tokens=512 prompt_tokens=260 truncated=false index_signature=6d3e8fbe9e21 latency_ms=414",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-png-gradient-only-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-png-gradient-only modality=image media=vision_gradient_96x96.png prompt=\"\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=260 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=4.23e-09 cosine=0.999985954 function=embed_512 bucket_tokens=512 prompt_tokens=260 truncated=false index_signature=a108884526c7 latency_ms=411",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-jpeg-landscape-only-768",
+      "group": "accuracy-native",
+      "input": "case=image-jpeg-landscape-only modality=image media=vision_landscape_320x180.jpg prompt=\"\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=1.2e-09 cosine=0.999904343 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=7f00710dbf8c latency_ms=412",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-jpeg-landscape-only-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-jpeg-landscape-only modality=image media=vision_landscape_320x180.jpg prompt=\"\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.05e-08 cosine=0.999947248 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=69b2085f3f6b latency_ms=411",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-jpeg-landscape-only-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-jpeg-landscape-only modality=image media=vision_landscape_320x180.jpg prompt=\"\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=7.12e-09 cosine=0.999917005 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=6d3e8fbe9e21 latency_ms=412",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-jpeg-landscape-only-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-jpeg-landscape-only modality=image media=vision_landscape_320x180.jpg prompt=\"\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=1.72e-10 cosine=0.999907728 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=a108884526c7 latency_ms=410",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-webp-shapes-only-768",
+      "group": "accuracy-native",
+      "input": "case=image-webp-shapes-only modality=image media=vision_shapes_160x120.webp prompt=\"\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=270 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=3.4e-09 cosine=0.999988452 function=embed_512 bucket_tokens=512 prompt_tokens=270 truncated=false index_signature=7f00710dbf8c latency_ms=412",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-webp-shapes-only-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-webp-shapes-only modality=image media=vision_shapes_160x120.webp prompt=\"\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=270 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.68e-08 cosine=0.999994478 function=embed_512 bucket_tokens=512 prompt_tokens=270 truncated=false index_signature=69b2085f3f6b latency_ms=412",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-webp-shapes-only-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-webp-shapes-only modality=image media=vision_shapes_160x120.webp prompt=\"\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=270 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=1.53e-08 cosine=0.999990655 function=embed_512 bucket_tokens=512 prompt_tokens=270 truncated=false index_signature=6d3e8fbe9e21 latency_ms=410",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-webp-shapes-only-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-webp-shapes-only modality=image media=vision_shapes_160x120.webp prompt=\"\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=270 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=1.69e-09 cosine=0.999988865 function=embed_512 bucket_tokens=512 prompt_tokens=270 truncated=false index_signature=a108884526c7 latency_ms=410",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-png-circle-768",
+      "group": "accuracy-native",
+      "input": "case=image-text-png-circle modality=image media=vision_gradient_96x96.png prompt=\"a yellow circle and a blue rectangle\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=1.55e-09 cosine=0.999989088 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=7f00710dbf8c latency_ms=413",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-png-circle-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-png-circle modality=image media=vision_gradient_96x96.png prompt=\"a yellow circle and a blue rectangle\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=3.89e-09 cosine=0.999993732 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=69b2085f3f6b latency_ms=410",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-png-circle-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-png-circle modality=image media=vision_gradient_96x96.png prompt=\"a yellow circle and a blue rectangle\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=1.24e-09 cosine=0.999990990 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=6d3e8fbe9e21 latency_ms=410",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-png-circle-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-png-circle modality=image media=vision_gradient_96x96.png prompt=\"a yellow circle and a blue rectangle\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=2.95e-09 cosine=0.999989649 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=a108884526c7 latency_ms=411",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-jpeg-landscape-768",
+      "group": "accuracy-native",
+      "input": "case=image-text-jpeg-landscape modality=image media=vision_landscape_320x180.jpg prompt=\"snowy mountains under a bright sun in a blue sky\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=2.63e-09 cosine=0.999902994 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=7f00710dbf8c latency_ms=414",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-jpeg-landscape-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-jpeg-landscape modality=image media=vision_landscape_320x180.jpg prompt=\"snowy mountains under a bright sun in a blue sky\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=7.46e-09 cosine=0.999941755 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=69b2085f3f6b latency_ms=412",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-jpeg-landscape-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-jpeg-landscape modality=image media=vision_landscape_320x180.jpg prompt=\"snowy mountains under a bright sun in a blue sky\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=3.73e-09 cosine=0.999922010 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=6d3e8fbe9e21 latency_ms=410",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-jpeg-landscape-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-jpeg-landscape modality=image media=vision_landscape_320x180.jpg prompt=\"snowy mountains under a bright sun in a blue sky\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=4.22e-09 cosine=0.999907198 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=a108884526c7 latency_ms=410",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-webp-shapes-768",
+      "group": "accuracy-native",
+      "input": "case=image-text-webp-shapes modality=image media=vision_shapes_160x120.webp prompt=\"a red square, a green circle and a blue triangle\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=282 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=1.39e-09 cosine=0.999983400 function=embed_512 bucket_tokens=512 prompt_tokens=282 truncated=false index_signature=7f00710dbf8c latency_ms=410",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-webp-shapes-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-webp-shapes modality=image media=vision_shapes_160x120.webp prompt=\"a red square, a green circle and a blue triangle\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=282 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.52e-08 cosine=0.999990678 function=embed_512 bucket_tokens=512 prompt_tokens=282 truncated=false index_signature=69b2085f3f6b latency_ms=413",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-webp-shapes-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-webp-shapes modality=image media=vision_shapes_160x120.webp prompt=\"a red square, a green circle and a blue triangle\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=282 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=2.55e-09 cosine=0.999985617 function=embed_512 bucket_tokens=512 prompt_tokens=282 truncated=false index_signature=6d3e8fbe9e21 latency_ms=411",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-webp-shapes-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-webp-shapes modality=image media=vision_shapes_160x120.webp prompt=\"a red square, a green circle and a blue triangle\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=282 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=2.08e-09 cosine=0.999983850 function=embed_512 bucket_tokens=512 prompt_tokens=282 truncated=false index_signature=a108884526c7 latency_ms=416",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-jpeg-explicit-placeholder-768",
+      "group": "accuracy-native",
+      "input": "case=image-text-jpeg-explicit-placeholder modality=image media=vision_landscape_320x180.jpg prompt=\"waterproof running shoes. <|image|> featuring a breathable mesh upper.\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=3.21e-09 cosine=0.999860048 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=7f00710dbf8c latency_ms=416",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-jpeg-explicit-placeholder-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-jpeg-explicit-placeholder modality=image media=vision_landscape_320x180.jpg prompt=\"waterproof running shoes. <|image|> featuring a breathable mesh upper.\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=4.93e-09 cosine=0.999925868 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=69b2085f3f6b latency_ms=419",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-jpeg-explicit-placeholder-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-jpeg-explicit-placeholder modality=image media=vision_landscape_320x180.jpg prompt=\"waterproof running shoes. <|image|> featuring a breathable mesh upper.\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=1.1e-09 cosine=0.999882511 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=6d3e8fbe9e21 latency_ms=415",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-image-text-jpeg-explicit-placeholder-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-jpeg-explicit-placeholder modality=image media=vision_landscape_320x180.jpg prompt=\"waterproof running shoes. <|image|> featuring a breathable mesh upper.\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=4.89e-09 cosine=0.999862102 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=a108884526c7 latency_ms=415",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-tone440-only-768",
+      "group": "accuracy-native",
+      "input": "case=audio-tone440-only modality=audio media=tone440_0.8s.wav prompt=\"\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=24 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=3.9e-09 cosine=0.999980210 function=embed_64 bucket_tokens=64 prompt_tokens=24 truncated=false index_signature=7f00710dbf8c latency_ms=25682",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-tone440-only-128",
+      "group": "accuracy-mrl",
+      "input": "case=audio-tone440-only modality=audio media=tone440_0.8s.wav prompt=\"\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=24 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.75e-08 cosine=0.999991230 function=embed_64 bucket_tokens=64 prompt_tokens=24 truncated=false index_signature=69b2085f3f6b latency_ms=56",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-tone440-only-256",
+      "group": "accuracy-mrl",
+      "input": "case=audio-tone440-only modality=audio media=tone440_0.8s.wav prompt=\"\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=24 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=3.53e-09 cosine=0.999982685 function=embed_64 bucket_tokens=64 prompt_tokens=24 truncated=false index_signature=6d3e8fbe9e21 latency_ms=56",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-tone440-only-512",
+      "group": "accuracy-mrl",
+      "input": "case=audio-tone440-only modality=audio media=tone440_0.8s.wav prompt=\"\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=24 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=2.96e-09 cosine=0.999980879 function=embed_64 bucket_tokens=64 prompt_tokens=24 truncated=false index_signature=a108884526c7 latency_ms=56",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-chirp-only-768",
+      "group": "accuracy-native",
+      "input": "case=audio-chirp-only modality=audio media=chirp_0.5s.wav prompt=\"\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=17 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=1.12e-08 cosine=0.999991381 function=embed_64 bucket_tokens=64 prompt_tokens=17 truncated=false index_signature=7f00710dbf8c latency_ms=57",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-chirp-only-128",
+      "group": "accuracy-mrl",
+      "input": "case=audio-chirp-only modality=audio media=chirp_0.5s.wav prompt=\"\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=17 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=2.53e-08 cosine=0.999995779 function=embed_64 bucket_tokens=64 prompt_tokens=17 truncated=false index_signature=69b2085f3f6b latency_ms=55",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-chirp-only-256",
+      "group": "accuracy-mrl",
+      "input": "case=audio-chirp-only modality=audio media=chirp_0.5s.wav prompt=\"\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=17 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=2.15e-08 cosine=0.999993046 function=embed_64 bucket_tokens=64 prompt_tokens=17 truncated=false index_signature=6d3e8fbe9e21 latency_ms=55",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-chirp-only-512",
+      "group": "accuracy-mrl",
+      "input": "case=audio-chirp-only modality=audio media=chirp_0.5s.wav prompt=\"\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=17 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=3.5e-09 cosine=0.999991891 function=embed_64 bucket_tokens=64 prompt_tokens=17 truncated=false index_signature=a108884526c7 latency_ms=59",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-tone1k-text-768",
+      "group": "accuracy-native",
+      "input": "case=audio-tone1k-text modality=audio media=tone1k_1.6s.wav prompt=\"a steady pure tone of one kilohertz\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=54 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=5.41e-09 cosine=0.999916949 function=embed_64 bucket_tokens=64 prompt_tokens=54 truncated=false index_signature=7f00710dbf8c latency_ms=62",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-tone1k-text-128",
+      "group": "accuracy-mrl",
+      "input": "case=audio-tone1k-text modality=audio media=tone1k_1.6s.wav prompt=\"a steady pure tone of one kilohertz\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=54 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.88e-08 cosine=0.999950612 function=embed_64 bucket_tokens=64 prompt_tokens=54 truncated=false index_signature=69b2085f3f6b latency_ms=59",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-tone1k-text-256",
+      "group": "accuracy-mrl",
+      "input": "case=audio-tone1k-text modality=audio media=tone1k_1.6s.wav prompt=\"a steady pure tone of one kilohertz\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=54 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=1.1e-09 cosine=0.999928979 function=embed_64 bucket_tokens=64 prompt_tokens=54 truncated=false index_signature=6d3e8fbe9e21 latency_ms=58",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-tone1k-text-512",
+      "group": "accuracy-mrl",
+      "input": "case=audio-tone1k-text modality=audio media=tone1k_1.6s.wav prompt=\"a steady pure tone of one kilohertz\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=54 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=2.58e-09 cosine=0.999917923 function=embed_64 bucket_tokens=64 prompt_tokens=54 truncated=false index_signature=a108884526c7 latency_ms=59",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-speech-only-768",
+      "group": "accuracy-native",
+      "input": "case=audio-speech-only modality=audio media=speech.wav prompt=\"\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=71 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=3.99e-09 cosine=0.999997459 function=embed_512 bucket_tokens=512 prompt_tokens=71 truncated=false index_signature=7f00710dbf8c latency_ms=94",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-speech-only-128",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-only modality=audio media=speech.wav prompt=\"\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=71 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.1e-08 cosine=0.999998740 function=embed_512 bucket_tokens=512 prompt_tokens=71 truncated=false index_signature=69b2085f3f6b latency_ms=88",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-speech-only-256",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-only modality=audio media=speech.wav prompt=\"\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=71 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=6.78e-09 cosine=0.999997938 function=embed_512 bucket_tokens=512 prompt_tokens=71 truncated=false index_signature=6d3e8fbe9e21 latency_ms=88",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-speech-only-512",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-only modality=audio media=speech.wav prompt=\"\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=71 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=4.21e-09 cosine=0.999997515 function=embed_512 bucket_tokens=512 prompt_tokens=71 truncated=false index_signature=a108884526c7 latency_ms=88",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-speech-text-768",
+      "group": "accuracy-native",
+      "input": "case=audio-speech-text modality=audio media=speech.wav prompt=\"a spoken sentence about a quick brown fox\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=80 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=3.4e-09 cosine=0.999997009 function=embed_512 bucket_tokens=512 prompt_tokens=80 truncated=false index_signature=7f00710dbf8c latency_ms=88",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-speech-text-128",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-text modality=audio media=speech.wav prompt=\"a spoken sentence about a quick brown fox\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=80 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=6.89e-09 cosine=0.999998097 function=embed_512 bucket_tokens=512 prompt_tokens=80 truncated=false index_signature=69b2085f3f6b latency_ms=88",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-speech-text-256",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-text modality=audio media=speech.wav prompt=\"a spoken sentence about a quick brown fox\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=80 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=9.78e-09 cosine=0.999997443 function=embed_512 bucket_tokens=512 prompt_tokens=80 truncated=false index_signature=6d3e8fbe9e21 latency_ms=88",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-speech-text-512",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-text modality=audio media=speech.wav prompt=\"a spoken sentence about a quick brown fox\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=80 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=5.37e-09 cosine=0.999997144 function=embed_512 bucket_tokens=512 prompt_tokens=80 truncated=false index_signature=a108884526c7 latency_ms=88",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-speech-explicit-placeholder-768",
+      "group": "accuracy-native",
+      "input": "case=audio-speech-explicit-placeholder modality=audio media=speech.wav prompt=\"The spoken sentence: <|audio|> is a clear voice sample.\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=82 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=2.46e-09 cosine=0.999997716 function=embed_512 bucket_tokens=512 prompt_tokens=82 truncated=false index_signature=7f00710dbf8c latency_ms=88",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-speech-explicit-placeholder-128",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-explicit-placeholder modality=audio media=speech.wav prompt=\"The spoken sentence: <|audio|> is a clear voice sample.\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=82 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.67e-08 cosine=0.999998778 function=embed_512 bucket_tokens=512 prompt_tokens=82 truncated=false index_signature=69b2085f3f6b latency_ms=88",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-speech-explicit-placeholder-256",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-explicit-placeholder modality=audio media=speech.wav prompt=\"The spoken sentence: <|audio|> is a clear voice sample.\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=82 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=1.45e-08 cosine=0.999998182 function=embed_512 bucket_tokens=512 prompt_tokens=82 truncated=false index_signature=6d3e8fbe9e21 latency_ms=88",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-audio-speech-explicit-placeholder-512",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-explicit-placeholder modality=audio media=speech.wav prompt=\"The spoken sentence: <|audio|> is a clear voice sample.\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.999000 prompt_tokens=82 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=6.98e-09 cosine=0.999997717 function=embed_512 bucket_tokens=512 prompt_tokens=82 truncated=false index_signature=a108884526c7 latency_ms=89",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-LATENCY",
+      "group": "performance",
+      "input": "sequential 52 media HTTP requests (13 cases x 4 dims) after lazy tower + embed_512 load",
+      "expected": "all HTTP 200; report min/p50/p95/p99 and effective vectors/s (descriptive, same process/warm tiers)",
+      "actual": "requests=52 all_http_200=yes min_ms=55.552 p50_ms=410.389 p95_ms=419.473 p99_ms=25682.408 effective_throughput=0.525 vectors/s total_ms=99072.458",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-BF16-KEYS",
+      "group": "cache",
+      "input": "service log cache key fields",
+      "expected": "text/embed_512/vision/audio keys present; cold run generates text+embed_512 and compiles both media towers",
+      "actual": "text_key=ba7f17ae14c4018d23cb05a36b5047f3a1ca139ac98e1364c0bcf18cb510bd3a embed512_key=af3d9549f89468b09f6a3bedc94b5cf4f7eae7812cb87484a4a2659f883e224f vision_key=f0e38578f14a42c32cb90c3508925bc5d5ece5faac03d90426d1a1cf80549eda audio_key=656e8823dc7593bd8c1067f6580cbcf8379182980a5cb92fefed638bb8853c1b",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-STARTUP",
+      "group": "performance",
+      "input": "-m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf --mmproj /Volumes/外挂/cache/gemma-gguf-media/both",
+      "expected": "service becomes ready after /health 503 loading then 200 ok; record ready_ms",
+      "actual": "ready=yes ready_ms=29965 saw_loading_503=yes",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-PROPS",
+      "group": "metadata",
+      "input": "GET /props; -m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf --mmproj /Volumes/外挂/cache/gemma-gguf-media/both",
+      "expected": "modalities=[text,image,video,audio]; vision/audio available=true loaded=false; media_sources explicit packages; source_dtype=q8_0-gguf",
+      "actual": "modalities=[text,image,video,audio] source_dtype=q8_0-gguf signature=ff0c484bd9ff7336fcc3ae985ad402ca3f4e9f2e93a8bcd5091e9670ffc325ee weight_source_sha256=fe137f4b68e47b6f951d22742ef1995543229fb5bd5a6175eb026bb59f7a5b7b media_sources=present",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-TEXT",
+      "group": "positive",
+      "input": "POST /v1/embeddings {\"input\":\"hello world\"}",
+      "expected": "HTTP 200, 768d finite L2-normalized text vector, prompt_tokens=4",
+      "actual": "HTTP 200 body_prefix={\"model\":\"embeddinggemma-2\",\"dimensions\":768,\"normalization\":\"l2\",\"requested_quant\":\"original\",\"source_dtype\":\"q8_0-gguf\",\"effective_profile\":\"fp16\",\"profile\":\"",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-png-gradient-only-768",
+      "group": "accuracy-native",
+      "input": "case=image-png-gradient-only modality=image media=vision_gradient_96x96.png prompt=\"\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=260 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=9.09e-09 cosine=0.999987717 function=embed_512 bucket_tokens=512 prompt_tokens=260 truncated=false index_signature=ff0c484bd9ff latency_ms=40455",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-png-gradient-only-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-png-gradient-only modality=image media=vision_gradient_96x96.png prompt=\"\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=260 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.09e-09 cosine=0.999994651 function=embed_512 bucket_tokens=512 prompt_tokens=260 truncated=false index_signature=e8384ea6cc49 latency_ms=428",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-png-gradient-only-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-png-gradient-only modality=image media=vision_gradient_96x96.png prompt=\"\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=260 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=2.82e-09 cosine=0.999990332 function=embed_512 bucket_tokens=512 prompt_tokens=260 truncated=false index_signature=e4e948e69957 latency_ms=413",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-png-gradient-only-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-png-gradient-only modality=image media=vision_gradient_96x96.png prompt=\"\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=260 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=7.41e-09 cosine=0.999988311 function=embed_512 bucket_tokens=512 prompt_tokens=260 truncated=false index_signature=3a5b16d63a4f latency_ms=410",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-jpeg-landscape-only-768",
+      "group": "accuracy-native",
+      "input": "case=image-jpeg-landscape-only modality=image media=vision_landscape_320x180.jpg prompt=\"\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=2.46e-09 cosine=0.999903176 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=ff0c484bd9ff latency_ms=413",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-jpeg-landscape-only-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-jpeg-landscape-only modality=image media=vision_landscape_320x180.jpg prompt=\"\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=8.69e-09 cosine=0.999946152 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=e8384ea6cc49 latency_ms=411",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-jpeg-landscape-only-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-jpeg-landscape-only modality=image media=vision_landscape_320x180.jpg prompt=\"\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=6.48e-10 cosine=0.999916057 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=e4e948e69957 latency_ms=412",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-jpeg-landscape-only-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-jpeg-landscape-only modality=image media=vision_landscape_320x180.jpg prompt=\"\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=1.52e-09 cosine=0.999906702 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=3a5b16d63a4f latency_ms=413",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-webp-shapes-only-768",
+      "group": "accuracy-native",
+      "input": "case=image-webp-shapes-only modality=image media=vision_shapes_160x120.webp prompt=\"\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=270 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=1.19e-08 cosine=0.999987285 function=embed_512 bucket_tokens=512 prompt_tokens=270 truncated=false index_signature=ff0c484bd9ff latency_ms=413",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-webp-shapes-only-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-webp-shapes-only modality=image media=vision_shapes_160x120.webp prompt=\"\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=270 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=4.84e-09 cosine=0.999993489 function=embed_512 bucket_tokens=512 prompt_tokens=270 truncated=false index_signature=e8384ea6cc49 latency_ms=414",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-webp-shapes-only-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-webp-shapes-only modality=image media=vision_shapes_160x120.webp prompt=\"\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=270 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=8.66e-10 cosine=0.999989314 function=embed_512 bucket_tokens=512 prompt_tokens=270 truncated=false index_signature=e4e948e69957 latency_ms=415",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-webp-shapes-only-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-webp-shapes-only modality=image media=vision_shapes_160x120.webp prompt=\"\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=270 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=2.86e-09 cosine=0.999987550 function=embed_512 bucket_tokens=512 prompt_tokens=270 truncated=false index_signature=3a5b16d63a4f latency_ms=415",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-png-circle-768",
+      "group": "accuracy-native",
+      "input": "case=image-text-png-circle modality=image media=vision_gradient_96x96.png prompt=\"a yellow circle and a blue rectangle\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=2.42e-09 cosine=0.999989072 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=ff0c484bd9ff latency_ms=412",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-png-circle-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-png-circle modality=image media=vision_gradient_96x96.png prompt=\"a yellow circle and a blue rectangle\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.24e-09 cosine=0.999994237 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=e8384ea6cc49 latency_ms=413",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-png-circle-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-png-circle modality=image media=vision_gradient_96x96.png prompt=\"a yellow circle and a blue rectangle\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=5.88e-09 cosine=0.999991140 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=e4e948e69957 latency_ms=413",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-png-circle-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-png-circle modality=image media=vision_gradient_96x96.png prompt=\"a yellow circle and a blue rectangle\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=268 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=8.86e-10 cosine=0.999989698 function=embed_512 bucket_tokens=512 prompt_tokens=268 truncated=false index_signature=3a5b16d63a4f latency_ms=415",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-jpeg-landscape-768",
+      "group": "accuracy-native",
+      "input": "case=image-text-jpeg-landscape modality=image media=vision_landscape_320x180.jpg prompt=\"snowy mountains under a bright sun in a blue sky\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=9.88e-11 cosine=0.999896876 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=ff0c484bd9ff latency_ms=415",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-jpeg-landscape-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-jpeg-landscape modality=image media=vision_landscape_320x180.jpg prompt=\"snowy mountains under a bright sun in a blue sky\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.2e-08 cosine=0.999937199 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=e8384ea6cc49 latency_ms=413",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-jpeg-landscape-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-jpeg-landscape modality=image media=vision_landscape_320x180.jpg prompt=\"snowy mountains under a bright sun in a blue sky\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=2.21e-09 cosine=0.999916451 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=e4e948e69957 latency_ms=412",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-jpeg-landscape-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-jpeg-landscape modality=image media=vision_landscape_320x180.jpg prompt=\"snowy mountains under a bright sun in a blue sky\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=6.33e-09 cosine=0.999901172 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=3a5b16d63a4f latency_ms=417",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-webp-shapes-768",
+      "group": "accuracy-native",
+      "input": "case=image-text-webp-shapes modality=image media=vision_shapes_160x120.webp prompt=\"a red square, a green circle and a blue triangle\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=282 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=7.82e-09 cosine=0.999980269 function=embed_512 bucket_tokens=512 prompt_tokens=282 truncated=false index_signature=ff0c484bd9ff latency_ms=413",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-webp-shapes-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-webp-shapes modality=image media=vision_shapes_160x120.webp prompt=\"a red square, a green circle and a blue triangle\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=282 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.14e-08 cosine=0.999989395 function=embed_512 bucket_tokens=512 prompt_tokens=282 truncated=false index_signature=e8384ea6cc49 latency_ms=415",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-webp-shapes-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-webp-shapes modality=image media=vision_shapes_160x120.webp prompt=\"a red square, a green circle and a blue triangle\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=282 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=1.26e-09 cosine=0.999982181 function=embed_512 bucket_tokens=512 prompt_tokens=282 truncated=false index_signature=e4e948e69957 latency_ms=414",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-webp-shapes-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-webp-shapes modality=image media=vision_shapes_160x120.webp prompt=\"a red square, a green circle and a blue triangle\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=282 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=1.14e-08 cosine=0.999980841 function=embed_512 bucket_tokens=512 prompt_tokens=282 truncated=false index_signature=3a5b16d63a4f latency_ms=412",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-jpeg-explicit-placeholder-768",
+      "group": "accuracy-native",
+      "input": "case=image-text-jpeg-explicit-placeholder modality=image media=vision_landscape_320x180.jpg prompt=\"waterproof running shoes. <|image|> featuring a breathable mesh upper.\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=1.92e-09 cosine=0.999861986 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=ff0c484bd9ff latency_ms=418",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-jpeg-explicit-placeholder-128",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-jpeg-explicit-placeholder modality=image media=vision_landscape_320x180.jpg prompt=\"waterproof running shoes. <|image|> featuring a breathable mesh upper.\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=2.15e-08 cosine=0.999930694 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=e8384ea6cc49 latency_ms=416",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-jpeg-explicit-placeholder-256",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-jpeg-explicit-placeholder modality=image media=vision_landscape_320x180.jpg prompt=\"waterproof running shoes. <|image|> featuring a breathable mesh upper.\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=1.27e-08 cosine=0.999885292 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=e4e948e69957 latency_ms=415",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-image-text-jpeg-explicit-placeholder-512",
+      "group": "accuracy-mrl",
+      "input": "case=image-text-jpeg-explicit-placeholder modality=image media=vision_landscape_320x180.jpg prompt=\"waterproof running shoes. <|image|> featuring a breathable mesh upper.\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=280 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=1.63e-09 cosine=0.999865513 function=embed_512 bucket_tokens=512 prompt_tokens=280 truncated=false index_signature=3a5b16d63a4f latency_ms=417",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-tone440-only-768",
+      "group": "accuracy-native",
+      "input": "case=audio-tone440-only modality=audio media=tone440_0.8s.wav prompt=\"\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=24 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=9.17e-09 cosine=0.999981849 function=embed_64 bucket_tokens=64 prompt_tokens=24 truncated=false index_signature=ff0c484bd9ff latency_ms=1030",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-tone440-only-128",
+      "group": "accuracy-mrl",
+      "input": "case=audio-tone440-only modality=audio media=tone440_0.8s.wav prompt=\"\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=24 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=5.95e-09 cosine=0.999992474 function=embed_64 bucket_tokens=64 prompt_tokens=24 truncated=false index_signature=e8384ea6cc49 latency_ms=58",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-tone440-only-256",
+      "group": "accuracy-mrl",
+      "input": "case=audio-tone440-only modality=audio media=tone440_0.8s.wav prompt=\"\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=24 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=1.89e-08 cosine=0.999985416 function=embed_64 bucket_tokens=64 prompt_tokens=24 truncated=false index_signature=e4e948e69957 latency_ms=58",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-tone440-only-512",
+      "group": "accuracy-mrl",
+      "input": "case=audio-tone440-only modality=audio media=tone440_0.8s.wav prompt=\"\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=24 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=7.46e-09 cosine=0.999982679 function=embed_64 bucket_tokens=64 prompt_tokens=24 truncated=false index_signature=3a5b16d63a4f latency_ms=60",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-chirp-only-768",
+      "group": "accuracy-native",
+      "input": "case=audio-chirp-only modality=audio media=chirp_0.5s.wav prompt=\"\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=17 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=8.96e-09 cosine=0.999990615 function=embed_64 bucket_tokens=64 prompt_tokens=17 truncated=false index_signature=ff0c484bd9ff latency_ms=58",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-chirp-only-128",
+      "group": "accuracy-mrl",
+      "input": "case=audio-chirp-only modality=audio media=chirp_0.5s.wav prompt=\"\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=17 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=5.93e-09 cosine=0.999995756 function=embed_64 bucket_tokens=64 prompt_tokens=17 truncated=false index_signature=e8384ea6cc49 latency_ms=58",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-chirp-only-256",
+      "group": "accuracy-mrl",
+      "input": "case=audio-chirp-only modality=audio media=chirp_0.5s.wav prompt=\"\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=17 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=1.02e-08 cosine=0.999992519 function=embed_64 bucket_tokens=64 prompt_tokens=17 truncated=false index_signature=e4e948e69957 latency_ms=56",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-chirp-only-512",
+      "group": "accuracy-mrl",
+      "input": "case=audio-chirp-only modality=audio media=chirp_0.5s.wav prompt=\"\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=17 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=5.4e-09 cosine=0.999990711 function=embed_64 bucket_tokens=64 prompt_tokens=17 truncated=false index_signature=3a5b16d63a4f latency_ms=58",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-tone1k-text-768",
+      "group": "accuracy-native",
+      "input": "case=audio-tone1k-text modality=audio media=tone1k_1.6s.wav prompt=\"a steady pure tone of one kilohertz\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=54 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=4.14e-10 cosine=0.999921196 function=embed_64 bucket_tokens=64 prompt_tokens=54 truncated=false index_signature=ff0c484bd9ff latency_ms=64",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-tone1k-text-128",
+      "group": "accuracy-mrl",
+      "input": "case=audio-tone1k-text modality=audio media=tone1k_1.6s.wav prompt=\"a steady pure tone of one kilohertz\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=54 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.52e-08 cosine=0.999956291 function=embed_64 bucket_tokens=64 prompt_tokens=54 truncated=false index_signature=e8384ea6cc49 latency_ms=64",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-tone1k-text-256",
+      "group": "accuracy-mrl",
+      "input": "case=audio-tone1k-text modality=audio media=tone1k_1.6s.wav prompt=\"a steady pure tone of one kilohertz\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=54 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=1.16e-09 cosine=0.999930696 function=embed_64 bucket_tokens=64 prompt_tokens=54 truncated=false index_signature=e4e948e69957 latency_ms=63",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-tone1k-text-512",
+      "group": "accuracy-mrl",
+      "input": "case=audio-tone1k-text modality=audio media=tone1k_1.6s.wav prompt=\"a steady pure tone of one kilohertz\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=54 function=embed_64 bucket_tokens=64 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=1.04e-09 cosine=0.999921795 function=embed_64 bucket_tokens=64 prompt_tokens=54 truncated=false index_signature=3a5b16d63a4f latency_ms=61",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-speech-only-768",
+      "group": "accuracy-native",
+      "input": "case=audio-speech-only modality=audio media=speech.wav prompt=\"\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=71 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=3.59e-09 cosine=0.999997186 function=embed_512 bucket_tokens=512 prompt_tokens=71 truncated=false index_signature=ff0c484bd9ff latency_ms=92",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-speech-only-128",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-only modality=audio media=speech.wav prompt=\"\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=71 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.06e-08 cosine=0.999998658 function=embed_512 bucket_tokens=512 prompt_tokens=71 truncated=false index_signature=e8384ea6cc49 latency_ms=91",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-speech-only-256",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-only modality=audio media=speech.wav prompt=\"\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=71 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=1.33e-10 cosine=0.999997854 function=embed_512 bucket_tokens=512 prompt_tokens=71 truncated=false index_signature=e4e948e69957 latency_ms=92",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-speech-only-512",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-only modality=audio media=speech.wav prompt=\"\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=71 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=7.41e-09 cosine=0.999997323 function=embed_512 bucket_tokens=512 prompt_tokens=71 truncated=false index_signature=3a5b16d63a4f latency_ms=91",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-speech-text-768",
+      "group": "accuracy-native",
+      "input": "case=audio-speech-text modality=audio media=speech.wav prompt=\"a spoken sentence about a quick brown fox\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=80 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=8.73e-10 cosine=0.999997269 function=embed_512 bucket_tokens=512 prompt_tokens=80 truncated=false index_signature=ff0c484bd9ff latency_ms=91",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-speech-text-128",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-text modality=audio media=speech.wav prompt=\"a spoken sentence about a quick brown fox\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=80 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=7.2e-09 cosine=0.999998532 function=embed_512 bucket_tokens=512 prompt_tokens=80 truncated=false index_signature=e8384ea6cc49 latency_ms=91",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-speech-text-256",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-text modality=audio media=speech.wav prompt=\"a spoken sentence about a quick brown fox\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=80 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=1.02e-08 cosine=0.999997768 function=embed_512 bucket_tokens=512 prompt_tokens=80 truncated=false index_signature=e4e948e69957 latency_ms=91",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-speech-text-512",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-text modality=audio media=speech.wav prompt=\"a spoken sentence about a quick brown fox\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=80 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=6.5e-09 cosine=0.999997392 function=embed_512 bucket_tokens=512 prompt_tokens=80 truncated=false index_signature=3a5b16d63a4f latency_ms=91",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-speech-explicit-placeholder-768",
+      "group": "accuracy-native",
+      "input": "case=audio-speech-explicit-placeholder modality=audio media=speech.wav prompt=\"The spoken sentence: <|audio|> is a clear voice sample.\" dimensions=768",
+      "expected": "HTTP 200 finite 768d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=82 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=768 finite=yes norm_err=5.87e-10 cosine=0.999997296 function=embed_512 bucket_tokens=512 prompt_tokens=82 truncated=false index_signature=ff0c484bd9ff latency_ms=91",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-speech-explicit-placeholder-128",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-explicit-placeholder modality=audio media=speech.wav prompt=\"The spoken sentence: <|audio|> is a clear voice sample.\" dimensions=128",
+      "expected": "HTTP 200 finite 128d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=82 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=128 finite=yes norm_err=1.7e-08 cosine=0.999998503 function=embed_512 bucket_tokens=512 prompt_tokens=82 truncated=false index_signature=e8384ea6cc49 latency_ms=90",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-speech-explicit-placeholder-256",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-explicit-placeholder modality=audio media=speech.wav prompt=\"The spoken sentence: <|audio|> is a clear voice sample.\" dimensions=256",
+      "expected": "HTTP 200 finite 256d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=82 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=256 finite=yes norm_err=6.74e-09 cosine=0.999997702 function=embed_512 bucket_tokens=512 prompt_tokens=82 truncated=false index_signature=e4e948e69957 latency_ms=89",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-audio-speech-explicit-placeholder-512",
+      "group": "accuracy-mrl",
+      "input": "case=audio-speech-explicit-placeholder modality=audio media=speech.wav prompt=\"The spoken sentence: <|audio|> is a clear voice sample.\" dimensions=512",
+      "expected": "HTTP 200 finite 512d |norm-1|<=1e-5 cosine>=0.995000 prompt_tokens=82 function=embed_512 bucket_tokens=512 truncated=false",
+      "actual": "HTTP 200 dims=512 finite=yes norm_err=2.78e-09 cosine=0.999997337 function=embed_512 bucket_tokens=512 prompt_tokens=82 truncated=false index_signature=3a5b16d63a4f latency_ms=90",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-LATENCY",
+      "group": "performance",
+      "input": "sequential 52 media HTTP requests (13 cases x 4 dims) after lazy tower + embed_512 load",
+      "expected": "all HTTP 200; report min/p50/p95/p99 and effective vectors/s (descriptive, same process/warm tiers)",
+      "actual": "requests=52 all_http_200=yes min_ms=56.868 p50_ms=412.373 p95_ms=418.831 p99_ms=1030.696 effective_throughput=0.955 vectors/s total_ms=54446.282",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-CACHE-ISOLATION",
+      "group": "cache",
+      "input": "second GGUF dtype on same cache root",
+      "expected": "text/embed_512 keys differ; unchanged vision/audio keys equal and cache_decision=hit compile_calls=0; IndexSignature differs",
+      "actual": "text_key_diff=yes vision_key_same=yes audio_key_same=yes media_hit=yes",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-Q8_0-KEYS",
+      "group": "cache",
+      "input": "service log cache key fields",
+      "expected": "text/embed_512/vision/audio keys present; cold run generates text+embed_512 and compiles both media towers",
+      "actual": "text_key=a0bb416e17dc8be4b091add59e04ca5c02a45629a9bbdb07e7e3603ef087a1d8 embed512_key=ba0a2ae2da49c6c78226a8925a0747da09922868e6625ad8017be6a392161dd4 vision_key=f0e38578f14a42c32cb90c3508925bc5d5ece5faac03d90426d1a1cf80549eda audio_key=656e8823dc7593bd8c1067f6580cbcf8379182980a5cb92fefed638bb8853c1b",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-MISSING-TOWERS",
+      "group": "missing",
+      "input": "-m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf (no --mmproj, no sibling media packages)",
+      "expected": "modalities=[text]; vision/audio unavailable; image+audio HTTP 501; text 200 recovery; no lazy media load",
+      "actual": "modalities=[text] image_http=501 audio_http=501 text_http=200",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-VISION-ONLY",
+      "group": "missing",
+      "input": "-m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf --mmproj /Volumes/外挂/cache/gemma-gguf-media/vision",
+      "expected": "modalities=[text,image,video]; audio unavailable; image 200 cosine>=0.999; audio 501",
+      "actual": "modalities=[text,image,video] image_http=200 image_cosine=0.999989 audio_http=501",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-AUDIO-ONLY",
+      "group": "missing",
+      "input": "-m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf --mmproj /Volumes/外挂/cache/gemma-gguf-media/audio",
+      "expected": "modalities=[text,audio]; vision unavailable; audio 200 cosine>=0.999; image 501",
+      "actual": "modalities=[text,audio] audio_http=200 audio_cosine=0.999917 image_http=501",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-REJECT-MISSING-PATH",
+      "group": "reject",
+      "input": "-m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf --mmproj <nonexistent>",
+      "expected": "exit 1 diagnostic contains: --mmproj path; does not exist",
+      "actual": "exit 1 log_tail=ghost-ane-embed: tokenizer loaded from '/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf' (gemma4, vocab=262144, merges=514906, added=24)\nghost-ane-embed: Core ML cache root: /tmp/ghostane-t54c1-home/Library/Caches/GhostAneEmbed (source=default:$HOME/Library/Caches/GhostAneEmbed)\nghost-ane-embed listening on http://127.0.0.1:8080 (loading EmbeddingGemma 2 GGUF native conversion (F16/BF16/Q8_0/K-quant text trunk -> Core ML embed_64; optional paired vision/audio towers); /health returns",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-REJECT-SWAPPED-VISION",
+      "group": "reject",
+      "input": "-m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf --mmproj <audio package named as vision>",
+      "expected": "exit 1 diagnostic contains: vision_140; wrong or corrupted companion media package",
+      "actual": "exit 1 log_tail=ghost-ane-embed: tokenizer loaded from '/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf' (gemma4, vocab=262144, merges=514906, added=24)\nghost-ane-embed: Core ML cache root: /tmp/ghostane-t54c1-home/Library/Caches/GhostAneEmbed (source=default:$HOME/Library/Caches/GhostAneEmbed)\nghost-ane-embed listening on http://127.0.0.1:8080 (loading EmbeddingGemma 2 GGUF native conversion (F16/BF16/Q8_0/K-quant text trunk -> Core ML embed_64; optional paired vision/audio towers); /health returns",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-REJECT-SWAPPED-AUDIO",
+      "group": "reject",
+      "input": "-m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf --mmproj <vision package named as audio>",
+      "expected": "exit 1 diagnostic contains: audio_512; wrong or corrupted companion media package",
+      "actual": "exit 1 log_tail=ghost-ane-embed: tokenizer loaded from '/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf' (gemma4, vocab=262144, merges=514906, added=24)\nghost-ane-embed: Core ML cache root: /tmp/ghostane-t54c1-home/Library/Caches/GhostAneEmbed (source=default:$HOME/Library/Caches/GhostAneEmbed)\nghost-ane-embed listening on http://127.0.0.1:8080 (loading EmbeddingGemma 2 GGUF native conversion (F16/BF16/Q8_0/K-quant text trunk -> Core ML embed_64; optional paired vision/audio towers); /health returns",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-REJECT-CORRUPT-MANIFEST",
+      "group": "reject",
+      "input": "-m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf --mmproj <corrupt Manifest.json>",
+      "expected": "exit 1 diagnostic contains: invalid Manifest.json",
+      "actual": "exit 1 log_tail=ghost-ane-embed: tokenizer loaded from '/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf' (gemma4, vocab=262144, merges=514906, added=24)\nghost-ane-embed: Core ML cache root: /tmp/ghostane-t54c1-home/Library/Caches/GhostAneEmbed (source=default:$HOME/Library/Caches/GhostAneEmbed)\nghost-ane-embed listening on http://127.0.0.1:8080 (loading EmbeddingGemma 2 GGUF native conversion (F16/BF16/Q8_0/K-quant text trunk -> Core ML embed_64; optional paired vision/audio towers); /health returns",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-REJECT-MISSING-POSITION",
+      "group": "reject",
+      "input": "-m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf --mmproj <vision package missing position table>",
+      "expected": "exit 1 diagnostic contains: position_embeddings.f16",
+      "actual": "exit 1 log_tail=ghost-ane-embed: tokenizer loaded from '/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf' (gemma4, vocab=262144, merges=514906, added=24)\nghost-ane-embed: Core ML cache root: /tmp/ghostane-t54c1-home/Library/Caches/GhostAneEmbed (source=default:$HOME/Library/Caches/GhostAneEmbed)\nghost-ane-embed listening on http://127.0.0.1:8080 (loading EmbeddingGemma 2 GGUF native conversion (F16/BF16/Q8_0/K-quant text trunk -> Core ML embed_64; optional paired vision/audio towers); /health returns",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-REJECT-QUANT-CONFLICT",
+      "group": "reject",
+      "input": "-m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf --mmproj /Volumes/外挂/cache/gemma-gguf-media/both --ane-quant w8a16",
+      "expected": "exit 1 diagnostic contains: --ane-quant w8a16; not supported for GGUF source",
+      "actual": "exit 1 log_tail=ghost-ane-embed: tokenizer loaded from '/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf' (gemma4, vocab=262144, merges=514906, added=24)\nghost-ane-embed: Core ML cache root: /tmp/ghostane-t54c1-home/Library/Caches/GhostAneEmbed (source=default:$HOME/Library/Caches/GhostAneEmbed)\nghost-ane-embed listening on http://127.0.0.1:8080 (loading EmbeddingGemma 2 GGUF native conversion (F16/BF16/Q8_0/K-quant text trunk -> Core ML embed_64; optional paired vision/audio towers); /health returns",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-REJECT-SELFCHECK-MMPROJ",
+      "group": "reject",
+      "input": "-m /Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-BF16.gguf --self-check --mmproj /Volumes/外挂/cache/gemma-gguf-media/both",
+      "expected": "exit 2 diagnostic contains: serving mode",
+      "actual": "exit 2 log_tail=ghost-ane-embed: option '--mmproj' is only valid in serving mode\nTry 'ghost-ane-embed --help' for more information.\n",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-AUTO-MISMATCH",
+      "group": "reject",
+      "input": "GGUF symlink + sibling EmbeddingGemma2Vision.mlpackage carrying audio_512 marker",
+      "expected": "text-only startup; modalities=[text]; vision unavailable with wrong-package diagnostic; image 501; text 200",
+      "actual": "modalities=[text] image_http=501 text_http=200",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-SINGLE-TOWER-VISION",
+      "group": "invalidation",
+      "input": "clone media/both; flip low bit in vision weight.bin; same cache root",
+      "expected": "IndexSignature differs; vision weight digest/key differ and cache_decision=miss compile_calls=1; audio digest/key equal and cache_decision=hit compile_calls=0",
+      "actual": "signature=67932917f19edd3f0432fa412bacf1de7fd7fa4784b6d39697fb2253f5de2d9a vision_key_changed=yes audio_key_same=yes vision_line=ghost-ane-embed: gemma vision tower ready: state=lazy-loaded function=vision_280 profile=fp16 compute_units=cpuAndNeuralEngine cache_decision=miss cache_action=compile key=90f2e7a64feca8bcb7b5d36ecd762b5cb63fbf4bdb88334a audio_line=ghost-ane-embed: gemma audio tower ready: state=lazy-loaded function=audio_512 profile=fp16 compute_units=cpuAndNeuralEngine bucket_tokens=512 cache_decision=hit cache_action=load key=656e8823dc7593bd8c1067f6580cbcf83791",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-SINGLE-TOWER-AUDIO",
+      "group": "invalidation",
+      "input": "clone media/both; flip low bit in audio weight.bin; same cache root",
+      "expected": "IndexSignature differs; audio weight digest/key differ and cache_decision=miss compile_calls=1; vision digest/key equal and cache_decision=hit compile_calls=0",
+      "actual": "signature=e7e4bd6efae9339278735a9ea38f8cbd3d8aebf0d86b996b6c11babc1c8ba686 audio_key_changed=yes vision_key_same=yes audio_line=ghost-ane-embed: gemma audio tower ready: state=lazy-loaded function=audio_512 profile=fp16 compute_units=cpuAndNeuralEngine bucket_tokens=512 cache_decision=miss cache_action=compile key=d3c2b3d58349097c0a0e3d4cf7586480 vision_line=ghost-ane-embed: gemma vision tower ready: state=lazy-loaded function=vision_280 profile=fp16 compute_units=cpuAndNeuralEngine cache_decision=hit cache_action=load key=f0e38578f14a42c32cb90c3508925bc5d5ece5faac03d90426d1",
+      "verdict": "PASS"
+    },
+    {
+      "id": "T54C1-READONLY-UNCHANGED",
+      "group": "source",
+      "input": "snapshot before/after all positive, missing, reject and invalidation runs",
+      "expected": "media tree + BF16/Q8_0 GGUF files keep identical inode/mtime/size/SHA-256",
+      "actual": "media_same=yes bf16_same=yes q8_same=yes",
+      "verdict": "PASS"
+    }
+  ]
+}
+

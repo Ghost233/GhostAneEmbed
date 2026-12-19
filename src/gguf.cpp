@@ -463,6 +463,15 @@ std::string ggml_type_name(std::uint32_t type) {
     case 13: return "Q5_K";
     case 14: return "Q6_K";
     case 15: return "Q8_K";
+    case 16: return "IQ2_XXS";
+    case 17: return "IQ2_XS";
+    case 18: return "IQ3_XXS";
+    case 19: return "IQ1_S";
+    case 20: return "IQ4_NL";
+    case 21: return "IQ3_S";
+    case 22: return "IQ2_S";
+    case 23: return "IQ4_XS";
+    case 29: return "IQ1_M";
     case 30: return "BF16";
     default: return "type_" + std::to_string(type);
   }
@@ -722,6 +731,59 @@ void decode_q6_k_block(const std::uint8_t *block, float *out) {
   }
 }
 
+constexpr std::int8_t kIq4NlValues[16] = {
+    -127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113,
+};
+
+std::uint64_t iq4_block_elements(std::uint32_t type) {
+  return type == 20 ? kIq4NlBlockElements : (type == 23 ? kIq4XsBlockElements : 0);
+}
+
+std::uint64_t iq4_block_bytes(std::uint32_t type) {
+  return type == 20 ? kIq4NlBlockBytes : (type == 23 ? kIq4XsBlockBytes : 0);
+}
+
+bool check_iq4_scale(std::uint32_t type, const std::uint8_t *block, std::uint64_t block_index,
+                     std::string *error) {
+  const std::uint16_t bits = read_fp16_bits(block);
+  if ((bits & 0x7c00u) == 0x7c00u) {
+    if (error != nullptr) {
+      char message[160];
+      std::snprintf(message, sizeof(message), "non-finite %s scale d at block %llu (raw fp16 0x%04x)",
+                    ggml_type_name(type).c_str(), static_cast<unsigned long long>(block_index),
+                    static_cast<unsigned>(bits));
+      *error = message;
+    }
+    return false;
+  }
+  return true;
+}
+
+void decode_iq4_nl_block(const std::uint8_t *block, float *out) {
+  const float d = fp16_bits_to_float(read_fp16_bits(block));
+  const std::uint8_t *qs = block + 2;
+  for (int j = 0; j < 16; ++j) {
+    out[j] = d * static_cast<float>(kIq4NlValues[qs[j] & 0xf]);
+    out[j + 16] = d * static_cast<float>(kIq4NlValues[qs[j] >> 4]);
+  }
+}
+
+void decode_iq4_xs_block(const std::uint8_t *block, float *out) {
+  const float d = fp16_bits_to_float(read_fp16_bits(block));
+  const std::uint16_t scales_h = static_cast<std::uint16_t>(block[2] | (static_cast<std::uint16_t>(block[3]) << 8));
+  const std::uint8_t *scales_l = block + 4;
+  const std::uint8_t *qs = block + 8;
+  for (int ib = 0; ib < 8; ++ib) {
+    const int ls = ((scales_l[ib / 2] >> (4 * (ib % 2))) & 0xf) | (((scales_h >> (2 * ib)) & 3) << 4);
+    const float dl = d * static_cast<float>(ls - 32);
+    const std::uint8_t *q = qs + 16 * ib;
+    for (int j = 0; j < 16; ++j) {
+      out[32 * ib + j] = dl * static_cast<float>(kIq4NlValues[q[j] & 0xf]);
+      out[32 * ib + j + 16] = dl * static_cast<float>(kIq4NlValues[q[j] >> 4]);
+    }
+  }
+}
+
 }  // namespace
 
 bool is_k_quant_type(std::uint32_t ggml_type) {
@@ -757,6 +819,8 @@ std::optional<std::uint32_t> ggml_type_from_name(const std::string &type_name) {
   if (type_name == "Q4_K") return 12;
   if (type_name == "Q5_K") return 13;
   if (type_name == "Q6_K") return 14;
+  if (type_name == "IQ4_NL") return 20;
+  if (type_name == "IQ4_XS") return 23;
   if (type_name == "BF16") return 30;
   return std::nullopt;
 }
@@ -836,6 +900,90 @@ bool k_quant_dequantize(std::uint32_t ggml_type, const std::uint8_t *data, std::
                               out->data() + block * kKQuantBlockElements, &block_error)) {
       if (error != nullptr) {
         *error = ggml_type_name(ggml_type) + " decode failed at block " + std::to_string(block) + ": " + block_error;
+      }
+      out->clear();
+      return false;
+    }
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
+bool is_iq4_type(std::uint32_t ggml_type) { return ggml_type == 20 || ggml_type == 23; }
+
+bool iq4_decode_block(std::uint32_t ggml_type, const std::uint8_t *block, float *out,
+                      std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (block == nullptr || out == nullptr) return fail("internal: null IQ4 block input/output");
+  if (!is_iq4_type(ggml_type)) {
+    return fail("unsupported IQ4 ggml type " + ggml_type_name(ggml_type) + " (code " +
+                std::to_string(ggml_type) + ")");
+  }
+  if (!check_iq4_scale(ggml_type, block, 0, error)) return false;
+  if (ggml_type == 20) {
+    decode_iq4_nl_block(block, out);
+  } else {
+    decode_iq4_xs_block(block, out);
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
+bool iq4_validate(std::uint32_t ggml_type, const std::uint8_t *data, std::uint64_t payload_bytes,
+                  std::uint64_t elements, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (!is_iq4_type(ggml_type)) {
+    return fail("unsupported IQ4 ggml type " + ggml_type_name(ggml_type) + " (code " +
+                std::to_string(ggml_type) + ")");
+  }
+  if (data == nullptr) return fail("internal: null IQ4 payload");
+  const std::string type_name = ggml_type_name(ggml_type);
+  const std::uint64_t block_elements = iq4_block_elements(ggml_type);
+  const std::uint64_t block_bytes = iq4_block_bytes(ggml_type);
+  if (elements % block_elements != 0) {
+    return fail(type_name + " element count " + std::to_string(elements) + " is not a multiple of " +
+                std::to_string(block_elements));
+  }
+  const std::uint64_t blocks = elements / block_elements;
+  if (blocks > UINT64_MAX / block_bytes) return fail(type_name + " payload byte size overflows");
+  const std::uint64_t expected = blocks * block_bytes;
+  if (payload_bytes < expected) {
+    return fail(type_name + " payload is truncated: expected " + std::to_string(expected) + " bytes for " +
+                std::to_string(elements) + " elements, got " + std::to_string(payload_bytes));
+  }
+  for (std::uint64_t block = 0; block < blocks; ++block) {
+    std::string scale_error;
+    if (!check_iq4_scale(ggml_type, data + block * block_bytes, block, &scale_error)) return fail(scale_error);
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
+bool iq4_dequantize(std::uint32_t ggml_type, const std::uint8_t *data, std::uint64_t payload_bytes,
+                    std::uint64_t elements, std::vector<float> *out, std::string *error) {
+  if (out == nullptr) {
+    if (error != nullptr) *error = "internal: null IQ4 output";
+    return false;
+  }
+  out->clear();
+  if (!iq4_validate(ggml_type, data, payload_bytes, elements, error)) return false;
+  const std::uint64_t block_elements = iq4_block_elements(ggml_type);
+  const std::uint64_t block_bytes = iq4_block_bytes(ggml_type);
+  const std::uint64_t blocks = elements / block_elements;
+  out->resize(static_cast<std::size_t>(elements));
+  for (std::uint64_t block = 0; block < blocks; ++block) {
+    std::string block_error;
+    if (!iq4_decode_block(ggml_type, data + block * block_bytes, out->data() + block * block_elements,
+                          &block_error)) {
+      if (error != nullptr) {
+        *error = std::string(ggml_type_name(ggml_type)) + " decode failed at block " +
+                 std::to_string(block) + ": " + block_error;
       }
       out->clear();
       return false;
@@ -1158,13 +1306,37 @@ bool read_model(const std::string &path, MappedModel *out, std::string *error) {
         return fail(prefix + "GGUF tensor '" + tensor.name + "' " + tensor.type_name + " byte size overflows");
       }
       tensor.byte_size = blocks * block_bytes;
+    } else if (is_iq4_type(tensor.ggml_type)) {
+      // IQ4_NL blocks (32 elements / 18 bytes) and IQ4_XS super-blocks (256
+      // elements / 136 bytes) run along the contiguous ne[0] dimension.
+      const std::uint64_t block_elements = iq4_block_elements(tensor.ggml_type);
+      const std::uint64_t block_bytes = iq4_block_bytes(tensor.ggml_type);
+      if (tensor.dimensions[0] % block_elements != 0) {
+        release();
+        return fail(prefix + "GGUF tensor '" + tensor.name + "' has " + tensor.type_name +
+                    " block alignment violation: ne[0]=" + std::to_string(tensor.dimensions[0]) +
+                    " is not a multiple of " + std::to_string(block_elements));
+      }
+      std::uint64_t blocks = tensor.dimensions[0] / block_elements;
+      for (std::size_t d = 1; d < tensor.dimensions.size(); ++d) {
+        if (blocks > UINT64_MAX / tensor.dimensions[d]) {
+          release();
+          return fail(prefix + "GGUF tensor '" + tensor.name + "' " + tensor.type_name + " block count overflows");
+        }
+        blocks *= tensor.dimensions[d];
+      }
+      if (blocks > UINT64_MAX / block_bytes) {
+        release();
+        return fail(prefix + "GGUF tensor '" + tensor.name + "' " + tensor.type_name + " byte size overflows");
+      }
+      tensor.byte_size = blocks * block_bytes;
     } else {
       std::uint64_t element_bytes = 0;
       if (!fixed_element_bytes(tensor.ggml_type, &element_bytes)) {
         release();
         return fail(prefix + "GGUF tensor '" + tensor.name + "' has unsupported ggml type " + tensor.type_name +
                     " (code " + std::to_string(tensor.ggml_type) +
-                    "); GGUF import supports F32, F16, BF16, Q8_0 and K-quant Q2_K, Q3_K, Q4_K, Q5_K, Q6_K");
+                    "); GGUF import supports F32, F16, BF16, Q8_0 and K-quant Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, plus IQ4_NL and IQ4_XS");
       }
       if (elements > UINT64_MAX / element_bytes) {
         release();
@@ -1224,6 +1396,15 @@ bool read_model(const std::string &path, MappedModel *out, std::string *error) {
       std::string scale_error;
       if (!k_quant_validate(tensor.ggml_type, model->mapping + tensor.absolute_offset, tensor.byte_size,
                            elements, &scale_error)) {
+        release();
+        return fail(prefix + "GGUF tensor '" + tensor.name + "' " + scale_error);
+      }
+    } else if (is_iq4_type(tensor.ggml_type)) {
+      const std::uint64_t blocks = tensor.byte_size / iq4_block_bytes(tensor.ggml_type);
+      const std::uint64_t elements = blocks * iq4_block_elements(tensor.ggml_type);
+      std::string scale_error;
+      if (!iq4_validate(tensor.ggml_type, model->mapping + tensor.absolute_offset, tensor.byte_size,
+                        elements, &scale_error)) {
         release();
         return fail(prefix + "GGUF tensor '" + tensor.name + "' " + scale_error);
       }

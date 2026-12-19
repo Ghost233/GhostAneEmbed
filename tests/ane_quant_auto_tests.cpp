@@ -534,10 +534,13 @@ void test_policy_resolution_and_explicit_priority() {
     const auto resolution = ghostane::resolve_ane_quant_policy(
         ghostane::AneQuantBackend::kGemmaCoreMl, ghostane::AneQuantMode::kAuto,
         "embeddinggemma-2", kVersionA, set_of({rec}));
-    check(resolution.policy.requested_quant == "auto" && resolution.policy.effective_profile == "fp16" &&
-              resolution.selection.decision == "fallback-original" &&
-              resolution.selection.reason == "no-implemented-profiles",
-          "auto falls back to fidelity when the recorded qualified low-precision profile is not implemented");
+    check(resolution.policy.requested_quant == "auto" && resolution.policy.effective_profile == "w8a16" &&
+              resolution.policy.weight_precision == "int8-per-output-channel-affine" &&
+              resolution.policy.activation_precision == "fp16" &&
+              resolution.selection.decision == "selected" &&
+              resolution.selection.selected_profile == "w8a16" &&
+              resolution.selection.reason == "fastest-qualified-profile",
+          "T53c: auto selects the recorded qualified Core ML w8a16 profile with requested_quant=auto and its real policy");
   }
   {
     auto rec = make_record("wemm-private-ane", "wemm-embedding-omni-0.9b", kVersionA, "original",

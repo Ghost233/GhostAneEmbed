@@ -72,6 +72,8 @@ const char *report_weight_count_key(const std::string &type_name) {
   if (type_name == "F16") return "f16_tensors";
   if (type_name == "BF16") return "bf16_tensors";
   if (type_name == "Q8_0") return "q8_0_tensors";
+  if (type_name == "IQ4_NL") return "iq4_nl_tensors";
+  if (type_name == "IQ4_XS") return "iq4_xs_tensors";
   if (type_name == "Q2_K") return "q2_k_tensors";
   if (type_name == "Q3_K") return "q3_k_tensors";
   if (type_name == "Q4_K") return "q4_k_tensors";
@@ -901,10 +903,7 @@ void verify_rejection(const std::string &exe, const std::string &source_path, co
   };
   fs::create_directories(scratch);
   const std::uint64_t source_size = fs::file_size(source_path);
-  const bool f16 = source_dtype == "f16-gguf";
   const bool q8 = source_dtype == "q8_0-gguf";
-  const bool bf16 = source_dtype == "bf16-gguf";
-  const bool block_quantized = !f16 && !bf16;
   int index = 0;
   auto derive = [&](const std::string &label, const std::vector<std::string> &needles,
                     std::function<bool(std::string &)> mutate) {
@@ -931,18 +930,15 @@ void verify_rejection(const std::string &exe, const std::string &source_path, co
            write_u64_at(header, entry.dims_offset, 1024);
            return true;
          });
-  derive(block_quantized
-             ? std::string("incompatible block-quantized graph tensor type rejected naming tensor, BF16 and source dtype")
-             : std::string("incompatible high-precision tensor type rejected naming tensor and source dtype (") +
-                   (f16 ? "BF16 in f16-gguf" : "F16 in bf16-gguf") + ")",
-         block_quantized
-             ? std::vector<std::string>{"blk.0.attn_v.weight", "BF16", source_dtype, "expects Q8_0, K-quant"}
-             : std::vector<std::string>{"blk.0.attn_v.weight", f16 ? "BF16" : "F16", source_dtype,
-                                         f16 ? "expects F16 or F32" : "expects BF16 or F32"},
-         [f16, block_quantized](std::string &header) {
+  // T16c: per-tensor mixed F16/BF16/Q8_0/K/IQ4 types are now accepted for every
+  // graph weight, so the unsupported-type rejection uses a genuinely unsupported
+  // quantized ggml type (Q4_0, code 2) instead of a now-supported per-tensor mix.
+  derive("unsupported graph tensor type Q4_0 rejected naming tensor, type, code and support set",
+         {"blk.0.attn_v.weight", "Q4_0", "code 2", "unsupported ggml type", "IQ4_NL", "IQ4_XS"},
+         [](std::string &header) {
            TensorEntry entry;
            if (!locate_tensor(header, "blk.0.attn_v.weight", &entry)) return false;
-           write_u32_at(header, entry.type_offset, (block_quantized || f16) ? 30u : 1u);
+           write_u32_at(header, entry.type_offset, 2u);
            return true;
          });
   derive("unsupported quantized ggml type Q8_1 rejected with tensor name and support-set diagnostic",
@@ -1152,6 +1148,105 @@ void verify_k_quant_rejections(const std::string &exe, const std::string &source
   }
 }
 
+void verify_iq4_rejections(const std::string &exe, const std::string &source_path,
+                           const std::string &source_label, const std::string &scratch,
+                           const std::string &home) {
+  std::printf("\n[%s IQ4_NL/IQ4_XS layout rejection diagnostics]\n", source_label.c_str());
+  ghostane::gguf::MappedModel model;
+  std::string model_error;
+  if (!ghostane::gguf::read_model(source_path, &model, &model_error)) {
+    check(false, source_label + ": IQ4 rejection source parses read-only: " + model_error);
+    return;
+  }
+  auto run_reject = [&](const std::string &path, const std::vector<std::string> &needles,
+                        const std::string &label) {
+    const std::vector<std::string> args = {"-m", path, "--host", "127.0.0.1", "--port",
+                                           std::to_string(reserve_free_port()), "--cache-dir", scratch + "/iq4-cache"};
+    Child child = spawn_child(exe, args, build_env(home, home));
+    const int status = wait_for_exit(child.pid, 30000);
+    const std::string log = read_file(child.output_path);
+    ::unlink(child.output_path.c_str());
+    bool ok = exited_nonzero(status);
+    for (const std::string &needle : needles) ok = ok && has(log, needle);
+    check(ok, label);
+    if (!ok) std::printf("  log: %.1600s\n", log.c_str());
+  };
+  fs::create_directories(scratch);
+  int index = 0;
+  for (const std::uint32_t type : {20u, 23u}) {
+    const ghostane::gguf::TensorInfo *target = nullptr;
+    for (const auto &tensor : model.tensors()) {
+      if (tensor.ggml_type == type) {
+        target = &tensor;
+        break;
+      }
+    }
+    if (target == nullptr) continue;
+    const std::string tensor_name = target->name;
+    const std::string type_name = target->type_name;
+    const std::uint64_t block_elements = type == 20 ? ghostane::gguf::kIq4NlBlockElements
+                                                    : ghostane::gguf::kIq4XsBlockElements;
+    const std::uint64_t block_bytes = type == 20 ? ghostane::gguf::kIq4NlBlockBytes
+                                                  : ghostane::gguf::kIq4XsBlockBytes;
+    const std::uint64_t bad_ne0 = type == 20 ? 31 : 255;
+    {
+      const std::string path = scratch + "/" + source_label + "-iq4-align-" + std::to_string(++index) + ".gguf";
+      std::string error;
+      const bool written = write_modified_sparse_gguf(
+          source_path, path,
+          [tensor_name, bad_ne0](std::string &header) {
+            TensorEntry entry;
+            if (!locate_tensor(header, tensor_name, &entry)) return false;
+            write_u64_at(header, entry.dims_offset, bad_ne0);
+            return true;
+          },
+          &error);
+      check(written, source_label + ": derived sparse header for " + type_name + " alignment (" + error + ")");
+      run_reject(path,
+                 {tensor_name, type_name, "block alignment", "ne[0]=" + std::to_string(bad_ne0),
+                  "multiple of " + std::to_string(block_elements)},
+                 source_label + " " + type_name + " block alignment violation rejected naming tensor, type and ne[0]");
+    }
+    {
+      const std::string sparse = scratch + "/" + source_label + "-iq4-nonfinite-d-" +
+                                 std::to_string(++index) + ".gguf";
+      std::string error;
+      const bool written = write_modified_sparse_gguf(source_path, sparse, [](std::string &) { return true; }, &error);
+      check(written, source_label + ": derived sparse payload prepared for " + type_name + " non-finite d (" + error + ")");
+      const int fd = ::open(sparse.c_str(), O_WRONLY);
+      bool pwrite_ok = false;
+      if (fd >= 0) {
+        const unsigned char bad_scale[2] = {0x00, 0x7c};
+        pwrite_ok = ::pwrite(fd, bad_scale, 2, static_cast<off_t>(target->absolute_offset)) == 2;
+        ::close(fd);
+      }
+      check(pwrite_ok, source_label + ": derived copy carries +inf FP16 d in " + type_name + " block 0");
+      run_reject(sparse,
+                 {tensor_name, type_name, "non-finite " + type_name + " scale d", "raw fp16 0x7c00", "block 0"},
+                 source_label + " non-finite " + type_name + " d rejected naming tensor, type, field and block 0");
+    }
+    {
+      const std::string sparse = scratch + "/" + source_label + "-iq4-nan-d-" +
+                                 std::to_string(++index) + ".gguf";
+      std::string error;
+      const bool written = write_modified_sparse_gguf(source_path, sparse, [](std::string &) { return true; }, &error);
+      check(written, source_label + ": derived sparse payload prepared for " + type_name + " NaN d block 1 (" + error + ")");
+      const int fd = ::open(sparse.c_str(), O_WRONLY);
+      bool pwrite_ok = false;
+      if (fd >= 0) {
+        const unsigned char bad_scale[2] = {0x01, 0x7e};
+        pwrite_ok = ::pwrite(fd, bad_scale, 2,
+                             static_cast<off_t>(target->absolute_offset + block_bytes)) == 2;
+        ::close(fd);
+      }
+      check(pwrite_ok, source_label + ": derived copy carries NaN FP16 d in " + type_name + " block 1");
+      run_reject(sparse,
+                 {tensor_name, type_name, "non-finite " + type_name + " scale d", "raw fp16 0x7e01", "block 1"},
+                 source_label + " non-finite " + type_name + " d block 1 rejected naming tensor, type, field and block 1");
+    }
+  }
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -1175,6 +1270,8 @@ int main(int argc, char **argv) {
     std::string embedding_type;
     std::map<std::string, long long> manifest_type_counts;
     std::map<std::string, long long> manifest_k_blocks;
+    std::map<std::string, long long> manifest_iq4_blocks;
+    bool has_iq4_manifest = false;
     long long manifest_q8_blocks = 0;
     Reference same_source_reference;
     std::vector<MrlCase> same_source_mrl;
@@ -1240,6 +1337,11 @@ int main(int argc, char **argv) {
       spec.manifest_type_counts = json_int_map(source_info->at("tensor_type_counts"));
       spec.manifest_k_blocks = json_int_map(source_info->at("k_quant_blocks"));
       spec.manifest_q8_blocks = source_info->at("q8_0_blocks").as_int64();
+      if (const ghostane::Json *iq4_blocks = source_info->find("iq4_blocks");
+          iq4_blocks != nullptr && iq4_blocks->is_object()) {
+        spec.has_iq4_manifest = true;
+        spec.manifest_iq4_blocks = json_int_map(*iq4_blocks);
+      }
       if (!load_native_reference(k_ref, &spec.same_source_reference) ||
           !load_mrl_reference(k_ref, &spec.same_source_mrl)) {
         std::fprintf(stderr, "cannot load same-source K-quant reference vectors from %s\n", k_ref.c_str());
@@ -1435,6 +1537,19 @@ int main(int argc, char **argv) {
                          kelements->find(entry.first) != nullptr &&
                          kelements->at(entry.first).as_int64() == entry.second * 256;
           }
+          if (details_ok && source.has_iq4_manifest) {
+            const ghostane::Json *iq_blocks = details->find("iq4_blocks");
+            const ghostane::Json *iq_elements = details->find("iq4_elements");
+            details_ok = iq_blocks != nullptr && iq_elements != nullptr;
+            for (const auto &entry : source.manifest_iq4_blocks) {
+              if (!details_ok) break;
+              const long long block_elements = entry.first == "IQ4_NL" ? 32 : 256;
+              details_ok = iq_blocks->find(entry.first) != nullptr &&
+                           iq_blocks->at(entry.first).as_int64() == entry.second &&
+                           iq_elements->find(entry.first) != nullptr &&
+                           iq_elements->at(entry.first).as_int64() == entry.second * block_elements;
+            }
+          }
         } else if (details_ok && q8_source) {
           details_ok = details->at("tensor_type_counts").at("Q8_0").as_int64() == 218 &&
                        details->at("tensor_type_counts").at("F16").as_int64() == 1 &&
@@ -1522,7 +1637,19 @@ int main(int argc, char **argv) {
   verify_rejection(exe, sources.front().path, sources.front().source_dtype, temp + "/rejects", home);
   for (const SourceSpec &source : sources) {
     if (source.k_quant) {
-      verify_k_quant_rejections(exe, source.path, source.label, temp + "/rejects", home);
+      ghostane::gguf::MappedModel inspect;
+      std::string inspect_error;
+      bool has_iq4 = false;
+      if (ghostane::gguf::read_model(source.path, &inspect, &inspect_error)) {
+        for (const auto &tensor : inspect.tensors()) {
+          if (ghostane::gguf::is_iq4_type(tensor.ggml_type)) has_iq4 = true;
+        }
+      }
+      if (has_iq4) {
+        verify_iq4_rejections(exe, source.path, source.label, temp + "/rejects", home);
+      } else {
+        verify_k_quant_rejections(exe, source.path, source.label, temp + "/rejects", home);
+      }
     }
   }
   for (const SourceSpec &source : sources) {

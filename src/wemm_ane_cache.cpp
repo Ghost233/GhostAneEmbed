@@ -19,13 +19,22 @@ AneQuantMode validate_mode(AneQuantMode mode) {
   return mode;
 }
 
+std::string validate_requested_quant(AneQuantMode mode, const std::string &requested_quant_override) {
+  if (requested_quant_override.empty()) return ane_quant_mode_name(mode);
+  if (!parse_ane_quant_mode(requested_quant_override).ok()) {
+    throw std::invalid_argument("unsupported requested_quant override for WeMM cache: '" +
+                                requested_quant_override + "'");
+  }
+  return requested_quant_override;
+}
+
 }  // namespace
 
-WemmAnECacheSpec wemm_ane_cache_spec(AneQuantMode mode) {
+WemmAnECacheSpec wemm_ane_cache_spec(AneQuantMode mode, const std::string &requested_quant_override) {
   validate_mode(mode);
   WemmAnECacheSpec spec;
   spec.mode = mode;
-  spec.requested_quant = ane_quant_mode_name(mode);
+  spec.requested_quant = validate_requested_quant(mode, requested_quant_override);
   if (mode == AneQuantMode::kW4A16) {
     spec.cache_root_name = "wemm-ane-w4a16";
     spec.format_version = "wemm-ane-w4a16-repack-v1";
@@ -80,8 +89,9 @@ std::string wemm_ane_cache_root(const std::string &cache_dir_option, AneQuantMod
 }
 
 std::string wemm_ane_index_identity(const std::string &canonical_model_dir, AneQuantMode mode,
-                                    const std::string &source_dtype) {
-  const WemmAnECacheSpec spec = wemm_ane_cache_spec(mode);
+                                    const std::string &source_dtype,
+                                    const std::string &requested_quant_override) {
+  const WemmAnECacheSpec spec = wemm_ane_cache_spec(mode, requested_quant_override);
   std::string identity = canonical_model_dir + "\nrequested_quant=" + spec.requested_quant;
   if (!source_dtype.empty()) identity += "\nsource_dtype=" + source_dtype;
   if (mode == AneQuantMode::kW8A16 || mode == AneQuantMode::kW8A8 || mode == AneQuantMode::kW4A16) {
@@ -95,9 +105,11 @@ std::string wemm_ane_index_identity(const std::string &canonical_model_dir, AneQ
 }
 
 std::string wemm_ane_index_path(const std::string &cache_dir_option, const std::string &canonical_model_dir,
-                                AneQuantMode mode, const std::string &source_dtype) {
+                                AneQuantMode mode, const std::string &source_dtype,
+                                const std::string &requested_quant_override) {
   return wemm_ane_cache_root(cache_dir_option, mode) + "/index-" +
-         sha256_bytes(wemm_ane_index_identity(canonical_model_dir, mode, source_dtype)) + ".json";
+         sha256_bytes(wemm_ane_index_identity(canonical_model_dir, mode, source_dtype,
+                                              requested_quant_override)) + ".json";
 }
 
 std::string wemm_ane_cache_key(const WemmAnECacheSpec &spec, const std::string &config_sha256,

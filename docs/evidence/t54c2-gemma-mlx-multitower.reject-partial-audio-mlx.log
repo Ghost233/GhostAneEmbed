@@ -1,0 +1,1 @@
+ghost-ane-embed: '/Volumes/外挂/cache/gemma-mlx-media/partial-audio-mlx': invalid EmbeddingGemma 2 MLX audio source: MLX affine module 'audio_tower.layers.0.self_attn.q_proj.linear' is missing tensor 'audio_tower.layers.0.self_attn.q_proj.linear.biases' (biases required for bits=4, group_size=64)

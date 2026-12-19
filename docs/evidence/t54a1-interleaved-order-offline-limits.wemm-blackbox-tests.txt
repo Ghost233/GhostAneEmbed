@@ -1,0 +1,118 @@
+ok   T54-W-SETUP-CACHE                                clone warm WeMM prepared-weight cache into private directory
+     input:    /Volumes/外挂/cache/ghostane-t23-cache -> /Volumes/外挂/cache/ghostane-t54a1-cache/work/ghostane-t54a1-blackbox-mSPFyv/cache
+     expected: private cache clone ready; read-only warm cache untouched
+     actual:   ready
+ok   T54-W-READY                                      real WeMM service becomes ready
+     input:    /private/tmp/ghostane-t54a1-build/ghost-ane-embed -m /Volumes/外挂/cache/wemm-embedding-omni-0.9B-official --cache-dir /Volumes/外挂/cache/ghostane-t54a1-cache/work/ghostane-t54a1-blackbox-mSPFyv/cache -c 8192
+     expected: /health 200 ok within 900000 ms
+     actual:   ready=yes ready_ms=14409.2 loading_samples=394
+ok   T54-W-PROPS                                      WeMM /props reports actual model, modalities, normalization and profile
+     input:    GET /props
+     expected: HTTP 200 with modalities including text, image, audio and actual ane-fp16+cpu-fp32 profile
+     actual:   {"object":"model","id":"wemm-embedding-omni-0.9b","model":"wemm-embedding-omni-0.9b","alias":"","underlying_model":"wemm-embedding-omni-0.9b","owned_by":"ghostane","context_length":8192,"max_context_length":32768,"allow_truncate":false,"truncation_policy":"reject-overlong","modalities":["text","image","video","audio"],
+ok   T54-W-TEXT-BASELINE                              plain text baseline before interleaved requests
+     input:    {"input":"hello world"}
+     expected: HTTP 200 single 1024-d unit vector
+     actual:   HTTP 200 dims=1024 items=1 prompt_tokens=7 total_tokens=7 function=wemm_ane_24l_64 l2_norm=0.999968836
+ok   T54-W-CASE-interleave-image-text-audio-PATH      ordered interleaved parts (local paths) match official reference: interleave-image-text-audio
+     input:    input={"input":[{"text":"before"},{"image":"/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54a1-interleaved-order-offline-limits/tools/wemm_vision_reference/images/square_gradient_96x96.png"},{"text":"between"},{"audio":"/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54a1-interleaved-order-offline-limits/tools/wemm_audio_reference/audio/tone4
+     expected: HTTP 200 single 1024-d unit vector, prompt_tokens=226, cosine_vs_official(interleave-image-text-audio.npz)>=0.999
+     actual:   HTTP 200 dims=1024 items=1 prompt_tokens=226 total_tokens=226 l2_norm=0.999942970 finite=true cosine=0.999795996
+ok   T54-W-CASE-interleave-image-text-audio-DATA-URI-IDENTICAL same ordered media as data URIs returns byte-identical response: interleave-image-text-audio
+     input:    input={"input":[{"text":"before"},{"image":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAHaklEQVR4nOWd+08UVxTH70z4Hf2haWqfMTZ9pGnT1hhbHzUaqyUqUQiCCK4goGiliiIqoDs7CxafWEQRRRTxQUDCI0LVIoqPxtgam1Zjapo+jfFP8JfbLKPrnsvM3DuvOzO7J+ZkhTncMx/OvXPnO2eC8O7UPgFhMfIPjXxAIsLCiBd1v/L8c5wHJiEBI4RRxEx4HPeBCiB/5IrcCExCgm9yRW4EJiHRN7kiNwJNVBD23UlaCTS6BmE/nqSV
+     expected: HTTP 200; full response body byte-identical to local-path request
+     actual:   HTTP 200 body={"model":"wemm-embedding-omni-0.9b","context_length":8192,"max_context_length":32768,"allow_truncate":false,"truncation_policy":"reject-overlong","dimensions":1; byte_identical=true
+ok   T54-W-CASE-interleave-audio-text-image-PATH      ordered interleaved parts (local paths) match official reference: interleave-audio-text-image
+     input:    input={"input":[{"text":"before"},{"audio":"/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54a1-interleaved-order-offline-limits/tools/wemm_audio_reference/audio/tone440_0.8s.wav"},{"text":"between"},{"image":"/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54a1-interleaved-order-offline-limits/tools/wemm_vision_reference/images/square_gradien
+     expected: HTTP 200 single 1024-d unit vector, prompt_tokens=226, cosine_vs_official(interleave-audio-text-image.npz)>=0.999
+     actual:   HTTP 200 dims=1024 items=1 prompt_tokens=226 total_tokens=226 l2_norm=1.000068041 finite=true cosine=0.999705484
+ok   T54-W-CASE-interleave-audio-text-image-DATA-URI-IDENTICAL same ordered media as data URIs returns byte-identical response: interleave-audio-text-image
+     input:    input={"input":[{"text":"before"},{"audio":"data:audio/wav;base64,UklGRiRkAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQBkAAAAAGcErAivDFEQdxMJFvIXJRmZGUkZOBhvFvoT7hBgDWwJMQXOAGX8F/gF9E/wEe1j6lnoBOdu5prmiOcx6Yfreu7y8dX1Bvpl/s8CJAdDCwwPYhIsFVUXzBiFGXwZsRgqF/IUGhK4DuYKwQZpAv79ovl39ZzxL+5K6wPpa+eO5nTmHOeC6JvqV+2h8GH0efjL/DUBlgXMCbcNOxE6FKAWWRhYGZYZERnNF9QVNBMBEFUMSwgB
+     expected: HTTP 200; full response body byte-identical to local-path request
+     actual:   HTTP 200 body={"model":"wemm-embedding-omni-0.9b","context_length":8192,"max_context_length":32768,"allow_truncate":false,"truncation_policy":"reject-overlong","dimensions":1; byte_identical=true
+ok   T54-W-CASE-interleave-multi-ab-PATH              ordered interleaved parts (local paths) match official reference: interleave-multi-ab
+     input:    input={"input":[{"text":"start"},{"image":"/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54a1-interleaved-order-offline-limits/tools/wemm_vision_reference/images/square_gradient_96x96.png"},{"text":"middle one"},{"audio":"/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54a1-interleaved-order-offline-limits/tools/wemm_audio_reference/audio/ton
+     expected: HTTP 200 single 1024-d unit vector, prompt_tokens=545, cosine_vs_official(interleave-multi-ab.npz)>=0.999
+     actual:   HTTP 200 dims=1024 items=1 prompt_tokens=545 total_tokens=545 l2_norm=1.000036090 finite=true cosine=0.999772179
+ok   T54-W-CASE-interleave-multi-ab-DATA-URI-IDENTICAL same ordered media as data URIs returns byte-identical response: interleave-multi-ab
+     input:    input={"input":[{"text":"start"},{"image":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAHaklEQVR4nOWd+08UVxTH70z4Hf2haWqfMTZ9pGnT1hhbHzUaqyUqUQiCCK4goGiliiIqoDs7CxafWEQRRRTxQUDCI0LVIoqPxtgam1Zjapo+jfFP8JfbLKPrnsvM3DuvOzO7J+ZkhTncMx/OvXPnO2eC8O7UPgFhMfIPjXxAIsLCiBd1v/L8c5wHJiEBI4RRxEx4HPeBCiB/5IrcCExCgm9yRW4EJiHRN7kiNwJNVBD23UlaCTS6BmE/nqSVQ
+     expected: HTTP 200; full response body byte-identical to local-path request
+     actual:   HTTP 200 body={"model":"wemm-embedding-omni-0.9b","context_length":8192,"max_context_length":32768,"allow_truncate":false,"truncation_policy":"reject-overlong","dimensions":1; byte_identical=true
+ok   T54-W-CASE-interleave-multi-swap-images-PATH     ordered interleaved parts (local paths) match official reference: interleave-multi-swap-images
+     input:    input={"input":[{"text":"start"},{"image":"/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54a1-interleaved-order-offline-limits/tools/wemm_vision_reference/images/wide_landscape_640x240.jpg"},{"text":"middle one"},{"audio":"/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54a1-interleaved-order-offline-limits/tools/wemm_audio_reference/audio/to
+     expected: HTTP 200 single 1024-d unit vector, prompt_tokens=545, cosine_vs_official(interleave-multi-swap-images.npz)>=0.999
+     actual:   HTTP 200 dims=1024 items=1 prompt_tokens=545 total_tokens=545 l2_norm=1.000045348 finite=true cosine=0.999777968
+ok   T54-W-CASE-interleave-multi-swap-images-DATA-URI-IDENTICAL same ordered media as data URIs returns byte-identical response: interleave-multi-swap-images
+     input:    input={"input":[{"text":"start"},{"image":"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/2wBDAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAARCADwAoADAREAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUF
+     expected: HTTP 200; full response body byte-identical to local-path request
+     actual:   HTTP 200 body={"model":"wemm-embedding-omni-0.9b","context_length":8192,"max_context_length":32768,"allow_truncate":false,"truncation_policy":"reject-overlong","dimensions":1; byte_identical=true
+ok   T54-W-CASE-interleave-multi-swap-audios-PATH     ordered interleaved parts (local paths) match official reference: interleave-multi-swap-audios
+     input:    input={"input":[{"text":"start"},{"image":"/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54a1-interleaved-order-offline-limits/tools/wemm_vision_reference/images/square_gradient_96x96.png"},{"text":"middle one"},{"audio":"/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54a1-interleaved-order-offline-limits/tools/wemm_audio_reference/audio/cho
+     expected: HTTP 200 single 1024-d unit vector, prompt_tokens=545, cosine_vs_official(interleave-multi-swap-audios.npz)>=0.999
+     actual:   HTTP 200 dims=1024 items=1 prompt_tokens=545 total_tokens=545 l2_norm=0.999989582 finite=true cosine=0.999730517
+ok   T54-W-CASE-interleave-multi-swap-audios-DATA-URI-IDENTICAL same ordered media as data URIs returns byte-identical response: interleave-multi-swap-audios
+     input:    input={"input":[{"text":"start"},{"image":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAHaklEQVR4nOWd+08UVxTH70z4Hf2haWqfMTZ9pGnT1hhbHzUaqyUqUQiCCK4goGiliiIqoDs7CxafWEQRRRTxQUDCI0LVIoqPxtgam1Zjapo+jfFP8JfbLKPrnsvM3DuvOzO7J+ZkhTncMx/OvXPnO2eC8O7UPgFhMfIPjXxAIsLCiBd1v/L8c5wHJiEBI4RRxEx4HPeBCiB/5IrcCExCgm9yRW4EJiHRN7kiNwJNVBD23UlaCTS6BmE/nqSVQ
+     expected: HTTP 200; full response body byte-identical to local-path request
+     actual:   HTTP 200 body={"model":"wemm-embedding-omni-0.9b","context_length":8192,"max_context_length":32768,"allow_truncate":false,"truncation_policy":"reject-overlong","dimensions":1; byte_identical=true
+ok   T54-W-CASE-text-plain-group-PATH                 plain text ordered sample match official reference: text-plain-group
+     input:    input={"input":"between groups plain text"}
+     expected: HTTP 200 single 1024-d unit vector, prompt_tokens=9, cosine_vs_official(text-plain-group.npz)>=0.999
+     actual:   HTTP 200 dims=1024 items=1 prompt_tokens=9 total_tokens=9 function=wemm_ane_24l_64 l2_norm=1.000047094 finite=true cosine=0.999879743
+ok   T54-W-ORDER-SENSITIVE-PAIR                       swapping image and audio positions changes vector like official pair
+     input:    interleave-image-text-audio vs interleave-audio-text-image (same text and media, swapped order)
+     expected: returned vectors differ; cosine pair matches official (~0.91146) and each stays <0.999 to the other reference
+     actual:   returned_pair_cosine=0.910708662 official_pair_cosine=0.911459156 wrong_ref_cos_a=0.911437016 wrong_ref_cos_b=0.910673972
+ok   T54-W-ORDER-SENSITIVE-MULTI                      swapping only images, only audios or both tracks official order sensitivity
+     input:    interleave-multi-ab / swap-images / swap-audios (same 2 images + 2 audios + text skeleton)
+     expected: each returned pair cosine matches official (images ~0.97967, audios ~0.97680, both ~0.96131), all <0.999
+     actual:   pair=[ab_swap_images=0.979112377,ab_swap_audios=0.976906290,swap_both=0.961830865] official=[0.979671568,0.976801200,0.961313922]
+ok   T54-W-MESSAGES-NATIVE-IDENTICAL                  native messages parts match flat ordered response byte-identically
+     input:    messages user content parts mirroring interleave-image-text-audio [text,image,text,audio,text], local paths
+     expected: HTTP 200; full response body byte-identical to flat ordered parts request
+     actual:   HTTP 200 body={"model":"wemm-embedding-omni-0.9b","context_length":8192,"max_context_length":32768,"allow_truncate":false,"truncation_policy":"reject-overlong","dimensions":1; byte_identical=true
+ok   T54-W-MESSAGES-OPENAI-IDENTICAL                  OpenAI input_audio data+format and image_url data URI match swapped flat response byte-identically
+     input:    messages user content mirroring interleave-audio-text-image [text,input_audio(data+format wav),text,image_url(data URI),text]
+     expected: HTTP 200; full response body byte-identical to swapped flat ordered parts request
+     actual:   HTTP 200 body={"model":"wemm-embedding-omni-0.9b","context_length":8192,"max_context_length":32768,"allow_truncate":false,"truncation_policy":"reject-overlong","dimensions":1; byte_identical=true
+ok   T54-W-NESTED-GROUPS-ORDERED                      nested WeMM groups return one vector per independent group in order
+     input:    messages=[[image-text-audio group path],[plain text 'between groups plain text'],[audio-text-image group data URI]]
+     expected: HTTP 200 3 vectors index=[0,1,2], usage=461/461, each vector equals standalone request and matches own reference; swapped groups differ
+     actual:   HTTP 200 dims=1024 items=3 prompt_tokens=461 total_tokens=461 cos=[g0=0.999795996,g1=0.999879743,g2=0.999705484] max_abs_vs_single=[g0=0.000000000,g1=0.000000000,g2=0.000000000] group0_vs_group2_cosine=0.910708662
+ok   T54-W-NESTED-MULTI-SWAP-ORDERED                  nested multi-image/multi-audio swap groups map each vector to its own ordered reference
+     input:    messages=[[multi-swap-images],[multi-ab],[multi-swap-audios]] using local paths
+     expected: HTTP 200 3 vectors index=[0,1,2], usage=1635/1635, each vector matches own reference and standalone request
+     actual:   HTTP 200 dims=1024 items=3 prompt_tokens=1635 total_tokens=1635 g0_cos=0.999777968_maxdiff=0.000000000 g1_cos=0.999772179_maxdiff=0.000000000 g2_cos=0.999730517_maxdiff=0.000000000
+ok   T54-W-REJECT-REMOTE-IMAGE-FLAT                   remote http image in flat ordered parts rejected without download
+     input:    input=[text x, image http://example.com/a.png, audio tone440 path]
+     expected: HTTP 400 JSON error naming expected offline/mutex diagnostic; no data vector; immediate text recovery HTTP 200 byte-identical
+     actual:   HTTP 400 body={"error":"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI"}; recovery_http=200 recovery_byte_identical=true
+ok   T54-W-REJECT-REMOTE-IMAGE-MESSAGES               remote https image_url in messages rejected without download
+     input:    messages content [image_url https://example.com/a.png, text x]
+     expected: HTTP 400 JSON error naming expected offline/mutex diagnostic; no data vector; immediate text recovery HTTP 200 byte-identical
+     actual:   HTTP 400 body={"error":"remote image URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local image file path or data:image/...;base64,... URI"}; recovery_http=200 recovery_byte_identical=true
+ok   T54-W-REJECT-REMOTE-AUDIO-FLAT                   remote https audio in flat ordered parts rejected without download
+     input:    input=[text x, image square_gradient path, audio https://example.com/a.wav]
+     expected: HTTP 400 JSON error naming expected offline/mutex diagnostic; no data vector; immediate text recovery HTTP 200 byte-identical
+     actual:   HTTP 400 body={"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"}; recovery_http=200 recovery_byte_identical=true
+ok   T54-W-REJECT-REMOTE-AUDIO-MESSAGES               remote http input_audio url rejected without download
+     input:    messages content [input_audio.url http://example.com/a.wav, text x]
+     expected: HTTP 400 JSON error naming expected offline/mutex diagnostic; no data vector; immediate text recovery HTTP 200 byte-identical
+     actual:   HTTP 400 body={"error":"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI"}; recovery_http=200 recovery_byte_identical=true
+ok   T54-W-REJECT-FILE-SCHEME-IMAGE                   non-offline file URI image in messages rejected
+     input:    messages content [image file:///tmp/a.png, text x]
+     expected: HTTP 400 JSON error naming expected offline/mutex diagnostic; no data vector; immediate text recovery HTTP 200 byte-identical
+     actual:   HTTP 400 body={"error":"unsupported image URI scheme: only local file paths and data:image/...;base64,... data URIs are supported (HTTP 400)"}; recovery_http=200 recovery_byte_identical=true
+ok   T54-W-REJECT-MIXED-INPUT-MESSAGES                input and messages in one request rejected before backend
+     input:    input='hello world' + messages audio group
+     expected: HTTP 400 JSON error naming expected offline/mutex diagnostic; no data vector; immediate text recovery HTTP 200 byte-identical
+     actual:   HTTP 400 body={"error":"'input' and 'messages' are mutually exclusive; provide exactly one of them in a single request"}; recovery_http=200 recovery_byte_identical=true
+ok   T54-W-RECOVERY-MEDIA-BASELINE                    valid interleaved request recovers byte-identically after all rejections
+     input:    same interleave-image-text-audio flat ordered parts baseline request
+     expected: HTTP 200; full response body identical to pre-rejection baseline
+     actual:   HTTP 200 body={"model":"wemm-embedding-omni-0.9b","context_length":8192,"max_context_length":32768,"allow_truncate":false,"truncation_policy":"reject-overlong","dimensions":1; byte_identical=true
+ok   T54-W-SHUTDOWN                                   real WeMM service exits cleanly on SIGTERM (exact child pid)
+     input:    SIGTERM to exact child pid
+     expected: exit code 0
+     actual:   wait status=0
+
+T54a1 wemm: 29 checks, 0 failures

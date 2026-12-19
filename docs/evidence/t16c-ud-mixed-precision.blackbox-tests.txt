@@ -1,0 +1,408 @@
+[T15/T16a/T16b GGUF import blackbox] 4 source(s)
+ok   UD-Q4_K_XL GGUF source snapshot captured before conversion (UD-Q4_K_XL)
+
+===== UD-Q4_K_XL source: /Volumes/外挂/cache/gemma-gguf-ud/embeddinggemma-2-UD-Q4_K_XL.gguf (ud-mixed-f32+q4_k+q5_k+q6_k+q8_0-gguf) =====
+
+[cold conversion + Core ML compile + ANE load]
+ok   UD-Q4_K_XL: cold model becomes ready (/health 200 ok)
+ok   UD-Q4_K_XL: /health reports 503 loading while converting/compiling
+ok   UD-Q4_K_XL: cold start records cache miss, compile action and one Core ML compile call
+ok   UD-Q4_K_XL: cold start records real compile and load timing
+ok   UD-Q4_K_XL: cold start records native GGUF conversion, zero overflow/non-finite, actual dtype and source SHA-256
+ok   UD-Q4_K_XL: cold conversion timing recorded
+ok   UD-Q4_K_XL: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   UD-Q4_K_XL: ready log records actual profile/compute units/bucket
+ok   UD-Q4_K_XL: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   UD-Q4_K_XL: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   UD-Q4_K_XL: cache manifest parses: 
+ok   UD-Q4_K_XL: cache key is a distinct 64-hex content-addressed key
+ok   UD-Q4_K_XL: manifest inventories 5 generated assets (no tokenizer.json)
+ok   UD-Q4_K_XL: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   UD-Q4_K_XL: manifest source inventory records read-only GGUF basename/size/SHA-256
+ok   UD-Q4_K_XL: cache entry validates against live GGUF fingerprint and generated asset checksums
+ok   UD-Q4_K_XL: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   UD-Q4_K_XL: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   UD-Q4_K_XL: cache entry contains conversion_report.json and no synthesized tokenizer.json
+ok   UD-Q4_K_XL: cache entry contains compiled .mlmodelc
+ok   UD-Q4_K_XL: conversion report records GGUF source dtype, mapping stats, weights/table stats and package hashes
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual fp16 profile
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant original
+ok   /props reports actual source_dtype=ud-mixed-f32+q4_k+q5_k+q6_k+q8_0-gguf
+ok   /props reports actual fp16 execution and GGUF weight conversion route
+ok   /props reports text-only modalities for GGUF high-precision import
+ok   /props reports MRL dimensions [128, 256, 512, 768]
+ok   /props reports the served weight-source SHA-256
+ok   /v1/models lists embeddinggemma-2
+
+[HTTP /tokenize and /detokenize against pinned Gemma 4 reference cases]
+ok   tokenizer reference cases parse: 
+ok   tokenizer reference contains tokenize and detokenize case arrays
+ok   all 43 official /tokenize cases match exactly (0 failures)
+ok   all 101 official /detokenize cases match exactly (0 failures)
+ok   UD-Q4_K_XL/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 (min 0.999981)
+ok   UD-Q4_K_XL/cold: all native embedding values finite
+ok   UD-Q4_K_XL/official-record-cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.000000 (min 0.981090)
+ok   UD-Q4_K_XL/official-record-cold: all native embedding values finite
+ok   UD-Q4_K_XL/cold: MRL dimensions 128 cosine >= 0.995000 against reference (min 0.999989)
+ok   UD-Q4_K_XL/cold: MRL dimensions 256 cosine >= 0.995000 against reference (min 0.999983)
+ok   UD-Q4_K_XL/cold: MRL dimensions 512 cosine >= 0.995000 against reference (min 0.999981)
+ok   UD-Q4_K_XL/cold: MRL dimensions 768 cosine >= 0.995000 against reference (min 0.999981)
+ok   UD-Q4_K_XL/cold: all MRL replies echo the requested dimensions and vector length
+ok   UD-Q4_K_XL/cold: all MRL embedding values finite
+ok   UD-Q4_K_XL/cold: all MRL embeddings L2-normalized after renormalization
+ok   UD-Q4_K_XL: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   UD-Q4_K_XL: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   UD-Q4_K_XL: warm cache entry becomes ready (/health 200 ok)
+ok   UD-Q4_K_XL: warm start hits validated cache and does not call compileModelAtURL
+ok   UD-Q4_K_XL: warm start reuses generated package/table without re-converting GGUF
+ok   UD-Q4_K_XL: warm hit leaves the validated cache manifest untouched
+ok   UD-Q4_K_XL/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 (min 0.999981)
+ok   UD-Q4_K_XL/warm: all native embedding values finite
+ok   UD-Q4_K_XL/warm: MRL dimensions 128 cosine >= 0.995000 against reference (min 0.999989)
+ok   UD-Q4_K_XL/warm: MRL dimensions 256 cosine >= 0.995000 against reference (min 0.999983)
+ok   UD-Q4_K_XL/warm: MRL dimensions 512 cosine >= 0.995000 against reference (min 0.999981)
+ok   UD-Q4_K_XL/warm: MRL dimensions 768 cosine >= 0.995000 against reference (min 0.999981)
+ok   UD-Q4_K_XL/warm: all MRL replies echo the requested dimensions and vector length
+ok   UD-Q4_K_XL/warm: all MRL embedding values finite
+ok   UD-Q4_K_XL/warm: all MRL embeddings L2-normalized after renormalization
+ok   UD-Q4_K_XL: warm output matches cold output (max abs diff 0.000000)
+ok   UD-Q4_K_XL: warm service shuts down cleanly on SIGTERM
+  timing: UD-Q4_K_XL cold ready 67683.9 ms, warm ready 3678.7 ms
+ok   UD-Q5_K_XL GGUF source snapshot captured before conversion (UD-Q5_K_XL)
+
+===== UD-Q5_K_XL source: /Volumes/外挂/cache/gemma-gguf-ud/embeddinggemma-2-UD-Q5_K_XL.gguf (ud-mixed-f32+q5_k+q6_k+q8_0-gguf) =====
+
+[cold conversion + Core ML compile + ANE load]
+ok   UD-Q5_K_XL: cold model becomes ready (/health 200 ok)
+ok   UD-Q5_K_XL: /health reports 503 loading while converting/compiling
+ok   UD-Q5_K_XL: cold start records cache miss, compile action and one Core ML compile call
+ok   UD-Q5_K_XL: cold start records real compile and load timing
+ok   UD-Q5_K_XL: cold start records native GGUF conversion, zero overflow/non-finite, actual dtype and source SHA-256
+ok   UD-Q5_K_XL: cold conversion timing recorded
+ok   UD-Q5_K_XL: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   UD-Q5_K_XL: ready log records actual profile/compute units/bucket
+ok   UD-Q5_K_XL: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   UD-Q5_K_XL: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   UD-Q5_K_XL: cache manifest parses: 
+ok   UD-Q5_K_XL: cache key is a distinct 64-hex content-addressed key
+ok   UD-Q5_K_XL: manifest inventories 5 generated assets (no tokenizer.json)
+ok   UD-Q5_K_XL: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   UD-Q5_K_XL: manifest source inventory records read-only GGUF basename/size/SHA-256
+ok   UD-Q5_K_XL: cache entry validates against live GGUF fingerprint and generated asset checksums
+ok   UD-Q5_K_XL: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   UD-Q5_K_XL: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   UD-Q5_K_XL: cache entry contains conversion_report.json and no synthesized tokenizer.json
+ok   UD-Q5_K_XL: cache entry contains compiled .mlmodelc
+ok   UD-Q5_K_XL: conversion report records GGUF source dtype, mapping stats, weights/table stats and package hashes
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual fp16 profile
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant original
+ok   /props reports actual source_dtype=ud-mixed-f32+q5_k+q6_k+q8_0-gguf
+ok   /props reports actual fp16 execution and GGUF weight conversion route
+ok   /props reports text-only modalities for GGUF high-precision import
+ok   /props reports MRL dimensions [128, 256, 512, 768]
+ok   /props reports the served weight-source SHA-256
+ok   /v1/models lists embeddinggemma-2
+
+[HTTP /tokenize and /detokenize against pinned Gemma 4 reference cases]
+ok   tokenizer reference cases parse: 
+ok   tokenizer reference contains tokenize and detokenize case arrays
+ok   all 43 official /tokenize cases match exactly (0 failures)
+ok   all 101 official /detokenize cases match exactly (0 failures)
+ok   UD-Q5_K_XL/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 (min 0.999981)
+ok   UD-Q5_K_XL/cold: all native embedding values finite
+ok   UD-Q5_K_XL/official-record-cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.000000 (min 0.993248)
+ok   UD-Q5_K_XL/official-record-cold: all native embedding values finite
+ok   UD-Q5_K_XL/cold: MRL dimensions 128 cosine >= 0.995000 against reference (min 0.999990)
+ok   UD-Q5_K_XL/cold: MRL dimensions 256 cosine >= 0.995000 against reference (min 0.999986)
+ok   UD-Q5_K_XL/cold: MRL dimensions 512 cosine >= 0.995000 against reference (min 0.999982)
+ok   UD-Q5_K_XL/cold: MRL dimensions 768 cosine >= 0.995000 against reference (min 0.999981)
+ok   UD-Q5_K_XL/cold: all MRL replies echo the requested dimensions and vector length
+ok   UD-Q5_K_XL/cold: all MRL embedding values finite
+ok   UD-Q5_K_XL/cold: all MRL embeddings L2-normalized after renormalization
+ok   UD-Q5_K_XL: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   UD-Q5_K_XL: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   UD-Q5_K_XL: warm cache entry becomes ready (/health 200 ok)
+ok   UD-Q5_K_XL: warm start hits validated cache and does not call compileModelAtURL
+ok   UD-Q5_K_XL: warm start reuses generated package/table without re-converting GGUF
+ok   UD-Q5_K_XL: warm hit leaves the validated cache manifest untouched
+ok   UD-Q5_K_XL/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 (min 0.999981)
+ok   UD-Q5_K_XL/warm: all native embedding values finite
+ok   UD-Q5_K_XL/warm: MRL dimensions 128 cosine >= 0.995000 against reference (min 0.999990)
+ok   UD-Q5_K_XL/warm: MRL dimensions 256 cosine >= 0.995000 against reference (min 0.999986)
+ok   UD-Q5_K_XL/warm: MRL dimensions 512 cosine >= 0.995000 against reference (min 0.999982)
+ok   UD-Q5_K_XL/warm: MRL dimensions 768 cosine >= 0.995000 against reference (min 0.999981)
+ok   UD-Q5_K_XL/warm: all MRL replies echo the requested dimensions and vector length
+ok   UD-Q5_K_XL/warm: all MRL embedding values finite
+ok   UD-Q5_K_XL/warm: all MRL embeddings L2-normalized after renormalization
+ok   UD-Q5_K_XL: warm output matches cold output (max abs diff 0.000000)
+ok   UD-Q5_K_XL: warm service shuts down cleanly on SIGTERM
+  timing: UD-Q5_K_XL cold ready 68640.3 ms, warm ready 45727.4 ms
+ok   UD-Q6_K_XL GGUF source snapshot captured before conversion (UD-Q6_K_XL)
+
+===== UD-Q6_K_XL source: /Volumes/外挂/cache/gemma-gguf-ud/embeddinggemma-2-UD-Q6_K_XL.gguf (ud-mixed-f32+bf16+q6_k+q8_0-gguf) =====
+
+[cold conversion + Core ML compile + ANE load]
+ok   UD-Q6_K_XL: cold model becomes ready (/health 200 ok)
+ok   UD-Q6_K_XL: /health reports 503 loading while converting/compiling
+ok   UD-Q6_K_XL: cold start records cache miss, compile action and one Core ML compile call
+ok   UD-Q6_K_XL: cold start records real compile and load timing
+ok   UD-Q6_K_XL: cold start records native GGUF conversion, zero overflow/non-finite, actual dtype and source SHA-256
+ok   UD-Q6_K_XL: cold conversion timing recorded
+ok   UD-Q6_K_XL: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   UD-Q6_K_XL: ready log records actual profile/compute units/bucket
+ok   UD-Q6_K_XL: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   UD-Q6_K_XL: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   UD-Q6_K_XL: cache manifest parses: 
+ok   UD-Q6_K_XL: cache key is a distinct 64-hex content-addressed key
+ok   UD-Q6_K_XL: manifest inventories 5 generated assets (no tokenizer.json)
+ok   UD-Q6_K_XL: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   UD-Q6_K_XL: manifest source inventory records read-only GGUF basename/size/SHA-256
+ok   UD-Q6_K_XL: cache entry validates against live GGUF fingerprint and generated asset checksums
+ok   UD-Q6_K_XL: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   UD-Q6_K_XL: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   UD-Q6_K_XL: cache entry contains conversion_report.json and no synthesized tokenizer.json
+ok   UD-Q6_K_XL: cache entry contains compiled .mlmodelc
+ok   UD-Q6_K_XL: conversion report records GGUF source dtype, mapping stats, weights/table stats and package hashes
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual fp16 profile
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant original
+ok   /props reports actual source_dtype=ud-mixed-f32+bf16+q6_k+q8_0-gguf
+ok   /props reports actual fp16 execution and GGUF weight conversion route
+ok   /props reports text-only modalities for GGUF high-precision import
+ok   /props reports MRL dimensions [128, 256, 512, 768]
+ok   /props reports the served weight-source SHA-256
+ok   /v1/models lists embeddinggemma-2
+
+[HTTP /tokenize and /detokenize against pinned Gemma 4 reference cases]
+ok   tokenizer reference cases parse: 
+ok   tokenizer reference contains tokenize and detokenize case arrays
+ok   all 43 official /tokenize cases match exactly (0 failures)
+ok   all 101 official /detokenize cases match exactly (0 failures)
+ok   UD-Q6_K_XL/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 (min 0.999983)
+ok   UD-Q6_K_XL/cold: all native embedding values finite
+ok   UD-Q6_K_XL/official-record-cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.000000 (min 0.997775)
+ok   UD-Q6_K_XL/official-record-cold: all native embedding values finite
+ok   UD-Q6_K_XL/cold: MRL dimensions 128 cosine >= 0.995000 against reference (min 0.999991)
+ok   UD-Q6_K_XL/cold: MRL dimensions 256 cosine >= 0.995000 against reference (min 0.999985)
+ok   UD-Q6_K_XL/cold: MRL dimensions 512 cosine >= 0.995000 against reference (min 0.999984)
+ok   UD-Q6_K_XL/cold: MRL dimensions 768 cosine >= 0.995000 against reference (min 0.999983)
+ok   UD-Q6_K_XL/cold: all MRL replies echo the requested dimensions and vector length
+ok   UD-Q6_K_XL/cold: all MRL embedding values finite
+ok   UD-Q6_K_XL/cold: all MRL embeddings L2-normalized after renormalization
+ok   UD-Q6_K_XL: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   UD-Q6_K_XL: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   UD-Q6_K_XL: warm cache entry becomes ready (/health 200 ok)
+ok   UD-Q6_K_XL: warm start hits validated cache and does not call compileModelAtURL
+ok   UD-Q6_K_XL: warm start reuses generated package/table without re-converting GGUF
+ok   UD-Q6_K_XL: warm hit leaves the validated cache manifest untouched
+ok   UD-Q6_K_XL/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 (min 0.999983)
+ok   UD-Q6_K_XL/warm: all native embedding values finite
+ok   UD-Q6_K_XL/warm: MRL dimensions 128 cosine >= 0.995000 against reference (min 0.999991)
+ok   UD-Q6_K_XL/warm: MRL dimensions 256 cosine >= 0.995000 against reference (min 0.999985)
+ok   UD-Q6_K_XL/warm: MRL dimensions 512 cosine >= 0.995000 against reference (min 0.999984)
+ok   UD-Q6_K_XL/warm: MRL dimensions 768 cosine >= 0.995000 against reference (min 0.999983)
+ok   UD-Q6_K_XL/warm: all MRL replies echo the requested dimensions and vector length
+ok   UD-Q6_K_XL/warm: all MRL embedding values finite
+ok   UD-Q6_K_XL/warm: all MRL embeddings L2-normalized after renormalization
+ok   UD-Q6_K_XL: warm output matches cold output (max abs diff 0.000000)
+ok   UD-Q6_K_XL: warm service shuts down cleanly on SIGTERM
+  timing: UD-Q6_K_XL cold ready 86507.9 ms, warm ready 49525.4 ms
+ok   UD-IQ4_K_XL GGUF source snapshot captured before conversion (UD-IQ4_K_XL)
+
+===== UD-IQ4_K_XL source: /Volumes/外挂/cache/gemma-gguf-ud/embeddinggemma-2-UD-IQ4_K_XL.gguf (ud-mixed-f32+f16+q4_k+q6_k+iq4_nl+iq4_xs-gguf) =====
+
+[cold conversion + Core ML compile + ANE load]
+ok   UD-IQ4_K_XL: cold model becomes ready (/health 200 ok)
+ok   UD-IQ4_K_XL: /health reports 503 loading while converting/compiling
+ok   UD-IQ4_K_XL: cold start records cache miss, compile action and one Core ML compile call
+ok   UD-IQ4_K_XL: cold start records real compile and load timing
+ok   UD-IQ4_K_XL: cold start records native GGUF conversion, zero overflow/non-finite, actual dtype and source SHA-256
+ok   UD-IQ4_K_XL: cold conversion timing recorded
+ok   UD-IQ4_K_XL: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   UD-IQ4_K_XL: ready log records actual profile/compute units/bucket
+ok   UD-IQ4_K_XL: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   UD-IQ4_K_XL: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   UD-IQ4_K_XL: cache manifest parses: 
+ok   UD-IQ4_K_XL: cache key is a distinct 64-hex content-addressed key
+ok   UD-IQ4_K_XL: manifest inventories 5 generated assets (no tokenizer.json)
+ok   UD-IQ4_K_XL: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   UD-IQ4_K_XL: manifest source inventory records read-only GGUF basename/size/SHA-256
+ok   UD-IQ4_K_XL: cache entry validates against live GGUF fingerprint and generated asset checksums
+ok   UD-IQ4_K_XL: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   UD-IQ4_K_XL: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   UD-IQ4_K_XL: cache entry contains conversion_report.json and no synthesized tokenizer.json
+ok   UD-IQ4_K_XL: cache entry contains compiled .mlmodelc
+ok   UD-IQ4_K_XL: conversion report records GGUF source dtype, mapping stats, weights/table stats and package hashes
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual fp16 profile
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant original
+ok   /props reports actual source_dtype=ud-mixed-f32+f16+q4_k+q6_k+iq4_nl+iq4_xs-gguf
+ok   /props reports actual fp16 execution and GGUF weight conversion route
+ok   /props reports text-only modalities for GGUF high-precision import
+ok   /props reports MRL dimensions [128, 256, 512, 768]
+ok   /props reports the served weight-source SHA-256
+ok   /v1/models lists embeddinggemma-2
+
+[HTTP /tokenize and /detokenize against pinned Gemma 4 reference cases]
+ok   tokenizer reference cases parse: 
+ok   tokenizer reference contains tokenize and detokenize case arrays
+ok   all 43 official /tokenize cases match exactly (0 failures)
+ok   all 101 official /detokenize cases match exactly (0 failures)
+ok   UD-IQ4_K_XL/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 (min 0.999989)
+ok   UD-IQ4_K_XL/cold: all native embedding values finite
+ok   UD-IQ4_K_XL/official-record-cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.000000 (min 0.975796)
+ok   UD-IQ4_K_XL/official-record-cold: all native embedding values finite
+ok   UD-IQ4_K_XL/cold: MRL dimensions 128 cosine >= 0.995000 against reference (min 0.999994)
+ok   UD-IQ4_K_XL/cold: MRL dimensions 256 cosine >= 0.995000 against reference (min 0.999990)
+ok   UD-IQ4_K_XL/cold: MRL dimensions 512 cosine >= 0.995000 against reference (min 0.999989)
+ok   UD-IQ4_K_XL/cold: MRL dimensions 768 cosine >= 0.995000 against reference (min 0.999989)
+ok   UD-IQ4_K_XL/cold: all MRL replies echo the requested dimensions and vector length
+ok   UD-IQ4_K_XL/cold: all MRL embedding values finite
+ok   UD-IQ4_K_XL/cold: all MRL embeddings L2-normalized after renormalization
+ok   UD-IQ4_K_XL: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   UD-IQ4_K_XL: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   UD-IQ4_K_XL: warm cache entry becomes ready (/health 200 ok)
+ok   UD-IQ4_K_XL: warm start hits validated cache and does not call compileModelAtURL
+ok   UD-IQ4_K_XL: warm start reuses generated package/table without re-converting GGUF
+ok   UD-IQ4_K_XL: warm hit leaves the validated cache manifest untouched
+ok   UD-IQ4_K_XL/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 (min 0.999989)
+ok   UD-IQ4_K_XL/warm: all native embedding values finite
+ok   UD-IQ4_K_XL/warm: MRL dimensions 128 cosine >= 0.995000 against reference (min 0.999994)
+ok   UD-IQ4_K_XL/warm: MRL dimensions 256 cosine >= 0.995000 against reference (min 0.999990)
+ok   UD-IQ4_K_XL/warm: MRL dimensions 512 cosine >= 0.995000 against reference (min 0.999989)
+ok   UD-IQ4_K_XL/warm: MRL dimensions 768 cosine >= 0.995000 against reference (min 0.999989)
+ok   UD-IQ4_K_XL/warm: all MRL replies echo the requested dimensions and vector length
+ok   UD-IQ4_K_XL/warm: all MRL embedding values finite
+ok   UD-IQ4_K_XL/warm: all MRL embeddings L2-normalized after renormalization
+ok   UD-IQ4_K_XL: warm output matches cold output (max abs diff 0.000000)
+ok   UD-IQ4_K_XL: warm service shuts down cleanly on SIGTERM
+  timing: UD-IQ4_K_XL cold ready 148691.5 ms, warm ready 6556.3 ms
+ok   every configured GGUF source_dtype gets a distinct cache key under the same cache root
+
+[read-only source preservation]
+ok   UD-Q4_K_XL GGUF source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+ok   UD-Q5_K_XL GGUF source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+ok   UD-Q6_K_XL GGUF source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+ok   UD-IQ4_K_XL GGUF source inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+[rejection diagnostics: malformed GGUF shapes/types/offsets/missing tensors]
+ok   missing tensor renamed (blk.0.proj.weight -> blk.0.pr0j.weight) rejected naming tensor and canonical slot: derived header written ()
+ok   missing tensor renamed (blk.0.proj.weight -> blk.0.pr0j.weight) rejected naming tensor and canonical slot
+ok   wrong tensor shape rejected with tensor name, actual and expected shapes: derived header written ()
+ok   wrong tensor shape rejected with tensor name, actual and expected shapes
+ok   unsupported graph tensor type Q4_0 rejected naming tensor, type, code and support set: derived header written ()
+ok   unsupported graph tensor type Q4_0 rejected naming tensor, type, code and support set
+ok   unsupported quantized ggml type Q8_1 rejected with tensor name and support-set diagnostic: derived header written ()
+ok   unsupported quantized ggml type Q8_1 rejected with tensor name and support-set diagnostic
+ok   misaligned tensor data offset rejected naming tensor and alignment: derived header written ()
+ok   misaligned tensor data offset rejected naming tensor and alignment
+ok   out-of-bounds tensor data offset rejected naming tensor and file size: derived header written ()
+ok   out-of-bounds tensor data offset rejected naming tensor and file size
+ok   architecture metadata mismatch rejected naming general.architecture: derived header written ()
+ok   architecture metadata mismatch rejected naming general.architecture
+ok   truncated GGUF header rejected with unexpected end of file
+ok   non-GGUF file rejected with bad magic diagnostic
+
+[UD-Q4_K_XL K-quant layout rejection diagnostics]
+ok   UD-Q4_K_XL Q4_K super-block alignment violation rejected naming tensor, type and ne[0]: derived header written ()
+ok   UD-Q4_K_XL Q4_K super-block alignment violation rejected naming tensor, type and ne[0]
+ok   UD-Q4_K_XL: derived sparse payload prepared for non-finite scale ()
+ok   UD-Q4_K_XL: derived copy carries +inf FP16 d super-scale in block 0
+ok   UD-Q4_K_XL non-finite Q4_K d super-scale rejected naming tensor, type, field and block 0
+ok   UD-Q4_K_XL: derived sparse payload prepared for non-finite dmin ()
+ok   UD-Q4_K_XL: derived copy carries NaN FP16 dmin super-scale in block 1
+ok   UD-Q4_K_XL non-finite Q4_K dmin super-scale rejected naming tensor, type, field and block 1
+ok   UD-Q4_K_XL: derived sparse copy truncated by one byte removes the final super-block byte
+ok   UD-Q4_K_XL truncated final super-block rejected naming tensor with file bounds diagnostic
+
+[UD-Q5_K_XL K-quant layout rejection diagnostics]
+ok   UD-Q5_K_XL Q5_K super-block alignment violation rejected naming tensor, type and ne[0]: derived header written ()
+ok   UD-Q5_K_XL Q5_K super-block alignment violation rejected naming tensor, type and ne[0]
+ok   UD-Q5_K_XL: derived sparse payload prepared for non-finite scale ()
+ok   UD-Q5_K_XL: derived copy carries +inf FP16 d super-scale in block 0
+ok   UD-Q5_K_XL non-finite Q5_K d super-scale rejected naming tensor, type, field and block 0
+ok   UD-Q5_K_XL: derived sparse payload prepared for non-finite dmin ()
+ok   UD-Q5_K_XL: derived copy carries NaN FP16 dmin super-scale in block 1
+ok   UD-Q5_K_XL non-finite Q5_K dmin super-scale rejected naming tensor, type, field and block 1
+ok   UD-Q5_K_XL: derived sparse copy truncated by one byte removes the final super-block byte
+ok   UD-Q5_K_XL truncated final super-block rejected naming tensor with file bounds diagnostic
+
+[UD-Q6_K_XL K-quant layout rejection diagnostics]
+ok   UD-Q6_K_XL Q6_K super-block alignment violation rejected naming tensor, type and ne[0]: derived header written ()
+ok   UD-Q6_K_XL Q6_K super-block alignment violation rejected naming tensor, type and ne[0]
+ok   UD-Q6_K_XL: derived sparse payload prepared for non-finite scale ()
+ok   UD-Q6_K_XL: derived copy carries +inf FP16 d super-scale in block 0
+ok   UD-Q6_K_XL non-finite Q6_K d super-scale rejected naming tensor, type, field and block 0
+ok   UD-Q6_K_XL: derived sparse copy truncated by one byte removes the final super-block byte
+ok   UD-Q6_K_XL truncated final super-block rejected naming tensor with file bounds diagnostic
+
+[UD-IQ4_K_XL IQ4_NL/IQ4_XS layout rejection diagnostics]
+ok   UD-IQ4_K_XL: derived sparse header for IQ4_NL alignment ()
+ok   UD-IQ4_K_XL IQ4_NL block alignment violation rejected naming tensor, type and ne[0]
+ok   UD-IQ4_K_XL: derived sparse payload prepared for IQ4_NL non-finite d ()
+ok   UD-IQ4_K_XL: derived copy carries +inf FP16 d in IQ4_NL block 0
+ok   UD-IQ4_K_XL non-finite IQ4_NL d rejected naming tensor, type, field and block 0
+ok   UD-IQ4_K_XL: derived sparse payload prepared for IQ4_NL NaN d block 1 ()
+ok   UD-IQ4_K_XL: derived copy carries NaN FP16 d in IQ4_NL block 1
+ok   UD-IQ4_K_XL non-finite IQ4_NL d block 1 rejected naming tensor, type, field and block 1
+ok   UD-IQ4_K_XL: derived sparse header for IQ4_XS alignment ()
+ok   UD-IQ4_K_XL IQ4_XS block alignment violation rejected naming tensor, type and ne[0]
+ok   UD-IQ4_K_XL: derived sparse payload prepared for IQ4_XS non-finite d ()
+ok   UD-IQ4_K_XL: derived copy carries +inf FP16 d in IQ4_XS block 0
+ok   UD-IQ4_K_XL non-finite IQ4_XS d rejected naming tensor, type, field and block 0
+ok   UD-IQ4_K_XL: derived sparse payload prepared for IQ4_XS NaN d block 1 ()
+ok   UD-IQ4_K_XL: derived copy carries NaN FP16 d in IQ4_XS block 1
+ok   UD-IQ4_K_XL non-finite IQ4_XS d block 1 rejected naming tensor, type, field and block 1
+ok   UD-Q4_K_XL GGUF source unchanged after rejection runs on derived copies
+ok   UD-Q5_K_XL GGUF source unchanged after rejection runs on derived copies
+ok   UD-Q6_K_XL GGUF source unchanged after rejection runs on derived copies
+ok   UD-IQ4_K_XL GGUF source unchanged after rejection runs on derived copies
+
+348 checks, 0 failures
+EXIT_RC=0
