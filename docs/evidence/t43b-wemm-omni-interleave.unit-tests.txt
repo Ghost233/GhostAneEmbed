@@ -1,0 +1,34 @@
+
+[canonical placeholder parsing and native rendering]
+ok   ordered image/audio/image canonical prompt parses: 
+ok   parser preserves exact sequence order and raw text segments around placeholders
+ok   mixed image+audio block has no timestamps and exact <|audio_pad|> count
+ok   render strips each text segment and expands image/audio blocks in order
+ok   swapped image/audio positions parse in the new placeholder order
+ok   swapped prompt renders audio block before image block
+ok   missing placeholders for ordered media are rejected with counts
+ok   adjacent markers without text parse into adjacent media tokens
+ok   adjacent media blocks render with no spurious text
+ok   placeholder order that disagrees with ordered media is rejected
+ok   unreferenced trailing media are rejected
+ok   extra placeholders beyond ordered media are rejected
+ok   pair parses
+ok   render rejects fewer prepared images than placeholders
+ok   render rejects fewer prepared audio blocks than placeholders
+ok   render rejects extra prepared images
+
+[interleaved 3-D MRoPE positions with sequential audio]
+ok   two images with interleaved audio block build positions: 
+ok   first image block occupies T=3 with H/W 3..4 (2x2 merged grid)
+ok   vision_end, audio markers/pads and following text advance 1-D sequentially on T/H/W
+ok   second image block gets its own 3x3 MRoPE grid at base 13
+ok   trailing vision_end, text and <embedding> resume from max(grid)+1 sequentially
+ok   single-image grid prefix/grid/tail positions match official formula
+ok   image_pad total mismatch against grids rejected
+ok   temporal grid_t != 1 rejected for still-image interleaving
+ok   odd grid dimension rejected
+ok   sequence not ending in <embedding> rejected
+ok   video pad token in image/audio interleaved positions rejected
+ok   image block without preceding vision_start rejected
+
+28 checks, 0 failures

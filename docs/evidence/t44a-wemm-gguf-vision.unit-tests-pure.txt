@@ -1,0 +1,61 @@
+
+[clip mmproj metadata]
+ok   official clip/mmproj container detected as a vision mmproj candidate
+ok   official WeMM-0.9B vision clip metadata accepted: 
+ok   accepted metadata clears the error diagnostic
+ok   qwen35 text pack metadata is not a vision mmproj candidate
+ok   mismatched architecture (qwen35 text pack as mmproj) rejected: unsupported WeMM GGUF vision mmproj: general.architecture='qwen35' (expected 'clip')
+ok   wemm_audio container is not a vision mmproj candidate
+ok   audio GGUF passed as vision mmproj rejected with architecture diagnostic
+ok   general.type != mmproj rejected: unsupported WeMM GGUF vision mmproj: general.type='model' (expected 'mmproj')
+ok   clip.has_vision_encoder=false (audio-only/other mmproj) rejected: unsupported WeMM GGUF vision mmproj: clip.has_vision_encoder=false (expected true)
+ok   missing clip.has_vision_encoder rejected: WeMM GGUF vision mmproj metadata 'clip.has_vision_encoder' is missing or not a boolean (expected true)
+ok   mismatched projector_type rejected: unsupported WeMM GGUF vision mmproj: clip.projector_type='mlp' (expected 'qwen3vl_merger')
+ok   clip.vision.projection_dim=768 rejected naming projection_dim: unsupported WeMM GGUF vision mmproj: clip.vision.projection_dim=768 (expected 1024)
+ok   clip.vision.image_size=1024 rejected naming image_size: unsupported WeMM GGUF vision mmproj: clip.vision.image_size=1024 (expected 768)
+ok   clip.vision.patch_size=14 rejected naming patch_size: unsupported WeMM GGUF vision mmproj: clip.vision.patch_size=14 (expected 16)
+ok   clip.vision.embedding_length=1024 rejected naming embedding_length: unsupported WeMM GGUF vision mmproj: clip.vision.embedding_length=1024 (expected 768)
+ok   clip.vision.feed_forward_length=4096 rejected naming feed_forward_length: unsupported WeMM GGUF vision mmproj: clip.vision.feed_forward_length=4096 (expected 3072)
+ok   clip.vision.block_count=24 rejected naming block_count: unsupported WeMM GGUF vision mmproj: clip.vision.block_count=24 (expected 12)
+ok   clip.vision.attention.head_count=16 rejected naming head_count: unsupported WeMM GGUF vision mmproj: clip.vision.attention.head_count=16 (expected 12)
+ok   clip.vision.spatial_merge_size=1 rejected naming spatial_merge_size: unsupported WeMM GGUF vision mmproj: clip.vision.spatial_merge_size=1 (expected 2)
+ok   mismatched layer_norm_epsilon rejected: unsupported WeMM GGUF vision mmproj: clip.vision.attention.layer_norm_epsilon=0.000100 (expected 0.000001)
+ok   clip.use_gelu=false rejected: unsupported WeMM GGUF vision mmproj: clip.use_gelu=false (expected true)
+ok   deepstack vision layers rejected: unsupported WeMM GGUF vision mmproj: deepstack vision layer 3 is enabled (deepstack is not supported in this build; expected all false)
+ok   mismatched clip.vision.image_mean rejected: unsupported WeMM GGUF vision mmproj: clip.vision.image_mean[2]=0.250000 (expected 0.500000)
+ok   malformed clip.vision.image_std rejected: WeMM GGUF vision mmproj metadata 'clip.vision.image_std' is missing or not a 3-element float array (expected [0.500000,0.500000,0.500000])
+
+[canonical <-> GGUF vision tensor mapping]
+ok   153 canonical vision tensors mapped (got 153)
+ok   unique canonical names (153) and raw GGUF tensor names (154 incl. patch temporal slice .1)
+ok   every canonical mapping has matching element count and type/quantization flags
+ok   50 quantizable matrices + 101 auxiliary norms/biases + 1 position table + 1 patch Conv3d tensor
+ok   patch Conv3d maps two [16,16,3,768] temporal slices into canonical [768,3,2,16,16]
+ok   both GGUF patch slice names resolve to the one canonical patch tensor
+ok   ViT block qkv maps GGUF ne [768,2304] to canonical [2304,768] matrix
+ok   ViT last block ffn_down maps to canonical MLP linear_fc2 [768,3072]
+ok   spatial merger maps mm.0/mm.2 to canonical linear_fc1/linear_fc2
+ok   merger LayerNorm maps v.post_ln as high-precision auxiliary
+
+[per-tensor type/shape rules]
+ok   2-D matrix weight type F32 accepted
+ok   2-D matrix weight type F16 accepted
+ok   2-D matrix weight type BF16 accepted
+ok   2-D matrix weight type Q8_0 accepted
+ok   2-D matrix weight type Q4_K accepted
+ok   2-D matrix weight type Q6_K accepted
+ok   2-D matrix weight type Q4_0 rejected: tensor 'v.blk.0.attn_qkv.weight' (canonical 'model.visual.blocks.0.attn.qkv.weight') has unsupported GGML type Q4_0 (expected F32, F16, BF16, Q8_0 or K-quant Q2_K..Q6_K)
+ok   wrong matrix shape rejected naming tensor, actual and expected shapes: tensor 'v.blk.0.attn_qkv.weight' (canonical 'model.visual.blocks.0.attn.qkv.weight') has shape [512, 2304], expected [768, 2304] ([2304, 768] canonical)
+ok   quantized v.blk.0.ln1.weight rejected as high-precision-only tensor: tensor 'v.blk.0.ln1.weight' (canonical 'model.visual.blocks.0.norm1.weight') is a high-precision norm/bias/position/patch tensor and must remain F32/F16/BF16; found Q8_0
+ok   quantized v.position_embd.weight rejected as high-precision-only tensor: tensor 'v.position_embd.weight' (canonical 'model.visual.pos_embed.weight') is a high-precision norm/bias/position/patch tensor and must remain F32/F16/BF16; found Q8_0
+ok   quantized v.patch_embd.weight rejected as high-precision-only tensor: tensor 'v.patch_embd.weight' (canonical 'model.visual.patch_embed.proj.weight') is a high-precision norm/bias/position/patch tensor and must remain F32/F16/BF16; found Q8_0
+ok   official F16 patch temporal slice accepted
+
+[CLI --mmproj validation and help]
+ok   --pack-only accepts -m text pack + --mmproj vision GGUF
+ok   serving -mm is accepted alongside -m
+ok   --mmproj without -m rejected as usage error: option '--mmproj' requires '-m' / '--model' naming a text model or WeMM GGUF text pack
+ok   duplicate --mmproj rejected as usage error: option '--mmproj' cannot be given more than once
+ok   --help documents WeMM GGUF --mmproj clip/qwen3vl_merger input and honest modalities
+
+51 checks, 0 failures

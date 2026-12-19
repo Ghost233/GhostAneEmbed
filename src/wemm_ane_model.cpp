@@ -635,11 +635,15 @@ struct WemmAneModel::Impl {
     if (source != nullptr && source->is_mlx_affine() && source->plan() != nullptr) {
       const WemmMlxQuantizationPlan &plan = *source->plan();
       Json quantization = Json::object();
-      quantization.set("format", Json(source->uses_mxfp() ? "mlx-mxfp" : "mlx-affine"));
+      quantization.set("format", Json(source->uses_nvfp4() ? "mlx-nvfp4"
+                                            : (source->uses_mxfp() ? "mlx-mxfp" : "mlx-affine")));
       quantization.set("mode", Json(plan.mode));
       quantization.set("source_dtype", Json(source_dtype));
       quantization.set("default_bits", Json(plan.default_bits));
       quantization.set("default_group_size", Json(plan.default_group_size));
+      if (source->uses_nvfp4() || plan.default_global_scale) {
+        quantization.set("default_global_scale", Json(plan.default_global_scale));
+      }
       quantization.set("quantized_modules", Json(static_cast<long long>(plan.quantized_modules())));
       Json modules = Json::array();
       Json high_precision = Json::array();
@@ -653,6 +657,10 @@ struct WemmAneModel::Impl {
         item.set("mode", Json(entry.mode));
         item.set("bits", Json(entry.bits));
         item.set("group_size", Json(entry.group_size));
+        if (entry.mode == "nvfp4") {
+          item.set("scale_encoding", Json("e4m3fn"));
+          item.set("global_scale", Json(entry.global_scale));
+        }
         modules.push(std::move(item));
       }
       quantization.set("modules", std::move(modules));
@@ -1190,7 +1198,7 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
     if (s.source->is_mlx_affine()) {
       std::string inventory_error;
       if (!s.source->validate_mlx_inventory(s.config, &inventory_error)) {
-        throw std::runtime_error("WeMM MLX affine source rejected: " + inventory_error);
+        throw std::runtime_error("WeMM " + s.source->family_label() + " source rejected: " + inventory_error);
       }
     }
   }
@@ -1240,7 +1248,9 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
                                            ? (quant == AneQuantMode::kW8A8
                                                   ? std::string(kWemmW8A8MlxWeightConversion)
                                                   : (quant == AneQuantMode::kW4A16
-                                                         ? ((s.source->uses_mxfp() ? s.source->source_dtype() : std::string("mlx-affine")) +
+                                                         ? ((s.source->uses_mxfp() || s.source->uses_nvfp4()
+                                                                ? s.source->source_dtype()
+                                                                : std::string("mlx-affine")) +
                                                             "-dequant-to-cpu-fp32-then-ane-w4a16")
                                                          : s.source->weight_conversion(quant == AneQuantMode::kW8A16)))
                                            : s.quant_policy.weight_conversion);
@@ -1491,6 +1501,7 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
       unpack_after += t.unpack_total_ms;
     }
     stats->token_count = L;
+    stats->sequence_chunks = 1;
     stats->ane_layers = s.config.num_hidden_layers;
     const int activation_evaluations =
         s.quant_mode == AneQuantMode::kW8A8 ? static_cast<int>(s.kernels.size()) : 0;

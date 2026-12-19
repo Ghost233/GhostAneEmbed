@@ -86,6 +86,13 @@ bool wemm_gguf_validate_inventory(const gguf::MappedModel &model, std::string *e
 bool wemm_gguf_decode_tensor(const gguf::MappedModel &model, const WemmGgufTensorMapping &mapping,
                              std::vector<float> *out, std::string *error);
 
+// Generic read-only GGUF tensor payload decode into GGUF ne/row-major FP32 for
+// one tensor descriptor (F32/F16/BF16 widened, Q8_0/K-quant block decoded). The
+// caller has already validated shape and allowed type. Shared by the text-pack
+// importer above and the T44b WeMM audio GGUF resource importer.
+bool wemm_gguf_decode_raw_tensor(const gguf::TensorInfo &info, const std::uint8_t *data,
+                                 std::vector<float> *out, std::string *error);
+
 // Manifest JSON details for reproducible evidence: format, architecture,
 // source_dtype, tensor type counts and the complete canonical<->GGUF mapping.
 Json wemm_gguf_manifest_details(const gguf::MappedModel &model);

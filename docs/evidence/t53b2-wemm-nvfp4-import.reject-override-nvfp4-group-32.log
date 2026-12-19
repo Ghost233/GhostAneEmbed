@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t53b2-tmp/t53b2-rejects/override-nvfp4-group-32",
+  "cache_root": "/private/tmp/ghostane-t53b2-tmp/t53b2-rejects/cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "invalid WeMM MLX quantization config: unsupported MLX nvfp4 group_size=32 in config.quantization.model.language_model.layers.3.self_attn.q_proj (nvfp4 requires group_size=16, got group_size=32)",
+  "timings_ms": {
+    "process": 3.4195
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /private/tmp/ghostane-t53b2-tmp/t53b2-rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: invalid WeMM MLX quantization config: unsupported MLX nvfp4 group_size=32 in config.quantization.model.language_model.layers.3.self_attn.q_proj (nvfp4 requires group_size=16, got group_size=32)

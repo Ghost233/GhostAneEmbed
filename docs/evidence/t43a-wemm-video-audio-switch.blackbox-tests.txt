@@ -1,0 +1,144 @@
+
+[offline: AVFoundation+AudioToolbox joint decode, prompt, positions, CPU towers vs official]
+ok   joint decode rejects remote http URL without downloading
+ok   joint decode rejects remote https URL without downloading
+ok   joint decode rejects file:// scheme
+ok   joint decode rejects missing local file
+ok   joint decode rejects corrupt video data URI with explicit missing-track diagnostic
+ok   joint decode rejects a video without an audio track with explicit use_audio_in_video diagnostic
+ok   joint decode rejects an audio-only container with no video track
+ok   joint decode rejects odd max_frames
+ok   joint decode rejects non-positive max_seconds
+ok   native CPU FP32 vision tower loaded: joint video-audio file: joint video-audio max_seconds must be positive
+ok   native CPU FP32 audio tower loaded: joint video-audio file: joint video-audio max_seconds must be positive
+ok   honest cpu-fp32 towers: vision 12 blocks, audio Whisper-12 + Q-Former-2, 1 query/window
+ok   video-motion-tone-joint-only: native joint AV decode succeeds
+ok   video-motion-tone-joint-only: joint window/fps/frames=2, samples=32000, chunks=1, budget max_pixels=524288 and actual source PTS timestamps match official trace
+ok   video-motion-tone-joint-only: native Whisper log-mel features shape 1 chunks x80x3000, audio_tokens=150
+ok   video-motion-tone-joint-only: native mel features vs official max_abs=0.000044 cosine=1.000000
+ok   video-motion-tone-joint-only: CPU FP32 audio tower on official features vs official audio_embeds flat_cos=1.000000 token_min=1.000000
+ok   video-motion-tone-joint-only: native decoded audio -> CPU FP32 audio tower vs official audio_embeds flat_cos=1.000000
+ok   video-motion-tone-joint-only: joint preprocessing grid 1x4x4 resized 64x64 patches=16 merged_tokens=4
+ok   video-motion-tone-joint-only: native AVFoundation pixels vs official joint pixels max_abs=0.015686 cos=0.999946 slice_min=0.999946
+ok   video-motion-tone-joint-only: CPU FP32 vision tower on official joint pixels vs official video_embeds flat_cos=1.000000 token_min=1.000000
+ok   video-motion-tone-joint-only: native decoded pixels -> CPU FP32 vision tower vs official video_embeds flat_cos=0.999966
+ok   video-motion-tone-joint-only: audio_pad group allocation matches official [150,...,150] across 1 temporal blocks
+ok   video-motion-tone-joint-only: native joint prompt tokenizes to official input_ids exactly (168 tokens, trailing <embedding>=248077)
+ok   video-motion-tone-joint-only: T/H/W joint 3-D MRoPE position ids match official processor [3,1,168]
+     video-motion-tone-joint-only: grid=1x4x4 patches=16 video_tokens=4 audio_tokens=150 tokens=168 pixel_cos=0.999945526 tower_flat=1.000000000 tower_native_cos=0.999965897 audio_flat=1.000000000 audio_native_cos=1.000000000
+ok   video-motion-tone-joint-array-text-first: native joint AV decode succeeds
+ok   video-motion-tone-joint-array-text-first: joint window/fps/frames=2, samples=32000, chunks=1, budget max_pixels=524288 and actual source PTS timestamps match official trace
+ok   video-motion-tone-joint-array-text-first: native Whisper log-mel features shape 1 chunks x80x3000, audio_tokens=150
+ok   video-motion-tone-joint-array-text-first: native mel features vs official max_abs=0.000044 cosine=1.000000
+ok   video-motion-tone-joint-array-text-first: CPU FP32 audio tower on official features vs official audio_embeds flat_cos=1.000000 token_min=1.000000
+ok   video-motion-tone-joint-array-text-first: native decoded audio -> CPU FP32 audio tower vs official audio_embeds flat_cos=1.000000
+ok   video-motion-tone-joint-array-text-first: joint preprocessing grid 1x4x4 resized 64x64 patches=16 merged_tokens=4
+ok   video-motion-tone-joint-array-text-first: native AVFoundation pixels vs official joint pixels max_abs=0.015686 cos=0.999946 slice_min=0.999946
+ok   video-motion-tone-joint-array-text-first: CPU FP32 vision tower on official joint pixels vs official video_embeds flat_cos=1.000000 token_min=1.000000
+ok   video-motion-tone-joint-array-text-first: native decoded pixels -> CPU FP32 vision tower vs official video_embeds flat_cos=0.999966
+ok   video-motion-tone-joint-array-text-first: audio_pad group allocation matches official [150,...,150] across 1 temporal blocks
+ok   video-motion-tone-joint-array-text-first: native joint prompt tokenizes to official input_ids exactly (175 tokens, trailing <embedding>=248077)
+ok   video-motion-tone-joint-array-text-first: T/H/W joint 3-D MRoPE position ids match official processor [3,1,175]
+     video-motion-tone-joint-array-text-first: grid=1x4x4 patches=16 video_tokens=4 audio_tokens=150 tokens=175 pixel_cos=0.999945526 tower_flat=1.000000000 tower_native_cos=0.999965897 audio_flat=1.000000000 audio_native_cos=1.000000000
+ok   video-chord-gradient-joint-text-mp4: native joint AV decode succeeds
+ok   video-chord-gradient-joint-text-mp4: joint window/fps/frames=4, samples=64000, chunks=1, budget max_pixels=524288 and actual source PTS timestamps match official trace
+ok   video-chord-gradient-joint-text-mp4: native Whisper log-mel features shape 1 chunks x80x3000, audio_tokens=150
+ok   video-chord-gradient-joint-text-mp4: native mel features vs official max_abs=0.160158 cosine=0.999999
+ok   video-chord-gradient-joint-text-mp4: CPU FP32 audio tower on official features vs official audio_embeds flat_cos=1.000000 token_min=1.000000
+ok   video-chord-gradient-joint-text-mp4: native decoded audio -> CPU FP32 audio tower vs official audio_embeds flat_cos=0.999997
+ok   video-chord-gradient-joint-text-mp4: joint preprocessing grid 2x4x4 resized 64x64 patches=32 merged_tokens=8
+ok   video-chord-gradient-joint-text-mp4: native AVFoundation pixels vs official joint pixels max_abs=0.015686 cos=0.999946 slice_min=0.999946
+ok   video-chord-gradient-joint-text-mp4: CPU FP32 vision tower on official joint pixels vs official video_embeds flat_cos=1.000000 token_min=1.000000
+ok   video-chord-gradient-joint-text-mp4: native decoded pixels -> CPU FP32 vision tower vs official video_embeds flat_cos=0.999969
+ok   video-chord-gradient-joint-text-mp4: audio_pad group allocation matches official [10,...,140] across 2 temporal blocks
+ok   video-chord-gradient-joint-text-mp4: native joint prompt tokenizes to official input_ids exactly (188 tokens, trailing <embedding>=248077)
+ok   video-chord-gradient-joint-text-mp4: T/H/W joint 3-D MRoPE position ids match official processor [3,1,188]
+     video-chord-gradient-joint-text-mp4: grid=2x4x4 patches=32 video_tokens=8 audio_tokens=150 tokens=188 pixel_cos=0.999946295 tower_flat=1.000000000 tower_native_cos=0.999969218 audio_flat=1.000000000 audio_native_cos=0.999996669
+ok   video-resize-odd-joint-explicit-middle: native joint AV decode succeeds
+ok   video-resize-odd-joint-explicit-middle: joint window/fps/frames=3, samples=48000, chunks=1, budget max_pixels=524288 and actual source PTS timestamps match official trace
+ok   video-resize-odd-joint-explicit-middle: native Whisper log-mel features shape 1 chunks x80x3000, audio_tokens=150
+ok   video-resize-odd-joint-explicit-middle: native mel features vs official max_abs=0.000053 cosine=1.000000
+ok   video-resize-odd-joint-explicit-middle: CPU FP32 audio tower on official features vs official audio_embeds flat_cos=1.000000 token_min=1.000000
+ok   video-resize-odd-joint-explicit-middle: native decoded audio -> CPU FP32 audio tower vs official audio_embeds flat_cos=1.000000
+ok   video-resize-odd-joint-explicit-middle: joint preprocessing grid 2x4x8 resized 128x64 patches=64 merged_tokens=16
+ok   video-resize-odd-joint-explicit-middle: native AVFoundation pixels vs official joint pixels max_abs=0.007843 cos=0.999999 slice_min=0.999999
+ok   video-resize-odd-joint-explicit-middle: CPU FP32 vision tower on official joint pixels vs official video_embeds flat_cos=1.000000 token_min=1.000000
+ok   video-resize-odd-joint-explicit-middle: native decoded pixels -> CPU FP32 vision tower vs official video_embeds flat_cos=0.999997
+ok   video-resize-odd-joint-explicit-middle: audio_pad group allocation matches official [10,...,140] across 2 temporal blocks
+ok   video-resize-odd-joint-explicit-middle: native joint prompt tokenizes to official input_ids exactly (195 tokens, trailing <embedding>=248077)
+ok   video-resize-odd-joint-explicit-middle: T/H/W joint 3-D MRoPE position ids match official processor [3,1,195]
+     video-resize-odd-joint-explicit-middle: grid=2x4x8 patches=64 video_tokens=16 audio_tokens=150 tokens=195 pixel_cos=0.999999119 tower_flat=1.000000000 tower_native_cos=0.999997185 audio_flat=1.000000000 audio_native_cos=1.000000000
+ok   video-long-overflow-joint-array: native joint AV decode succeeds
+ok   video-long-overflow-joint-array: joint window/fps/frames=64, samples=1056000, chunks=3, budget max_pixels=247744 and actual source PTS timestamps match official trace
+ok   video-long-overflow-joint-array: native Whisper log-mel features shape 3 chunks x80x3000, audio_tokens=450
+ok   video-long-overflow-joint-array: native mel features vs official max_abs=0.001691 cosine=1.000000
+ok   video-long-overflow-joint-array: CPU FP32 audio tower on official features vs official audio_embeds flat_cos=1.000000 token_min=1.000000
+ok   video-long-overflow-joint-array: native decoded audio -> CPU FP32 audio tower vs official audio_embeds flat_cos=1.000000
+ok   video-long-overflow-joint-array: joint preprocessing grid 32x4x4 resized 64x64 patches=512 merged_tokens=128
+ok   video-long-overflow-joint-array: native AVFoundation pixels vs official joint pixels max_abs=0.015686 cos=0.999945 slice_min=0.999945
+ok   video-long-overflow-joint-array: CPU FP32 vision tower on official joint pixels vs official video_embeds flat_cos=1.000000 token_min=1.000000
+ok   video-long-overflow-joint-array: native decoded pixels -> CPU FP32 vision tower vs official video_embeds flat_cos=0.999978
+ok   video-long-overflow-joint-array: audio_pad group allocation matches official [10,...,131] across 32 temporal blocks
+ok   video-long-overflow-joint-array: native joint prompt tokenizes to official input_ids exactly (872 tokens, trailing <embedding>=248077)
+ok   video-long-overflow-joint-array: T/H/W joint 3-D MRoPE position ids match official processor [3,1,872]
+     video-long-overflow-joint-array: grid=32x4x4 patches=512 video_tokens=128 audio_tokens=450 tokens=872 pixel_cos=0.999945449 tower_flat=1.000000000 tower_native_cos=0.999977908 audio_flat=1.000000000 audio_native_cos=1.000000000
+ok   video_motion_tone_2s.mov: data:video URI decode matches local path frames/timestamps/audio samples exactly
+ok   video_chord_gradient_4s.mp4: data:video URI decode matches local path frames/timestamps/audio samples exactly
+
+[real service: joint toggle true/false, path/data URI, MRL, rejections, recovery]
+ok   loading state rejects embeddings with HTTP 503 "model is loading"
+ok   real ghost-ane-embed process reached /health 200; log=/tmp/ghostane-t43a-tmp/ghostane-t43a-bb-ZImaVr/service-1.log
+ok   observed HTTP 503 loading state before ready
+ok   startup log reports CPU FP32 vision+audio towers and private ANE+CPU text trunk
+ok   GET /props 200 and repeat deterministic
+ok   /props declares text,image,video,audio and privateANE+CPU trunk
+ok   T23 text-only baseline HTTP 200
+ok   video-motion-tone-joint-only: use_audio_in_video=true local path HTTP 200, tokens=168 (official=168), dim=1024 finite, L2 norm=0.999606, cosine_vs_official_joint=0.999681
+ok   video-motion-tone-joint-only: data:video/...;base64 URI returns byte-identical joint response to local path
+ok   video-motion-tone-joint-only: use_audio_in_video=false/omitted visual-only tokens=18 cosine_vs_official_visual=0.999854, joint_vs_visual_cosine=0.475706 (distinct vectors)
+ok   video-motion-tone-joint-only: service log reports joint request, 24 ANE layers, video/audio tokens and CPU towers
+ok   video-motion-tone-joint-array-text-first: use_audio_in_video=true local path HTTP 200, tokens=175 (official=175), dim=1024 finite, L2 norm=0.998813, cosine_vs_official_joint=0.999634
+ok   video-motion-tone-joint-array-text-first: data:video/...;base64 URI returns byte-identical joint response to local path
+ok   video-motion-tone-joint-array-text-first: use_audio_in_video=false/omitted visual-only tokens=25 cosine_vs_official_visual=0.999739, joint_vs_visual_cosine=0.768947 (distinct vectors)
+ok   video-motion-tone-joint-array-text-first: service log reports joint request, 24 ANE layers, video/audio tokens and CPU towers
+ok   video-chord-gradient-joint-text-mp4: use_audio_in_video=true local path HTTP 200, tokens=188 (official=188), dim=1024 finite, L2 norm=0.999918, cosine_vs_official_joint=0.999426
+ok   video-chord-gradient-joint-text-mp4: data:video/...;base64 URI returns byte-identical joint response to local path
+ok   video-chord-gradient-joint-text-mp4: use_audio_in_video=false/omitted visual-only tokens=38 cosine_vs_official_visual=0.999664, joint_vs_visual_cosine=0.693939 (distinct vectors)
+ok   video-chord-gradient-joint-text-mp4: service log reports joint request, 24 ANE layers, video/audio tokens and CPU towers
+ok   video-resize-odd-joint-explicit-middle: use_audio_in_video=true local path HTTP 200, tokens=195 (official=195), dim=1024 finite, L2 norm=1.000471, cosine_vs_official_joint=0.999700
+ok   video-resize-odd-joint-explicit-middle: data:video/...;base64 URI returns byte-identical joint response to local path
+ok   video-resize-odd-joint-explicit-middle: use_audio_in_video=false/omitted visual-only tokens=45 cosine_vs_official_visual=0.999556, joint_vs_visual_cosine=0.833369 (distinct vectors)
+ok   video-resize-odd-joint-explicit-middle: service log reports joint request, 24 ANE layers, video/audio tokens and CPU towers
+ok   video-long-overflow-joint-array: use_audio_in_video=true local path HTTP 200, tokens=872 (official=872), dim=1024 finite, L2 norm=1.000115, cosine_vs_official_joint=0.999648
+ok   video-long-overflow-joint-array: data:video/...;base64 URI returns byte-identical joint response to local path
+ok   video-long-overflow-joint-array: use_audio_in_video=false/omitted visual-only tokens=422 cosine_vs_official_visual=0.999745, joint_vs_visual_cosine=0.744939 (distinct vectors)
+ok   video-long-overflow-joint-array: service log reports joint request, 24 ANE layers, video/audio tokens and CPU towers
+ok   T25b joint MRL dimensions=64: HTTP 200 norm=1.000300 cosine_vs_official_leading_d=0.999849
+ok   T25b joint MRL dimensions=128: HTTP 200 norm=1.000106 cosine_vs_official_leading_d=0.999803
+ok   T25b joint MRL dimensions=256: HTTP 200 norm=0.999466 cosine_vs_official_leading_d=0.999731
+ok   T25b joint MRL dimensions=512: HTTP 200 norm=1.000373 cosine_vs_official_leading_d=0.999695
+ok   T25b joint MRL dimensions=1024: HTTP 200 norm=0.999606 cosine_vs_official_leading_d=0.999681
+ok   mixed batch ['hello',{video,use_audio_in_video:true}] keeps both vectors and joint video vector cosine=0.999681
+ok   reject no-audio-video-with-use-audio-true: HTTP 400 body={"error":"video input rejected for use_audio_in_video=true: joint video-audio file: video file has no decodable audio track (cannot open media: ExtAudioFileOpen failed (AudioToolbox OSStatus 1685348671)) (use_audio_in_video=true requires on
+ok   reject audio-only-container-with-use-audio-true: HTTP 400 body={"error":"video input rejected for use_audio_in_video=true: joint video-audio file: no decodable video track (audio-only, unsupported or corrupt video)"}
+ok   reject corrupt-local-video-with-use-audio-true: HTTP 400 body={"error":"video input rejected for use_audio_in_video=true: joint video-audio file: video file has no decodable audio track (cannot open media: ExtAudioFileOpen failed (AudioToolbox OSStatus 1954115647)) (use_audio_in_video=true requires on
+ok   reject corrupt-data-uri-with-use-audio-true: HTTP 400 body={"error":"video input rejected for use_audio_in_video=true: joint video-audio data URI: video file has no decodable audio track (cannot open media: ExtAudioFileOpen failed (AudioToolbox OSStatus 1954115647)) (use_audio_in_video=true require
+ok   reject remote-http-video: HTTP 400 body={"error":"remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI"}
+ok   reject remote-https-video: HTTP 400 body={"error":"remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI"}
+ok   reject missing-local-file: HTTP 400 body={"error":"video input rejected for use_audio_in_video=true: video file not found: /definitely/missing/t43a-video.mp4"}
+ok   reject unsupported-uri-scheme: HTTP 400 body={"error":"unsupported video URI scheme: only local file paths and data:video/...;base64,... data URIs are supported (HTTP 400)"}
+ok   reject invalid-base64: HTTP 400 body={"error":"invalid video data URI base64 payload: base64 payload length must be a multiple of 4"}
+ok   reject nonboolean-toggle: HTTP 400 body={"error":"'use_audio_in_video' must be a boolean"}
+ok   reject toggle-without-video: HTTP 400 body={"error":"'use_audio_in_video' requires a 'video' field"}
+ok   reject toggle-true-with-separate-audio: HTTP 400 body={"error":"'use_audio_in_video': true reads the audio track from the 'video' source; omit the separate 'audio' field"}
+ok   reject audio-and-video-mixed-fields: HTTP 400 body={"error":"simultaneous video and separate audio inputs are not supported in this build; omit 'audio' and use use_audio_in_video=true to encode the video's own audio track"}
+ok   reject explicit-reversed-audio-video-pair: HTTP 400 body={"error":"joint video-audio prompt requires one adjacent <|video|> <|audio|> pair in that order (found reversed or separated markers)"}
+ok   reject explicit-separated-video-audio-pair: HTTP 400 body={"error":"joint video-audio prompt requires one adjacent <|video|> <|audio|> pair in that order (markers are separated by text)"}
+ok   reject explicit-video-only-placeholder-appended-audio: HTTP 400 body={"error":"joint video-audio prompt requires one adjacent <|video|> <|audio|> pair in that order (markers are separated by text)"}
+ok   use_audio_in_video=false is byte-identical to omitted visual-only encoding (T42 path preserved)
+ok   after all joint rejections, first joint request recovers byte-identically
+ok   text-only request after joint requests/rejections is byte-identical to before
+ok   real service shuts down cleanly on SIGTERM (exit 0)
+
+132 checks, 0 failures
+EXIT=0

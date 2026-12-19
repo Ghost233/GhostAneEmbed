@@ -1,0 +1,46 @@
+
+[IQ4_NL / IQ4_XS native block decode against llama.cpp libggml golden vectors]
+ok   golden payload sizes are two 18-byte IQ4_NL blocks and two 136-byte IQ4_XS blocks
+ok   IQ4_NL block decode matches independent dequantize_row_iq4_nl golden values exactly
+ok   IQ4_XS block decode matches independent dequantize_row_iq4_xs golden values exactly
+ok   IQ4_NL full payload dequantizes 64 elements in ne/row-major order
+ok   IQ4_XS full payload dequantizes 512 elements in ne/row-major order
+ok   IQ4_NL code 20 and IQ4_XS code 23 are registered supported types
+ok   IQ4_NL rejects non-finite FP16 d scale naming type and raw bits: non-finite IQ4_NL scale d at block 0 (raw fp16 0x7c00)
+ok   IQ4_XS rejects NaN FP16 d scale naming type: non-finite IQ4_XS scale d at block 0 (raw fp16 0x7e01)
+ok   zero FP16 scale is finite and accepted: 
+ok   subnormal FP16 scale is accepted and decodes finite values
+ok   IQ4_NL rejects element counts not aligned to 32: IQ4_NL element count 48 is not a multiple of 32
+ok   IQ4_XS rejects element counts not aligned to 256: IQ4_XS element count 128 is not a multiple of 256
+ok   IQ4_NL rejects truncated payloads: IQ4_NL payload is truncated: expected 36 bytes for 64 elements, got 35
+ok   generic IQ4 decoder rejects a non-IQ type code: unsupported IQ4 ggml type Q8_0 (code 8)
+
+[GGUF per-tensor mixed F32/F16/BF16/Q8_0/K/IQ4 parser]
+ok   single GGUF with every supported per-tensor type parses: 
+ok   IQ4_NL/IQ4_XS tensor descriptors record type name, code, 18/136-byte blocks and sizes
+ok   mapped read-only payload bytes match the original IQ4 blocks
+ok   parsed IQ4_NL tensor dequantizes directly from the read-only mapping
+ok   unsupported IQ2_XXS type rejected naming tensor/type/code: '/tmp/ghostane-t16c-tmp/ghostane-t16c-unit-BdRift/reject-1.gguf': GGUF tensor 'blk.bad' has unsupported ggml type IQ2_XXS (code 16); GGUF import supports F32, F16, BF16, Q8_0 and K-quant Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, plus IQ4_NL and IQ4_XS
+ok   IQ4_NL ne[0] alignment rejected naming tensor/type/code: '/tmp/ghostane-t16c-tmp/ghostane-t16c-unit-BdRift/reject-2.gguf': GGUF tensor 'blk.nl' has IQ4_NL block alignment violation: ne[0]=48 is not a multiple of 32
+ok   IQ4_XS ne[0] alignment rejected naming tensor/type/code: '/tmp/ghostane-t16c-tmp/ghostane-t16c-unit-BdRift/reject-3.gguf': GGUF tensor 'blk.xs' has IQ4_XS block alignment violation: ne[0]=128 is not a multiple of 256
+ok   IQ4_NL non-finite scale rejected naming tensor/type/code: '/tmp/ghostane-t16c-tmp/ghostane-t16c-unit-BdRift/reject-4.gguf': GGUF tensor 'blk.nan' non-finite IQ4_NL scale d at block 0 (raw fp16 0x7c00)
+ok   IQ4_XS NaN scale rejected naming tensor/type/code: '/tmp/ghostane-t16c-tmp/ghostane-t16c-unit-BdRift/reject-5.gguf': GGUF tensor 'blk.nanxs' non-finite IQ4_XS scale d at block 0 (raw fp16 0x7e01)
+
+[UD mixed source_dtype composition from per-tensor type inventory]
+ok   synthetic UD Q4 recipe parses
+ok   UD Q4_K_XL layout reports all actual tensor types: ud-mixed-f32+q4_k+q5_k+q6_k+q8_0-gguf
+ok   synthetic UD Q6 recipe with BF16 graph weight parses
+ok   UD Q6_K_XL layout includes BF16, F32, Q6_K and Q8_0: ud-mixed-f32+bf16+q6_k+q8_0-gguf
+ok   legacy llama-quantize style source without imatrix recipe parses
+ok   legacy non-UD source keeps the T16a/T16b embedding-table nominal source_dtype: q4_k-gguf
+
+[UD mixed source_dtype cache key and Gemma GGUF IndexSignature isolation]
+ok   identical source fingerprint still yields distinct cache keys for legacy and three UD recipes
+ok   requested_quant fp16 on a UD recipe gets its own cache key
+ok   default prebuilt Gemma package keeps the legacy v1 preimage
+ok   Gemma GGUF source appends its actual source_dtype to the IndexSignature preimage
+ok   same weight_source_sha256 still yields 20 distinct signatures across five roles and four MRL dimensions
+ok   explicit fp16 appends requested_quant after the UD source_dtype
+
+35 checks, 0 failures
+EXIT_RC=0

@@ -263,12 +263,148 @@ bool build_image_prompt(const std::vector<FlatPart> &parts, std::size_t image_co
   return true;
 }
 
+// T43b: canonical prompt for one sample with any ordered mix of images, audio
+// sources and text. Explicit <|image|>/<|audio|> placeholders keep their text
+// positions (and their counts must match the ordered sources); otherwise each
+// part's placeholders are appended after its text in media-field order. The
+// returned media list is emitted in exact placeholder order so the backend can
+// render native blocks and project every source in that same order.
+bool build_interleaved_media_prompt(const std::vector<FlatPart> &parts, std::string *prompt,
+                                    std::vector<MultimodalMediaItem> *media, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  for (const FlatPart &part : parts) {
+    if (part.has_video) {
+      return fail("video is not supported in the image/audio/text interleaved prompt builder");
+    }
+  }
+  static const std::string kImageMarker = "<|image|>";
+  static const std::string kAudioMarker = "<|audio|>";
+  std::vector<std::string> image_sources;
+  std::vector<std::string> audio_sources;
+  bool explicit_image = false;
+  bool explicit_audio = false;
+  for (const FlatPart &part : parts) {
+    if (part.has_image) image_sources.push_back(part.image);
+    if (part.has_audio) audio_sources.push_back(part.audio);
+    if (!part.has_text) continue;
+    if (part.text.find(kImageMarker) != std::string::npos) explicit_image = true;
+    if (part.text.find(kAudioMarker) != std::string::npos) explicit_audio = true;
+  }
+  auto count_markers = [](const std::string &text, const std::string &marker) {
+    std::size_t count = 0;
+    for (std::size_t at = text.find(marker); at != std::string::npos;
+         at = text.find(marker, at + marker.size())) {
+      ++count;
+    }
+    return count;
+  };
+  std::size_t found_images = 0, found_audios = 0;
+  for (const FlatPart &part : parts) {
+    if (!part.has_text) continue;
+    found_images += count_markers(part.text, kImageMarker);
+    found_audios += count_markers(part.text, kAudioMarker);
+  }
+  if (explicit_image && found_images != image_sources.size()) {
+    return fail("explicit <|image|> placeholder count (" + std::to_string(found_images) +
+                ") must match the number of images (" + std::to_string(image_sources.size()) +
+                ") so every image keeps its position in order");
+  }
+  if (explicit_audio && found_audios != audio_sources.size()) {
+    return fail("explicit <|audio|> placeholder count (" + std::to_string(found_audios) +
+                ") must match the number of audio sources (" + std::to_string(audio_sources.size()) +
+                ") so every audio keeps its position in order");
+  }
+  std::string built;
+  for (const FlatPart &part : parts) {
+    if (part.has_text) append_piece(&built, part.text);
+    if (part.media_order.empty()) {
+      if (part.has_image && !explicit_image) append_piece(&built, kImageMarker);
+      if (part.has_audio && !explicit_audio) append_piece(&built, kAudioMarker);
+      continue;
+    }
+    for (const FlatMediaField field : part.media_order) {
+      if (field == FlatMediaField::kImage && !explicit_image) append_piece(&built, kImageMarker);
+      else if (field == FlatMediaField::kAudio && !explicit_audio) append_piece(&built, kAudioMarker);
+      else if (field == FlatMediaField::kVideo) {
+        return fail("video is not supported in the image/audio/text interleaved prompt builder");
+      }
+    }
+  }
+  std::vector<MultimodalMediaItem> ordered;
+  std::size_t image_cursor = 0, audio_cursor = 0;
+  for (std::size_t pos = 0; pos < built.size();) {
+    const std::size_t next_image = built.find(kImageMarker, pos);
+    const std::size_t next_audio = built.find(kAudioMarker, pos);
+    if (next_image == std::string::npos && next_audio == std::string::npos) break;
+    if (next_image != std::string::npos && (next_audio == std::string::npos || next_image < next_audio)) {
+      if (image_cursor >= image_sources.size()) {
+        return fail("canonical prompt contains more <|image|> placeholders than image sources");
+      }
+      ordered.push_back(MultimodalMediaItem{MultimodalMediaKind::kImage, image_sources[image_cursor++]});
+      pos = next_image + kImageMarker.size();
+    } else {
+      if (audio_cursor >= audio_sources.size()) {
+        return fail("canonical prompt contains more <|audio|> placeholders than audio sources");
+      }
+      ordered.push_back(MultimodalMediaItem{MultimodalMediaKind::kAudio, audio_sources[audio_cursor++]});
+      pos = next_audio + kAudioMarker.size();
+    }
+  }
+  if (image_cursor != image_sources.size() || audio_cursor != audio_sources.size()) {
+    return fail("canonical prompt placeholder count does not match ordered media sources (" +
+                std::to_string(image_cursor) + "/" + std::to_string(image_sources.size()) + " images, " +
+                std::to_string(audio_cursor) + "/" + std::to_string(audio_sources.size()) + " audio sources)");
+  }
+  if (prompt) *prompt = std::move(built);
+  if (media) *media = std::move(ordered);
+  return true;
+}
+
+void apply_ordered_media(const std::vector<MultimodalMediaItem> &ordered, MultimodalRequest *request) {
+  request->media = ordered;
+  request->images.clear();
+  request->image.clear();
+  request->audio.clear();
+  request->video.clear();
+  std::size_t audio_items = 0;
+  for (const MultimodalMediaItem &item : ordered) {
+    switch (item.kind) {
+      case MultimodalMediaKind::kImage:
+        request->images.push_back(item.source);
+        break;
+      case MultimodalMediaKind::kAudio:
+        ++audio_items;
+        break;
+      case MultimodalMediaKind::kVideo:
+        request->video = item.source;
+        break;
+      case MultimodalMediaKind::kAudioInVideo:
+        break;
+    }
+  }
+  if (request->images.size() == 1) request->image = request->images.front();
+  if (audio_items == 1) {
+    for (const MultimodalMediaItem &item : ordered) {
+      if (item.kind == MultimodalMediaKind::kAudio) {
+        request->audio = item.source;
+        break;
+      }
+    }
+  }
+}
+
 struct SamplePlan {
   bool multimodal = false;
   std::string text;
   std::vector<std::string> images;
   std::string audio;
   std::string video;
+  // T43b: ordered image/audio media list in exact placeholder order.
+  std::vector<MultimodalMediaItem> media;
+  bool audio_in_video = false;
   TextInputType input_type = TextInputType::kRaw;
   bool has_input_type = false;
 };
@@ -276,13 +412,15 @@ struct SamplePlan {
 struct MessageGroupPlan {
   std::string prompt;
   std::vector<std::string> images;
+  std::vector<MultimodalMediaItem> media;
+  bool has_media() const { return !media.empty() || !images.empty(); }
   bool has_images() const { return !images.empty(); }
 };
 
 struct MessagesInput {
   std::vector<MessageGroupPlan> groups;
   bool batch = false;
-  bool any_images = false;
+  bool any_media = false;
 };
 
 bool is_supported_message_role(const std::string &role) {
@@ -295,8 +433,8 @@ bool is_supported_message_role(const std::string &role) {
 // placeholder at their exact content position. Images remain in content order
 // for the model driver. Other media parts stay explicitly unsupported here.
 bool collect_message_content_parts(const json::Value &content, const std::string &where,
-                                   std::vector<FlatPart> *parts, std::vector<std::string> *images,
-                                   std::string *error) {
+                                   bool interleaved_audio, std::vector<FlatPart> *parts,
+                                   std::vector<std::string> *images, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
     return false;
@@ -394,9 +532,108 @@ bool collect_message_content_parts(const json::Value &content, const std::string
       FlatPart flat;
       flat.has_image = true;
       flat.image = source;
+      flat.media_order.push_back(FlatMediaField::kImage);
       parts->push_back(std::move(flat));
       images->push_back(std::move(source));
       continue;
+    }
+    if (type->string == "audio" || type->string == "input_audio") {
+      if (!interleaved_audio) {
+        return fail("unsupported content part type '" + type->string + "' in " + where +
+                    ": ordered messages support text and image parts only in this build; audio and video parts are "
+                    "not implemented for messages");
+      }
+      const std::string field = type->string == "audio" ? "audio" : "input_audio";
+      std::string source;
+      bool have_source = false;
+      for (const auto &member : part.object) {
+        if (member.first == "type") continue;
+        if (member.first != field) {
+          return fail("unknown field '" + member.first + "' in " + part_where);
+        }
+        if (type->string == "audio") {
+          if (member.second.type != json::Value::Type::String) {
+            return fail("'audio' in " + part_where +
+                        " must be a string containing a local audio path or data:audio/...;base64,... URI");
+          }
+          source = member.second.string;
+          have_source = true;
+          continue;
+        }
+        if (member.second.type == json::Value::Type::String) {
+          source = member.second.string;
+          have_source = true;
+          continue;
+        }
+        if (member.second.type != json::Value::Type::Object) {
+          return fail("'input_audio' in " + part_where +
+                      " must be a string or an object with 'url', 'path' or 'data' and 'format'");
+        }
+        bool has_url = false, has_path = false, has_data = false, has_format = false;
+        std::string url, path, data, format;
+        for (const auto &sub : member.second.object) {
+          if (sub.first == "url" || sub.first == "path" || sub.first == "data" || sub.first == "format") {
+            if (sub.second.type != json::Value::Type::String) {
+              return fail("'" + sub.first + "' in 'input_audio' of " + part_where + " must be a string");
+            }
+            if (sub.first == "url") { url = sub.second.string; has_url = true; }
+            else if (sub.first == "path") { path = sub.second.string; has_path = true; }
+            else if (sub.first == "data") { data = sub.second.string; has_data = true; }
+            else { format = sub.second.string; has_format = true; }
+          } else {
+            return fail("unknown field '" + sub.first + "' in 'input_audio' of " + part_where);
+          }
+        }
+        if (has_data) {
+          if (has_url || has_path) {
+            return fail("'input_audio' in " + part_where + " cannot combine 'data' with 'url' or 'path'");
+          }
+          if (!has_format || format.empty()) {
+            return fail("'input_audio' in " + part_where + " with 'data' requires a non-empty 'format'");
+          }
+          bool safe_format = true;
+          for (const char ch : format) {
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+                  ch == '+' || ch == '-' || ch == '.')) {
+              safe_format = false;
+              break;
+            }
+          }
+          if (!safe_format) {
+            return fail("'input_audio.format' in " + part_where + " contains unsupported characters");
+          }
+          if (data.rfind("data:audio/", 0) == 0) {
+            source = data;
+          } else {
+            source = "data:audio/" + format + ";base64," + data;
+          }
+          have_source = true;
+          continue;
+        }
+        if (has_url && has_path) {
+          return fail("'input_audio' in " + part_where + " cannot contain both 'url' and 'path'");
+        }
+        if (has_url || has_path) {
+          source = has_url ? url : path;
+          have_source = true;
+          continue;
+        }
+        return fail("'input_audio' in " + part_where + " requires 'url', 'path' or 'data' with 'format'");
+      }
+      if (!have_source) {
+        return fail(part_where + " of type '" + type->string + "' requires a string '" + field + "' field");
+      }
+      FlatPart flat;
+      flat.has_audio = true;
+      flat.audio = source;
+      flat.media_order.push_back(FlatMediaField::kAudio);
+      parts->push_back(std::move(flat));
+      continue;
+    }
+    if (interleaved_audio) {
+      return fail("unsupported content part type '" + type->string + "' in " + where +
+                  ": ordered messages support text, image and audio parts in this build; video and file parts are "
+                  "not implemented for messages");
     }
     return fail("unsupported content part type '" + type->string + "' in " + where +
                 ": ordered messages support text and image parts only in this build; audio and video parts are "
@@ -405,8 +642,8 @@ bool collect_message_content_parts(const json::Value &content, const std::string
   return true;
 }
 
-bool parse_messages_group(const json::Value &group, const std::string &where, MessageGroupPlan *out,
-                          std::string *error) {
+bool parse_messages_group(const json::Value &group, const std::string &where, bool interleaved_audio,
+                          MessageGroupPlan *out, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
     return false;
@@ -444,20 +681,41 @@ bool parse_messages_group(const json::Value &group, const std::string &where, Me
                   "'; supported roles are system, developer, user, assistant and tool");
     }
     if (content == nullptr) return fail(message_where + " is missing required 'content'");
-    if (!collect_message_content_parts(*content, message_where, &parts, &images, error)) return false;
+    if (!collect_message_content_parts(*content, message_where, interleaved_audio, &parts, &images, error)) {
+      return false;
+    }
+  }
+  bool any_media = false;
+  for (const FlatPart &part : parts) {
+    if (part.has_image || part.has_audio) any_media = true;
   }
   std::string prompt;
-  if (images.empty()) {
+  if (!any_media) {
     for (const FlatPart &part : parts) append_piece(&prompt, part.text);
     if (prompt.empty()) return fail(where + " must contain non-empty text content");
-  } else {
+    out->prompt = std::move(prompt);
+    return true;
+  }
+  if (!interleaved_audio) {
     std::string prompt_error;
     if (!build_image_prompt(parts, images.size(), &prompt, &prompt_error)) {
       return fail(where + ": " + prompt_error);
     }
+    out->prompt = std::move(prompt);
+    out->images = std::move(images);
+    return true;
+  }
+  std::vector<MultimodalMediaItem> media;
+  std::string prompt_error;
+  if (!build_interleaved_media_prompt(parts, &prompt, &media, &prompt_error)) {
+    return fail(where + ": " + prompt_error);
   }
   out->prompt = std::move(prompt);
-  out->images = std::move(images);
+  out->images.clear();
+  for (const MultimodalMediaItem &item : media) {
+    if (item.kind == MultimodalMediaKind::kImage) out->images.push_back(item.source);
+  }
+  out->media = std::move(media);
   return true;
 }
 
@@ -466,14 +724,15 @@ bool parse_messages_group(const json::Value &group, const std::string &where, Me
 // Each group becomes one embedding sample; message and content segment counts
 // never become sample counts. A group with image content parts is one
 // interleaved multi-image sample; text-only groups keep the exact T33 path.
-bool parse_messages(const json::Value &messages, MessagesInput *out, std::string *error) {
+bool parse_messages(const json::Value &messages, bool interleaved_audio, MessagesInput *out,
+                    std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
     return false;
   };
   out->groups.clear();
   out->batch = false;
-  out->any_images = false;
+  out->any_media = false;
   if (messages.type != json::Value::Type::Array) {
     return fail("'messages' must be an array of {role, content} message objects (one group) or an array of "
                 "message-list groups (batch)");
@@ -490,8 +749,8 @@ bool parse_messages(const json::Value &messages, MessagesInput *out, std::string
       }
     }
     MessageGroupPlan group;
-    if (!parse_messages_group(messages, "'messages'", &group, error)) return false;
-    out->any_images = group.has_images();
+    if (!parse_messages_group(messages, "'messages'", interleaved_audio, &group, error)) return false;
+    out->any_media = group.has_media();
     out->groups.push_back(std::move(group));
     return true;
   }
@@ -506,8 +765,8 @@ bool parse_messages(const json::Value &messages, MessagesInput *out, std::string
                     " is not an array");
       }
       MessageGroupPlan plan;
-      if (!parse_messages_group(group, where, &plan, error)) return false;
-      out->any_images = out->any_images || plan.has_images();
+      if (!parse_messages_group(group, where, interleaved_audio, &plan, error)) return false;
+      out->any_media = out->any_media || plan.has_media();
       out->groups.push_back(std::move(plan));
     }
     return true;
@@ -693,10 +952,13 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     }
   }
 
+  const bool interleaved_backend = backend->supports_interleaved_media();
   MessagesInput messages_input;
   if (messages != nullptr) {
     std::string messages_error;
-    if (!parse_messages(*messages, &messages_input, &messages_error)) return json_error(400, messages_error);
+    if (!parse_messages(*messages, interleaved_backend, &messages_input, &messages_error)) {
+      return json_error(400, messages_error);
+    }
   }
 
   // Parse text-only string input vs flat / ordered / mixed-batch multimodal
@@ -733,30 +995,49 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
         return fail("cannot mix 'audio' and 'video' in one flat input in this build; send one media item per "
                     "embedding sample");
       }
-      return fail("simultaneous audio and image inputs are not supported in this build; send audio-only, "
-                  "audio+text, image-only or image+text requests");
+      if (!interleaved_backend) {
+        return fail("simultaneous audio and image inputs are not supported in this build; send audio-only, "
+                    "audio+text, image-only or image+text requests");
+      }
     }
     if (part.has_use_audio_in_video && !part.has_video) return fail("'use_audio_in_video' requires a 'video' field");
-    if (part.has_audio) {
+    if (!part.has_video && (part.has_image || part.has_audio)) {
       if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
       sample->multimodal = true;
-      sample->audio = part.audio;
-      sample->text = canonical_shared_media_prompt({part}).text;
+      if (interleaved_backend) {
+        std::string prompt_error;
+        if (!build_interleaved_media_prompt({part}, &sample->text, &sample->media, &prompt_error)) {
+          return fail(prompt_error);
+        }
+        std::size_t audio_items = 0;
+        std::string single_audio;
+        for (const MultimodalMediaItem &item : sample->media) {
+          if (item.kind == MultimodalMediaKind::kImage) {
+            sample->images.push_back(item.source);
+          } else if (item.kind == MultimodalMediaKind::kAudio) {
+            ++audio_items;
+            single_audio = item.source;
+          }
+        }
+        if (audio_items == 1) sample->audio = single_audio;
+        return true;
+      }
+      if (part.has_audio) {
+        sample->audio = part.audio;
+        sample->text = canonical_shared_media_prompt({part}).text;
+        return true;
+      }
+      sample->images = {part.image};
+      std::string prompt_error;
+      if (!build_image_prompt({part}, 1, &sample->text, &prompt_error)) return fail(prompt_error);
       return true;
     }
     if (part.has_video) {
       if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
       sample->multimodal = true;
       sample->video = part.video;
+      sample->audio_in_video = part.has_use_audio_in_video && part.use_audio_in_video;
       sample->text = canonical_shared_media_prompt({part}).text;
-      return true;
-    }
-    if (part.has_image) {
-      if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
-      sample->multimodal = true;
-      sample->images = {part.image};
-      std::string prompt_error;
-      if (!build_image_prompt({part}, 1, &sample->text, &prompt_error)) return fail(prompt_error);
       return true;
     }
     sample->multimodal = false;
@@ -773,7 +1054,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   };
 
   if (messages != nullptr) {
-    if (!messages_input.any_images) {
+    if (!messages_input.any_media) {
       // T33 text-only messages keep the exact prior text-batch path.
       raw_texts.reserve(messages_input.groups.size());
       for (const MessageGroupPlan &group : messages_input.groups) raw_texts.push_back(group.prompt);
@@ -785,9 +1066,20 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       for (const MessageGroupPlan &group : messages_input.groups) {
         SamplePlan sample;
         sample.text = group.prompt;
-        if (group.has_images()) {
+        if (group.has_media()) {
           sample.multimodal = true;
-          sample.images = group.images;
+          if (interleaved_backend) {
+            sample.media = group.media;
+            std::size_t audio_items = 0;
+            std::string single_audio;
+            for (const MultimodalMediaItem &item : group.media) {
+              if (item.kind == MultimodalMediaKind::kImage) sample.images.push_back(item.source);
+              else if (item.kind == MultimodalMediaKind::kAudio) { ++audio_items; single_audio = item.source; }
+            }
+            if (audio_items == 1) sample.audio = single_audio;
+          } else {
+            sample.images = group.images;
+          }
         } else {
           sample.input_type = top_input_type;
         }
@@ -816,6 +1108,14 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
         }
         effective_input_type = part.input_type;
       }
+    } else if (interleaved_backend && !part.has_video) {
+      std::string prompt_error;
+      if (!build_interleaved_media_prompt({part}, &multimodal_request.text, &multimodal_request.media,
+                                          &prompt_error)) {
+        return json_error(400, prompt_error);
+      }
+      apply_ordered_media(multimodal_request.media, &multimodal_request);
+      multimodal = true;
     } else {
       if (part.has_image && !part.has_audio && !part.has_video) {
         std::string prompt_error;
@@ -905,6 +1205,15 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
           }
           general_samples.push_back(std::move(sample));
         }
+      } else if (videos == 0 && interleaved_backend) {
+        // T43b: ordered image/audio/text document (any image/audio count and order).
+        std::string prompt_error;
+        if (!build_interleaved_media_prompt(parts, &multimodal_request.text, &multimodal_request.media,
+                                            &prompt_error)) {
+          return json_error(400, prompt_error);
+        }
+        apply_ordered_media(multimodal_request.media, &multimodal_request);
+        multimodal = true;
       } else
       if (audios == 0 && videos == 0 && images > 0) {
         // T35: pure ordered image document (single or interleaved multi-image).
@@ -1014,7 +1323,24 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       const SamplePlan &sample = general_samples[i];
       std::string source_error;
       bool source_ok = true;
-      if (!sample.video.empty()) {
+      if (!sample.media.empty()) {
+        for (const MultimodalMediaItem &item : sample.media) {
+          bool valid = false;
+          switch (item.kind) {
+            case MultimodalMediaKind::kImage:
+              valid = validate_image_source_reference(item.source, &source_error);
+              break;
+            case MultimodalMediaKind::kAudio:
+              valid = validate_audio_source_reference(item.source, &source_error);
+              break;
+            case MultimodalMediaKind::kVideo:
+            case MultimodalMediaKind::kAudioInVideo:
+              valid = validate_video_source_reference(item.source, &source_error);
+              break;
+          }
+          if (!valid) { source_ok = false; break; }
+        }
+      } else if (!sample.video.empty()) {
         source_ok = validate_video_source_reference(sample.video, &source_error);
       } else if (!sample.audio.empty()) {
         source_ok = validate_audio_source_reference(sample.audio, &source_error);
@@ -1114,10 +1440,19 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
         MultimodalRequest request;
         request.dimensions = requested_dimensions;
         request.text = sample.text;
-        request.images = sample.images;
-        if (sample.images.size() == 1) request.image = sample.images.front();
-        request.audio = sample.audio;
-        request.video = sample.video;
+        if (!sample.media.empty()) {
+          apply_ordered_media(sample.media, &request);
+        } else {
+          request.images = sample.images;
+          if (sample.images.size() == 1) request.image = sample.images.front();
+          request.audio = sample.audio;
+          request.video = sample.video;
+          if (sample.audio_in_video && !sample.video.empty()) {
+            request.media.push_back(MultimodalMediaItem{MultimodalMediaKind::kVideo, sample.video});
+            request.media.push_back(
+                MultimodalMediaItem{MultimodalMediaKind::kAudioInVideo, sample.video});
+          }
+        }
         item_kind = backend->embed_multimodal(request, &item, &item_error);
       } else {
         const TextRequest text_request{sample.text, sample.input_type, prompt_name, requested_dimensions};
@@ -1241,6 +1576,15 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   std::string body;
   body.reserve(192 + output_vectors.size() * 48 + output_vectors.size() * requested_dimensions * 14);
   body += "{\"model\":" + json::quote(response_model);
+  if (native_bf16_prefix_mrl) {
+    // T24 WeMM: expose the real effective context, model maximum and explicit
+    // truncation policy on every embedding response (single and batch).
+    body += ",\"context_length\":" + std::to_string(metadata.context_length);
+    body += ",\"max_context_length\":" + std::to_string(metadata.max_context_length);
+    body += ",\"allow_truncate\":";
+    body += metadata.allow_truncate ? "true" : "false";
+    body += ",\"truncation_policy\":" + json::quote(metadata.allow_truncate ? "explicit-truncate-to-context-limit" : "reject-overlong");
+  }
   body += ",\"dimensions\":" + std::to_string(requested_dimensions);
   body += ",\"normalization\":" + json::quote(metadata.normalization);
   body += ",\"requested_quant\":" +
@@ -1297,7 +1641,20 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       }
       body += number;
     }
-    body += "]}";
+    body += "]";
+    const EmbeddingVector &item_result = results[item];
+    if (native_bf16_prefix_mrl &&
+        (item_result.chunk_count != 0 || item_result.original_token_count != 0 ||
+         item_result.truncated || !item_result.function_name.empty())) {
+      body += ",\"truncated\":";
+      body += item_result.truncated ? "true" : "false";
+      body += ",\"original_tokens\":" +
+              std::to_string(item_result.original_token_count != 0 ? item_result.original_token_count
+                                                                   : item_result.token_count);
+      body += ",\"evaluated_tokens\":" + std::to_string(item_result.token_count);
+      body += ",\"chunks\":" + std::to_string(item_result.chunk_count);
+    }
+    body += "}";
   }
   body += "]}";
   return HttpResponse{200, "application/json", body};

@@ -273,6 +273,11 @@ bool decode_raw(const gguf::TensorInfo &info, const std::uint8_t *data, std::vec
 
 const std::vector<WemmGgufTensorMapping> &wemm_gguf_tensor_mappings() { return build_mappings(); }
 
+bool wemm_gguf_decode_raw_tensor(const gguf::TensorInfo &info, const std::uint8_t *data,
+                                 std::vector<float> *out, std::string *error) {
+  return decode_raw(info, data, out, error);
+}
+
 const WemmGgufTensorMapping *wemm_gguf_find_by_canonical(const std::string &canonical) {
   for (const WemmGgufTensorMapping &m : wemm_gguf_tensor_mappings()) {
     if (m.canonical == canonical) return &m;
