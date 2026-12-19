@@ -40,6 +40,7 @@ add_library(ghostane_core STATIC
   src/embedding_http.cpp
   src/gemma_audio.mm
   src/gemma_audio_converter.cpp
+  src/gemma_audio_cache.cpp
   src/gemma_embedding.mm
   src/gemma_gguf_converter.cpp
   src/gemma_mlx_converter.cpp
@@ -391,6 +392,17 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/references/google-embeddinggemma-2")
   set_tests_properties(gemma_audio_blackbox PROPERTIES TIMEOUT 120)
+  # T45b: native audio package auto conversion + content-addressed cache
+  # black-box acceptance against the real engine and official audio references.
+  add_executable(gemma_audio_auto_blackbox_tests tests/gemma_audio_auto_blackbox_tests.cpp)
+  target_link_libraries(gemma_audio_auto_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_audio_auto_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_audio_auto_blackbox
+    COMMAND gemma_audio_auto_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_SAFETENSORS_DIR}>,${GHOSTANE_GEMMA_SAFETENSORS_DIR},$ENV{GHOSTANE_GEMMA_SAFETENSORS_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/audio"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_audio_reference/references/google-embeddinggemma-2")
+  set_tests_properties(gemma_audio_auto_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
   add_executable(gemma_video_tests tests/gemma_video_tests.cpp)
   target_link_libraries(gemma_video_tests PRIVATE ghostane_core)
   target_compile_options(gemma_video_tests PRIVATE -Wall -Wextra -Wpedantic)

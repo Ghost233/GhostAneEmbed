@@ -31,7 +31,6 @@ constexpr int kHeads = 8;
 constexpr int kHeadDim = 128;
 constexpr int kLayers = 12;
 constexpr int kChunk = 12;
-constexpr int kPast = 12;
 constexpr int kContext = 24;
 constexpr int kFfn = 4096;
 constexpr int kMidi = 1536;
@@ -71,14 +70,6 @@ int member_int(const Json &object, const char *key, const std::string &context) 
     throw std::runtime_error(context + ": missing integer '" + key + "'");
   }
   return value->as_int();
-}
-
-double member_number(const Json &object, const char *key, const std::string &context) {
-  const Json *value = object.find(key);
-  if (value == nullptr || !value->is_number()) {
-    throw std::runtime_error(context + ": missing number '" + key + "'");
-  }
-  return value->as_number();
 }
 
 std::int64_t product(const std::vector<std::int64_t> &shape) {
@@ -124,7 +115,7 @@ std::vector<std::uint16_t> floats_to_f16(const std::vector<float> &values, const
 
 class AudioGraph {
  public:
-  explicit AudioGraph(const SafetensorsFile &file) : file_(file) {}
+  explicit AudioGraph(const GemmaAudioWeightProvider &weights) : weights_(weights) {}
 
   mlp::MilProgram program;
   mlp::WeightBlobStore blobs;
@@ -149,12 +140,16 @@ class AudioGraph {
 
   mlp::Value tensor(const std::string &name, const mlp::Shape &shape, GemmaWeightStats *stats,
                     const std::string &hint) {
-    std::vector<std::uint16_t> bits;
+    GemmaAudioWeightTensor data;
     std::string error;
-    if (!convert_safetensors_tensor_to_fp16(file_, name, shape, &bits, stats, &error)) {
-      throw std::runtime_error(error);
+    if (!weights_.tensor(name, shape, &data, stats, &error)) throw std::runtime_error(error);
+    if (data.placeholder) {
+      // Synthetic graph-construction provider: one shape-only op per weight
+      // keeps operation_count identical to the real const_blob path without
+      // allocating the 293M-element FP16 payload.
+      return op("placeholder_weight", {}, mlp::kDataTypeFloat16, shape);
     }
-    return blob_f16(bits, shape, hint);
+    return blob_f16(data.bits, shape, hint);
   }
 
   mlp::Value zero_bias(std::int64_t width) {
@@ -322,11 +317,12 @@ class AudioGraph {
   }
 
   float scalar_tensor(const std::string &name) {
-    const std::vector<float> values = file_.to_float32(name);
-    if (values.size() != 1 || !std::isfinite(values[0])) {
-      throw std::runtime_error("audio scalar '" + name + "' is missing, non-scalar or non-finite");
+    float value = 0.0f;
+    std::string error;
+    if (!weights_.scalar(name, &value, &error) || !std::isfinite(value)) {
+      throw std::runtime_error(error.empty() ? "audio scalar '" + name + "' is missing, non-scalar or non-finite" : error);
     }
-    return values[0];
+    return value;
   }
 
  private:
@@ -336,30 +332,185 @@ class AudioGraph {
     for (std::int64_t d : shape) out.push_back(static_cast<std::int32_t>(d));
     return out;
   }
+  const GemmaAudioWeightProvider &weights_;
+};
+
+class SafetensorsAudioWeightProvider final : public GemmaAudioWeightProvider {
+ public:
+  explicit SafetensorsAudioWeightProvider(const SafetensorsFile &file) : file_(file) {}
+
+  bool tensor(const std::string &name, const std::vector<std::int64_t> &shape, GemmaAudioWeightTensor *out,
+              GemmaWeightStats *stats, std::string *error) const override {
+    if (out == nullptr) return false;
+    out->bits.clear();
+    out->placeholder = false;
+    return convert_safetensors_tensor_to_fp16(file_, name, shape, &out->bits, stats, error);
+  }
+
+  bool scalar(const std::string &name, float *out, std::string *error) const override {
+    try {
+      const std::vector<float> values = file_.to_float32(name);
+      if (values.size() != 1) {
+        if (error != nullptr) *error = "audio scalar '" + name + "' is not a scalar tensor";
+        return false;
+      }
+      *out = values[0];
+      return true;
+    } catch (const std::exception &e) {
+      if (error != nullptr) *error = "audio scalar '" + name + "': " + e.what();
+      return false;
+    }
+  }
+
+  bool floats(const std::string &name, std::vector<float> *out, std::string *error) const override {
+    try {
+      *out = file_.to_float32(name);
+      return true;
+    } catch (const std::exception &e) {
+      if (error != nullptr) *error = "audio tensor '" + name + "': " + e.what();
+      return false;
+    }
+  }
+
+ private:
   const SafetensorsFile &file_;
 };
 
 }  // namespace
 
-bool looks_like_gemma_audio_safetensors_directory(const std::string &model_dir) {
+std::vector<GemmaAudioTensorSpec> gemma_audio_required_tensor_specs() {
+  std::vector<GemmaAudioTensorSpec> specs;
+  auto add = [&](std::string name, std::vector<std::int64_t> shape) {
+    specs.push_back(GemmaAudioTensorSpec{std::move(name), std::move(shape)});
+  };
+  const std::vector<std::string> singleton = {"input_max", "input_min", "output_max", "output_min"};
+  auto add_clipped = [&](const std::string &prefix, int out_features, int in_features) {
+    for (const std::string &scalar : singleton) add(prefix + "." + scalar, {});
+    add(prefix + ".linear.weight", {out_features, in_features});
+  };
+  add("audio_tower.subsample_conv_projection.layer0.conv.weight", {128, 1, 3, 3});
+  add("audio_tower.subsample_conv_projection.layer0.norm.weight", {128});
+  add("audio_tower.subsample_conv_projection.layer1.conv.weight", {32, 128, 3, 3});
+  add("audio_tower.subsample_conv_projection.layer1.norm.weight", {32});
+  add("audio_tower.subsample_conv_projection.input_proj_linear.weight", {kHidden, kHidden});
+  add("audio_tower.output_proj.weight", {kMidi, kHidden});
+  add("audio_tower.output_proj.bias", {kMidi});
+  add("embed_audio.embedding_projection.weight", {kTextHidden, kMidi});
+  for (int li = 0; li < kLayers; ++li) {
+    const std::string p = "audio_tower.layers." + std::to_string(li) + ".";
+    for (const char *ff : {"feed_forward1", "feed_forward2"}) {
+      const std::string base = p + ff;
+      add(base + ".pre_layer_norm.weight", {kHidden});
+      add_clipped(base + ".ffw_layer_1", kFfn, kHidden);
+      add_clipped(base + ".ffw_layer_2", kHidden, kFfn);
+      add(base + ".post_layer_norm.weight", {kHidden});
+    }
+    add(p + "norm_pre_attn.weight", {kHidden});
+    for (const char *proj : {"q_proj", "k_proj", "v_proj", "post"}) {
+      add_clipped(p + "self_attn." + proj, kHidden, kHidden);
+    }
+    add(p + "self_attn.relative_k_proj.weight", {kHidden, kHidden});
+    add(p + "self_attn.per_dim_scale", {kHeadDim});
+    add(p + "norm_post_attn.weight", {kHidden});
+    add(p + "lconv1d.pre_layer_norm.weight", {kHidden});
+    add_clipped(p + "lconv1d.linear_start", 2 * kHidden, kHidden);
+    add(p + "lconv1d.depthwise_conv1d.weight", {kHidden, 1, 5});
+    add(p + "lconv1d.conv_norm.weight", {kHidden});
+    add_clipped(p + "lconv1d.linear_end", kHidden, kHidden);
+    add(p + "norm_out.weight", {kHidden});
+  }
+  std::sort(specs.begin(), specs.end(), [](const GemmaAudioTensorSpec &a, const GemmaAudioTensorSpec &b) {
+    return a.name < b.name;
+  });
+  return specs;
+}
+
+GemmaAudioWeightInspection inspect_gemma_audio_safetensors_weights(const std::string &model_dir,
+                                                                   GemmaAudioWeightReport *report,
+                                                                   std::string *error) {
+  GemmaAudioWeightReport local;
+  GemmaAudioWeightReport &out = report != nullptr ? *report : local;
+  out = GemmaAudioWeightReport{};
+  const std::vector<GemmaAudioTensorSpec> specs = gemma_audio_required_tensor_specs();
+  out.required_tensors = specs.size();
+  if (error != nullptr) error->clear();
   try {
-    if (!regular_file(model_dir + "/config.json") || !regular_file(model_dir + "/model.safetensors")) return false;
-    const Json config = Json::parse(read_text_file(model_dir + "/config.json"));
-    if (member_string(config, "model_type", "config") != "embedding_gemma2") return false;
+    const std::string config_path = model_dir + "/config.json";
+    const std::string weights_path = model_dir + "/model.safetensors";
+    if (!regular_file(config_path)) {
+      if (error != nullptr) *error = "missing '" + config_path + "'";
+      return GemmaAudioWeightInspection::kIncomplete;
+    }
+    const Json config = Json::parse(read_text_file(config_path));
+    const std::string &model_type = member_string(config, "model_type", "config");
+    if (model_type != "embedding_gemma2") {
+      throw std::runtime_error("config.json model_type '" + model_type + "' is not embedding_gemma2");
+    }
     const Json *audio = config.find("audio_config");
-    if (audio == nullptr || !audio->is_object()) return false;
+    if (audio == nullptr || !audio->is_object()) {
+      out.first_problem = "config.json declares no audio_config (text-only source)";
+      return GemmaAudioWeightInspection::kAbsent;
+    }
     const int hidden = member_int(*audio, "hidden_size", "audio_config");
     const int layers = member_int(*audio, "num_hidden_layers", "audio_config");
-    return hidden == kHidden && layers == kLayers;
-  } catch (const std::exception &) {
-    return false;
+    if (hidden != kHidden || layers != kLayers) {
+      out.first_problem = "audio_config mismatch: hidden_size=" + std::to_string(hidden) +
+                          " num_hidden_layers=" + std::to_string(layers) + " (audio_512 requires 1024/12)";
+      return GemmaAudioWeightInspection::kIncomplete;
+    }
+    if (!regular_file(weights_path)) {
+      if (error != nullptr) *error = "missing '" + weights_path + "'";
+      return GemmaAudioWeightInspection::kIncomplete;
+    }
+    const SafetensorsFile file = SafetensorsFile::open_readonly(weights_path);
+    for (const std::string &name : file.tensor_names()) {
+      if (name.rfind("audio_tower.", 0) == 0 || name.rfind("embed_audio.", 0) == 0) ++out.observed_audio_tensors;
+    }
+    if (out.observed_audio_tensors == 0) {
+      out.first_problem = "model.safetensors contains no audio_tower/embed_audio tensors (text-only source)";
+      return GemmaAudioWeightInspection::kAbsent;
+    }
+    auto problem = [&](const std::string &message) {
+      if (out.problems.size() < 8) out.problems.push_back(message);
+      if (out.first_problem.empty()) out.first_problem = message;
+    };
+    for (const GemmaAudioTensorSpec &spec : specs) {
+      if (!file.contains(spec.name)) {
+        problem("missing audio tensor '" + spec.name + "'");
+        continue;
+      }
+      const SafetensorInfo &info = file.info(spec.name);
+      if (info.dtype != "BF16" && info.dtype != "F32") {
+        problem("audio tensor '" + spec.name + "' has unsupported dtype '" + info.dtype + "' (expected BF16 or F32)");
+        continue;
+      }
+      if (info.shape != spec.shape) {
+        std::string found;
+        for (const std::int64_t dim : info.shape) found += (found.empty() ? "[" : ",") + std::to_string(dim);
+        found += info.shape.empty() ? "[]" : "]";
+        problem("audio tensor '" + spec.name + "' has unexpected shape " + found);
+      }
+    }
+    if (!out.problems.empty()) return GemmaAudioWeightInspection::kIncomplete;
+    return GemmaAudioWeightInspection::kPresent;
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = e.what();
+    if (out.first_problem.empty()) out.first_problem = e.what();
+    return GemmaAudioWeightInspection::kIncomplete;
   }
 }
 
-bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std::string &output_dir,
-                                         int bucket_tokens, GemmaAudioConversionReport *report_out,
-                                         std::string *error) {
+bool looks_like_gemma_audio_safetensors_directory(const std::string &model_dir) {
+  GemmaAudioWeightReport report;
+  std::string error;
+  return inspect_gemma_audio_safetensors_weights(model_dir, &report, &error) == GemmaAudioWeightInspection::kPresent &&
+         error.empty();
+}
+
+bool build_gemma_audio_mlprogram(const GemmaAudioWeightProvider &weights, int bucket_tokens,
+                                 GemmaAudioProgramBuild *out, std::string *error) {
   try {
+    if (out == nullptr) throw std::runtime_error("audio program build output is null");
     if (bucket_tokens <= 0 || bucket_tokens % 32 != 0) {
       throw std::runtime_error("audio bucket tokens must be a positive multiple of 32");
     }
@@ -367,23 +518,11 @@ bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std
     const int L = T * 4;
     const int TQ = ((T + kChunk - 1) / kChunk) * kChunk;
     const int blocks = TQ / kChunk;
-    if (!looks_like_gemma_audio_safetensors_directory(model_dir)) {
-      throw std::runtime_error("source is not an official EmbeddingGemma 2 safetensors directory with audio_config");
-    }
-    const std::string safetensors_path = model_dir + "/model.safetensors";
-    const SafetensorsFile file = SafetensorsFile::open_readonly(safetensors_path);
-    for (const char *required : {"audio_tower.subsample_conv_projection.input_proj_linear.weight",
-                                 "audio_tower.layers.11.self_attn.relative_k_proj.weight",
-                                 "audio_tower.output_proj.weight", "embed_audio.embedding_projection.weight"}) {
-      if (!file.contains(required)) throw std::runtime_error("missing audio tensor '" + std::string(required) + "'");
-    }
-
-    GemmaAudioConversionReport report;
-    report.bucket_tokens = T;
-    report.bucket_frames = L;
-    report.layers = kLayers;
-    AudioGraph g(file);
-    auto stats = [&]() { return &report.weights; };
+    GemmaAudioProgramBuild build;
+    build.bucket_tokens = T;
+    build.bucket_frames = L;
+    AudioGraph g(weights);
+    auto stats = [&]() { return &build.weights; };
 
     // Repeated relative-position sinusoid inputs for every layer's relative_k_proj.
     const double inc = std::log(10000.0) / 510.0;
@@ -404,7 +543,11 @@ bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std
     std::vector<mlp::Value> q_eff;
     for (int li = 0; li < kLayers; ++li) {
       const std::string pfx = "audio_tower.layers." + std::to_string(li) + ".self_attn.";
-      const std::vector<float> rw = file.to_float32(pfx + "relative_k_proj.weight");
+      std::vector<float> rw;
+      std::string read_error;
+      if (!weights.floats(pfx + "relative_k_proj.weight", &rw, &read_error)) {
+        throw std::runtime_error(read_error.empty() ? "cannot read relative_k_proj weight" : read_error);
+      }
       if (rw.size() != static_cast<std::size_t>(kHidden) * kHidden) {
         throw std::runtime_error("unexpected relative_k_proj weight shape in layer " + std::to_string(li));
       }
@@ -430,7 +573,11 @@ bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std
       }
       relkeys_t.push_back(g.blob_f16(floats_to_f16(transposed, "relative_keys"), {kHeads, kHeadDim, 13},
                                      "relative_keys"));
-      const std::vector<float> pds = file.to_float32(pfx + "per_dim_scale");
+      std::vector<float> pds;
+      read_error.clear();
+      if (!weights.floats(pfx + "per_dim_scale", &pds, &read_error)) {
+        throw std::runtime_error(read_error.empty() ? "cannot read per_dim_scale" : read_error);
+      }
       if (pds.size() != kHeadDim) throw std::runtime_error("unexpected per_dim_scale shape");
       std::vector<float> eff(kHeadDim);
       for (int d = 0; d < kHeadDim; ++d) {
@@ -568,14 +715,67 @@ bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std
     const std::string model_bytes = g.program.serialize_model(spec);
     const std::string weight_bytes = g.blobs.serialize();
 
+    build.operation_count = g.program.operation_count();
+    build.weight_blob_count = g.blobs.count();
+    build.model_bytes = model_bytes;
+    build.weight_bytes = weight_bytes;
+    *out = std::move(build);
+    if (error != nullptr) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = std::string("Gemma audio ML Program build failed: ") + e.what();
+    return false;
+  }
+}
+
+bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std::string &output_dir,
+                                         int bucket_tokens, GemmaAudioConversionReport *report_out,
+                                         std::string *error) {
+  try {
+    if (bucket_tokens <= 0 || bucket_tokens % 32 != 0) {
+      throw std::runtime_error("audio bucket tokens must be a positive multiple of 32");
+    }
+    GemmaAudioWeightReport inspection;
+    std::string inspection_error;
+    const GemmaAudioWeightInspection state =
+        inspect_gemma_audio_safetensors_weights(model_dir, &inspection, &inspection_error);
+    if (state != GemmaAudioWeightInspection::kPresent) {
+      throw std::runtime_error(inspection.first_problem.empty() ?
+                                   (inspection_error.empty() ? "source has no convertible audio weights" : inspection_error)
+                                   : inspection.first_problem);
+    }
+    const std::string safetensors_path = model_dir + "/model.safetensors";
+    const SafetensorsFile file = SafetensorsFile::open_readonly(safetensors_path);
+    const SafetensorsAudioWeightProvider provider(file);
+    GemmaAudioProgramBuild build;
+    std::string build_error;
+    if (!build_gemma_audio_mlprogram(provider, bucket_tokens, &build, &build_error)) {
+      throw std::runtime_error(build_error);
+    }
+    const int T = build.bucket_tokens;
+    const int L = build.bucket_frames;
+    GemmaAudioConversionReport report;
+    report.bucket_tokens = T;
+    report.bucket_frames = L;
+    report.layers = kLayers;
+    report.weights = build.weights;
+    report.operation_count = build.operation_count;
+    report.weight_blob_count = build.weight_blob_count;
+    report.model_bytes = build.model_bytes.size();
+    report.weight_bytes = build.weight_bytes.size();
+    report.model_sha256 = sha256_bytes(build.model_bytes);
+    report.weight_sha256 = sha256_bytes(build.weight_bytes);
+    report.source_safetensors_sha256 = sha256_file(safetensors_path);
+    report.source_config_sha256 = sha256_file(model_dir + "/config.json");
+
     const fs::path output(output_dir);
     const fs::path package = output / kGemmaAudioPackageName;
     const fs::path coreml_path = package / "Data/com.apple.CoreML";
     std::error_code ec;
     fs::remove_all(package, ec);
     fs::create_directories(coreml_path / "weights");
-    write_bytes_file((coreml_path / "model.mlmodel").string(), model_bytes);
-    write_bytes_file((coreml_path / "weights/weight.bin").string(), weight_bytes);
+    write_bytes_file((coreml_path / "model.mlmodel").string(), build.model_bytes);
+    write_bytes_file((coreml_path / "weights/weight.bin").string(), build.weight_bytes);
     static const char *kManifest =
         "{\n"
         "    \"fileFormatVersion\": \"1.0.0\",\n"
@@ -597,15 +797,6 @@ bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std
         "}\n";
     write_bytes_file((package / "Manifest.json").string(), kManifest);
 
-    report.operation_count = g.program.operation_count();
-    report.weight_blob_count = g.blobs.count();
-    report.model_bytes = model_bytes.size();
-    report.weight_bytes = weight_bytes.size();
-    report.model_sha256 = sha256_bytes(model_bytes);
-    report.weight_sha256 = sha256_bytes(weight_bytes);
-    report.source_safetensors_sha256 = sha256_file(safetensors_path);
-    report.source_config_sha256 = sha256_file(model_dir + "/config.json");
-
     Json doc = Json::object();
     doc.set("format", Json("ghostane-embed-gemma-audio-conversion-report/1"));
     doc.set("model_name", Json("embeddinggemma-2"));
@@ -614,6 +805,7 @@ bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std
     doc.set("bucket_frames", Json(static_cast<long long>(L)));
     doc.set("profile", Json("fp16"));
     doc.set("target_compute_units", Json("cpuAndNeuralEngine"));
+    doc.set("converter_version", Json("native-audio-mlprogram-fp16-v1"));
     doc.set("source_directory_is_read_only", Json(true));
     doc.set("source_safetensors_sha256", Json(report.source_safetensors_sha256));
     doc.set("source_config_sha256", Json(report.source_config_sha256));
