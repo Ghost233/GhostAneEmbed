@@ -38,6 +38,7 @@
 #include "gemma_task_prompt.h"
 #include "gemma_gguf_converter.h"
 #include "gemma_mlx_converter.h"
+#include "gemma_mlx_media.h"
 #include "gemma_media_context.h"
 #include "gemma_vision.h"
 #include "gemma_audio.h"
@@ -689,6 +690,75 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
     }
     bucket_compiled = artifact512;
   }
+  if (bucket.function == "embed_512" && impl.info.mlx_mode) {
+    const std::string source_hash = !impl.info.cache_source_fingerprint.empty()
+                                        ? impl.info.cache_source_fingerprint
+                                        : sha256_file(impl.raw_model_dir + "/model.safetensors");
+    const std::string base = impl.cache_dir + "/mlx_text512/" + source_hash;
+    const std::string package512 = base + "/EmbeddingGemma2Text512.mlpackage";
+    const std::string artifact512 = base + "/EmbeddingGemma2Text512.mlmodelc";
+    const std::string report512 = base + "/conversion_report.json";
+    std::error_code ec;
+    std::filesystem::create_directories(base, ec);
+    if (ec) {
+      if (error) *error = "cannot prepare MLX text512 cache directory: " + ec.message();
+      return nullptr;
+    }
+    auto regular_nonempty = [](const std::string &path) {
+      std::error_code size_ec;
+      return std::filesystem::is_regular_file(path, size_ec) &&
+             std::filesystem::file_size(path, size_ec) > 0 && !size_ec;
+    };
+    bool package_valid = regular_nonempty(package512 + "/Manifest.json") &&
+                         regular_nonempty(package512 + "/Data/com.apple.CoreML/model.mlmodel") &&
+                         regular_nonempty(package512 + "/Data/com.apple.CoreML/weights/weight.bin") &&
+                         regular_nonempty(report512);
+    if (package_valid) {
+      try {
+        const Json report = Json::parse([&] {
+          std::ifstream in(report512, std::ios::binary);
+          return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        }());
+        const Json *function = report.find("function_name");
+        const Json *tokens = report.find("bucket_tokens");
+        package_valid = function != nullptr && function->is_string() && function->as_string() == bucket.function &&
+                        tokens != nullptr && tokens->is_number() &&
+                        static_cast<std::size_t>(tokens->as_int64()) == bucket.tokens;
+      } catch (...) {
+        package_valid = false;
+      }
+    }
+    if (!package_valid) {
+      std::filesystem::remove_all(package512, ec);
+      std::filesystem::remove_all(report512, ec);
+      GemmaPackageReport report;
+      std::string gen_error;
+      if (!generate_gemma_mlx_text_bucket_package(impl.raw_model_dir, base, static_cast<int>(bucket.tokens),
+                                                  static_cast<int>(bucket.slots), bucket.function,
+                                                  "EmbeddingGemma2Text512.mlpackage", nullptr, &report, &gen_error)) {
+        if (error) *error = "cannot generate MLX 512-token text package for multimodal: " + gen_error;
+        return nullptr;
+      }
+    }
+    if (!std::filesystem::is_directory(artifact512, ec)) {
+      const std::string staging = base + "/staging-text512-" + std::to_string(::getpid());
+      std::string ce;
+      ++compile_calls;
+      if (!compile_package_into([NSString stringWithUTF8String:package512.c_str()], staging, &ce)) {
+        std::filesystem::remove_all(staging, ec);
+        if (error) *error = "cannot compile MLX 512-token text package for multimodal: " + ce;
+        return nullptr;
+      }
+      std::filesystem::remove_all(artifact512, ec);
+      std::filesystem::rename(staging, artifact512, ec);
+      if (ec) {
+        std::filesystem::remove_all(staging, ec);
+        if (error) *error = "cannot publish compiled MLX text512 artifact: " + ec.message();
+        return nullptr;
+      }
+    }
+    bucket_compiled = artifact512;
+  }
   NSString *compiled_ns = [NSString stringWithUTF8String:bucket_compiled.c_str()];
   std::string load_error;
   MLModel *model = load_model_from_compiled(compiled_ns, configuration, &load_error);
@@ -954,37 +1024,37 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   audio_options.cache_dir = options.cache_dir;
   audio_options.mmproj = options.mmproj;
   audio_options.raw_safetensors = raw_mode;
+  audio_options.mlx_source = mlx_mode;
+  audio_options.mlx_source_fingerprint = mlx_mode ? source_fingerprint.sha256 : std::string();
   audio_options.metrics = options.metrics;
   GemmaAudioResources audio_resources;
   std::string audio_resolve_error;
-  if (gguf_mode || mlx_mode) {
+  if (gguf_mode) {
     audio_resources.available = false;
     audio_resources.source = "unavailable";
-    audio_resources.detail = gguf_mode ? "GGUF import serves the text trunk only (no audio package)"
-                                       : mlx_label + " import serves the text trunk only (no audio package)";
+    audio_resources.detail = "GGUF import serves the text trunk only (no audio package)";
   } else if (!resolve_gemma_audio_resources(audio_options, &audio_resources, &audio_resolve_error)) {
     return fail(audio_resolve_error);
   }
   GemmaVisionOptions vision_options;
   vision_options.model_dir = options.model_dir;
-  // An explicit audio-only -mm/--mmproj must not be misread as a vision pack.
-  vision_options.mmproj = audio_resources.source == "explicit" ? std::string() : options.mmproj;
+  // T54c2: audio-only -mm/--mmproj is handled inside vision resource
+  // resolution (honest unavailable) so a combined media directory can supply
+  // both companion towers through the same explicit path alongside MLX text.
+  vision_options.mmproj = options.mmproj;
   vision_options.cache_dir = options.cache_dir;
   vision_options.requested_quant = quant_policy.requested_quant;
   vision_options.metrics = options.metrics;
   vision_options.raw_safetensors = raw_mode;
   vision_options.raw_source_fingerprint = raw_mode ? source_fingerprint.sha256 : std::string();
+  vision_options.mlx_source = mlx_mode;
+  vision_options.mlx_source_fingerprint = mlx_mode ? source_fingerprint.sha256 : std::string();
   GemmaVisionResources vision_resources;
   std::string vision_resolve_error;
-  if (gguf_mode || mlx_mode) {
-    if (!options.mmproj.empty()) {
-      return fail(gguf_mode ? "option '--mmproj' is not supported for GGUF high-precision text import"
-                            : "option '--mmproj' is not supported for " + mlx_label + " text import");
-    }
+  if (gguf_mode) {
     vision_resources.available = false;
     vision_resources.source = "unavailable";
-    vision_resources.detail = gguf_mode ? "GGUF high-precision import serves the text trunk only (no vision package)"
-                                        : mlx_label + " import serves the text trunk only (no vision package)";
+    vision_resources.detail = "GGUF high-precision import serves the text trunk only (no vision package)";
   } else if (!resolve_gemma_vision_resources(vision_options, &vision_resources, &vision_resolve_error)) {
     return fail(vision_resolve_error);
   }
@@ -1136,6 +1206,31 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
       impl.metadata.modalities.push_back("video");
     }
     if (impl.audio_available) impl.metadata.modalities.push_back("audio");
+    if (mlx_mode && (impl.vision_available || impl.audio_available)) {
+      impl.metadata.media_sources.clear();
+      MediaSourceStatus vision_status;
+      vision_status.name = "vision";
+      vision_status.available = impl.vision_available;
+      vision_status.source = impl.vision_available ? vision_resources.source : "unavailable";
+      vision_status.package_path = vision_resources.package_path;
+      vision_status.function_name = kGemmaVisionFunctionName;
+      vision_status.detail = vision_resources.detail;
+      vision_status.source_dtype = vision_resources.source_dtype;
+      vision_status.quantized_modules = vision_resources.quantized_modules;
+      vision_status.high_precision_modules = vision_resources.high_precision_modules;
+      impl.metadata.media_sources.push_back(std::move(vision_status));
+      MediaSourceStatus audio_status;
+      audio_status.name = "audio";
+      audio_status.available = impl.audio_available;
+      audio_status.source = impl.audio_available ? audio_resources.source : "unavailable";
+      audio_status.package_path = audio_resources.package_path;
+      audio_status.function_name = kGemmaAudioFunctionName;
+      audio_status.detail = audio_resources.detail;
+      audio_status.source_dtype = audio_resources.source_dtype;
+      audio_status.quantized_modules = audio_resources.quantized_modules;
+      audio_status.high_precision_modules = audio_resources.high_precision_modules;
+      impl.metadata.media_sources.push_back(std::move(audio_status));
+    }
     impl.metadata.default_dimensions = kEmbeddingDim;
     impl.metadata.mrl_dimensions = {128, 256, 512, 768};
     impl.metadata.normalization = "l2";
@@ -1379,6 +1474,13 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
       const std::string digest = generated_mode ? sha256_file(cache_paths.entry_dir + "/" + relative)
                                                 : find_source_sha(relative);
       impl.metadata.weight_source_files.emplace_back(relative, digest);
+    }
+    if (mlx_mode && (impl.vision_available || impl.audio_available)) {
+      std::string media_error;
+      if (!gemma_mlx_media_weight_sources(vision_resources, audio_resources, source_fingerprint,
+                                          &impl.metadata.weight_source_files, &media_error)) {
+        return fail("cannot bind MLX multi-tower media sources into IndexSignature: " + media_error);
+      }
     }
     impl.metadata.weight_source_sha256 = compute_weight_source_sha256(impl.metadata.weight_source_files);
     if (generated_mode) {
@@ -2149,7 +2251,7 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
   // multimodal bucket reachable while explicit -c is still honoured.
   std::vector<GemmaTextBucket> shared_buckets = impl_->available_text_buckets;
   std::size_t shared_context_limit = impl_->context_limit;
-  if (impl_->info.raw_safetensors_mode) {
+  if (impl_->info.raw_safetensors_mode || impl_->info.mlx_mode) {
     bool has_512 = false;
     for (const GemmaTextBucket &bucket : shared_buckets) {
       if (bucket.function == "embed_512") has_512 = true;
@@ -2650,7 +2752,10 @@ EmbedResultKind GemmaEmbeddingEngine::embed_images(const MultimodalRequest &requ
     total_rows += added;
   }
   std::size_t effective_limit = impl_->context_limit;
-  if (impl_->info.raw_safetensors_mode && impl_->configured_ctx_size == 0 && effective_limit < 512) effective_limit = 512;
+  if ((impl_->info.raw_safetensors_mode || impl_->info.mlx_mode) && impl_->configured_ctx_size == 0 &&
+      effective_limit < 512) {
+    effective_limit = 512;
+  }
   if (total_rows > effective_limit) {
     if (error) {
       *error = "image input is too long: " + std::to_string(total_rows) +

@@ -1,0 +1,1 @@
+ghost-ane-embed: '/Volumes/外挂/cache/gemma-mlx-media/mismatch-override-mlx': invalid EmbeddingGemma 2 MLX vision source: MLX affine module 'vision_tower.encoder.layers.0.self_attn.q_proj.linear'' is not quantized by config.quantization but model.safetensors contains tensor 'vision_tower.encoder.layers.0.self_attn.q_proj.linear.scales'

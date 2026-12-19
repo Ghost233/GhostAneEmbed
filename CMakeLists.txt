@@ -48,6 +48,7 @@ add_library(ghostane_core STATIC
   src/gemma_media_context.cpp
   src/gemma_gguf_converter.cpp
   src/gemma_mlx_converter.cpp
+  src/gemma_mlx_media.cpp
   src/gemma_safetensors_converter.cpp
   src/gemma_task_prompt.cpp
   src/gemma_text_buckets.cpp
@@ -509,6 +510,13 @@ if(BUILD_TESTING)
     GHOSTANE_T18A_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/gemma_mlx_mxfp_reference.json"
     GHOSTANE_T18B_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/gemma_mlx_nvfp4_reference.json")
   add_test(NAME gemma_mlx_converter COMMAND gemma_mlx_converter_tests)
+
+  # T54c2: MLX multi-tower media module inventory, per-tower group config,
+  # shared weight decoding and cache-source metadata (synthetic fixtures).
+  add_executable(gemma_mlx_media_tests tests/gemma_mlx_media_tests.cpp)
+  target_link_libraries(gemma_mlx_media_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_mlx_media_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_mlx_media COMMAND gemma_mlx_media_tests)
 
   add_executable(gemma_vision_tests tests/gemma_vision_tests.cpp)
   target_link_libraries(gemma_vision_tests PRIVATE ghostane_core)

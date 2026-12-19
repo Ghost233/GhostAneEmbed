@@ -206,6 +206,9 @@ std::uint16_t float32_to_bfloat16_bits(float value);
 // little-endian FP16 bits. Rejects missing/wrong-dtype/wrong-shape tensors
 // and non-finite or FP16-overflowing values with a diagnostic that names the
 // tensor; stats always accumulate what was observed.
+bool encode_gemma_fp16_tensor(const std::string &name, const std::string &source_dtype,
+                              const std::vector<float> &values, std::vector<std::uint16_t> *bits,
+                              GemmaWeightStats *stats, std::string *error);
 bool convert_safetensors_tensor_to_fp16(const SafetensorsFile &file, const std::string &name,
                                         const std::vector<std::int64_t> &expected_shape,
                                         std::vector<std::uint16_t> *bits,

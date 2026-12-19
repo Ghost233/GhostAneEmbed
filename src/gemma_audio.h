@@ -22,6 +22,10 @@ struct GemmaAudioOptions {
   std::string cache_dir;
   std::string mmproj;      // explicit audio-capable -mm/--mmproj path (optional)
   bool raw_safetensors = false;
+  // T54c2: model_dir is a read-only MLX quantized multi-tower directory with
+  // audio weights in model.safetensors; fingerprint covers the whole source.
+  bool mlx_source = false;
+  std::string mlx_source_fingerprint;
   // T39a lifecycle metrics observer (nullptr in standalone unit use).
   MetricsRegistry *metrics = nullptr;
 };
@@ -30,8 +34,12 @@ struct GemmaAudioResources {
   bool available = false;
   bool needs_conversion = false;
   std::string package_path;
-  std::string source;   // explicit | auto | raw-safetensors | unavailable
+  std::string source;   // explicit | auto | raw-safetensors | mlx-native | unavailable
   std::string detail;
+  // T54c2 resolved per-tower quantization provenance (mlx-native only).
+  std::string source_dtype;
+  std::size_t quantized_modules = 0;
+  std::size_t high_precision_modules = 0;
 };
 
 struct GemmaAudioInfo {
