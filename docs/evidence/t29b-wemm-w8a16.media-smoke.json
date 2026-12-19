@@ -1,0 +1,52 @@
+{
+ "ready": true,
+ "ready_ms": 5759.867191314697,
+ "ane_quant": "w8a16",
+ "props_modalities": [
+  "text",
+  "image",
+  "audio"
+ ],
+ "props_profile": "ane-w8a16+cpu-fp32",
+ "props_weight_precision": "int8-per-output-channel-symmetric",
+ "image_text": {
+  "status": 200,
+  "dim": 1024,
+  "finite": true,
+  "l2_norm": 1.0000355372623164,
+  "requested_quant": "w8a16",
+  "effective_profile": "ane-w8a16+cpu-fp32",
+  "weight_precision": "int8-per-output-channel-symmetric",
+  "activation_precision": "fp16",
+  "usage": {
+   "prompt_tokens": 74,
+   "total_tokens": 74
+  },
+  "error": null
+ },
+ "audio_text": {
+  "status": 200,
+  "dim": 1024,
+  "finite": true,
+  "l2_norm": 1.0001239581490189,
+  "requested_quant": "w8a16",
+  "effective_profile": "ane-w8a16+cpu-fp32",
+  "weight_precision": "int8-per-output-channel-symmetric",
+  "activation_precision": "fp16",
+  "usage": {
+   "prompt_tokens": 167,
+   "total_tokens": 167
+  },
+  "error": null
+ },
+ "text_recovery": {
+  "status": 200,
+  "ok": true
+ },
+ "exit_code": 0,
+ "multimodal_log": [
+  "ghost-ane-embed: wemm vision ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 blocks=12 original=96x96 resized=256x256 grid=16x16 patches=256 merged_tokens=64 preprocess_ms=0.740 patch_embed_ms=0.719 position_embed_ms=0.111 blocks_ms=184.692 merger_ms=5.384 vision_forward_ms=190.906 vision_total_ms=191.646",
+  "ghost-ane-embed: wemm multimodal request ok: tokens=74 chunks=2 image_tokens=64 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-w8a16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.054 vision_ms=190.948 ane_forward_ms=315.295 total_ms=510.529 ane_layers=24 ane_kernels=192 ane_eval_ms=59.364 ane_pack_ms=28.089 ane_unpack_ms=54.294 cpu_aux_ms=171.280 embedding_lookup_ms=0.072 final_norm_pool_ms=0.010 other_ms=2.186 peak_rss_mb=1324.9",
+  "ghost-ane-embed: wemm audio ok: device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=2.6707 samples=42732 decode_ms=2.728 features_ms=1233.232 conv_ms=16.236 whisper_ms=1337.362 qformer_ms=21.336 project_ms=0.758 audio_forward_ms=1375.692 audio_total_ms=2608.935"
+ ]
+}

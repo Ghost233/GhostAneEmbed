@@ -1,0 +1,57 @@
+{
+  "mode": "pack-only",
+  "status": "ok",
+  "valid": true,
+  "pack_complete": true,
+  "integrity_verified": true,
+  "integrity_reason": "WeMM weight-repack cache manifest verified/published (cache_status=hit)",
+  "listened": false,
+  "backend": "wemm-ane",
+  "model": "wemm-embedding-omni-0.9b",
+  "model_source": "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official",
+  "source_kind": "wemm-safetensors",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t29b-cache",
+  "cache_root_source": "cli:--cache-dir",
+  "cache_key": "7ecdf2271badeb754e0abff5e3cd3d148071c8c453408004f4d98ef88fb2baf1",
+  "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t29b-cache/wemm-ane-w8a16/7ecdf2271badeb754e0abff5e3cd3d148071c8c453408004f4d98ef88fb2baf1",
+  "manifest_path": "/Volumes/外挂/cache/ghostane-t29b-cache/wemm-ane-w8a16/7ecdf2271badeb754e0abff5e3cd3d148071c8c453408004f4d98ef88fb2baf1/manifest.json",
+  "cache_enabled": true,
+  "cache_hit": true,
+  "cache_status": "hit",
+  "cache_decision": "hit",
+  "cache_action": "load",
+  "reused": true,
+  "function_name": "wemm_ane_24l_64",
+  "bucket_tokens": 64,
+  "compute_units": "privateANE+CPU",
+  "profile": "ane-w8a16+cpu-fp32",
+  "requested_quant": "w8a16",
+  "effective_profile": "ane-w8a16+cpu-fp32",
+  "source_dtype": "bf16-safetensors",
+  "weight_conversion": "bf16-source-to-ane-w8a16-per-output-channel-int8-weights-fp16-activations",
+  "weight_precision": "int8-per-output-channel-symmetric",
+  "activation_precision": "fp16",
+  "weight_storage": "int8-qweight+fp16-per-output-channel-scale+int8-zero-point-ane-weight-file-constexpr-affine-dequantize",
+  "cached_weight_bytes": 498416256,
+  "fp16_equivalent_weight_bytes": 995229696,
+  "weight_blob_reduction_ratio": 0.499194750716,
+  "output_dimensions": 1024,
+  "modalities": [
+    "text",
+    "image",
+    "audio"
+  ],
+  "prepared_towers": [
+    "text",
+    "vision"
+  ],
+  "timings_ms": {
+    "tokenizer_load": 171.066249996,
+    "weight_prepare": 803.192249596,
+    "ane_compile": 2876.8240824,
+    "ane_load": 612.872500062,
+    "total": 4716.318584,
+    "process": 4748.682875
+  }
+}
+

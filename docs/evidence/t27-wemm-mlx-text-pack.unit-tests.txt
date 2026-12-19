@@ -1,0 +1,63 @@
+
+[MLX quantization config parsing: 2/3/4/5/6/8-bit x group 32/64/128 + per-module overrides]
+ok   all 18 bit/group_size combinations accepted with expected source_dtype and 187 quantizable modules
+ok   mode defaults to affine when omitted
+ok   quantization_config alias accepted alone
+ok   equal quantization and quantization_config alias accepted
+ok   quantization and quantization_config disagreement rejected: config.quantization and config.quantization_config disagree
+ok   per-module false/true/object overrides resolved over defaults (mixed source_dtype): 
+ok   uniform quantized scheme remains mlx-affine-4bit-g64 even with a disabled module override
+ok   missing quantization settings rejected: config.json is missing MLX quantization settings ('quantization' or 'quantization_config' object)
+ok   quantization null rejected: config.quantization must be a JSON object
+ok   non-affine mode mxfp4 rejected before any decode: unsupported MLX quantization mode 'mxfp4' in config.quantization (only 'affine' is supported)
+ok   non-affine quant_method bitsandbytes rejected: config.quantization.quant_method must be "mlx" or "affine"
+ok   bits=1 rejected with supported list: unsupported MLX affine bits=1 in config.quantization (supported bits: 2, 3, 4, 5, 6, 8)
+ok   bits=7 rejected: unsupported MLX affine bits=7 in config.quantization (supported bits: 2, 3, 4, 5, 6, 8)
+ok   group_size=16 rejected: unsupported MLX affine group_size=16 in config.quantization (supported group_size: 32, 64, 128)
+ok   group_size=256 rejected: unsupported MLX affine group_size=256 in config.quantization (supported group_size: 32, 64, 128)
+ok   missing bits rejected: config.quantization.bits is missing (expected integer)
+ok   missing group_size rejected: config.quantization.group_size is missing (expected integer)
+ok   unknown override module key rejected: unsupported config.quantization module key 'model.language_model.layers.0.mlp.typo_proj': not a WeMM text-trunk quantizable module
+ok   media tower module key rejected for text package: unsupported config.quantization module key 'model.visual.blocks.0.attn.qkv': not a WeMM text-trunk quantizable module
+ok   per-module override bits=9 rejected naming module: unsupported MLX affine bits=9 in config.quantization.model.language_model.layers.3.self_attn.q_proj (supported bits: 2, 3, 4, 5, 6, 8)
+ok   per-module override unknown field rejected: config.quantization.model.language_model.embed_tokens has unsupported field 'extra' (expected bits, group_size, mode)
+ok   per-module override scalar string rejected: config.quantization.model.language_model.embed_tokens must be false, true, or an object with group_size, bits and mode
+ok   minimal valid quantization object accepted
+
+[WeMM weight reader reuses T17 MLX affine decoder: 21 fixture cases and row lookup]
+ok   fixture contains 18 F32 scheme cases plus BF16 x2 and F16 x1 scale-encoding cases
+ok   all 21 MLX fixture cases decode through WemmWeightSource.to_float32 (tolerance 1e-5)
+ok   all 21 cases decode row 1 through WemmWeightSource.row_to_float32
+
+[MLX affine tensor validation/rejection diagnostics]
+ok   plan parsed for validation tests
+ok   valid quantized module accepted: 
+ok   missing scales rejected naming module and tensor: MLX affine module 'model.language_model.layers.0.mlp.gate_proj' is missing tensor 'model.language_model.layers.0.mlp.gate_proj.scales' (scales required for bits=4, group_size=32)
+ok   missing biases rejected naming module and tensor: MLX affine module 'model.language_model.layers.0.mlp.gate_proj' is missing tensor 'model.language_model.layers.0.mlp.gate_proj.biases' (biases required for bits=4, group_size=32)
+ok   missing weight rejected naming module and tensor: MLX affine module 'model.language_model.layers.0.mlp.gate_proj' is missing tensor 'model.language_model.layers.0.mlp.gate_proj.weight' (packed U32 weight required for bits=4, group_size=32)
+ok   wrong scales shape rejected with actual and expected: MLX affine tensor 'model.language_model.layers.0.mlp.gate_proj.scales' has shape [2, 3], expected [2, 2] for bits=4, group_size=32
+ok   non-U32 packed weight dtype rejected: MLX affine tensor 'model.language_model.layers.0.mlp.gate_proj.weight' has dtype 'U16' (expected U32 packed uint32 for bits=4, group_size=32)
+ok   non-finite scales rejected: MLX affine tensor 'model.language_model.layers.0.mlp.gate_proj.scales' contains non-finite value(s)
+ok   scales/biases dtype mismatch rejected: MLX affine tensors 'model.language_model.layers.0.mlp.gate_proj.scales' and 'model.language_model.layers.0.mlp.gate_proj.biases' have different dtypes 'F32' and 'F16'
+ok   dense-override plan parsed
+ok   packed U32 weight for a config-disabled module rejected: MLX affine tensor 'model.language_model.layers.0.mlp.gate_proj.weight' has packed U32 dtype but config.quantization does not enable quantization for module 'model.language_model.layers.0.mlp.gate_proj'
+ok   stray scales tensor for a config-disabled module rejected: MLX affine module 'model.language_model.layers.0.mlp.gate_proj' is not quantized by config.quantization but model.safetensors contains tensor 'model.language_model.layers.0.mlp.gate_proj.scales'
+
+[dense source: F16 widening, source_dtype summary, missing-quantization config]
+ok   SafetensorsFile widens F16 little-endian high-precision tensors: 
+ok   SafetensorsFile row_to_float32 supports F16
+ok   dense source_dtype summarizes text-trunk dtypes (BF16+F16-safetensors)
+
+[IndexSignature source_dtype isolation for MLX affine vs BF16 sources]
+ok   BF16 source keeps the exact legacy v1 preimage without extra suffix
+ok   MLX affine source appends source_dtype to the preimage
+ok   MLX affine and BF16 sources never share an IndexSignature even with the same weight_source_sha256
+ok   MLX affine explicit fp16 appends requested_quant after source_dtype
+ok   mlx-affine-mixed and uniform MLX source_dtype produce different preimages
+ok   source_dtype distinguishes IndexSignature at MRL dimension 64
+ok   source_dtype distinguishes IndexSignature at MRL dimension 128
+ok   source_dtype distinguishes IndexSignature at MRL dimension 256
+ok   source_dtype distinguishes IndexSignature at MRL dimension 512
+ok   source_dtype distinguishes IndexSignature at MRL dimension 1024
+
+51 checks, 0 failures

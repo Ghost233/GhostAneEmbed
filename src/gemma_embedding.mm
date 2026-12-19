@@ -20,6 +20,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -37,6 +38,7 @@
 #include "gemma_task_prompt.h"
 #include "gemma_gguf_converter.h"
 #include "gemma_mlx_converter.h"
+#include "gemma_media_context.h"
 #include "gemma_vision.h"
 #include "gemma_audio.h"
 #include "gemma_audio_converter.h"
@@ -529,6 +531,10 @@ struct GemmaEmbeddingEngine::Impl {
   std::map<std::string, void *> bucket_handles;
   std::vector<GemmaTextBucket> available_text_buckets;
   std::size_t context_limit = 0;
+  // T38: -c/--ctx-size as requested (0 = model default). Text and multimodal
+  // requests share the effective context limit; raw-safetensors auto-mode media
+  // keeps its generated embed_512 bucket reachable up to 512 rows.
+  std::size_t configured_ctx_size = 0;
   bool allow_truncate = false;
   mutable std::mutex bucket_mutex;
   std::unique_ptr<GemmaVisionTower> vision;
@@ -912,6 +918,8 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   vision_options.cache_dir = options.cache_dir;
   vision_options.requested_quant = quant_policy.requested_quant;
   vision_options.metrics = options.metrics;
+  vision_options.raw_safetensors = raw_mode;
+  vision_options.raw_source_fingerprint = raw_mode ? source_fingerprint.sha256 : std::string();
   GemmaVisionResources vision_resources;
   std::string vision_resolve_error;
   if (gguf_mode || mlx_mode) {
@@ -957,6 +965,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.raw_model_dir = options.model_dir;
     impl.cache_dir = options.cache_dir;
     impl.metrics = options.metrics;
+    impl.configured_ctx_size = options.ctx_size;
     {
       ModalityIdleController::Options idle_options;
       const int idle_seconds =
@@ -1760,99 +1769,110 @@ EmbedResultKind GemmaEmbeddingEngine::embed_text(const TextRequest &request, Emb
 }
 EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
                                                        std::string *error) const {
-  if (!request.video.empty()) return embed_video(request, out, error);
-  constexpr std::size_t kImageBucketTokens = 512;
-  constexpr std::size_t kImageBucketSlots = 16;
-  constexpr int64_t kImageTokenId = 258880;  // <|image|> placeholder
-  constexpr int64_t kBoiTokenId = 255999;    // <|image>
-  constexpr int64_t kEoiTokenId = 258882;    // <image|>
-  if (impl_ == nullptr || impl_->tokenizer == nullptr || !impl_->has_loaded_buckets() ||
-      impl_->embedding_table == nullptr) {
+  if (request.images.size() > 1 && request.audio.empty() && request.video.empty() && request.media.empty()) {
+    return embed_images(request, out, error);
+  }
+  if (impl_ == nullptr || impl_->tokenizer == nullptr || impl_->embedding_table == nullptr) {
     if (error) *error = "embedding engine is not loaded";
     return EmbedResultKind::kInternalError;
   }
+  using Clock = std::chrono::steady_clock;
+  auto elapsed_ms = [](Clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+  };
+  struct MediaWork {
+    GemmaMediaKind kind = GemmaMediaKind::kImage;  // context geometry kind
+    MultimodalMediaKind request_kind = MultimodalMediaKind::kImage;
+    std::string source;
+    int blocks = 1;
+    int soft_per_block = 0;
+    std::vector<float> soft_tokens;  // blocks * soft_per_block rows of kHiddenSize
+    VideoMetadata video_metadata;
+    std::vector<int> frame_indices;
+    double decode_ms = 0.0;
+    double preprocess_ms = 0.0;
+    double vision_ms = 0.0;
+  };
+  std::vector<MediaWork> media;
+  auto add_media = [&](MultimodalMediaKind kind, const std::string &source) {
+    MediaWork work;
+    work.request_kind = kind;
+    work.source = source;
+    switch (kind) {
+      case MultimodalMediaKind::kImage:
+        work.kind = GemmaMediaKind::kImage;
+        break;
+      case MultimodalMediaKind::kAudio:
+      case MultimodalMediaKind::kAudioInVideo:
+        work.kind = GemmaMediaKind::kAudio;
+        break;
+      case MultimodalMediaKind::kVideo:
+        work.kind = GemmaMediaKind::kVideo;
+        break;
+    }
+    media.push_back(std::move(work));
+  };
+  if (!request.media.empty()) {
+    for (const MultimodalMediaItem &item : request.media) add_media(item.kind, item.source);
+  } else {
+    // Backward-compatible direct fields for callers that predate request.media.
+    if (!request.audio.empty()) add_media(MultimodalMediaKind::kAudio, request.audio);
+    if (!request.images.empty()) {
+      for (const std::string &img : request.images) add_media(MultimodalMediaKind::kImage, img);
+    } else if (!request.image.empty()) {
+      add_media(MultimodalMediaKind::kImage, request.image);
+    }
+    if (!request.video.empty()) add_media(MultimodalMediaKind::kVideo, request.video);
+  }
   std::optional<ModalityIdleController::Lease> media_lease;
   if (impl_->idle) media_lease.emplace(impl_->idle->lock_media());
-  const bool audio_input = !request.audio.empty();
-  constexpr int64_t kAudioTokenId = 258881;  // <|audio|> placeholder
-  constexpr int64_t kBoaTokenId = 256000;    // <|audio>
-  constexpr int64_t kEoaTokenId = 258883;    // <audio|>
-  std::vector<float> image_tokens;
-  int soft_tokens = 0;
-  int64_t placeholder_id = kImageTokenId;
-  int64_t begin_id = kBoiTokenId;
-  int64_t end_id = kEoiTokenId;
-  std::string modality = "image";
-  if (audio_input) {
-    modality = "audio";
-    placeholder_id = kAudioTokenId;
-    begin_id = kBoaTokenId;
-    end_id = kEoaTokenId;
-    if (!impl_->audio_available || impl_->audio == nullptr) {
-      if (error) {
-        *error = "audio input is not available: this model instance has no audio resources ("
-                 "EmbeddingGemma2Audio.mlpackage or convertible official audio_tower/embed_audio weights). Start with "
-                 "-m <model-dir> containing the audio pack, pass -mm/--mmproj <audio-package-dir>, or use raw official "
-                 "safetensors; text and image requests remain available where supported";
-      }
-      return EmbedResultKind::kNotImplemented;
+  if (media.empty()) {
+    if (error) *error = "multimodal request contains no media input";
+    return EmbedResultKind::kRejected;
+  }
+
+  // T38: capability checks for every requested media run before any decode or
+  // tower work, so a sample that needs a missing tower fails as 501 without
+  // partially loading or encoding the available ones.
+  bool need_vision = false;
+  bool need_audio = false;
+  bool has_video_media = false;
+  for (const MediaWork &work : media) {
+    if (work.kind == GemmaMediaKind::kImage) {
+      need_vision = true;
+    } else if (work.kind == GemmaMediaKind::kAudio) {
+      need_audio = true;
+    } else {
+      need_vision = true;
+      has_video_media = true;
     }
-    DecodedAudio decoded;
-    std::string decode_error;
-    if (!decode_audio_source(request.audio, &decoded, &decode_error)) {
-      if (error) *error = "audio input rejected: " + decode_error;
-      return EmbedResultKind::kRejected;
-    }
-    GemmaAudioFeatures features;
-    std::string feature_error;
-    if (!compute_gemma_audio_features(decoded, kGemmaAudioBucketTokens, &features, &feature_error)) {
-      if (error) *error = "audio input rejected: " + feature_error;
-      return EmbedResultKind::kRejected;
-    }
-    std::string audio_error;
-    const bool audio_ok = impl_->audio->encode_audio(features, &image_tokens, &soft_tokens, &audio_error);
-    if (impl_->idle) {
-      impl_->idle->note_loaded(ModalityIdleController::Resource::kAudio, impl_->audio->loaded());
-    }
-    impl_->sync_modality_towers();
-    if (!audio_ok) {
-      if (error) *error = "audio tower failed: " + audio_error;
-      return EmbedResultKind::kInternalError;
-    }
-    impl_->info.audio_last_valid_tokens = soft_tokens;
-    const GemmaAudioInfo &ainfo = impl_->audio->info();
-    impl_->info.audio_state = ainfo.loaded ? "loaded" : "unloaded";
-  } else {
-    if (!impl_->vision_available || impl_->vision == nullptr) {
-      if (error) {
+  }
+  if (need_vision && (!impl_->vision_available || impl_->vision == nullptr)) {
+    if (error) {
+      if (has_video_media) {
+        *error = "video input is not available: this model instance has no vision resources (EmbeddingGemma2Vision.mlpackage "
+                 "with vision_140 and position_embeddings.f16). Start with -m <model-dir> containing the vision pack or "
+                 "pass -mm/--mmproj <path>; text-only requests remain fully available";
+      } else {
         *error = "image input is not available: this model instance has no vision resources (EmbeddingGemma2Vision.mlpackage "
                  "and position_embeddings.f16). Start with -m <model-dir> containing the vision pack or pass -mm/--mmproj "
                  "<path>; text-only requests remain fully available";
       }
-      return EmbedResultKind::kNotImplemented;
     }
-    DecodedImage decoded;
-    std::string decode_error;
-    if (!decode_image_source(request.image, &decoded, &decode_error)) {
-      if (error) *error = "image input rejected: " + decode_error;
-      return EmbedResultKind::kRejected;
-    }
-    std::string vision_error;
-    const bool vision_ok = impl_->vision->encode_image(decoded, &image_tokens, &soft_tokens, &vision_error);
-    if (impl_->idle) {
-      impl_->idle->note_loaded(ModalityIdleController::Resource::kVision, impl_->vision->loaded());
-    }
-    impl_->sync_modality_towers();
-    if (!vision_ok) {
-      if (error) *error = "vision tower failed: " + vision_error;
-      return EmbedResultKind::kInternalError;
-    }
+    return EmbedResultKind::kNotImplemented;
   }
-  if (soft_tokens <= 0 || image_tokens.size() != static_cast<std::size_t>(soft_tokens) * kHiddenSize) {
-    if (error) *error = "tower returned an inconsistent " + modality + " token count";
-    return EmbedResultKind::kInternalError;
+  if (need_audio && (!impl_->audio_available || impl_->audio == nullptr)) {
+    if (error) {
+      *error = "audio input is not available: this model instance has no audio resources ("
+               "EmbeddingGemma2Audio.mlpackage or convertible official audio_tower/embed_audio weights). Start with "
+               "-m <model-dir> containing the audio pack, pass -mm/--mmproj <audio-package-dir>, or use raw official "
+               "safetensors; text and image requests remain available where supported";
+    }
+    return EmbedResultKind::kNotImplemented;
   }
 
+  // Tokenize the canonical shared prompt first so malformed placeholder/media
+  // pairs are rejected before any costly tower inference.
   TokenizeOptions tokenize_options;
   tokenize_options.add_special = true;
   tokenize_options.parse_special = true;
@@ -1861,354 +1881,377 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
     if (error) *error = "tokenizer produced no tokens for the multimodal prompt";
     return EmbedResultKind::kRejected;
   }
-  int placeholders = 0;
   for (const int64_t id : token_ids) {
-    if (id == placeholder_id) ++placeholders;
+
     if (id < 0 || static_cast<std::uint64_t>(id) >= kVocabularySize) {
       if (error) *error = "tokenizer produced an out-of-vocabulary token id";
       return EmbedResultKind::kRejected;
     }
   }
-  if (placeholders != 1) {
-    if (error) {
-      *error = "multimodal prompt must contain exactly one <" + std::string(modality == "audio" ? "|audio|" : "|image|") +
-               "> placeholder (found " + std::to_string(placeholders) + "); only one " + modality +
-               " per flat request is supported in this build";
+  bool present_kind[3] = {false, false, false};
+  for (const MediaWork &work : media) present_kind[static_cast<std::size_t>(work.kind)] = true;
+  const GemmaMediaKind all_kinds[] = {GemmaMediaKind::kImage, GemmaMediaKind::kAudio, GemmaMediaKind::kVideo};
+  for (const GemmaMediaKind kind : all_kinds) {
+    const int64_t marker = gemma_media_placeholder_token_id(kind);
+    int found = 0;
+    for (const int64_t id : token_ids) {
+      if (id == marker) ++found;
     }
-    return EmbedResultKind::kRejected;
+    const bool expected = present_kind[static_cast<std::size_t>(kind)];
+    const std::string marker_text = gemma_media_placeholder_text(kind);
+    const std::string kind_name = gemma_media_kind_name(kind);
+    if (expected && found != 1) {
+      if (error) {
+        *error = "multimodal prompt must contain exactly one " + marker_text + " placeholder for the provided " +
+                 kind_name + " input (found " + std::to_string(found) + ")";
+      }
+      return EmbedResultKind::kRejected;
+    }
+    if (!expected && found != 0) {
+      if (error) {
+        *error = "multimodal prompt contains " + marker_text + " placeholder but no " + kind_name +
+                 " input was provided";
+      }
+      return EmbedResultKind::kRejected;
+    }
   }
-  const std::size_t total_rows =
-      token_ids.size() + static_cast<std::size_t>(soft_tokens) + 1;  // placeholder -> boi + soft + eoi
-  if (total_rows > kImageBucketTokens) {
-    if (error) {
-      *error = "multimodal input is too long: " + std::to_string(total_rows) +
-               " evaluated tokens exceeds the " + std::to_string(kImageBucketTokens) +
-               "-token text bucket supported by this build for " + modality + " input";
+
+  // Encode every media item into its soft-token rows. Image/audio contribute
+  // one block; video contributes one block per sampled frame.
+  const int64_t kAudioBucketTokens = 512;
+  for (MediaWork &work : media) {
+    if (work.kind == GemmaMediaKind::kImage) {
+      DecodedImage decoded;
+      std::string decode_error;
+      if (!decode_image_source(work.source, &decoded, &decode_error)) {
+        if (error) *error = "image input rejected: " + decode_error;
+        return EmbedResultKind::kRejected;
+      }
+      std::vector<float> tokens;
+      int soft_tokens = 0;
+      std::string vision_error;
+      const bool vision_ok = impl_->vision->encode_image(decoded, &tokens, &soft_tokens, &vision_error);
+      if (impl_->idle) impl_->idle->note_loaded(ModalityIdleController::Resource::kVision, impl_->vision->loaded());
+      impl_->sync_modality_towers();
+      if (!vision_ok) {
+        if (error) *error = "vision tower failed: " + vision_error;
+        return EmbedResultKind::kInternalError;
+      }
+      if (soft_tokens <= 0 || tokens.size() != static_cast<std::size_t>(soft_tokens) * kHiddenSize) {
+        if (error) *error = "tower returned an inconsistent image token count";
+        return EmbedResultKind::kInternalError;
+      }
+      work.blocks = 1;
+      work.soft_per_block = soft_tokens;
+      work.soft_tokens = std::move(tokens);
+    } else if (work.kind == GemmaMediaKind::kAudio) {
+      DecodedAudio decoded;
+      std::string decode_error;
+      const bool from_video = work.request_kind == MultimodalMediaKind::kAudioInVideo;
+      const bool decoded_ok = from_video ? decode_video_audio_source(work.source, &decoded, &decode_error)
+                                         : decode_audio_source(work.source, &decoded, &decode_error);
+      if (!decoded_ok) {
+        if (error) *error = std::string(from_video ? "video audio track rejected: " : "audio input rejected: ") + decode_error;
+        return EmbedResultKind::kRejected;
+      }
+      GemmaAudioFeatures features;
+      std::string feature_error;
+      if (!compute_gemma_audio_features(decoded, kAudioBucketTokens, &features, &feature_error)) {
+        if (error) *error = std::string(from_video ? "video audio track rejected: " : "audio input rejected: ") + feature_error;
+        return EmbedResultKind::kRejected;
+      }
+      std::vector<float> tokens;
+      int soft_tokens = 0;
+      std::string audio_error;
+      const bool audio_ok = impl_->audio->encode_audio(features, &tokens, &soft_tokens, &audio_error);
+      if (impl_->idle) impl_->idle->note_loaded(ModalityIdleController::Resource::kAudio, impl_->audio->loaded());
+      impl_->sync_modality_towers();
+      if (!audio_ok) {
+        if (error) *error = "audio tower failed: " + audio_error;
+        return EmbedResultKind::kInternalError;
+      }
+      if (soft_tokens <= 0 || tokens.size() != static_cast<std::size_t>(soft_tokens) * kHiddenSize) {
+        if (error) *error = "tower returned an inconsistent audio token count";
+        return EmbedResultKind::kInternalError;
+      }
+      impl_->info.audio_last_valid_tokens = soft_tokens;
+      const GemmaAudioInfo &ainfo = impl_->audio->info();
+      impl_->info.audio_state = ainfo.loaded ? "loaded" : "unloaded";
+      work.blocks = 1;
+      work.soft_per_block = soft_tokens;
+      work.soft_tokens = std::move(tokens);
+    } else {
+      const auto decode_start = Clock::now();
+      DecodedVideo video;
+      std::string decode_error;
+      if (!decode_video_source(work.source, &video, &decode_error)) {
+        if (error) *error = "video input rejected: " + decode_error;
+        return EmbedResultKind::kRejected;
+      }
+      work.decode_ms = elapsed_ms(decode_start);
+      if (video.frames.empty() || video.frame_indices.size() != video.frames.size()) {
+        if (error) *error = "video decoder returned an inconsistent frame list";
+        return EmbedResultKind::kInternalError;
+      }
+      const DecodedImage &first_frame = video.frames.front();
+      for (const DecodedImage &frame : video.frames) {
+        if (frame.width != first_frame.width || frame.height != first_frame.height) {
+          if (error) *error = "video decoder returned frames with inconsistent dimensions";
+          return EmbedResultKind::kInternalError;
+        }
+      }
+      int target_w = 0;
+      int target_h = 0;
+      std::string size_error;
+      if (!gemma_vision_target_size_for_budget(first_frame.width, first_frame.height, kGemmaVisionVideoMaxSoftTokens,
+                                               &target_w, &target_h, &size_error)) {
+        if (error) *error = "video input rejected: " + size_error;
+        return EmbedResultKind::kRejected;
+      }
+      const int cols = target_w / kGemmaVisionPatchSize;
+      const int rows = target_h / kGemmaVisionPatchSize;
+      if (cols % kGemmaVisionPoolingKernelSize != 0 || rows % kGemmaVisionPoolingKernelSize != 0) {
+        if (error) *error = "video frame size does not produce a valid vision_140 patch grid";
+        return EmbedResultKind::kInternalError;
+      }
+      const int soft_per_frame = (cols * rows) / (kGemmaVisionPoolingKernelSize * kGemmaVisionPoolingKernelSize);
+      if (soft_per_frame <= 0 || soft_per_frame > kGemmaVisionVideoMaxSoftTokens) {
+        if (error) *error = "video frame soft token count exceeds the vision_140 budget";
+        return EmbedResultKind::kInternalError;
+      }
+      const std::size_t frames = video.frames.size();
+      std::vector<std::vector<float>> frame_tokens(frames);
+      std::string vision_error;
+      for (std::size_t i = 0; i < frames; ++i) {
+        int produced_soft_tokens = 0;
+        if (!impl_->vision->encode_video_frame(video.frames[i], &frame_tokens[i], &produced_soft_tokens, &vision_error)) {
+          impl_->sync_modality_towers();
+          if (error) *error = "vision tower failed: " + vision_error;
+          return EmbedResultKind::kInternalError;
+        }
+        if (produced_soft_tokens != soft_per_frame ||
+            frame_tokens[i].size() != static_cast<std::size_t>(soft_per_frame) * kHiddenSize) {
+          if (error) *error = "vision tower returned an inconsistent video token count";
+          return EmbedResultKind::kInternalError;
+        }
+      }
+      impl_->info.video_last_vision_function = kGemmaVisionVideoFunctionName;
+      if (!impl_->vision->video_loaded()) {
+        if (error) *error = "vision_140 reported success without marking the video function loaded";
+        return EmbedResultKind::kInternalError;
+      }
+      const GemmaVisionInfo &video_info = impl_->vision->video_info();
+      if (impl_->idle) impl_->idle->note_loaded(ModalityIdleController::Resource::kVision, true);
+      impl_->info.video_state = "loaded";
+      impl_->info.video_last_preprocess_ms = video_info.last_preprocess_ms;
+      impl_->info.video_last_vision_ms = video_info.last_vision_ms;
+      impl_->info.video_loaded_frames += static_cast<int>(frames);
+      work.video_metadata = video.metadata;
+      work.frame_indices = video.frame_indices;
+      work.preprocess_ms = video_info.last_preprocess_ms;
+      work.vision_ms = video_info.last_vision_ms;
+      work.blocks = static_cast<int>(frames);
+      work.soft_per_block = soft_per_frame;
+      work.soft_tokens.reserve(frames * static_cast<std::size_t>(soft_per_frame) * kHiddenSize);
+      for (const std::vector<float> &tokens : frame_tokens) {
+        work.soft_tokens.insert(work.soft_tokens.end(), tokens.begin(), tokens.end());
+      }
     }
+  }
+  impl_->sync_modality_towers();
+
+  // T38: one shared context budget for every text token, special marker and
+  // media soft token. Raw-safetensors auto mode keeps its generated embed_512
+  // multimodal bucket reachable while explicit -c is still honoured.
+  std::vector<GemmaTextBucket> shared_buckets = impl_->available_text_buckets;
+  std::size_t shared_context_limit = impl_->context_limit;
+  if (impl_->info.raw_safetensors_mode) {
+    bool has_512 = false;
+    for (const GemmaTextBucket &bucket : shared_buckets) {
+      if (bucket.function == "embed_512") has_512 = true;
+    }
+    if (!has_512) {
+      for (const GemmaTextBucket &bucket : gemma_known_text_buckets()) {
+        if (bucket.function == "embed_512") shared_buckets.push_back(bucket);
+      }
+      std::sort(shared_buckets.begin(), shared_buckets.end(),
+                [](const GemmaTextBucket &a, const GemmaTextBucket &b) { return a.tokens < b.tokens; });
+    }
+    if (impl_->configured_ctx_size == 0 && shared_context_limit < 512) shared_context_limit = 512;
+  }
+  std::vector<GemmaMediaGeometry> geometries;
+  geometries.reserve(media.size());
+  MediaWork *work_by_kind[3] = {nullptr, nullptr, nullptr};
+  for (MediaWork &work : media) {
+    geometries.push_back(GemmaMediaGeometry{work.kind, work.soft_per_block, work.blocks});
+    work_by_kind[static_cast<std::size_t>(work.kind)] = &work;
+  }
+  const GemmaSharedContextPlan plan = plan_gemma_shared_context(
+      shared_buckets, shared_context_limit, impl_->allow_truncate, token_ids, geometries);
+  if (!plan.ok) {
+    if (error) *error = plan.error;
     return EmbedResultKind::kRejected;
   }
 
-  // Assemble [bos, text..., <|image>, image soft tokens, <image|>, text..., eos]
-  // into the 512-row inputs_embeds matrix of the multifunction text package.
-  std::vector<float> rows(kImageBucketTokens * kHiddenSize, 0.0f);
+  // Assemble evaluated rows in prompt order: ordinary token embeddings are
+  // scaled by sqrt(hidden); each protected placeholder expands to its paired
+  // begin marker + every media soft token + end marker.
+  std::vector<float> rows(plan.evaluated_rows * kHiddenSize, 0.0f);
   const std::uint16_t *table = impl_->embedding_table;
   const float scale = std::sqrt(static_cast<float>(kHiddenSize));
   std::size_t row = 0;
   auto append_scaled_token = [&](int64_t id) {
     const std::uint16_t *source = table + static_cast<std::size_t>(id) * kHiddenSize;
     float *destination = rows.data() + row * kHiddenSize;
-    for (std::size_t k = 0; k < kHiddenSize; ++k) {
-      destination[k] = bf16_to_float(source[k]) * scale;
-    }
+    for (std::size_t k = 0; k < kHiddenSize; ++k) destination[k] = bf16_to_float(source[k]) * scale;
     ++row;
   };
-  for (const int64_t id : token_ids) {
-    if (id != placeholder_id) {
+  auto append_soft_rows = [&](const float *source, std::size_t count) {
+    if (count == 0) return;
+    std::memcpy(rows.data() + row * kHiddenSize, source, count * kHiddenSize * sizeof(float));
+    row += count;
+  };
+  for (const int64_t id : plan.evaluated_token_ids) {
+    if (id == kGemmaImagePlaceholderTokenId) {
+      MediaWork *work = work_by_kind[static_cast<std::size_t>(GemmaMediaKind::kImage)];
+      if (work == nullptr) {
+        if (error) *error = "internal shared-context image plan mismatch";
+        return EmbedResultKind::kInternalError;
+      }
+      append_scaled_token(kGemmaImageBeginTokenId);
+      append_soft_rows(work->soft_tokens.data(), static_cast<std::size_t>(work->soft_per_block));
+      append_scaled_token(kGemmaImageEndTokenId);
+    } else if (id == kGemmaAudioPlaceholderTokenId) {
+      MediaWork *work = work_by_kind[static_cast<std::size_t>(GemmaMediaKind::kAudio)];
+      if (work == nullptr) {
+        if (error) *error = "internal shared-context audio plan mismatch";
+        return EmbedResultKind::kInternalError;
+      }
+      append_scaled_token(kGemmaAudioBeginTokenId);
+      append_soft_rows(work->soft_tokens.data(), static_cast<std::size_t>(work->soft_per_block));
+      append_scaled_token(kGemmaAudioEndTokenId);
+    } else if (id == kGemmaVideoPlaceholderTokenId) {
+      MediaWork *work = work_by_kind[static_cast<std::size_t>(GemmaMediaKind::kVideo)];
+      if (work == nullptr) {
+        if (error) *error = "internal shared-context video plan mismatch";
+        return EmbedResultKind::kInternalError;
+      }
+      for (int frame = 0; frame < work->blocks; ++frame) {
+        append_scaled_token(kGemmaImageBeginTokenId);
+        append_soft_rows(work->soft_tokens.data() +
+                             static_cast<std::size_t>(frame) * static_cast<std::size_t>(work->soft_per_block) * kHiddenSize,
+                         static_cast<std::size_t>(work->soft_per_block));
+        append_scaled_token(kGemmaImageEndTokenId);
+      }
+    } else {
       append_scaled_token(id);
-      continue;
     }
-    append_scaled_token(begin_id);
-    for (int r = 0; r < soft_tokens; ++r) {
-      const float *source = image_tokens.data() + static_cast<std::size_t>(r) * kHiddenSize;
-      float *destination = rows.data() + row * kHiddenSize;
-      for (std::size_t k = 0; k < kHiddenSize; ++k) destination[k] = source[k];
-      ++row;
-    }
-    append_scaled_token(end_id);
   }
-  if (row != total_rows) {
-    if (error) *error = "internal multimodal sequence assembly mismatch";
+  if (row != plan.evaluated_rows) {
+    if (error) *error = "internal shared-context sequence assembly mismatch";
     return EmbedResultKind::kInternalError;
   }
 
-  @autoreleasepool {
-    const GemmaTextBucket image_bucket{"embed_512", kImageBucketTokens, kImageBucketSlots,
-                                    GemmaBucketKind::kPackedSquare};
-    GAEGemmaCoreMlHolder *bucket_holder = load_gemma_bucket_handle(*impl_, image_bucket, error);
-    if (bucket_holder == nullptr) return EmbedResultKind::kInternalError;
-    if (impl_->idle) {
-      impl_->idle->note_loaded(ModalityIdleController::Resource::kMultimodalText, true);
+  std::vector<float> values;
+  const auto text_start = Clock::now();
+  const EmbedResultKind kind = run_media_rows(plan.bucket, rows, plan.evaluated_rows, &values, error);
+  const double text_ms = elapsed_ms(text_start);
+  if (kind != EmbedResultKind::kOk) return kind;
+  out->values = std::move(values);
+  out->token_count = plan.evaluated_rows;
+  out->original_token_count = plan.original_rows;
+  out->truncated = plan.truncated;
+  out->function_name = plan.bucket.function;
+  out->bucket_tokens = plan.bucket.tokens;
+
+  MediaWork *video_work = work_by_kind[static_cast<std::size_t>(GemmaMediaKind::kVideo)];
+  if (video_work != nullptr) {
+    impl_->info.video_last_text_function = plan.bucket.function;
+    impl_->info.video_last_text_bucket_tokens = plan.bucket.tokens;
+    impl_->info.video_last_frames = video_work->blocks;
+    impl_->info.video_last_soft_tokens_per_frame = video_work->soft_per_block;
+    impl_->info.video_last_decode_ms = video_work->decode_ms;
+    impl_->info.video_last_text_ms = text_ms;
+    std::string indices;
+    for (std::size_t i = 0; i < video_work->frame_indices.size(); ++i) {
+      if (i != 0) indices.push_back(',');
+      indices += std::to_string(video_work->frame_indices[i]);
     }
-    MLModel *bucket_model = bucket_holder.model;
-    if (bucket_model == nil) {
-      if (error) *error = "Core ML function embed_512 is no longer available";
-      return EmbedResultKind::kInternalError;
-    }
-    NSError *alloc_error = nil;
-    MLMultiArray *inputs = [[MLMultiArray alloc] initWithShape:@[@1, @512, @512]
-                                                     dataType:MLMultiArrayDataTypeFloat16
-                                                        error:&alloc_error];
-    MLMultiArray *global_bias = [[MLMultiArray alloc] initWithShape:@[@1, @1, @512, @512]
-                                                          dataType:MLMultiArrayDataTypeFloat16
-                                                             error:&alloc_error];
-    MLMultiArray *local_bias = [[MLMultiArray alloc] initWithShape:@[@1, @1, @512, @512]
-                                                         dataType:MLMultiArrayDataTypeFloat16
-                                                            error:&alloc_error];
-    MLMultiArray *pool = [[MLMultiArray alloc] initWithShape:@[@16, @512]
-                                             dataType:MLMultiArrayDataTypeFloat16
-                                                error:&alloc_error];
-    if (inputs == nil || global_bias == nil || local_bias == nil || pool == nil) {
-      if (error) *error = "cannot allocate Core ML embed_512 input arrays: " + ns_error(alloc_error);
-      return EmbedResultKind::kInternalError;
-    }
-    [inputs getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
-      (void)size;
-      __fp16 *base = static_cast<__fp16 *>(mutableBytes);
-      const NSInteger row_stride = strides[1].integerValue;
-      const NSInteger col_stride = strides[2].integerValue;
-      for (std::size_t r = 0; r < kImageBucketTokens; ++r) {
-        for (std::size_t k = 0; k < kHiddenSize; ++k) {
-          base[static_cast<NSInteger>(r) * row_stride + static_cast<NSInteger>(k) * col_stride] =
-              static_cast<__fp16>(rows[r * kHiddenSize + k]);
-        }
-      }
-    }];
-    auto fill_bias_512 = [&](MLMultiArray *array) {
-      [array getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
-        (void)size;
-        __fp16 *base = static_cast<__fp16 *>(mutableBytes);
-        const NSInteger row_stride = strides[2].integerValue;
-        const NSInteger col_stride = strides[3].integerValue;
-        for (std::size_t i = 0; i < kImageBucketTokens; ++i) {
-          for (std::size_t j = 0; j < kImageBucketTokens; ++j) {
-            base[static_cast<NSInteger>(i) * row_stride + static_cast<NSInteger>(j) * col_stride] =
-                static_cast<__fp16>((i < total_rows && j < total_rows) ? 0.0f : -10000.0f);
-          }
-        }
-      }];
-    };
-    fill_bias_512(global_bias);
-    fill_bias_512(local_bias);
-    [pool getMutableBytesWithHandler:^(void *mutableBytes, NSInteger size, NSArray<NSNumber *> *strides) {
-      (void)size;
-      __fp16 *base = static_cast<__fp16 *>(mutableBytes);
-      const NSInteger row_stride = strides[0].integerValue;
-      const NSInteger col_stride = strides[1].integerValue;
-      const float weight = 1.0f / static_cast<float>(total_rows);
-      for (std::size_t slot = 0; slot < kImageBucketSlots; ++slot) {
-        for (std::size_t j = 0; j < kImageBucketTokens; ++j) {
-          base[static_cast<NSInteger>(slot) * row_stride + static_cast<NSInteger>(j) * col_stride] =
-              static_cast<__fp16>((slot == 0 && j < total_rows) ? weight : 0.0f);
-        }
-      }
-    }];
-    NSDictionary<NSString *, id> *features = @{
-      @"inputs_embeds" : inputs,
-      @"global_bias" : global_bias,
-      @"local_bias" : local_bias,
-      @"pool" : pool
-    };
-    NSError *provider_error = nil;
-    MLDictionaryFeatureProvider *provider = [[MLDictionaryFeatureProvider alloc] initWithDictionary:features
-                                                                                              error:&provider_error];
-    if (provider == nil) {
-      if (error) *error = "cannot build Core ML embed_512 input provider: " + ns_error(provider_error);
-      return EmbedResultKind::kInternalError;
-    }
-    NSError *prediction_error = nil;
-    id<MLFeatureProvider> output = [bucket_model predictionFromFeatures:provider error:&prediction_error];
-    if (output == nil) {
-      if (error) *error = "Core ML embed_512 prediction failed: " + ns_error(prediction_error);
-      return EmbedResultKind::kInternalError;
-    }
-    MLFeatureValue *feature_value = [output featureValueForName:@"embedding"];
-    MLMultiArray *embedding = feature_value.multiArrayValue;
-    if (embedding == nil || embedding.dataType != MLMultiArrayDataTypeFloat32 ||
-        embedding.shape.count != 2 || embedding.shape[0].integerValue != 16 ||
-        embedding.shape[1].integerValue != 768) {
-      if (error) *error = "Core ML embed_512 returned an unexpected embedding feature";
-      return EmbedResultKind::kInternalError;
-    }
-    const NSInteger col_stride = embedding.strides[1].integerValue;
-    std::vector<float> values(kEmbeddingDim, 0.0f);
-    float *value_sink = values.data();
-    [embedding getBytesWithHandler:^(const void *bytes, NSInteger size) {
-      (void)size;
-      const float *base = static_cast<const float *>(bytes);
-      for (std::size_t k = 0; k < kEmbeddingDim; ++k) value_sink[k] = base[k * col_stride];
-    }];
-    double norm_squared = 0.0;
-    for (const float value : values) {
-      if (!std::isfinite(value)) {
-        if (error) *error = "Core ML embed_512 returned a non-finite embedding value";
-        return EmbedResultKind::kInternalError;
-      }
-      norm_squared += static_cast<double>(value) * static_cast<double>(value);
-    }
-    const double norm = std::sqrt(norm_squared);
-    if (!(norm >= 0.9 && norm <= 1.1)) {
-      if (error) {
-        char buffer[96];
-        std::snprintf(buffer, sizeof(buffer), "%.6f", norm);
-        *error = std::string("Core ML embed_512 output is not L2-normalized (norm ") + buffer + ")";
-      }
-      return EmbedResultKind::kInternalError;
-    }
-    out->values = std::move(values);
-    out->token_count = total_rows;
-    return EmbedResultKind::kOk;
+    std::fprintf(stderr,
+                 "%s: gemma video encode: source_frames=%d source_fps=%.6f source_duration_ms=%.3f frame_indices=[%s] "
+                 "sampled_frames=%d vision_function=%s soft_tokens_per_frame=%d token_rows=%zu text_function=%s "
+                 "text_bucket_tokens=%zu decode_ms=%.3f preprocess_ms=%.3f vision_ms=%.3f text_ms=%.3f\n",
+                 "ghost-ane-embed", video_work->video_metadata.total_frames, video_work->video_metadata.fps,
+                 video_work->video_metadata.duration_seconds * 1000.0, indices.c_str(), video_work->blocks,
+                 kGemmaVisionVideoFunctionName, video_work->soft_per_block, plan.evaluated_rows,
+                 plan.bucket.function.c_str(), plan.bucket.tokens, video_work->decode_ms,
+                 video_work->preprocess_ms, video_work->vision_ms, text_ms);
   }
+  if (media.size() > 1 || plan.truncated) {
+    std::string modalities;
+    for (const MediaWork &work : media) {
+      if (!modalities.empty()) modalities.push_back('+');
+      switch (work.request_kind) {
+        case MultimodalMediaKind::kImage:
+          modalities += "image";
+          break;
+        case MultimodalMediaKind::kAudio:
+          modalities += "audio";
+          break;
+        case MultimodalMediaKind::kVideo:
+          modalities += "video";
+          break;
+        case MultimodalMediaKind::kAudioInVideo:
+          modalities += "audio_in_video";
+          break;
+      }
+    }
+    std::fprintf(stderr,
+                 "%s: gemma shared media encode: modalities=%s original_token_rows=%zu evaluated_token_rows=%zu "
+                 "text_rows_dropped=%zu text_function=%s text_bucket_tokens=%zu truncated=%s\n",
+                 "ghost-ane-embed", modalities.c_str(), plan.original_rows, plan.evaluated_rows,
+                 plan.text_rows_dropped, plan.bucket.function.c_str(), plan.bucket.tokens,
+                 plan.truncated ? "true" : "false");
+  }
+  return EmbedResultKind::kOk;
 }
 
-
-EmbedResultKind GemmaEmbeddingEngine::run_token_rows(const std::vector<float> &rows, std::size_t row_count,
-                                                      std::vector<float> *values, std::string *function_out,
-                                                      std::size_t *bucket_tokens_out, std::string *error) const {
+EmbedResultKind GemmaEmbeddingEngine::run_media_rows(const GemmaTextBucket &bucket, const std::vector<float> &rows,
+                                                     std::size_t row_count, std::vector<float> *values,
+                                                     std::string *error) const {
   if (impl_ == nullptr || impl_->tokenizer == nullptr || impl_->embedding_table == nullptr ||
       !impl_->has_loaded_buckets()) {
     if (error) *error = "embedding engine is not loaded";
     return EmbedResultKind::kInternalError;
   }
   if (row_count == 0 || rows.size() != row_count * kHiddenSize) {
-    if (error) *error = "internal text-row assembly mismatch";
+    if (error) *error = "internal shared-context row assembly mismatch";
     return EmbedResultKind::kInternalError;
   }
-  if (row_count > 8192) {
-    if (error) *error = "video input is too long: " + std::to_string(row_count) +
-                        " evaluated tokens exceeds the 8192-token long sequence supported by this build";
-    return EmbedResultKind::kRejected;
+  if (row_count > bucket.tokens) {
+    if (error) *error = "internal shared-context row count exceeds bucket capacity for " + bucket.function;
+    return EmbedResultKind::kInternalError;
   }
-
-  // kind 0: embed_S (S <= 1280, packed-layout inputs); kind 1: windowed
-  // packing winp1536/2048 (single sequence in slot 0); kind 2: windowed long
-  // single-sequence winl3072..8192 (constant 2^-10 pooling weight).
-  int kind = 0;
-  std::size_t tokens = 0;
-  std::size_t slots = 0;
-  std::string function_name;
-  if (row_count <= 1280) {
-    const std::size_t candidates[] = {64, 128, 256, 512, 768, 1024, 1280};
-    for (const std::size_t candidate : candidates) {
-      if (candidate >= row_count) {
-        tokens = candidate;
-        break;
-      }
-    }
-    slots = std::max<std::size_t>(8, tokens / 32);
-    function_name = "embed_" + std::to_string(tokens);
-  } else if (row_count <= 1536) {
-    kind = 1;
-    tokens = 1536;
-    slots = 48;
-    function_name = "winp1536_b512";
-  } else if (row_count <= 2048) {
-    kind = 1;
-    tokens = 2048;
-    slots = 64;
-    function_name = "winp2048_b512";
-  } else {
-    kind = 2;
-    const std::size_t long_sizes[] = {3072, 4096, 6144, 8192};
-    for (const std::size_t candidate : long_sizes) {
-      if (candidate >= row_count) {
-        tokens = candidate;
-        break;
-      }
-    }
-    if (tokens == 0) {
-      if (error) *error = "video input is too long: " + std::to_string(row_count) +
-                          " evaluated tokens exceeds the 8192-token long sequence supported by this build";
-      return EmbedResultKind::kRejected;
-    }
-    slots = 1;
-    function_name = "winl" + std::to_string(tokens) + "_b512";
-  }
-  if (function_out) *function_out = function_name;
-  if (bucket_tokens_out) *bucket_tokens_out = tokens;
-
   @autoreleasepool {
-    MLModel *model = nil;
-    {
-      std::lock_guard<std::mutex> bucket_lock(impl_->bucket_mutex);
-      const auto existing = impl_->bucket_handles.find(function_name);
-      if (existing != impl_->bucket_handles.end() && existing->second != nullptr) {
-        GAEGemmaCoreMlHolder *holder = (__bridge GAEGemmaCoreMlHolder *)existing->second;
-        model = holder.model;
-      } else {
-        MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
-        configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
-        configuration.functionName = [NSString stringWithUTF8String:function_name.c_str()];
-        configuration.modelDisplayName = [NSString stringWithFormat:@"GhostAneEmbed Gemma %s", function_name.c_str()];
-        std::string load_error;
-        model = load_model_from_compiled([NSString stringWithUTF8String:impl_->info.compiled_model_path.c_str()],
-                                         configuration, &load_error);
-        if (model == nil) {
-          if (error) *error = "cannot load Core ML function " + function_name + " for video input: " + load_error;
-          return EmbedResultKind::kInternalError;
-        }
-        GAEGemmaCoreMlHolder *holder = [[GAEGemmaCoreMlHolder alloc] init];
-        holder.model = model;
-        impl_->bucket_handles[function_name] = (__bridge_retained void *)holder;
-        std::fprintf(stderr,
-                     "%s: gemma text bucket lazy-loaded: state=loaded function=%s profile=fp16 "
-                     "compute_units=cpuAndNeuralEngine bucket_tokens=%zu slots=%zu artifact=%s\n",
-                     "ghost-ane-embed", function_name.c_str(), tokens, slots,
-                     impl_->info.compiled_model_path.c_str());
-      }
+    GAEGemmaCoreMlHolder *bucket_holder = load_gemma_bucket_handle(*impl_, bucket, error);
+    if (bucket_holder == nullptr) return EmbedResultKind::kInternalError;
+    if (impl_->idle && bucket.function == "embed_512") {
+      impl_->idle->note_loaded(ModalityIdleController::Resource::kMultimodalText, true);
     }
+    MLModel *model = bucket_holder.model;
     if (model == nil) {
-      if (error) *error = "Core ML text function " + function_name + " is no longer available";
+      if (error) *error = "Core ML text function " + bucket.function + " is no longer available";
       return EmbedResultKind::kInternalError;
     }
-    MLModelDescription *description = model.modelDescription;
-    std::string description_error;
-    bool compatible = false;
-    if (kind == 0) {
-      compatible =
-          check_multi_array_feature(description.inputDescriptionsByName[@"inputs_embeds"], "inputs_embeds",
-                                    {1, static_cast<NSInteger>(tokens), 512}, MLMultiArrayDataTypeFloat16,
-                                    &description_error) &&
-          check_multi_array_feature(description.inputDescriptionsByName[@"global_bias"], "global_bias",
-                                    {1, 1, static_cast<NSInteger>(tokens), static_cast<NSInteger>(tokens)},
-                                    MLMultiArrayDataTypeFloat16, &description_error) &&
-          check_multi_array_feature(description.inputDescriptionsByName[@"local_bias"], "local_bias",
-                                    {1, 1, static_cast<NSInteger>(tokens), static_cast<NSInteger>(tokens)},
-                                    MLMultiArrayDataTypeFloat16, &description_error) &&
-          check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool",
-                                    {static_cast<NSInteger>(slots), static_cast<NSInteger>(tokens)},
-                                    MLMultiArrayDataTypeFloat16, &description_error) &&
-          check_multi_array_feature(description.outputDescriptionsByName[@"embedding"], "embedding",
-                                    {static_cast<NSInteger>(slots), 768}, MLMultiArrayDataTypeFloat32,
-                                    &description_error);
-    } else if (kind == 1) {
-      compatible =
-          check_multi_array_feature(description.inputDescriptionsByName[@"inputs_embeds"], "inputs_embeds",
-                                    {1, static_cast<NSInteger>(tokens), 512}, MLMultiArrayDataTypeFloat16,
-                                    &description_error) &&
-          check_multi_array_feature(description.inputDescriptionsByName[@"band_bias"], "band_bias",
-                                    {1, 1, static_cast<NSInteger>(tokens), 1536}, MLMultiArrayDataTypeFloat16,
-                                    &description_error) &&
-          check_multi_array_feature(description.inputDescriptionsByName[@"global_bias"], "global_bias",
-                                    {1, 1, static_cast<NSInteger>(tokens), static_cast<NSInteger>(tokens)},
-                                    MLMultiArrayDataTypeFloat16, &description_error) &&
-          check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool",
-                                    {static_cast<NSInteger>(slots), static_cast<NSInteger>(tokens)},
-                                    MLMultiArrayDataTypeFloat16, &description_error) &&
-          check_multi_array_feature(description.outputDescriptionsByName[@"embedding"], "embedding",
-                                    {static_cast<NSInteger>(slots), 768}, MLMultiArrayDataTypeFloat32,
-                                    &description_error);
-    } else {
-      compatible =
-          check_multi_array_feature(description.inputDescriptionsByName[@"inputs_embeds"], "inputs_embeds",
-                                    {1, static_cast<NSInteger>(tokens), 512}, MLMultiArrayDataTypeFloat16,
-                                    &description_error) &&
-          check_multi_array_feature(description.inputDescriptionsByName[@"band_bias"], "band_bias",
-                                    {1, 1, static_cast<NSInteger>(tokens), 1536}, MLMultiArrayDataTypeFloat16,
-                                    &description_error) &&
-          check_multi_array_feature(description.inputDescriptionsByName[@"key_bias"], "key_bias",
-                                    {1, 1, 1, static_cast<NSInteger>(tokens)}, MLMultiArrayDataTypeFloat16,
-                                    &description_error) &&
-          check_multi_array_feature(description.inputDescriptionsByName[@"pool"], "pool",
-                                    {1, static_cast<NSInteger>(tokens)}, MLMultiArrayDataTypeFloat16,
-                                    &description_error) &&
-          check_multi_array_feature(description.outputDescriptionsByName[@"embedding"], "embedding", {1, 768},
-                                    MLMultiArrayDataTypeFloat32, &description_error);
-    }
-    if (!compatible) {
-      if (error) *error = description_error;
-      return EmbedResultKind::kInternalError;
-    }
-
+    const std::size_t tokens = bucket.tokens;
+    const std::size_t slots = bucket.slots;
+    // kind 0: embed_S (S <= 1280, packed-layout inputs); kind 1: windowed
+    // packing winp1536/2048 (single sequence in slot 0); kind 2: windowed long
+    // single-sequence winl3072..8192 (constant 2^-10 pooling weight).
+    const int kind = bucket.kind == GemmaBucketKind::kPackedSquare
+                         ? 0
+                         : (bucket.kind == GemmaBucketKind::kPackedWindow ? 1 : 2);
+    const std::string &function_name = bucket.function;
     NSError *alloc_error = nil;
     const NSInteger s = static_cast<NSInteger>(tokens);
     const NSInteger n = static_cast<NSInteger>(row_count);
@@ -2424,135 +2467,128 @@ EmbedResultKind GemmaEmbeddingEngine::run_token_rows(const std::vector<float> &r
 }
 
 
-EmbedResultKind GemmaEmbeddingEngine::embed_video(const MultimodalRequest &request, EmbeddingVector *out,
-                                                  std::string *error) const {
-  constexpr int64_t kVideoTokenId = 258884;  // <|video|> placeholder / soft token id
+EmbedResultKind GemmaEmbeddingEngine::embed_images(const MultimodalRequest &request, EmbeddingVector *out,
+                                                   std::string *error) const {
+  constexpr int64_t kImageTokenId = 258880;  // <|image|> placeholder
   constexpr int64_t kBoiTokenId = 255999;    // <|image>
   constexpr int64_t kEoiTokenId = 258882;    // <image|>
-  constexpr std::size_t kMaxVideoRows = 8192;
-  if (impl_ == nullptr || impl_->tokenizer == nullptr || impl_->embedding_table == nullptr) {
-    if (error) *error = "embedding engine is not loaded";
-    return EmbedResultKind::kInternalError;
-  }
-  if (!impl_->vision_available || impl_->vision == nullptr) {
-    if (error) {
-      *error = "video input is not available: this model instance has no vision resources (EmbeddingGemma2Vision.mlpackage "
-               "with vision_140 and position_embeddings.f16). Start with -m <model-dir> containing the vision pack or "
-               "pass -mm/--mmproj <path>; text-only requests remain fully available";
-    }
-    return EmbedResultKind::kNotImplemented;
-  }
-  std::optional<ModalityIdleController::Lease> media_lease;
-  if (impl_->idle) media_lease.emplace(impl_->idle->lock_media());
+  constexpr std::size_t kImageMinBucketTokens = 512;
   using Clock = std::chrono::steady_clock;
   auto elapsed_ms = [](Clock::time_point start) {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
   };
-  const auto decode_start = Clock::now();
-  DecodedVideo video;
-  std::string decode_error;
-  if (!decode_video_source(request.video, &video, &decode_error)) {
-    if (error) *error = "video input rejected: " + decode_error;
-    return EmbedResultKind::kRejected;
-  }
-  const double decode_ms = elapsed_ms(decode_start);
-  if (video.frames.empty() || video.frame_indices.size() != video.frames.size()) {
-    if (error) *error = "video decoder returned an inconsistent frame list";
+  if (impl_ == nullptr || impl_->tokenizer == nullptr || !impl_->has_loaded_buckets() ||
+      impl_->embedding_table == nullptr) {
+    if (error) *error = "embedding engine is not loaded";
     return EmbedResultKind::kInternalError;
   }
-
+  std::vector<std::string> sources = request.images;
+  if (sources.empty() && !request.image.empty()) sources.push_back(request.image);
+  if (sources.empty()) {
+    if (error) *error = "image input rejected: request contains no image source";
+    return EmbedResultKind::kRejected;
+  }
+  std::optional<ModalityIdleController::Lease> media_lease;
+  if (impl_->idle) media_lease.emplace(impl_->idle->lock_media());
+  if (!impl_->vision_available || impl_->vision == nullptr) {
+    if (error) {
+      *error = "image input is not available: this model instance has no vision resources (EmbeddingGemma2Vision.mlpackage "
+               "and position_embeddings.f16). Start with -m <model-dir> containing the vision pack or pass -mm/--mmproj "
+               "<path>; text-only requests remain fully available";
+    }
+    return EmbedResultKind::kNotImplemented;
+  }
   TokenizeOptions tokenize_options;
   tokenize_options.add_special = true;
   tokenize_options.parse_special = true;
   const std::vector<int64_t> token_ids = impl_->tokenizer->encode(request.text, tokenize_options);
   if (token_ids.empty()) {
-    if (error) *error = "tokenizer produced no tokens for the video prompt";
+    if (error) *error = "tokenizer produced no tokens for the multimodal prompt";
     return EmbedResultKind::kRejected;
   }
   int placeholders = 0;
   for (const int64_t id : token_ids) {
-    if (id == kVideoTokenId) ++placeholders;
+    if (id == kImageTokenId) ++placeholders;
     if (id < 0 || static_cast<std::uint64_t>(id) >= kVocabularySize) {
       if (error) *error = "tokenizer produced an out-of-vocabulary token id";
       return EmbedResultKind::kRejected;
     }
   }
-  if (placeholders != 1) {
+  if (placeholders != static_cast<int>(sources.size())) {
     if (error) {
-      *error = "video prompt must contain exactly one <|video|> placeholder (found " + std::to_string(placeholders) +
-               "); only one video per flat request is supported in this build";
+      *error = "multimodal prompt must contain exactly " + std::to_string(sources.size()) +
+               " <|image|> placeholder" + (sources.size() == 1 ? "" : "s") + " (found " + std::to_string(placeholders) +
+               ") so every image maps to its own position in order";
     }
     return EmbedResultKind::kRejected;
   }
-
-  const DecodedImage &first_frame = video.frames.front();
-  for (const DecodedImage &frame : video.frames) {
-    if (frame.width != first_frame.width || frame.height != first_frame.height) {
-      if (error) *error = "video decoder returned frames with inconsistent dimensions";
+  std::vector<std::vector<float>> encoded_tokens(sources.size());
+  std::vector<int> soft_tokens_per_image(sources.size(), 0);
+  double preprocess_ms = 0.0;
+  double vision_ms = 0.0;
+  for (std::size_t i = 0; i < sources.size(); ++i) {
+    DecodedImage decoded;
+    std::string decode_error;
+    if (!decode_image_source(sources[i], &decoded, &decode_error)) {
+      if (error) {
+        *error = sources.size() == 1 ? "image input rejected: " + decode_error
+                                     : "image input rejected: image at index " + std::to_string(i) + ": " + decode_error;
+      }
+      return EmbedResultKind::kRejected;
+    }
+    std::string vision_error;
+    const bool vision_ok =
+        impl_->vision->encode_image(decoded, &encoded_tokens[i], &soft_tokens_per_image[i], &vision_error);
+    if (impl_->idle) {
+      impl_->idle->note_loaded(ModalityIdleController::Resource::kVision, impl_->vision->loaded());
+    }
+    impl_->sync_modality_towers();
+    if (!vision_ok) {
+      if (error) *error = "vision tower failed: " + vision_error;
+      return EmbedResultKind::kInternalError;
+    }
+    const GemmaVisionInfo &vision_info = impl_->vision->info();
+    preprocess_ms += vision_info.last_preprocess_ms;
+    vision_ms += vision_info.last_vision_ms;
+    const int soft_tokens = soft_tokens_per_image[i];
+    if (soft_tokens <= 0 || encoded_tokens[i].size() != static_cast<std::size_t>(soft_tokens) * kHiddenSize) {
+      if (error) *error = "tower returned an inconsistent image token count";
       return EmbedResultKind::kInternalError;
     }
   }
-  int target_w = 0;
-  int target_h = 0;
-  std::string size_error;
-  if (!gemma_vision_target_size_for_budget(first_frame.width, first_frame.height, kGemmaVisionVideoMaxSoftTokens,
-                                           &target_w, &target_h, &size_error)) {
-    if (error) *error = "video input rejected: " + size_error;
-    return EmbedResultKind::kRejected;
+  std::size_t total_rows = token_ids.size();
+  for (const int soft_tokens : soft_tokens_per_image) {
+    const std::size_t added = static_cast<std::size_t>(soft_tokens) + 1;
+    if (total_rows > std::numeric_limits<std::size_t>::max() - added) {
+      if (error) *error = "image input is too long: evaluated token count overflows";
+      return EmbedResultKind::kRejected;
+    }
+    total_rows += added;
   }
-  const int cols = target_w / kGemmaVisionPatchSize;
-  const int rows = target_h / kGemmaVisionPatchSize;
-  if (cols % kGemmaVisionPoolingKernelSize != 0 || rows % kGemmaVisionPoolingKernelSize != 0) {
-    if (error) *error = "video frame size does not produce a valid vision_140 patch grid";
-    return EmbedResultKind::kInternalError;
-  }
-  const int soft_per_frame = (cols * rows) / (kGemmaVisionPoolingKernelSize * kGemmaVisionPoolingKernelSize);
-  if (soft_per_frame <= 0 || soft_per_frame > kGemmaVisionVideoMaxSoftTokens) {
-    if (error) *error = "video frame soft token count exceeds the vision_140 budget";
-    return EmbedResultKind::kInternalError;
-  }
-  const std::size_t frames = video.frames.size();
-  if (token_ids.empty()) {
-    if (error) *error = "tokenizer produced no tokens for the video prompt";
-    return EmbedResultKind::kRejected;
-  }
-  const std::size_t total_rows = token_ids.size() - 1 + frames * static_cast<std::size_t>(soft_per_frame + 2);
-  if (total_rows > kMaxVideoRows) {
+  std::size_t effective_limit = impl_->context_limit;
+  if (impl_->info.raw_safetensors_mode && impl_->configured_ctx_size == 0 && effective_limit < 512) effective_limit = 512;
+  if (total_rows > effective_limit) {
     if (error) {
-      *error = "video input is too long: " + std::to_string(total_rows) +
+      *error = "image input is too long: " + std::to_string(total_rows) +
+               " evaluated tokens exceeds the configured " + std::to_string(effective_limit) +
+               "-token context limit (max 8192 tokens supported by this build)";
+    }
+    return EmbedResultKind::kRejected;
+  }
+  const GemmaTextBucket *selected = nullptr;
+  for (const GemmaTextBucket &bucket : gemma_known_text_buckets()) {
+    if (bucket.tokens >= std::max(total_rows, kImageMinBucketTokens)) {
+      selected = &bucket;
+      break;
+    }
+  }
+  if (selected == nullptr) {
+    if (error) {
+      *error = "image input is too long: " + std::to_string(total_rows) +
                " evaluated tokens exceeds the 8192-token long sequence supported by this build";
     }
     return EmbedResultKind::kRejected;
   }
-
-  std::vector<std::vector<float>> frame_tokens(frames);
-  std::string vision_error;
-  for (std::size_t i = 0; i < frames; ++i) {
-    int produced_soft_tokens = 0;
-    if (!impl_->vision->encode_video_frame(video.frames[i], &frame_tokens[i], &produced_soft_tokens, &vision_error)) {
-      if (error) *error = "vision tower failed: " + vision_error;
-      return EmbedResultKind::kInternalError;
-    }
-    if (produced_soft_tokens != soft_per_frame ||
-        frame_tokens[i].size() != static_cast<std::size_t>(soft_per_frame) * kHiddenSize) {
-      if (error) *error = "vision tower returned an inconsistent video token count";
-      return EmbedResultKind::kInternalError;
-    }
-  }
-  impl_->info.video_last_vision_function = kGemmaVisionVideoFunctionName;
-  if (!impl_->vision->video_loaded()) {
-    if (error) *error = "vision_140 reported success without marking the video function loaded";
-    return EmbedResultKind::kInternalError;
-  }
-  if (impl_->idle) {
-    impl_->idle->note_loaded(ModalityIdleController::Resource::kVision, true);
-  }
-  const GemmaVisionInfo &video_info = impl_->vision->video_info();
-  impl_->info.video_state = "loaded";
-  impl_->info.video_last_preprocess_ms = video_info.last_preprocess_ms;
-  impl_->info.video_last_vision_ms = video_info.last_vision_ms;
-  impl_->info.video_loaded_frames += static_cast<int>(frames);
-
   std::vector<float> input_rows(total_rows * kHiddenSize, 0.0f);
   const std::uint16_t *table = impl_->embedding_table;
   const float scale = std::sqrt(static_cast<float>(kHiddenSize));
@@ -2563,58 +2599,48 @@ EmbedResultKind GemmaEmbeddingEngine::embed_video(const MultimodalRequest &reque
     for (std::size_t k = 0; k < kHiddenSize; ++k) destination[k] = bf16_to_float(source[k]) * scale;
     ++row;
   };
+  std::size_t image_index = 0;
   for (const int64_t id : token_ids) {
-    if (id != kVideoTokenId) {
+    if (id != kImageTokenId) {
       append_scaled_token(id);
       continue;
     }
-    for (std::size_t f = 0; f < frames; ++f) {
-      append_scaled_token(kBoiTokenId);
-      for (int r = 0; r < soft_per_frame; ++r) {
-        const float *source = frame_tokens[f].data() + static_cast<std::size_t>(r) * kHiddenSize;
-        float *destination = input_rows.data() + row * kHiddenSize;
-        std::memcpy(destination, source, kHiddenSize * sizeof(float));
-        ++row;
-      }
-      append_scaled_token(kEoiTokenId);
+    append_scaled_token(kBoiTokenId);
+    const int soft_tokens = soft_tokens_per_image[image_index];
+    for (int r = 0; r < soft_tokens; ++r) {
+      const float *source = encoded_tokens[image_index].data() + static_cast<std::size_t>(r) * kHiddenSize;
+      float *destination = input_rows.data() + row * kHiddenSize;
+      std::memcpy(destination, source, kHiddenSize * sizeof(float));
+      ++row;
     }
+    append_scaled_token(kEoiTokenId);
+    ++image_index;
   }
-  if (row != total_rows) {
-    if (error) *error = "internal video sequence assembly mismatch";
+  if (row != total_rows || image_index != sources.size()) {
+    if (error) *error = "internal multi-image sequence assembly mismatch";
     return EmbedResultKind::kInternalError;
   }
-
   std::vector<float> values;
-  std::string text_function;
-  std::size_t text_bucket = 0;
   const auto text_start = Clock::now();
-  const EmbedResultKind text_kind =
-      run_token_rows(input_rows, total_rows, &values, &text_function, &text_bucket, error);
+  const EmbedResultKind text_kind = run_media_rows(*selected, input_rows, total_rows, &values, error);
   const double text_ms = elapsed_ms(text_start);
   if (text_kind != EmbedResultKind::kOk) return text_kind;
-  impl_->info.video_last_text_function = text_function;
-  impl_->info.video_last_text_bucket_tokens = text_bucket;
-  impl_->info.video_last_frames = static_cast<int>(frames);
-  impl_->info.video_last_soft_tokens_per_frame = soft_per_frame;
-  impl_->info.video_last_decode_ms = decode_ms;
-  impl_->info.video_last_text_ms = text_ms;
-
-  std::string indices;
-  for (std::size_t i = 0; i < video.frame_indices.size(); ++i) {
-    if (i != 0) indices.push_back(',');
-    indices += std::to_string(video.frame_indices[i]);
+  std::string soft_list;
+  for (std::size_t i = 0; i < soft_tokens_per_image.size(); ++i) {
+    if (i != 0) soft_list.push_back(',');
+    soft_list += std::to_string(soft_tokens_per_image[i]);
   }
   std::fprintf(stderr,
-               "%s: gemma video encode: source_frames=%d source_fps=%.6f source_duration_ms=%.3f frame_indices=[%s] "
-               "sampled_frames=%zu vision_function=%s soft_tokens_per_frame=%d token_rows=%zu text_function=%s "
-               "text_bucket_tokens=%zu decode_ms=%.3f preprocess_ms=%.3f vision_ms=%.3f text_ms=%.3f\n",
-               "ghost-ane-embed", video.metadata.total_frames, video.metadata.fps,
-               video.metadata.duration_seconds * 1000.0, indices.c_str(), frames, kGemmaVisionVideoFunctionName,
-               soft_per_frame, total_rows, text_function.c_str(), text_bucket, decode_ms,
-               video_info.last_preprocess_ms, video_info.last_vision_ms, text_ms);
+               "%s: gemma image encode: images=%zu vision_function=%s soft_tokens=[%s] token_rows=%zu "
+               "text_function=%s text_bucket_tokens=%zu preprocess_ms=%.3f vision_ms=%.3f text_ms=%.3f\n",
+               "ghost-ane-embed", sources.size(), kGemmaVisionFunctionName, soft_list.c_str(), total_rows,
+               selected->function.c_str(), selected->tokens, preprocess_ms, vision_ms, text_ms);
   out->values = std::move(values);
   out->token_count = total_rows;
+  out->original_token_count = total_rows;
+  out->truncated = false;
+  out->function_name = selected->function;
+  out->bucket_tokens = selected->tokens;
   return EmbedResultKind::kOk;
 }
-
 }  // namespace ghostane
