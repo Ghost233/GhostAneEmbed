@@ -366,8 +366,11 @@ Service spawn_service(const std::string &exe, const std::string &model_dir, cons
   Service service;
   service.port = reserve_free_port();
   service.output_path = tmp_dir + "/service-" + label + "-" + std::to_string(service.port) + ".log";
+  // T24 default is now the model maximum (32768); this T25a suite pins its
+  // historical exact-64/boundary-66 token contract with explicit -c 64.
   const std::vector<std::string> args = {"-m", model_dir, "--host", "127.0.0.1", "--port",
-                                         std::to_string(service.port), "--cache-dir", cache_dir};
+                                         std::to_string(service.port), "--cache-dir", cache_dir,
+                                         "-c", "64"};
   std::vector<std::string> env_storage;
   for (char **item = environ; item != nullptr && *item != nullptr; ++item) {
     const std::string entry = *item;

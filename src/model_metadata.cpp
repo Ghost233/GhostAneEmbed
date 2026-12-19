@@ -139,6 +139,13 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
   body += ",\"underlying_model\":" + json::quote(metadata.model);
   body += ",\"owned_by\":\"ghostane\"";
   body += ",\"context_length\":" + std::to_string(metadata.context_length);
+  // Every model reports its effective -c limit and real maximum, plus the
+  // explicit truncation policy. WeMM uses this without Gemma length_buckets;
+  // Gemma keeps its bucket list below.
+  body += ",\"max_context_length\":" + std::to_string(metadata.max_context_length);
+  body += ",\"allow_truncate\":";
+  body += metadata.allow_truncate ? "true" : "false";
+  body += ",\"truncation_policy\":" + json::quote(metadata.allow_truncate ? "explicit-truncate-to-context-limit" : "reject-overlong");
   body += ",\"modalities\":[";
   for (std::size_t i = 0; i < metadata.modalities.size(); ++i) {
     if (i != 0) body += ",";
@@ -204,7 +211,6 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
   body += ",\"function\":" + json::quote(metadata.function_name);
   body += ",\"bucket_tokens\":" + std::to_string(metadata.bucket_tokens);
   if (!metadata.length_buckets.empty()) {
-    body += ",\"max_context_length\":" + std::to_string(metadata.max_context_length);
     body += ",\"length_buckets\":[";
     for (std::size_t i = 0; i < metadata.length_buckets.size(); ++i) {
       const ModelLengthBucket &bucket = metadata.length_buckets[i];
@@ -213,9 +219,6 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
               ",\"slots\":" + std::to_string(bucket.slots) + ",\"schedule\":" + json::quote(bucket.schedule) + "}";
     }
     body += "]";
-    body += ",\"allow_truncate\":";
-    body += metadata.allow_truncate ? "true" : "false";
-    body += ",\"truncation_policy\":" + json::quote(metadata.allow_truncate ? "explicit-truncate-to-context-limit" : "reject-overlong");
   }
   body += ",\"weight_source_sha256\":" + json::quote(metadata.weight_source_sha256);
   body += ",\"weight_source_files\":{";

@@ -80,6 +80,7 @@ add_library(ghostane_core STATIC
   src/wemm_chunk_check.cpp
   src/wemm_embedding.cpp
   src/wemm_gdn.cpp
+  src/wemm_long_context.cpp
   src/wemm_gguf_source.cpp
   src/wemm_mlx_source.cpp
   src/wemm_model.cpp
@@ -269,6 +270,20 @@ if(BUILD_TESTING)
       "${WEMM_REFERENCE_DIR}")
   set_tests_properties(wemm_serving PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # T24 long-context service black-box tests use the real private ANE service.
+  set(T24_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/t24_reference/references/WeMM-Embedding-Omni-0.9B-long-text")
+  set(GHOSTANE_T24_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for T24 WeMM long-context blackbox tests")
+  add_executable(wemm_long_context_blackbox_tests tests/wemm_long_context_blackbox_tests.cpp)
+  target_link_libraries(wemm_long_context_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_long_context_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_long_context_blackbox
+    COMMAND wemm_long_context_blackbox_tests
+      $<TARGET_FILE:ghost-ane-embed>
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+      "${T24_REFERENCE_DIR}"
+      "$<IF:$<BOOL:${GHOSTANE_T24_CACHE_DIR}>,${GHOSTANE_T24_CACHE_DIR},$ENV{GHOSTANE_T24_CACHE_DIR}>")
+  set_tests_properties(wemm_long_context_blackbox PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
+
   add_executable(wemm_task_blackbox_tests tests/wemm_task_blackbox_tests.cpp)
   target_link_libraries(wemm_task_blackbox_tests PRIVATE ghostane_core)
   target_compile_options(wemm_task_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -336,6 +351,11 @@ if(BUILD_TESTING)
   target_link_libraries(cli_long_text_tests PRIVATE ghostane_core)
   target_compile_options(cli_long_text_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME cli_long_text COMMAND cli_long_text_tests)
+
+  add_executable(wemm_long_context_tests tests/wemm_long_context_tests.cpp)
+  target_link_libraries(wemm_long_context_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_long_context_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_long_context COMMAND wemm_long_context_tests)
 
   add_executable(gemma_text_buckets_tests tests/gemma_text_buckets_tests.cpp)
   target_link_libraries(gemma_text_buckets_tests PRIVATE ghostane_core)

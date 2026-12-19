@@ -1241,6 +1241,15 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   std::string body;
   body.reserve(192 + output_vectors.size() * 48 + output_vectors.size() * requested_dimensions * 14);
   body += "{\"model\":" + json::quote(response_model);
+  if (native_bf16_prefix_mrl) {
+    // T24 WeMM: expose the real effective context, model maximum and explicit
+    // truncation policy on every embedding response (single and batch).
+    body += ",\"context_length\":" + std::to_string(metadata.context_length);
+    body += ",\"max_context_length\":" + std::to_string(metadata.max_context_length);
+    body += ",\"allow_truncate\":";
+    body += metadata.allow_truncate ? "true" : "false";
+    body += ",\"truncation_policy\":" + json::quote(metadata.allow_truncate ? "explicit-truncate-to-context-limit" : "reject-overlong");
+  }
   body += ",\"dimensions\":" + std::to_string(requested_dimensions);
   body += ",\"normalization\":" + json::quote(metadata.normalization);
   body += ",\"requested_quant\":" +
@@ -1297,7 +1306,20 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       }
       body += number;
     }
-    body += "]}";
+    body += "]";
+    const EmbeddingVector &item_result = results[item];
+    if (native_bf16_prefix_mrl &&
+        (item_result.chunk_count != 0 || item_result.original_token_count != 0 ||
+         item_result.truncated || !item_result.function_name.empty())) {
+      body += ",\"truncated\":";
+      body += item_result.truncated ? "true" : "false";
+      body += ",\"original_tokens\":" +
+              std::to_string(item_result.original_token_count != 0 ? item_result.original_token_count
+                                                                   : item_result.token_count);
+      body += ",\"evaluated_tokens\":" + std::to_string(item_result.token_count);
+      body += ",\"chunks\":" + std::to_string(item_result.chunk_count);
+    }
+    body += "}";
   }
   body += "]}";
   return HttpResponse{200, "application/json", body};

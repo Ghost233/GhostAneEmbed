@@ -1491,6 +1491,7 @@ void WemmAneModel::forward_short(const std::vector<int> &input_ids, std::vector<
       unpack_after += t.unpack_total_ms;
     }
     stats->token_count = L;
+    stats->sequence_chunks = 1;
     stats->ane_layers = s.config.num_hidden_layers;
     const int activation_evaluations =
         s.quant_mode == AneQuantMode::kW8A8 ? static_cast<int>(s.kernels.size()) : 0;
