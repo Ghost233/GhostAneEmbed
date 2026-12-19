@@ -11,10 +11,43 @@
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <algorithm>
 
 #include "json_dom.h"
 
 namespace ghostane {
+
+namespace {
+
+float float16_bits_to_float(std::uint16_t bits) {
+  const std::uint32_t sign = static_cast<std::uint32_t>(bits & 0x8000u) << 16;
+  const std::uint32_t exponent = (bits >> 10) & 0x1fu;
+  const std::uint32_t mantissa = bits & 0x3ffu;
+  std::uint32_t out_bits = 0;
+  if (exponent == 0) {
+    if (mantissa == 0) {
+      out_bits = sign;
+    } else {
+      std::uint32_t m = mantissa;
+      int exp = -14;
+      while ((m & 0x400u) == 0) {
+        m <<= 1;
+        --exp;
+      }
+      m &= 0x3ffu;
+      out_bits = sign | (static_cast<std::uint32_t>(exp + 127) << 23) | (m << 13);
+    }
+  } else if (exponent == 0x1fu) {
+    out_bits = sign | 0x7f800000u | (mantissa << 13);
+  } else {
+    out_bits = sign | ((exponent - 15 + 127) << 23) | (mantissa << 13);
+  }
+  float value = 0.0f;
+  std::memcpy(&value, &out_bits, sizeof(value));
+  return value;
+}
+
+}  // namespace
 
 SafetensorsFile::~SafetensorsFile() { reset(); }
 
@@ -124,6 +157,14 @@ const SafetensorInfo &SafetensorsFile::info(const std::string &name) const {
   return it->second;
 }
 
+std::vector<std::string> SafetensorsFile::names() const {
+  std::vector<std::string> out;
+  out.reserve(tensors_.size());
+  for (const auto &entry : tensors_) out.push_back(entry.first);
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
 const std::uint8_t *SafetensorsFile::data_ptr(const SafetensorInfo &info) const {
   return mapping_ + data_start_ + info.offset;
 }
@@ -145,6 +186,12 @@ std::vector<float> SafetensorsFile::to_float32(const std::string &name) const {
   } else if (t.dtype == "F32") {
     if (t.nbytes != count * 4) throw std::runtime_error("F32 size mismatch for " + name);
     std::memcpy(out.data(), src, count * 4);
+  } else if (t.dtype == "F16") {
+    if (t.nbytes != count * 2) throw std::runtime_error("F16 size mismatch for " + name);
+    for (std::size_t i = 0; i < count; ++i) {
+      const std::uint16_t bits = static_cast<std::uint16_t>(src[i * 2] | (src[i * 2 + 1] << 8));
+      out[i] = float16_bits_to_float(bits);
+    }
   } else {
     throw std::runtime_error("unsupported tensor dtype '" + t.dtype + "' for " + name);
   }
@@ -169,6 +216,12 @@ std::vector<float> SafetensorsFile::row_to_float32(const std::string &name, std:
     }
   } else if (t.dtype == "F32") {
     std::memcpy(out.data(), src + static_cast<std::size_t>(row) * cols * 4, cols * 4);
+  } else if (t.dtype == "F16") {
+    const std::uint8_t *row_ptr = src + static_cast<std::size_t>(row) * cols * 2;
+    for (std::size_t i = 0; i < cols; ++i) {
+      const std::uint16_t bits = static_cast<std::uint16_t>(row_ptr[i * 2] | (row_ptr[i * 2 + 1] << 8));
+      out[i] = float16_bits_to_float(bits);
+    }
   } else {
     throw std::runtime_error("unsupported tensor dtype '" + t.dtype + "' for " + name);
   }

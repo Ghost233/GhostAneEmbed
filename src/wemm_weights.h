@@ -30,9 +30,13 @@ class SafetensorsFile {
 
   bool contains(const std::string &name) const { return tensors_.count(name) != 0; }
   const SafetensorInfo &info(const std::string &name) const;
+  // Names of all non-metadata tensors in the mapped header (sorted).
+  std::vector<std::string> names() const;
 
-  // Decodes BF16 (or F32) tensor into FP32 row-major values. BF16 -> FP32 is
-  // an exact widening, matching the official reference's float32 model.
+  // Decodes BF16, F32 or F16 tensor into FP32 row-major values. BF16 -> FP32
+  // is an exact widening, matching the official reference's float32 model;
+  // F16 is widened exactly by the shared conversion used by MLX affine
+  // high-precision tensors.
   std::vector<float> to_float32(const std::string &name) const;
   // Decodes one row of a 2-D BF16/F32 tensor directly without materializing
   // the whole matrix (used for the mmap-backed token embedding lookup).

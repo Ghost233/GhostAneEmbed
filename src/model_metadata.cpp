@@ -30,6 +30,12 @@ std::string index_signature_preimage(const ModelMetadata &metadata, std::size_t 
                           "|normalization=" + metadata.normalization +
                           "|weight_source_sha256=" + metadata.weight_source_sha256 +
                           "|profile=" + metadata.profile + "|compute_units=" + metadata.compute_units;
+  // T27: legacy default sources (Gemma fp16 ML Program / WeMM BF16) keep the
+  // exact v1 preimage. Non-default sources such as MLX affine packages append
+  // source_dtype so BF16 and MLX sources never share an IndexSignature.
+  if (metadata.model == "wemm-embedding-omni-0.9b" && metadata.source_dtype.rfind("mlx-affine-", 0) == 0) {
+    preimage += "|source_dtype=" + metadata.source_dtype;
+  }
   // T28: original (the default) keeps the exact v1 preimage for compatibility.
   // Explicit fp16 appends requested_quant, so original and fp16 signatures
   // never collide even though both resolve to the same effective fp16 profile.

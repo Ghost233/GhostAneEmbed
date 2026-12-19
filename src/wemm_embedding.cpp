@@ -18,6 +18,7 @@
 #include "json_dom.h"
 #include "wemm_tokenizer.h"
 #include "wemm_audio.h"
+#include "wemm_mlx_source.h"
 #include "wemm_task_prompt.h"
 #include "wemm_vision.h"
 #include "wemm_weights.h"
@@ -98,13 +99,31 @@ bool validate_wemm_model_directory(const std::string &model_dir, std::string *er
                   std::string(name) + "' in '" + model_dir + "'");
     }
   }
+  WemmConfig config;
   try {
-    (void)load_wemm_config(model_dir);
+    config = load_wemm_config(model_dir);
   } catch (const std::exception &e) {
     return fail(std::string("invalid WeMM model configuration: ") + e.what());
   }
   try {
-    (void)SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    const SafetensorsFile weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    std::string inventory_error;
+    if (wemm_mlx_config_present(model_dir)) {
+      WemmMlxQuantizationPlan plan;
+      std::string plan_error;
+      if (!wemm_mlx_load_plan(model_dir, &plan, &plan_error)) {
+        return fail("invalid WeMM MLX affine quantization config: " + plan_error);
+      }
+      const WemmWeightSource source(weights, plan);
+      if (!source.validate_mlx_inventory(config, &inventory_error)) {
+        return fail("invalid MLX affine WeMM source: " + inventory_error);
+      }
+    } else {
+      const WemmWeightSource source(weights);
+      if (!source.validate_dense_inventory(config, &inventory_error)) {
+        return fail("invalid WeMM safetensors source: " + inventory_error);
+      }
+    }
   } catch (const std::exception &e) {
     return fail(std::string("read-only WeMM safetensors source rejected: ") + e.what());
   }
@@ -186,7 +205,8 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.info.requested_quant = quant_policy.requested_quant;
   s.info.source_dtype = prepare.source_dtype;
   s.info.effective_profile = quant_policy.effective_profile;
-  s.info.weight_conversion = quant_policy.weight_conversion;
+  s.info.weight_conversion =
+      prepare.weight_conversion.empty() ? quant_policy.weight_conversion : prepare.weight_conversion;
   if (s.tokenizer.embedding_token_id() != cfg.embedding_token_id) {
     return fail("tokenizer <embedding> id " + std::to_string(s.tokenizer.embedding_token_id()) +
                 " does not match config embedding_token_id " + std::to_string(cfg.embedding_token_id));
@@ -287,7 +307,7 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   s.metadata.requested_quant = quant_policy.requested_quant;
   s.metadata.source_dtype = prepare.source_dtype;
   s.metadata.effective_profile = quant_policy.effective_profile;
-  s.metadata.weight_conversion = quant_policy.weight_conversion;
+  s.metadata.weight_conversion = s.info.weight_conversion;
   s.metadata.function_name = "wemm_ane_24l_64";
   s.metadata.bucket_tokens = static_cast<std::size_t>(kWemmShortBucketTokens);
   const std::string config_sha = sha256_file(options.model_dir + "/config.json");
