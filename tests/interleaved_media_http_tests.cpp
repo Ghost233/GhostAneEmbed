@@ -29,6 +29,7 @@ class FakeInterleavedBackend final : public ghostane::EmbeddingBackend {
   const std::string &model_name() const override { return name_; }
   const ghostane::ModelMetadata &metadata() const override { return metadata_; }
   bool supports_interleaved_media() const override { return interleaved; }
+  bool supports_ordered_message_audio() const override { return interleaved || ordered_message_audio; }
   ghostane::EmbedResultKind embed_raw_text(const std::string &text, ghostane::EmbeddingVector *out,
                                            std::string *error) const override {
     ++text_calls;
@@ -56,6 +57,7 @@ class FakeInterleavedBackend final : public ghostane::EmbeddingBackend {
   std::string name_ = "embeddinggemma-2";
   ghostane::ModelMetadata metadata_ = make_metadata();
   bool interleaved = true;
+  bool ordered_message_audio = false;
   mutable int multimodal_calls = 0;
   mutable int text_calls = 0;
   mutable ghostane::MultimodalRequest last;
@@ -205,6 +207,77 @@ void test_messages_interleaving_and_batches() {
         "message roles join text pieces in order and keep media placeholders at their part positions");
 }
 
+void test_ordered_message_audio_without_full_interleaving() {
+  std::printf("\n[Gemma-like backend: ordered audio messages without arbitrary media interleaving]\n");
+  FakeInterleavedBackend backend;
+  backend.interleaved = false;
+  backend.ordered_message_audio = true;
+
+  auto r = post(R"({"messages":[{"role":"user","content":[{"type":"audio","audio":"/tmp/a.wav"},{"type":"text","text":"steady tone"}]}]})", &backend);
+  check(r.status == 200 && backend.multimodal_calls == 1 && backend.text_calls == 0 &&
+            backend.last.text == "<|audio|> steady tone" && backend.last.media.size() == 1 &&
+            backend.last.media[0].kind == MultimodalMediaKind::kAudio && backend.last.media[0].source == "/tmp/a.wav" &&
+            backend.last.audio == "/tmp/a.wav",
+        "audio-capable non-interleaved backend accepts audio-first messages group as one ordered sample");
+  const std::string audio_first_body = r.body;
+
+  r = post(R"({"messages":[{"role":"user","content":[{"type":"text","text":"steady tone"},{"type":"audio","audio":"/tmp/a.wav"}]}]})", &backend);
+  check(r.status == 200 && backend.last.text == "steady tone <|audio|>" && backend.last.media.size() == 1 &&
+            backend.last.media[0].kind == MultimodalMediaKind::kAudio && backend.last.audio == "/tmp/a.wav",
+        "swapping text and audio parts swaps canonical placeholder position while carrying the ordered media item");
+
+  r = post(R"({"messages":[{"role":"user","content":[{"type":"text","text":"before"},{"type":"image","image":"/tmp/a.png"},{"type":"text","text":"between"},{"type":"audio","audio":"/tmp/a.wav"},{"type":"text","text":"after"}]}]})", &backend);
+  check(r.status == 200 && backend.last.text == "before <|image|> between <|audio|> after" &&
+            backend.last.media.size() == 2 && backend.last.media[0].kind == MultimodalMediaKind::kImage &&
+            backend.last.media[0].source == "/tmp/a.png" && backend.last.media[1].kind == MultimodalMediaKind::kAudio &&
+            backend.last.media[1].source == "/tmp/a.wav" && backend.last.images == std::vector<std::string>({"/tmp/a.png"}) &&
+            backend.last.audio == "/tmp/a.wav",
+        "ordered image/audio/text message parts carry both media items in exact placeholder order");
+
+  r = post(R"({"messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"UklGRg==","format":"wav"}},{"type":"text","text":"plus tone"}]}]})", &backend);
+  check(r.status == 200 && backend.last.text == "<|audio|> plus tone" && backend.last.media.size() == 1 &&
+            backend.last.media[0].source == "data:audio/wav;base64,UklGRg==",
+        "OpenAI input_audio data+format is converted to an offline data URI in ordered messages");
+
+  r = post(R"({"messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"image","image":"/tmp/a.png"},{"type":"text","text":"y"},{"type":"image","image":"/tmp/b.png"}]}]})", &backend);
+  check(r.status == 200 && backend.last.text == "x <|image|> y <|image|>" &&
+            backend.last.images == std::vector<std::string>({"/tmp/a.png", "/tmp/b.png"}) && backend.last.media.empty(),
+        "pure multi-image messages keep the legacy ordered image list without claiming shared mixed-media support");
+
+  backend.multimodal_calls = 0;
+  backend.text_calls = 0;
+  backend.requests.clear();
+  backend.seen_texts.clear();
+  r = post(R"({"messages":[[{"role":"user","content":[{"type":"audio","audio":"/tmp/a.wav"},{"type":"text","text":"first"}]}],[{"role":"user","content":"plain group"}],[{"role":"user","content":[{"type":"text","text":"third"},{"type":"audio","audio":"/tmp/a.wav"}]}]]})", &backend);
+  check(r.status == 200 && backend.multimodal_calls == 2 && backend.text_calls == 1 &&
+            backend.requests.size() == 2 && backend.requests[0].text == "<|audio|> first" &&
+            backend.requests[1].text == "third <|audio|>" && backend.seen_texts == std::vector<std::string>({"plain group"}) &&
+            contains(r.body, "\"index\":0") && contains(r.body, "\"index\":1") && contains(r.body, "\"index\":2") &&
+            contains(r.body, "\"prompt_tokens\":300"),
+        "nested ordered audio messages evaluate each group independently and return vectors in input order");
+
+  const int calls = backend.multimodal_calls;
+  const int text_calls = backend.text_calls;
+  r = post(R"({"messages":[{"role":"user","content":[{"type":"audio","audio":"https://example.com/a.wav"}]}]})", &backend);
+  check(r.status == 400 && contains(r.body, "remote") && contains(r.body, "never downloads") &&
+            backend.multimodal_calls == calls && backend.text_calls == text_calls,
+        "remote audio message URL is rejected before backend dispatch");
+  r = post(R"({"messages":[{"role":"user","content":[{"type":"audio","audio":"file:///tmp/a.wav"}]}]})", &backend);
+  check(r.status == 400 && contains(r.body, "scheme") && backend.multimodal_calls == calls,
+        "non-offline file URI audio message is rejected before backend dispatch");
+  r = post(R"({"input":"plain","messages":[{"role":"user","content":[{"type":"audio","audio":"/tmp/a.wav"}]}]})", &backend);
+  check(r.status == 400 && contains(r.body, "mutually exclusive") && backend.multimodal_calls == calls &&
+            backend.text_calls == text_calls,
+        "mixing input and audio messages is rejected before backend dispatch");
+  r = post(R"({"messages":[{"role":"user","content":[{"type":"audio","audio":"/tmp/a.wav"},{"type":"text","text":"<|image|>"}]}]})", &backend);
+  check(r.status == 400 && contains(r.body, "placeholder") && contains(r.body, "image") &&
+            backend.multimodal_calls == calls,
+        "audio message with unmatched image placeholder is rejected before backend dispatch");
+  auto recovered = post(R"({"messages":[{"role":"user","content":[{"type":"audio","audio":"/tmp/a.wav"},{"type":"text","text":"steady tone"}]}]})", &backend);
+  check(recovered.status == 200 && recovered.body == audio_first_body,
+        "valid ordered audio message recovers byte-identically after rejections");
+}
+
 void test_rejections_and_recovery() {
   std::printf("\n[rejections before backend and recovery]\n");
   FakeInterleavedBackend backend;
@@ -275,6 +348,7 @@ int main() {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   test_flat_ordered_interleaving();
   test_messages_interleaving_and_batches();
+  test_ordered_message_audio_without_full_interleaving();
   test_rejections_and_recovery();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;

@@ -15,8 +15,21 @@ struct SafetensorInfo {
   std::size_t nbytes = 0;
 };
 
-// Read-only memory-mapped safetensors file. The source file is opened O_RDONLY
-// and mapped PROT_READ; it is never written or modified.
+// Describes a single-file (model.safetensors) or multi-shard
+// (model.safetensors.index.json + shard files) safetensors checkpoint layout.
+struct SafetensorsLayout {
+  bool is_sharded = false;
+  std::string index_file;                // empty if single-file; "model.safetensors.index.json" if sharded
+  std::vector<std::string> shard_files;  // sorted unique relative filenames
+};
+
+// Resolves a model directory's safetensors layout read-only, rejecting empty
+// weight_map, path traversal, absolute shard paths, and missing shard files.
+bool resolve_safetensors_layout(const std::string &model_dir, SafetensorsLayout *out,
+                                std::string *error);
+
+// Read-only memory-mapped safetensors source (single file or multi-shard index).
+// Source files are opened O_RDONLY and mapped PROT_READ; never modified.
 class SafetensorsFile {
  public:
   SafetensorsFile() = default;
@@ -27,11 +40,12 @@ class SafetensorsFile {
   SafetensorsFile &operator=(SafetensorsFile &&other) noexcept;
 
   static SafetensorsFile open_readonly(const std::string &path);
+  static SafetensorsFile open_model_dir_readonly(const std::string &model_dir);
 
   bool contains(const std::string &name) const { return tensors_.count(name) != 0; }
   std::vector<std::string> tensor_names() const;
   const SafetensorInfo &info(const std::string &name) const;
-  // Names of all non-metadata tensors in the mapped header (sorted).
+  // Names of all non-metadata tensors across all mapped shards (sorted).
   std::vector<std::string> names() const;
 
   // Decodes BF16, F32 or F16 tensor into FP32 row-major values. BF16 -> FP32
@@ -52,18 +66,28 @@ class SafetensorsFile {
   RawTensorView raw_view(const std::string &name) const;
 
  private:
-  void reset();
-  const std::uint8_t *data_ptr(const SafetensorInfo &info) const;
+  struct Shard {
+    int fd = -1;
+    const std::uint8_t *mapping = nullptr;
+    std::size_t file_bytes = 0;
+    std::size_t data_start = 0;
+  };
 
-  int fd_ = -1;
-  const std::uint8_t *mapping_ = nullptr;
-  std::size_t file_bytes_ = 0;
-  std::size_t data_start_ = 0;
+  void reset();
+  const std::uint8_t *data_ptr(const std::string &name, const SafetensorInfo &info) const;
+
+  std::vector<Shard> shards_;
   std::unordered_map<std::string, SafetensorInfo> tensors_;
+  std::unordered_map<std::string, std::size_t> tensor_shards_;
 };
 
 // SHA-256 helpers; return lowercase hex.
 std::string sha256_file(const std::string &path);
 std::string sha256_bytes(const std::string &data);
+// Single-file returns raw sha256_file(model.safetensors) for 0.9B cache compat.
+// Multi-shard hashes index + all sorted shard files deterministically.
+std::string wemm_safetensors_weights_sha256(
+    const std::string &model_dir, const SafetensorsLayout &layout,
+    std::vector<std::pair<std::string, std::string>> *per_file);
 
 }  // namespace ghostane

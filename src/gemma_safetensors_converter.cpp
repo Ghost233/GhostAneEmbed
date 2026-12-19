@@ -428,39 +428,21 @@ std::uint16_t float32_to_bfloat16_bits(float value) {
   return static_cast<std::uint16_t>(bits >> 16);
 }
 
-bool convert_safetensors_tensor_to_fp16(const SafetensorsFile &file, const std::string &name,
-                                        const std::vector<std::int64_t> &expected_shape,
-                                        std::vector<std::uint16_t> *bits,
-                                        GemmaWeightStats *stats, std::string *error) {
+bool encode_gemma_fp16_tensor(const std::string &name, const std::string &source_dtype,
+                              const std::vector<float> &values, std::vector<std::uint16_t> *bits,
+                              GemmaWeightStats *stats, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error != nullptr) *error = message;
     return false;
   };
-  SafetensorInfo info;
-  try {
-    info = file.info(name);
-  } catch (const std::exception &) {
-    return fail("missing tensor '" + name + "' in model.safetensors");
-  }
-  if (info.dtype != "BF16" && info.dtype != "F32") {
-    return fail("tensor '" + name + "' has unsupported dtype '" + info.dtype + "' (expected BF16 or F32)");
-  }
-  if (info.shape != expected_shape) {
-    return fail("tensor '" + name + "' shape mismatch: found " + shape_string(info.shape) +
-                ", expected " + shape_string(expected_shape));
-  }
-  std::vector<float> values;
-  try {
-    values = file.to_float32(name);
-  } catch (const std::exception &e) {
-    return fail("cannot decode tensor '" + name + "': " + e.what());
-  }
   GemmaWeightStats local;
   GemmaWeightStats &s = stats != nullptr ? *stats : local;
   ++s.weight_tensors;
   s.weight_elements += values.size();
-  if (info.dtype == "BF16") {
+  if (source_dtype == "BF16") {
     ++s.bf16_tensors;
+  } else if (source_dtype == "F16") {
+    ++s.f16_tensors;
   } else {
     ++s.f32_tensors;
   }
@@ -501,6 +483,36 @@ bool convert_safetensors_tensor_to_fp16(const SafetensorsFile &file, const std::
   }
   if (error != nullptr) error->clear();
   return true;
+}
+
+bool convert_safetensors_tensor_to_fp16(const SafetensorsFile &file, const std::string &name,
+                                        const std::vector<std::int64_t> &expected_shape,
+                                        std::vector<std::uint16_t> *bits,
+                                        GemmaWeightStats *stats, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  SafetensorInfo info;
+  try {
+    info = file.info(name);
+  } catch (const std::exception &) {
+    return fail("missing tensor '" + name + "' in model.safetensors");
+  }
+  if (info.dtype != "BF16" && info.dtype != "F32") {
+    return fail("tensor '" + name + "' has unsupported dtype '" + info.dtype + "' (expected BF16 or F32)");
+  }
+  if (info.shape != expected_shape) {
+    return fail("tensor '" + name + "' shape mismatch: found " + shape_string(info.shape) +
+                ", expected " + shape_string(expected_shape));
+  }
+  std::vector<float> values;
+  try {
+    values = file.to_float32(name);
+  } catch (const std::exception &e) {
+    return fail("cannot decode tensor '" + name + "': " + e.what());
+  }
+  return encode_gemma_fp16_tensor(name, info.dtype, values, bits, stats, error);
 }
 
 namespace {

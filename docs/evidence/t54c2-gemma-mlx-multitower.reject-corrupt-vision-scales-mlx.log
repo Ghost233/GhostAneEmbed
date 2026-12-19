@@ -1,0 +1,1 @@
+ghost-ane-embed: '/Volumes/外挂/cache/gemma-mlx-media/corrupt-vision-scales-mlx': invalid EmbeddingGemma 2 MLX vision source: MLX affine tensor 'vision_tower.encoder.layers.0.self_attn.q_proj.linear.scales' contains non-finite value(s)

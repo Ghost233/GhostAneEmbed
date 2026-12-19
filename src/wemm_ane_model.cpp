@@ -414,8 +414,19 @@ struct WemmAneModel::Impl {
   bool identity_prehashed = false;
   std::string prehashed_config_sha;
   std::string prehashed_weights_sha;
+  std::vector<std::pair<std::string, std::string>> prehashed_weight_files;
   double prehashed_weights_hash_ms = 0.0;
 
+  SafetensorsLayout weights_layout;
+  struct SourceFileStat {
+    std::string rel_path;
+    std::uintmax_t bytes = 0;
+    long long mtime_ns = 0;
+    long long mtime_sec() const { return mtime_ns / 1000000000LL; }
+    long long mtime_nsec() const { return mtime_ns % 1000000000LL; }
+  };
+  std::vector<SourceFileStat> source_file_stats;
+  std::vector<std::pair<std::string, std::string>> source_weight_files;
   SafetensorsFile weights;
   std::unique_ptr<gguf::MappedModel> gguf_weights;
   std::unique_ptr<WemmWeightSource> source;
@@ -484,6 +495,7 @@ struct WemmAneModel::Impl {
     const double lookup_start = now_ms();
     cache_root = wemm_ane_cache_root(cache_dir_option, quant_mode);
     const bool gguf_source = source != nullptr && source->is_gguf();
+    const bool sharded = !gguf_source && weights_layout.is_sharded;
     const std::string weights_path = gguf_source ? model_dir : model_dir + "/model.safetensors";
     // A GGUF text pack embeds its config metadata in the single read-only file,
     // so config_sha256 is the same content hash as weights_sha256 for that source.
@@ -491,11 +503,64 @@ struct WemmAneModel::Impl {
                      ? prehashed_config_sha
                      : (gguf_source ? sha256_file(weights_path) : sha256_file(model_dir + "/config.json"));
     model_real = canonical_path(model_dir);
-    if (!stat_regular(weights_path, &weights_bytes, &weights_mtime_ns)) {
+    source_file_stats.clear();
+    if (sharded) {
+      std::vector<std::string> rels;
+      rels.push_back(weights_layout.index_file);
+      for (const std::string &s : weights_layout.shard_files) rels.push_back(s);
+      std::sort(rels.begin(), rels.end());
+      rels.erase(std::unique(rels.begin(), rels.end()), rels.end());
+      weights_bytes = 0;
+      weights_mtime_ns = 0;
+      for (const std::string &rel : rels) {
+        SourceFileStat st_entry;
+        st_entry.rel_path = rel;
+        if (!stat_regular(model_dir + "/" + rel, &st_entry.bytes, &st_entry.mtime_ns)) {
+          cache_status = "disabled_unreadable_source";
+          cache_lookup_ms = now_ms() - lookup_start;
+          return;
+        }
+        weights_bytes += st_entry.bytes;
+        if (st_entry.mtime_ns > weights_mtime_ns) weights_mtime_ns = st_entry.mtime_ns;
+        source_file_stats.push_back(std::move(st_entry));
+      }
+    } else if (!stat_regular(weights_path, &weights_bytes, &weights_mtime_ns)) {
       cache_status = "disabled_unreadable_source";
       cache_lookup_ms = now_ms() - lookup_start;
       return;
     }
+    auto source_files_match = [&](const Json &obj, bool require_sha,
+                                  std::vector<std::pair<std::string, std::string>> *loaded_shas) -> bool {
+      if (!sharded) return true;
+      const Json *arr = obj.find("source_files");
+      if (arr == nullptr || !arr->is_array() || arr->as_array().size() != source_file_stats.size()) {
+        return false;
+      }
+      if (loaded_shas != nullptr) loaded_shas->clear();
+      for (std::size_t i = 0; i < source_file_stats.size(); ++i) {
+        const Json &item = arr->as_array()[i];
+        if (!item.is_object()) return false;
+        const Json *f = item.find("file");
+        const Json *b = item.find("bytes");
+        const Json *ms = item.find("mtime_sec");
+        const Json *mn = item.find("mtime_nsec");
+        if (f == nullptr || !f->is_string() || f->as_string() != source_file_stats[i].rel_path ||
+            b == nullptr || !b->is_number() ||
+            static_cast<std::uintmax_t>(b->as_int64()) != source_file_stats[i].bytes ||
+            ms == nullptr || !ms->is_number() ||
+            static_cast<long long>(ms->as_number()) != source_file_stats[i].mtime_sec() ||
+            mn == nullptr || !mn->is_number() ||
+            static_cast<long long>(mn->as_number()) != source_file_stats[i].mtime_nsec()) {
+          return false;
+        }
+        if (require_sha) {
+          const Json *sh = item.find("sha256");
+          if (sh == nullptr || !sh->is_string() || sh->as_string().empty()) return false;
+          if (loaded_shas != nullptr) loaded_shas->emplace_back(f->as_string(), sh->as_string());
+        }
+      }
+      return true;
+    };
     // Request mode is part of the index file name, cache key and manifest: the
     // original and explicit fp16 entries are independent even when a cache root
     // is shared.
@@ -539,17 +604,21 @@ struct WemmAneModel::Impl {
             int_is("weights_mtime_sec", weights_mtime_sec()) &&
             int_is("weights_mtime_nsec", weights_mtime_nsec()) && sha_field != nullptr && sha_field->is_string() &&
             key_field != nullptr && key_field->is_string() && !key_field->as_string().empty() &&
-            int_is("kernel_count", static_cast<long long>(specs.size())) && w8a8_index_ok) {
+            int_is("kernel_count", static_cast<long long>(specs.size())) && w8a8_index_ok &&
+            source_files_match(index, false, nullptr)) {
           const std::string key = key_field->as_string();
           const std::string recorded_sha = sha_field->as_string();
           const std::string dir = cache_root + "/" + key;
           std::string manifest_text;
           if (read_text_file(dir + "/manifest.json", &manifest_text)) {
             const Json manifest = Json::parse(manifest_text);
+            std::vector<std::pair<std::string, std::string>> loaded_shas;
             if (manifest_matches(manifest, key, config_sha, recorded_sha, weights_bytes,
-                                 weights_mtime_sec(), weights_mtime_nsec(), dir, specs, cache_spec, source_dtype)) {
+                                 weights_mtime_sec(), weights_mtime_nsec(), dir, specs, cache_spec, source_dtype) &&
+                source_files_match(manifest, true, &loaded_shas)) {
               cache_key = key;
               weights_sha = recorded_sha;
+              source_weight_files = std::move(loaded_shas);
               cache_dir_path = dir;
               cache_hit = true;
               cache_enabled = true;
@@ -579,7 +648,11 @@ struct WemmAneModel::Impl {
     const double hash_start = now_ms();
     if (identity_prehashed && !prehashed_weights_sha.empty()) {
       weights_sha = prehashed_weights_sha;
+      source_weight_files = prehashed_weight_files;
       weights_hash_ms = 0.0;
+    } else if (sharded) {
+      weights_sha = wemm_safetensors_weights_sha256(model_dir, weights_layout, &source_weight_files);
+      weights_hash_ms = now_ms() - hash_start;
     } else {
       weights_sha = sha256_file(weights_path);
       weights_hash_ms = now_ms() - hash_start;
@@ -629,6 +702,21 @@ struct WemmAneModel::Impl {
     manifest.set("weights_bytes", Json(static_cast<long long>(weights_bytes)));
     manifest.set("weights_mtime_sec", Json(weights_mtime_sec()));
     manifest.set("weights_mtime_nsec", Json(weights_mtime_nsec()));
+    if (!source_file_stats.empty()) {
+      Json sf_arr = Json::array();
+      for (std::size_t i = 0; i < source_file_stats.size(); ++i) {
+        Json item = Json::object();
+        item.set("file", Json(source_file_stats[i].rel_path));
+        item.set("bytes", Json(static_cast<long long>(source_file_stats[i].bytes)));
+        item.set("mtime_sec", Json(source_file_stats[i].mtime_sec()));
+        item.set("mtime_nsec", Json(source_file_stats[i].mtime_nsec()));
+        if (i < source_weight_files.size() && source_weight_files[i].first == source_file_stats[i].rel_path) {
+          item.set("sha256", Json(source_weight_files[i].second));
+        }
+        sf_arr.push(std::move(item));
+      }
+      manifest.set("source_files", std::move(sf_arr));
+    }
     manifest.set("layers", Json(prepare.layers));
     manifest.set("gdn_layers", Json(prepare.gdn_layers));
     manifest.set("full_attention_layers", Json(prepare.full_attention_layers));
@@ -739,6 +827,18 @@ struct WemmAneModel::Impl {
     index.set("weights_bytes", Json(static_cast<long long>(weights_bytes)));
     index.set("weights_mtime_sec", Json(weights_mtime_sec()));
     index.set("weights_mtime_nsec", Json(weights_mtime_nsec()));
+    if (!source_file_stats.empty()) {
+      Json sf_arr = Json::array();
+      for (const SourceFileStat &st_entry : source_file_stats) {
+        Json item = Json::object();
+        item.set("file", Json(st_entry.rel_path));
+        item.set("bytes", Json(static_cast<long long>(st_entry.bytes)));
+        item.set("mtime_sec", Json(st_entry.mtime_sec()));
+        item.set("mtime_nsec", Json(st_entry.mtime_nsec()));
+        sf_arr.push(std::move(item));
+      }
+      index.set("source_files", std::move(sf_arr));
+    }
     index.set("cache_key", Json(cache_key));
     index.set("kernel_count", Json(prepare.kernel_count));
     if (source != nullptr && source->is_gguf()) index.set("source_kind", Json("gguf"));
@@ -1139,6 +1239,7 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
     s.identity_prehashed = true;
     s.prehashed_config_sha = source_identity->config_sha256;
     s.prehashed_weights_sha = source_identity->weights_sha256;
+    s.prehashed_weight_files = source_identity->weight_files;
     s.prehashed_weights_hash_ms = source_identity->weights_hash_ms;
   }
   // T26: a regular file argument is a self-contained WeMM GGUF text pack
@@ -1194,7 +1295,11 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
       throw std::runtime_error("WeMM GGUF text pack rejected: " + inventory_error);
     }
   } else {
-    s.weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    std::string layout_error;
+    if (!resolve_safetensors_layout(model_dir, &s.weights_layout, &layout_error)) {
+      throw std::runtime_error("WeMM weights layout rejected: " + layout_error);
+    }
+    s.weights = SafetensorsFile::open_model_dir_readonly(model_dir);
     std::string source_error;
     s.source = WemmWeightSource::open(model_dir, s.weights, &source_error);
     if (!s.source) throw std::runtime_error("WeMM weight source rejected: " + source_error);
@@ -1237,6 +1342,7 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   s.prepare.cache_key = s.cache_key;
   s.prepare.cache_dir = s.cache_dir_path;
   s.prepare.source_weights_sha256 = s.weights_sha;
+  s.prepare.source_weight_files = s.source_weight_files;
   s.prepare.requested_quant = s.requested_quant;
   s.prepare.source_dtype = s.source_dtype;
   s.prepare.effective_profile = s.quant_policy.effective_profile;

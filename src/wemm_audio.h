@@ -168,6 +168,11 @@ class WemmAudioTower {
   // is read or implied.
   static std::shared_ptr<const WemmAudioTower> load_gguf(const std::string &audio_gguf_path,
                                                          std::string *error);
+  // T54d: validate config/resource identity without decoding any weights.
+  // The returned metadata has available=true, state="unloaded" and the known
+  // CPU FP32 inventory so lazy/idle tower states can be reported before load.
+  static bool probe(const std::string &model_dir, WemmAudioLoadInfo *info, std::string *error);
+  static bool probe_gguf(const std::string &audio_gguf_path, WemmAudioLoadInfo *info, std::string *error);
   ~WemmAudioTower();
 
   const WemmAudioLoadInfo &load_info() const;

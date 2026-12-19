@@ -44,10 +44,11 @@ PoolingConstraint gemma_pooling_constraint() {
   return constraint;
 }
 
-PoolingConstraint wemm_pooling_constraint(int embedding_token_id) {
+PoolingConstraint wemm_pooling_constraint(int embedding_token_id,
+                                          const std::string &model_name) {
   PoolingConstraint constraint;
   constraint.native = kWemmNativePooling;
-  constraint.model = "wemm-embedding-omni-0.9b";
+  constraint.model = model_name.empty() ? std::string("wemm-embedding-omni-0.9b") : model_name;
   constraint.normalization = "bf16_prefix";
   constraint.marker = "<embedding>";
   constraint.marker_token_id = embedding_token_id;
