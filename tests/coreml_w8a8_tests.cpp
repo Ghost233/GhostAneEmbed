@@ -266,7 +266,7 @@ void test_w8a8_policy_and_signature() {
   const auto parsed = parse_ane_quant_mode("w8a8");
   check(parsed.ok() && parsed.mode == AneQuantMode::kW8A8 && parsed.error.empty(),
         "--ane-quant w8a8 parses to implemented kW8A8");
-  check(std::string(ane_quant_implemented_values()) == "original, fp16, auto, w8a16, w8a8",
+  check(std::string(ane_quant_implemented_values()) == "original, fp16, auto, w8a16, w8a8, w4a16",
         "implemented values list includes w8a8 alongside original/fp16/auto/w8a16");
   check(ane_quant_supported_for_backend(AneQuantBackend::kGemmaCoreMl, AneQuantMode::kW8A8) &&
             !ane_quant_supported_for_backend(AneQuantBackend::kWemmAnE, AneQuantMode::kW8A8),
