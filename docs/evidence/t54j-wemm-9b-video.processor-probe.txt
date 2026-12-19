@@ -1,0 +1,16 @@
+qwen-vl-utils using pyav_external to read video.
+video-mp4-only: L=310 grid=[2, 24, 24] video_tokens=288 frames=[0, 4, 7, 11]
+video-mp4-text-leading: L=316 grid=[2, 24, 24] video_tokens=288 frames=[0, 4, 7, 11]
+video-mp4-array-video-then-text: L=315 grid=[2, 24, 24] video_tokens=288 frames=[0, 4, 7, 11]
+video-mp4-explicit-middle: L=317 grid=[2, 24, 24] video_tokens=288 frames=[0, 4, 7, 11]
+video-audio-track-visual-only: L=310 grid=[2, 24, 24] video_tokens=288 frames=[0, 4, 7, 11]
+video-mov-prores-resize: L=302 grid=[2, 20, 28] video_tokens=280 frames=[0, 3, 6, 9]
+video-tiny-two-frames: L=158 grid=[1, 24, 24] video_tokens=144 frames=[0, 2]
+video-24frames-2048-bracket: L=1832 grid=[12, 24, 24] video_tokens=1728 frames=[0, 4, 8, 12, 17, 21, 25, 29, 33, 37, 41, 45, 50, 54, 58, 62, 66, 70, 74, 78, 83, 87, 91, 95]
+smart_nframes: nframes[1600.0] > total_frames[800]
+video-sampling-768cap: sampled=768 total=800
+image-square-only: L=70 grid=[1, 16, 16]
+image-wide-text-appended: L=177 grid=[1, 16, 40]
+image-portrait-array-first: L=102 grid=[1, 30, 12]
+image-asymmetric-explicit-middle: L=88 grid=[1, 14, 22]
+wrote /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54j-wemm-9b-video/tools/t54j_reference/references/WeMM-Embedding-9B-video/processor_manifest.json unchanged=True
