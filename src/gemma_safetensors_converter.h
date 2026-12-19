@@ -46,14 +46,14 @@ struct GemmaPackageReport {
 };
 
 // Read-only tensor view shared by the safetensors (T14), GGUF (T15/T16a) and
-// MLX affine (T17) converters. Names and shapes use the canonical Hugging Face
+// MLX affine (T17) and MXFP4/MXFP8 (T18a) converters. Names and shapes use the canonical Hugging Face
 // EmbeddingGemma 2 layout; each source adapter performs its own
 // mapping/validation/dequantization and returns raw little-endian tensor bytes
 // in canonical row-major order. dtype "Q8_0" carries packed GGUF Q8_0 blocks
 // (34 bytes per 32 elements) which the shared conversion path dequantizes
 // natively to FP32 before FP16/BF16 encoding.
 struct GemmaTensorDescriptor {
-  std::string dtype;  // "F32", "F16", "BF16" or "Q8_0"
+  std::string dtype;  // "F32", "F16", "BF16", "Q8_0" (or an internal dequantized FP32 stream)
   std::vector<std::int64_t> shape;
 };
 
