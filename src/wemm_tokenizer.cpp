@@ -130,6 +130,10 @@ struct WemmTokenizer::Impl {
   std::array<std::string, 256> byte_chars;  // raw byte -> byte-level char string
   URegularExpression *regex = nullptr;
   int embedding_id = 248077;
+  // Legacy WeMM 0.9B/3B/5B tokenizer.json normalizers are Sequence[Replace(\n$,""), NFC].
+  // Omni-9B's tokenizer.json uses NFC only and must preserve template newlines (official
+  // tokenizer emits leading/trailing newline id 198 around the user turn).
+  bool strip_trailing_newlines = true;
 
   ~Impl() {
     if (regex != nullptr) uregex_close(regex);
@@ -200,7 +204,7 @@ struct WemmTokenizer::Impl {
   }
 
   void encode_plain(const std::string &segment, std::vector<int> *out) const {
-    const std::string normalized = normalize_segment(segment);
+    const std::string normalized = strip_trailing_newlines ? normalize_segment(segment) : nfc_normalize(segment);
     if (normalized.empty()) return;
     const std::u16string text = utf8_to_utf16(normalized);
     UErrorCode status = U_ZERO_ERROR;
@@ -346,6 +350,43 @@ WemmTokenizer WemmTokenizer::load(const std::string &tokenizer_json_path) {
   auto impl = std::make_shared<Impl>();
   impl->build_byte_table();
   const Json root = Json::parse(read_file_text(tokenizer_json_path));
+
+  // Respect the checkpoint normalizer declaration instead of applying legacy newline
+  // stripping to tokenizers whose normalizer is NFC-only (Omni-9B).
+  // Compatibility decision for an omitted/unknown declaration: keep the historical
+  // legacy newline-stripping behavior so existing no-normalizer fixtures and GGUF
+  // imports remain byte-identical. An explicit NFC normalizer disables stripping;
+  // an explicit Sequence containing Replace(\n$,"") enables it.
+  impl->strip_trailing_newlines = true;
+  if (root.contains("normalizer") && root.at("normalizer").is_object()) {
+    const Json &normalizer = root.at("normalizer");
+    if (normalizer.contains("type") && normalizer.at("type").is_string()) {
+      const std::string normalizer_type = normalizer.at("type").as_string();
+      if (normalizer_type == "NFC") {
+        impl->strip_trailing_newlines = false;
+      } else if (normalizer_type == "Sequence" && normalizer.contains("normalizers") &&
+                 normalizer.at("normalizers").is_array()) {
+        bool saw_known_normalizer = false;
+        bool has_legacy_trailing_newline_strip = false;
+        for (const Json &item : normalizer.at("normalizers").as_array()) {
+          if (!item.is_object() || !item.contains("type") || !item.at("type").is_string()) continue;
+          const std::string item_type = item.at("type").as_string();
+          if (item_type == "NFC") {
+            saw_known_normalizer = true;
+          } else if (item_type == "Replace" && item.contains("pattern") &&
+                     item.at("pattern").is_object() && item.at("pattern").contains("Regex") &&
+                     item.at("pattern").at("Regex").is_string()) {
+            saw_known_normalizer = true;
+            if (item.at("pattern").at("Regex").as_string() == "\\n$" && item.contains("content") &&
+                item.at("content").is_string() && item.at("content").as_string().empty()) {
+              has_legacy_trailing_newline_strip = true;
+            }
+          }
+        }
+        if (saw_known_normalizer) impl->strip_trailing_newlines = has_legacy_trailing_newline_strip;
+      }
+    }
+  }
 
   const Json &model = root.at("model");
   for (const auto &entry : model.at("vocab").as_object()) {

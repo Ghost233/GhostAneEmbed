@@ -1,0 +1,108 @@
+{
+  "ticket": "Ghost233/GhostAneEmbed#64",
+  "timeline": "tree=tree-612fa460725aa93b; tasks=issue-64",
+  "model": "tencent/WeMM-Embedding-Omni-9B",
+  "model_name": "wemm-embedding-omni-9b",
+  "function": "wemm_ane_32l_h4096_64",
+  "threshold": 0.999,
+  "modes": {
+    "ane_models": 116,
+    "cpu_mlp_down_layers": 12,
+    "profile": "ane-fp16+cpu-fp32",
+    "compute_units": "privateANE+CPU"
+  },
+  "dimensions": {
+    "native": 4096,
+    "mrl": [
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048,
+      4096
+    ]
+  },
+  "vector_count": 12,
+  "bf16_reference": {
+    "dtype": "bfloat16",
+    "engine_pass": 11,
+    "engine_fail": 1,
+    "failed_case": "len_512_en",
+    "failed_cosine": 0.998839222741078,
+    "raw_evidence": "docs/evidence/t48-omni-9b-text.json",
+    "determinism_rerun_cosine": 1.0
+  },
+  "fp32_reference": {
+    "dtype": "float32",
+    "dir": "/Volumes/外挂/cache/ghostane-t48-cache/references-9b-fp32",
+    "engine_native_4096_pass": 6,
+    "engine_native_4096_total": 6,
+    "min_engine_vs_fp32": {
+      "case": "len_512_en",
+      "cosine": 0.9991283120654578
+    },
+    "short_mrl_low_dims_engine_vs_bf16_pass": 6,
+    "short_mrl_low_dims_fp32_ref_collected": true,
+    "peak_rss_gb": 31.366,
+    "failures": [],
+    "source_readonly_unchanged": true
+  },
+  "hardware": {
+    "ioreg_clients_during": 116,
+    "ioreg_clients_after_exit": 0,
+    "ane_trace_workload_rc": 0,
+    "source_readonly_unchanged": true
+  },
+  "boundary": {
+    "exact_32768": {
+      "http": 200,
+      "tokens": 32768,
+      "finite": true,
+      "norm": 1.0001470318814039,
+      "latency_ms": 786685.96,
+      "pass": true
+    },
+    "exact_32769": {
+      "http": 400,
+      "pass": true
+    },
+    "recovery": {
+      "http": 200,
+      "cosine_official": 0.99940165129098,
+      "cosine_vs_pre_boundary": 0.9999999999999998,
+      "max_abs_vs_pre_boundary": 0.0,
+      "pass": true
+    }
+  },
+  "tokenizer_fix": {
+    "files": [
+      "src/wemm_tokenizer.cpp",
+      "tests/wemm_tokenizer_normalizer_tests.cpp",
+      "CMakeLists.txt"
+    ],
+    "legacy_replace_fixture_checks": {
+      "0.9B": [
+        117,
+        0
+      ],
+      "3B": [
+        117,
+        0
+      ],
+      "5B": [
+        117,
+        0
+      ]
+    },
+    "normalizer_unit_checks": [
+      5,
+      0
+    ],
+    "nfc_parity_9B": "TOKENIZER_PARITY_OK (15,20,27,512,2727,8198,32768,32769)"
+  },
+  "final_acceptance": {
+    "against_official_cpu_fp32_reference": true,
+    "note": "All 6 native 4096 cases pass official FP32 >=0.999; short_en_weather low-dim MRL 64..2048 pass official BF16 >=0.999; BF16 len_512 failure preserved as reference-precision evidence. Threshold unchanged 0.999."
+  }
+}

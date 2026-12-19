@@ -1,0 +1,36 @@
+{
+  "prefix": "t48-omni-9b-text.bf16-reference-check",
+  "reference_dir": "/Volumes/外挂/cache/ghostane-t48-cache/references-9b-bf16",
+  "reference_dtype": "bfloat16",
+  "device": "cpu",
+  "runtime": "official AutoModel language_model forward; attn_implementation=sdpa",
+  "file_sha256": {
+    "manifest.json": "2f3a4c43345e427b498bc804fa0ac3dba5868bbc0943085230df0a7bad21f424",
+    "vectors.npz": "bb518bbae5c8bf502518f3876c4a251e60f35f3d9d5a0c6692d6e34ec9fb61ad",
+    "boundary_meta.json": "80ebfb270b107cf69bc9e34c99a8e21ca82a4727c11ff260e795ed66a04e6e4d",
+    "boundary_32768.txt": "2312f48a1285587569c402d024aceec47d5946080e3b4bb287cdce00b2fc97f1",
+    "boundary_32769.txt": "2e57b6298b1bb366c86ea0e363dc54873fad8e0a32217cf6a9acbc8ebc5e0c1a"
+  },
+  "vector_member_sha256": {
+    "len_512_en__4096": "0a690bed31dc275620eeab0c47cb430542db37d012749533f671f3b2de5079f6",
+    "short_en_weather__4096": "a6926f05514ca0ef0a54914dae68be241d0142878a2cd23447a7e8a74c4d9e09"
+  },
+  "determinism_rerun": {
+    "short_en_weather": {
+      "tokens": 15,
+      "rerun_ms": 15959.8,
+      "rerun_vs_stored_cosine": 1.0,
+      "max_abs_rerun_vs_stored": 0.0,
+      "rerun_vs_engine_cosine": 0.99940165129098
+    },
+    "len_512_en": {
+      "tokens": 512,
+      "rerun_ms": 54047.8,
+      "rerun_vs_stored_cosine": 1.0,
+      "max_abs_rerun_vs_stored": 0.0,
+      "rerun_vs_engine_cosine": 0.998839222741078,
+      "stored_vs_engine_cosine": 0.998839222741078
+    }
+  },
+  "conclusion": "Official BF16 reference is bitwise deterministic (cosine 1.0, max_abs 0.0) on both rerun cases; len_512_en engine-vs-BF16 difference 0.9988392227 is not reference nondeterminism."
+}

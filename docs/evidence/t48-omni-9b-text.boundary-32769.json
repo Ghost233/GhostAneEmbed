@@ -1,0 +1,11 @@
+{
+  "http": 400,
+  "expected_http": 400,
+  "expected_tokens": 32769,
+  "input_text_sha256": "2e57b6298b1bb366c86ea0e363dc54873fad8e0a32217cf6a9acbc8ebc5e0c1a",
+  "input_ids_sha256": "ce2ce864e82911f8f7b650fb66646cfe5032d468508778ea5fa3e4071d4927a0",
+  "overhead_tokens": 7,
+  "latency_ms": 17.13,
+  "body": "{'error': 'input is too long: 32769 tokens (native WeMM user-turn template plus trailing <embedding> marker, including any configured task prompt) exceeds the configured 32768-token context limit; start the service with --allow-truncate to explicitly truncate overlong inputs (no silent truncation)'}",
+  "pass": true
+}

@@ -1,0 +1,107 @@
+{
+  "prefix": "t48-omni-9b-text.first-run-tokenizer-failure",
+  "status": "FAILED_BEFORE_FULL_RUN",
+  "observed_at_local": "2026-12-19 21:31-21:35 +08:00",
+  "first_run_pids": {
+    "runner": 11419,
+    "service": 11423
+  },
+  "reason": "engine tokenizer dropped leading/trailing template newline tokens due to hardcoded legacy normalizer; reference tokens were 2 more than engine tokens",
+  "cold_ready_seconds": 112.43,
+  "cache_hit": false,
+  "ane_models": 116,
+  "cpu_mlp_down_layers": 12,
+  "reference_dtype": "bfloat16",
+  "reference_source": "official AutoModel CPU BF16",
+  "vector_comparisons": [
+    {
+      "id": "short_en_weather",
+      "dimension": 64,
+      "ref_tokens": 15,
+      "engine_tokens": 13,
+      "cosine": 0.9900360976,
+      "norm": 1.0004322
+    },
+    {
+      "id": "short_en_weather",
+      "dimension": 128,
+      "ref_tokens": 15,
+      "engine_tokens": 13,
+      "cosine": 0.9860580573,
+      "norm": 0.9994007
+    },
+    {
+      "id": "short_en_weather",
+      "dimension": 256,
+      "ref_tokens": 15,
+      "engine_tokens": 13,
+      "cosine": 0.9831944343,
+      "norm": 1.00046
+    },
+    {
+      "id": "short_en_weather",
+      "dimension": 512,
+      "ref_tokens": 15,
+      "engine_tokens": 13,
+      "cosine": 0.9799056191,
+      "norm": 1.0000371
+    },
+    {
+      "id": "short_en_weather",
+      "dimension": 1024,
+      "ref_tokens": 15,
+      "engine_tokens": 13,
+      "cosine": 0.9783078363,
+      "norm": 0.9999346
+    },
+    {
+      "id": "short_en_weather",
+      "dimension": 2048,
+      "ref_tokens": 15,
+      "engine_tokens": 13,
+      "cosine": 0.9764631575,
+      "norm": 0.9999612
+    },
+    {
+      "id": "short_en_weather",
+      "dimension": 4096,
+      "ref_tokens": 15,
+      "engine_tokens": 13,
+      "cosine": 0.977185605,
+      "norm": 0.9997435
+    },
+    {
+      "id": "short_zh_ai",
+      "dimension": 4096,
+      "ref_tokens": 20,
+      "engine_tokens": 18,
+      "cosine": 0.9822492075,
+      "norm": 1.0000016
+    },
+    {
+      "id": "short_code_math",
+      "dimension": 4096,
+      "ref_tokens": 27,
+      "engine_tokens": 25,
+      "cosine": 0.9896900204,
+      "norm": 1.000045
+    },
+    {
+      "id": "len_512_en",
+      "dimension": 4096,
+      "ref_tokens": 512,
+      "engine_tokens": 510,
+      "cosine": 0.9830706233,
+      "norm": 1.0000832
+    },
+    {
+      "id": "len_2048_mixed",
+      "dimension": 4096,
+      "ref_tokens": 2727,
+      "engine_tokens": 2725,
+      "cosine": 0.9776752485,
+      "norm": 1.0000692
+    }
+  ],
+  "fix": "src/wemm_tokenizer.cpp reads tokenizer.json normalizer declaration: explicit NFC preserves newlines; Sequence containing Replace(\\n$,'') retains legacy stripping; omitted declaration defaults to legacy stripping for compatibility."
+}

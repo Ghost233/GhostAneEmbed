@@ -1,0 +1,12 @@
+{
+  "http": 200,
+  "tokens": 15,
+  "expected_tokens": 15,
+  "finite": true,
+  "norm": 1.000306747835529,
+  "norm_err": 0.00030674783552897544,
+  "cosine_official": 0.99940165129098,
+  "cosine_vs_pre_boundary": 0.9999999999999998,
+  "max_abs_vs_pre_boundary": 0.0,
+  "pass": true
+}

@@ -1,0 +1,28 @@
+== wemm_multishard_config_tests ==
+
+83 checks, 0 failure(s)
+== wemm_tokenizer_normalizer_tests ==
+
+5 checks, 0 failure(s)
+== wemm_tokenizer_tests 0.9B ==
+
+117 checks, 0 failures
+== wemm_tokenizer_tests 3B ==
+
+117 checks, 0 failures
+== wemm_tokenizer_tests 5B ==
+
+117 checks, 0 failures
+== wemm_vision_tests ==
+
+45 checks, 0 failures
+== wemm_audio_tests ==
+
+58 checks, 0 failures
+== wemm_long_context_tests ==
+
+71 checks, 0 failures
+== native linkage ==
+NO_PRIVATE_ANE_LINK
+== hardcoded volumes ==
+NO_HARDCODED_VOLUMES

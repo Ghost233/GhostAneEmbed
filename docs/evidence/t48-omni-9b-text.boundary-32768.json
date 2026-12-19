@@ -1,0 +1,15 @@
+{
+  "http": 200,
+  "tokens": 32768,
+  "expected_tokens": 32768,
+  "finite": true,
+  "dimension": 4096,
+  "norm": 1.0001470318814039,
+  "norm_err": 0.00014703188140385848,
+  "latency_ms": 786685.96,
+  "input_text_sha256": "2312f48a1285587569c402d024aceec47d5946080e3b4bb287cdce00b2fc97f1",
+  "input_ids_sha256": "289231ab26ff435830c8050467e6c4aff1a5aca7c77b921f64e8ff20dbff0e54",
+  "overhead_tokens": 7,
+  "note": "Exact max_tokens boundary; no official 32768 reference vector was collected (CPU BF16 reference cost); validates HTTP 200, exact token count, finite values, L2 norm and subsequent recovery.",
+  "pass": true
+}
