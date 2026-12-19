@@ -912,6 +912,8 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   vision_options.cache_dir = options.cache_dir;
   vision_options.requested_quant = quant_policy.requested_quant;
   vision_options.metrics = options.metrics;
+  vision_options.raw_safetensors = raw_mode;
+  vision_options.raw_source_fingerprint = raw_mode ? source_fingerprint.sha256 : std::string();
   GemmaVisionResources vision_resources;
   std::string vision_resolve_error;
   if (gguf_mode || mlx_mode) {

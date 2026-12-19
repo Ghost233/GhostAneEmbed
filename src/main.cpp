@@ -335,6 +335,7 @@ int run_pack_only(const ghostane::CliOptions &options) {
         vision_options.model_dir = model_source;
         vision_options.mmproj = audio_resources.source == "explicit" ? std::string() : options.mmproj;
         vision_options.cache_dir = cache_resolution.path;
+        vision_options.raw_safetensors = gemma_safetensors_mode;
         ghostane::GemmaVisionResources vision_resources;
         resolve_error.clear();
         if (!ghostane::resolve_gemma_vision_resources(vision_options, &vision_resources, &resolve_error)) {

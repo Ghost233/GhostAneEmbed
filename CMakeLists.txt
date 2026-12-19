@@ -49,6 +49,7 @@ add_library(ghostane_core STATIC
   src/gemma_task_prompt.cpp
   src/gemma_text_buckets.cpp
   src/gemma_vision.mm
+  src/gemma_vision_converter.cpp
   src/gguf.cpp
   src/health.cpp
   src/http_auth.cpp
@@ -380,6 +381,11 @@ if(BUILD_TESTING)
   target_compile_options(gemma_vision_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME gemma_vision
     COMMAND gemma_vision_tests "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_vision_reference/images")
+  add_executable(gemma_vision_converter_tests tests/gemma_vision_converter_tests.cpp)
+  target_link_libraries(gemma_vision_converter_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_vision_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_vision_converter COMMAND gemma_vision_converter_tests)
+  set_tests_properties(gemma_vision_converter PROPERTIES TIMEOUT 120)
 
   add_executable(gemma_audio_tests tests/gemma_audio_tests.cpp)
   target_link_libraries(gemma_audio_tests PRIVATE ghostane_core)

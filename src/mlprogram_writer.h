@@ -111,6 +111,18 @@ class MilProgram {
 
   std::size_t operation_count() const;
   std::string serialize_model(const ModelSpec &spec) const;
+  // T45a multi-function packages: completes the current function body (its
+  // operations are retained as one function) and starts an empty body for the
+  // next function. Weight payload offsets stay shared in weight.bin, so blobs
+  // referenced by several functions are stored once; each function body
+  // re-emits its own const operations as Core ML requires.
+  void begin_function();
+  // Serializes one Core ML ML Program containing every completed function plus
+  // the current body, in `specs` order. `specs.size()` must equal the number of
+  // completed bodies plus one. The description lists one
+  // functionDescription per function and names `default_function` as default.
+  std::string serialize_multi_function_model(const std::vector<ModelSpec> &specs,
+                                             const std::string &default_function) const;
 
  private:
   struct Impl;
