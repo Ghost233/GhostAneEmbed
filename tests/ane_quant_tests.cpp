@@ -100,7 +100,7 @@ void test_parse_modes() {
             std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kFp16)) == "fp16" &&
             std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kAuto)) == "auto" &&
             std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kW8A16)) == "w8a16" &&
-            std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kW8A8)) == "w8a8",
+            std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kW8A8)) == "w8a8" &&
             std::string(ghostane::ane_quant_mode_name(ghostane::AneQuantMode::kW4A16)) == "w4a16",
         "mode names are canonical lowercase strings");
   check(ghostane::ane_quant_is_implemented(ghostane::AneQuantMode::kOriginal) &&
