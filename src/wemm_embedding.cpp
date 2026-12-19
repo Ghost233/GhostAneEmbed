@@ -20,6 +20,7 @@
 #include "wemm_tokenizer.h"
 #include "wemm_audio.h"
 #include "wemm_long_context.h"
+#include "wemm_gguf_audio.h"
 #include "wemm_gguf_source.h"
 #include "wemm_mlx_source.h"
 #include "wemm_task_prompt.h"
@@ -470,7 +471,6 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
         ? (s.info.vision_available
                ? "WeMM GGUF vision mmproj contains clip visual projection tensors only; no audio tower weights are present"
                : "no audio tower is loaded: WeMM GGUF text packs contain text-trunk tensors only and no -mm/--mmproj <audio.gguf> resource was provided")
-        : audio_detail;
         : audio_detail;
   }
 
