@@ -1127,7 +1127,7 @@ bool generate_gemma_gguf_text_bucket_package(const std::string &gguf_path, const
     if (error != nullptr) *error = "Gemma GGUF text bucket conversion failed: " + arch_error;
     return false;
   }
-  const GgufWeightSource source(model, architecture);
+  const GgufWeightSource source(model);
   GemmaPackageOptions options;
   options.source_kind = "gguf-file";
   options.source_dtype = architecture.source_dtype;
