@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "json_dom.h"
+#include "wemm_model.h"
 #include "wemm_tensor.h"
 #include "wemm_video.h"
 #include "wemm_vision_gguf.h"
@@ -953,10 +954,20 @@ bool parse_wemm_vision_config_json(const std::string &model_dir, WemmVisionGeome
     auto root_int = [&](const char *key, int expected) {
       return root.contains(key) && root.at(key).is_number() && root.at(key).as_int() == expected;
     };
+    bool embedding_id_ok = false;
+    if (root.contains("embedding_token_id")) {
+      embedding_id_ok = root_int("embedding_token_id", kWemmEmbeddingTokenId);
+    } else if (is_wemm_vl_config_json(model_dir + "/config.json")) {
+      int tok_emb_id = -1;
+      std::string tok_error;
+      embedding_id_ok =
+          read_wemm_embedding_token_id_from_tokenizer(model_dir, &tok_emb_id, &tok_error) &&
+          tok_emb_id == kWemmEmbeddingTokenId;
+    }
     if (!root_int("image_token_id", kWemmImageTokenId) ||
         !root_int("vision_start_token_id", kWemmVisionStartTokenId) ||
         !root_int("vision_end_token_id", kWemmVisionEndTokenId) ||
-        !root_int("embedding_token_id", kWemmEmbeddingTokenId)) {
+        !embedding_id_ok) {
       return fail("WeMM special token ids differ from the supported native template");
     }
     if (out) *out = g;

@@ -42,7 +42,82 @@ std::string joined(const std::vector<std::string> &items) {
   return out;
 }
 
+bool is_wemm_omni_arch(const std::string &architectures) {
+  return architectures.find("WeMMEmbeddingOmniModel") != std::string::npos ||
+         architectures.find("WeMMOmniEmbedding") != std::string::npos;
+}
+
+bool is_wemm_vl_root(const Json &root) {
+  if (!root.is_object()) return false;
+  bool has_qwen35_arch = false;
+  const Json *arch = root.find("architectures");
+  if (arch != nullptr && arch->is_array()) {
+    for (const Json &item : arch->as_array()) {
+      if (item.is_string() && item.as_string() == "Qwen3_5ForConditionalGeneration") {
+        has_qwen35_arch = true;
+        break;
+      }
+    }
+  }
+  if (!has_qwen35_arch) return false;
+  const Json *auto_map = root.find("auto_map");
+  if (auto_map == nullptr || !auto_map->is_object()) return false;
+  for (const char *key : {"AutoModel", "AutoModelForCausalLM"}) {
+    const Json *entry = auto_map->find(key);
+    if (entry != nullptr && entry->is_string() &&
+        entry->as_string().find("WeMMEmbedding") != std::string::npos) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
+
+bool is_wemm_vl_config_json(const std::string &config_json_path) {
+  try {
+    return is_wemm_vl_root(Json::parse(read_text_file(config_json_path)));
+  } catch (const std::exception &) {
+    return false;
+  }
+}
+
+bool read_wemm_embedding_token_id_from_tokenizer(const std::string &model_dir, int *out_id,
+                                                 std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  try {
+    const Json tok = Json::parse(read_text_file(model_dir + "/tokenizer.json"));
+    if (!tok.is_object()) return fail("tokenizer.json root must be an object");
+    const Json *added = tok.find("added_tokens");
+    if (added == nullptr || !added->is_array()) {
+      return fail("tokenizer.json has no added_tokens array defining <embedding>");
+    }
+    bool found = false;
+    int id = -1;
+    for (const Json &item : added->as_array()) {
+      if (!item.is_object()) continue;
+      const Json *content = item.find("content");
+      const Json *tid = item.find("id");
+      if (content != nullptr && content->is_string() && content->as_string() == "<embedding>") {
+        if (tid == nullptr || !tid->is_number()) {
+          return fail("tokenizer.json <embedding> entry has non-numeric id");
+        }
+        if (found) return fail("tokenizer.json contains duplicate <embedding> tokens");
+        id = tid->as_int();
+        found = true;
+      }
+    }
+    if (!found || id < 0) return fail("tokenizer.json has no <embedding> special token");
+    if (out_id != nullptr) *out_id = id;
+    if (error != nullptr) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    return fail(std::string("cannot read <embedding> token id from tokenizer.json: ") + e.what());
+  }
+}
 
 int WemmConfig::linear_layers() const {
   int count = 0;
@@ -68,9 +143,11 @@ WemmConfig load_wemm_config(const std::string &model_dir) {
     for (const Json &item : root.at("architectures").as_array()) architectures.push_back(item.as_string());
   }
   cfg.architectures = joined(architectures);
-  require(cfg.architectures.find("WeMMEmbeddingOmniModel") != std::string::npos ||
-              cfg.architectures.find("WeMMOmniEmbedding") != std::string::npos,
+  const bool is_wemm_omni = is_wemm_omni_arch(cfg.architectures);
+  const bool is_wemm_vl = is_wemm_vl_root(root);
+  require(is_wemm_omni || is_wemm_vl,
           "unsupported architectures [" + cfg.architectures + "] (expected WeMMEmbeddingOmniModel)");
+  cfg.has_audio = root.contains("audio_config") && root.at("audio_config").is_object();
   require(root.contains("model_type") && root.at("model_type").is_string() &&
               root.at("model_type").as_string() == "qwen3_5",
           "unsupported model_type (expected qwen3_5)");
@@ -100,24 +177,56 @@ WemmConfig load_wemm_config(const std::string &model_dir) {
   const double partial_rotary = rope.at("partial_rotary_factor").as_number();
   cfg.rotary_dim = static_cast<int>(static_cast<double>(cfg.head_dim) * partial_rotary);
   for (const Json &item : text.at("layer_types").as_array()) cfg.layer_types.push_back(item.as_string());
-  cfg.embedding_token_id = root.at("embedding_token_id").as_int();
-  cfg.output_dimension = root.at("embedding_dimension").as_int();
-  cfg.mrl_dimensions = read_int_array(root.at("matryoshka_dimensions"), "matryoshka_dimensions");
-  const Json &inference = root.at("embedding_inference");
-  cfg.pooling_normalization = inference.at("pooling_normalization").as_string();
-  require(root.contains("pooling_type") && root.at("pooling_type").is_string(),
-          "missing pooling_type (expected LAST: native WeMM pooling selects the final <embedding> token)");
-  cfg.pooling_type = root.at("pooling_type").as_string();
-  cfg.max_tokens = inference.at("max_tokens").as_int();
-  if (inference.contains("max_frames")) {
-    require(inference.at("max_frames").is_number(), "embedding_inference.max_frames must be a positive integer");
-    cfg.max_frames = inference.at("max_frames").as_int();
-    require(cfg.max_frames > 0, "embedding_inference.max_frames must be positive");
+  if (root.contains("embedding_token_id")) {
+    cfg.embedding_token_id = root.at("embedding_token_id").as_int();
+  } else if (is_wemm_vl) {
+    std::string tok_error;
+    require(read_wemm_embedding_token_id_from_tokenizer(model_dir, &cfg.embedding_token_id, &tok_error),
+            "missing embedding_token_id and " + tok_error);
+  } else {
+    require(false, "missing embedding_token_id");
   }
-  if (inference.contains("pure_video_timestamp_policy")) {
-    require(inference.at("pure_video_timestamp_policy").is_string() &&
-                inference.at("pure_video_timestamp_policy").as_string() == "source_frame_index_over_source_fps",
-            "unsupported pure_video_timestamp_policy (expected source_frame_index_over_source_fps)");
+  if (root.contains("embedding_dimension")) {
+    cfg.output_dimension = root.at("embedding_dimension").as_int();
+  } else if (is_wemm_vl) {
+    cfg.output_dimension = cfg.hidden_size;
+  } else {
+    require(false, "missing embedding_dimension");
+  }
+  cfg.mrl_dimensions = read_int_array(root.at("matryoshka_dimensions"), "matryoshka_dimensions");
+  if (root.contains("embedding_inference")) {
+    const Json &inference = root.at("embedding_inference");
+    cfg.pooling_normalization = inference.at("pooling_normalization").as_string();
+    cfg.max_tokens = inference.at("max_tokens").as_int();
+    if (inference.contains("max_frames")) {
+      require(inference.at("max_frames").is_number(), "embedding_inference.max_frames must be a positive integer");
+      cfg.max_frames = inference.at("max_frames").as_int();
+      require(cfg.max_frames > 0, "embedding_inference.max_frames must be positive");
+    }
+    if (inference.contains("pure_video_timestamp_policy")) {
+      require(inference.at("pure_video_timestamp_policy").is_string() &&
+                  inference.at("pure_video_timestamp_policy").as_string() == "source_frame_index_over_source_fps",
+              "unsupported pure_video_timestamp_policy (expected source_frame_index_over_source_fps)");
+    }
+  } else if (is_wemm_vl) {
+    cfg.pooling_normalization = "bf16_prefix";
+    require(text.contains("max_position_embeddings") && text.at("max_position_embeddings").is_number(),
+            "missing text_config.max_position_embeddings");
+    const int max_pos = text.at("max_position_embeddings").as_int();
+    require(max_pos > 0, "text_config.max_position_embeddings must be positive");
+    cfg.max_tokens = std::min(max_pos, 32768);
+  } else {
+    require(false, "missing embedding_inference");
+  }
+  if (root.contains("pooling_type")) {
+    require(root.at("pooling_type").is_string(),
+            "missing pooling_type (expected LAST: native WeMM pooling selects the final <embedding> token)");
+    cfg.pooling_type = root.at("pooling_type").as_string();
+  } else if (is_wemm_vl) {
+    cfg.pooling_type = "LAST";
+  } else {
+    require(false,
+            "missing pooling_type (expected LAST: native WeMM pooling selects the final <embedding> token)");
   }
 
   std::string validation_error;
@@ -186,6 +295,13 @@ bool validate_wemm_config(const WemmConfig &cfg, std::string *error) {
 }
 
 std::string wemm_model_name(const WemmConfig &cfg) {
+  if (!cfg.has_audio && !is_wemm_omni_arch(cfg.architectures)) {
+    if (cfg.hidden_size == 2048 && cfg.num_hidden_layers == 24) return "wemm-embedding-2b";
+    if (cfg.hidden_size == 2560 && cfg.num_hidden_layers == 32) return "wemm-embedding-4b";
+    if (cfg.hidden_size == 4096 && cfg.num_hidden_layers == 32) return "wemm-embedding-9b";
+    return "wemm-embedding-h" + std::to_string(cfg.hidden_size) + "-l" +
+           std::to_string(cfg.num_hidden_layers);
+  }
   if (cfg.hidden_size == 1024 && cfg.num_hidden_layers == 24) return "wemm-embedding-omni-0.9b";
   if (cfg.hidden_size == 2048 && cfg.num_hidden_layers == 24) return "wemm-embedding-omni-3b";
   if (cfg.hidden_size == 2560 && cfg.num_hidden_layers == 32) return "wemm-embedding-omni-5b";

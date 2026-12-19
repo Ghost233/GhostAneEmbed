@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "coreml-gemma",
+  "model_source": "/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_ud_iq4_k_xl-iq4_xs-block-alignment.gguf",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t53a-cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "'/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_ud_iq4_k_xl-iq4_xs-block-alignment.gguf': GGUF tensor 'blk.0.attn_v.weight' has IQ4_XS block alignment violation: ne[0]=255 is not a multiple of 256",
+  "timings_ms": {
+    "process": 61.583
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t53a-cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: '/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_ud_iq4_k_xl-iq4_xs-block-alignment.gguf': GGUF tensor 'blk.0.attn_v.weight' has IQ4_XS block alignment violation: ne[0]=255 is not a multiple of 256

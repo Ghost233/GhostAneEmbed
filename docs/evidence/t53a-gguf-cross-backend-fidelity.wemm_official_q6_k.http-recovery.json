@@ -1,0 +1,32 @@
+{
+ "probes": [
+  {
+   "probe": "missing-input",
+   "expected_status": 400,
+   "actual_status": 400,
+   "actual_body_excerpt": "{\"error\":\"one of 'input' or 'messages' is required and must be provided; 'input' and 'messages' are mutually exclusive\"}",
+   "elapsed_ms": 0.512583000045197,
+   "result": "PASS"
+  },
+  {
+   "probe": "invalid-dimensions",
+   "expected_status": 400,
+   "actual_status": 400,
+   "actual_body_excerpt": "{\"error\":\"'dimensions' value 999 is not supported; supported dimensions are [64, 128, 256, 512, 1024]\"}",
+   "elapsed_ms": 0.1801669999963451,
+   "result": "PASS"
+  },
+  {
+   "probe": "malformed-json",
+   "expected_status": 400,
+   "actual_status": 400,
+   "actual_body_excerpt": "{\"error\":\"invalid JSON: expected JSON string at offset 1\"}",
+   "elapsed_ms": 0.14237499999580905,
+   "result": "PASS"
+  }
+ ],
+ "after_rejections_valid_status": 200,
+ "after_rejections_valid_max_abs_diff_vs_baseline": 0.0,
+ "after_rejections_valid_vector_identical": true,
+ "pass": true
+}

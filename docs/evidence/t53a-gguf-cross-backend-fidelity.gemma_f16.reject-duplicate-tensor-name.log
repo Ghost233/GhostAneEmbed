@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "coreml-gemma",
+  "model_source": "/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-duplicate-tensor-name.gguf",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t53a-cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "'/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-duplicate-tensor-name.gguf': duplicate GGUF tensor name 'blk.0.attn_q.weight'",
+  "timings_ms": {
+    "process": 60.559375
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t53a-cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: '/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-duplicate-tensor-name.gguf': duplicate GGUF tensor name 'blk.0.attn_q.weight'

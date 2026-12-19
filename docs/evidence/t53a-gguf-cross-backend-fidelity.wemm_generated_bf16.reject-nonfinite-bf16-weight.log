@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t53a-tmp/t53a-rejects/wemm_generated_bf16-nonfinite-bf16-weight.gguf",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t53a-cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "WeMM 24-layer ANE trunk preparation failed: tensor 'blk.0.ffn_gate.weight' (canonical 'model.language_model.layers.0.mlp.gate_proj.weight') contains a non-finite decoded/transformed value",
+  "timings_ms": {
+    "process": 2259.130041
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t53a-cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: WeMM 24-layer ANE trunk preparation failed: tensor 'blk.0.ffn_gate.weight' (canonical 'model.language_model.layers.0.mlp.gate_proj.weight') contains a non-finite decoded/transformed value

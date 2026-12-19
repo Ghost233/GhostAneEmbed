@@ -298,9 +298,9 @@ struct GgufArchitecture {
 
   Json config;
 
-  std::string source_dtype;  // f16-gguf | bf16-gguf | q8_0-gguf | q{2,3,4,5,6}_k-gguf
+  std::string source_dtype;  // f16-gguf | bf16-gguf | f32-gguf | q8_0-gguf | q{2,3,4,5,6}_k-gguf | ud-mixed-<types>-gguf
 
-  std::string source_type_name;  // F16 | BF16 | Q8_0 | Q2_K | Q3_K | Q4_K | Q5_K | Q6_K
+  std::string source_type_name;  // F32 | F16 | BF16 | Q8_0 | Q2_K | Q3_K | Q4_K | Q5_K | Q6_K | IQ4_NL | IQ4_XS
 
   std::int64_t sliding_window_metadata = 0;
 
@@ -438,7 +438,7 @@ bool build_gguf_architecture(const gguf::MappedModel &model, GgufArchitecture *o
 
       *error = "GGUF tensor 'token_embd.weight' has type " + embed->type_name +
 
-               "; GGUF import requires an F16, BF16, Q8_0, K-quant (Q2_K, Q3_K, Q4_K, Q5_K, Q6_K) or IQ4 (IQ4_NL, IQ4_XS) embedding source";
+               "; GGUF import requires an F32, F16, BF16, Q8_0, K-quant (Q2_K, Q3_K, Q4_K, Q5_K, Q6_K) or IQ4 (IQ4_NL, IQ4_XS) embedding source";
 
     }
 
