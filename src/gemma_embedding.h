@@ -205,6 +205,10 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
   bool supports_text_batches() const override { return true; }
+  // T54a1: ordered audio (and text/image/audio) content parts are accepted in
+  // messages and share the T38 media context path; missing audio towers still
+  // return the backend's explicit HTTP 501 diagnostic.
+  bool supports_ordered_message_audio() const override { return true; }
   EmbedResultKind embed_text(const TextRequest &request, EmbeddingVector *out,
                              std::string *error) const override;
   EmbedResultKind embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,

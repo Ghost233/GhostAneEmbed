@@ -1360,9 +1360,9 @@ void run_t35_service_tests(const std::string &exe, const std::string &model_dir,
                    "{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"only one <|image|>\"},{\"type\":\"image\",\"image\":" +
                        ghostane::json::quote(path_a) + "},{\"type\":\"image\",\"image\":" + ghostane::json::quote(path_b) + "}]}]}",
                    {"placeholder", "1", "2"}, 30);
-  expect_rejection("messages-audio-part-unsupported",
-                   R"({"messages":[{"role":"user","content":[{"type":"audio","audio":"/tmp/a.wav"}]}]})",
-                   {"unsupported content part type 'audio'"}, 30);
+  expect_rejection("messages-audio-empty-source",
+                   R"({"messages":[{"role":"user","content":[{"type":"audio","audio":""}]}]})",
+                   {"audio source is empty"}, 30);
   expect_rejection("messages-video-part-unsupported",
                    R"({"messages":[{"role":"user","content":[{"type":"video","video":"/tmp/a.mp4"}]}]})",
                    {"unsupported content part type 'video'"}, 30);
@@ -1764,4 +1764,3 @@ int main(int argc, char **argv) {
   std::printf("\nT35 multi_image_blackbox_tests: %d checks, %d failure(s)\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }
-
