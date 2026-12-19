@@ -720,14 +720,14 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
       sample->multimodal = true;
       sample->audio = part.audio;
-      sample->text = canonical_audio_prompt({part});
+      sample->text = canonical_shared_media_prompt({part}).text;
       return true;
     }
     if (part.has_video) {
       if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
       sample->multimodal = true;
       sample->video = part.video;
-      sample->text = canonical_multimodal_prompt({part}, "<|video|>");
+      sample->text = canonical_shared_media_prompt({part}).text;
       return true;
     }
     if (part.has_image) {
