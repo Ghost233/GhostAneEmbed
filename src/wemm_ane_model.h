@@ -50,6 +50,9 @@ struct WemmPrepareStats {
   std::string cache_key;
   std::string cache_dir;
   std::string source_weights_sha256;
+  // Multi-shard safetensors only: sorted (rel_path, sha256) pairs covering
+  // model.safetensors.index.json and every shard (empty for single-file/GGUF).
+  std::vector<std::pair<std::string, std::string>> source_weight_files;
   std::string requested_quant = "original";
   std::string source_dtype = "bf16-safetensors";
   std::string effective_profile = "ane-fp16+cpu-fp32";
@@ -106,6 +109,7 @@ struct WemmSourceIdentity {
   std::string config_sha256;
   std::string weights_sha256;
   std::string tokenizer_sha256;
+  std::vector<std::pair<std::string, std::string>> weight_files;
   double weights_hash_ms = 0.0;
 };
 

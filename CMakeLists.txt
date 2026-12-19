@@ -162,6 +162,11 @@ if(BUILD_TESTING)
   target_compile_options(wemm_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_unit COMMAND wemm_tests)
 
+  add_executable(wemm_multishard_config_tests tests/wemm_multishard_config_tests.cpp)
+  target_link_libraries(wemm_multishard_config_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_multishard_config_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_multishard_config COMMAND wemm_multishard_config_tests)
+
   add_executable(wemm_vision_tests tests/wemm_vision_tests.cpp)
   target_link_libraries(wemm_vision_tests PRIVATE ghostane_core)
   target_compile_options(wemm_vision_tests PRIVATE -Wall -Wextra -Wpedantic)

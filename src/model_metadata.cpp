@@ -56,7 +56,8 @@ std::string index_signature_preimage(const ModelMetadata &metadata, std::size_t 
   // append their actual per-tensor source_dtype so recipes never share an
   // IndexSignature even when converted weight artifacts coincide.
   const bool gemma_gguf_source = metadata.model == "embeddinggemma-2" && wemm_gguf_source;
-  if ((metadata.model == "wemm-embedding-omni-0.9b" &&
+  const bool wemm_model = metadata.model.rfind("wemm-embedding-", 0) == 0;
+  if ((wemm_model &&
        (metadata.source_dtype.rfind("mlx-", 0) == 0 || wemm_gguf_source)) ||
       gemma_gguf_source) {
     preimage += "|source_dtype=" + metadata.source_dtype;
