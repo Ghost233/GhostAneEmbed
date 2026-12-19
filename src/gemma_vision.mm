@@ -70,6 +70,11 @@ bool is_regular_nonempty(const fs::path &path) {
   return !ec && size > 0;
 }
 
+std::string read_small_text_file(const fs::path &path) {
+  std::ifstream in(path, std::ios::binary);
+  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
 bool validate_vision_package_dir(const fs::path &package, std::string *reason) {
   auto fail = [&](const std::string &message) {
     if (reason) *reason = message;
@@ -84,26 +89,28 @@ bool validate_vision_package_dir(const fs::path &package, std::string *reason) {
       return fail("vision package '" + package.string() + "' is missing or has empty '" + relative + "'");
     }
   }
-  // T54c2: identify the actual tower from ML Program function markers so a
-  // text or audio package cannot be misread as companion vision media.
-  auto read_text = [](const fs::path &path) {
-    std::ifstream in(path, std::ios::binary);
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  };
+  // T54c1: companion media packages share the same Core ML package manifest
+  // shape; identify the actual tower by the ML Program function markers in
+  // model.mlmodel so an audio/text package cannot be misread as vision.
   try {
-    const Json manifest = Json::parse(read_text(package / "Manifest.json"));
+    const Json manifest = Json::parse(read_small_text_file(package / "Manifest.json"));
     if (!manifest.is_object()) {
       return fail("vision package '" + package.string() + "' has a non-object Manifest.json");
     }
   } catch (const std::exception &exception) {
     return fail("vision package '" + package.string() + "' has invalid Manifest.json: " + exception.what());
   }
-  const std::string model_bytes = read_text(package / "Data/com.apple.CoreML/model.mlmodel");
+  std::string model_bytes;
+  try {
+    model_bytes = read_small_text_file(package / "Data/com.apple.CoreML/model.mlmodel");
+  } catch (const std::exception &exception) {
+    return fail("cannot read vision package model.mlmodel '" + package.string() + "': " + exception.what());
+  }
   if (model_bytes.find("vision_140") == std::string::npos ||
       model_bytes.find("vision_280") == std::string::npos) {
     return fail("vision package '" + package.string() +
-                "' model.mlmodel does not declare vision_140 and vision_280 functions (wrong or corrupted companion "
-                "media package; expected EmbeddingGemma2Vision.mlpackage)");
+                "' model.mlmodel does not declare vision_140 and vision_280 functions (wrong or corrupted "
+                "companion media package; expected EmbeddingGemma2Vision.mlpackage)");
   }
   return true;
 }
@@ -123,11 +130,6 @@ bool validate_position_table(const fs::path &position, std::string *reason) {
     return false;
   }
   return true;
-}
-
-std::string read_small_text_file(const fs::path &path) {
-  std::ifstream in(path, std::ios::binary);
-  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
 // Validates a generated raw-safetensors vision bundle before it is reused as
@@ -557,8 +559,12 @@ bool resolve_gemma_vision_resources(const GemmaVisionOptions &options, GemmaVisi
   *out = GemmaVisionResources{};
   std::error_code ec;
   const fs::path model_dir(options.model_dir);
-  const fs::path auto_package = model_dir / kVisionPackageName;
-  const fs::path auto_position = model_dir / kPositionTableName;
+  // T54c1: a GGUF text pack is a regular file, so its companion media
+  // resources are auto-discovered in the containing directory. Directory
+  // model sources keep their existing behavior (search_dir == model_dir).
+  const fs::path search_dir = fs::is_regular_file(model_dir, ec) ? model_dir.parent_path() : model_dir;
+  const fs::path auto_package = search_dir / kVisionPackageName;
+  const fs::path auto_position = search_dir / kPositionTableName;
 
   if (!options.mmproj.empty()) {
     const fs::path input(options.mmproj);
@@ -568,8 +574,14 @@ bool resolve_gemma_vision_resources(const GemmaVisionOptions &options, GemmaVisi
         const bool audio_package_dir =
             input.filename() == "EmbeddingGemma2Audio.mlpackage" &&
             fs::is_regular_file(input / "Data/com.apple.CoreML/model.mlmodel", ec);
-        const bool contains_audio_package = fs::is_directory(input / "EmbeddingGemma2Audio.mlpackage", ec);
-        if (audio_package_dir || contains_audio_package) audio_only_mmproj = true;
+        const bool contains_audio_package =
+            fs::is_directory(input / "EmbeddingGemma2Audio.mlpackage", ec);
+        if (audio_package_dir || contains_audio_package) {
+          // An explicit --mmproj pointing at an audio-only package (or a media
+          // directory that only provides audio) is not a vision error; fall
+          // through to auto-discovery for vision and report honestly.
+          audio_only_mmproj = true;
+        }
       }
     } else {
       const bool exists = fs::exists(input, ec);
@@ -584,9 +596,14 @@ bool resolve_gemma_vision_resources(const GemmaVisionOptions &options, GemmaVisi
     if (!audio_only_mmproj) {
       fs::path package;
       fs::path base;
-      if (fs::is_directory(input / kVisionPackageName, ec)) {
-        package = input / kVisionPackageName;
-        base = input;
+      if (fs::is_directory(input, ec)) {
+        if (fs::is_directory(input / kVisionPackageName, ec)) {
+          package = input / kVisionPackageName;
+          base = input;
+        } else {
+          package = input;
+          base = input.parent_path();
+        }
       } else {
         package = input;
         base = input.parent_path();
@@ -677,6 +694,9 @@ bool resolve_gemma_vision_resources(const GemmaVisionOptions &options, GemmaVisi
     out->available = false;
     out->source = "unavailable";
     out->detail = "no " + std::string(kVisionPackageName) + " or " + kPositionTableName + " in model directory";
+    if (!options.mmproj.empty()) {
+      out->detail += " (explicit --mmproj provides no vision package; audio-only media directory)";
+    }
     if (options.raw_safetensors && looks_like_gemma_safetensors_directory(options.model_dir)) {
       std::string vision_error;
       validate_gemma_vision_safetensors_source(options.model_dir, &vision_error);

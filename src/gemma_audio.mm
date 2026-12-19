@@ -83,7 +83,7 @@ bool validate_package(const fs::path &package, std::string *reason) {
       return fail("audio package '" + package.string() + "' is missing or has empty '" + relative + "'");
     }
   }
-  // T54c2: identify the actual tower from the ML Program function marker so a
+  // T54c1/T54c2: identify the actual tower from the ML Program function marker so a
   // vision/text package cannot be misread as companion audio media.
   auto read_text = [](const fs::path &path) {
     std::ifstream in(path, std::ios::binary);
@@ -262,7 +262,10 @@ bool resolve_gemma_audio_resources(const GemmaAudioOptions &options, GemmaAudioR
   out->source = "unavailable";
   std::error_code ec;
   const fs::path model_dir(options.model_dir);
-  const fs::path auto_package = model_dir / kAudioPackageName;
+  // T54c1: GGUF text packs are regular files; companion audio packages are
+  // auto-discovered in the containing directory. Directory sources unchanged.
+  const fs::path search_dir = fs::is_regular_file(model_dir, ec) ? model_dir.parent_path() : model_dir;
+  const fs::path auto_package = search_dir / kAudioPackageName;
   fs::path explicit_package;
   if (!options.mmproj.empty()) {
     const fs::path input(options.mmproj);

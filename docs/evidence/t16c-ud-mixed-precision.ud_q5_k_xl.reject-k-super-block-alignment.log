@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16c-rejects-6511/ud_q5_k_xl/k-block-align.gguf': GGUF tensor 'blk.0.attn_q.weight' has Q5_K super-block alignment violation: ne[0]=128 is not a multiple of 256

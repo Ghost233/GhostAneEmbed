@@ -1,0 +1,62 @@
+{
+  "collected_at_utc": "2026-12-19T05:31:36Z",
+  "exe": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t53d-private-ane-auto-quant/build/ghost-ane-embed",
+  "checks": [
+    {
+      "id": "cli.help",
+      "input": "ghost-ane-embed --help",
+      "expected": "exit 0; help documents four WeMM auto profiles, device match, requested_quant=auto cache isolation and records option",
+      "actual": "exit=0; help contains T53d contract",
+      "pass": true
+    },
+    {
+      "id": "cli.auto_version",
+      "input": "ghost-ane-embed --ane-quant auto --version",
+      "expected": "exit 0",
+      "actual": "exit=0; auto accepted in CLI parsing",
+      "pass": true
+    },
+    {
+      "id": "cli.unknown_mode",
+      "input": "ghost-ane-embed --ane-quant bogus --version",
+      "expected": "exit 2; unknown --ane-quant value",
+      "actual": "exit=2; unknown rejected",
+      "pass": true
+    },
+    {
+      "id": "cli.missing_mode_value",
+      "input": "ghost-ane-embed --ane-quant",
+      "expected": "exit 2; missing --ane-quant value",
+      "actual": "exit=2; missing value rejected",
+      "pass": true
+    },
+    {
+      "id": "cli.records_selfcheck",
+      "input": "ghost-ane-embed --ane-quant auto --ane-quant-records /tmp/x --self-check -m /Volumes/外挂/cache/wemm-embedding-omni-0.9B-official",
+      "expected": "exit 2; --ane-quant-records is serving-only",
+      "actual": "exit=2; serving-only rejected",
+      "pass": true
+    },
+    {
+      "id": "cli.records_missing",
+      "input": "ghost-ane-embed -m /Volumes/外挂/cache/wemm-embedding-omni-0.9B-official --host 127.0.0.1 --port 52946 --cache-dir /Volumes/外挂/cache/ghostane-t53d-cache --ane-quant auto --ane-quant-records /tmp/ghostane-t53d-tmp/t53d-records-that-do-not-exist.json",
+      "expected": "exit 1; missing records file exits 1 before listen; no listening",
+      "actual": "exit=1; error contains 'cannot read quant records file'; listening=False",
+      "pass": true
+    },
+    {
+      "id": "cli.records_malformed",
+      "input": "ghost-ane-embed -m /Volumes/外挂/cache/wemm-embedding-omni-0.9B-official --host 127.0.0.1 --port 52947 --cache-dir /Volumes/外挂/cache/ghostane-t53d-cache --ane-quant auto --ane-quant-records /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t53d-private-ane-auto-quant/docs/evidence/t53d-records/wemm-malformed.json",
+      "expected": "exit 1; malformed JSON records file exits 1 before listen; no listening",
+      "actual": "exit=1; error contains 'invalid quant records JSON'; listening=False",
+      "pass": true
+    },
+    {
+      "id": "cli.records_bad_format",
+      "input": "ghost-ane-embed -m /Volumes/外挂/cache/wemm-embedding-omni-0.9B-official --host 127.0.0.1 --port 52948 --cache-dir /Volumes/外挂/cache/ghostane-t53d-cache --ane-quant auto --ane-quant-records /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t53d-private-ane-auto-quant/docs/evidence/t53d-records/wemm-bad-format.json",
+      "expected": "exit 1; wrong records format exits 1 before listen; no listening",
+      "actual": "exit=1; error contains 'format'; listening=False",
+      "pass": true
+    }
+  ]
+}

@@ -675,7 +675,8 @@ void test_resource_resolution() {
   fs::create_directories(base + "/model/EmbeddingGemma2Vision.mlpackage/Data/com.apple.CoreML", ec);
   std::ofstream(base + "/model/EmbeddingGemma2Vision.mlpackage/Manifest.json") << "{}";
   fs::create_directories(base + "/model/EmbeddingGemma2Vision.mlpackage/Data/com.apple.CoreML/weights", ec);
-  std::ofstream(base + "/model/EmbeddingGemma2Vision.mlpackage/Data/com.apple.CoreML/model.mlmodel") << "x";
+  std::ofstream(base + "/model/EmbeddingGemma2Vision.mlpackage/Data/com.apple.CoreML/model.mlmodel")
+      << "fixture vision_140 vision_280 functions";
   std::ofstream(base + "/model/EmbeddingGemma2Vision.mlpackage/Data/com.apple.CoreML/weights/weight.bin") << "x";
   check(ghostane::resolve_gemma_vision_resources(options, &resources, &error) && !resources.available,
         "incomplete auto-discovered vision resources (missing position table) report unavailable without error");

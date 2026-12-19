@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "image_decode.h"
@@ -89,13 +90,25 @@ struct WemmVisionLoadInfo {
   std::string profile = "cpu-fp32";
   std::string compute_units = "cpu";
   std::string weight_source = "read-only-bf16-safetensors-widened-to-cpu-fp32";
+  // T44a: explicit vision source metadata (safetensors checkpoint vs separate
+  // read-only llama.cpp clip mmproj GGUF). Honest per-source values let /props
+  // and logs distinguish the resource that actually supplied the tower.
+  std::string source_format = "safetensors";
+  std::string source_path;
+  std::string source_file = "model.safetensors";
+  std::string source_sha256;
+  std::string source_dtype = "bf16-safetensors";
+  std::string architecture;
+  std::string projector_type;
   int blocks = 0;
   int hidden = kWemmVisionHidden;
   int out_hidden = kWemmVisionOutHidden;
   std::size_t weight_tensors = 0;
+  std::size_t source_tensors = 0;
   std::size_t weight_bytes_fp32 = 0;
   std::size_t peak_rss_bytes = 0;
   double load_ms = 0.0;
+  std::vector<std::pair<std::string, std::size_t>> tensor_type_counts;
 };
 
 // Native WeMM image prompt template. The unified HTTP layer canonicalizes a
@@ -131,6 +144,12 @@ class WemmVisionTower {
  public:
   static std::shared_ptr<const WemmVisionTower> load(const std::string &model_dir,
                                                      std::string *error);
+  // T44a: loads the same Qwen3.5 vision tower + spatial merger from a separate
+  // read-only WeMM-0.9B GGUF vision mmproj file (llama.cpp clip/qwen3vl_merger,
+  // 154 raw tensors -> 153 canonical tensors). Per-tensor high-precision decode
+  // or Q8_0/K-quant dequantization into CPU FP32; read-only O_RDONLY mmap.
+  static std::shared_ptr<const WemmVisionTower> load_from_gguf(const std::string &mmproj_path,
+                                                               std::string *error);
   ~WemmVisionTower();
 
   const WemmVisionLoadInfo &load_info() const;

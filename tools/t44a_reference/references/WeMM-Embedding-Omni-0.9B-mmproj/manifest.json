@@ -1,0 +1,771 @@
+{
+  "format": "ghostane-t44a-wemm-gguf-vision-reference/1",
+  "generator": "tools/t44a_reference/generate_reference.py",
+  "model": {
+    "id": "tencent/WeMM-Embedding-Omni-0.9B",
+    "revision": "027287f57de3d701f73361bfd35a141c997ebd81",
+    "directory": "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official"
+  },
+  "reference": {
+    "profile": "cpu-fp32",
+    "precision": "float32",
+    "device": "cpu",
+    "pooling": "bf16_prefix truncate then bf16 L2 normalize",
+    "dequantization": "numpy per-tensor GGML F32/F16/BF16/Q8_0/Q2_K..Q6_K; llama.cpp qwen35 and clip/qwen3vl_merger mapping",
+    "torch": "2.14.1",
+    "transformers": "5.11.0"
+  },
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.15"
+  },
+  "official_vision_reference_dir": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t44a-wemm-gguf-vision/tools/wemm_vision_reference/references/WeMM-Embedding-Omni-0.9B-vision",
+  "pairs": [
+    {
+      "name": "bf16-text__official-mmproj",
+      "gate_cos": 0.999,
+      "gate_kind": "high-precision text+vision (same-source CPU FP32 dequant reference; official baseline comparison reported)",
+      "text_pack": {
+        "name": "generated-bf16",
+        "path": "/Volumes/外挂/cache/wemm-gguf/generated/language-BF16.gguf",
+        "bytes": 1516243296,
+        "sha256": "1fc50074392296b07a6c90b06dd943be032eabae260f29c61b0b745b7d6b46e6",
+        "source_dtype": "bf16-gguf",
+        "tensor_type_counts": {
+          "F32": 133,
+          "BF16": 187
+        },
+        "decoded_parameters": 320,
+        "qwen35_transforms": {
+          "none": 241,
+          "plus_one_subtract": 61,
+          "neg_exp_a_log_to_log": 18
+        }
+      },
+      "mmproj": {
+        "path": "/Volumes/外挂/cache/wemm-gguf-vision/mmproj.gguf",
+        "bytes": 204986688,
+        "sha256": "849e9e10dc96d2a71e71efcc0a54fc63d6926e9a11dde028e6dff126b5eda925",
+        "source_dtype": "f16+f32-mmproj",
+        "tensor_type_counts": {
+          "F32": 102,
+          "F16": 52
+        },
+        "gguf_tensors": 154,
+        "canonical_tensors": 153,
+        "quantized_blocks": {},
+        "decoded_elements": 100592896,
+        "decode_ms": 305.9430122375488
+      },
+      "vision_decoded_parameters": 153,
+      "cases": [
+        {
+          "id": "image-square-only",
+          "image": "square_gradient_96x96.png",
+          "image_sha256": "4cfc5447a0517f850a5b04f7e3dfcdf1a11c8aed0b750f85afe6b72f2208023c",
+          "http_input": {
+            "image": "square_gradient_96x96.png"
+          },
+          "canonical_text": "<|image|>",
+          "official_text": "<image>",
+          "image_grid_thw": [
+            1,
+            16,
+            16
+          ],
+          "image_tokens": 64,
+          "token_count": 70,
+          "vector_file": "bf16-text__official-mmproj__image-square-only.npz",
+          "vector_bytes": 266720,
+          "vector_sha256": "c26b42f0595449517565b99072c7a5debc55eaddc9678cf609b53fbba7ebdd05",
+          "final_norm": 1.0013138489699713,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.999999999998186,
+          "image_embed_flat_cosine_vs_official": 0.9999999999879593,
+          "image_embed_token_min_cosine_vs_official": 0.9999999998641322,
+          "reference_forward_s": 5.991867303848267
+        },
+        {
+          "id": "image-wide-text-appended",
+          "image": "wide_landscape_640x240.jpg",
+          "image_sha256": "94685a28924df5210ca2866c5080df7cd4992045b263964b04960e30c91729ba",
+          "http_input": {
+            "image": "wide_landscape_640x240.jpg",
+            "text": "a wide mountain lake at sunrise with warm orange sky"
+          },
+          "canonical_text": "a wide mountain lake at sunrise with warm orange sky <|image|>",
+          "official_text": "a wide mountain lake at sunrise with warm orange sky <image>",
+          "image_grid_thw": [
+            1,
+            16,
+            40
+          ],
+          "image_tokens": 160,
+          "token_count": 177,
+          "vector_file": "bf16-text__official-mmproj__image-wide-text-appended.npz",
+          "vector_bytes": 659936,
+          "vector_sha256": "6c8a7c42344e27c88f2ed3a780c0345195a2e969eb736fc0d5d374fd323ca4b8",
+          "final_norm": 1.0007825351838686,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9999999811279355,
+          "image_embed_flat_cosine_vs_official": 0.999999999876736,
+          "image_embed_token_min_cosine_vs_official": 0.9999999951975124,
+          "reference_forward_s": 5.8474321365356445
+        },
+        {
+          "id": "image-portrait-array-first",
+          "image": "portrait_shapes_180x480.webp",
+          "image_sha256": "783fc4cb740a7950df055dd75ba7f13e1b671bba3d42f2a8338c6774b7ff5e9e",
+          "http_input": [
+            {
+              "image": "portrait_shapes_180x480.webp"
+            },
+            {
+              "text": "a tall portrait of geometric shapes"
+            }
+          ],
+          "canonical_text": "<|image|> a tall portrait of geometric shapes",
+          "official_text": "<image> a tall portrait of geometric shapes",
+          "image_grid_thw": [
+            1,
+            30,
+            12
+          ],
+          "image_tokens": 90,
+          "token_count": 102,
+          "vector_file": "bf16-text__official-mmproj__image-portrait-array-first.npz",
+          "vector_bytes": 373216,
+          "vector_sha256": "b9c8204b08a66dae31928f69c241751eb8ee0974a4f66f3852edb712aab9d76f",
+          "final_norm": 0.9993585746237917,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9999999961533318,
+          "image_embed_flat_cosine_vs_official": 0.9999999999786864,
+          "image_embed_token_min_cosine_vs_official": 0.9999999994185577,
+          "reference_forward_s": 6.234180927276611
+        },
+        {
+          "id": "image-asymmetric-explicit-middle",
+          "image": "asymmetric_333x197.webp",
+          "image_sha256": "6500edbff9d28c9d259f997f430fd2e227fbbb433e3289a489e4af3d05e12d43",
+          "http_input": {
+            "text": "left side <|image|> right side",
+            "image": "asymmetric_333x197.webp"
+          },
+          "canonical_text": "left side <|image|> right side",
+          "official_text": "left side <image> right side",
+          "image_grid_thw": [
+            1,
+            14,
+            22
+          ],
+          "image_tokens": 77,
+          "token_count": 88,
+          "vector_file": "bf16-text__official-mmproj__image-asymmetric-explicit-middle.npz",
+          "vector_bytes": 319968,
+          "vector_sha256": "8eb9aad54bc098e3c0a1e3da7aea895c42f17394e78ef4977da32d4fb2980bfe",
+          "final_norm": 1.0002500686691822,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9999999995320868,
+          "image_embed_flat_cosine_vs_official": 0.9999999999577124,
+          "image_embed_token_min_cosine_vs_official": 0.9999999992715379,
+          "reference_forward_s": 6.013587951660156
+        },
+        {
+          "id": "image-large-text-appended",
+          "image": "large_wide_1024x448.png",
+          "image_sha256": "16315c5c7f2da73784c268f67d915ce9e48d20b686fdc1be9a43245ffbe4a346",
+          "http_input": {
+            "image": "large_wide_1024x448.png",
+            "text": "a large synthetic scene with a blue circle and yellow stripes"
+          },
+          "canonical_text": "a large synthetic scene with a blue circle and yellow stripes <|image|>",
+          "official_text": "a large synthetic scene with a blue circle and yellow stripes <image>",
+          "image_grid_thw": [
+            1,
+            28,
+            64
+          ],
+          "image_tokens": 448,
+          "token_count": 466,
+          "vector_file": "bf16-text__official-mmproj__image-large-text-appended.npz",
+          "vector_bytes": 1839584,
+          "vector_sha256": "6cb47f9579a5d1be445bf54f2941f5752a2e69f5adb3fd2fce81c4ed533fbd30",
+          "final_norm": 1.0023168894613794,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9999999947651448,
+          "image_embed_flat_cosine_vs_official": 0.9999999998860079,
+          "image_embed_token_min_cosine_vs_official": 0.9999999949025477,
+          "reference_forward_s": 7.430162191390991
+        }
+      ],
+      "elapsed_seconds": 45.54639387130737
+    },
+    {
+      "name": "q6k-text__official-mmproj",
+      "gate_cos": 0.995,
+      "gate_kind": "quantized Q6_K text + high-precision vision vs same-source CPU FP32 dequant reference",
+      "text_pack": {
+        "name": "official-q6-k",
+        "path": "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+        "bytes": 1204521312,
+        "sha256": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b",
+        "source_dtype": "q6_k-gguf",
+        "tensor_type_counts": {
+          "F32": 133,
+          "Q6_K": 72,
+          "BF16": 115
+        },
+        "decoded_parameters": 320,
+        "qwen35_transforms": {
+          "none": 241,
+          "plus_one_subtract": 61,
+          "neg_exp_a_log_to_log": 18
+        }
+      },
+      "mmproj": {
+        "path": "/Volumes/外挂/cache/wemm-gguf-vision/mmproj.gguf",
+        "bytes": 204986688,
+        "sha256": "849e9e10dc96d2a71e71efcc0a54fc63d6926e9a11dde028e6dff126b5eda925",
+        "source_dtype": "f16+f32-mmproj",
+        "tensor_type_counts": {
+          "F32": 102,
+          "F16": 52
+        },
+        "gguf_tensors": 154,
+        "canonical_tensors": 153,
+        "quantized_blocks": {},
+        "decoded_elements": 100592896,
+        "decode_ms": 485.90803146362305
+      },
+      "vision_decoded_parameters": 153,
+      "cases": [
+        {
+          "id": "image-square-only",
+          "image": "square_gradient_96x96.png",
+          "image_sha256": "4cfc5447a0517f850a5b04f7e3dfcdf1a11c8aed0b750f85afe6b72f2208023c",
+          "http_input": {
+            "image": "square_gradient_96x96.png"
+          },
+          "canonical_text": "<|image|>",
+          "official_text": "<image>",
+          "image_grid_thw": [
+            1,
+            16,
+            16
+          ],
+          "image_tokens": 64,
+          "token_count": 70,
+          "vector_file": "q6k-text__official-mmproj__image-square-only.npz",
+          "vector_bytes": 266720,
+          "vector_sha256": "a5fd9fd89bf079e4550c1397c7ff8f4e4b1eaaf8ad59d3723396ce26435975e7",
+          "final_norm": 1.0024048809259434,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9997067251047069,
+          "image_embed_flat_cosine_vs_official": 0.9999999999879593,
+          "image_embed_token_min_cosine_vs_official": 0.9999999998641322,
+          "reference_forward_s": 19.95205283164978
+        },
+        {
+          "id": "image-wide-text-appended",
+          "image": "wide_landscape_640x240.jpg",
+          "image_sha256": "94685a28924df5210ca2866c5080df7cd4992045b263964b04960e30c91729ba",
+          "http_input": {
+            "image": "wide_landscape_640x240.jpg",
+            "text": "a wide mountain lake at sunrise with warm orange sky"
+          },
+          "canonical_text": "a wide mountain lake at sunrise with warm orange sky <|image|>",
+          "official_text": "a wide mountain lake at sunrise with warm orange sky <image>",
+          "image_grid_thw": [
+            1,
+            16,
+            40
+          ],
+          "image_tokens": 160,
+          "token_count": 177,
+          "vector_file": "q6k-text__official-mmproj__image-wide-text-appended.npz",
+          "vector_bytes": 659936,
+          "vector_sha256": "e19cd8e84a5f23d89dd599aea064272bcf70a94c852123a1cd31de02a42613a6",
+          "final_norm": 1.001060585309233,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9991600076641712,
+          "image_embed_flat_cosine_vs_official": 0.999999999876736,
+          "image_embed_token_min_cosine_vs_official": 0.9999999951975124,
+          "reference_forward_s": 9.061336994171143
+        },
+        {
+          "id": "image-portrait-array-first",
+          "image": "portrait_shapes_180x480.webp",
+          "image_sha256": "783fc4cb740a7950df055dd75ba7f13e1b671bba3d42f2a8338c6774b7ff5e9e",
+          "http_input": [
+            {
+              "image": "portrait_shapes_180x480.webp"
+            },
+            {
+              "text": "a tall portrait of geometric shapes"
+            }
+          ],
+          "canonical_text": "<|image|> a tall portrait of geometric shapes",
+          "official_text": "<image> a tall portrait of geometric shapes",
+          "image_grid_thw": [
+            1,
+            30,
+            12
+          ],
+          "image_tokens": 90,
+          "token_count": 102,
+          "vector_file": "q6k-text__official-mmproj__image-portrait-array-first.npz",
+          "vector_bytes": 373216,
+          "vector_sha256": "16860987761883d236e65330dcdc1cb647949aedf9272e1f57e8de9c43b61139",
+          "final_norm": 0.9985084383509933,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.999466479899679,
+          "image_embed_flat_cosine_vs_official": 0.9999999999786864,
+          "image_embed_token_min_cosine_vs_official": 0.9999999994185577,
+          "reference_forward_s": 8.07518482208252
+        },
+        {
+          "id": "image-asymmetric-explicit-middle",
+          "image": "asymmetric_333x197.webp",
+          "image_sha256": "6500edbff9d28c9d259f997f430fd2e227fbbb433e3289a489e4af3d05e12d43",
+          "http_input": {
+            "text": "left side <|image|> right side",
+            "image": "asymmetric_333x197.webp"
+          },
+          "canonical_text": "left side <|image|> right side",
+          "official_text": "left side <image> right side",
+          "image_grid_thw": [
+            1,
+            14,
+            22
+          ],
+          "image_tokens": 77,
+          "token_count": 88,
+          "vector_file": "q6k-text__official-mmproj__image-asymmetric-explicit-middle.npz",
+          "vector_bytes": 319968,
+          "vector_sha256": "ea3aaaa27ad1b7c917054bc395dba4f4b8ff02f150107fe63deb52a05a302b9c",
+          "final_norm": 1.0001862759743954,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9993073877707481,
+          "image_embed_flat_cosine_vs_official": 0.9999999999577124,
+          "image_embed_token_min_cosine_vs_official": 0.9999999992715379,
+          "reference_forward_s": 8.35844612121582
+        },
+        {
+          "id": "image-large-text-appended",
+          "image": "large_wide_1024x448.png",
+          "image_sha256": "16315c5c7f2da73784c268f67d915ce9e48d20b686fdc1be9a43245ffbe4a346",
+          "http_input": {
+            "image": "large_wide_1024x448.png",
+            "text": "a large synthetic scene with a blue circle and yellow stripes"
+          },
+          "canonical_text": "a large synthetic scene with a blue circle and yellow stripes <|image|>",
+          "official_text": "a large synthetic scene with a blue circle and yellow stripes <image>",
+          "image_grid_thw": [
+            1,
+            28,
+            64
+          ],
+          "image_tokens": 448,
+          "token_count": 466,
+          "vector_file": "q6k-text__official-mmproj__image-large-text-appended.npz",
+          "vector_bytes": 1839584,
+          "vector_sha256": "40212ba69bda3a3a6194fa877d4cdcfd9d90354fa05ebe9dfa508f712f59c284",
+          "final_norm": 0.996953018107839,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9991147054788413,
+          "image_embed_flat_cosine_vs_official": 0.9999999998860079,
+          "image_embed_token_min_cosine_vs_official": 0.9999999949025477,
+          "reference_forward_s": 10.588552951812744
+        }
+      ],
+      "elapsed_seconds": 75.00549387931824
+    },
+    {
+      "name": "bf16-text__mmproj-Q8_0",
+      "gate_cos": 0.995,
+      "gate_kind": "high-precision text + quantized Q8_0 vision vs same-source CPU FP32 dequant reference",
+      "text_pack": {
+        "name": "generated-bf16",
+        "path": "/Volumes/外挂/cache/wemm-gguf/generated/language-BF16.gguf",
+        "bytes": 1516243296,
+        "sha256": "1fc50074392296b07a6c90b06dd943be032eabae260f29c61b0b745b7d6b46e6",
+        "source_dtype": "bf16-gguf",
+        "tensor_type_counts": {
+          "F32": 133,
+          "BF16": 187
+        },
+        "decoded_parameters": 320,
+        "qwen35_transforms": {
+          "none": 241,
+          "plus_one_subtract": 61,
+          "neg_exp_a_log_to_log": 18
+        }
+      },
+      "mmproj": {
+        "path": "/Volumes/外挂/cache/wemm-gguf-vision/mmproj-Q8_0.gguf",
+        "bytes": 113563968,
+        "sha256": "3cf8910755acc55a90a2e8b5967744632fcd4f0f9fb2421444fb8380a4505e68",
+        "source_dtype": "q8_0+f16+f32-mmproj",
+        "tensor_type_counts": {
+          "F32": 102,
+          "F16": 2,
+          "Q8_0": 50
+        },
+        "gguf_tensors": 154,
+        "canonical_tensors": 153,
+        "quantized_blocks": {
+          "Q8_0": 3047424
+        },
+        "decoded_elements": 100592896,
+        "decode_ms": 270.4789638519287
+      },
+      "vision_decoded_parameters": 153,
+      "cases": [
+        {
+          "id": "image-square-only",
+          "image": "square_gradient_96x96.png",
+          "image_sha256": "4cfc5447a0517f850a5b04f7e3dfcdf1a11c8aed0b750f85afe6b72f2208023c",
+          "http_input": {
+            "image": "square_gradient_96x96.png"
+          },
+          "canonical_text": "<|image|>",
+          "official_text": "<image>",
+          "image_grid_thw": [
+            1,
+            16,
+            16
+          ],
+          "image_tokens": 64,
+          "token_count": 70,
+          "vector_file": "bf16-text__mmproj-Q8_0__image-square-only.npz",
+          "vector_bytes": 266720,
+          "vector_sha256": "b855cf680c216ff9f36c9e5b9c9d9d4311085290c058bbd39857c9a4f8160485",
+          "final_norm": 1.0015261683356558,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9999132833701119,
+          "image_embed_flat_cosine_vs_official": 0.9997404307187127,
+          "image_embed_token_min_cosine_vs_official": 0.9981693519790916,
+          "reference_forward_s": 5.88369083404541
+        },
+        {
+          "id": "image-wide-text-appended",
+          "image": "wide_landscape_640x240.jpg",
+          "image_sha256": "94685a28924df5210ca2866c5080df7cd4992045b263964b04960e30c91729ba",
+          "http_input": {
+            "image": "wide_landscape_640x240.jpg",
+            "text": "a wide mountain lake at sunrise with warm orange sky"
+          },
+          "canonical_text": "a wide mountain lake at sunrise with warm orange sky <|image|>",
+          "official_text": "a wide mountain lake at sunrise with warm orange sky <image>",
+          "image_grid_thw": [
+            1,
+            16,
+            40
+          ],
+          "image_tokens": 160,
+          "token_count": 177,
+          "vector_file": "bf16-text__mmproj-Q8_0__image-wide-text-appended.npz",
+          "vector_bytes": 659936,
+          "vector_sha256": "1fba9a3fc3433008e5ab1bd9cbe6a9d7cd452ab9df77d28229c7fab5bb06e976",
+          "final_norm": 1.0014085852943344,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9997839828665873,
+          "image_embed_flat_cosine_vs_official": 0.9995155796009254,
+          "image_embed_token_min_cosine_vs_official": 0.9855419166027134,
+          "reference_forward_s": 6.393549203872681
+        },
+        {
+          "id": "image-portrait-array-first",
+          "image": "portrait_shapes_180x480.webp",
+          "image_sha256": "783fc4cb740a7950df055dd75ba7f13e1b671bba3d42f2a8338c6774b7ff5e9e",
+          "http_input": [
+            {
+              "image": "portrait_shapes_180x480.webp"
+            },
+            {
+              "text": "a tall portrait of geometric shapes"
+            }
+          ],
+          "canonical_text": "<|image|> a tall portrait of geometric shapes",
+          "official_text": "<image> a tall portrait of geometric shapes",
+          "image_grid_thw": [
+            1,
+            30,
+            12
+          ],
+          "image_tokens": 90,
+          "token_count": 102,
+          "vector_file": "bf16-text__mmproj-Q8_0__image-portrait-array-first.npz",
+          "vector_bytes": 373216,
+          "vector_sha256": "5051096fb0bd0f92db1d8441b60dffc44a10cf1959d408c1773d303f567192f7",
+          "final_norm": 0.9998509128943835,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9999128987905357,
+          "image_embed_flat_cosine_vs_official": 0.9997539787432573,
+          "image_embed_token_min_cosine_vs_official": 0.9988910192026361,
+          "reference_forward_s": 6.9682581424713135
+        },
+        {
+          "id": "image-asymmetric-explicit-middle",
+          "image": "asymmetric_333x197.webp",
+          "image_sha256": "6500edbff9d28c9d259f997f430fd2e227fbbb433e3289a489e4af3d05e12d43",
+          "http_input": {
+            "text": "left side <|image|> right side",
+            "image": "asymmetric_333x197.webp"
+          },
+          "canonical_text": "left side <|image|> right side",
+          "official_text": "left side <image> right side",
+          "image_grid_thw": [
+            1,
+            14,
+            22
+          ],
+          "image_tokens": 77,
+          "token_count": 88,
+          "vector_file": "bf16-text__mmproj-Q8_0__image-asymmetric-explicit-middle.npz",
+          "vector_bytes": 319968,
+          "vector_sha256": "fd41139274dc95794ba674279eb3148560576b840f7879f83600bf2687d857be",
+          "final_norm": 1.0019162497718994,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9996468092083093,
+          "image_embed_flat_cosine_vs_official": 0.9984603971982953,
+          "image_embed_token_min_cosine_vs_official": 0.9531016541842732,
+          "reference_forward_s": 6.8856360912323
+        },
+        {
+          "id": "image-large-text-appended",
+          "image": "large_wide_1024x448.png",
+          "image_sha256": "16315c5c7f2da73784c268f67d915ce9e48d20b686fdc1be9a43245ffbe4a346",
+          "http_input": {
+            "image": "large_wide_1024x448.png",
+            "text": "a large synthetic scene with a blue circle and yellow stripes"
+          },
+          "canonical_text": "a large synthetic scene with a blue circle and yellow stripes <|image|>",
+          "official_text": "a large synthetic scene with a blue circle and yellow stripes <image>",
+          "image_grid_thw": [
+            1,
+            28,
+            64
+          ],
+          "image_tokens": 448,
+          "token_count": 466,
+          "vector_file": "bf16-text__mmproj-Q8_0__image-large-text-appended.npz",
+          "vector_bytes": 1839584,
+          "vector_sha256": "3fdf3d8a7854e5ed94e4d1c744af5df453f95c57485acd9ebac3c368c749c79f",
+          "final_norm": 1.0034378422810504,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9997407378339527,
+          "image_embed_flat_cosine_vs_official": 0.9990478190984196,
+          "image_embed_token_min_cosine_vs_official": 0.9100485459671153,
+          "reference_forward_s": 9.423133850097656
+        }
+      ],
+      "elapsed_seconds": 47.815268993377686
+    },
+    {
+      "name": "bf16-text__mmproj-Q4_K_M",
+      "gate_cos": 0.995,
+      "gate_kind": "high-precision text + quantized mixed Q4_K_M vision vs same-source CPU FP32 dequant reference",
+      "text_pack": {
+        "name": "generated-bf16",
+        "path": "/Volumes/外挂/cache/wemm-gguf/generated/language-BF16.gguf",
+        "bytes": 1516243296,
+        "sha256": "1fc50074392296b07a6c90b06dd943be032eabae260f29c61b0b745b7d6b46e6",
+        "source_dtype": "bf16-gguf",
+        "tensor_type_counts": {
+          "F32": 133,
+          "BF16": 187
+        },
+        "decoded_parameters": 320,
+        "qwen35_transforms": {
+          "none": 241,
+          "plus_one_subtract": 61,
+          "neg_exp_a_log_to_log": 18
+        }
+      },
+      "mmproj": {
+        "path": "/Volumes/外挂/cache/wemm-gguf-vision/mmproj-Q4_K_M.gguf",
+        "bytes": 74841408,
+        "sha256": "969f02e6ea81126982de1b031e2dc4ba68c321835099e3ddb1d773c5103e9eb1",
+        "source_dtype": "q4_k+q6_k+f16+f32-mmproj",
+        "tensor_type_counts": {
+          "F32": 102,
+          "F16": 2,
+          "Q4_K": 32,
+          "Q6_K": 18
+        },
+        "gguf_tensors": 154,
+        "canonical_tensors": 153,
+        "quantized_blocks": {
+          "Q4_K": 228864,
+          "Q6_K": 152064
+        },
+        "decoded_elements": 100592896,
+        "decode_ms": 503.60608100891113
+      },
+      "vision_decoded_parameters": 153,
+      "cases": [
+        {
+          "id": "image-square-only",
+          "image": "square_gradient_96x96.png",
+          "image_sha256": "4cfc5447a0517f850a5b04f7e3dfcdf1a11c8aed0b750f85afe6b72f2208023c",
+          "http_input": {
+            "image": "square_gradient_96x96.png"
+          },
+          "canonical_text": "<|image|>",
+          "official_text": "<image>",
+          "image_grid_thw": [
+            1,
+            16,
+            16
+          ],
+          "image_tokens": 64,
+          "token_count": 70,
+          "vector_file": "bf16-text__mmproj-Q4_K_M__image-square-only.npz",
+          "vector_bytes": 266720,
+          "vector_sha256": "070da4b927427ca94558faa282d519fe75f6ef203575deda30f61aac9af2e4c7",
+          "final_norm": 1.003579979314038,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9937246383819669,
+          "image_embed_flat_cosine_vs_official": 0.9822441885901485,
+          "image_embed_token_min_cosine_vs_official": 0.8550096555882083,
+          "reference_forward_s": 6.843189001083374
+        },
+        {
+          "id": "image-wide-text-appended",
+          "image": "wide_landscape_640x240.jpg",
+          "image_sha256": "94685a28924df5210ca2866c5080df7cd4992045b263964b04960e30c91729ba",
+          "http_input": {
+            "image": "wide_landscape_640x240.jpg",
+            "text": "a wide mountain lake at sunrise with warm orange sky"
+          },
+          "canonical_text": "a wide mountain lake at sunrise with warm orange sky <|image|>",
+          "official_text": "a wide mountain lake at sunrise with warm orange sky <image>",
+          "image_grid_thw": [
+            1,
+            16,
+            40
+          ],
+          "image_tokens": 160,
+          "token_count": 177,
+          "vector_file": "bf16-text__mmproj-Q4_K_M__image-wide-text-appended.npz",
+          "vector_bytes": 659936,
+          "vector_sha256": "e4f4cddf0d004533179a84d9bdff4ed5c5c1123dd122a2eaf644f7b83d19667e",
+          "final_norm": 1.0011232015255829,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9928229594614726,
+          "image_embed_flat_cosine_vs_official": 0.9685949304448678,
+          "image_embed_token_min_cosine_vs_official": 0.685079261866282,
+          "reference_forward_s": 6.677623271942139
+        },
+        {
+          "id": "image-portrait-array-first",
+          "image": "portrait_shapes_180x480.webp",
+          "image_sha256": "783fc4cb740a7950df055dd75ba7f13e1b671bba3d42f2a8338c6774b7ff5e9e",
+          "http_input": [
+            {
+              "image": "portrait_shapes_180x480.webp"
+            },
+            {
+              "text": "a tall portrait of geometric shapes"
+            }
+          ],
+          "canonical_text": "<|image|> a tall portrait of geometric shapes",
+          "official_text": "<image> a tall portrait of geometric shapes",
+          "image_grid_thw": [
+            1,
+            30,
+            12
+          ],
+          "image_tokens": 90,
+          "token_count": 102,
+          "vector_file": "bf16-text__mmproj-Q4_K_M__image-portrait-array-first.npz",
+          "vector_bytes": 373216,
+          "vector_sha256": "7d365d7f0c526edff48ce3558f2c5d8c17a0ba022d7957b1b8bce6abe5ef68e2",
+          "final_norm": 1.001229535281523,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.99436055181297,
+          "image_embed_flat_cosine_vs_official": 0.979642918915974,
+          "image_embed_token_min_cosine_vs_official": 0.9145417677146609,
+          "reference_forward_s": 4.846598863601685
+        },
+        {
+          "id": "image-asymmetric-explicit-middle",
+          "image": "asymmetric_333x197.webp",
+          "image_sha256": "6500edbff9d28c9d259f997f430fd2e227fbbb433e3289a489e4af3d05e12d43",
+          "http_input": {
+            "text": "left side <|image|> right side",
+            "image": "asymmetric_333x197.webp"
+          },
+          "canonical_text": "left side <|image|> right side",
+          "official_text": "left side <image> right side",
+          "image_grid_thw": [
+            1,
+            14,
+            22
+          ],
+          "image_tokens": 77,
+          "token_count": 88,
+          "vector_file": "bf16-text__mmproj-Q4_K_M__image-asymmetric-explicit-middle.npz",
+          "vector_bytes": 319968,
+          "vector_sha256": "4c7619014a5639b96b1cfebdd5b0b9639c535b1c3bd082b73ac42134c26056bf",
+          "final_norm": 1.0032416014608243,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9910540896568282,
+          "image_embed_flat_cosine_vs_official": 0.972121510048288,
+          "image_embed_token_min_cosine_vs_official": 0.7958900564907974,
+          "reference_forward_s": 6.50684380531311
+        },
+        {
+          "id": "image-large-text-appended",
+          "image": "large_wide_1024x448.png",
+          "image_sha256": "16315c5c7f2da73784c268f67d915ce9e48d20b686fdc1be9a43245ffbe4a346",
+          "http_input": {
+            "image": "large_wide_1024x448.png",
+            "text": "a large synthetic scene with a blue circle and yellow stripes"
+          },
+          "canonical_text": "a large synthetic scene with a blue circle and yellow stripes <|image|>",
+          "official_text": "a large synthetic scene with a blue circle and yellow stripes <image>",
+          "image_grid_thw": [
+            1,
+            28,
+            64
+          ],
+          "image_tokens": 448,
+          "token_count": 466,
+          "vector_file": "bf16-text__mmproj-Q4_K_M__image-large-text-appended.npz",
+          "vector_bytes": 1839584,
+          "vector_sha256": "9b4d1b69a195f2f5ccfd701a6215e1b2fcede698d19d788ce5e217d40a098393",
+          "final_norm": 0.9969976379326124,
+          "final_finite": true,
+          "image_embeds_finite": true,
+          "final_cosine_vs_official": 0.9925382591036356,
+          "image_embed_flat_cosine_vs_official": 0.9537503208439271,
+          "image_embed_token_min_cosine_vs_official": 0.5206048846758675,
+          "reference_forward_s": 6.335599899291992
+        }
+      ],
+      "elapsed_seconds": 46.448829889297485
+    }
+  ]
+}
