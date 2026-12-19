@@ -43,4 +43,29 @@ struct WemmTextRunPlan {
 WemmTextRunPlan plan_wemm_text_run(const std::vector<int> &token_ids,
                                    std::size_t context_limit, bool allow_truncate);
 
+// T54a2: shared context budget for one rendered WeMM multimodal prompt. Text
+// tokens, native user-turn template tokens, media marker pairs and the media
+// placeholder/soft-token positions all count against the same configured
+// context_length. exact-fit passes unchanged; over-limit rejects by default
+// with real count/limit diagnostics; --allow-truncate drops only unprotected
+// ordinary text tokens from the tail while keeping the template and every
+// paired media marker block (vision/audio/video/joint) intact.
+struct WemmMediaRunPlan {
+  bool ok = false;
+  bool truncated = false;
+  std::size_t original_tokens = 0;
+  std::size_t context_limit = 0;
+  std::size_t evaluated_tokens = 0;
+  std::size_t text_tokens_dropped = 0;
+  std::size_t protected_tokens = 0;       // template + all media marker/pad/timestamp tokens
+  std::size_t protected_media_tokens = 0; // protected tokens inside paired media blocks
+  std::size_t media_blocks = 0;           // balanced vision/audio marker pairs
+  std::size_t chunks = 0;                 // 64-token ANE chunks for the evaluated sequence
+  std::vector<int> token_ids;             // actually evaluated sequence
+  std::string error;
+};
+
+WemmMediaRunPlan plan_wemm_media_run(const std::vector<int> &token_ids,
+                                     std::size_t context_limit, bool allow_truncate);
+
 }  // namespace ghostane
