@@ -2,16 +2,18 @@
 
 #include <stdexcept>
 
+#include "ane_w8a8.h"
 #include "ane_w4a16.h"
 #include "ane_w8a16.h"
 #include "wemm_weights.h"
+#include "wemm_w8a8_calibration.h"
 
 namespace ghostane {
 namespace {
 
 AneQuantMode validate_mode(AneQuantMode mode) {
   if (mode != AneQuantMode::kOriginal && mode != AneQuantMode::kFp16 && mode != AneQuantMode::kAuto &&
-      mode != AneQuantMode::kW8A16 && mode != AneQuantMode::kW4A16) {
+      mode != AneQuantMode::kW8A16 && mode != AneQuantMode::kW8A8 && mode != AneQuantMode::kW4A16) {
     throw std::invalid_argument("unsupported --ane-quant mode for WeMM cache");
   }
   return mode;
@@ -46,8 +48,21 @@ WemmAnECacheSpec wemm_ane_cache_spec(AneQuantMode mode) {
     spec.weight_storage = "int8-qweight+fp16-per-output-channel-scale+int8-zero-point";
     return spec;
   }
+  if (mode == AneQuantMode::kW8A8) {
+    spec.cache_root_name = ane_w8a8::kCacheRootName;
+    spec.format_version = ane_w8a8::kCacheFormatVersion;
+    spec.manifest_profile = ane_w8a8::kManifestProfile;
+    spec.blob_extension = ane_w8a8::kBlobExtension;
+    spec.weight_precision = ane_w8a8::kWeightPrecision;
+    spec.activation_precision = ane_w8a8::kActivationPrecision;
+    spec.weight_quantization = ane_w8a8::kWeightQuantization;
+    spec.weight_storage = ane_w8a8::kWeightStorage;
+    spec.activation_calibration_id = ane_w8a8::kWemmCalibrationId;
+    return spec;
+  }
   // T28 original and explicit fp16 keep the exact existing cache namespace,
-  // format version, profile, blob extension and key formula.
+  // format version, profile, blob extension and key formula. Explicit auto
+  // fallback keeps requested_quant=auto in the fp16 namespace.
   spec.cache_root_name = "wemm-ane-fp16";
   spec.format_version = "wemm-ane-fp16-repack-v3";
   spec.manifest_profile = "ane-fp16";
@@ -69,8 +84,12 @@ std::string wemm_ane_index_identity(const std::string &canonical_model_dir, AneQ
   const WemmAnECacheSpec spec = wemm_ane_cache_spec(mode);
   std::string identity = canonical_model_dir + "\nrequested_quant=" + spec.requested_quant;
   if (!source_dtype.empty()) identity += "\nsource_dtype=" + source_dtype;
-  if (mode == AneQuantMode::kW8A16 || mode == AneQuantMode::kW4A16) {
+  if (mode == AneQuantMode::kW8A16 || mode == AneQuantMode::kW8A8 || mode == AneQuantMode::kW4A16) {
     identity += "\ncache_format=" + spec.format_version;
+  }
+  if (!spec.activation_calibration_id.empty()) {
+    identity += "\nactivation_calibration=" + spec.activation_calibration_id;
+    identity += "\nactivation_precision=" + spec.activation_precision;
   }
   return identity;
 }
@@ -90,6 +109,10 @@ std::string wemm_ane_cache_key(const WemmAnECacheSpec &spec, const std::string &
                     "\nbucket=" + std::to_string(bucket_tokens) + "\nprofile=" + spec.manifest_profile +
                     "\nrequested_quant=" + spec.requested_quant;
   if (!source_dtype.empty()) key += "\nsource_dtype=" + source_dtype;
+  if (!spec.activation_calibration_id.empty()) {
+    key += "\nactivation_calibration=" + spec.activation_calibration_id;
+    key += "\nactivation_precision=" + spec.activation_precision;
+  }
   key += "\n";
   return sha256_bytes(key);
 }
@@ -100,6 +123,7 @@ std::size_t wemm_ane_cached_weight_bytes(AneQuantMode mode, int input_features, 
     throw std::invalid_argument("cached weight size requires positive features");
   }
   if (mode == AneQuantMode::kW8A16) return ane_w8a16::cache_blob_bytes(input_features, output_features);
+  if (mode == AneQuantMode::kW8A8) return ane_w8a8::cache_blob_bytes(input_features, output_features);
   if (mode == AneQuantMode::kW4A16) {
     return ane_w4a16::cache_blob_bytes(input_features, output_features, input_features);
   }

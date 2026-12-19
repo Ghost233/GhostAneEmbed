@@ -34,6 +34,7 @@ find_library(ICU_CORE_LIBRARY icucore REQUIRED)
 add_library(ghostane_core STATIC
   src/ane_private.mm
   src/ane_quant.cpp
+  src/ane_w8a8.cpp
   src/ane_w4a16.cpp
   src/ane_w8a16.cpp
   src/audio_decode.mm
@@ -79,7 +80,10 @@ add_library(ghostane_core STATIC
   src/wemm_chunk_check.cpp
   src/wemm_embedding.cpp
   src/wemm_gdn.cpp
+  src/wemm_long_context.cpp
+  src/wemm_gguf_audio.cpp
   src/wemm_gguf_source.cpp
+  src/wemm_interleave.cpp
   src/wemm_mlx_source.cpp
   src/wemm_model.cpp
   src/wemm_npz.cpp
@@ -165,10 +169,21 @@ if(BUILD_TESTING)
   target_compile_options(wemm_video_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_video COMMAND wemm_video_tests)
 
+  add_executable(wemm_video_audio_tests tests/wemm_video_audio_tests.cpp)
+  target_link_libraries(wemm_video_audio_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_video_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_video_audio COMMAND wemm_video_audio_tests)
+
   add_executable(wemm_audio_tests tests/wemm_audio_tests.cpp)
   target_link_libraries(wemm_audio_tests PRIVATE ghostane_core)
   target_compile_options(wemm_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_audio COMMAND wemm_audio_tests)
+
+  # T43b: pure C++ interleaved prompt/position planning tests.
+  add_executable(wemm_interleave_tests tests/wemm_interleave_tests.cpp)
+  target_link_libraries(wemm_interleave_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_interleave_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_interleave COMMAND wemm_interleave_tests)
 
   # Read-only official WeMM-Embedding-Omni-0.9B checkpoint used by integration
   # tests when present; override with -DWEMM_MODEL_DIR=<dir> or WEMM_MODEL_DIR.
@@ -209,6 +224,20 @@ if(BUILD_TESTING)
   # read-only official checkpoint is absent; optional cache dir comes from
   # -DWEMM_VIDEO_TEST_CACHE_DIR or GHOSTANE_WEMM_VIDEO_TEST_CACHE_DIR.
   set(WEMM_VIDEO_TEST_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for WeMM video blackbox tests")
+  # T43a: WeMM joint video-audio toggle (offline decode/towers/prompt and real
+  # service when not in offline-only mode); skips 77 without checkpoint/reference.
+  set(WEMM_VIDEO_AUDIO_TEST_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for WeMM joint video-audio blackbox tests")
+  add_executable(wemm_video_audio_blackbox_tests tests/wemm_video_audio_blackbox_tests.cpp)
+  target_link_libraries(wemm_video_audio_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_video_audio_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_video_audio_blackbox
+    COMMAND wemm_video_audio_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_video_audio_reference/references/WeMM-Embedding-Omni-0.9B-video-audio"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_video_audio_reference/videos"
+            "$<IF:$<BOOL:${WEMM_VIDEO_AUDIO_TEST_CACHE_DIR}>,${WEMM_VIDEO_AUDIO_TEST_CACHE_DIR},$ENV{GHOSTANE_WEMM_VIDEO_AUDIO_TEST_CACHE_DIR}>")
+  set_tests_properties(wemm_video_audio_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
+
   add_executable(wemm_video_blackbox_tests tests/wemm_video_blackbox_tests.cpp)
   target_link_libraries(wemm_video_blackbox_tests PRIVATE ghostane_core)
   target_compile_options(wemm_video_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -219,6 +248,22 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_video_reference/videos"
             "$<IF:$<BOOL:${WEMM_VIDEO_TEST_CACHE_DIR}>,${WEMM_VIDEO_TEST_CACHE_DIR},$ENV{GHOSTANE_WEMM_VIDEO_TEST_CACHE_DIR}>")
   set_tests_properties(wemm_video_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+  # T43b: real WeMM interleaved image/audio/text acceptance. Skips (77) when
+  # the read-only official checkpoint is absent; optional cache dir comes from
+  # -DWEMM_INTERLEAVE_TEST_CACHE_DIR or GHOSTANE_WEMM_INTERLEAVE_TEST_CACHE_DIR.
+  set(WEMM_INTERLEAVE_TEST_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for WeMM interleave blackbox tests")
+  add_executable(wemm_interleave_blackbox_tests tests/wemm_interleave_blackbox_tests.cpp)
+  target_link_libraries(wemm_interleave_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_interleave_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_interleave_blackbox
+    COMMAND wemm_interleave_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_interleave_reference/references/WeMM-Embedding-Omni-0.9B-interleave"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_vision_reference/images"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_audio_reference/audio"
+            "$<IF:$<BOOL:${WEMM_INTERLEAVE_TEST_CACHE_DIR}>,${WEMM_INTERLEAVE_TEST_CACHE_DIR},$ENV:GHOSTANE_WEMM_INTERLEAVE_TEST_CACHE_DIR>")
+  set_tests_properties(wemm_interleave_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
 
   add_executable(wemm_tokenizer_tests tests/wemm_tokenizer_tests.cpp)
   target_link_libraries(wemm_tokenizer_tests PRIVATE ghostane_core)
@@ -268,6 +313,20 @@ if(BUILD_TESTING)
       "${WEMM_REFERENCE_DIR}")
   set_tests_properties(wemm_serving PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # T24 long-context service black-box tests use the real private ANE service.
+  set(T24_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/t24_reference/references/WeMM-Embedding-Omni-0.9B-long-text")
+  set(GHOSTANE_T24_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for T24 WeMM long-context blackbox tests")
+  add_executable(wemm_long_context_blackbox_tests tests/wemm_long_context_blackbox_tests.cpp)
+  target_link_libraries(wemm_long_context_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_long_context_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_long_context_blackbox
+    COMMAND wemm_long_context_blackbox_tests
+      $<TARGET_FILE:ghost-ane-embed>
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+      "${T24_REFERENCE_DIR}"
+      "$<IF:$<BOOL:${GHOSTANE_T24_CACHE_DIR}>,${GHOSTANE_T24_CACHE_DIR},$ENV{GHOSTANE_T24_CACHE_DIR}>")
+  set_tests_properties(wemm_long_context_blackbox PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
+
   add_executable(wemm_task_blackbox_tests tests/wemm_task_blackbox_tests.cpp)
   target_link_libraries(wemm_task_blackbox_tests PRIVATE ghostane_core)
   target_compile_options(wemm_task_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -278,6 +337,19 @@ if(BUILD_TESTING)
       "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
       "${WEMM_REFERENCE_DIR}" "${T25A_REFERENCE_DIR}" "$ENV{GHOSTANE_T25A_CACHE_DIR}")
   set_tests_properties(wemm_task_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # T25d: real WeMM process batch retrieval cross-validation across task
+  # prefixes, MRL dimensions, isolation, retrieval ranking and rejection recovery.
+  set(T25D_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/t25d_reference/references/WeMM-Embedding-Omni-0.9B-t25d")
+  add_executable(wemm_retrieval_blackbox_tests tests/wemm_retrieval_blackbox_tests.cpp)
+  target_link_libraries(wemm_retrieval_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_retrieval_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_retrieval_blackbox
+    COMMAND wemm_retrieval_blackbox_tests
+      $<TARGET_FILE:ghost-ane-embed>
+      "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+      "${T25D_REFERENCE_DIR}" "$ENV{GHOSTANE_T25D_CACHE_DIR}")
+  set_tests_properties(wemm_retrieval_blackbox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
   add_executable(embedding_http_tests tests/embedding_http_tests.cpp)
   target_link_libraries(embedding_http_tests PRIVATE ghostane_core)
@@ -323,6 +395,11 @@ if(BUILD_TESTING)
   target_compile_options(cli_long_text_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME cli_long_text COMMAND cli_long_text_tests)
 
+  add_executable(wemm_long_context_tests tests/wemm_long_context_tests.cpp)
+  target_link_libraries(wemm_long_context_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_long_context_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_long_context COMMAND wemm_long_context_tests)
+
   add_executable(gemma_text_buckets_tests tests/gemma_text_buckets_tests.cpp)
   target_link_libraries(gemma_text_buckets_tests PRIVATE ghostane_core)
   target_compile_options(gemma_text_buckets_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -337,6 +414,11 @@ if(BUILD_TESTING)
   target_link_libraries(shared_media_http_tests PRIVATE ghostane_core)
   target_compile_options(shared_media_http_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME shared_media_http COMMAND shared_media_http_tests)
+
+  add_executable(interleaved_media_http_tests tests/interleaved_media_http_tests.cpp)
+  target_link_libraries(interleaved_media_http_tests PRIVATE ghostane_core)
+  target_compile_options(interleaved_media_http_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME interleaved_media_http COMMAND interleaved_media_http_tests)
 
   add_executable(shared_media_audio_decode_tests tests/shared_media_audio_decode_tests.cpp)
   target_link_libraries(shared_media_audio_decode_tests PRIVATE ghostane_core)
@@ -405,6 +487,11 @@ if(BUILD_TESTING)
   target_link_libraries(coreml_w8a16_tests PRIVATE ghostane_core)
   target_compile_options(coreml_w8a16_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME coreml_w8a16 COMMAND coreml_w8a16_tests)
+
+  add_executable(coreml_w8a8_tests tests/coreml_w8a8_tests.cpp)
+  target_link_libraries(coreml_w8a8_tests PRIVATE ghostane_core)
+  target_compile_options(coreml_w8a8_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME coreml_w8a8 COMMAND coreml_w8a8_tests)
 
   add_executable(coreml_w4a16_tests tests/coreml_w4a16_tests.cpp)
   target_link_libraries(coreml_w4a16_tests PRIVATE ghostane_core)
@@ -661,6 +748,46 @@ if(BUILD_TESTING)
   target_compile_options(wemm_gguf_source_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_gguf_source COMMAND wemm_gguf_source_tests)
 
+  # T44b: pure C++ unit tests for the WeMM audio GGUF projection resource
+  # importer (metadata/config validation, 244-tensor mapping, decode reuse,
+  # diagnostics and provenance metadata). No model/ANE or real process needed.
+  add_executable(wemm_gguf_audio_tests tests/wemm_gguf_audio_tests.cpp)
+  target_link_libraries(wemm_gguf_audio_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_gguf_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_gguf_audio COMMAND wemm_gguf_audio_tests)
+
+  # T44b offline audio tower reference check (no ANE, no real service process):
+  # loads the read-only official audio GGUF + language pack tokenizer and
+  # replays the T41 official PyTorch FP32 audio reference cases. Skips (77) when
+  # the external read-only GGUF paths are not supplied.
+  set(GHOSTANE_T44B_AUDIO_GGUF "" CACHE FILEPATH "T44b read-only official WeMM audio.gguf for offline/unit tests")
+  set(GHOSTANE_T44B_LANGUAGE_GGUF "" CACHE FILEPATH "T44b read-only WeMM GGUF language pack for offline tests")
+  add_executable(wemm_gguf_audio_offline_tests tests/wemm_gguf_audio_offline_tests.cpp)
+  target_link_libraries(wemm_gguf_audio_offline_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_gguf_audio_offline_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_gguf_audio_offline
+    COMMAND wemm_gguf_audio_offline_tests
+            "$<IF:$<BOOL:${GHOSTANE_T44B_AUDIO_GGUF}>,${GHOSTANE_T44B_AUDIO_GGUF},$ENV{GHOSTANE_T44B_AUDIO_GGUF}>"
+            "$<IF:$<BOOL:${GHOSTANE_T44B_LANGUAGE_GGUF}>,${GHOSTANE_T44B_LANGUAGE_GGUF},$ENV{GHOSTANE_T44B_LANGUAGE_GGUF}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_audio_reference/references/WeMM-Embedding-Omni-0.9B-audio"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_audio_reference/audio")
+  set_tests_properties(wemm_gguf_audio_offline PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
+  # T44b real-process blackbox acceptance for the WeMM audio GGUF resource
+  # paired with a WeMM GGUF language pack. Skips (77) when inputs are absent.
+  set(GHOSTANE_T44B_BLACKBOX_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for T44b blackbox tests")
+  add_executable(wemm_gguf_audio_blackbox_tests tests/wemm_gguf_audio_blackbox_tests.cpp)
+  target_link_libraries(wemm_gguf_audio_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_gguf_audio_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_gguf_audio_blackbox
+    COMMAND wemm_gguf_audio_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${GHOSTANE_T44B_LANGUAGE_GGUF}>,${GHOSTANE_T44B_LANGUAGE_GGUF},$ENV{GHOSTANE_T44B_LANGUAGE_GGUF}>"
+            "$<IF:$<BOOL:${GHOSTANE_T44B_AUDIO_GGUF}>,${GHOSTANE_T44B_AUDIO_GGUF},$ENV{GHOSTANE_T44B_AUDIO_GGUF}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_audio_reference/references/WeMM-Embedding-Omni-0.9B-audio"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_audio_reference/audio"
+            "$<IF:$<BOOL:${GHOSTANE_T44B_BLACKBOX_CACHE_DIR}>,${GHOSTANE_T44B_BLACKBOX_CACHE_DIR},$ENV{GHOSTANE_T44B_BLACKBOX_CACHE_DIR}>")
+  set_tests_properties(wemm_gguf_audio_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
   # T27: real-process WeMM MLX affine text-pack blackbox acceptance. Sources
   # manifest generated by tools/t27_reference/build_mlx_sources.py; override
   # with -DGHOSTANE_WEMM_MLX_SOURCES_MANIFEST or the matching env variable.
@@ -799,6 +926,10 @@ if(BUILD_TESTING)
   target_compile_options(ane_w8a16_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME ane_w8a16 COMMAND ane_w8a16_tests)
 
+  add_executable(ane_w8a8_tests tests/ane_w8a8_tests.cpp)
+  target_link_libraries(ane_w8a8_tests PRIVATE ghostane_core)
+  target_compile_options(ane_w8a8_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME ane_w8a8 COMMAND ane_w8a8_tests)
   add_executable(ane_w4a16_tests tests/ane_w4a16_tests.cpp)
   target_link_libraries(ane_w4a16_tests PRIVATE ghostane_core)
   target_compile_options(ane_w4a16_tests PRIVATE -Wall -Wextra -Wpedantic)

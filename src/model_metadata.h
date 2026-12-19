@@ -38,6 +38,30 @@ struct ModelLengthBucket {
   std::string schedule;  // packed_square | packed_window | long_window
 };
 
+// T44b: provenance of an independent WeMM audio GGUF projection resource
+// loaded alongside a GGUF text pack. Present only when such a resource is
+// active; the safetensors-in-directory path keeps its legacy metadata shape.
+struct AudioResourceMetadata {
+  bool present = false;
+  std::string format;
+  std::string architecture;
+  std::string protocol;
+  std::string source_dtype;
+  std::string file;
+  std::string sha256;
+  std::string config_sha256;
+  std::string source_config_sha256;
+  std::string weight_source;
+  std::string profile;
+  std::string compute_units;
+  int whisper_layers = 0;
+  int qformer_layers = 0;
+  std::size_t weight_tensors = 0;
+  std::size_t weight_bytes_fp32 = 0;
+  std::size_t resource_bytes = 0;
+  bool loaded = false;
+};
+
 struct ModelMetadata {
   std::string model = "embeddinggemma-2";
   // T04: optional instance-scoped alias from -a/--alias. Empty means the
@@ -52,6 +76,8 @@ struct ModelMetadata {
   std::vector<std::string> modalities = {"text"};
   // T39a lifecycle observation only; never part of IndexSignature preimages.
   std::vector<ModalityTowerStatus> modality_towers;
+  // T44b independent audio GGUF resource provenance (optional).
+  AudioResourceMetadata audio_resource;
   std::size_t default_dimensions = 768;
   std::vector<std::size_t> mrl_dimensions = {128, 256, 512, 768};
   std::string normalization = "l2";
@@ -79,6 +105,12 @@ struct ModelMetadata {
   std::string weight_precision = "fp16";
   std::string activation_precision = "fp16";
   std::string weight_quantization = "none";
+  // T30a: independent activation quantization reporting (non-empty only when
+  // activation quantization is active; omitted from legacy responses otherwise).
+  std::string activation_quantization = "none";
+  std::string activation_scope;
+  std::string activation_calibration;
+  std::string activation_scale_decomposition;
   std::string weight_storage;
   // T32 explicit auto selection report (empty decision for explicit modes).
   QuantSelectionReport quant_selection;

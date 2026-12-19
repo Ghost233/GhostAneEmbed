@@ -19,6 +19,8 @@
 #include <vector>
 
 #include "json_dom.h"
+#include "wemm_gguf_audio.h"
+#include "wemm_gguf_source.h"
 #include "wemm_tensor.h"
 #include "wemm_weights.h"
 
@@ -389,6 +391,60 @@ bool wemm_audio_weights_present(const std::string &model_dir, std::string *detai
   }
 }
 
+bool validate_wemm_audio_config_json(const Json &a, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (!a.is_object()) return fail("audio config is not a JSON object");
+  auto a_int = [&](const char *key, int expected) {
+    return a.contains(key) && a.at(key).is_number() && a.at(key).as_int() == expected;
+  };
+  auto a_num = [&](const char *key, double expected) {
+    return a.contains(key) && a.at(key).is_number() &&
+           std::fabs(a.at(key).as_number() - expected) < 1e-9;
+  };
+  if (a.contains("model_type") && a.at("model_type").as_string() != "whisper") {
+    return fail("unsupported audio_config.model_type (expected whisper)");
+  }
+  if (!a_int("encoder_layers", kWemmAudioWhisperLayers) || !a_int("d_model", kWemmAudioWhisperHidden) ||
+      !a_int("encoder_attention_heads", kWemmAudioWhisperHeads) ||
+      !a_int("encoder_ffn_dim", kWemmAudioWhisperIntermediate) ||
+      !a_int("num_mel_bins", kWemmAudioMelBins) ||
+      !a_int("max_source_positions", kWemmAudioMaxSourcePositions) ||
+      !a_num("second_per_window", kWemmAudioSecondsPerToken) ||
+      !a_num("second_stride", kWemmAudioSecondsPerToken)) {
+    return fail("unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)");
+  }
+  if (!a.contains("activation_function") || a.at("activation_function").as_string() != "gelu") {
+    return fail("unsupported audio_config.activation_function (expected gelu)");
+  }
+  if (a.contains("scale_embedding") && a.at("scale_embedding").as_bool()) {
+    return fail("audio_config.scale_embedding=true is not supported");
+  }
+  if (!a.contains("qformer_config")) return fail("audio_config has no qformer_config");
+  const Json &q = a.at("qformer_config");
+  auto q_int = [&](const char *key, int expected) {
+    return q.contains(key) && q.at(key).is_number() && q.at(key).as_int() == expected;
+  };
+  if (!q_int("hidden_size", kWemmAudioQFormerHidden) ||
+      !q_int("num_hidden_layers", kWemmAudioQFormerLayers) ||
+      !q_int("num_attention_heads", kWemmAudioQFormerHeads) ||
+      !q_int("intermediate_size", kWemmAudioQFormerIntermediate) ||
+      !q_int("query_length", 1) || !q_int("cross_attention_freq", 1) ||
+      !q_int("out_hidden_size", kWemmAudioOutputHidden) ||
+      !q_int("encoder_width", kWemmAudioQFormerHidden)) {
+    return fail("unsupported WeMM qformer_config geometry (expected 2x768, 1 query, out 1024)");
+  }
+  if (!q.contains("hidden_act") || q.at("hidden_act").as_string() != "gelu" ||
+      !q.contains("position_embedding_type") ||
+      q.at("position_embedding_type").as_string() != "absolute") {
+    return fail("unsupported qformer_config activation/position embedding settings");
+  }
+  if (error != nullptr) error->clear();
+  return true;
+}
+
 bool wemm_split_canonical_audio_prompt(const std::string &canonical_text, std::string *before,
                                        std::string *after, std::string *error) {
   static const std::string kMarker = "<|audio|>";
@@ -490,10 +546,10 @@ bool wemm_build_audio_position_ids(const std::vector<int> &input_ids, int expect
   return true;
 }
 
+
 namespace {
 std::vector<float> read_tensor(SafetensorsFile *weights, const std::string &name,
-                               std::initializer_list<long long> expected,
-                               std::size_t *tensor_count, std::size_t *fp32_bytes) {
+                               const std::vector<long long> &expected) {
   const SafetensorInfo &info = weights->info(name);
   if (info.shape.size() != expected.size()) {
     throw std::runtime_error("audio tensor '" + name + "' has unexpected rank");
@@ -512,8 +568,6 @@ std::vector<float> read_tensor(SafetensorsFile *weights, const std::string &name
   }
   std::vector<float> values = weights->to_float32(name);
   if (values.size() != product) throw std::runtime_error("audio tensor '" + name + "' size mismatch");
-  ++(*tensor_count);
-  *fp32_bytes += values.size() * sizeof(float);
   return values;
 }
 }  // namespace
@@ -546,6 +600,112 @@ WemmAudioTower::WemmAudioTower() : impl_(std::make_unique<Impl>()) {}
 WemmAudioTower::~WemmAudioTower() = default;
 const WemmAudioLoadInfo &WemmAudioTower::load_info() const { return impl_->info; }
 
+std::shared_ptr<WemmAudioTower> WemmAudioTower::build_from_reader(const AudioWeightReader &reader,
+                                                                  std::string *error) {
+  auto fail = [&](const std::string &message) -> std::shared_ptr<WemmAudioTower> {
+    if (error) *error = message;
+    return nullptr;
+  };
+  try {
+    std::shared_ptr<WemmAudioTower> tower(new WemmAudioTower());
+    Impl &s = *tower->impl_;
+    std::size_t count = 0, bytes = 0;
+    auto read = [&](const std::string &name, const std::vector<long long> &expected) {
+      std::vector<float> values = reader(name, expected);
+      std::size_t product = 1;
+      for (const long long dim : expected) {
+        if (dim <= 0) throw std::runtime_error("audio tensor '" + name + "' has invalid expected shape");
+        product *= static_cast<std::size_t>(dim);
+      }
+      if (values.size() != product) throw std::runtime_error("audio tensor '" + name + "' size mismatch");
+      for (const float value : values) {
+        if (!std::isfinite(value)) {
+          throw std::runtime_error("audio tensor '" + name + "' contains a non-finite decoded value");
+        }
+      }
+      ++count;
+      bytes += values.size() * sizeof(float);
+      return values;
+    };
+    const std::string p = "model.audio.";
+    s.conv1_w = read(p + "conv1.weight", {kWemmAudioWhisperHidden, kWemmAudioMelBins, 3});
+    s.conv1_b = read(p + "conv1.bias", {kWemmAudioWhisperHidden});
+    s.conv2_w = read(p + "conv2.weight", {kWemmAudioWhisperHidden, kWemmAudioWhisperHidden, 3});
+    s.conv2_b = read(p + "conv2.bias", {kWemmAudioWhisperHidden});
+    s.pos_embed = read(p + "embed_positions.weight", {kWemmAudioMaxSourcePositions, kWemmAudioWhisperHidden});
+    s.layers.resize(kWemmAudioWhisperLayers);
+    for (int li = 0; li < kWemmAudioWhisperLayers; ++li) {
+      const std::string b = p + "layers." + std::to_string(li) + ".";
+      Impl::WhisperLayer &layer = s.layers[static_cast<std::size_t>(li)];
+      layer.q_w = read(b + "self_attn.q_proj.weight", {kWemmAudioWhisperHidden, kWemmAudioWhisperHidden});
+      layer.q_b = read(b + "self_attn.q_proj.bias", {kWemmAudioWhisperHidden});
+      layer.k_w = read(b + "self_attn.k_proj.weight", {kWemmAudioWhisperHidden, kWemmAudioWhisperHidden});
+      layer.v_w = read(b + "self_attn.v_proj.weight", {kWemmAudioWhisperHidden, kWemmAudioWhisperHidden});
+      layer.v_b = read(b + "self_attn.v_proj.bias", {kWemmAudioWhisperHidden});
+      layer.out_w = read(b + "self_attn.out_proj.weight", {kWemmAudioWhisperHidden, kWemmAudioWhisperHidden});
+      layer.out_b = read(b + "self_attn.out_proj.bias", {kWemmAudioWhisperHidden});
+      layer.self_ln_w = read(b + "self_attn_layer_norm.weight", {kWemmAudioWhisperHidden});
+      layer.self_ln_b = read(b + "self_attn_layer_norm.bias", {kWemmAudioWhisperHidden});
+      layer.fc1_w = read(b + "fc1.weight", {kWemmAudioWhisperIntermediate, kWemmAudioWhisperHidden});
+      layer.fc1_b = read(b + "fc1.bias", {kWemmAudioWhisperIntermediate});
+      layer.fc2_w = read(b + "fc2.weight", {kWemmAudioWhisperHidden, kWemmAudioWhisperIntermediate});
+      layer.fc2_b = read(b + "fc2.bias", {kWemmAudioWhisperHidden});
+      layer.final_ln_w = read(b + "final_layer_norm.weight", {kWemmAudioWhisperHidden});
+      layer.final_ln_b = read(b + "final_layer_norm.bias", {kWemmAudioWhisperHidden});
+    }
+    s.final_ln_w = read(p + "layer_norm.weight", {kWemmAudioWhisperHidden});
+    s.final_ln_b = read(p + "layer_norm.bias", {kWemmAudioWhisperHidden});
+    s.q_tokens = read(p + "q_tokens", {1, 1, kWemmAudioQFormerHidden});
+    const std::string qb = p + "qformer.bert.";
+    s.q_embed_ln_w = read(qb + "embeddings.LayerNorm.weight", {kWemmAudioQFormerHidden});
+    s.q_embed_ln_b = read(qb + "embeddings.LayerNorm.bias", {kWemmAudioQFormerHidden});
+    s.q_layers.resize(kWemmAudioQFormerLayers);
+    for (int li = 0; li < kWemmAudioQFormerLayers; ++li) {
+      const std::string b = qb + "encoder.layer." + std::to_string(li) + ".";
+      Impl::QFormerLayer &layer = s.q_layers[static_cast<std::size_t>(li)];
+      layer.self_q_w = read(b + "attention.self.query.weight", {768, 768});
+      layer.self_q_b = read(b + "attention.self.query.bias", {768});
+      layer.self_k_w = read(b + "attention.self.key.weight", {768, 768});
+      layer.self_k_b = read(b + "attention.self.key.bias", {768});
+      layer.self_v_w = read(b + "attention.self.value.weight", {768, 768});
+      layer.self_v_b = read(b + "attention.self.value.bias", {768});
+      layer.self_out_w = read(b + "attention.output.dense.weight", {768, 768});
+      layer.self_out_b = read(b + "attention.output.dense.bias", {768});
+      layer.self_ln_w = read(b + "attention.output.LayerNorm.weight", {768});
+      layer.self_ln_b = read(b + "attention.output.LayerNorm.bias", {768});
+      layer.cross_q_w = read(b + "crossattention.self.query.weight", {768, 768});
+      layer.cross_q_b = read(b + "crossattention.self.query.bias", {768});
+      layer.cross_k_w = read(b + "crossattention.self.key.weight", {768, 768});
+      layer.cross_k_b = read(b + "crossattention.self.key.bias", {768});
+      layer.cross_v_w = read(b + "crossattention.self.value.weight", {768, 768});
+      layer.cross_v_b = read(b + "crossattention.self.value.bias", {768});
+      layer.cross_out_w = read(b + "crossattention.output.dense.weight", {768, 768});
+      layer.cross_out_b = read(b + "crossattention.output.dense.bias", {768});
+      layer.cross_ln_w = read(b + "crossattention.output.LayerNorm.weight", {768});
+      layer.cross_ln_b = read(b + "crossattention.output.LayerNorm.bias", {768});
+      layer.int_w = read(b + "intermediate_query.dense.weight", {3072, 768});
+      layer.int_b = read(b + "intermediate_query.dense.bias", {3072});
+      layer.out_w = read(b + "output_query.dense.weight", {768, 3072});
+      layer.out_b = read(b + "output_query.dense.bias", {768});
+      layer.out_ln_w = read(b + "output_query.LayerNorm.weight", {768});
+      layer.out_ln_b = read(b + "output_query.LayerNorm.bias", {768});
+    }
+    s.audio_proj_w = read(p + "audio_proj.weight", {kWemmAudioOutputHidden, kWemmAudioQFormerHidden});
+    s.audio_proj_b = read(p + "audio_proj.bias", {kWemmAudioOutputHidden});
+    s.info.available = true;
+    s.info.state = "loaded";
+    s.info.whisper_layers = kWemmAudioWhisperLayers;
+    s.info.qformer_layers = kWemmAudioQFormerLayers;
+    s.info.hidden = kWemmAudioWhisperHidden;
+    s.info.out_hidden = kWemmAudioOutputHidden;
+    s.info.weight_tensors = count;
+    s.info.weight_bytes_fp32 = bytes;
+    return tower;
+  } catch (const std::exception &e) {
+    return fail(std::string("cannot load WeMM audio weights: ") + e.what());
+  }
+}
+
 std::shared_ptr<const WemmAudioTower> WemmAudioTower::load(const std::string &model_dir,
                                                            std::string *error) {
   auto fail = [&](const std::string &message) -> std::shared_ptr<const WemmAudioTower> {
@@ -557,50 +717,8 @@ std::shared_ptr<const WemmAudioTower> WemmAudioTower::load(const std::string &mo
     const Json root = Json::parse(read_text_file(model_dir + "/config.json"));
     if (!root.contains("audio_config")) return fail("model config.json has no audio_config");
     const Json &a = root.at("audio_config");
-    auto a_int = [&](const char *key, int expected) {
-      return a.contains(key) && a.at(key).is_number() && a.at(key).as_int() == expected;
-    };
-    auto a_num = [&](const char *key, double expected) {
-      return a.contains(key) && a.at(key).is_number() &&
-             std::fabs(a.at(key).as_number() - expected) < 1e-9;
-    };
-    if (a.contains("model_type") && a.at("model_type").as_string() != "whisper") {
-      return fail("unsupported audio_config.model_type (expected whisper)");
-    }
-    if (!a_int("encoder_layers", kWemmAudioWhisperLayers) || !a_int("d_model", kWemmAudioWhisperHidden) ||
-        !a_int("encoder_attention_heads", kWemmAudioWhisperHeads) ||
-        !a_int("encoder_ffn_dim", kWemmAudioWhisperIntermediate) ||
-        !a_int("num_mel_bins", kWemmAudioMelBins) ||
-        !a_int("max_source_positions", kWemmAudioMaxSourcePositions) ||
-        !a_num("second_per_window", kWemmAudioSecondsPerToken) ||
-        !a_num("second_stride", kWemmAudioSecondsPerToken)) {
-      return fail("unsupported WeMM audio_config geometry (expected Whisper encoder 12x768 + 80 mel bins)");
-    }
-    if (!a.contains("activation_function") || a.at("activation_function").as_string() != "gelu") {
-      return fail("unsupported audio_config.activation_function (expected gelu)");
-    }
-    if (a.contains("scale_embedding") && a.at("scale_embedding").as_bool()) {
-      return fail("audio_config.scale_embedding=true is not supported");
-    }
-    if (!a.contains("qformer_config")) return fail("audio_config has no qformer_config");
-    const Json &q = a.at("qformer_config");
-    auto q_int = [&](const char *key, int expected) {
-      return q.contains(key) && q.at(key).is_number() && q.at(key).as_int() == expected;
-    };
-    if (!q_int("hidden_size", kWemmAudioQFormerHidden) ||
-        !q_int("num_hidden_layers", kWemmAudioQFormerLayers) ||
-        !q_int("num_attention_heads", kWemmAudioQFormerHeads) ||
-        !q_int("intermediate_size", kWemmAudioQFormerIntermediate) ||
-        !q_int("query_length", 1) || !q_int("cross_attention_freq", 1) ||
-        !q_int("out_hidden_size", kWemmAudioOutputHidden) ||
-        !q_int("encoder_width", kWemmAudioQFormerHidden)) {
-      return fail("unsupported WeMM qformer_config geometry (expected 2x768, 1 query, out 1024)");
-    }
-    if (!q.contains("hidden_act") || q.at("hidden_act").as_string() != "gelu" ||
-        !q.contains("position_embedding_type") ||
-        q.at("position_embedding_type").as_string() != "absolute") {
-      return fail("unsupported qformer_config activation/position embedding settings");
-    }
+    std::string config_error;
+    if (!validate_wemm_audio_config_json(a, &config_error)) return fail(config_error);
     auto root_int = [&](const char *key, int expected) {
       return root.contains(key) && root.at(key).is_number() && root.at(key).as_int() == expected;
     };
@@ -609,98 +727,91 @@ std::shared_ptr<const WemmAudioTower> WemmAudioTower::load(const std::string &mo
       return fail("WeMM audio special token id or output dimension differs from the supported native audio template");
     }
     SafetensorsFile weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
-    std::shared_ptr<WemmAudioTower> tower(new WemmAudioTower());
-    Impl &s = *tower->impl_;
-    std::size_t count = 0, bytes = 0;
-    const std::string p = "model.audio.";
-    s.conv1_w = read_tensor(&weights, p + "conv1.weight",
-                            {kWemmAudioWhisperHidden, kWemmAudioMelBins, 3}, &count, &bytes);
-    s.conv1_b = read_tensor(&weights, p + "conv1.bias", {kWemmAudioWhisperHidden}, &count, &bytes);
-    s.conv2_w = read_tensor(&weights, p + "conv2.weight",
-                            {kWemmAudioWhisperHidden, kWemmAudioWhisperHidden, 3}, &count, &bytes);
-    s.conv2_b = read_tensor(&weights, p + "conv2.bias", {kWemmAudioWhisperHidden}, &count, &bytes);
-    s.pos_embed = read_tensor(&weights, p + "embed_positions.weight",
-                              {kWemmAudioMaxSourcePositions, kWemmAudioWhisperHidden}, &count, &bytes);
-    s.layers.resize(kWemmAudioWhisperLayers);
-    for (int li = 0; li < kWemmAudioWhisperLayers; ++li) {
-      const std::string b = p + "layers." + std::to_string(li) + ".";
-      Impl::WhisperLayer &layer = s.layers[static_cast<std::size_t>(li)];
-      layer.q_w = read_tensor(&weights, b + "self_attn.q_proj.weight",
-                              {kWemmAudioWhisperHidden, kWemmAudioWhisperHidden}, &count, &bytes);
-      layer.q_b = read_tensor(&weights, b + "self_attn.q_proj.bias", {kWemmAudioWhisperHidden}, &count, &bytes);
-      layer.k_w = read_tensor(&weights, b + "self_attn.k_proj.weight",
-                              {kWemmAudioWhisperHidden, kWemmAudioWhisperHidden}, &count, &bytes);
-      layer.v_w = read_tensor(&weights, b + "self_attn.v_proj.weight",
-                              {kWemmAudioWhisperHidden, kWemmAudioWhisperHidden}, &count, &bytes);
-      layer.v_b = read_tensor(&weights, b + "self_attn.v_proj.bias", {kWemmAudioWhisperHidden}, &count, &bytes);
-      layer.out_w = read_tensor(&weights, b + "self_attn.out_proj.weight",
-                                {kWemmAudioWhisperHidden, kWemmAudioWhisperHidden}, &count, &bytes);
-      layer.out_b = read_tensor(&weights, b + "self_attn.out_proj.bias", {kWemmAudioWhisperHidden}, &count, &bytes);
-      layer.self_ln_w = read_tensor(&weights, b + "self_attn_layer_norm.weight", {kWemmAudioWhisperHidden}, &count, &bytes);
-      layer.self_ln_b = read_tensor(&weights, b + "self_attn_layer_norm.bias", {kWemmAudioWhisperHidden}, &count, &bytes);
-      layer.fc1_w = read_tensor(&weights, b + "fc1.weight",
-                                {kWemmAudioWhisperIntermediate, kWemmAudioWhisperHidden}, &count, &bytes);
-      layer.fc1_b = read_tensor(&weights, b + "fc1.bias", {kWemmAudioWhisperIntermediate}, &count, &bytes);
-      layer.fc2_w = read_tensor(&weights, b + "fc2.weight",
-                                {kWemmAudioWhisperHidden, kWemmAudioWhisperIntermediate}, &count, &bytes);
-      layer.fc2_b = read_tensor(&weights, b + "fc2.bias", {kWemmAudioWhisperHidden}, &count, &bytes);
-      layer.final_ln_w = read_tensor(&weights, b + "final_layer_norm.weight", {kWemmAudioWhisperHidden}, &count, &bytes);
-      layer.final_ln_b = read_tensor(&weights, b + "final_layer_norm.bias", {kWemmAudioWhisperHidden}, &count, &bytes);
-    }
-    s.final_ln_w = read_tensor(&weights, p + "layer_norm.weight", {kWemmAudioWhisperHidden}, &count, &bytes);
-    s.final_ln_b = read_tensor(&weights, p + "layer_norm.bias", {kWemmAudioWhisperHidden}, &count, &bytes);
-    s.q_tokens = read_tensor(&weights, p + "q_tokens", {1, 1, kWemmAudioQFormerHidden}, &count, &bytes);
-    const std::string qb = p + "qformer.bert.";
-    s.q_embed_ln_w = read_tensor(&weights, qb + "embeddings.LayerNorm.weight", {kWemmAudioQFormerHidden}, &count, &bytes);
-    s.q_embed_ln_b = read_tensor(&weights, qb + "embeddings.LayerNorm.bias", {kWemmAudioQFormerHidden}, &count, &bytes);
-    s.q_layers.resize(kWemmAudioQFormerLayers);
-    for (int li = 0; li < kWemmAudioQFormerLayers; ++li) {
-      const std::string b = qb + "encoder.layer." + std::to_string(li) + ".";
-      Impl::QFormerLayer &layer = s.q_layers[static_cast<std::size_t>(li)];
-      layer.self_q_w = read_tensor(&weights, b + "attention.self.query.weight", {768, 768}, &count, &bytes);
-      layer.self_q_b = read_tensor(&weights, b + "attention.self.query.bias", {768}, &count, &bytes);
-      layer.self_k_w = read_tensor(&weights, b + "attention.self.key.weight", {768, 768}, &count, &bytes);
-      layer.self_k_b = read_tensor(&weights, b + "attention.self.key.bias", {768}, &count, &bytes);
-      layer.self_v_w = read_tensor(&weights, b + "attention.self.value.weight", {768, 768}, &count, &bytes);
-      layer.self_v_b = read_tensor(&weights, b + "attention.self.value.bias", {768}, &count, &bytes);
-      layer.self_out_w = read_tensor(&weights, b + "attention.output.dense.weight", {768, 768}, &count, &bytes);
-      layer.self_out_b = read_tensor(&weights, b + "attention.output.dense.bias", {768}, &count, &bytes);
-      layer.self_ln_w = read_tensor(&weights, b + "attention.output.LayerNorm.weight", {768}, &count, &bytes);
-      layer.self_ln_b = read_tensor(&weights, b + "attention.output.LayerNorm.bias", {768}, &count, &bytes);
-      layer.cross_q_w = read_tensor(&weights, b + "crossattention.self.query.weight", {768, 768}, &count, &bytes);
-      layer.cross_q_b = read_tensor(&weights, b + "crossattention.self.query.bias", {768}, &count, &bytes);
-      layer.cross_k_w = read_tensor(&weights, b + "crossattention.self.key.weight", {768, 768}, &count, &bytes);
-      layer.cross_k_b = read_tensor(&weights, b + "crossattention.self.key.bias", {768}, &count, &bytes);
-      layer.cross_v_w = read_tensor(&weights, b + "crossattention.self.value.weight", {768, 768}, &count, &bytes);
-      layer.cross_v_b = read_tensor(&weights, b + "crossattention.self.value.bias", {768}, &count, &bytes);
-      layer.cross_out_w = read_tensor(&weights, b + "crossattention.output.dense.weight", {768, 768}, &count, &bytes);
-      layer.cross_out_b = read_tensor(&weights, b + "crossattention.output.dense.bias", {768}, &count, &bytes);
-      layer.cross_ln_w = read_tensor(&weights, b + "crossattention.output.LayerNorm.weight", {768}, &count, &bytes);
-      layer.cross_ln_b = read_tensor(&weights, b + "crossattention.output.LayerNorm.bias", {768}, &count, &bytes);
-      layer.int_w = read_tensor(&weights, b + "intermediate_query.dense.weight", {3072, 768}, &count, &bytes);
-      layer.int_b = read_tensor(&weights, b + "intermediate_query.dense.bias", {3072}, &count, &bytes);
-      layer.out_w = read_tensor(&weights, b + "output_query.dense.weight", {768, 3072}, &count, &bytes);
-      layer.out_b = read_tensor(&weights, b + "output_query.dense.bias", {768}, &count, &bytes);
-      layer.out_ln_w = read_tensor(&weights, b + "output_query.LayerNorm.weight", {768}, &count, &bytes);
-      layer.out_ln_b = read_tensor(&weights, b + "output_query.LayerNorm.bias", {768}, &count, &bytes);
-    }
-    s.audio_proj_w = read_tensor(&weights, p + "audio_proj.weight",
-                                 {kWemmAudioOutputHidden, kWemmAudioQFormerHidden}, &count, &bytes);
-    s.audio_proj_b = read_tensor(&weights, p + "audio_proj.bias", {kWemmAudioOutputHidden}, &count, &bytes);
-    s.info.available = true;
-    s.info.state = "loaded";
-    s.info.whisper_layers = kWemmAudioWhisperLayers;
-    s.info.qformer_layers = kWemmAudioQFormerLayers;
-    s.info.hidden = kWemmAudioWhisperHidden;
-    s.info.out_hidden = kWemmAudioOutputHidden;
-    s.info.weight_tensors = count;
-    s.info.weight_bytes_fp32 = bytes;
-    s.info.load_ms = now_ms() - start;
-    s.info.peak_rss_bytes = process_rss_bytes();
-    s.info.detail = "Whisper encoder (12 blocks) + 2-layer Q-Former (1 query / 10-frame window) + audio_proj 768->1024 loaded from read-only BF16 safetensors as CPU FP32";
+    AudioWeightReader reader = [&weights](const std::string &name, const std::vector<long long> &expected) {
+      return read_tensor(&weights, name, expected);
+    };
+    std::shared_ptr<WemmAudioTower> tower = build_from_reader(reader, error);
+    if (!tower) return nullptr;
+    WemmAudioLoadInfo &info = tower->impl_->info;
+    info.format = "safetensors";
+    info.source_dtype = "bf16-safetensors";
+    info.resource_path = model_dir + "/model.safetensors";
+    info.architecture = "WeMMEmbeddingOmniAudio";
+    info.protocol = "safetensors-config";
+    info.load_ms = now_ms() - start;
+    info.peak_rss_bytes = process_rss_bytes();
+    info.detail = "Whisper encoder (12 blocks) + 2-layer Q-Former (1 query / 10-frame window) + audio_proj 768->1024 loaded from read-only BF16 safetensors as CPU FP32";
     return tower;
   } catch (const std::exception &e) {
     return fail(std::string("cannot load WeMM audio weights: ") + e.what());
+  }
+}
+
+std::shared_ptr<const WemmAudioTower> WemmAudioTower::load_gguf(const std::string &audio_gguf_path,
+                                                               std::string *error) {
+  auto fail = [&](const std::string &message) -> std::shared_ptr<const WemmAudioTower> {
+    if (error) *error = message;
+    return nullptr;
+  };
+  const double start = now_ms();
+  try {
+    gguf::MappedModel model;
+    std::string read_error;
+    if (!gguf::read_model(audio_gguf_path, &model, &read_error)) {
+      return fail("WeMM audio GGUF resource rejected: " + read_error);
+    }
+    std::string validation_error;
+    if (!wemm_gguf_audio_validate_model(model, &validation_error)) {
+      return fail("WeMM audio GGUF resource rejected: " + validation_error);
+    }
+    AudioWeightReader reader = [&model](const std::string &canonical, const std::vector<long long> &expected) {
+      const WemmGgufAudioTensorMapping *mapping = wemm_gguf_audio_find_by_canonical(canonical);
+      if (mapping == nullptr) {
+        throw std::runtime_error("audio tensor '" + canonical + "' is not in the WeMM audio GGUF mapping");
+      }
+      const std::vector<std::int64_t> &shape = mapping->canonical_shape;
+      if (shape.size() != expected.size()) {
+        throw std::runtime_error("audio tensor '" + canonical + "' canonical shape rank mismatch");
+      }
+      for (std::size_t i = 0; i < shape.size(); ++i) {
+        if (shape[i] != expected[i]) {
+          throw std::runtime_error("audio tensor '" + canonical + "' canonical shape mismatch");
+        }
+      }
+      std::vector<float> values;
+      std::string decode_error;
+      if (!wemm_gguf_audio_decode_tensor(model, *mapping, &values, &decode_error)) {
+        throw std::runtime_error(decode_error);
+      }
+      return values;
+    };
+    std::shared_ptr<WemmAudioTower> tower = build_from_reader(reader, error);
+    if (!tower) return nullptr;
+    WemmAudioLoadInfo &info = tower->impl_->info;
+    auto meta_string = [&model](const char *key) -> std::string {
+      const auto it = model.metadata().values.find(key);
+      if (it == model.metadata().values.end() || it->second.kind != gguf::MetaValue::Kind::String) {
+        return std::string();
+      }
+      return it->second.string;
+    };
+    info.format = "gguf";
+    info.source_dtype = wemm_gguf_audio_source_dtype(model);
+    info.resource_path = audio_gguf_path;
+    info.resource_bytes = model.file_size();
+    info.architecture = meta_string("general.architecture");
+    info.protocol = meta_string("wemm.audio.protocol");
+    info.config_sha256 = sha256_bytes(meta_string("wemm.audio.config"));
+    info.source_config_sha256 = meta_string("wemm.audio.source_config_sha256");
+    info.weight_source = "read-only-" + info.source_dtype + "-decoded-to-cpu-fp32";
+    info.load_ms = now_ms() - start;
+    info.peak_rss_bytes = process_rss_bytes();
+    info.detail = "Whisper encoder (12 blocks) + 2-layer Q-Former (1 query / 10-frame window) + audio_proj 768->1024 loaded from read-only WeMM audio GGUF (" +
+                  info.architecture + ", " + std::to_string(info.weight_tensors) + " tensors, source_dtype=" +
+                  info.source_dtype + ") as CPU FP32";
+    return tower;
+  } catch (const std::exception &e) {
+    return fail(std::string("cannot load WeMM audio weights from GGUF: ") + e.what());
   }
 }
 

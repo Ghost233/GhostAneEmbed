@@ -24,7 +24,7 @@ void test_defaults() {
 
 void test_accepted_forms() {
   std::printf("\n[accepted -c/--ctx-size forms]\n");
-  for (const auto &args : std::vector<std::vector<std::string>>{{"-c", "0"}, {"-c", "64"}, {"-c", "8192"},
+for (const auto &args : std::vector<std::vector<std::string>>{{"-c", "0"}, {"-c", "64"}, {"-c", "8192"}, {"-c", "32768"},
                                                                 {"--ctx-size", "128"}, {"--ctx-size=256"},
                                                                 {"-c=512"}, {"-c768"}, {"-c", "8192", "-m", "model"}}) {
     const auto parsed = ghostane::parse_cli(args);
@@ -35,14 +35,17 @@ void test_accepted_forms() {
   check(ghostane::parse_cli({"--ctx-size=4096"}).options.ctx_size == 4096, "--ctx-size=4096 records 4096");
   check(ghostane::parse_cli({"-c=256"}).options.ctx_size == 256, "-c=256 records 256");
   check(ghostane::parse_cli({"-c1024"}).options.ctx_size == 1024, "-c1024 records 1024");
-  check(ghostane::parse_cli({"-c", "0"}).options.ctx_size_explicit, "-c 0 is remembered as explicit");
+check(ghostane::parse_cli({"-c", "0"}).options.ctx_size_explicit, "-c 0 is remembered as explicit");
+check(ghostane::parse_cli({"-c", "32768"}).options.ctx_size == 32768, "-c 32768 records the WeMM model maximum");
+check(ghostane::parse_cli({"-c", "8193"}).options.ctx_size == 8193,
+      "-c 8193 parses for the WeMM 32768 maximum (EmbeddingGemma 2 rejects above 8192 at load)");
 }
 
 void test_rejections() {
   std::printf("\n[rejected -c forms]\n");
   const std::vector<std::vector<std::string>> bad = {
       {"-c"}, {"--ctx-size"}, {"--ctx-size="}, {"-c="}, {"-c", "-1"}, {"-c", "1.5"}, {"-c", "64x"},
-      {"-c", "abc"}, {"-c", "8193"}, {"-c", "999999"}, {"--ctx-size", "18446744073709551616"},
+{"-c", "abc"}, {"-c", "32769"}, {"-c", "999999"}, {"--ctx-size", "18446744073709551616"},
       {"-c", "64", "-c", "128"}, {"-c", "64", "--ctx-size", "128"}, {"--ctx-size", "128", "--ctx-size=256"},
       {"-cfoo"}, {"--ctx-size", ""}};
   for (const auto &args : bad) {
@@ -73,8 +76,10 @@ void test_truncate_and_modes() {
   const auto help = ghostane::help_text();
   check(help.find("-c, --ctx-size") != std::string::npos && help.find("--allow-truncate") != std::string::npos,
         "--help lists -c, --ctx-size and --allow-truncate");
-  check(help.find("8192") != std::string::npos && help.find("model default") != std::string::npos,
-        "--help explains 0=model default and the 8192 upper bound");
+check(help.find("8192") != std::string::npos && help.find("model default") != std::string::npos,
+      "--help explains 0=model default and the 8192 EmbeddingGemma bound");
+check(help.find("32768") != std::string::npos,
+      "--help lists the WeMM 32768 maximum context and accepted range");
   check(help.find("truncat") != std::string::npos, "--help explains truncation policy");
 }
 

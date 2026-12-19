@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "ane_w8a8.h"
 #include "ane_w4a16.h"
 #include "ane_w8a16.h"
 
@@ -86,6 +87,42 @@ struct LinearProjectionResult {
   std::string profile = "fp16";
 };
 
+// T30b shared weightless activation int8 quantize/dequantize kernel.
+// One loaded private-ANE model is shared by every W8A8 projection with the same
+// input_features/spatial shape: it quantizes host-pre-scaled activations
+// (x / calibrated_activation_scale) to int8 with unit fp16 scale (1.0) and
+// zero_point 0 and dequantizes them back to exact integer fp16 values. The
+// per-projection activation dequant scale is folded into that projection's
+// conv weight scales, so 24-layer W8A8 keeps only 96 conv + 3 shared activation
+// models (99 resident private ANE programs instead of 192).
+class SharedActivationKernel {
+ public:
+  SharedActivationKernel();
+  ~SharedActivationKernel();
+  SharedActivationKernel(SharedActivationKernel &&other) noexcept;
+  SharedActivationKernel &operator=(SharedActivationKernel &&other) noexcept;
+  SharedActivationKernel(const SharedActivationKernel &) = delete;
+  SharedActivationKernel &operator=(const SharedActivationKernel &) = delete;
+
+  // Compiles/loads the unit-scale (fp16 1.0) int8 quantize/dequantize MIL for
+  // [1,input_features,1,spatial_length]. instance_tag makes the weightless MIL
+  // text unique per shared shape. Throws AneBackendError with stage on failure.
+  void load(int input_features, int spatial_length, const std::string &instance_tag = {},
+            const std::string &library_path_override = {});
+  bool loaded() const;
+  int input_features() const;
+  int spatial_length() const;
+  const std::string &tag() const;
+  const std::string &identifier() const;
+  const KernelTimings &timings() const;
+  // Opaque bridge to the underlying private ANE kernel for LinearKernel.
+  void *raw_kernel_handle() const;
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
 // Encodes row-major FP32 weights as the FP16 bit patterns used by the private
 // ANE FP16 weight blob (same conversion as LinearKernel::load). Exposed so the
 // T23 weight-repack cache can persist and reload the exact prepared FP16 blob.
@@ -139,6 +176,20 @@ class LinearKernel {
   // activation path remains FP16 (A16).
   void load_w8a16(const ane_w8a16::QuantizedWeight &weight, int spatial_length,
                   const std::string &tag = {}, const std::string &library_path_override = {});
+  // T30b native W8A8 kernel: per-output-channel symmetric int8 weights
+  // (constexpr_affine_dequantize conv kernel, same weight representation as
+  // W8A16) plus a shared
+  // weightless unit-scale private-ANE activation qdq kernel. Host pre-scales
+  // each input channel by 1/scale_j, the shared ANE kernel executes native
+  // int8 quantize/dequantize with unit scale, and the conv consumes the exact
+  // integer q with the unchanged int8 weights while host pre/post-scales by
+  // calibrated per-input-channel activation scales. The private compiler
+  // rejects quantize/dequantize and conv in one graph, so this is two ANE model
+  // evaluations per projection (with the activation kernel shared by shape).
+  void load_w8a8(const ane_w8a16::QuantizedWeight &effective_weight,
+                 const std::vector<std::uint16_t> &activation_scales_fp16,
+                 const SharedActivationKernel *shared_activation, int spatial_length,
+                 const std::string &tag = {}, const std::string &library_path_override = {});
   // T31b native W4A16 kernel: packed signed int4 qweight + fp16 per-group
   // scales in the ANE weight file; constexpr_blockwise_shift_scale decodes
   // natively to an FP16 conv weight while activations remain FP16 (A16).
@@ -160,6 +211,7 @@ class LinearKernel {
   std::size_t cached_weight_bytes() const;
   std::size_t fp16_equivalent_weight_bytes() const;
   const std::string &weight_precision() const;
+  const std::string &activation_precision() const;
 
  private:
   struct Impl;

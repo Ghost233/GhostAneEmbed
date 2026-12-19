@@ -140,6 +140,13 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
   body += ",\"underlying_model\":" + json::quote(metadata.model);
   body += ",\"owned_by\":\"ghostane\"";
   body += ",\"context_length\":" + std::to_string(metadata.context_length);
+  // Every model reports its effective -c limit and real maximum, plus the
+  // explicit truncation policy. WeMM uses this without Gemma length_buckets;
+  // Gemma keeps its bucket list below.
+  body += ",\"max_context_length\":" + std::to_string(metadata.max_context_length);
+  body += ",\"allow_truncate\":";
+  body += metadata.allow_truncate ? "true" : "false";
+  body += ",\"truncation_policy\":" + json::quote(metadata.allow_truncate ? "explicit-truncate-to-context-limit" : "reject-overlong");
   body += ",\"modalities\":[";
   for (std::size_t i = 0; i < metadata.modalities.size(); ++i) {
     if (i != 0) body += ",";
@@ -157,6 +164,30 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
     body += "}";
   }
   body += "}";
+  if (metadata.audio_resource.present) {
+    const AudioResourceMetadata &audio = metadata.audio_resource;
+    body += ",\"audio_resource\":{";
+    body += "\"available\":true";
+    body += ",\"loaded\":";
+    body += audio.loaded ? "true" : "false";
+    body += ",\"format\":" + json::quote(audio.format);
+    body += ",\"architecture\":" + json::quote(audio.architecture);
+    body += ",\"protocol\":" + json::quote(audio.protocol);
+    body += ",\"source_dtype\":" + json::quote(audio.source_dtype);
+    body += ",\"file\":" + json::quote(audio.file);
+    body += ",\"sha256\":" + json::quote(audio.sha256);
+    body += ",\"config_sha256\":" + json::quote(audio.config_sha256);
+    body += ",\"source_config_sha256\":" + json::quote(audio.source_config_sha256);
+    body += ",\"weight_source\":" + json::quote(audio.weight_source);
+    body += ",\"profile\":" + json::quote(audio.profile);
+    body += ",\"compute_units\":" + json::quote(audio.compute_units);
+    body += ",\"whisper_layers\":" + std::to_string(audio.whisper_layers);
+    body += ",\"qformer_layers\":" + std::to_string(audio.qformer_layers);
+    body += ",\"weight_tensors\":" + std::to_string(audio.weight_tensors);
+    body += ",\"weight_bytes_fp32\":" + std::to_string(audio.weight_bytes_fp32);
+    body += ",\"resource_bytes\":" + std::to_string(audio.resource_bytes);
+    body += "}";
+  }
   body += ",\"output_dimensions\":" + std::to_string(metadata.default_dimensions);
   body += ",\"mrl_dimensions\":[";
   for (std::size_t i = 0; i < metadata.mrl_dimensions.size(); ++i) {
@@ -185,6 +216,18 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
           json::quote(metadata.activation_precision.empty() ? "fp16" : metadata.activation_precision);
   body += ",\"weight_quantization\":" +
           json::quote(metadata.weight_quantization.empty() ? "none" : metadata.weight_quantization);
+  if (!metadata.activation_quantization.empty() && metadata.activation_quantization != "none") {
+    body += ",\"activation_quantization\":" + json::quote(metadata.activation_quantization);
+  }
+  if (!metadata.activation_scope.empty()) {
+    body += ",\"activation_scope\":" + json::quote(metadata.activation_scope);
+  }
+  if (!metadata.activation_calibration.empty()) {
+    body += ",\"activation_calibration\":" + json::quote(metadata.activation_calibration);
+  }
+  if (!metadata.activation_scale_decomposition.empty()) {
+    body += ",\"activation_scale_decomposition\":" + json::quote(metadata.activation_scale_decomposition);
+  }
   const std::string quant_selection_json = render_quant_selection_json(metadata);
   if (!quant_selection_json.empty()) body += ",\"quant_selection\":" + quant_selection_json;
   if (!metadata.weight_storage.empty()) {
@@ -193,7 +236,6 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
   body += ",\"function\":" + json::quote(metadata.function_name);
   body += ",\"bucket_tokens\":" + std::to_string(metadata.bucket_tokens);
   if (!metadata.length_buckets.empty()) {
-    body += ",\"max_context_length\":" + std::to_string(metadata.max_context_length);
     body += ",\"length_buckets\":[";
     for (std::size_t i = 0; i < metadata.length_buckets.size(); ++i) {
       const ModelLengthBucket &bucket = metadata.length_buckets[i];
@@ -202,9 +244,6 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
               ",\"slots\":" + std::to_string(bucket.slots) + ",\"schedule\":" + json::quote(bucket.schedule) + "}";
     }
     body += "]";
-    body += ",\"allow_truncate\":";
-    body += metadata.allow_truncate ? "true" : "false";
-    body += ",\"truncation_policy\":" + json::quote(metadata.allow_truncate ? "explicit-truncate-to-context-limit" : "reject-overlong");
   }
   body += ",\"weight_source_sha256\":" + json::quote(metadata.weight_source_sha256);
   body += ",\"weight_source_files\":{";

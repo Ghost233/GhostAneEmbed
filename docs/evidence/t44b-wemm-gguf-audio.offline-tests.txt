@@ -1,0 +1,93 @@
+
+[T44b offline: GGUF audio tower + GGUF text-pack tokenizer vs official T41 reference]
+ok   language GGUF metadata read: 
+ok   native WeMM tokenizer built from language GGUF tokenizer.ggml.* metadata: 
+ok   language GGUF tokenizer maps audio markers 248070/248076/248071 to <|audio_start|>/<|audio_pad|>/<|audio_end|>
+ok   language GGUF tokenizer embedding marker id is 248077
+ok   audio GGUF tower loaded read-only as CPU FP32: 
+ok   honest audio GGUF provenance: format=gguf architecture=wemm_audio protocol=wemm_embedding_whisper30_qformer_v1 source_dtype=f16-gguf cpu-fp32 12+2 layers 244 tensors 431389696 FP32 bytes resource_bytes=216005024
+ok   load info records GGUF weight source, config SHA-256 and upstream source_config_sha256; load_ms=595.614708
+ok   audio-tone-short-only: native AudioToolbox decode yields official 12800 samples
+ok   audio-tone-short-only: native Whisper log-mel features [chunks=1,80,3000]
+ok   audio-tone-short-only: audio_features vs official FP32 cosine=1.000000
+ok   audio-tone-short-only: standalone audio grouping matches official processor (1 groups, 150 pads)
+ok   audio-tone-short-only: GGUF-tokenizer input_ids match official exactly (162 tokens, trailing <embedding>=248077)
+ok   audio-tone-short-only: 3-D MRoPE position ids match official [3,1,L]
+ok   audio-tone-short-only: GGUF audio tower Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-tone-short-only: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000031 (gate >=0.999 high-precision F16 source)
+     audio-tone-short-only: GGUF tower conv=22.737 whisper=1520.603 qformer=22.499 proj=0.732 forward=1566.663 ms
+ok   audio-speech-only: native AudioToolbox decode yields official 42732 samples
+ok   audio-speech-only: native Whisper log-mel features [chunks=1,80,3000]
+ok   audio-speech-only: audio_features vs official FP32 cosine=1.000000
+ok   audio-speech-only: standalone audio grouping matches official processor (1 groups, 150 pads)
+ok   audio-speech-only: GGUF-tokenizer input_ids match official exactly (162 tokens, trailing <embedding>=248077)
+ok   audio-speech-only: 3-D MRoPE position ids match official [3,1,L]
+ok   audio-speech-only: GGUF audio tower Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-speech-only: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000044 (gate >=0.999 high-precision F16 source)
+     audio-speech-only: GGUF tower conv=18.313 whisper=1605.622 qformer=43.300 proj=0.659 forward=1667.911 ms
+ok   audio-text-then-appended: native AudioToolbox decode yields official 25600 samples
+ok   audio-text-then-appended: native Whisper log-mel features [chunks=1,80,3000]
+ok   audio-text-then-appended: audio_features vs official FP32 cosine=1.000000
+ok   audio-text-then-appended: standalone audio grouping matches official processor (1 groups, 150 pads)
+ok   audio-text-then-appended: GGUF-tokenizer input_ids match official exactly (168 tokens, trailing <embedding>=248077)
+ok   audio-text-then-appended: 3-D MRoPE position ids match official [3,1,L]
+ok   audio-text-then-appended: GGUF audio tower Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-text-then-appended: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000030 (gate >=0.999 high-precision F16 source)
+     audio-text-then-appended: GGUF tower conv=20.888 whisper=1697.935 qformer=24.181 proj=0.582 forward=1743.598 ms
+ok   audio-array-first-then-text: native AudioToolbox decode yields official 42732 samples
+ok   audio-array-first-then-text: native Whisper log-mel features [chunks=1,80,3000]
+ok   audio-array-first-then-text: audio_features vs official FP32 cosine=1.000000
+ok   audio-array-first-then-text: standalone audio grouping matches official processor (1 groups, 150 pads)
+ok   audio-array-first-then-text: GGUF-tokenizer input_ids match official exactly (166 tokens, trailing <embedding>=248077)
+ok   audio-array-first-then-text: 3-D MRoPE position ids match official [3,1,L]
+ok   audio-array-first-then-text: GGUF audio tower Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-array-first-then-text: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000044 (gate >=0.999 high-precision F16 source)
+     audio-array-first-then-text: GGUF tower conv=14.140 whisper=1240.927 qformer=19.435 proj=0.397 forward=1274.914 ms
+ok   audio-explicit-middle: native AudioToolbox decode yields official 12800 samples
+ok   audio-explicit-middle: native Whisper log-mel features [chunks=1,80,3000]
+ok   audio-explicit-middle: audio_features vs official FP32 cosine=1.000000
+ok   audio-explicit-middle: standalone audio grouping matches official processor (1 groups, 150 pads)
+ok   audio-explicit-middle: GGUF-tokenizer input_ids match official exactly (169 tokens, trailing <embedding>=248077)
+ok   audio-explicit-middle: 3-D MRoPE position ids match official [3,1,L]
+ok   audio-explicit-middle: GGUF audio tower Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-explicit-middle: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000031 (gate >=0.999 high-precision F16 source)
+     audio-explicit-middle: GGUF tower conv=16.082 whisper=1152.784 qformer=21.446 proj=0.354 forward=1190.716 ms
+ok   audio-boundary-exact-5s: native AudioToolbox decode yields official 80000 samples
+ok   audio-boundary-exact-5s: native Whisper log-mel features [chunks=1,80,3000]
+ok   audio-boundary-exact-5s: audio_features vs official FP32 cosine=1.000000
+ok   audio-boundary-exact-5s: standalone audio grouping matches official processor (1 groups, 150 pads)
+ok   audio-boundary-exact-5s: GGUF-tokenizer input_ids match official exactly (162 tokens, trailing <embedding>=248077)
+ok   audio-boundary-exact-5s: 3-D MRoPE position ids match official [3,1,L]
+ok   audio-boundary-exact-5s: GGUF audio tower Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-boundary-exact-5s: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000022 (gate >=0.999 high-precision F16 source)
+     audio-boundary-exact-5s: GGUF tower conv=15.498 whisper=1134.998 qformer=15.971 proj=0.316 forward=1166.792 ms
+ok   audio-boundary-5.2s: native AudioToolbox decode yields official 83200 samples
+ok   audio-boundary-5.2s: native Whisper log-mel features [chunks=1,80,3000]
+ok   audio-boundary-5.2s: audio_features vs official FP32 cosine=1.000000
+ok   audio-boundary-5.2s: standalone audio grouping matches official processor (2 groups, 150 pads)
+ok   audio-boundary-5.2s: GGUF-tokenizer input_ids match official exactly (168 tokens, trailing <embedding>=248077)
+ok   audio-boundary-5.2s: 3-D MRoPE position ids match official [3,1,L]
+ok   audio-boundary-5.2s: GGUF audio tower Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-boundary-5.2s: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000034 (gate >=0.999 high-precision F16 source)
+     audio-boundary-5.2s: GGUF tower conv=19.418 whisper=1246.471 qformer=18.788 proj=0.809 forward=1285.504 ms
+ok   audio-boundary-10.2s: native AudioToolbox decode yields official 163200 samples
+ok   audio-boundary-10.2s: native Whisper log-mel features [chunks=1,80,3000]
+ok   audio-boundary-10.2s: audio_features vs official FP32 cosine=1.000000
+ok   audio-boundary-10.2s: standalone audio grouping matches official processor (3 groups, 150 pads)
+ok   audio-boundary-10.2s: GGUF-tokenizer input_ids match official exactly (175 tokens, trailing <embedding>=248077)
+ok   audio-boundary-10.2s: 3-D MRoPE position ids match official [3,1,L]
+ok   audio-boundary-10.2s: GGUF audio tower Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-boundary-10.2s: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000047 (gate >=0.999 high-precision F16 source)
+     audio-boundary-10.2s: GGUF tower conv=19.742 whisper=1233.504 qformer=19.868 proj=0.338 forward=1273.462 ms
+ok   audio-long-30.2s-two-chunks: native AudioToolbox decode yields official 483200 samples
+ok   audio-long-30.2s-two-chunks: native Whisper log-mel features [chunks=2,80,3000]
+ok   audio-long-30.2s-two-chunks: audio_features vs official FP32 cosine=1.000000
+ok   audio-long-30.2s-two-chunks: standalone audio grouping matches official processor (7 groups, 300 pads)
+ok   audio-long-30.2s-two-chunks: GGUF-tokenizer input_ids match official exactly (353 tokens, trailing <embedding>=248077)
+ok   audio-long-30.2s-two-chunks: 3-D MRoPE position ids match official [3,1,L]
+ok   audio-long-30.2s-two-chunks: GGUF audio tower Whisper+Q-Former+audio_proj output shape matches official
+ok   audio-long-30.2s-two-chunks: audio_embeds vs official FP32 flat cosine=1.000000 token_min=1.000000 max_abs=0.000042 (gate >=0.999 high-precision F16 source)
+     audio-long-30.2s-two-chunks: GGUF tower conv=36.620 whisper=2498.696 qformer=47.669 proj=0.867 forward=2583.885 ms
+
+T44b offline summary: min_flat_cos=1.000000000 min_token_cos=0.999999999 max_abs=4.74452972e-05 tower_load_ms=595.615
+79 checks, 0 failures

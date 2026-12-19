@@ -1,0 +1,240 @@
+{
+  "ok": true,
+  "cases": [
+    {
+      "case": "interleave-image-text-audio",
+      "mode": "image-then-audio-ordered-flat-parts-mixed-processor",
+      "expected_tokens": 226,
+      "actual_prompt_tokens": 226,
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 0.9999549120095865,
+      "cosine_vs_official_fp32": 0.9997799379014158,
+      "max_abs_vs_official": 0.0023193359625000003,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "interleave-audio-text-image",
+      "mode": "audio-then-image-position-swapped-mixed-processor",
+      "expected_tokens": 226,
+      "actual_prompt_tokens": 226,
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 1.0002008022326314,
+      "cosine_vs_official_fp32": 0.9997444230753277,
+      "max_abs_vs_official": 0.0021057128943750003,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "interleave-multi-ab",
+      "mode": "two-images-two-audios-interleaved-starting-image",
+      "expected_tokens": 545,
+      "actual_prompt_tokens": 545,
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 0.9999684510099064,
+      "cosine_vs_official_fp32": 0.9997501402560113,
+      "max_abs_vs_official": 0.002685546900000002,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "interleave-multi-swap-images",
+      "mode": "same-skeleton-swap-image-positions-only",
+      "expected_tokens": 545,
+      "actual_prompt_tokens": 545,
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 0.9998773089552265,
+      "cosine_vs_official_fp32": 0.9997954222153927,
+      "max_abs_vs_official": 0.002197265599999998,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "interleave-multi-swap-audios",
+      "mode": "same-skeleton-swap-audio-positions-only",
+      "expected_tokens": 545,
+      "actual_prompt_tokens": 545,
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 0.9999354710139585,
+      "cosine_vs_official_fp32": 0.9997250311304857,
+      "max_abs_vs_official": 0.0025024414100000003,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "interleave-two-images",
+      "mode": "multi-image-only-ordered-parts",
+      "expected_tokens": 236,
+      "actual_prompt_tokens": 236,
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 1.0001561231418636,
+      "cosine_vs_official_fp32": 0.9996401988653697,
+      "max_abs_vs_official": 0.002838134768125,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "interleave-two-audios-standalone",
+      "mode": "multi-audio-only-standalone-timestamps-per-source",
+      "expected_tokens": 324,
+      "actual_prompt_tokens": 324,
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 1.000113527494731,
+      "cosine_vs_official_fp32": 0.9995847205451757,
+      "max_abs_vs_official": 0.003906249950000003,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "text-plain-group",
+      "mode": "plain-text-group-for-nested-messages-batch",
+      "expected_tokens": 9,
+      "actual_prompt_tokens": 9,
+      "dimensions": 1024,
+      "finite": true,
+      "l2_norm": 1.0000470935750263,
+      "cosine_vs_official_fp32": 0.999879743036638,
+      "max_abs_vs_official": 0.0019531249499999959,
+      "path_and_data_uri_byte_identical": true,
+      "threshold": 0.999,
+      "passed": true
+    }
+  ],
+  "mrl": [
+    {
+      "case": "interleave-image-text-audio",
+      "dimensions": 64,
+      "cosine_vs_official_leading_d": 0.9999169952615544,
+      "l2_norm": 1.0002334208794512,
+      "passed": true
+    },
+    {
+      "case": "interleave-image-text-audio",
+      "dimensions": 128,
+      "cosine_vs_official_leading_d": 0.9998755971311809,
+      "l2_norm": 1.000019300429272,
+      "passed": true
+    },
+    {
+      "case": "interleave-image-text-audio",
+      "dimensions": 256,
+      "cosine_vs_official_leading_d": 0.9998350475930187,
+      "l2_norm": 0.9995803762815728,
+      "passed": true
+    },
+    {
+      "case": "interleave-image-text-audio",
+      "dimensions": 512,
+      "cosine_vs_official_leading_d": 0.9998061259940745,
+      "l2_norm": 1.000021561663199,
+      "passed": true
+    },
+    {
+      "case": "interleave-image-text-audio",
+      "dimensions": 1024,
+      "cosine_vs_official_leading_d": 0.9997799379014161,
+      "l2_norm": 0.9999549120095865,
+      "passed": true
+    }
+  ],
+  "messages": [
+    {
+      "name": "single-group-image-text-audio-native-parts",
+      "expected_case": "interleave-image-text-audio",
+      "byte_identical": true
+    },
+    {
+      "name": "single-group-audio-text-image-openai-input-audio-and-image-url",
+      "expected_case": "interleave-audio-text-image",
+      "byte_identical": true
+    }
+  ],
+  "nested_batches": [
+    {
+      "name": "three-groups",
+      "groups": [
+        "interleave-image-text-audio",
+        "text-plain-group",
+        "interleave-audio-text-image"
+      ],
+      "usage": {
+        "prompt_tokens": 461,
+        "total_tokens": 461
+      },
+      "expected_token_count_sum": 461,
+      "rows": [
+        {
+          "group": 0,
+          "case": "interleave-image-text-audio",
+          "index": 0,
+          "cosine": 0.9997799379014158,
+          "max_abs_vs_single": 0.0,
+          "passed": true
+        },
+        {
+          "group": 1,
+          "case": "text-plain-group",
+          "index": 1,
+          "cosine": 0.999879743036638,
+          "max_abs_vs_single": 0.0,
+          "passed": true
+        },
+        {
+          "group": 2,
+          "case": "interleave-audio-text-image",
+          "index": 2,
+          "cosine": 0.9997444230753277,
+          "max_abs_vs_single": 0.0,
+          "passed": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "name": "two-groups-audio-text",
+      "groups": [
+        "interleave-two-audios-standalone",
+        "text-plain-group"
+      ],
+      "usage": {
+        "prompt_tokens": 333,
+        "total_tokens": 333
+      },
+      "expected_token_count_sum": 333,
+      "rows": [
+        {
+          "group": 0,
+          "case": "interleave-two-audios-standalone",
+          "index": 0,
+          "cosine": 0.9995847205451757,
+          "max_abs_vs_single": 0.0,
+          "passed": true
+        },
+        {
+          "group": 1,
+          "case": "text-plain-group",
+          "index": 1,
+          "cosine": 0.999879743036638,
+          "max_abs_vs_single": 0.0,
+          "passed": true
+        }
+      ],
+      "passed": true
+    }
+  ],
+  "warm_first_response_byte_identical": true
+}

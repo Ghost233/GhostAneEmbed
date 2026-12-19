@@ -537,9 +537,12 @@ bool run_service_tests(const std::string &exe, const std::string &model_dir, con
   expect_reject("corrupt-data-uri", "{\"input\":{\"audio\":\"data:audio/wav;base64,bm90IGFuIGF1ZGlv\"}}", 400, {"audio input rejected"});
   expect_reject("unsupported-uri-scheme", "{\"input\":{\"audio\":\"file:///tmp/t41.wav\"}}", 400, {"scheme"});
   expect_reject("multiple-audio", "{\"input\":{\"audio\":[\"" + one_audio + "\",\"" + one_audio + "\"]}}", 400, {"multiple audio"});
-  expect_reject("audio-and-image-object", "{\"input\":{\"audio\":\"" + one_audio + "\",\"image\":\"" + one_image + "\"}}", 400, {"simultaneous audio and image"});
-  expect_reject("audio-and-image-array", "{\"input\":[{\"audio\":\"" + one_audio + "\"},{\"image\":\"" + one_image + "\"}]}", 400, {"simultaneous audio and image"});
-  expect_reject("video-unsupported", "{\"input\":{\"video\":\"/tmp/t41.mp4\"}}", 400, {"'video' input is not supported"});
+  // T43b lifted the single-modality limitations: image+audio objects/arrays are
+  // now interleaved Omni samples covered by wemm_interleave_blackbox_tests; the
+  // array-valued single field above remains rejected. Video+audio mixing
+  // remains an explicit 400 (audio-track joint video encoding is T43a).
+  expect_reject("video-and-audio-mixed", "{\"input\":{\"video\":\"/tmp/t41.mp4\",\"audio\":\"" + one_audio + "\"}}", 400, {"audio", "video"});
+  (void)one_image;
   expect_reject("too-long-over-360s", "{\"input\":{\"audio\":\"" + long_path + "\"}}", 400, {"360"});
   const std::string first_request = ghostane::Json::parse("{\"input\":" + resolve_request(manifest.at("cases").as_array()[0].at("http_input"), false, resolve_request).dump(-1) + "}").dump(-1);
   const HttpResult recovered = http_request(svc.port, "POST", "/v1/embeddings", first_request);
