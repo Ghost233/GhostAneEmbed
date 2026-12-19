@@ -109,6 +109,16 @@ WemmConfig load_wemm_config(const std::string &model_dir) {
           "missing pooling_type (expected LAST: native WeMM pooling selects the final <embedding> token)");
   cfg.pooling_type = root.at("pooling_type").as_string();
   cfg.max_tokens = inference.at("max_tokens").as_int();
+  if (inference.contains("max_frames")) {
+    require(inference.at("max_frames").is_number(), "embedding_inference.max_frames must be a positive integer");
+    cfg.max_frames = inference.at("max_frames").as_int();
+    require(cfg.max_frames > 0, "embedding_inference.max_frames must be positive");
+  }
+  if (inference.contains("pure_video_timestamp_policy")) {
+    require(inference.at("pure_video_timestamp_policy").is_string() &&
+                inference.at("pure_video_timestamp_policy").as_string() == "source_frame_index_over_source_fps",
+            "unsupported pure_video_timestamp_policy (expected source_frame_index_over_source_fps)");
+  }
 
   require(cfg.hidden_size == 1024, "hidden_size " + std::to_string(cfg.hidden_size) + " != 1024");
   require(cfg.num_hidden_layers == 24, "num_hidden_layers " + std::to_string(cfg.num_hidden_layers) + " != 24");

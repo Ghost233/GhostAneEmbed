@@ -68,6 +68,7 @@ struct WemmRequestStats {
   int sequence_chunks = 0;
   int image_tokens = 0;
   int audio_tokens = 0;
+  int video_tokens = 0;
   int ane_layers = 0;
   int ane_kernel_evaluations = 0;
   double embedding_lookup_ms = 0.0;
@@ -111,6 +112,10 @@ struct WemmSequenceInput {
   // (<|audio_pad|>, id 248076) consumed sequentially by the stateful trunk.
   int audio_token_id = -1;
   std::vector<float> audio_embeddings;
+  // T42: same masked-scatter contract for video placeholder tokens
+  // (<|video_pad|>, id 248057), consumed in timestamped block order.
+  int video_token_id = -1;
+  std::vector<float> video_embeddings;
 };
 
 // WeMM-Embedding-Omni-0.9B text trunk executed as 24 mixed layers with all
