@@ -1,0 +1,34 @@
+[hash] model-00001-of-00004.safetensors sha256=8bc490c6f11cf0c032584e0f8364cae5bb1fd9d0f4f71e0cf2f915d3bb97c606 (2.1s)
+[hash] model-00002-of-00004.safetensors sha256=86a81195b8d7a3051ffba96ab4a1ac85ee794e49ff0b281120e5518bfb98cfc6 (2.0s)
+[hash] model-00003-of-00004.safetensors sha256=9127ed3c1a59688230df558d1007ddef04d33ae800aae42ae66303399e966b17 (2.2s)
+[hash] model-00004-of-00004.safetensors sha256=4a58e7b4dd3203d0ccb912da4765a0e2773499cb1e0b7bd61f5f095a716fc6dc (1.9s)
+[transformers] `layer_type_validation` is deprecated and will be removed in v5.20. Use `PreTrainedConfig.validate_layer_type` instead
+[transformers] `layer_type_validation` is deprecated and will be removed in v5.20. Use `PreTrainedConfig.validate_layer_type` instead
+[transformers] `layer_type_validation` is deprecated and will be removed in v5.20. Use `PreTrainedConfig.validate_layer_type` instead
+The fast path is not available because one of the required library is not installed. Falling back to torch implementation. To install follow https://github.com/fla-org/flash-linear-attention#installation and https://github.com/Dao-AILab/causal-conv1d
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+[transformers] BertLMHeadModel has generative capabilities, as `prepare_inputs_for_generation` is explicitly defined. However, it doesn't directly inherit from `GenerationMixin`. From 👉v4.50👈 onwards, `PreTrainedModel` will NOT inherit from `GenerationMixin`, and this model will lose the ability to call `generate` and other related functions.
+  - If you're using `trust_remote_code=True`, you can get rid of this warning by loading the model with an auto class. See https://huggingface.co/docs/transformers/en/model_doc/auto#auto-classes
+  - If you are the owner of the model architecture code, please modify your model class such that it inherits from `GenerationMixin` (after `PreTrainedModel`, otherwise you'll get an exception).
+  - If you are not the owner of the model architecture class, please contact the model code owner to update it.
+Loading weights:   0%|          | 0/1305 [00:00<?, ?it/s]Loading weights:  29%|██▉       | 382/1305 [00:00<00:00, 3814.36it/s]Loading weights: 100%|██████████| 1305/1305 [00:00<00:00, 9894.16it/s]
+Loaded Omni-9B CPU bfloat16 reference in 3.97s (out_dim=4096, mel_bins=128, second_per_window=0.1, tokens_per_chunk=300, peak_rss_mb=1287.5)
+[vision-png] image-square-only: L=73 grid=[1, 16, 16] tokens=64 fwd=21.18s norm=0.99694326 finite=True mrl=[]
+[vision-png] image-wide-text-appended: L=179 grid=[1, 16, 40] tokens=160 fwd=27.27s norm=1.00225503 finite=True mrl=[64, 128, 256, 512, 1024, 2048, 4096]
+[vision-png] image-portrait-array-first: L=105 grid=[1, 30, 12] tokens=90 fwd=14.57s norm=1.00028966 finite=True mrl=[]
+[vision-png] image-asymmetric-explicit-middle: L=90 grid=[1, 14, 22] tokens=77 fwd=12.03s norm=1.00068380 finite=True mrl=[]
+[vision-png] image-large-wide-1024x448-only: L=457 grid=[1, 28, 64] tokens=448 fwd=53.83s norm=0.99812906 finite=True mrl=[]
+[vision-raw] raw-jpg-wide-text-appended: L=179 grid=[1, 16, 40] tokens=160 fwd=21.51s norm=1.00225503 finite=True mrl=[]
+[vision-raw] raw-webp-portrait-array-first: L=105 grid=[1, 30, 12] tokens=90 fwd=15.14s norm=1.00028966 finite=True mrl=[]
+[vision-raw] raw-webp-asymmetric-explicit-middle: L=90 grid=[1, 14, 22] tokens=77 fwd=22.24s norm=1.00068380 finite=True mrl=[]
+[transformers] `use_return_dict` is deprecated! Use `return_dict` instead!
+[transformers] Detected the usage of `invert_attention_mask`: This function is deprecated and will be removed in v5.12.0. Please use the new API in `transformers.masking_utils`
+[audio] audio-tone-short-only: L=315 chunks=1 mel=(1, 128, 3000) groups=[300] ts=[0.0] fwd=71.19s norm=1.00162298 finite=True mrl=[]
+[audio] audio-speech-only: L=315 chunks=1 mel=(1, 128, 3000) groups=[300] ts=[0.0] fwd=60.86s norm=0.99783281 finite=True mrl=[64, 128, 256, 512, 1024, 2048, 4096]
+[audio] audio-text-then-appended: L=320 chunks=1 mel=(1, 128, 3000) groups=[300] ts=[0.0] fwd=60.89s norm=0.99912794 finite=True mrl=[]
+[audio] audio-explicit-middle: L=321 chunks=1 mel=(1, 128, 3000) groups=[300] ts=[0.0] fwd=58.83s norm=1.00064303 finite=True mrl=[]
+[audio] audio-boundary-5.2s: L=321 chunks=1 mel=(1, 128, 3000) groups=[50, 250] ts=[0.0, 5.0] fwd=62.45s norm=0.99671630 finite=True mrl=[]
+[audio] audio-two-chunk-30.2s: L=656 chunks=2 mel=(2, 128, 3000) groups=[50, 50, 50, 50, 50, 50, 300] ts=[0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0] fwd=111.05s norm=1.00101807 finite=True mrl=[]
+[interleave] interleave-image-audio-text: L=383 fwd=72.60s norm=0.99928013 finite=True
+Wrote /Volumes/外挂/cache/ghostane-t52c-omni-9b-media-cache/references-9b-bf16/manifest.json
+EXIT=0

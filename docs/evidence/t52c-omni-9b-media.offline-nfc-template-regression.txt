@@ -1,0 +1,27 @@
+# T52c Omni-9B NFC-only boundary regression (media 14 + text 11 new checks)
+ok   9B NFC image-only prompt has 13 tokens (4 prefix + 6 image + 3 suffix)
+ok   9B NFC image-only prompt exact-fit accepted with 4-token prefix, 6-token vision block and 3-token suffix protected
+ok   9B NFC standalone audio prompt exact-fit accepted with prefix/suffix newlines protected
+ok   9B NFC interleaved image+audio prompt has 33 tokens
+ok   9B NFC interleaved image+text+audio exact-fit accepted with 4 prefix + 3 suffix protected
+ok   9B NFC interleaved prompt one token over budget rejected by default with real counts
+ok   9B NFC --allow-truncate drops only trailing unprefixed text while preserving leading/user/trailing newlines and both media blocks
+ok   9B NFC budget below 27 protected template+media tokens rejected naming protected count
+ok   9B preserved-leading-newline prefix with direct vision marker after user is accepted
+ok   NFC newline prefix with legacy [im_end, embedding] suffix missing preserved newline rejected
+ok   legacy prefix with NFC [im_end, newline, embedding] suffix rejected
+ok   NFC prefix with ordinary text after user (no newline or leading marker) rejected
+ok   NFC leading newline followed by a non-im_start token rejected
+ok   NFC template missing trailing <embedding> rejected
+ok   9B NFC text exact-fit 64 tokens [198,im_start,user,198,...,im_end,198,embedding] unchanged with or without --allow-truncate
+ok   9B NFC text 65 tokens over 64 still rejects by default with real counts and --allow-truncate hint
+ok   9B NFC text 65->64 --allow-truncate keeps 4-token prefix, 57 leading content tokens and full [im_end,198,embedding] suffix
+ok   9B NFC text --allow-truncate down to 7 protected tokens keeps exactly the 4-token prefix + [im_end,198,embedding] and drops all content
+ok   9B NFC text context limit 6 below the 7 protected template tokens rejected even with --allow-truncate
+ok   9B NFC direct-marker text prefix ([198,im_start,user,vision_start]) uses 3-token prefix + 3-token suffix on truncation
+ok   9B NFC direct-marker text template rejects context 5 below its 6 protected boundary tokens
+ok   legacy 5-token text truncation still keeps old 3-token prefix + 2-token [im_end,embedding] suffix
+ok   legacy 5-token minimum truncation behavior unchanged
+ok   legacy context 4 rejection keeps old 5-token/3-token-prefix diagnostic
+ok   after NFC/legacy rejection cases, a valid 32-token NFC prompt still passes unchanged
+exit=0

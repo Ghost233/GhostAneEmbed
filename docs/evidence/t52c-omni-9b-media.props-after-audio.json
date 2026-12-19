@@ -1,0 +1,105 @@
+{
+  "object": "model",
+  "id": "wemm-embedding-omni-9b",
+  "model": "wemm-embedding-omni-9b",
+  "alias": "",
+  "underlying_model": "wemm-embedding-omni-9b",
+  "owned_by": "ghostane",
+  "context_length": 32768,
+  "max_context_length": 32768,
+  "allow_truncate": false,
+  "truncation_policy": "reject-overlong",
+  "modalities": [
+    "text",
+    "image",
+    "video",
+    "audio"
+  ],
+  "modality_towers": {
+    "text": {
+      "available": true,
+      "loaded": true,
+      "state": "loaded"
+    },
+    "vision": {
+      "available": true,
+      "loaded": true,
+      "state": "loaded"
+    },
+    "audio": {
+      "available": true,
+      "loaded": true,
+      "state": "loaded"
+    }
+  },
+  "output_dimensions": 4096,
+  "mrl_dimensions": [
+    64,
+    128,
+    256,
+    512,
+    1024,
+    2048,
+    4096
+  ],
+  "normalization": "bf16_prefix",
+  "pooling": "last",
+  "pooling_normalization": "bf16_prefix",
+  "pooling_marker": "<embedding>",
+  "pooling_marker_token_id": 248077,
+  "profile": "ane-fp16+cpu-fp32",
+  "compute_units": "privateANE+CPU",
+  "requested_quant": "original",
+  "source_dtype": "bf16-safetensors",
+  "effective_profile": "ane-fp16+cpu-fp32",
+  "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+  "weight_precision": "fp16",
+  "activation_precision": "fp16",
+  "weight_quantization": "none",
+  "function": "wemm_ane_32l_h4096_64",
+  "bucket_tokens": 64,
+  "weight_source_sha256": "de35055c176167ed74091bbb474d299347bcf236afbf79facc7e72fc92560479",
+  "weight_source_files": {
+    "config.json": "49d630b3ecc1d6f870d47743522bdd520d04e36d3c354f153a061d77670d1adb",
+    "model-00001-of-00004.safetensors": "8bc490c6f11cf0c032584e0f8364cae5bb1fd9d0f4f71e0cf2f915d3bb97c606",
+    "model-00002-of-00004.safetensors": "86a81195b8d7a3051ffba96ab4a1ac85ee794e49ff0b281120e5518bfb98cfc6",
+    "model-00003-of-00004.safetensors": "9127ed3c1a59688230df558d1007ddef04d33ae800aae42ae66303399e966b17",
+    "model-00004-of-00004.safetensors": "4a58e7b4dd3203d0ccb912da4765a0e2773499cb1e0b7bd61f5f095a716fc6dc",
+    "model.safetensors.index.json": "9514ae0b2d5a11e39c66ef5edbe55dd2bc37059ae9b42bf2bfa59c5d447afa4e",
+    "tokenizer.json": "4773b760be4a316c71d9718cc4cd5299a876b326b7ab665d1184a9aeebb8b05b"
+  },
+  "vision_source": {
+    "available": true,
+    "state": "loaded",
+    "format": "safetensors",
+    "file": "model-00004-of-00004.safetensors",
+    "sha256": "4a58e7b4dd3203d0ccb912da4765a0e2773499cb1e0b7bd61f5f095a716fc6dc",
+    "source_dtype": "bf16-safetensors",
+    "architecture": "qwen3_5",
+    "projector_type": "qwen3vl_merger",
+    "profile": "cpu-fp32",
+    "compute_units": "cpu",
+    "execution": "accelerate-cblas-sgemm+scalar-fp32",
+    "blocks": 27,
+    "hidden": 1152,
+    "out_hidden": 4096,
+    "source_tensors": 333,
+    "weight_tensors": 333,
+    "weight_bytes_fp32": 1824041920,
+    "tensor_type_counts": {},
+    "detail": "Qwen3.5 vision tower (27 blocks, hidden=1152) + spatial merger 4608->4608->4096 present in read-only safetensors; CPU FP32 weights load lazily"
+  },
+  "index_signature_algorithm": "sha256",
+  "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+  "index_signature": "3cdb5ca27080450a390025b4eb9b9bed8e199989dd3ae16abab2690d8f1f914b",
+  "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-9b|dimensions=4096|normalization=bf16_prefix|weight_source_sha256=de35055c176167ed74091bbb474d299347bcf236afbf79facc7e72fc92560479|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+  "index_signatures": {
+    "64": "e2b0a77d735047344894a7274ae9c8647fceeb4cc296303bf3a573fe4f03e7ba",
+    "128": "460b5adff9875c1a1927eb28ad69a1bcc36d60390c69889f4e3fda92871bc49f",
+    "256": "e8f81e700963f1c45e3937759b8c5588ef2eeed3719eb9f097a72b7855f57bb7",
+    "512": "02c8859bbd301210403bacde2fff675bcb7a54e744da82f655461f317ec5c780",
+    "1024": "57c47b7c2141d528b6f20e35405acfbbdce92248d7d660ea00ec804a34949c83",
+    "2048": "4d4ed21fe9bfddc6a8238aea17cca1e40ec37061e9b3ceabce013d61e428a451",
+    "4096": "3cdb5ca27080450a390025b4eb9b9bed8e199989dd3ae16abab2690d8f1f914b"
+  }
+}

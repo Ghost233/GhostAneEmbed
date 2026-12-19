@@ -1,0 +1,8 @@
+# T52c Omni-9B offline regression: WeMM unit tests (post media + text planner NFC fixes)
+$ ./build/wemm_long_context_tests -> exit=0 :: 96 checks, 0 failures
+$ ./build/wemm_vision_tests -> exit=0 :: 49 checks, 0 failures
+$ ./build/wemm_audio_tests -> exit=0 :: 60 checks, 0 failures
+$ ./build/wemm_multishard_config_tests -> exit=0 :: 114 checks, 0 failure(s)
+$ ./build/wemm_interleave_tests -> exit=0 :: 28 checks, 0 failures
+$ ./build/wemm_video_tests -> exit=0 :: 73 checks, 0 failures
+$ ./build/wemm_video_audio_tests -> exit=0 :: 51 checks, 0 failures

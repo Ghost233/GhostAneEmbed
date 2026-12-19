@@ -432,6 +432,247 @@ void test_media_leading_two_token_prefix() {
   check(!bp.ok && has(bp.error, "malformed"),
         "2-token prefix followed by ordinary text (not media marker) is rejected");
 }
+std::vector<int> with_omni9b_nfc_template(const std::vector<int>& body) {
+  std::vector<int> ids = {198, 248045, 846, 198};
+  ids.insert(ids.end(), body.begin(), body.end());
+  ids.push_back(248046);
+  ids.push_back(198);
+  ids.push_back(248077);
+  return ids;
+}
+
+void test_media_omni9b_nfc_template_boundaries() {
+  std::printf("\n[T52c Omni-9B NFC-only 7-token template boundaries]\n");
+  // 9B tokenizer.json is NFC-only: rendered prompts preserve leading/trailing
+  // newline tokens around the user turn: [198, im_start, user, 198, ..., im_end, 198, embedding].
+  std::vector<int> image_body;
+  append_image_block(image_body, 4);
+  const std::vector<int> image_ids = with_omni9b_nfc_template(image_body);
+  check(image_ids.size() == 13, "9B NFC image-only prompt has 13 tokens (4 prefix + 6 image + 3 suffix)");
+  const ghostane::WemmMediaRunPlan image_exact =
+      ghostane::plan_wemm_media_run(image_ids, image_ids.size(), false);
+  check(image_exact.ok && !image_exact.truncated && image_exact.token_ids == image_ids &&
+            image_exact.media_blocks == 1 && image_exact.protected_tokens == 13 &&
+            image_exact.protected_media_tokens == 6 && image_exact.text_tokens_dropped == 0,
+        "9B NFC image-only prompt exact-fit accepted with 4-token prefix, 6-token vision block and 3-token suffix protected");
+
+  std::vector<int> audio_body;
+  append_audio_block(audio_body, 6);
+  const std::vector<int> audio_ids = with_omni9b_nfc_template(audio_body);
+  const ghostane::WemmMediaRunPlan audio_exact =
+      ghostane::plan_wemm_media_run(audio_ids, audio_ids.size(), false);
+  check(audio_exact.ok && !audio_exact.truncated && audio_exact.token_ids == audio_ids &&
+            audio_exact.media_blocks == 1 && audio_exact.protected_tokens == 21 &&
+            audio_exact.protected_media_tokens == 14,
+        "9B NFC standalone audio prompt exact-fit accepted with prefix/suffix newlines protected");
+
+  std::vector<int> mixed_body = {100, 101};
+  append_image_block(mixed_body, 4);
+  mixed_body.push_back(102);
+  append_audio_block(mixed_body, 6);
+  mixed_body.insert(mixed_body.end(), {103, 104, 105});
+  const std::vector<int> mixed_ids = with_omni9b_nfc_template(mixed_body);
+  check(mixed_ids.size() == 33, "9B NFC interleaved image+audio prompt has 33 tokens");
+  const ghostane::WemmMediaRunPlan mixed_exact =
+      ghostane::plan_wemm_media_run(mixed_ids, mixed_ids.size(), false);
+  check(mixed_exact.ok && !mixed_exact.truncated && mixed_exact.token_ids == mixed_ids &&
+            mixed_exact.media_blocks == 2 && mixed_exact.protected_tokens == 27 &&
+            mixed_exact.protected_media_tokens == 20,
+        "9B NFC interleaved image+text+audio exact-fit accepted with 4 prefix + 3 suffix protected");
+  const ghostane::WemmMediaRunPlan mixed_over = ghostane::plan_wemm_media_run(mixed_ids, 32, false);
+  check(!mixed_over.ok && !mixed_over.truncated && has(mixed_over.error, "too long") &&
+            has(mixed_over.error, "33") && has(mixed_over.error, "32"),
+        "9B NFC interleaved prompt one token over budget rejected by default with real counts");
+  std::vector<int> mixed_trunc_body = {100, 101};
+  append_image_block(mixed_trunc_body, 4);
+  append_audio_block(mixed_trunc_body, 6);
+  const std::vector<int> mixed_trunc_expected = with_omni9b_nfc_template(mixed_trunc_body);
+  const ghostane::WemmMediaRunPlan mixed_trunc = ghostane::plan_wemm_media_run(mixed_ids, 29, true);
+  check(mixed_trunc.ok && mixed_trunc.truncated && mixed_trunc.evaluated_tokens == 29 &&
+            mixed_trunc.text_tokens_dropped == 4 && mixed_trunc.token_ids == mixed_trunc_expected &&
+            mixed_trunc.protected_tokens == 27 && mixed_trunc.media_blocks == 2 &&
+            count_of(mixed_trunc.token_ids, 198) == 3 && count_of(mixed_trunc.token_ids, 248046) == 1 &&
+            count_of(mixed_trunc.token_ids, 248077) == 1,
+        "9B NFC --allow-truncate drops only trailing unprefixed text while preserving leading/user/trailing newlines and both media blocks");
+  const ghostane::WemmMediaRunPlan mixed_impossible =
+      ghostane::plan_wemm_media_run(mixed_ids, 26, true);
+  check(!mixed_impossible.ok && has(mixed_impossible.error, "never truncated") &&
+            has(mixed_impossible.error, "27"),
+        "9B NFC budget below 27 protected template+media tokens rejected naming protected count");
+
+  // NFC-only prefix with a leading marker directly after user (no user-turn newline) is accepted.
+  std::vector<int> direct = {198, 248045, 846};
+  append_image_block(direct, 4);
+  direct.insert(direct.end(), {248046, 198, 248077});
+  const ghostane::WemmMediaRunPlan direct_plan =
+      ghostane::plan_wemm_media_run(direct, direct.size(), false);
+  check(direct_plan.ok && direct_plan.token_ids == direct && direct_plan.protected_tokens == direct.size() &&
+            direct_plan.media_blocks == 1,
+        "9B preserved-leading-newline prefix with direct vision marker after user is accepted");
+
+  // Boundary rejections: NFC prefix with legacy suffix and legacy prefix with NFC suffix.
+  std::vector<int> nfc_missing_tail_newline = mixed_ids;
+  nfc_missing_tail_newline.erase(nfc_missing_tail_newline.end() - 2);
+  const ghostane::WemmMediaRunPlan bad_nfc_suffix =
+      ghostane::plan_wemm_media_run(nfc_missing_tail_newline, 64, false);
+  check(!bad_nfc_suffix.ok && has(bad_nfc_suffix.error, "malformed") &&
+            has(bad_nfc_suffix.error, "template"),
+        "NFC newline prefix with legacy [im_end, embedding] suffix missing preserved newline rejected");
+  std::vector<int> legacy_nfc_suffix = {248045, 846, 198};
+  append_image_block(legacy_nfc_suffix, 4);
+  legacy_nfc_suffix.insert(legacy_nfc_suffix.end(), {248046, 198, 248077});
+  const ghostane::WemmMediaRunPlan bad_legacy_suffix =
+      ghostane::plan_wemm_media_run(legacy_nfc_suffix, 64, false);
+  check(!bad_legacy_suffix.ok && has(bad_legacy_suffix.error, "malformed") &&
+            has(bad_legacy_suffix.error, "template"),
+        "legacy prefix with NFC [im_end, newline, embedding] suffix rejected");
+  std::vector<int> bad_after_user = {198, 248045, 846, 100};
+  append_image_block(bad_after_user, 4);
+  bad_after_user.insert(bad_after_user.end(), {248046, 198, 248077});
+  const ghostane::WemmMediaRunPlan bad_nfc_prefix =
+      ghostane::plan_wemm_media_run(bad_after_user, 64, false);
+  check(!bad_nfc_prefix.ok && has(bad_nfc_prefix.error, "malformed"),
+        "NFC prefix with ordinary text after user (no newline or leading marker) rejected");
+  std::vector<int> bad_head = {198, 999, 846, 198};
+  append_image_block(bad_head, 4);
+  bad_head.insert(bad_head.end(), {248046, 198, 248077});
+  const ghostane::WemmMediaRunPlan bad_head_plan = ghostane::plan_wemm_media_run(bad_head, 64, false);
+  check(!bad_head_plan.ok && has(bad_head_plan.error, "malformed"),
+        "NFC leading newline followed by a non-im_start token rejected");
+  std::vector<int> missing_embedding = mixed_ids;
+  missing_embedding.pop_back();
+  const ghostane::WemmMediaRunPlan missing_embedding_plan =
+      ghostane::plan_wemm_media_run(missing_embedding, 64, false);
+  check(!missing_embedding_plan.ok && has(missing_embedding_plan.error, "malformed"),
+        "NFC template missing trailing <embedding> rejected");
+}
+
+std::vector<int> native_ids_nfc(std::size_t total) {
+  // Omni-9B NFC-only tokenizer template: [198, im_start, user, 198, content..., im_end, 198, embedding].
+  std::vector<int> ids;
+  ids.reserve(total);
+  ids.push_back(198);
+  ids.push_back(248045);
+  ids.push_back(846);
+  ids.push_back(198);
+  while (ids.size() + 3 < total) ids.push_back(1000 + static_cast<int>(ids.size()));
+  ids.push_back(248046);
+  ids.push_back(198);
+  ids.push_back(248077);
+  return ids;
+}
+
+void test_text_omni9b_nfc_template_boundaries() {
+  std::printf("\n[T52c Omni-9B NFC-only 7-token text --allow-truncate boundaries]\n");
+  const std::vector<int> exact_ids = native_ids_nfc(64);
+  const ghostane::WemmTextRunPlan exact_keep =
+      ghostane::plan_wemm_text_run(exact_ids, 64, false);
+  const ghostane::WemmTextRunPlan exact_truncate_flag =
+      ghostane::plan_wemm_text_run(exact_ids, 64, true);
+  check(exact_ids.size() == 64 && exact_ids.front() == 198 && exact_ids.back() == 248077 &&
+            exact_keep.ok && !exact_keep.truncated && exact_keep.evaluated_tokens == 64 &&
+            exact_keep.token_ids == exact_ids && exact_keep.chunks == 1 &&
+            exact_truncate_flag.ok && !exact_truncate_flag.truncated &&
+            exact_truncate_flag.token_ids == exact_ids,
+        "9B NFC text exact-fit 64 tokens [198,im_start,user,198,...,im_end,198,embedding] unchanged with or without --allow-truncate");
+
+  const std::vector<int> over_ids = native_ids_nfc(65);
+  const ghostane::WemmTextRunPlan rejected =
+      ghostane::plan_wemm_text_run(over_ids, 64, false);
+  check(!rejected.ok && !rejected.truncated && rejected.token_ids.empty() &&
+            rejected.original_tokens == 65 && rejected.context_limit == 64 &&
+            has(rejected.error, "too long") && has(rejected.error, "65") &&
+            has(rejected.error, "64") && has(rejected.error, "--allow-truncate"),
+        "9B NFC text 65 tokens over 64 still rejects by default with real counts and --allow-truncate hint");
+
+  const std::size_t prefix = 4, suffix = 3, limit = 64;
+  const std::size_t content_keep = limit - prefix - suffix;
+  std::vector<int> expected;
+  expected.insert(expected.end(), over_ids.begin(),
+                  over_ids.begin() + static_cast<std::ptrdiff_t>(prefix + content_keep));
+  expected.insert(expected.end(), over_ids.end() - static_cast<std::ptrdiff_t>(suffix), over_ids.end());
+  const ghostane::WemmTextRunPlan trunc =
+      ghostane::plan_wemm_text_run(over_ids, limit, true);
+  check(expected.size() == 64 && trunc.ok && trunc.truncated && trunc.evaluated_tokens == 64 &&
+            trunc.context_limit == 64 && trunc.chunks == 1 && trunc.token_ids == expected &&
+            trunc.token_ids[0] == 198 && trunc.token_ids[1] == 248045 && trunc.token_ids[2] == 846 &&
+            trunc.token_ids[3] == 198 && trunc.token_ids[60] == over_ids[60] &&
+            trunc.token_ids[61] == 248046 && trunc.token_ids[62] == 198 &&
+            trunc.token_ids[63] == 248077 && count_of(trunc.token_ids, 248046) == 1,
+        "9B NFC text 65->64 --allow-truncate keeps 4-token prefix, 57 leading content tokens and full [im_end,198,embedding] suffix");
+
+  const std::vector<int> min_ids = native_ids_nfc(65);
+  const std::vector<int> protected_expected = {198, 248045, 846, 198, 248046, 198, 248077};
+  const ghostane::WemmTextRunPlan min_plan = ghostane::plan_wemm_text_run(min_ids, 7, true);
+  check(min_plan.ok && min_plan.truncated && min_plan.evaluated_tokens == 7 &&
+            min_plan.context_limit == 7 && min_plan.chunks == 1 &&
+            min_plan.token_ids == protected_expected,
+        "9B NFC text --allow-truncate down to 7 protected tokens keeps exactly the 4-token prefix + [im_end,198,embedding] and drops all content");
+
+  const ghostane::WemmTextRunPlan below =
+      ghostane::plan_wemm_text_run(min_ids, 6, true);
+  check(!below.ok && !below.truncated && below.token_ids.empty() &&
+            has(below.error, "6") && has(below.error, "7") && has(below.error, "template"),
+        "9B NFC text context limit 6 below the 7 protected template tokens rejected even with --allow-truncate");
+
+  // NFC-only leading newline with a direct leading marker after user: prefix is 3 tokens.
+  std::vector<int> direct = {198, 248045, 846, 248053};
+  for (int i = 0; i < 34; ++i) direct.push_back(2000 + i);
+  direct.insert(direct.end(), {248046, 198, 248077});
+  const std::size_t direct_prefix = 3, direct_suffix = 3, direct_limit = 32;
+  const std::size_t direct_keep = direct_limit - direct_prefix - direct_suffix;
+  std::vector<int> direct_expected;
+  direct_expected.insert(direct_expected.end(), direct.begin(),
+                         direct.begin() + static_cast<std::ptrdiff_t>(direct_prefix + direct_keep));
+  direct_expected.insert(direct_expected.end(),
+                         direct.end() - static_cast<std::ptrdiff_t>(direct_suffix), direct.end());
+  const ghostane::WemmTextRunPlan direct_plan =
+      ghostane::plan_wemm_text_run(direct, direct_limit, true);
+  check(direct.size() == 41 && direct_expected.size() == 32 && direct_plan.ok &&
+            direct_plan.truncated && direct_plan.evaluated_tokens == 32 &&
+            direct_plan.token_ids == direct_expected &&
+            direct_plan.token_ids[0] == 198 && direct_plan.token_ids[1] == 248045 &&
+            direct_plan.token_ids[2] == 846 && direct_plan.token_ids[3] == 248053 &&
+            count_of(direct_plan.token_ids, 248046) == 1 &&
+            count_of(direct_plan.token_ids, 248077) == 1,
+        "9B NFC direct-marker text prefix ([198,im_start,user,vision_start]) uses 3-token prefix + 3-token suffix on truncation");
+  const ghostane::WemmTextRunPlan direct_below =
+      ghostane::plan_wemm_text_run(direct, 5, true);
+  check(!direct_below.ok && has(direct_below.error, "5") && has(direct_below.error, "6") &&
+            has(direct_below.error, "template"),
+        "9B NFC direct-marker text template rejects context 5 below its 6 protected boundary tokens");
+
+  // Recovery/normal operation: legacy 5-token behavior and diagnostics unchanged, and a
+  // valid NFC prompt still passes unchanged after the rejection cases above.
+  const std::vector<int> legacy = native_ids(65);
+  const ghostane::WemmTextRunPlan legacy_trunc = ghostane::plan_wemm_text_run(legacy, 64, true);
+  const std::size_t legacy_keep = 64 - 3 - 2;
+  std::vector<int> legacy_expected;
+  legacy_expected.insert(legacy_expected.end(), legacy.begin(),
+                         legacy.begin() + static_cast<std::ptrdiff_t>(3 + legacy_keep));
+  legacy_expected.insert(legacy_expected.end(), legacy.end() - 2, legacy.end());
+  check(legacy_trunc.ok && legacy_trunc.truncated && legacy_trunc.evaluated_tokens == 64 &&
+            legacy_trunc.token_ids == legacy_expected && legacy_expected[0] == 248045 &&
+            legacy_expected[1] == 846 && legacy_expected[2] == 198 &&
+            legacy_expected[62] == 248046 && legacy_expected[63] == 248077 &&
+            count_of(legacy_expected, 198) <= 2,
+        "legacy 5-token text truncation still keeps old 3-token prefix + 2-token [im_end,embedding] suffix");
+  const ghostane::WemmTextRunPlan legacy_min = ghostane::plan_wemm_text_run(native_ids(6), 5, true);
+  check(legacy_min.ok && legacy_min.truncated && legacy_min.token_ids.size() == 5 &&
+            legacy_min.token_ids[0] == 248045 && legacy_min.token_ids[1] == 846 &&
+            legacy_min.token_ids[2] == 198 && legacy_min.token_ids[3] == 248046 &&
+            legacy_min.token_ids[4] == 248077,
+        "legacy 5-token minimum truncation behavior unchanged");
+  const ghostane::WemmTextRunPlan legacy_below = ghostane::plan_wemm_text_run(native_ids(6), 4, true);
+  check(!legacy_below.ok && has(legacy_below.error, "4") && has(legacy_below.error, "5") &&
+            has(legacy_below.error, "template") && has(legacy_below.error, "native WeMM template"),
+        "legacy context 4 rejection keeps old 5-token/3-token-prefix diagnostic");
+  const ghostane::WemmTextRunPlan recovered = ghostane::plan_wemm_text_run(native_ids_nfc(32), 64, false);
+  check(recovered.ok && !recovered.truncated && recovered.token_ids == native_ids_nfc(32) &&
+            recovered.evaluated_tokens == 32 && recovered.chunks == 1,
+        "after NFC/legacy rejection cases, a valid 32-token NFC prompt still passes unchanged");
+}
+
 }  // namespace
 
 int main() {
@@ -445,6 +686,8 @@ int main() {
   test_media_video_and_joint_layouts();
   test_media_marker_pairing_rejections();
   test_media_leading_two_token_prefix();
+  test_media_omni9b_nfc_template_boundaries();
+  test_text_omni9b_nfc_template_boundaries();
   std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }

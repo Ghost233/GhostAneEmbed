@@ -15,6 +15,8 @@ namespace ghostane {
 constexpr std::size_t kWemmChunkTokens = 64;
 // Native template tokens kept on truncation: 3-token user-turn prefix
 // (<|im_start|>, user, newline) and 2-token suffix (<|im_end|>, <embedding>).
+// Omni-9B NFC-only tokenizers preserve template newlines and are detected per
+// token sequence (4-token prefix + 3-token suffix, or direct-marker 3+3).
 constexpr std::size_t kWemmProtectedTemplateTokens = 5;
 constexpr std::size_t kWemmTemplatePrefixTokens = 3;
 constexpr std::size_t kWemmTemplateSuffixTokens = 2;

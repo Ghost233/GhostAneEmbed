@@ -1,0 +1,14 @@
+Starting: /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t52c-omni-9b-media/build/ghost-ane-embed -m /Volumes/外挂/cache/wemm-embedding-omni-9B-official --cache-dir /Volumes/外挂/cache/ghostane-t52c-omni-9b-media-cache/ane-cache --host 127.0.0.1 --port 58003
+READY in 73.12s (loading_503_samples=181, pid=70640)
+Initial /props verified: lazy unloaded vision(27x1152->4096) & audio(available=True)
+Traceback (most recent call last):
+  File "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t52c-omni-9b-media/tools/t52c_reference/run_acceptance.py", line 548, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t52c-omni-9b-media/tools/t52c_reference/run_acceptance.py", line 348, in main
+    for row in eval_case(case, 'image', images_dir, want_mrl=bool(case.get('mrl_dims'))):
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t52c-omni-9b-media/tools/t52c_reference/run_acceptance.py", line 313, in eval_case
+    raise RuntimeError(f"{category}/{case['id']} dim={d} HTTP {code}: {body}")
+RuntimeError: image/image-square-only dim=4096 HTTP 400: {'error': 'native WeMM multimodal template boundary tokens are malformed: expected the <|im_start|>user prefix and the trailing <|im_end|><embedding> suffix'}
+EXIT=1
