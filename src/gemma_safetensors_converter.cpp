@@ -551,6 +551,20 @@ bool decode_raw_tensor_to_float32(const std::string &name, const GemmaTensorDesc
                   " is not a multiple of 32");
     }
     expected_bytes = (elements / gguf::kQ8_0BlockElements) * gguf::kQ8_0BlockBytes;
+  } else if (info.dtype == "IQ4_NL" || info.dtype == "IQ4_XS") {
+    const std::uint64_t block_elements =
+        info.dtype == "IQ4_NL" ? gguf::kIq4NlBlockElements : gguf::kIq4XsBlockElements;
+    const std::uint64_t block_bytes =
+        info.dtype == "IQ4_NL" ? gguf::kIq4NlBlockBytes : gguf::kIq4XsBlockBytes;
+    if (elements % block_elements != 0) {
+      return fail("tensor '" + name + "' " + info.dtype + " element count " + std::to_string(elements) +
+                  " is not a multiple of " + std::to_string(block_elements));
+    }
+    const std::uint64_t blocks = elements / block_elements;
+    if (blocks > UINT64_MAX / block_bytes) {
+      return fail("tensor '" + name + "' " + info.dtype + " raw byte size overflows");
+    }
+    expected_bytes = blocks * block_bytes;
   } else if (const std::optional<std::uint32_t> ktype = gguf::ggml_type_from_name(info.dtype);
              ktype.has_value() && gguf::is_k_quant_type(*ktype)) {
     if (elements % gguf::kKQuantBlockElements != 0) {
@@ -565,7 +579,7 @@ bool decode_raw_tensor_to_float32(const std::string &name, const GemmaTensorDesc
     expected_bytes = blocks * block_bytes;
   } else {
     return fail("tensor '" + name + "' has unsupported dtype '" + info.dtype +
-                "' (expected F32, F16, BF16, Q8_0 or K-quant Q2_K/Q3_K/Q4_K/Q5_K/Q6_K)");
+                "' (expected F32, F16, BF16, Q8_0, K-quant Q2_K/Q3_K/Q4_K/Q5_K/Q6_K or IQ4_NL/IQ4_XS)");
   }
   if (raw.size() != expected_bytes) {
     return fail("tensor '" + name + "' raw byte size " + std::to_string(raw.size()) +
@@ -579,6 +593,8 @@ bool decode_raw_tensor_to_float32(const std::string &name, const GemmaTensorDesc
   if (info.dtype == "BF16") ++s.bf16_tensors;
   else if (info.dtype == "F16") ++s.f16_tensors;
   else if (info.dtype == "Q8_0") ++s.q8_0_tensors;
+  else if (info.dtype == "IQ4_NL") ++s.iq4_nl_tensors;
+  else if (info.dtype == "IQ4_XS") ++s.iq4_xs_tensors;
   else if (info.dtype == "Q2_K") ++s.q2_k_tensors;
   else if (info.dtype == "Q3_K") ++s.q3_k_tensors;
   else if (info.dtype == "Q4_K") ++s.q4_k_tensors;
@@ -612,6 +628,20 @@ bool decode_raw_tensor_to_float32(const std::string &name, const GemmaTensorDesc
         return fail("tensor '" + name + "' failed Q8_0 decode: " + block_error);
       }
       for (std::size_t i = 0; i < gguf::kQ8_0BlockElements; ++i) consume(block_values[i]);
+    }
+  } else if (info.dtype == "IQ4_NL" || info.dtype == "IQ4_XS") {
+    const bool nl = info.dtype == "IQ4_NL";
+    const std::uint32_t ggml_type = nl ? 20u : 23u;
+    const std::uint64_t block_elements = nl ? gguf::kIq4NlBlockElements : gguf::kIq4XsBlockElements;
+    const std::uint64_t block_bytes = nl ? gguf::kIq4NlBlockBytes : gguf::kIq4XsBlockBytes;
+    const std::uint64_t blocks = elements / block_elements;
+    for (std::uint64_t block = 0; block < blocks; ++block) {
+      float block_values[gguf::kIq4XsBlockElements];
+      std::string block_error;
+      if (!gguf::iq4_decode_block(ggml_type, raw.data() + block * block_bytes, block_values, &block_error)) {
+        return fail("tensor '" + name + "' failed " + info.dtype + " decode: " + block_error);
+      }
+      for (std::uint64_t i = 0; i < block_elements; ++i) consume(block_values[i]);
     }
   } else if (const std::optional<std::uint32_t> ktype = gguf::ggml_type_from_name(info.dtype);
              ktype.has_value() && gguf::is_k_quant_type(*ktype)) {
@@ -710,7 +740,9 @@ bool convert_embedding_table(const GemmaWeightSource &source, const Architecture
   if (!source.read_raw(name, expected, &raw, &info, error)) return false;
   const std::optional<std::uint32_t> ktype = gguf::ggml_type_from_name(info.dtype);
   const bool k_quant = ktype.has_value() && gguf::is_k_quant_type(*ktype);
-  if (info.dtype != "BF16" && info.dtype != "F16" && info.dtype != "F32" && info.dtype != "Q8_0" && !k_quant) {
+  const bool iq4 = ktype.has_value() && gguf::is_iq4_type(*ktype);
+  if (info.dtype != "BF16" && info.dtype != "F16" && info.dtype != "F32" && info.dtype != "Q8_0" && !k_quant &&
+      !iq4) {
     if (error) *error = "embedding table '" + name + "' has unsupported dtype '" + info.dtype + "'";
     return false;
   }
@@ -817,6 +849,42 @@ bool convert_embedding_table(const GemmaWeightSource &source, const Architecture
         max_abs = std::max(max_abs, static_cast<double>(std::fabs(value)));
         const std::uint16_t converted = float32_to_bfloat16_bits(value);
         const std::size_t index = static_cast<std::size_t>(block * gguf::kKQuantBlockElements + j);
+        (*out)[index * 2] = static_cast<std::uint8_t>(converted & 0xffu);
+        (*out)[index * 2 + 1] = static_cast<std::uint8_t>(converted >> 8);
+      }
+    }
+  } else if (iq4) {
+    const std::uint64_t count = static_cast<std::uint64_t>(elements);
+    const std::uint64_t block_elements = *ktype == 20 ? gguf::kIq4NlBlockElements : gguf::kIq4XsBlockElements;
+    const std::uint64_t block_bytes = *ktype == 20 ? gguf::kIq4NlBlockBytes : gguf::kIq4XsBlockBytes;
+    if (count % block_elements != 0) {
+      if (error) *error = "embedding table " + info.dtype + " element count is not a multiple of " +
+                           std::to_string(block_elements);
+      return false;
+    }
+    const std::uint64_t blocks = count / block_elements;
+    if (blocks > UINT64_MAX / block_bytes || raw.size() != blocks * block_bytes) {
+      if (error) *error = "embedding table byte size mismatch";
+      return false;
+    }
+    out->resize(static_cast<std::size_t>(count) * 2);
+    for (std::uint64_t block = 0; block < blocks; ++block) {
+      float values[gguf::kIq4XsBlockElements];
+      std::string block_error;
+      if (!gguf::iq4_decode_block(*ktype, raw.data() + block * block_bytes, values, &block_error)) {
+        if (error) *error = "embedding table '" + name + "' (" + info.dtype + ") failed " + info.dtype +
+                             " decode: " + block_error;
+        return false;
+      }
+      for (std::uint64_t j = 0; j < block_elements; ++j) {
+        const float value = values[j];
+        if (!std::isfinite(value)) {
+          ++nonfinite;
+          continue;
+        }
+        max_abs = std::max(max_abs, static_cast<double>(std::fabs(value)));
+        const std::uint16_t converted = float32_to_bfloat16_bits(value);
+        const std::size_t index = static_cast<std::size_t>(block * block_elements + j);
         (*out)[index * 2] = static_cast<std::uint8_t>(converted & 0xffu);
         (*out)[index * 2 + 1] = static_cast<std::uint8_t>(converted >> 8);
       }
@@ -1672,6 +1740,8 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     weights_doc.set("f16_tensors", Json(static_cast<long long>(report.weights.f16_tensors)));
     weights_doc.set("f32_tensors", Json(static_cast<long long>(report.weights.f32_tensors)));
     weights_doc.set("q8_0_tensors", Json(static_cast<long long>(report.weights.q8_0_tensors)));
+    weights_doc.set("iq4_nl_tensors", Json(static_cast<long long>(report.weights.iq4_nl_tensors)));
+    weights_doc.set("iq4_xs_tensors", Json(static_cast<long long>(report.weights.iq4_xs_tensors)));
     weights_doc.set("q2_k_tensors", Json(static_cast<long long>(report.weights.q2_k_tensors)));
     weights_doc.set("q3_k_tensors", Json(static_cast<long long>(report.weights.q3_k_tensors)));
     weights_doc.set("q4_k_tensors", Json(static_cast<long long>(report.weights.q4_k_tensors)));

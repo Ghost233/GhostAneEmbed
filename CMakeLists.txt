@@ -429,6 +429,11 @@ if(BUILD_TESTING)
   target_compile_options(gemma_gguf_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME gemma_gguf_converter COMMAND gemma_gguf_converter_tests)
 
+  add_executable(gemma_ud_mixed_tests tests/gemma_ud_mixed_tests.cpp)
+  target_link_libraries(gemma_ud_mixed_tests PRIVATE ghostane_core)
+  target_compile_options(gemma_ud_mixed_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME gemma_ud_mixed COMMAND gemma_ud_mixed_tests)
+
   add_executable(gemma_mlx_converter_tests tests/gemma_mlx_converter_tests.cpp)
   target_link_libraries(gemma_mlx_converter_tests PRIVATE ghostane_core)
   target_compile_options(gemma_mlx_converter_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -603,6 +608,30 @@ if(BUILD_TESTING)
             "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_Q4_K_M_MIX_Q8_0}>,${GHOSTANE_GEMMA_GGUF_Q4_K_M_MIX_Q8_0},$ENV{GHOSTANE_GEMMA_GGUF_Q4_K_M_MIX_Q8_0}>"
             "${GHOSTANE_GEMMA_K_QUANT_REFERENCE_ROOT}/q4_k_m_mix_q8_0")
   set_tests_properties(gemma_k_quant_blackbox PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
+
+  # T16c: read-only Unsloth Dynamic (UD) mixed-precision GGUFs (per-tensor
+  # K-quant/Q8_0/BF16/F32 and IQ4_NL/IQ4_XS layouts), each paired with its
+  # independent same-source CPU FP32 dequantization reference.
+  set(GHOSTANE_GEMMA_GGUF_UD_Q4_K_XL "" CACHE FILEPATH "Read-only EmbeddingGemma 2 UD-Q4_K_XL GGUF for T16c tests")
+  set(GHOSTANE_GEMMA_GGUF_UD_Q5_K_XL "" CACHE FILEPATH "Read-only EmbeddingGemma 2 UD-Q5_K_XL GGUF for T16c tests")
+  set(GHOSTANE_GEMMA_GGUF_UD_Q6_K_XL "" CACHE FILEPATH "Read-only EmbeddingGemma 2 UD-Q6_K_XL GGUF for T16c tests")
+  set(GHOSTANE_GEMMA_GGUF_UD_IQ4_K_XL "" CACHE FILEPATH "Read-only EmbeddingGemma 2 UD-IQ4_K_XL mixed GGUF for T16c tests")
+  set(GHOSTANE_GEMMA_UD_REFERENCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/tools/t16c_reference/references")
+  add_test(NAME gemma_ud_mixed_blackbox
+    COMMAND gemma_gguf_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "" ""
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/cases.json"
+            "" ""
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_UD_Q4_K_XL}>,${GHOSTANE_GEMMA_GGUF_UD_Q4_K_XL},$ENV{GHOSTANE_GEMMA_GGUF_UD_Q4_K_XL}>"
+            "${GHOSTANE_GEMMA_UD_REFERENCE_ROOT}/ud_q4_k_xl"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_UD_Q5_K_XL}>,${GHOSTANE_GEMMA_GGUF_UD_Q5_K_XL},$ENV{GHOSTANE_GEMMA_GGUF_UD_Q5_K_XL}>"
+            "${GHOSTANE_GEMMA_UD_REFERENCE_ROOT}/ud_q5_k_xl"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_UD_Q6_K_XL}>,${GHOSTANE_GEMMA_GGUF_UD_Q6_K_XL},$ENV{GHOSTANE_GEMMA_GGUF_UD_Q6_K_XL}>"
+            "${GHOSTANE_GEMMA_UD_REFERENCE_ROOT}/ud_q6_k_xl"
+            "$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_UD_IQ4_K_XL}>,${GHOSTANE_GEMMA_GGUF_UD_IQ4_K_XL},$ENV{GHOSTANE_GEMMA_GGUF_UD_IQ4_K_XL}>"
+            "${GHOSTANE_GEMMA_UD_REFERENCE_ROOT}/ud_iq4_k_xl")
+  set_tests_properties(gemma_ud_mixed_blackbox PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
 
   # T17: read-only MLX affine quantized EmbeddingGemma 2 sources manifest generated
   # by tools/t17_reference/build_mlx_sources.py; override with

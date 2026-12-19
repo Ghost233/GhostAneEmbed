@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16c-rejects-6511/ud_q4_k_xl/shape.gguf': GGUF tensor 'blk.0.ffn_down.weight' (canonical 'language_model.layers.0.mlp.down_proj.weight') has shape [1024, 512] (canonical [512, 1024]), expected [2048, 512] (canonical [512, 2048]) in GGUF ne order
