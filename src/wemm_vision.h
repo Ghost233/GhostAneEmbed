@@ -66,10 +66,13 @@ bool wemm_vision_smart_resize(int width, int height, int *target_width, int *tar
 bool prepare_wemm_vision_inputs(const DecodedImage &image, WemmImagePreprocessInfo *out,
                                 std::string *error);
 
+struct WemmVideoPreprocessInfo;
+
 struct WemmVisionStats {
   int blocks = 0;
   int patches = 0;
   int merged_tokens = 0;
+  int temporal_slices = 0;
   double preprocess_ms = 0.0;
   double patch_embed_ms = 0.0;
   double position_embed_ms = 0.0;
@@ -137,6 +140,13 @@ class WemmVisionTower {
   bool project(const WemmImagePreprocessInfo &prepared, std::vector<float> *image_embeds,
                WemmVisionStats *stats, std::string *error) const;
 
+  // T42: same tower/merger for a video patch grid [grid_t, grid_h, grid_w].
+  // Each temporal slice attends only inside its own grid_h x grid_w patches
+  // (official cu_seqlens per temporal pair); position/rotary tables repeat
+  // spatially for every slice. video_embeds is [grid_t*grid_h*grid_w/4, 1024].
+  bool project(const WemmVideoPreprocessInfo &prepared, std::vector<float> *video_embeds,
+               WemmVisionStats *stats, std::string *error) const;
+
   // Decode-free convenience: preprocess an already-decoded RGB8 image and
   // project it. Preprocess errors are reported through preprocess_error.
   bool encode_image(const DecodedImage &image, std::vector<float> *image_embeds,
@@ -146,6 +156,9 @@ class WemmVisionTower {
  private:
   WemmVisionTower();
   struct Impl;
+  bool project_grid(int grid_t, int grid_h, int grid_w, int patches, int merged_tokens,
+                    const std::vector<float> &pixel_values, std::vector<float> *out,
+                    WemmVisionStats *stats, std::string *error) const;
   std::unique_ptr<Impl> impl_;
 };
 

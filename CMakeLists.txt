@@ -79,6 +79,7 @@ add_library(ghostane_core STATIC
   src/wemm_task_prompt.cpp
   src/wemm_tensor.cpp
   src/wemm_tokenizer.cpp
+  src/wemm_video.cpp
   src/wemm_vision.cpp
   src/wemm_weights.cpp)
 set_source_files_properties(src/gemma_embedding.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
@@ -152,6 +153,11 @@ if(BUILD_TESTING)
   target_compile_options(wemm_vision_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_vision COMMAND wemm_vision_tests)
 
+  add_executable(wemm_video_tests tests/wemm_video_tests.cpp)
+  target_link_libraries(wemm_video_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_video_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_video COMMAND wemm_video_tests)
+
   add_executable(wemm_audio_tests tests/wemm_audio_tests.cpp)
   target_link_libraries(wemm_audio_tests PRIVATE ghostane_core)
   target_compile_options(wemm_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -191,6 +197,21 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_audio_reference/audio"
             "$<IF:$<BOOL:${WEMM_AUDIO_TEST_CACHE_DIR}>,${WEMM_AUDIO_TEST_CACHE_DIR},$ENV{GHOSTANE_WEMM_AUDIO_TEST_CACHE_DIR}>")
   set_tests_properties(wemm_audio_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+  # T42: real WeMM video/joint-encoding acceptance. Skips (77) when the
+  # read-only official checkpoint is absent; optional cache dir comes from
+  # -DWEMM_VIDEO_TEST_CACHE_DIR or GHOSTANE_WEMM_VIDEO_TEST_CACHE_DIR.
+  set(WEMM_VIDEO_TEST_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for WeMM video blackbox tests")
+  add_executable(wemm_video_blackbox_tests tests/wemm_video_blackbox_tests.cpp)
+  target_link_libraries(wemm_video_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_video_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_video_blackbox
+    COMMAND wemm_video_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_video_reference/references/WeMM-Embedding-Omni-0.9B-video"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_video_reference/videos"
+            "$<IF:$<BOOL:${WEMM_VIDEO_TEST_CACHE_DIR}>,${WEMM_VIDEO_TEST_CACHE_DIR},$ENV{GHOSTANE_WEMM_VIDEO_TEST_CACHE_DIR}>")
+  set_tests_properties(wemm_video_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
   add_executable(wemm_tokenizer_tests tests/wemm_tokenizer_tests.cpp)
   target_link_libraries(wemm_tokenizer_tests PRIVATE ghostane_core)

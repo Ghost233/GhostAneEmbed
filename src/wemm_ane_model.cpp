@@ -997,6 +997,19 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
   } else if (!input.audio_embeddings.empty()) {
     throw std::runtime_error("audio embeddings supplied without matching placeholder tokens");
   }
+  int video_occurrences = 0;
+  if (input.video_token_id >= 0) {
+    for (const int id : input.input_ids) {
+      if (id == input.video_token_id) ++video_occurrences;
+    }
+  }
+  if (video_occurrences > 0) {
+    if (input.video_embeddings.size() != static_cast<std::size_t>(video_occurrences) * s.H) {
+      throw std::runtime_error("video embeddings count does not match video placeholder tokens");
+    }
+  } else if (!input.video_embeddings.empty()) {
+    throw std::runtime_error("video embeddings supplied without matching placeholder tokens");
+  }
 
   if (stats != nullptr) *stats = WemmRequestStats{};
   const double request_start = now_ms();
@@ -1014,6 +1027,7 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
   double lookup_ms = 0.0;
   int injected_images = 0;
   int injected_audio = 0;
+  int injected_video = 0;
 
   // MRoPE inverse frequencies for the partial rotary dim (64 = head_dim*0.25).
   const int half = s.rotary_dim / 2;
@@ -1094,6 +1108,10 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
         const float *src = input.audio_embeddings.data() + static_cast<std::size_t>(injected_audio) * H;
         std::copy(src, src + H, dst);
         ++injected_audio;
+      } else if (input.video_token_id >= 0 && id == input.video_token_id) {
+        const float *src = input.video_embeddings.data() + static_cast<std::size_t>(injected_video) * H;
+        std::copy(src, src + H, dst);
+        ++injected_video;
       } else {
         const std::vector<float> row = s.weights.row_to_float32(s.embed_name, id);
         std::copy(row.begin(), row.end(), dst);
@@ -1292,6 +1310,7 @@ void WemmAneModel::forward_sequence(const WemmSequenceInput &input,
     stats->sequence_chunks = chunks;
     stats->image_tokens = injected_images;
     stats->audio_tokens = injected_audio;
+    stats->video_tokens = injected_video;
     stats->ane_layers = s.config.num_hidden_layers;
     stats->ane_kernel_evaluations = static_cast<int>(s.kernels.size()) * chunks;
     stats->embedding_lookup_ms = lookup_ms;
