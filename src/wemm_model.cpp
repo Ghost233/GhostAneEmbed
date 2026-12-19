@@ -110,37 +110,57 @@ WemmConfig load_wemm_config(const std::string &model_dir) {
   cfg.pooling_type = root.at("pooling_type").as_string();
   cfg.max_tokens = inference.at("max_tokens").as_int();
 
-  require(cfg.hidden_size == 1024, "hidden_size " + std::to_string(cfg.hidden_size) + " != 1024");
-  require(cfg.num_hidden_layers == 24, "num_hidden_layers " + std::to_string(cfg.num_hidden_layers) + " != 24");
-  require(static_cast<int>(cfg.layer_types.size()) == cfg.num_hidden_layers, "layer_types length mismatch");
-  for (const std::string &type : cfg.layer_types) {
-    require(type == "linear_attention" || type == "full_attention", "unsupported layer type " + type);
+  std::string validation_error;
+  if (!validate_wemm_config(cfg, &validation_error)) {
+    throw std::runtime_error("WeMM config: " + validation_error);
   }
-  require(cfg.linear_layers() == 18 && cfg.full_attention_layers() == 6,
-          "expected 18 linear_attention + 6 full_attention layers, got " +
-              std::to_string(cfg.linear_layers()) + "+" + std::to_string(cfg.full_attention_layers()));
-  require(cfg.num_attention_heads == 8 && cfg.num_key_value_heads == 2 && cfg.head_dim == 256,
-          "unsupported full-attention geometry");
-  require(cfg.linear_num_key_heads == 16 && cfg.linear_num_value_heads == 16 &&
-              cfg.linear_key_head_dim == 128 && cfg.linear_value_head_dim == 128 &&
-              cfg.linear_conv_kernel_dim == 4,
-          "unsupported GDN geometry");
-  require(cfg.hidden_act == "silu", "unsupported hidden_act " + cfg.hidden_act);
-  require(cfg.attn_output_gate, "attn_output_gate must be true");
-  require(!cfg.attention_bias, "attention_bias must be false");
-  std::string pooling_config_error;
-  require(ghostane::validate_wemm_native_pooling_config(cfg.pooling_type, cfg.pooling_normalization,
-                                                        &pooling_config_error),
-          pooling_config_error);
-  require(cfg.embedding_token_id >= 0 && cfg.embedding_token_id < cfg.vocab_size,
-          "embedding_token_id out of range");
-  require(cfg.output_dimension > 0 && cfg.output_dimension <= cfg.hidden_size, "invalid embedding_dimension");
-  require(!cfg.mrl_dimensions.empty(), "matryoshka_dimensions must not be empty");
-  for (const int dim : cfg.mrl_dimensions) {
-    require(dim > 0 && dim <= cfg.output_dimension, "MRL dimension out of range");
-  }
-  require(cfg.max_tokens > 0, "max_tokens must be positive");
   return cfg;
+}
+
+bool validate_wemm_config(const WemmConfig &cfg, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (cfg.hidden_size != 1024) return fail("hidden_size " + std::to_string(cfg.hidden_size) + " != 1024");
+  if (cfg.num_hidden_layers != 24) return fail("num_hidden_layers " + std::to_string(cfg.num_hidden_layers) + " != 24");
+  if (static_cast<int>(cfg.layer_types.size()) != cfg.num_hidden_layers) return fail("layer_types length mismatch");
+  for (const std::string &type : cfg.layer_types) {
+    if (type != "linear_attention" && type != "full_attention") return fail("unsupported layer type " + type);
+  }
+  if (cfg.linear_layers() != 18 || cfg.full_attention_layers() != 6) {
+    return fail("expected 18 linear_attention + 6 full_attention layers, got " +
+                std::to_string(cfg.linear_layers()) + "+" + std::to_string(cfg.full_attention_layers()));
+  }
+  if (cfg.num_attention_heads != 8 || cfg.num_key_value_heads != 2 || cfg.head_dim != 256) {
+    return fail("unsupported full-attention geometry");
+  }
+  if (cfg.linear_num_key_heads != 16 || cfg.linear_num_value_heads != 16 ||
+      cfg.linear_key_head_dim != 128 || cfg.linear_value_head_dim != 128 ||
+      cfg.linear_conv_kernel_dim != 4) {
+    return fail("unsupported GDN geometry");
+  }
+  if (cfg.hidden_act != "silu") return fail("unsupported hidden_act " + cfg.hidden_act);
+  if (!cfg.attn_output_gate) return fail("attn_output_gate must be true");
+  if (cfg.attention_bias) return fail("attention_bias must be false");
+  std::string pooling_config_error;
+  if (!ghostane::validate_wemm_native_pooling_config(cfg.pooling_type, cfg.pooling_normalization,
+                                                     &pooling_config_error)) {
+    return fail(pooling_config_error);
+  }
+  if (!(cfg.embedding_token_id >= 0 && cfg.embedding_token_id < cfg.vocab_size)) {
+    return fail("embedding_token_id out of range");
+  }
+  if (!(cfg.output_dimension > 0 && cfg.output_dimension <= cfg.hidden_size)) {
+    return fail("invalid embedding_dimension");
+  }
+  if (cfg.mrl_dimensions.empty()) return fail("matryoshka_dimensions must not be empty");
+  for (const int dim : cfg.mrl_dimensions) {
+    if (!(dim > 0 && dim <= cfg.output_dimension)) return fail("MRL dimension out of range");
+  }
+  if (!(cfg.max_tokens > 0)) return fail("max_tokens must be positive");
+  if (error != nullptr) error->clear();
+  return true;
 }
 
 WemmModel::WemmModel(const std::string &model_dir) : model_dir_(model_dir) {

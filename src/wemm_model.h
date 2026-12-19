@@ -47,6 +47,11 @@ struct WemmConfig {
 // WeMM-Embedding-Omni-0.9B text tower. Throws std::runtime_error on mismatch.
 WemmConfig load_wemm_config(const std::string &model_dir);
 
+// Validates the fixed WeMM-Embedding-Omni-0.9B text-trunk geometry, layer
+// pattern, native pooling contract and MRL/embedding limits. Used both by the
+// safetensors config.json loader and by the T26 GGUF qwen35 metadata importer.
+bool validate_wemm_config(const WemmConfig &config, std::string *error);
+
 struct WemmLayerTrace {
   std::string type;  // "linear_attention" or "full_attention"
   std::vector<float> input;   // [L, hidden]

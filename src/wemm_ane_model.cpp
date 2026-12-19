@@ -24,6 +24,7 @@
 #include "wemm_attention.h"
 #include "wemm_ane_cache.h"
 #include "wemm_gdn.h"
+#include "wemm_gguf_source.h"
 #include "wemm_mlx_source.h"
 #include "wemm_tensor.h"
 #include "wemm_weights.h"
@@ -287,6 +288,7 @@ struct WemmAneModel::Impl {
   double prehashed_weights_hash_ms = 0.0;
 
   SafetensorsFile weights;
+  std::unique_ptr<gguf::MappedModel> gguf_weights;
   std::unique_ptr<WemmWeightSource> source;
   std::string embed_name = "model.language_model.embed_tokens.weight";
   std::vector<Layer> layers;
@@ -347,11 +349,15 @@ struct WemmAneModel::Impl {
     }
     const double lookup_start = now_ms();
     cache_root = wemm_ane_cache_root(cache_dir_option, quant_mode);
+    const bool gguf_source = source != nullptr && source->is_gguf();
+    const std::string weights_path = gguf_source ? model_dir : model_dir + "/model.safetensors";
+    // A GGUF text pack embeds its config metadata in the single read-only file,
+    // so config_sha256 is the same content hash as weights_sha256 for that source.
     config_sha = (identity_prehashed && !prehashed_config_sha.empty())
                      ? prehashed_config_sha
-                     : sha256_file(model_dir + "/config.json");
+                     : (gguf_source ? sha256_file(weights_path) : sha256_file(model_dir + "/config.json"));
     model_real = canonical_path(model_dir);
-    if (!stat_regular(model_dir + "/model.safetensors", &weights_bytes, &weights_mtime_ns)) {
+    if (!stat_regular(weights_path, &weights_bytes, &weights_mtime_ns)) {
       cache_status = "disabled_unreadable_source";
       cache_lookup_ms = now_ms() - lookup_start;
       return;
@@ -426,7 +432,7 @@ struct WemmAneModel::Impl {
       weights_sha = prehashed_weights_sha;
       weights_hash_ms = 0.0;
     } else {
-      weights_sha = sha256_file(model_dir + "/model.safetensors");
+      weights_sha = sha256_file(weights_path);
       weights_hash_ms = now_ms() - hash_start;
     }
     cache_key = wemm_ane_cache_key(cache_spec, config_sha, weights_sha, kWemmShortBucketTokens, source_dtype);
@@ -489,6 +495,10 @@ struct WemmAneModel::Impl {
       quantization.set("high_precision_modules", std::move(high_precision));
       manifest.set("quantization", std::move(quantization));
     }
+    if (source != nullptr && source->is_gguf() && gguf_weights != nullptr) {
+      manifest.set("source_kind", Json("gguf"));
+      manifest.set("gguf_source", wemm_gguf_manifest_details(*gguf_weights));
+    }
     Json kernels_json = Json::array();
     for (const KernelSpec &spec : specs) {
       Json entry = Json::object();
@@ -531,6 +541,7 @@ struct WemmAneModel::Impl {
     index.set("weights_mtime_nsec", Json(weights_mtime_nsec()));
     index.set("cache_key", Json(cache_key));
     index.set("kernel_count", Json(prepare.kernel_count));
+    if (source != nullptr && source->is_gguf()) index.set("source_kind", Json("gguf"));
     const std::string index_text = index.dump(2);
     const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode, source_dtype);
     if (!write_bytes_atomic(index_path, index_text.data(), index_text.size())) {
@@ -769,7 +780,21 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
     s.prehashed_weights_sha = source_identity->weights_sha256;
     s.prehashed_weights_hash_ms = source_identity->weights_hash_ms;
   }
-  s.config = load_wemm_config(model_dir);
+  // T26: a regular file argument is a self-contained WeMM GGUF text pack
+  // (qwen35 language file); directories keep the safetensors/MLX path.
+  const bool gguf_source = wemm_gguf_path_is_file(model_dir);
+  if (gguf_source) {
+    s.gguf_weights = std::make_unique<gguf::MappedModel>();
+    std::string gguf_error;
+    if (!gguf::read_model(model_dir, s.gguf_weights.get(), &gguf_error)) {
+      throw std::runtime_error("WeMM GGUF text pack rejected: " + gguf_error);
+    }
+    if (!wemm_gguf_parse_config(s.gguf_weights->metadata(), &s.config, &gguf_error)) {
+      throw std::runtime_error("WeMM GGUF text pack rejected: " + gguf_error);
+    }
+  } else {
+    s.config = load_wemm_config(model_dir);
+  }
   s.configure_dimensions();
   s.prepare.layers = s.config.num_hidden_layers;
   s.prepare.gdn_layers = s.config.linear_layers();
@@ -788,17 +813,28 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
           : 1.0 - static_cast<double>(s.prepare.cached_weight_bytes) /
                       static_cast<double>(s.prepare.fp16_equivalent_weight_bytes);
 
-  // T27: open the read-only source and resolve its logical weight view before
+  // T27/T26: open the read-only source and resolve its logical weight view before
   // any cache lookup so cache keys can be isolated by the actual source_dtype.
-  s.weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
-  std::string source_error;
-  s.source = WemmWeightSource::open(model_dir, s.weights, &source_error);
-  if (!s.source) throw std::runtime_error("WeMM weight source rejected: " + source_error);
-  s.source_dtype = s.source->source_dtype();
-  if (s.source->is_mlx_affine()) {
+  if (gguf_source) {
+    std::string source_error;
+    s.source = WemmWeightSource::open_gguf(*s.gguf_weights, &source_error);
+    if (!s.source) throw std::runtime_error("WeMM GGUF weight source rejected: " + source_error);
+    s.source_dtype = s.source->source_dtype();
     std::string inventory_error;
-    if (!s.source->validate_mlx_inventory(s.config, &inventory_error)) {
-      throw std::runtime_error("WeMM MLX affine source rejected: " + inventory_error);
+    if (!s.source->validate_gguf_inventory(s.config, &inventory_error)) {
+      throw std::runtime_error("WeMM GGUF text pack rejected: " + inventory_error);
+    }
+  } else {
+    s.weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    std::string source_error;
+    s.source = WemmWeightSource::open(model_dir, s.weights, &source_error);
+    if (!s.source) throw std::runtime_error("WeMM weight source rejected: " + source_error);
+    s.source_dtype = s.source->source_dtype();
+    if (s.source->is_mlx_affine()) {
+      std::string inventory_error;
+      if (!s.source->validate_mlx_inventory(s.config, &inventory_error)) {
+        throw std::runtime_error("WeMM MLX affine source rejected: " + inventory_error);
+      }
     }
   }
   s.lookup_cache(specs);
@@ -834,11 +870,15 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   s.prepare.requested_quant = s.requested_quant;
   s.prepare.source_dtype = s.source_dtype;
   s.prepare.effective_profile = s.quant_policy.effective_profile;
-  s.prepare.weight_conversion = s.source->is_mlx_affine()
+  s.prepare.weight_conversion = s.source->is_gguf()
                                     ? (quant == AneQuantMode::kW8A16
-                                           ? "mlx-affine-dequant-to-cpu-fp32-then-ane-w8a16"
-                                           : "mlx-affine-dequant-to-cpu-fp32-then-ane-fp16")
-                                    : s.quant_policy.weight_conversion;
+                                           ? "gguf-per-tensor-source-dequant-to-cpu-fp32-then-ane-w8a16"
+                                           : "gguf-per-tensor-source-dequant-to-cpu-fp32-then-ane-fp16")
+                                    : (s.source->is_mlx_affine()
+                                           ? (quant == AneQuantMode::kW8A16
+                                                  ? "mlx-affine-dequant-to-cpu-fp32-then-ane-w8a16"
+                                                  : "mlx-affine-dequant-to-cpu-fp32-then-ane-fp16")
+                                           : s.quant_policy.weight_conversion);
   s.prepare.weight_precision = s.quant_policy.weight_precision;
   s.prepare.activation_precision = s.quant_policy.activation_precision;
   s.prepare.weight_storage = s.quant_policy.weight_storage;
