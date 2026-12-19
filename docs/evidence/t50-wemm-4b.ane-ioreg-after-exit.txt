@@ -1,0 +1,20 @@
++-o ANEDriverRoot  <class H1xANELoadBalancer, id 0x100000392, registered, matched, active, busy 0 (280 ms), retain 6>
+  | {
+  |   "IOProbeScore" = 0
+  |   "CFBundleIdentifier" = "com.apple.driver.AppleH16ANEInterface"
+  |   "IOMatchCategory" = "H1xANELoadBalancer"
+  |   "IOClass" = "H1xANELoadBalancer"
+  |   "IOPersonalityPublisher" = "com.apple.driver.AppleH16ANEInterface"
+  |   "IOProviderClass" = "IOResources"
+  |   "CFBundleIdentifierKernel" = "com.apple.driver.AppleH16ANEInterface"
+  |   "IOMatchedAtBoot" = Yes
+  |   "DeviceProperties" = {"ANEDevicePropertyNumANEs"=1}
+  |   "IOGeneralInterest" = "IOCommand is not serializable"
+  |   "IOResourceMatch" = "IOKit"
+  | }
+  | 
+  +-o ANEClientHints  <class ANEClientHints, id 0x10000086b, registered, matched, active, busy 0 (1 ms), retain 6>
+      {
+      }
+      
+

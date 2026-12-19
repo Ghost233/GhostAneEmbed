@@ -1,0 +1,99 @@
+{
+  "schema": "ghostane-t50-wemm-4b-placeholder-audit-v1",
+  "issue": "Ghost233/GhostAneEmbed#66",
+  "case_id": "image-asymmetric-explicit-middle",
+  "finding": "T50 collector used the single-bar literal <image> in HTTP text instead of the explicit placeholder <|image|> expected by the engine and handled by the official collector helper. The literal text was kept and the image block was appended after the text, adding 3 tokens (91 vs 88) and not exercising middle placement.",
+  "superseded_record": {
+    "id": "image-asymmetric-explicit-middle",
+    "image": "asymmetric_333x197.png",
+    "image_sha256": "9dcbb91f88b2da06bb7106c29ba804f206c95196fa3f1fe60c43d46add12566a",
+    "mode": "joint-explicit-middle",
+    "http_input": {
+      "text": "left side <image> right side",
+      "image": "asymmetric_333x197.png"
+    },
+    "rendered_template": "<|im_start|>user\nleft side <image> right side<|vision_start|><|image_pad|><|vision_end|><|im_end|>\n",
+    "token_count": 91,
+    "ids_sha256": "7d561767d718068928cc97edd265e13c32f4d86adb96929884471d09e1578c19",
+    "image_grid_thw": [
+      1,
+      14,
+      22
+    ],
+    "pixel_values_shape": [
+      308,
+      1536
+    ],
+    "mrl_dims": [
+      2560
+    ],
+    "finite": true,
+    "forward_ms": 13848.46,
+    "cache_record": "/Volumes/外挂/cache/ghostane-t50-cache/references-4b-fp32.superseded-asymmetric-91t.json"
+  },
+  "corrected_record": {
+    "id": "image-asymmetric-explicit-middle",
+    "image": "asymmetric_333x197.png",
+    "image_sha256": "9dcbb91f88b2da06bb7106c29ba804f206c95196fa3f1fe60c43d46add12566a",
+    "mode": "joint-explicit-middle",
+    "http_input": {
+      "text": "left side <|image|> right side",
+      "image": "asymmetric_333x197.png"
+    },
+    "rendered_template": "<|im_start|>user\nleft side<|vision_start|><|image_pad|><|vision_end|>right side<|im_end|>\n",
+    "token_count": 88,
+    "ids_sha256": "deb78d563b6f9010b9d27209cf4bbe35f72ee7c98bcef454dbd542104fa637d9",
+    "image_grid_thw": [
+      1,
+      14,
+      22
+    ],
+    "pixel_values_shape": [
+      308,
+      1536
+    ],
+    "mrl_dims": [
+      2560
+    ],
+    "finite": true,
+    "forward_ms": 14978.53
+  },
+  "offline_id_verification": {
+    "method": "Mainline WemmEmbeddingEngine image template path offline: wemm_split_canonical_image_prompt then wemm_render_image_prompt(merged=77) then WemmTokenizer::encode_rendered_prompt; compared against official AutoProcessor.apply_chat_template + processor(images=[png], return_tensors=pt) input_ids. No ghost-ane-embed or ane_trace process was started.",
+    "engine_id_count": 88,
+    "official_id_count": 88,
+    "exact_id_equality": true,
+    "ids_sha256": "deb78d563b6f9010b9d27209cf4bbe35f72ee7c98bcef454dbd542104fa637d9",
+    "grid_merge_math": "grid [1,14,22] -> 14*22/4 = 77 merged image tokens",
+    "cross_check_t49_2b": "docs/evidence/t49-wemm-2b.md records the same case as 88/88 tokens, HTTP 200, cosine 0.99993543 (PASS)."
+  },
+  "other_image_cases_unaffected": [
+    {
+      "id": "image-square-only",
+      "token_count": 70
+    },
+    {
+      "id": "image-wide-text-appended",
+      "token_count": 177
+    },
+    {
+      "id": "image-portrait-array-first",
+      "token_count": 102
+    }
+  ],
+  "real_http_result": {
+    "id": "image-asymmetric-explicit-middle",
+    "mode": "joint-explicit-middle",
+    "dimension": 2560,
+    "http_status": 200,
+    "actual_tokens": 88,
+    "expected_tokens": 88,
+    "finite": true,
+    "l2_norm": 1.000159,
+    "cosine_vs_official": 0.9999030326,
+    "cosine_vs_bf16_prefix_ref": 0.9999000514,
+    "max_abs_diff_official": 0.001101,
+    "latency_ms": 1530.13,
+    "pass": true
+  }
+}

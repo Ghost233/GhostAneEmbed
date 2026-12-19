@@ -299,6 +299,21 @@ void test_dynamic_vision_config_and_multishard() {
     check(!ghostane::parse_wemm_vision_config_json(d.string(), &g, &err),
           "VL 2B vision config rejected when tokenizer <embedding> id mismatches");
   }
+  // T50: WeMM-Embedding-4B shares the 24-block ViT but projects to the 2560-d text trunk.
+  {
+    const fs::path d = base / "vl-4b-projects-to-2560";
+    fs::create_directories(d);
+    write_text(d / "config.json",
+               R"({"architectures":["Qwen3_5ForConditionalGeneration"],"auto_map":{"AutoModel":"modeling_wemm_embedding.WeMMEmbedding","AutoModelForCausalLM":"modeling_wemm_embedding.WeMMEmbedding"},"model_type":"qwen3_5","image_token_id":248056,"vision_start_token_id":248053,"vision_end_token_id":248054,"matryoshka_dimensions":[64,128,256,512,1024,2560],"text_config":{"hidden_size":2560,"num_hidden_layers":32},"vision_config":{"model_type":"qwen3_5","depth":24,"hidden_size":1024,"in_channels":3,"intermediate_size":4096,"num_heads":16,"out_hidden_size":2560,"patch_size":16,"spatial_merge_size":2,"temporal_patch_size":2,"num_position_embeddings":2304,"hidden_act":"gelu_pytorch_tanh","deepstack_visual_indexes":[]}})");
+    write_text(d / "tokenizer.json",
+               R"({"added_tokens":[{"id":248044,"content":"<​|endoftext|>"},{"id":248077,"content":"<embedding>"}]})");
+    ghostane::WemmVisionGeometry g; std::string err;
+    check(ghostane::parse_wemm_vision_config_json(d.string(), &g, &err) &&
+              g.depth == 24 && g.hidden_size == 1024 && g.num_heads == 16 &&
+              g.intermediate_size == 4096 && g.out_hidden_size == 2560 &&
+              g.head_dim() == 64 && g.weight_tensor_count() == 297,
+          "VL 4B vision config: 24 blocks, h=1024, heads=16, ffn=4096, out=2560, 297 tensors: " + err);
+  }
   {
     const fs::path d = base / "omni-missing-emb-id";
     fs::create_directories(d);

@@ -1039,6 +1039,110 @@ void test_omni_9b_identity_and_4shard_asymmetric_gdn(const fs::path &root) {
         "4-shard asymmetric GDN forward vs forward_chunked match");
   check(trace_full.layers.size() == 4 && trace_full.layers[0].mixer.size() == static_cast<std::size_t>(ids.size() * H),
         "4-shard asymmetric GDN layer 0 mixer populated");
+
+}
+
+// T50: WeMM-Embedding-4B is the non-audio VL checkpoint built on the same
+// 2560/32 text trunk as Omni-5B. Its HF packaging declares Qwen3.5 + auto_map
+// WeMMEmbedding, omits WeMM root metadata, and derives <embedding> from
+// tokenizer.json. The 4B identity must stay distinct from Omni-5B.
+void test_wemm_4b_vl_config_loading(const fs::path &root) {
+  std::printf("\n[T50 WeMM 4B non-audio VL config loading]\n");
+  std::string layer_types;
+  for (int i = 0; i < 32; ++i) {
+    if (!layer_types.empty()) layer_types += ",";
+    layer_types += (i % 4 == 3) ? "\"full_attention\"" : "\"linear_attention\"";
+  }
+  const std::string text_and_vision =
+      "  \"text_config\": {\n"
+      "    \"model_type\": \"qwen3_5_text\",\n"
+      "    \"hidden_size\": 2560, \"num_hidden_layers\": 32,\n"
+      "    \"num_attention_heads\": 16, \"num_key_value_heads\": 4, \"head_dim\": 256,\n"
+      "    \"linear_num_key_heads\": 16, \"linear_num_value_heads\": 32,\n"
+      "    \"linear_key_head_dim\": 128, \"linear_value_head_dim\": 128,\n"
+      "    \"linear_conv_kernel_dim\": 4, \"intermediate_size\": 9216,\n"
+      "    \"rms_norm_eps\": 1e-6, \"max_position_embeddings\": 262144, \"vocab_size\": 248078,\n"
+      "    \"hidden_act\": \"silu\", \"attention_bias\": false, \"attn_output_gate\": true,\n"
+      "    \"tie_word_embeddings\": false,\n"
+      "    \"rope_parameters\": {\"rope_theta\": 10000000, \"partial_rotary_factor\": 0.25},\n"
+      "    \"layer_types\": [" + layer_types + "]\n"
+      "  },\n"
+      "  \"vision_config\": {\n"
+      "    \"model_type\": \"qwen3_5\", \"depth\": 24, \"hidden_size\": 1024, \"num_heads\": 16,\n"
+      "    \"intermediate_size\": 4096, \"out_hidden_size\": 2560, \"in_channels\": 3,\n"
+      "    \"patch_size\": 16, \"spatial_merge_size\": 2, \"temporal_patch_size\": 2,\n"
+      "    \"num_position_embeddings\": 2304, \"hidden_act\": \"gelu_pytorch_tanh\",\n"
+      "    \"deepstack_visual_indexes\": []\n"
+      "  }\n";
+  const std::string config_4b =
+      "{\n"
+      "  \"architectures\": [\"Qwen3_5ForConditionalGeneration\"],\n"
+      "  \"auto_map\": {\"AutoModel\": \"modeling_wemm_embedding.WeMMEmbedding\",\n"
+      "                \"AutoModelForCausalLM\": \"modeling_wemm_embedding.WeMMEmbedding\"},\n"
+      "  \"model_type\": \"qwen3_5\", \"tie_word_embeddings\": false,\n"
+      "  \"image_token_id\": 248056, \"video_token_id\": 248057,\n"
+      "  \"vision_start_token_id\": 248053, \"vision_end_token_id\": 248054,\n"
+      "  \"matryoshka_dimensions\": [64, 128, 256, 512, 1024, 2560],\n" +
+      text_and_vision + "}\n";
+
+  const fs::path dir_4b = root / "vl_4b";
+  write_text(dir_4b / "config.json", config_4b);
+  write_text(dir_4b / "tokenizer.json",
+             R"({"added_tokens":[{"id":248044,"content":"<​|endoftext|>"},{"id":248077,"content":"<embedding>"}]})");
+  check(ghostane::is_wemm_vl_config_json((dir_4b / "config.json").string()),
+         "4B HF-packaged config is recognized as a WeMM VL checkpoint");
+
+  std::string err;
+  const ghostane::WemmConfig cfg = ghostane::load_wemm_config(dir_4b.string());
+  check(!cfg.has_audio, "4B config sets has_audio=false");
+  check(ghostane::wemm_model_name(cfg) == "wemm-embedding-4b",
+        "4B loads as wemm-embedding-4b, not wemm-embedding-omni-5b");
+  check(cfg.hidden_size == 2560 && cfg.num_hidden_layers == 32 && cfg.linear_layers() == 24 &&
+            cfg.full_attention_layers() == 8,
+        "4B text trunk geometry: 32 layers (24 GDN + 8 full attention), H=2560");
+  check(cfg.linear_num_key_heads == 16 && cfg.linear_num_value_heads == 32 && cfg.head_dim == 256 &&
+            cfg.num_attention_heads == 16 && cfg.num_key_value_heads == 4,
+        "4B asymmetric GDN and GQA geometry preserved from config");
+  check(cfg.output_dimension == 2560, "4B defaults output_dimension to hidden_size=2560");
+  check(cfg.mrl_dimensions == std::vector<int>({64, 128, 256, 512, 1024, 2560}),
+        "4B full MRL dimension set [64,128,256,512,1024,2560]");
+  check(cfg.embedding_token_id == 248077, "4B reads <embedding> id 248077 from tokenizer.json");
+  check(cfg.pooling_type == "LAST" && cfg.pooling_normalization == "bf16_prefix",
+        "4B defaults to native LAST pooling with bf16_prefix normalization");
+  check(cfg.max_tokens == 32768, "4B max_tokens caps 262144 positions to supported 32768 boundary");
+  check(ghostane::wemm_function_name(cfg, 64) == "wemm_ane_32l_h2560_64",
+        "4B function_name is wemm_ane_32l_h2560_64");
+  check(ghostane::validate_wemm_config(cfg, &err), "4B config validates: " + err);
+
+  // Same 2560/32 trunk with the Omni architecture and an audio tower stays Omni-5B.
+  const fs::path dir_omni = root / "omni_5b_same_trunk";
+  write_text(dir_omni / "config.json",
+             "{\n  \"architectures\": [\"WeMMEmbeddingOmniModel\"],\n"
+             "  \"model_type\": \"qwen3_5\", \"embedding_token_id\": 248077, \"embedding_dimension\": 2560,\n"
+             "  \"matryoshka_dimensions\": [64, 128, 256, 512, 1024, 2560],\n"
+             "  \"pooling_type\": \"LAST\", \"audio_config\": {\"model_type\": \"whisper\"},\n"
+             "  \"embedding_inference\": {\"pooling_normalization\": \"bf16_prefix\", \"max_tokens\": 32768},\n" +
+             text_and_vision + "}\n");
+  const ghostane::WemmConfig omni = ghostane::load_wemm_config(dir_omni.string());
+  check(omni.has_audio && ghostane::wemm_model_name(omni) == "wemm-embedding-omni-5b",
+        "same 2560/32 trunk with Omni architecture remains wemm-embedding-omni-5b");
+  check(ghostane::wemm_model_name(cfg) != ghostane::wemm_model_name(omni),
+        "4B and Omni-5B model identities are strictly distinct");
+
+  ghostane::ModelMetadata m4b;
+  m4b.model = ghostane::wemm_model_name(cfg);
+  m4b.normalization = cfg.pooling_normalization;
+  m4b.weight_source_sha256 = "4bdeadbeef";
+  m4b.profile = "ane-fp16+cpu-fp32";
+  m4b.compute_units = "privateANE+CPU";
+  m4b.source_dtype = "bf16-safetensors";
+  ghostane::ModelMetadata m5b = m4b;
+  m5b.model = ghostane::wemm_model_name(omni);
+  check(ghostane::index_signature_preimage(m4b, 2560).find("model=wemm-embedding-4b|dimensions=2560") !=
+            std::string::npos,
+        "4B IndexSignature preimage names wemm-embedding-4b and 2560 dim");
+  check(ghostane::compute_index_signature(m4b, 2560) != ghostane::compute_index_signature(m5b, 2560),
+        "4B and Omni-5B IndexSignatures are strictly isolated");
 }
 
 }  // namespace
@@ -1055,6 +1159,7 @@ int main() {
     test_synthetic_multishard_wemm_model(tmp);
     test_omni_5b_asymmetric_gdn_and_three_shards(tmp);
     test_omni_9b_identity_and_4shard_asymmetric_gdn(tmp);
+    test_wemm_4b_vl_config_loading(tmp);
   } catch (const std::exception &e) {
     ++g_failures;
     std::printf("EXCEPTION: %s\n", e.what());
