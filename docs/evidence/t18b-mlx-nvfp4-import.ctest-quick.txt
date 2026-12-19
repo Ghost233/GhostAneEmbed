@@ -1,0 +1,22 @@
+Test project /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t18b-mlx-nvfp4-import/build
+    Start 14: embedding_http
+1/8 Test #14: embedding_http ...................   Passed    0.63 sec
+    Start 21: model_metadata
+2/8 Test #21: model_metadata ...................   Passed    0.30 sec
+    Start 27: gemma_tokenizer_json
+3/8 Test #27: gemma_tokenizer_json .............   Passed    0.31 sec
+    Start 28: gemma_converter
+4/8 Test #28: gemma_converter ..................   Passed    0.37 sec
+    Start 30: gemma_gguf_converter
+5/8 Test #30: gemma_gguf_converter .............   Passed    0.34 sec
+    Start 31: gemma_mlx_converter
+6/8 Test #31: gemma_mlx_converter ..............   Passed    0.01 sec
+    Start 36: gemma_cache
+7/8 Test #36: gemma_cache ......................   Passed    0.43 sec
+    Start 55: ane_quant
+8/8 Test #55: ane_quant ........................   Passed    0.33 sec
+
+100% tests passed out of 8
+
+Total Test time (real) =   2.73 sec
+EXIT_RC=0

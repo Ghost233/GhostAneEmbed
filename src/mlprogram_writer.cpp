@@ -220,8 +220,13 @@ struct MilProgram::Impl {
   };
   std::string weight_file_name;
   std::vector<OpNode> operations;
+  std::vector<std::vector<OpNode>> completed_functions;
   std::map<std::string, Value> immediate_cache;
   std::map<std::string, Value> blob_cache;
+  // Blob payload offsets persist across functions so weights are stored once
+  // in weight.bin, while blob const operations are re-emitted per function
+  // body (each function block must define every value it references).
+  std::map<std::string, std::uint64_t> blob_offsets;
   std::uint64_t counter = 0;
 
   std::string next_name() { return "op_" + std::to_string(++counter); }
@@ -349,7 +354,14 @@ Value MilProgram::const_blob(WeightBlobStore &store, const std::vector<std::uint
   const auto cached = impl_->blob_cache.find(key);
   if (cached != impl_->blob_cache.end()) return cached->second;
   const std::string name = impl_->next_name();
-  const std::uint64_t offset = store.append(raw_little_endian);
+  std::uint64_t offset = 0;
+  const auto known = impl_->blob_offsets.find(key);
+  if (known != impl_->blob_offsets.end()) {
+    offset = known->second;
+  } else {
+    offset = store.append(raw_little_endian);
+    impl_->blob_offsets.emplace(key, offset);
+  }
   std::string value;
   field_message(value, 2, serialize_value_type(kDataTypeFloat16, shape));
   std::string blob;
@@ -525,20 +537,56 @@ Value MilProgram::op(const std::string &type, const Inputs &inputs, int out_data
 
 std::size_t MilProgram::operation_count() const { return impl_->operations.size(); }
 
-std::string MilProgram::serialize_model(const ModelSpec &spec) const {
-  // MILSpec.Function
+void MilProgram::begin_function() {
+  impl_->completed_functions.push_back(std::move(impl_->operations));
+  impl_->operations.clear();
+  // Immediates and blob const operations belong to one function body; emit
+  // fresh const operations for the next body while keeping weight offsets.
+  impl_->immediate_cache.clear();
+  impl_->blob_cache.clear();
+}
+
+namespace {
+
+std::string serialize_function_description(const ModelSpec &spec) {
+  std::string function_description;
+  field_message(function_description, 1, spec.function_name);
+  for (const ModelFeature &input : spec.inputs) {
+    field_message(function_description, 2, serialize_feature_description(input));
+  }
+  for (const ModelFeature &output : spec.outputs) {
+    field_message(function_description, 3, serialize_feature_description(output));
+  }
+  return function_description;
+}
+
+template <typename OpNode>
+std::string serialize_function(const ModelSpec &spec, const std::vector<OpNode> &operations) {
   std::string function;
   for (const ModelFeature &input : spec.inputs) {
-    field_message(function, 1, serialize_named_value_type(input.name, static_cast<int>(input.coreml_data_type == kArrayFloat16 ? kDataTypeFloat16 : kDataTypeFloat32), input.shape));
+    field_message(function, 1,
+                  serialize_named_value_type(input.name,
+                                             static_cast<int>(input.coreml_data_type == kArrayFloat16
+                                                                  ? kDataTypeFloat16
+                                                                  : kDataTypeFloat32),
+                                             input.shape));
   }
   field_message(function, 2, spec.opset);
   std::string block;
   for (const ModelFeature &output : spec.outputs) field_message(block, 2, output.name);
-  for (const auto &op : impl_->operations) field_message(block, 3, op.serialized);
+  for (const auto &op : operations) field_message(block, 3, op.serialized);
   std::string specialization_entry;
   field_message(specialization_entry, 1, spec.opset);
   field_message(specialization_entry, 2, block);
   field_message(function, 3, specialization_entry);
+  return function;
+}
+
+}  // namespace
+
+std::string MilProgram::serialize_model(const ModelSpec &spec) const {
+  // MILSpec.Function
+  const std::string function = serialize_function(spec, impl_->operations);
 
   // MILSpec.Program { version = 1; map<string, Function> functions = 2; }
   // Core ML classic single-function ML Programs require the sole function key
@@ -556,7 +604,7 @@ std::string MilProgram::serialize_model(const ModelSpec &spec) const {
   std::string description;
   if (spec.classic_single_function_description) {
     // Classic single-function ML Program description: ModelDescription.input
-    // (field 1) and ModelDescription.output (field 2).
+    // (field 1) and ModelDescription.output (field 10).
     for (const ModelFeature &input : spec.inputs) {
       field_message(description, 1, serialize_feature_description(input));
     }
@@ -564,19 +612,38 @@ std::string MilProgram::serialize_model(const ModelSpec &spec) const {
       field_message(description, 10, serialize_feature_description(output));
     }
   } else {
-    std::string function_description;
-    field_message(function_description, 1, spec.function_name);
-    for (const ModelFeature &input : spec.inputs) {
-      field_message(function_description, 2, serialize_feature_description(input));
-    }
-    for (const ModelFeature &output : spec.outputs) {
-      field_message(function_description, 3, serialize_feature_description(output));
-    }
-    field_message(description, 20, function_description);
+    field_message(description, 20, serialize_function_description(spec));
     field_message(description, 21, spec.function_name);
   }
 
   // CoreML.Specification.Model { int32 specificationVersion = 1; ModelDescription description = 2; mlProgram = 502; }
+  std::string model;
+  field_varint(model, 1, 9);
+  field_message(model, 2, description);
+  field_message(model, 502, program);
+  return model;
+}
+
+std::string MilProgram::serialize_multi_function_model(const std::vector<ModelSpec> &specs,
+                                                       const std::string &default_function) const {
+  if (specs.empty()) throw std::runtime_error("multi-function model requires at least one function");
+  if (specs.size() != impl_->completed_functions.size() + 1) {
+    throw std::runtime_error("multi-function model specification count does not match committed function bodies");
+  }
+  std::string program;
+  field_varint(program, 1, 1);
+  std::string description;
+  for (std::size_t i = 0; i < specs.size(); ++i) {
+    const auto &operations =
+        i < impl_->completed_functions.size() ? impl_->completed_functions[i] : impl_->operations;
+    const std::string function = serialize_function(specs[i], operations);
+    std::string function_entry;
+    field_message(function_entry, 1, specs[i].function_name);
+    field_message(function_entry, 2, function);
+    field_message(program, 2, function_entry);
+    field_message(description, 20, serialize_function_description(specs[i]));
+  }
+  field_message(description, 21, default_function);
   std::string model;
   field_varint(model, 1, 9);
   field_message(model, 2, description);

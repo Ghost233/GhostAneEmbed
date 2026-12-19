@@ -15,14 +15,15 @@ class WemmVisionTower;
 
 struct WemmEmbeddingOptions {
   std::string model_dir;
-  // Cache root for the prepared FP16 weight blobs (<cache_dir>/wemm-ane-fp16).
+  // Cache root for prepared WeMM weight blobs: <cache_dir>/wemm-ane-fp16 for
+  // original/fp16 and <cache_dir>/wemm-ane-w8a16 for explicit w8a16.
   // Private ANE in-memory models are still compiled per process; the cache
   // removes BF16 source reads, widening/fusion and full-weight rehashing on a
   // validated warm hit.
   std::string cache_dir;
-  // T28: serving request mode (--ane-quant, default original). Both implemented
-  // modes execute ANE FP16 weights; requested_quant still separates cache keys,
-  // index entries, manifests and IndexSignatures.
+  // T28/T29b: serving request mode (--ane-quant, default original).
+  // original/fp16 execute ANE FP16 weights; w8a16 executes native private-ANE
+  // int8 weights with fp16 activations and uses an isolated cache namespace.
   AneQuantMode quant = AneQuantMode::kOriginal;
   // T32 replayable measurement records consulted only by explicit auto; explicit
   // original/fp16 ignore them.
@@ -71,6 +72,9 @@ struct WemmEmbeddingInfo {
   std::string source_dtype = "bf16-safetensors";
   std::string effective_profile = "ane-fp16+cpu-fp32";
   std::string weight_conversion = "bf16-source-to-required-ane-fp16-no-lower-bit-requant";
+  std::string weight_precision = "fp16";
+  std::string activation_precision = "fp16";
+  std::string weight_storage = "fp16-row-major-ane-weight-file";
   WemmPrepareStats prepare;
 };
 
@@ -118,6 +122,7 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   EmbedResultKind embed_text(const TextRequest &request, EmbeddingVector *out,
                              std::string *error) const override;
   // One flat single-image/image+text or single-audio/audio+text sample.
+  // T35: ordered multi-image documents remain explicitly rejected here.
   // Image: CPU FP32 WeMM vision tower + merger/projector, native WeMM
   // <|vision_start|><|image_pad|>*N<|vision_end|> template. Audio: CPU FP32
   // Whisper encoder + Q-Former + audio_proj, native <|audio|> template with
@@ -143,6 +148,10 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
                                        EmbeddingVector *out, std::string *error) const;
   // T41: one flat audio-only or audio+text sample. Caller holds inference_mutex.
   EmbedResultKind embed_audio_request(const MultimodalRequest &request, std::size_t requested_dimension,
+                                      EmbeddingVector *out, std::string *error) const;
+  // T42: one flat video-only or video+text sample (audio-less video frames;
+  // audio track joint encoding remains T43a). Caller holds inference_mutex.
+  EmbedResultKind embed_video_request(const MultimodalRequest &request, std::size_t requested_dimension,
                                       EmbeddingVector *out, std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;

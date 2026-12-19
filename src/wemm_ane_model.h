@@ -21,6 +21,9 @@ struct WemmKernelStat {
   int spatial_length = 0;
   double compile_ms = 0.0;
   double load_ms = 0.0;
+  std::string weight_precision = "fp16";
+  std::size_t cached_weight_bytes = 0;
+  std::size_t fp16_equivalent_weight_bytes = 0;
 };
 
 struct WemmPrepareStats {
@@ -32,7 +35,8 @@ struct WemmPrepareStats {
   double ane_compile_ms = 0.0;
   double ane_load_ms = 0.0;
   double total_prepare_ms = 0.0;
-  // Prepared FP16 weight-repack cache (under --cache-dir/wemm-ane-fp16).
+  // Prepared weight cache: --cache-dir/wemm-ane-fp16 for original/fp16 and
+  // --cache-dir/wemm-ane-w8a16 for explicit w8a16.
   // Cache keys cover the read-only config hash, full weights SHA-256, profile
   // and short bucket; a warm hit verifies the source stat gate and all blobs.
   bool cache_enabled = false;
@@ -45,6 +49,13 @@ struct WemmPrepareStats {
   std::string source_dtype = "bf16-safetensors";
   std::string effective_profile = "ane-fp16+cpu-fp32";
   std::string weight_conversion = "bf16-source-to-required-ane-fp16-no-lower-bit-requant";
+  // T29b: actual weight precision/storage and prepared weight-size accounting.
+  std::string weight_precision = "fp16";
+  std::string activation_precision = "fp16";
+  std::string weight_storage = "fp16-row-major-ane-weight-file";
+  std::size_t cached_weight_bytes = 0;
+  std::size_t fp16_equivalent_weight_bytes = 0;
+  double weight_blob_reduction_ratio = 0.0;
   double cache_lookup_ms = 0.0;
   double weights_hash_ms = 0.0;
   double cache_read_ms = 0.0;
@@ -57,6 +68,7 @@ struct WemmRequestStats {
   int sequence_chunks = 0;
   int image_tokens = 0;
   int audio_tokens = 0;
+  int video_tokens = 0;
   int ane_layers = 0;
   int ane_kernel_evaluations = 0;
   double embedding_lookup_ms = 0.0;
@@ -100,13 +112,19 @@ struct WemmSequenceInput {
   // (<|audio_pad|>, id 248076) consumed sequentially by the stateful trunk.
   int audio_token_id = -1;
   std::vector<float> audio_embeddings;
+  // T42: same masked-scatter contract for video placeholder tokens
+  // (<|video_pad|>, id 248057), consumed in timestamped block order.
+  int video_token_id = -1;
+  std::vector<float> video_embeddings;
 };
 
 // WeMM-Embedding-Omni-0.9B text trunk executed as 24 mixed layers with all
 // heavy linear projections and MLP on the private AppleNeuralEngine backend,
 // while GDN recurrence state and lightweight auxiliary math stay CPU FP32.
-// Weights are read from the read-only safetensors source and widened to FP16
-// for ANE; the source directory is never modified.
+// Weights are read from the read-only safetensors source; original/fp16 widen
+// them to ANE FP16, while explicit w8a16 stores per-output-channel symmetric
+// int8 weights (fp16 scales, fp16 activations) decoded natively by the ANE
+// compiler. The source directory is never modified.
 class WemmAneModel {
  public:
   explicit WemmAneModel(const std::string &model_dir, const std::string &cache_dir = {},

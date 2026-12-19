@@ -16,6 +16,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <string>
@@ -25,6 +26,8 @@
 #include <vector>
 
 #include "coreml_cache.h"
+#include "gemma_vision_converter.h"
+#include "json_dom.h"
 #include "metrics.h"
 #include "wemm_weights.h"
 
@@ -97,6 +100,76 @@ bool validate_position_table(const fs::path &position, std::string *reason) {
     }
     return false;
   }
+  return true;
+}
+
+std::string read_small_text_file(const fs::path &path) {
+  std::ifstream in(path, std::ios::binary);
+  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+// Validates a generated raw-safetensors vision bundle before it is reused as
+// a cache hit. The report binds the raw source fingerprint and the exact
+// package/position bytes; any mismatch selects a fresh conversion.
+bool validate_generated_vision_bundle(const fs::path &root, const std::string &raw_fingerprint,
+                                      std::string *reason, std::string *report_path) {
+  auto fail = [&](const std::string &message) {
+    if (reason) *reason = message;
+    return false;
+  };
+  const fs::path package = root / kVisionPackageName;
+  const fs::path position = root / kPositionTableName;
+  const fs::path report = root / "conversion_report.json";
+  if (!validate_vision_package_dir(package, reason)) return false;
+  if (!validate_position_table(position, reason)) return false;
+  if (!is_regular_nonempty(report)) return fail("generated vision conversion report is missing or empty");
+  try {
+    const Json doc = Json::parse(read_small_text_file(report));
+    if (!doc.is_object()) return fail("generated vision conversion report is not a JSON object");
+    const Json *format = doc.find("format");
+    if (format == nullptr || !format->is_string() || format->as_string() != kGemmaVisionConvReportFormat) {
+      return fail("generated vision conversion report has an unexpected format");
+    }
+    const Json *fingerprint = doc.find("raw_source_fingerprint");
+    if (fingerprint == nullptr || !fingerprint->is_string() || fingerprint->as_string() != raw_fingerprint) {
+      return fail("generated vision conversion report raw_source_fingerprint does not match the current source");
+    }
+    const Json *pkg = doc.find("package");
+    const Json *pos = doc.find("position_table");
+    if (pkg == nullptr || !pkg->is_object() || pos == nullptr || !pos->is_object()) {
+      return fail("generated vision conversion report is missing package/position_table metadata");
+    }
+    auto expect_digest = [&](const Json &object, const char *bytes_key, const char *sha_key, const fs::path &file,
+                             const char *label) -> bool {
+      const Json *bytes = object.find(bytes_key);
+      const Json *sha = object.find(sha_key);
+      if (bytes == nullptr || !bytes->is_number() || sha == nullptr || !sha->is_string()) {
+        return fail(std::string("generated vision report is missing ") + label + " byte/hash metadata");
+      }
+      std::error_code size_ec;
+      const std::uint64_t actual_bytes = fs::file_size(file, size_ec);
+      if (size_ec || static_cast<std::uint64_t>(bytes->as_int64()) != actual_bytes) {
+        return fail(std::string("generated vision ") + label + " byte size does not match the conversion report");
+      }
+      if (sha256_file(file.string()) != sha->as_string()) {
+        return fail(std::string("generated vision ") + label + " SHA-256 does not match the conversion report");
+      }
+      return true;
+    };
+    const fs::path model_file = package / "Data/com.apple.CoreML/model.mlmodel";
+    const fs::path weight_file = package / "Data/com.apple.CoreML/weights/weight.bin";
+    if (!expect_digest(*pkg, "model_mlmodel_bytes", "model_mlmodel_sha256", model_file, "model.mlmodel")) return false;
+    if (!expect_digest(*pkg, "weight_bin_bytes", "weight_bin_sha256", weight_file, "weight.bin")) return false;
+    if (!expect_digest(*pos, "bytes", "sha256", position, "position_embeddings.f16")) return false;
+    const Json *ops = pkg->find("operations_by_function");
+    if (ops == nullptr || !ops->is_object() || !ops->contains("vision_140") || !ops->contains("vision_280")) {
+      return fail("generated vision package report does not declare vision_140 and vision_280 functions");
+    }
+  } catch (const std::exception &e) {
+    return fail(std::string("cannot validate generated vision conversion report: ") + e.what());
+  }
+  if (report_path != nullptr) *report_path = report.string();
+  if (reason != nullptr) reason->clear();
   return true;
 }
 
@@ -505,9 +578,26 @@ bool resolve_gemma_vision_resources(const GemmaVisionOptions &options, GemmaVisi
   const bool package_present = fs::exists(auto_package, ec);
   const bool position_present = fs::exists(auto_position, ec);
   if (!package_present && !position_present) {
+    if (options.raw_safetensors && looks_like_gemma_vision_safetensors_directory(options.model_dir)) {
+      out->available = true;
+      out->needs_conversion = true;
+      out->source = "raw-safetensors";
+      out->detail = "native conversion from read-only official model.safetensors on first image/video request";
+      if (!options.raw_source_fingerprint.empty() && !options.cache_dir.empty()) {
+        const fs::path root = fs::path(options.cache_dir) / "vision_generated" / options.raw_source_fingerprint;
+        out->package_path = (root / kVisionPackageName).string();
+        out->position_embeddings_path = (root / kPositionTableName).string();
+      }
+      return true;
+    }
     out->available = false;
     out->source = "unavailable";
     out->detail = "no " + std::string(kVisionPackageName) + " or " + kPositionTableName + " in model directory";
+    if (options.raw_safetensors && looks_like_gemma_safetensors_directory(options.model_dir)) {
+      std::string vision_error;
+      validate_gemma_vision_safetensors_source(options.model_dir, &vision_error);
+      out->detail += " and no convertible vision weights (" + vision_error + ")";
+    }
     return true;
   }
   std::string reason;
@@ -693,9 +783,23 @@ struct GemmaVisionTower::Impl {
   std::vector<std::uint16_t> position_table;
   GemmaVisionInfo info;
   GemmaVisionInfo video_info;
+  struct GeneratedState {
+    bool ready = false;
+    std::string raw_source_fingerprint;
+    std::string root;
+    std::string conversion_decision = "not-applicable";
+    int conversion_calls = 0;
+    double conversion_ms = 0.0;
+    std::string conversion_report_path;
+  };
+  GeneratedState generated;
 
   // Requires mutex held by caller. Loads the Core ML tower on first call.
   bool ensure_loaded_locked(bool preload, std::string *error);
+  // Requires mutex held by caller. For raw official safetensors sources,
+  // reuses a validated content-addressed generated package or converts once
+  // into a staging directory and publishes it atomically.
+  bool ensure_generated_locked(std::string *error);
 
   ~Impl() {
     if (model_handle != nullptr) {
@@ -714,6 +818,151 @@ struct GemmaVisionTower::Impl {
 GemmaVisionTower::GemmaVisionTower() : impl_(std::make_unique<Impl>()) {}
 GemmaVisionTower::~GemmaVisionTower() = default;
 
+bool GemmaVisionTower::Impl::ensure_generated_locked(std::string *error) {
+  auto fail = [&](const std::string &message) {
+    load_error = message;
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (!resources.needs_conversion) return true;
+  if (generated.ready) return true;
+  using Clock = std::chrono::steady_clock;
+  auto elapsed_ms = [](Clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+  };
+  std::string fingerprint = options.raw_source_fingerprint;
+  if (fingerprint.empty()) {
+    CoreMlSourceFingerprint source_fingerprint;
+    std::string fingerprint_error;
+    if (!compute_gemma_raw_source_fingerprint(options.model_dir, &source_fingerprint, &fingerprint_error)) {
+      return fail("cannot fingerprint read-only vision safetensors source: " + fingerprint_error);
+    }
+    fingerprint = source_fingerprint.sha256;
+  }
+  if (fingerprint.empty()) return fail("vision raw safetensors source fingerprint is empty");
+  const fs::path generated_parent = fs::path(options.cache_dir) / "vision_generated";
+  const fs::path root = generated_parent / fingerprint;
+  const fs::path final_package = root / kVisionPackageName;
+  const fs::path final_position = root / kPositionTableName;
+  const fs::path final_report = root / "conversion_report.json";
+  auto apply_conversion_paths = [&]() {
+    resources.package_path = final_package.string();
+    resources.position_embeddings_path = final_position.string();
+    info.package_path = final_package.string();
+    info.position_embeddings_path = final_position.string();
+    video_info.package_path = final_package.string();
+    video_info.position_embeddings_path = final_position.string();
+  };
+  auto apply_conversion_state = [&]() {
+    info.raw_source_fingerprint = generated.raw_source_fingerprint;
+    info.conversion_decision = generated.conversion_decision;
+    info.conversion_calls = generated.conversion_calls;
+    info.conversion_ms = generated.conversion_ms;
+    info.conversion_report_path = generated.conversion_report_path;
+    video_info.raw_source_fingerprint = generated.raw_source_fingerprint;
+    video_info.conversion_decision = generated.conversion_decision;
+    video_info.conversion_calls = generated.conversion_calls;
+    video_info.conversion_ms = generated.conversion_ms;
+    video_info.conversion_report_path = generated.conversion_report_path;
+  };
+
+  std::string existing_reason;
+  if (validate_generated_vision_bundle(root, fingerprint, &existing_reason, nullptr)) {
+    generated.ready = true;
+    generated.raw_source_fingerprint = fingerprint;
+    generated.root = root.string();
+    generated.conversion_decision = "cache-hit";
+    generated.conversion_calls = 0;
+    generated.conversion_ms = 0.0;
+    generated.conversion_report_path = final_report.string();
+    apply_conversion_paths();
+    apply_conversion_state();
+    std::fprintf(stderr,
+                 "%s: gemma vision native conversion: decision=cache-hit calls=0 raw_source_fingerprint=%s "
+                 "package=%s report=%s\n",
+                 "ghost-ane-embed", fingerprint.c_str(), final_package.string().c_str(), final_report.string().c_str());
+    return true;
+  }
+
+  std::error_code ec;
+  fs::create_directories(generated_parent, ec);
+  if (ec) {
+    return fail("cannot create vision conversion cache directory '" + generated_parent.string() + "': " + ec.message());
+  }
+  const fs::path staging = generated_parent / (".staging-" + fingerprint + "-" + std::to_string(::getpid()));
+  fs::remove_all(staging, ec);
+  std::fprintf(stderr,
+               "%s: gemma vision native conversion requested: source=%s raw_source_fingerprint=%s "
+               "budgets=vision_140,vision_280 functions=2 staging=%s prior_state=\"%s\"\n",
+               "ghost-ane-embed", options.model_dir.c_str(), fingerprint.c_str(), staging.string().c_str(),
+               existing_reason.c_str());
+  const auto convert_start = Clock::now();
+  GemmaVisionConversionReport report;
+  std::string convert_error;
+  if (!generate_gemma_vision_coreml_package(options.model_dir, staging.string(), fingerprint, &report,
+                                            &convert_error)) {
+    std::error_code cleanup_ec;
+    fs::remove_all(staging, cleanup_ec);
+    return fail(convert_error);
+  }
+  const double convert_ms = elapsed_ms(convert_start);
+  std::string staged_reason;
+  if (!validate_generated_vision_bundle(staging, fingerprint, &staged_reason, nullptr)) {
+    std::error_code cleanup_ec;
+    fs::remove_all(staging, cleanup_ec);
+    return fail("generated vision cache entry failed validation: " + staged_reason);
+  }
+  const fs::path backup = fs::path(root.string() + ".old-" + std::to_string(::getpid()));
+  const bool had_old = fs::exists(root, ec) && !ec;
+  if (had_old) {
+    std::error_code backup_ec;
+    fs::remove_all(backup, backup_ec);
+    fs::rename(root, backup, backup_ec);
+    if (backup_ec) {
+      std::error_code cleanup_ec;
+      fs::remove_all(staging, cleanup_ec);
+      return fail("cannot move previous generated vision cache aside at '" + root.string() + "': " + backup_ec.message());
+    }
+  }
+  std::error_code publish_ec;
+  fs::rename(staging, root, publish_ec);
+  if (publish_ec) {
+    std::error_code restore_ec;
+    if (had_old) fs::rename(backup, root, restore_ec);
+    std::error_code cleanup_ec;
+    fs::remove_all(staging, cleanup_ec);
+    return fail("cannot publish generated vision cache entry at '" + root.string() + "': " + publish_ec.message());
+  }
+  if (had_old) {
+    std::error_code cleanup_ec;
+    fs::remove_all(backup, cleanup_ec);
+  }
+  generated.ready = true;
+  generated.raw_source_fingerprint = fingerprint;
+  generated.root = root.string();
+  generated.conversion_decision = "generated";
+  generated.conversion_calls = 1;
+  generated.conversion_ms = convert_ms;
+  generated.conversion_report_path = final_report.string();
+  apply_conversion_paths();
+  apply_conversion_state();
+  std::fprintf(stderr,
+               "%s: gemma vision native conversion ready: decision=generated calls=1 raw_source_fingerprint=%s "
+               "budgets=140,280 functions=2 layers=%d weight_tensors=%llu weight_elements=%llu overflow=%llu "
+               "nonfinite=%llu max_abs=%.9g position_table_bytes=%llu ops=%zu blobs=%zu model_bytes=%llu "
+               "weight_bytes=%llu conversion_ms=%.3f package=%s report=%s\n",
+               "ghost-ane-embed", fingerprint.c_str(), report.layers,
+               static_cast<unsigned long long>(report.weights.weight_tensors),
+               static_cast<unsigned long long>(report.weights.weight_elements),
+               static_cast<unsigned long long>(report.weights.overflow_count),
+               static_cast<unsigned long long>(report.weights.nonfinite_count), report.weights.max_abs,
+               static_cast<unsigned long long>(report.position_table_bytes), report.operation_count,
+               report.weight_blob_count, static_cast<unsigned long long>(report.model_bytes),
+               static_cast<unsigned long long>(report.weight_bytes), convert_ms, final_package.string().c_str(),
+               final_report.string().c_str());
+  return true;
+}
+
 bool GemmaVisionTower::Impl::ensure_loaded_locked(bool preload, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error != nullptr) *error = message;
@@ -731,6 +980,9 @@ bool GemmaVisionTower::Impl::ensure_loaded_locked(bool preload, std::string *err
                  "ghost-ane-embed", preload ? "preload requested" : "lazy load requested", kGemmaVisionFunctionName,
                  resources.package_path.c_str());
     if (options.metrics != nullptr) options.metrics->set_modality_tower("vision", "loading", true);
+    if (!ensure_generated_locked(error)) {
+      return fail(load_error.empty() ? std::string("vision safetensors conversion failed") : load_error);
+    }
     std::string table_error;
     if (!read_position_table(resources.position_embeddings_path, &position_table, &table_error)) {
       load_error = table_error;
@@ -879,11 +1131,13 @@ bool GemmaVisionTower::Impl::ensure_loaded_locked(bool preload, std::string *err
     std::fprintf(stderr,
                  "%s: gemma vision tower ready: state=%s function=vision_280 profile=fp16 "
                  "compute_units=cpuAndNeuralEngine cache_decision=%s cache_action=%s key=%s manifest=%s artifact=%s "
-                 "validate_ms=%.3f compile_ms=%.3f load_ms=%.3f total_ms=%.3f compile_calls=%d reason=\"%s\"\n",
+                 "validate_ms=%.3f compile_ms=%.3f load_ms=%.3f total_ms=%.3f compile_calls=%d "
+                 "conversion_decision=%s conversion_calls=%d conversion_ms=%.3f reason=\"%s\"\n",
                  "ghost-ane-embed", preload ? "preloaded" : "lazy-loaded", decision.c_str(), action.c_str(), cache_key.c_str(),
                  cache_paths.manifest_path.c_str(),
                  artifact_path.c_str(), info.cache_validate_ms, compile_ms, load_ms, info.cache_total_ms,
-                 compile_calls, reason.c_str());
+                 compile_calls, info.conversion_decision.c_str(), info.conversion_calls, info.conversion_ms,
+                 reason.c_str());
     std::fprintf(stderr, "%s: %s\n", "ghost-ane-embed", info.compute_plan_summary.c_str());
   return true;
 }
@@ -995,6 +1249,7 @@ bool GemmaVisionTower::encode_with_budget(const DecodedImage &image, int max_sof
     const auto total_start = Clock::now();
     std::fprintf(stderr, "%s: gemma vision tower lazy load requested: state=unloaded -> loading function=%s package=%s\n",
                  "ghost-ane-embed", function_name, impl_->resources.package_path.c_str());
+    if (!impl_->ensure_generated_locked(error)) return false;
     if (!impl_->position_loaded) {
       std::string table_error;
       if (!read_position_table(impl_->resources.position_embeddings_path, &impl_->position_table, &table_error)) {
@@ -1145,10 +1400,12 @@ bool GemmaVisionTower::encode_with_budget(const DecodedImage &image, int max_sof
     std::fprintf(stderr,
                  "%s: gemma vision tower ready: state=lazy-loaded function=%s profile=fp16 "
                  "compute_units=cpuAndNeuralEngine cache_decision=%s cache_action=%s key=%s manifest=%s artifact=%s "
-                 "validate_ms=%.3f compile_ms=%.3f load_ms=%.3f total_ms=%.3f compile_calls=%d reason=\"%s\"\n",
+                 "validate_ms=%.3f compile_ms=%.3f load_ms=%.3f total_ms=%.3f compile_calls=%d "
+                 "conversion_decision=%s conversion_calls=%d conversion_ms=%.3f reason=\"%s\"\n",
                  "ghost-ane-embed", function_name, decision.c_str(), action.c_str(), cache_key.c_str(),
                  cache_paths.manifest_path.c_str(), artifact_path.c_str(), info.cache_validate_ms, compile_ms, load_ms,
-                 info.cache_total_ms, compile_calls, reason.c_str());
+                 info.cache_total_ms, compile_calls, info.conversion_decision.c_str(), info.conversion_calls,
+                 info.conversion_ms, reason.c_str());
     std::fprintf(stderr, "%s: %s\n", "ghost-ane-embed", info.compute_plan_summary.c_str());
   }
   using Clock = std::chrono::steady_clock;

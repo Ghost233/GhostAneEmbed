@@ -79,6 +79,7 @@ struct ModelMetadata {
   std::string weight_precision = "fp16";
   std::string activation_precision = "fp16";
   std::string weight_quantization = "none";
+  std::string weight_storage;
   // T32 explicit auto selection report (empty decision for explicit modes).
   QuantSelectionReport quant_selection;
 };

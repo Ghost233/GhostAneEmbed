@@ -1,0 +1,78 @@
+T35 Gemma interleaved multi-image black-box tests
+ok   reference is pinned to google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e
+ok   multi-image reference cosine threshold is at least 0.999
+ok   reference includes flat two-image, swapped, explicit, three-image, wide-short, single regression, text and all ten image length buckets
+
+[live service: warm-cache startup, lazy vision and bucket loading]
+ok   service becomes ready from the cloned warm cache
+
+[official reference cases: flat interleaved multi-image documents and length buckets]
+ok   flat-two-image-interleaved: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   flat-two-image-swapped: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   flat-two-image-only: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   flat-two-image-explicit-placeholders: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   flat-three-image-interleaved: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   flat-two-wide-short: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   single-image-regression: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   text-plain-group: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   bucket-512-upper: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   bucket-768-upper: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   bucket-1024-upper: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   bucket-1280-upper: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   bucket-1536-upper: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   bucket-2048-upper: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   bucket-3072-upper: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   bucket-4096-upper: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   bucket-6144-upper: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+ok   bucket-8192-upper: official FP32 cosine >= 0.999, expected bucket/function/usage/MRL dimensions and unit norm all correct
+
+[data URI: two interleaved images from data:image/...;base64]
+ok   two interleaved data URI images match the path-request vector and official reference
+
+[messages: content-ordered text+image segments and multi-group batch]
+ok   flat-two-image-interleaved: messages text+image content order returns one vector matching flat input and official FP32
+ok   flat-two-image-swapped: messages text+image content order returns one vector matching flat input and official FP32
+ok   multi-group messages returns three indexed vectors: interleaved, text-only, swapped images in order
+
+[mixed flat batch: image-text objects and plain text samples in one ordered batch]
+ok   mixed flat batch returns one vector per entry: text, image+text, text, in exact order with official cosines
+ok   all-text flat object array returns two ordered text vectors with official cosine
+
+[rejections: remote URLs, malformed interleaving, unsupported parts, overflow, recovery]
+ok   remote-url-ordered-multi-image: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   remote-url-messages-image: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   remote-url-messages-image-url: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   missing-second-image: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   corrupt-second-data-uri: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   explicit-placeholder-count-mismatch-flat: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   explicit-placeholder-count-mismatch-messages: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   messages-audio-part-unsupported: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   messages-video-part-unsupported: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   messages-image-missing-source: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   task-prefix-on-multi-image: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   prompt-name-on-messages-image: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   mixed-batch-malformed-object: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   mixed-batch-remote-url: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   mixed-batch-task-prefix: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+ok   overflow-8302-evaluated-tokens: rejected HTTP 400 with expected diagnostic and no data; valid request recovers byte-identically
+
+[performance: warm multi-image short requests and multi-group batch]
+ok   20 warm short two-image requests all return 200 with 531 tokens each
+ok   10 warm multi-group batch requests return 30 vectors and 10680 tokens
+ok   external ioreg H1xANELoadBalancer attributes an ANE client to the live ghost-ane-embed pid
+ok   Prometheus deltas reconcile exact 30 HTTP 200 embedding requests and 21300 prompt/total tokens
+ok   vision-enabled service shuts down cleanly with exit code 0 on SIGTERM
+
+[missing vision tower: text-only startup, 501 for image interleaving, remote still 400]
+ok   text-only model directory and matching cache entry prepared outside the read-only source
+ok   text-only service becomes ready without vision resources
+ok   plain text request remains available without vision resources
+ok   multi-image interleaved request without a vision tower returns explicit HTTP 501
+ok   messages interleaved images without a vision tower returns explicit HTTP 501
+ok   remote image URL still rejected HTTP 400 before missing-vision capability check
+ok   plain text response recovers byte-identically after 501/400
+ok   text-only service shuts down cleanly with exit code 0 on SIGTERM
+ok   text-only startup declares vision unavailable and never attempts a lazy vision load
+ok   machine-readable evidence JSON written to /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t35-multi-image-interleaved/docs/evidence/t35-multi-image-interleaved.json
+
+T35 multi_image_blackbox_tests: 59 checks, 0 failure(s)

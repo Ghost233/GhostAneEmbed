@@ -1,0 +1,1 @@
+ghost-ane-embed: '/private/tmp/ghostane-t18b-tmp/rejects/wrong-global-scale-dtype/model.safetensors': MLX nvfp4 tensor 'language_model.layers.0.mlp.down_proj.global_scale' has dtype 'F16' (expected F32 scalar global_scale for bits=4, group_size=16, FP8 E4M3FN group scales, no biases)

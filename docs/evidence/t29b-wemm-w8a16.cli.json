@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "input": "--help",
+      "expected": "exit 0; documents original/fp16/w8a16, private ANE int8 weights/fp16 activations, isolated wemm-ane-w8a16 cache, reserved rejections",
+      "exit_code": 0,
+      "actual_output_excerpt": "ghost-ane-embed 0.1.0 - ANE-first native multimodal embedding service\n\nUsage: ghost-ane-embed [options]\n\nOptions:\n  -m, --model <path>         Model path (read-only): EmbeddingGemma 2 GGUF file in serving\n                             mode (tokenizer endpoints only; /health stays 503 not_loaded),\n   ",
+      "pass": true
+    },
+    {
+      "input": "--ane-quant auto",
+      "expected": "exit 1; explicit unsupported reserved-mode diagnostic names implemented original/fp16/w8a16",
+      "exit_code": 1,
+      "actual_output_excerpt": "ghost-ane-embed: option '--ane-quant' value 'auto' is not implemented in this build; implemented modes are 'original', 'fp16' and 'w8a16' (w8a16 is supported only on the WeMM private ANE backend; auto, w8a8 and w4a16 are reserved but unsupported)\nTry 'ghost-ane-embed --help' for more information.\n",
+      "pass": true
+    },
+    {
+      "input": "--ane-quant w8a8",
+      "expected": "exit 1; explicit unsupported reserved-mode diagnostic names implemented original/fp16/w8a16",
+      "exit_code": 1,
+      "actual_output_excerpt": "ghost-ane-embed: option '--ane-quant' value 'w8a8' is not implemented in this build; implemented modes are 'original', 'fp16' and 'w8a16' (w8a16 is supported only on the WeMM private ANE backend; auto, w8a8 and w4a16 are reserved but unsupported)\nTry 'ghost-ane-embed --help' for more information.\n",
+      "pass": true
+    },
+    {
+      "input": "--ane-quant w4a16",
+      "expected": "exit 1; explicit unsupported reserved-mode diagnostic names implemented original/fp16/w8a16",
+      "exit_code": 1,
+      "actual_output_excerpt": "ghost-ane-embed: option '--ane-quant' value 'w4a16' is not implemented in this build; implemented modes are 'original', 'fp16' and 'w8a16' (w8a16 is supported only on the WeMM private ANE backend; auto, w8a8 and w4a16 are reserved but unsupported)\nTry 'ghost-ane-embed --help' for more information.\n",
+      "pass": true
+    },
+    {
+      "input": "--ane-quant 'bogus'",
+      "expected": "exit 2; unknown value usage error",
+      "exit_code": 2,
+      "actual_output_excerpt": "ghost-ane-embed: invalid value for '--ane-quant': 'bogus' (expected 'original', 'fp16' or 'w8a16'; auto, w8a8 and w4a16 are not implemented in this build)\nTry 'ghost-ane-embed --help' for more information.\n",
+      "pass": true
+    },
+    {
+      "input": "--ane-quant 'FP16'",
+      "expected": "exit 2; unknown value usage error",
+      "exit_code": 2,
+      "actual_output_excerpt": "ghost-ane-embed: invalid value for '--ane-quant': 'FP16' (expected 'original', 'fp16' or 'w8a16'; auto, w8a8 and w4a16 are not implemented in this build)\nTry 'ghost-ane-embed --help' for more information.\n",
+      "pass": true
+    },
+    {
+      "input": "--ane-quant 'w8a16 '",
+      "expected": "exit 2; unknown value usage error",
+      "exit_code": 2,
+      "actual_output_excerpt": "ghost-ane-embed: invalid value for '--ane-quant': 'w8a16 ' (expected 'original', 'fp16' or 'w8a16'; auto, w8a8 and w4a16 are not implemented in this build)\nTry 'ghost-ane-embed --help' for more information.\n",
+      "pass": true
+    },
+    {
+      "input": "--ane-quant (missing value)",
+      "expected": "exit 2; diagnostic/behavior matches",
+      "exit_code": 2,
+      "actual_output_excerpt": "ghost-ane-embed: option '--ane-quant' requires a value\nTry 'ghost-ane-embed --help' for more information.\n",
+      "pass": true
+    },
+    {
+      "input": "--ane-quant fp16 --ane-quant original (duplicate)",
+      "expected": "exit 2; diagnostic/behavior matches",
+      "exit_code": 2,
+      "actual_output_excerpt": "ghost-ane-embed: option '--ane-quant' cannot be given more than once\nTry 'ghost-ane-embed --help' for more information.\n",
+      "pass": true
+    },
+    {
+      "input": "--ane-quant w8a16 --self-check -m /nonexistent",
+      "expected": "exit 2; diagnostic/behavior matches",
+      "exit_code": 2,
+      "actual_output_excerpt": "ghost-ane-embed: option '--ane-quant' is only valid in serving mode\nTry 'ghost-ane-embed --help' for more information.\n",
+      "pass": true
+    },
+    {
+      "input": "--ane-quant w8a16 --version",
+      "expected": "exit 0; diagnostic/behavior matches",
+      "exit_code": 0,
+      "actual_output_excerpt": "ghost-ane-embed 0.1.0\n",
+      "pass": true
+    },
+    {
+      "input": "--pack-only -m <EmbeddingGemma 2 Core ML package> --ane-quant w8a16",
+      "expected": "exit 1; explicit diagnostic: w8a16 not supported by Gemma Core ML backend, only WeMM private ANE; no Core ML cache prepared",
+      "exit_code": 1,
+      "actual_output_excerpt": "{\n  \"mode\": \"pack-only\",\n  \"status\": \"error\",\n  \"valid\": false,\n  \"pack_complete\": false,\n  \"listened\": false,\n  \"backend\": \"coreml-gemma\",\n  \"model_source\": \"/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane\",\n  \"cache_root\": \"/Volumes/外挂/cache/t29b-wemm-w8a16-gemma-reject-cache\",\n  \"cache_root_source\": \"cli:--cache-dir\",\n  \"error\": \"option '--ane-quant w8a16' is not supported by the EmbeddingGemma 2 Core ML backend; w8a16 is implemented only on the WeMM private ANE backend (Gemma sup",
+      "pass": true
+    }
+  ],
+  "gemma_reject": {
+    "input": "--pack-only -m <EmbeddingGemma 2 Core ML package> --ane-quant w8a16",
+    "expected": "exit 1; explicit diagnostic: w8a16 not supported by Gemma Core ML backend, only WeMM private ANE; no Core ML cache prepared",
+    "exit_code": 1,
+    "output": "{\n  \"mode\": \"pack-only\",\n  \"status\": \"error\",\n  \"valid\": false,\n  \"pack_complete\": false,\n  \"listened\": false,\n  \"backend\": \"coreml-gemma\",\n  \"model_source\": \"/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane\",\n  \"cache_root\": \"/Volumes/外挂/cache/t29b-wemm-w8a16-gemma-reject-cache\",\n  \"cache_root_source\": \"cli:--cache-dir\",\n  \"error\": \"option '--ane-quant w8a16' is not supported by the EmbeddingGemma 2 Core ML backend; w8a16 is implemented only on the WeMM private ANE backend (Gemma supports original and fp16)\",\n  \"timings_ms\": {\n    \"process\": 3.19675\n  }\n}\n\nghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/t29b-wemm-w8a16-gemma-reject-cache (source=cli:--cache-dir)\nghost-ane-embed: pack-only failed: option '--ane-quant w8a16' is not supported by the EmbeddingGemma 2 Core ML backend; w8a16 is implemented only on the WeMM private ANE backend (Gemma supports original and fp16)\n",
+    "cache_created": false,
+    "pass": true
+  }
+}

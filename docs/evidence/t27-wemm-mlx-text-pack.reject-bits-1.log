@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t27-tmp/t27-rejects/bits-1",
+  "cache_root": "/private/tmp/ghostane-t27-tmp/t27-rejects/cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "invalid WeMM MLX affine quantization config: unsupported MLX affine bits=1 in config.quantization (supported bits: 2, 3, 4, 5, 6, 8)",
+  "timings_ms": {
+    "process": 2.623375
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /private/tmp/ghostane-t27-tmp/t27-rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: invalid WeMM MLX affine quantization config: unsupported MLX affine bits=1 in config.quantization (supported bits: 2, 3, 4, 5, 6, 8)

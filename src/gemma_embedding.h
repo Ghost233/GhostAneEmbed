@@ -202,9 +202,12 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
 
  private:
   GemmaEmbeddingEngine();
-  EmbedResultKind embed_video(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
-  EmbedResultKind run_token_rows(const std::vector<float> &rows, std::size_t row_count, std::vector<float> *values,
-                                 std::string *function_out, std::size_t *bucket_tokens_out, std::string *error) const;
+  // T38: runs already-assembled float rows (ordinary token embeddings, media
+  // soft tokens and paired markers) through the planned text length bucket.
+  EmbedResultKind run_media_rows(const GemmaTextBucket &bucket, const std::vector<float> &rows, std::size_t row_count,
+                                 std::vector<float> *values, std::string *error) const;
+  // T35 multi-image document path: ordered <|image|> positions across 2+ images.
+  EmbedResultKind embed_images(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };
