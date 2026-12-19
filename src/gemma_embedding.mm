@@ -862,6 +862,11 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   if (mlx_mode && !gemma_mlx_source_dtype(root, &mlx_source_dtype, &cache_error)) {
     return fail(cache_error);
   }
+  const bool mlx_mxfp_mode = mlx_mode && mlx_source_dtype.rfind("mlx-mxfp", 0) == 0;
+  const std::string mlx_label = mlx_mxfp_mode ? "MLX MXFP" : "MLX affine";
+  // T13a/T14/T17/T18a/T32: fingerprint the read-only input before quant selection. The
+  // Gemma input_version is the source fingerprint (also persisted in the Core
+  // ML cache manifest source.sha256 and printed in the cache decision log).
   CoreMlSourceFingerprint source_fingerprint;
   if (gguf_mode) {
     if (!compute_gemma_gguf_source_fingerprint(root, &source_fingerprint, &cache_error)) {
@@ -869,7 +874,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     }
   } else if (mlx_mode) {
     if (!compute_gemma_mlx_source_fingerprint(root, &source_fingerprint, &cache_error)) {
-      return fail("cannot fingerprint read-only EmbeddingGemma 2 MLX affine source: " + cache_error);
+      return fail("cannot fingerprint read-only EmbeddingGemma 2 " + mlx_label + " source: " + cache_error);
     }
   } else if (raw_mode) {
     if (!compute_gemma_raw_source_fingerprint(root, &source_fingerprint, &cache_error)) {
@@ -895,7 +900,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     audio_resources.available = false;
     audio_resources.source = "unavailable";
     audio_resources.detail = gguf_mode ? "GGUF import serves the text trunk only (no audio package)"
-                                       : "MLX affine import serves the text trunk only (no audio package)";
+                                       : mlx_label + " import serves the text trunk only (no audio package)";
   } else if (!resolve_gemma_audio_resources(audio_options, &audio_resources, &audio_resolve_error)) {
     return fail(audio_resolve_error);
   }
@@ -911,12 +916,12 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   if (gguf_mode || mlx_mode) {
     if (!options.mmproj.empty()) {
       return fail(gguf_mode ? "option '--mmproj' is not supported for GGUF high-precision text import"
-                            : "option '--mmproj' is not supported for MLX affine text import");
+                            : "option '--mmproj' is not supported for " + mlx_label + " text import");
     }
     vision_resources.available = false;
     vision_resources.source = "unavailable";
     vision_resources.detail = gguf_mode ? "GGUF high-precision import serves the text trunk only (no vision package)"
-                                        : "MLX affine import serves the text trunk only (no vision package)";
+                                        : mlx_label + " import serves the text trunk only (no vision package)";
   } else if (!resolve_gemma_vision_resources(vision_options, &vision_resources, &vision_resolve_error)) {
     return fail(vision_resolve_error);
   }

@@ -325,8 +325,8 @@ def run_rejections(exe, source, home, tmp_root, out_dir, prefix):
         ('bits-7', 7, 64, 'affine', None, ['bits=7', 'supported bits: 2, 3, 4, 5, 6, 8']),
         ('group-16', 4, 16, 'affine', None, ['group_size=16', 'supported group_size: 32, 64, 128']),
         ('group-256', 4, 256, 'affine', None, ['group_size=256', 'supported group_size: 32, 64, 128']),
-        ('mode-mxfp4', 4, 32, 'mxfp4', None, ['mode \'mxfp4\'', "only 'affine' is supported"]),
-        ('mode-nvfp4', 4, 16, 'nvfp4', None, ['mode \'nvfp4\'', "only 'affine' is supported"]),
+        ('mode-mxfp3', 4, 32, 'mxfp3', None, ['mode \'mxfp3\'', 'supported modes: affine, mxfp4, mxfp8']),
+        ('mode-nvfp4', 4, 16, 'nvfp4', None, ['mode \'nvfp4\'', 'supported modes: affine, mxfp4, mxfp8', 'reserved for T18b']),
         ('unknown-module-override', 4, 64, 'affine', {'language_model.layers.0.self_attn.typo_proj': False}, ['typo_proj', 'not an EmbeddingGemma 2 text-trunk quantizable module']),
         ('override-bits-9', 4, 64, 'affine', {'language_model.layers.0.self_attn.q_proj': {'group_size': 32, 'bits': 9, 'mode': 'affine'}}, ['layers.0.self_attn.q_proj', 'bits=9']),
     ]:

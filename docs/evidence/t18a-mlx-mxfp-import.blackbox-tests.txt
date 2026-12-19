@@ -1,0 +1,301 @@
+[T18a MLX MXFP import blackbox] 3 source(s)
+
+===== uniform-mxfp4-g32: /Volumes/外挂/cache/gemma-mlx-mxfp/uniform-mxfp4-g32 (mlx-mxfp4-g32) =====
+ok   uniform-mxfp4-g32: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   uniform-mxfp4-g32: source safetensors header readable
+ok   uniform-mxfp4-g32: source header independently matches manifest for every quantized module: U32 packed weight, U8 E8M0 scales [rows, cols/32] with no biases for MXFP, BF16 scales/biases for affine overrides
+ok   uniform-mxfp4-g32: manifest grouping independently verified: mxfp4=bits 4/g32, mxfp8=bits 8/g32, one shared scale per 32 columns, affine overrides grouped by declared group_size with matching biases shape
+
+[cold conversion + Core ML compile + ANE load]
+ok   uniform-mxfp4-g32: cold model becomes ready (/health 200 ok)
+ok   uniform-mxfp4-g32: /health reports 503 loading while converting/compiling
+ok   uniform-mxfp4-g32: cold start records cache miss, compile action and one Core ML compile call
+ok   uniform-mxfp4-g32: cold start records real compile and load timing
+ok   uniform-mxfp4-g32: cold start records native MLX MXFP conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   uniform-mxfp4-g32: cold conversion timing recorded
+ok   uniform-mxfp4-g32: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   uniform-mxfp4-g32: ready log records actual profile/compute units/bucket
+ok   uniform-mxfp4-g32: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   uniform-mxfp4-g32: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   uniform-mxfp4-g32: cache manifest parses: 
+ok   uniform-mxfp4-g32: cache key is a distinct 64-hex content-addressed key
+ok   uniform-mxfp4-g32: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   uniform-mxfp4-g32: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   uniform-mxfp4-g32: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   uniform-mxfp4-g32: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   uniform-mxfp4-g32: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   uniform-mxfp4-g32: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   uniform-mxfp4-g32: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   uniform-mxfp4-g32: cache entry contains compiled .mlmodelc
+ok   uniform-mxfp4-g32: conversion report records MXFP source kind mlx-mxfp-directory/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   uniform-mxfp4-g32: conversion report source_details per-module mode/bits/group_size, U32 weight, U8 UE8M0 scales (no biases) vs affine biases shapes, model_tensors count and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-mxfp4-g32
+ok   /props reports weight_conversion=mlx-mxfp4-g32-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-mxfp4-g32/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999991); min official high-precision cosine 0.944521
+ok   uniform-mxfp4-g32/cold: all native embedding values finite
+ok   uniform-mxfp4-g32/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999995)
+ok   uniform-mxfp4-g32/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999993)
+ok   uniform-mxfp4-g32/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999991)
+ok   uniform-mxfp4-g32/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999991)
+ok   uniform-mxfp4-g32/cold: all MRL replies echo the requested dimensions and vector length
+ok   uniform-mxfp4-g32/cold: all MRL embedding values finite
+ok   uniform-mxfp4-g32/cold: all MRL embeddings L2-normalized after renormalization
+ok   uniform-mxfp4-g32: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   uniform-mxfp4-g32: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   uniform-mxfp4-g32: warm cache entry becomes ready (/health 200 ok)
+ok   uniform-mxfp4-g32: warm start hits validated cache and does not call compileModelAtURL
+ok   uniform-mxfp4-g32: warm start reuses generated package/table without re-converting MLX
+ok   uniform-mxfp4-g32: warm hit leaves the validated cache manifest untouched
+ok   uniform-mxfp4-g32/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999991); min official high-precision cosine 0.944521
+ok   uniform-mxfp4-g32/warm: all native embedding values finite
+ok   uniform-mxfp4-g32: warm output matches cold output (max abs diff 0.000000)
+ok   uniform-mxfp4-g32: warm service shuts down cleanly on SIGTERM
+  timing: uniform-mxfp4-g32 cold ready 39353.3 ms, warm ready 1526.6 ms
+ok   uniform-mxfp4-g32: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+===== uniform-mxfp8-g32: /Volumes/外挂/cache/gemma-mlx-mxfp/uniform-mxfp8-g32 (mlx-mxfp8-g32) =====
+ok   uniform-mxfp8-g32: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   uniform-mxfp8-g32: source safetensors header readable
+ok   uniform-mxfp8-g32: source header independently matches manifest for every quantized module: U32 packed weight, U8 E8M0 scales [rows, cols/32] with no biases for MXFP, BF16 scales/biases for affine overrides
+ok   uniform-mxfp8-g32: manifest grouping independently verified: mxfp4=bits 4/g32, mxfp8=bits 8/g32, one shared scale per 32 columns, affine overrides grouped by declared group_size with matching biases shape
+
+[cold conversion + Core ML compile + ANE load]
+ok   uniform-mxfp8-g32: cold model becomes ready (/health 200 ok)
+ok   uniform-mxfp8-g32: /health reports 503 loading while converting/compiling
+ok   uniform-mxfp8-g32: cold start records cache miss, compile action and one Core ML compile call
+ok   uniform-mxfp8-g32: cold start records real compile and load timing
+ok   uniform-mxfp8-g32: cold start records native MLX MXFP conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   uniform-mxfp8-g32: cold conversion timing recorded
+ok   uniform-mxfp8-g32: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   uniform-mxfp8-g32: ready log records actual profile/compute units/bucket
+ok   uniform-mxfp8-g32: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   uniform-mxfp8-g32: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   uniform-mxfp8-g32: cache manifest parses: 
+ok   uniform-mxfp8-g32: cache key is a distinct 64-hex content-addressed key
+ok   uniform-mxfp8-g32: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   uniform-mxfp8-g32: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   uniform-mxfp8-g32: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   uniform-mxfp8-g32: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   uniform-mxfp8-g32: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   uniform-mxfp8-g32: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   uniform-mxfp8-g32: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   uniform-mxfp8-g32: cache entry contains compiled .mlmodelc
+ok   uniform-mxfp8-g32: conversion report records MXFP source kind mlx-mxfp-directory/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   uniform-mxfp8-g32: conversion report source_details per-module mode/bits/group_size, U32 weight, U8 UE8M0 scales (no biases) vs affine biases shapes, model_tensors count and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-mxfp8-g32
+ok   /props reports weight_conversion=mlx-mxfp8-g32-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-mxfp8-g32/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999985); min official high-precision cosine 0.994641
+ok   uniform-mxfp8-g32/cold: all native embedding values finite
+ok   uniform-mxfp8-g32/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999992)
+ok   uniform-mxfp8-g32/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999988)
+ok   uniform-mxfp8-g32/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999986)
+ok   uniform-mxfp8-g32/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999985)
+ok   uniform-mxfp8-g32/cold: all MRL replies echo the requested dimensions and vector length
+ok   uniform-mxfp8-g32/cold: all MRL embedding values finite
+ok   uniform-mxfp8-g32/cold: all MRL embeddings L2-normalized after renormalization
+ok   uniform-mxfp8-g32: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   uniform-mxfp8-g32: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   uniform-mxfp8-g32: warm cache entry becomes ready (/health 200 ok)
+ok   uniform-mxfp8-g32: warm start hits validated cache and does not call compileModelAtURL
+ok   uniform-mxfp8-g32: warm start reuses generated package/table without re-converting MLX
+ok   uniform-mxfp8-g32: warm hit leaves the validated cache manifest untouched
+ok   uniform-mxfp8-g32/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999985); min official high-precision cosine 0.994641
+ok   uniform-mxfp8-g32/warm: all native embedding values finite
+ok   uniform-mxfp8-g32: warm output matches cold output (max abs diff 0.000000)
+ok   uniform-mxfp8-g32: warm service shuts down cleanly on SIGTERM
+  timing: uniform-mxfp8-g32 cold ready 55991.9 ms, warm ready 17059.3 ms
+ok   uniform-mxfp8-g32: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+
+===== mixed-overrides: /Volumes/外挂/cache/gemma-mlx-mxfp/mixed-overrides (mlx-mxfp-mixed) =====
+ok   mixed-overrides: source snapshot captured (config.json/model.safetensors/tokenizer.json)
+ok   mixed-overrides: source safetensors header readable
+ok   mixed-overrides: source header independently matches manifest for every quantized module: U32 packed weight, U8 E8M0 scales [rows, cols/32] with no biases for MXFP, BF16 scales/biases for affine overrides
+ok   mixed-overrides: manifest grouping independently verified: mxfp4=bits 4/g32, mxfp8=bits 8/g32, one shared scale per 32 columns, affine overrides grouped by declared group_size with matching biases shape
+
+[cold conversion + Core ML compile + ANE load]
+ok   mixed-overrides: cold model becomes ready (/health 200 ok)
+ok   mixed-overrides: /health reports 503 loading while converting/compiling
+ok   mixed-overrides: cold start records cache miss, compile action and one Core ML compile call
+ok   mixed-overrides: cold start records real compile and load timing
+ok   mixed-overrides: cold start records native MLX MXFP conversion, zero overflow/non-finite, dtype, source SHA-256, quantized modules and weight totals
+ok   mixed-overrides: cold conversion timing recorded
+ok   mixed-overrides: compute plan assigns the graph to the Neural Engine (weight 1.000000)
+ok   mixed-overrides: ready log records actual profile/compute units/bucket
+ok   mixed-overrides: ane quant metadata reports requested_quant, actual source_dtype, effective profile and conversion route
+ok   mixed-overrides: new content-addressed cache entry with manifest exists under <cache>/coreml
+ok   mixed-overrides: cache manifest parses: 
+ok   mixed-overrides: cache key is a distinct 64-hex content-addressed key
+ok   mixed-overrides: manifest inventories 6 generated assets (package 3 files, embeddings.bf16, tokenizer.json, conversion_report.json)
+ok   mixed-overrides: manifest config records model/function/bucket/profile/requested_quant/source_dtype
+ok   mixed-overrides: manifest source inventory records read-only MLX config/model/tokenizer bytes and SHA-256
+ok   mixed-overrides: cache entry validates against live MLX fingerprint and generated asset checksums
+ok   mixed-overrides: cache entry contains generated EmbeddingGemma2Text.mlpackage (Manifest/model.mlmodel/weight.bin)
+ok   mixed-overrides: cache entry contains external embeddings.bf16 with 262144x512x2 bytes
+ok   mixed-overrides: cache entry carries tokenizer.json copied byte-for-byte from the read-only MLX source
+ok   mixed-overrides: cache entry contains compiled .mlmodelc
+ok   mixed-overrides: conversion report records MXFP source kind mlx-mxfp-directory/dtype, weights/table stats, package 4784 ops/401 blobs and embedding table hash
+ok   mixed-overrides: conversion report source_details per-module mode/bits/group_size, U32 weight, U8 UE8M0 scales (no biases) vs affine biases shapes, model_tensors count and schemes match the MLX manifest
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=original
+ok   /props reports actual source_dtype=mlx-mxfp-mixed
+ok   /props reports weight_conversion=mlx-mxfp-mixed-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   mixed-overrides/cold: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999984); min official high-precision cosine 0.966881
+ok   mixed-overrides/cold: all native embedding values finite
+ok   mixed-overrides/cold: MRL dimensions 128 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999990)
+ok   mixed-overrides/cold: MRL dimensions 256 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999985)
+ok   mixed-overrides/cold: MRL dimensions 512 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999985)
+ok   mixed-overrides/cold: MRL dimensions 768 cosine >= 0.995000 vs normalized dequantized FP32 reference (min 0.999984)
+ok   mixed-overrides/cold: all MRL replies echo the requested dimensions and vector length
+ok   mixed-overrides/cold: all MRL embedding values finite
+ok   mixed-overrides/cold: all MRL embeddings L2-normalized after renormalization
+ok   mixed-overrides: input longer than 64 tokens is explicitly rejected with HTTP 400 (no truncation)
+ok   mixed-overrides: cold service shuts down cleanly on SIGTERM
+
+[warm cache hit: no conversion, no Core ML compile]
+ok   mixed-overrides: warm cache entry becomes ready (/health 200 ok)
+ok   mixed-overrides: warm start hits validated cache and does not call compileModelAtURL
+ok   mixed-overrides: warm start reuses generated package/table without re-converting MLX
+ok   mixed-overrides: warm hit leaves the validated cache manifest untouched
+ok   mixed-overrides/warm: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999984); min official high-precision cosine 0.966881
+ok   mixed-overrides/warm: all native embedding values finite
+ok   mixed-overrides: warm output matches cold output (max abs diff 0.000000)
+ok   mixed-overrides: warm service shuts down cleanly on SIGTERM
+  timing: mixed-overrides cold ready 36212.7 ms, warm ready 22776.1 ms
+ok   mixed-overrides: read-only MLX source directory inode/mtime/size/SHA-256 unchanged after cold+warm service runs
+ok   every tested MLX MXFP source has its own distinct cache key
+
+[requested_quant isolation: same MLX source with --ane-quant fp16 selects a distinct cache entry]
+ok   uniform-mxfp4-g32/fp16: model becomes ready with --ane-quant fp16
+ok   uniform-mxfp4-g32/fp16: selects a new distinct content-addressed cache entry
+ok   uniform-mxfp4-g32/fp16: manifest records requested_quant=fp16, source_dtype=mlx-mxfp4-g32 and profile=fp16
+
+[HTTP metadata: /health, /props, /v1/models]
+ok   /health returns 200 ok once loaded
+ok   /props returns 200
+ok   /props body is valid JSON
+ok   /props reports model id embeddinggemma-2
+ok   /props reports function embed_64
+ok   /props reports 64-token bucket
+ok   /props reports actual profile/effective_profile fp16
+ok   /props reports cpuAndNeuralEngine
+ok   /props reports 768 dimensions
+ok   /props reports requested_quant=fp16
+ok   /props reports actual source_dtype=mlx-mxfp4-g32
+ok   /props reports weight_conversion=mlx-mxfp4-g32-to-coreml-fp16+bf16-embedding-table
+ok   /v1/models lists embeddinggemma-2 with source_dtype and requested_quant
+ok   uniform-mxfp4-g32/fp16: all 9 cases finite, L2-normalized, token counts exact, cosine >= 0.995000 vs same-source CPU FP32 dequantized reference (min 0.999991); min official high-precision cosine 0.944521
+ok   uniform-mxfp4-g32/fp16: all native embedding values finite
+ok   uniform-mxfp4-g32/fp16: service shuts down cleanly on SIGTERM
+ok   uniform-mxfp4-g32: requested_quant=fp16 run leaves the original-mode cache manifest untouched
+
+[read-only source preservation after all runs]
+ok   uniform-mxfp4-g32: source still contains config.json/model.safetensors/tokenizer.json
+ok   uniform-mxfp8-g32: source still contains config.json/model.safetensors/tokenizer.json
+ok   mixed-overrides: source still contains config.json/model.safetensors/tokenizer.json
+
+[rejection diagnostics: MXFP bits/group/mode/overrides, missing tensors, wrong grouping/scales/weight dtype, unexpected biases, invalid E8M0/E4M3 encodings, overflow, read-only derived copies]
+ok   MXFP4 rejection base config readable
+ok   MXFP8 rejection base config readable
+ok   mxfp4 bits=8 derived config written
+ok   mxfp4 bits=8 rejected naming mode and required bits=4
+ok   mxfp4 group_size=64 derived config written
+ok   mxfp4 group_size=64 rejected naming mode and required group_size=32
+ok   mxfp4 group_size=16 derived config written
+ok   mxfp4 group_size=16 rejected naming required group_size=32
+ok   mxfp8 bits=4 derived config written
+ok   mxfp8 bits=4 rejected naming mode and required bits=8
+ok   mxfp8 group_size=64 derived config written
+ok   mxfp8 group_size=64 rejected naming required group_size=32
+ok   mode=nvfp4 derived config written
+ok   mode=nvfp4 rejected clearly as reserved for T18b
+ok   mode=mxfp3 derived config written
+ok   unknown mode mxfp3 rejected with supported modes
+ok   unknown override derived config written
+ok   unknown per-module override key rejected under mxfp4
+ok   override mxfp8 bits=4 derived config written
+ok   per-module mxfp8 override bits=4 rejected naming module and required bits
+ok   override mxfp4 group=64 derived config written
+ok   per-module mxfp4 override group_size=64 rejected naming module and required group_size=32
+ok   override nvfp4 derived config written
+ok   per-module nvfp4 override rejected as reserved for T18b
+ok   missing tokenizer.json rejected with MXFP diagnostic
+ok   missing model.safetensors rejected with MXFP diagnostic
+ok   config without quantization derived copy written
+ok   removed MLX quantization config falls back to raw safetensors path and explicitly rejects U32 packed weights
+ok   mxfp4 config written
+ok   missing-scales derived sparse safetensors written
+ok   missing MXFP .scales tensor rejected naming module, scales tensor and required group_size=32
+ok   mxfp4 config written
+ok   missing-weight derived sparse safetensors written
+ok   missing MXFP packed .weight tensor rejected naming module
+ok   mxfp4 config written
+ok   wrong-grouping scales shape derived sparse safetensors written
+ok   scales shape [512,32] (group_size 64 grouping) rejected naming module and expected [512,64] for group_size=32
+ok   mxfp4 config written
+ok   wrong-scales-dtype derived sparse safetensors written
+ok   MXFP scales dtype F32 rejected naming tensor and expected U8 UE8M0 shared exponent bytes
+ok   mxfp4 config written
+ok   wrong-weight-dtype derived sparse safetensors written
+ok   non-U32 MXFP packed weight dtype rejected naming tensor and expected U32
+ok   mxfp4 config written
+ok   wrong-weight-shape derived sparse safetensors written
+ok   wrong MXFP packed weight shape rejected naming module and expected packed shape
+ok   mxfp4 config written
+ok   unexpected-biases derived sparse safetensors written
+ok   unexpected .biases tensor on MXFP module rejected naming tensor and no-biases rule
+ok   mxfp4 config written
+ok   invalid E8M0 0xFF scale derived sparse safetensors written
+ok   E8M0 0xFF NaN scale encoding rejected naming module, scales tensor and row/group
+ok   mxfp4 config written
+ok   overflow E8M0 0xFE scale derived sparse safetensors written
+ok   E8M0 exponent overflow to non-finite float32 rejected naming module and row/col
+ok   mxfp8 config written
+ok   invalid E4M3 NaN code derived sparse safetensors written
+ok   E4M3 0x7F NaN encoding rejected naming module, weight tensor and row/col
+ok   uniform-mxfp4-g32: source directory unchanged after rejection runs on derived copies
+ok   uniform-mxfp8-g32: source directory unchanged after rejection runs on derived copies
+ok   mixed-overrides: source directory unchanged after rejection runs on derived copies
+
+262 checks, 0 failures
+EXIT_RC=0
