@@ -1,0 +1,32 @@
+{
+ "probes": [
+  {
+   "probe": "overlong-text",
+   "expected_status": 400,
+   "actual_status": 400,
+   "actual_body_excerpt": "{\"error\":\"input is too long: 77 tokens exceeds the configured 64-token context limit; start the service with --allow-truncate to explicitly truncate the input\"}",
+   "elapsed_ms": 0.7411659999974063,
+   "result": "PASS"
+  },
+  {
+   "probe": "invalid-dimensions",
+   "expected_status": 400,
+   "actual_status": 400,
+   "actual_body_excerpt": "{\"error\":\"'dimensions' value 999 is not supported; supported dimensions are [128, 256, 512, 768]\"}",
+   "elapsed_ms": 0.3648340000097505,
+   "result": "PASS"
+  },
+  {
+   "probe": "malformed-json",
+   "expected_status": 400,
+   "actual_status": 400,
+   "actual_body_excerpt": "{\"error\":\"invalid JSON: expected JSON string at offset 1\"}",
+   "elapsed_ms": 0.21520900000382426,
+   "result": "PASS"
+  }
+ ],
+ "after_rejections_valid_status": 200,
+ "after_rejections_valid_max_abs_diff_vs_baseline": 0.0,
+ "after_rejections_valid_vector_identical": true,
+ "pass": true
+}

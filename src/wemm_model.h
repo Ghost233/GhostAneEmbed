@@ -40,12 +40,22 @@ struct WemmConfig {
   bool tie_word_embeddings = false;
   std::string hidden_act;
   std::string architectures;
+  bool has_audio = true;
   int linear_layers() const;
   int full_attention_layers() const;
 };
 
-// Parses config.json from model_dir and validates it describes the supported
-// WeMM-Embedding-Omni-0.9B text tower. Throws std::runtime_error on mismatch.
+// Returns true when config.json identifies a non-audio WeMM-Embedding VL
+// checkpoint (Qwen3_5ForConditionalGeneration + auto_map referencing WeMMEmbedding).
+bool is_wemm_vl_config_json(const std::string &config_json_path);
+
+// Reads the <embedding> special token id from model_dir/tokenizer.json added_tokens.
+bool read_wemm_embedding_token_id_from_tokenizer(const std::string &model_dir, int *out_id,
+                                                 std::string *error);
+
+// Parses config.json from model_dir and validates it describes a supported
+// WeMM-Embedding-Omni or non-audio WeMM-Embedding VL text tower.
+// Throws std::runtime_error on mismatch.
 WemmConfig load_wemm_config(const std::string &model_dir);
 
 // Validates WeMM text-trunk geometry invariants (0.9B/2B/3B/4B/5B/9B and
@@ -54,7 +64,8 @@ WemmConfig load_wemm_config(const std::string &model_dir);
 bool validate_wemm_config(const WemmConfig &config, std::string *error);
 
 // Canonical serving model ID derived from validated config. Preserves
-// "wemm-embedding-omni-0.9b" for 0.9B and maps 3B/5B/9B distinctly.
+// "wemm-embedding-omni-0.9b" for Omni 0.9B, maps Omni 3B/5B/9B distinctly, and
+// maps non-audio VL checkpoints (!has_audio) to "wemm-embedding-2b/4b/9b".
 std::string wemm_model_name(const WemmConfig &config);
 
 // Canonical metadata function_name. Preserves "wemm_ane_24l_64" for 0.9B.

@@ -268,14 +268,14 @@ void test_cache_isolation(const fs::path &temp) {
   q8.source_dtype = "q8_0-gguf";
   const std::string k4 = ghostane::compute_coreml_cache_key(first, q8);
   std::vector<std::string> keys = {k1, k2, k3, k4};
-  for (const char *dtype : {"q2_k-gguf", "q3_k-gguf", "q4_k-gguf", "q5_k-gguf", "q6_k-gguf"}) {
+  for (const char *dtype : {"f32-gguf", "q2_k-gguf", "q3_k-gguf", "q4_k-gguf", "q5_k-gguf", "q6_k-gguf"}) {
     ghostane::CoreMlCacheConfig config = f16;
     config.source_dtype = dtype;
     keys.push_back(ghostane::compute_coreml_cache_key(first, config));
   }
   std::set<std::string> unique(keys.begin(), keys.end());
   check(unique.size() == keys.size(),
-        "cache keys isolate every source_dtype (f16/bf16/q8_0/q2_k/q3_k/q4_k/q5_k/q6_k-gguf) and requested_quant");
+        "cache keys isolate every source_dtype (f16/bf16/f32/q8_0/q2_k/q3_k/q4_k/q5_k/q6_k-gguf) and requested_quant");
 }
 
 std::vector<std::uint8_t> make_q8_block(std::uint16_t scale_bits, const std::array<int, 32> &quants) {

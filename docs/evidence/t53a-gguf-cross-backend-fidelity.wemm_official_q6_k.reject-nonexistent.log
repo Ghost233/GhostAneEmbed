@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "coreml-gemma",
+  "model_source": "/private/tmp/ghostane-t53a-tmp/t53a-rejects/does-not-exist.gguf",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t53a-cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "failed to read GGUF model source '/private/tmp/ghostane-t53a-tmp/t53a-rejects/does-not-exist.gguf': cannot open model file '/private/tmp/ghostane-t53a-tmp/t53a-rejects/does-not-exist.gguf': No such file or directory",
+  "timings_ms": {
+    "process": 1.744709
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t53a-cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: failed to read GGUF model source '/private/tmp/ghostane-t53a-tmp/t53a-rejects/does-not-exist.gguf': cannot open model file '/private/tmp/ghostane-t53a-tmp/t53a-rejects/does-not-exist.gguf': No such file or directory

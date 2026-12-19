@@ -1,0 +1,42 @@
+{
+  "tool": "ane_trace",
+  "version": "1.0",
+  "instrument": "IOReport (dlopen /usr/lib/libIOReport.dylib, unprivileged)",
+  "host": {"chip": "Apple M5 Pro", "hw_model": "Mac17,8", "os_version": "27.2.1", "os_build": "26B131"},
+  "command": ["/bin/sleep", "1"],
+  "interval_ms": 50,
+  "idle_ms": 300,
+  "child_exit_code": 0,
+  "idle_window": {
+      "duration_ms": 332.426,
+      "sample_count": 1,
+      "channels": [
+        {"group": "PMP0", "subgroup": "DCS Floor", "name": "ANE-DCS-BW", "unit": "events", "delta": 7996385, "states": {"F1": 7996385, "F2": 0, "F3": 0, "F5": 0, "F6": 0, "F7": 0, "F8": 0}},
+        {"group": "PMP0", "subgroup": "SOC Floor", "name": "ANE-LNK0-AF-BW", "unit": "events", "delta": 7996389, "states": {"VMAX": 0, "VMIN": 7996389, "VNOM": 0, "VOVD": 0}},
+        {"group": "PMP0", "subgroup": "SOC Floor", "name": "ANE-LNK1-AF-BW", "unit": "events", "delta": 7996389, "states": {"VMAX": 0, "VMIN": 7996389, "VNOM": 0, "VOVD": 0}}
+      ]
+    },
+  "workload_window": {
+      "duration_ms": 1082.21,
+      "sample_count": 12,
+      "channels": [
+        {"group": "PMP0", "subgroup": "DCS Floor", "name": "ANE-DCS-BW", "unit": "events", "delta": 24990902, "states": {"F1": 24990902, "F2": 0, "F3": 0, "F5": 0, "F6": 0, "F7": 0, "F8": 0}},
+        {"group": "PMP0", "subgroup": "SOC Floor", "name": "ANE-LNK0-AF-BW", "unit": "events", "delta": 24986224, "states": {"VMAX": 0, "VMIN": 24986224, "VNOM": 0, "VOVD": 0}},
+        {"group": "PMP0", "subgroup": "SOC Floor", "name": "ANE-LNK1-AF-BW", "unit": "events", "delta": 24986223, "states": {"VMAX": 0, "VMIN": 24986223, "VNOM": 0, "VOVD": 0}}
+      ],
+      "intervals": [
+        {"t_ms": 123.424, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 1970590, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 1970591, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 1970590}},
+        {"t_ms": 214.313, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2206661, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2206659, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2206660}},
+        {"t_ms": 307.855, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2168276, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2168281, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2168281}},
+        {"t_ms": 399.186, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2282060, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2278497, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2278496}},
+        {"t_ms": 491.858, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2200979, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2204536, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2204537}},
+        {"t_ms": 583.341, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2206433, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2206429, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2206429}},
+        {"t_ms": 673.789, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2190217, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2190220, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2190220}},
+        {"t_ms": 765.178, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2173235, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2173232, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2173232}},
+        {"t_ms": 859.557, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2267026, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2267031, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2267030}},
+        {"t_ms": 951.741, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2206478, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2206481, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2206481}},
+        {"t_ms": 1042.21, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 2179928, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 2179925, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 2179926}},
+        {"t_ms": 1081.55, "channels": {"PMP0|DCS Floor|ANE-DCS-BW": 939019, "PMP0|SOC Floor|ANE-LNK0-AF-BW": 934342, "PMP0|SOC Floor|ANE-LNK1-AF-BW": 934341}}
+      ]
+    }
+}

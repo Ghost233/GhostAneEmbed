@@ -726,6 +726,42 @@ void test_logical_decoding() {
     std::error_code ec;
     fs::remove_all(fx->dir, ec);
   }
+  // 8b) T53a: shared-decoder IQ4_NL/IQ4_XS are not accepted for WeMM text-pack
+  // tensors. Auxiliary norms must fail inventory validation as non-high-precision
+  // (not merely later in raw decoding), and 2-D weights must name unsupported type.
+  {
+    std::vector<std::uint8_t> payload(128 / 32 * 18, 0);  // 4 IQ4_NL blocks
+    auto fx = make_single_tensor_fixture("blk.0.ssm_norm.weight", {128}, 20, payload);
+    std::vector<float> got;
+    std::string error;
+    check(!fx->source->to_float32("model.language_model.layers.0.linear_attn.norm.weight", &got, &error) &&
+              has(error, "ssm_norm.weight") && has(error, "IQ4_NL") && has(error, "high precision"),
+          "IQ4_NL auxiliary/norm tensor rejected as non-high-precision naming tensor and type: " + error);
+    std::error_code ec;
+    fs::remove_all(fx->dir, ec);
+  }
+  {
+    std::vector<std::uint8_t> payload(1024 / 256 * 136, 0);  // 4 IQ4_XS super-blocks
+    auto fx = make_single_tensor_fixture("blk.0.attn_norm.weight", {1024}, 23, payload);
+    std::vector<float> got;
+    std::string error;
+    check(!fx->source->to_float32("model.language_model.layers.0.input_layernorm.weight", &got, &error) &&
+              has(error, "attn_norm.weight") && has(error, "IQ4_XS") && has(error, "high precision"),
+          "IQ4_XS auxiliary/norm tensor rejected as non-high-precision naming tensor and type: " + error);
+    std::error_code ec;
+    fs::remove_all(fx->dir, ec);
+  }
+  {
+    std::vector<std::uint8_t> payload(1024 * 16 / 32 * 18, 0);
+    auto fx = make_single_tensor_fixture("blk.0.ssm_beta.weight", {1024, 16}, 20, payload);
+    std::vector<float> got;
+    std::string error;
+    check(!fx->source->to_float32("model.language_model.layers.0.linear_attn.in_proj_b.weight", &got, &error) &&
+              has(error, "ssm_beta.weight") && has(error, "IQ4_NL") && has(error, "unsupported type"),
+          "IQ4_NL 2-D weight rejected by WeMM importer naming tensor and unsupported type: " + error);
+    std::error_code ec;
+    fs::remove_all(fx->dir, ec);
+  }
   // 9) wrong shape/missing tensor rejected.
   {
     std::vector<std::uint8_t> payload(1024 * 4, 0);

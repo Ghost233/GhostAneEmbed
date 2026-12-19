@@ -217,6 +217,11 @@ if(BUILD_TESTING)
   target_compile_options(wemm_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_audio COMMAND wemm_audio_tests)
 
+  # T52b: native media prompt/tokenizer parity against an external official reference manifest.
+  add_executable(wemm_media_tokenizer_tests tests/wemm_media_tokenizer_tests.cpp)
+  target_link_libraries(wemm_media_tokenizer_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_media_tokenizer_tests PRIVATE -Wall -Wextra -Wpedantic)
+
   # T43b: pure C++ interleaved prompt/position planning tests.
   add_executable(wemm_interleave_tests tests/wemm_interleave_tests.cpp)
   target_link_libraries(wemm_interleave_tests PRIVATE ghostane_core)
@@ -681,6 +686,7 @@ if(BUILD_TESTING)
   # -DGHOSTANE_GEMMA_GGUF_BF16 or the matching environment variables.
   set(GHOSTANE_GEMMA_GGUF_F16 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 F16 GGUF for T15 tests")
   set(GHOSTANE_GEMMA_GGUF_BF16 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 BF16 GGUF for T15 tests")
+  set(GHOSTANE_GEMMA_GGUF_F32 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 F32 GGUF (derived high-precision source) for T53a tests")
   set(GHOSTANE_GEMMA_GGUF_Q8_0 "" CACHE FILEPATH "Read-only EmbeddingGemma 2 Q8_0 GGUF for T16a tests")
   set(GHOSTANE_GEMMA_GGUF_Q4_K_M "" CACHE FILEPATH "Read-only EmbeddingGemma 2 Q4_K_M GGUF for T16b tests")
   set(GHOSTANE_GEMMA_GGUF_Q5_K_M "" CACHE FILEPATH "Read-only EmbeddingGemma 2 Q5_K_M GGUF for T16b tests")
@@ -700,6 +706,18 @@ if(BUILD_TESTING)
             "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/cases.json")
   set_tests_properties(gemma_gguf_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+  # T53a: high-precision F32 GGUF source (llama-quantize F32 conversion of the
+  # read-only F16 source; F32 embedding table + F32 graph weights with one F16
+  # per_layer_model_proj tensor). Gated by the official high-precision reference.
+  add_test(NAME gemma_gguf_f32_blackbox
+    COMMAND ${CMAKE_COMMAND} -E env
+            "GHOSTANE_GGUF_F32=$<IF:$<BOOL:${GHOSTANE_GEMMA_GGUF_F32}>,${GHOSTANE_GEMMA_GGUF_F32},$ENV{GHOSTANE_GEMMA_GGUF_F32}>"
+            $<TARGET_FILE:gemma_gguf_blackbox_tests> $<TARGET_FILE:ghost-ane-embed>
+            "" ""
+            "${GHOSTANE_GEMMA_EMBEDDING_REFERENCE_DIR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/gemma_tokenizer_reference/references/google-embeddinggemma-2/cases.json")
+  set_tests_properties(gemma_gguf_f32_blackbox PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
   add_test(NAME gemma_q8_0_blackbox
     COMMAND gemma_gguf_blackbox_tests $<TARGET_FILE:ghost-ane-embed>

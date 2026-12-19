@@ -1,0 +1,39 @@
+Starting: /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t52b-omni-5b-media/build/ghost-ane-embed -m /Volumes/外挂/cache/wemm-embedding-omni-5B-official --cache-dir /Volumes/外挂/cache/ghostane-t52b-cache/ane-cache --host 127.0.0.1 --port 57785
+READY in 39.07s (loading_503_samples=95, pid=44838)
+Initial /props verified: lazy unloaded vision(24x1024->2560) & audio(available=True)
+[image] image-square-only dim=2560 tok=70/70 cos=0.99996653 l2=1.000256 ms=2177.8 pass=True
+After first image: vision=loaded, audio=unloaded (independent lazy load verified!)
+[image] image-wide-text-appended dim=64 tok=177/177 cos=0.99991235 l2=0.998938 ms=2593.3 pass=True
+[image] image-wide-text-appended dim=128 tok=177/177 cos=0.99988768 l2=1.000520 ms=2640.5 pass=True
+[image] image-wide-text-appended dim=256 tok=177/177 cos=0.99986643 l2=0.999996 ms=2499.9 pass=True
+[image] image-wide-text-appended dim=512 tok=177/177 cos=0.99982146 l2=0.999732 ms=2629.3 pass=True
+[image] image-wide-text-appended dim=1024 tok=177/177 cos=0.99979808 l2=1.000066 ms=2517.9 pass=True
+[image] image-wide-text-appended dim=2560 tok=177/177 cos=0.99979474 l2=0.999941 ms=2550.5 pass=True
+[image] image-portrait-array-first dim=2560 tok=102/102 cos=0.99993053 l2=0.999997 ms=1390.2 pass=True
+[image] image-asymmetric-explicit-middle dim=2560 tok=91/88 cos=0.90700935 l2=0.999845 ms=1242.1 pass=False
+[image] image-large-wide-1024x448-only dim=2560 tok=454/454 cos=0.99987106 l2=1.000022 ms=8811.7 pass=True
+ioreg during active image workload: pid_clients=116 h11=0
+[raw-image] raw-jpg-wide-text-appended dim=2560 tok=177/177 cos=0.99639549 l2=0.999832 ms=2998.6 pass=False
+[raw-image] raw-webp-portrait-array-first dim=2560 tok=102/102 cos=0.99993053 l2=0.999997 ms=1389.0 pass=True
+[raw-image] raw-webp-asymmetric-explicit-middle dim=2560 tok=91/88 cos=0.90700935 l2=0.999845 ms=1249.6 pass=False
+[audio] audio-tone-short-only dim=2560 tok=312/312 cos=0.99989726 l2=0.999833 ms=13626.8 pass=True
+After first audio: vision=loaded, audio=loaded
+[audio] audio-speech-only dim=64 tok=312/312 cos=0.99997689 l2=0.999900 ms=9300.6 pass=True
+[audio] audio-speech-only dim=128 tok=312/312 cos=0.99996783 l2=1.000409 ms=9437.6 pass=True
+[audio] audio-speech-only dim=256 tok=312/312 cos=0.99995955 l2=1.000330 ms=9425.3 pass=True
+[audio] audio-speech-only dim=512 tok=312/312 cos=0.99995660 l2=0.999784 ms=9481.4 pass=True
+[audio] audio-speech-only dim=1024 tok=312/312 cos=0.99995294 l2=1.000012 ms=9562.1 pass=True
+[audio] audio-speech-only dim=2560 tok=312/312 cos=0.99995488 l2=0.999900 ms=9223.7 pass=True
+[audio] audio-text-then-appended dim=2560 tok=318/318 cos=0.99975334 l2=0.999898 ms=10489.9 pass=True
+[audio] audio-explicit-middle dim=2560 tok=322/319 cos=0.87545789 l2=1.000050 ms=11244.6 pass=False
+[audio] audio-boundary-5.2s dim=2560 tok=318/318 cos=0.99988009 l2=0.999778 ms=10977.1 pass=True
+[audio] audio-two-chunk-30.2s dim=2560 tok=653/653 cos=0.99982545 l2=1.000146 ms=21890.4 pass=True
+ioreg during active audio workload: pid_clients=116
+[interleave] interleave-image-audio-text dim=2560 tok=381/381 cos=0.99951836 l2=1.000142 ms=13407.1 pass=True
+[reject] remote-image-url: expected=400 actual=400 pass=True
+[reject] remote-audio-url: expected=400 actual=400 pass=True
+[reject] corrupt-image-bytes: expected=400 actual=400 pass=True
+[reject] corrupt-audio-bytes: expected=400 actual=400 pass=True
+[reject] invalid-mrl-dim-2561: expected=400 actual=400 pass=True
+Wrote /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t52b-omni-5b-media/docs/evidence/t52b-omni-5b-media.json (all_pass=False)
+RC=1
