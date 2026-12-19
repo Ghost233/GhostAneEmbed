@@ -398,12 +398,18 @@ std::vector<std::uint8_t> resize_bicubic_antialias_pillow13(const DecodedImage &
   return transpose_rgb(transposed_out).rgb;
 }
 
-bool wemm_video_smart_resize(int width, int height, int *target_width, int *target_height, std::string *error) {
+bool wemm_video_smart_resize_bounds(int width, int height, int factor, int min_pixels,
+                                          double max_pixels, int *target_width, int *target_height,
+                                          std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
     return false;
   };
   if (width <= 0 || height <= 0) return fail("video frame width and height must be positive");
+  if (factor <= 0 || min_pixels <= 0 || !std::isfinite(max_pixels) ||
+      max_pixels < static_cast<double>(min_pixels)) {
+    return fail("video frame smart_resize received invalid pixel bounds");
+  }
   const double ratio = static_cast<double>(std::max(width, height)) /
                        static_cast<double>(std::min(width, height));
   if (ratio > 200.0) {
@@ -411,25 +417,30 @@ bool wemm_video_smart_resize(int width, int height, int *target_width, int *targ
     std::snprintf(buffer, sizeof(buffer), "absolute aspect ratio must be smaller than 200, got %.6f", ratio);
     return fail(buffer);
   }
-  const double factor = 64.0;  // official _fetch_image image_patch_size=32 * spatial_merge 2
-  const double min_pixels = 4.0 * 32.0 * 32.0;    // item min_pixels 4096
-  const double max_pixels = 256.0 * 32.0 * 32.0;  // item max_pixels 262144
+  const double scale = static_cast<double>(factor);
+  const double minimum = static_cast<double>(min_pixels);
   const double h = static_cast<double>(height), w = static_cast<double>(width);
-  double h_bar = std::max(factor, python_round(h / factor) * factor);
-  double w_bar = std::max(factor, python_round(w / factor) * factor);
+  double h_bar = std::max(scale, python_round(h / scale) * scale);
+  double w_bar = std::max(scale, python_round(w / scale) * scale);
   if (h_bar * w_bar > max_pixels) {
     const double beta = std::sqrt((h * w) / max_pixels);
-    h_bar = std::floor(h / beta / factor) * factor;
-    w_bar = std::floor(w / beta / factor) * factor;
-  } else if (h_bar * w_bar < min_pixels) {
-    const double beta = std::sqrt(min_pixels / (h * w));
-    h_bar = std::ceil(h * beta / factor) * factor;
-    w_bar = std::ceil(w * beta / factor) * factor;
+    h_bar = std::floor(h / beta / scale) * scale;
+    w_bar = std::floor(w / beta / scale) * scale;
+  } else if (h_bar * w_bar < minimum) {
+    const double beta = std::sqrt(minimum / (h * w));
+    h_bar = std::ceil(h * beta / scale) * scale;
+    w_bar = std::ceil(w * beta / scale) * scale;
   }
   if (h_bar <= 0.0 || w_bar <= 0.0) return fail("video frame smart_resize produced invalid dimensions");
   if (target_width) *target_width = static_cast<int>(w_bar);
   if (target_height) *target_height = static_cast<int>(h_bar);
   return true;
+}
+
+bool wemm_video_smart_resize(int width, int height, int *target_width, int *target_height, std::string *error) {
+  // Official path-video _fetch_image: image_patch_size=32 * spatial_merge=2.
+  return wemm_video_smart_resize_bounds(width, height, 64, 4096, 256.0 * 32.0 * 32.0,
+                                        target_width, target_height, error);
 }
 
 }  // namespace
@@ -480,6 +491,155 @@ bool prepare_wemm_video_inputs(const std::vector<DecodedImage> &frames,
       return fail("resized video frame buffer has wrong size");
     }
   }
+  WemmVideoPreprocessInfo info;
+  info.original_width = source_width;
+  info.original_height = source_height;
+  info.resized_width = target_w;
+  info.resized_height = target_h;
+  info.sampled_frames = sampled_frames;
+  info.padded_frames = padded_frames;
+  info.grid_t = grid_t;
+  info.grid_h = grid_h;
+  info.grid_w = grid_w;
+  info.patches = patches;
+  info.merged_tokens = merged_tokens;
+  info.pixel_values.assign(static_cast<std::size_t>(patches) * kWemmVisionPatchChannels, 0.0f);
+  const int merged_h = grid_h / kWemmImageSpatialMergeSize;
+  const int merged_w = grid_w / kWemmImageSpatialMergeSize;
+  const float normalize = 127.5f;
+  const int patch_pixels = kWemmImagePatchSize * kWemmImagePatchSize;
+  std::size_t token = 0;
+  for (int t = 0; t < grid_t; ++t) {
+    for (int br = 0; br < merged_h; ++br) {
+      for (int bc = 0; bc < merged_w; ++bc) {
+        for (int ir = 0; ir < kWemmImageSpatialMergeSize; ++ir) {
+          for (int ic = 0; ic < kWemmImageSpatialMergeSize; ++ic) {
+            const int patch_y = br * kWemmImageSpatialMergeSize + ir;
+            const int patch_x = bc * kWemmImageSpatialMergeSize + ic;
+            float *dst_base = info.pixel_values.data() + token * kWemmVisionPatchChannels;
+            for (int c = 0; c < kWemmImageChannels; ++c) {
+              for (int tt = 0; tt < kWemmImageTemporalPatchSize; ++tt) {
+                const int frame_index = std::min(2 * t + tt, sampled_frames - 1);
+                const std::uint8_t *src = resized[static_cast<std::size_t>(frame_index)].data();
+                float *dst = dst_base + (c * kWemmImageTemporalPatchSize + tt) * patch_pixels;
+                for (int ph = 0; ph < kWemmImagePatchSize; ++ph) {
+                  const int sy = patch_y * kWemmImagePatchSize + ph;
+                  const std::uint8_t *row =
+                      src + (static_cast<std::size_t>(sy) * target_w + patch_x * kWemmImagePatchSize) * 3;
+                  float *dst_row = dst + ph * kWemmImagePatchSize;
+                  for (int pw = 0; pw < kWemmImagePatchSize; ++pw) {
+                    dst_row[pw] = (static_cast<float>(row[pw * 3 + c]) - normalize) / normalize;
+                  }
+                }
+              }
+            }
+            ++token;
+          }
+        }
+      }
+    }
+  }
+  *out = std::move(info);
+  return true;
+}
+
+bool prepare_wemm_joint_video_inputs(const std::vector<DecodedImage> &frames, int max_pixels,
+                                     long long total_pixels, WemmVideoPreprocessInfo *out,
+                                     std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  if (out == nullptr) return fail("null joint video preprocessing output");
+  *out = WemmVideoPreprocessInfo{};
+  if (frames.empty()) return fail("joint video input produced no decoded frames");
+  if (max_pixels < kWemmJointVideoAudioMinFramePixels) {
+    return fail("joint video max_pixels is below the official min_frame_pixels=4096");
+  }
+  if (total_pixels <= 0) return fail("joint video total_pixels budget must be positive");
+  const int source_width = frames.front().width;
+  const int source_height = frames.front().height;
+  if (source_width <= 0 || source_height <= 0) return fail("decoded joint video frame has no pixels");
+  const std::size_t expected_bytes = static_cast<std::size_t>(source_width) * source_height * 3;
+  for (const DecodedImage &frame : frames) {
+    if (frame.width != source_width || frame.height != source_height) {
+      return fail("decoded joint video frames do not share one size");
+    }
+    if (frame.rgb.size() != expected_bytes) {
+      return fail("decoded joint video frame buffer is not RGB8 rows x cols x 3");
+    }
+  }
+  // Official decode_worker first smart_resizes each PyAV frame at factor 32
+  // with min_frame_pixels=4096 and max_pixels from VideoAudioPolicy.budget.
+  int decoder_w = 0, decoder_h = 0;
+  std::string resize_error;
+  if (!wemm_video_smart_resize_bounds(source_width, source_height, 32,
+                                      kWemmJointVideoAudioMinFramePixels, static_cast<double>(max_pixels),
+                                      &decoder_w, &decoder_h, &resize_error)) {
+    return fail("joint video decoder resize rejected: " + resize_error);
+  }
+  std::vector<DecodedImage> decoder_frames;
+  decoder_frames.reserve(frames.size());
+  for (const DecodedImage &frame : frames) {
+    DecodedImage resized;
+    resized.width = decoder_w;
+    resized.height = decoder_h;
+    resized.rgb = resize_bicubic_antialias_pillow13(frame, decoder_w, decoder_h);
+    decoder_frames.push_back(std::move(resized));
+  }
+  // _DecodedVideo.__init__ for type video_audio applies the decoder's own
+  // factor-32 resize (a no-op on frames already at that target), then the
+  // ordinary video factor-64 resize using the same budget max_pixels.
+  int video_w = 0, video_h = 0;
+  if (!wemm_video_smart_resize_bounds(decoder_w, decoder_h, 64,
+                                      kWemmJointVideoAudioMinFramePixels, static_cast<double>(max_pixels),
+                                      &video_w, &video_h, &resize_error)) {
+    return fail("joint video factor-64 resize rejected: " + resize_error);
+  }
+  std::vector<DecodedImage> video_frames;
+  video_frames.reserve(decoder_frames.size());
+  for (const DecodedImage &frame : decoder_frames) {
+    DecodedImage resized;
+    resized.width = video_w;
+    resized.height = video_h;
+    resized.rgb = resize_bicubic_antialias_pillow13(frame, video_w, video_h);
+    video_frames.push_back(std::move(resized));
+  }
+  const int sampled_frames = static_cast<int>(video_frames.size());
+  const int padded_frames = sampled_frames + (sampled_frames % kWemmImageTemporalPatchSize);
+  // qwen_vl_utils FRAME_FACTOR=2, VIDEO_MAX_TOKEN_NUM=768, min_pixels=4096.
+  constexpr double kFrameFactor = 2.0;
+  constexpr double kVideoMaxTokenPixels = 768.0 * 32.0 * 32.0;
+  const double cap_inner = std::min(kVideoMaxTokenPixels,
+                                    static_cast<double>(total_pixels) * kFrameFactor /
+                                        static_cast<double>(padded_frames));
+  const double cap = std::max(cap_inner, std::floor(static_cast<double>(kWemmJointVideoAudioMinFramePixels) * 1.05));
+  const double final_max_pixels = std::min(cap, static_cast<double>(max_pixels));
+  int target_w = 0, target_h = 0;
+  if (!wemm_video_smart_resize_bounds(video_w, video_h, 32, kWemmJointVideoAudioMinFramePixels,
+                                      final_max_pixels, &target_w, &target_h, &resize_error)) {
+    return fail("joint video final resize rejected: " + resize_error);
+  }
+  if (target_w % kWemmImagePatchSize != 0 || target_h % kWemmImagePatchSize != 0) {
+    return fail("resized joint video frame dimensions do not form a patch grid");
+  }
+  const int grid_h = target_h / kWemmImagePatchSize;
+  const int grid_w = target_w / kWemmImagePatchSize;
+  if (grid_h <= 0 || grid_w <= 0 || grid_h % kWemmImageSpatialMergeSize != 0 ||
+      grid_w % kWemmImageSpatialMergeSize != 0) {
+    return fail("resized joint video frame dimensions do not form an even merged patch grid");
+  }
+  std::vector<std::vector<std::uint8_t>> resized;
+  resized.reserve(video_frames.size());
+  for (const DecodedImage &frame : video_frames) {
+    resized.push_back(resize_bicubic_antialias_pillow13(frame, target_w, target_h));
+    if (resized.back().size() != static_cast<std::size_t>(target_w) * target_h * 3) {
+      return fail("resized joint video frame buffer has wrong size");
+    }
+  }
+  const int grid_t = padded_frames / kWemmImageTemporalPatchSize;
+  const int patches = grid_t * grid_h * grid_w;
+  const int merged_tokens = patches / (kWemmImageSpatialMergeSize * kWemmImageSpatialMergeSize);
   WemmVideoPreprocessInfo info;
   info.original_width = source_width;
   info.original_height = source_height;

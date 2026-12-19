@@ -1,0 +1,46 @@
+{
+  "unit_tests": {
+    "checks": 70,
+    "failures": 0,
+    "exit_code": 0
+  },
+  "parser_unit_tests": {
+    "checks": 71,
+    "failures": 0,
+    "exit_code": 0
+  },
+  "blackbox_tests": {
+    "checks": 159,
+    "failures": 0,
+    "exit_code": 0
+  },
+  "unit_tests_log": "t53b1-wemm-mxfp-import.unit-tests.txt",
+  "parser_unit_tests_log": "t53b1-wemm-mxfp-import.parser-unit-tests.txt",
+  "blackbox_tests_log": "t53b1-wemm-mxfp-import.blackbox-tests.txt",
+  "rejections_tests_log": "t53b1-wemm-mxfp-import.rejections-tests.txt",
+  "rejections_checks": 87,
+  "rejections_exit_code": 0,
+  "t27_rejections_checks": 39,
+  "t27_rejections_exit_code": 0,
+  "t27_rejections_log": "t53b1-wemm-mxfp-import.t27-rejections-tests.txt",
+  "regression_tests": [
+    {
+      "binary": "model_metadata_tests",
+      "checks": 147,
+      "failures": 0,
+      "exit_code": 0
+    },
+    {
+      "binary": "gemma_mlx_converter_tests",
+      "checks": 108,
+      "failures": 0,
+      "exit_code": 0
+    },
+    {
+      "binary": "ane_quant_tests",
+      "checks": 134,
+      "failures": 0,
+      "exit_code": 0
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+
+[T25d official prompts={} service: raw/query/document batches vs single + reference]
+ok   T25d official service becomes ready (200 ok) in 10282 ms
+ok   official dim=64: official query/document single baselines return HTTP 200 with width/index/signature/normalization/usage
+ok   official dim=64: official query/document singles match official PyTorch CPU FP32 raw reference cos>=0.999 (min 0.999887)
+ok   official dim=64 official query batch: HTTP 200, ordered index, d finite bf16 values, bf16_prefix normalization, signature and usage
+ok   official dim=64 official query batch: every vector equals its same-dimension query single baseline exactly (max_abs_diff=0)
+ok   official dim=64 official query batch: every vector matches official PyTorch FP32 raw reference cos>=0.999 (min 0.999887)
+ok   official dim=64 official document batch: HTTP 200, ordered index, d finite bf16 values, bf16_prefix normalization, signature and usage
+ok   official dim=64 official document batch: every vector equals its same-dimension document single baseline exactly (max_abs_diff=0)
+ok   official dim=64 official document batch: every vector matches official PyTorch FP32 raw reference cos>=0.999 (min 0.999896)
+ok   official dim=64 official raw batch: raw single/batch 200 with ordered index, signature, bf16_prefix normalization and usage
+ok   official dim=64 official raw batch: every raw batch vector equals its same-dimension raw single baseline exactly
+ok   official dim=64 official raw batch: vectors match official PyTorch FP32 raw reference cos>=0.999
+ok   official dim=128: official query/document single baselines return HTTP 200 with width/index/signature/normalization/usage
+ok   official dim=128: official query/document singles match official PyTorch CPU FP32 raw reference cos>=0.999 (min 0.999877)
+ok   official dim=128 official query batch: HTTP 200, ordered index, d finite bf16 values, bf16_prefix normalization, signature and usage
+ok   official dim=128 official query batch: every vector equals its same-dimension query single baseline exactly (max_abs_diff=0)
+ok   official dim=128 official query batch: every vector matches official PyTorch FP32 raw reference cos>=0.999 (min 0.999877)
+ok   official dim=128 official document batch: HTTP 200, ordered index, d finite bf16 values, bf16_prefix normalization, signature and usage
+ok   official dim=128 official document batch: every vector equals its same-dimension document single baseline exactly (max_abs_diff=0)
+ok   official dim=128 official document batch: every vector matches official PyTorch FP32 raw reference cos>=0.999 (min 0.999881)
+ok   official dim=256: official query/document single baselines return HTTP 200 with width/index/signature/normalization/usage
+ok   official dim=256: official query/document singles match official PyTorch CPU FP32 raw reference cos>=0.999 (min 0.999839)
+ok   official dim=256 official query batch: HTTP 200, ordered index, d finite bf16 values, bf16_prefix normalization, signature and usage
+ok   official dim=256 official query batch: every vector equals its same-dimension query single baseline exactly (max_abs_diff=0)
+ok   official dim=256 official query batch: every vector matches official PyTorch FP32 raw reference cos>=0.999 (min 0.999839)
+ok   official dim=256 official document batch: HTTP 200, ordered index, d finite bf16 values, bf16_prefix normalization, signature and usage
+ok   official dim=256 official document batch: every vector equals its same-dimension document single baseline exactly (max_abs_diff=0)
+ok   official dim=256 official document batch: every vector matches official PyTorch FP32 raw reference cos>=0.999 (min 0.999864)
+ok   official dim=512: official query/document single baselines return HTTP 200 with width/index/signature/normalization/usage
+ok   official dim=512: official query/document singles match official PyTorch CPU FP32 raw reference cos>=0.999 (min 0.999820)
+ok   official dim=512 official query batch: HTTP 200, ordered index, d finite bf16 values, bf16_prefix normalization, signature and usage
+ok   official dim=512 official query batch: every vector equals its same-dimension query single baseline exactly (max_abs_diff=0)
+ok   official dim=512 official query batch: every vector matches official PyTorch FP32 raw reference cos>=0.999 (min 0.999820)
+ok   official dim=512 official document batch: HTTP 200, ordered index, d finite bf16 values, bf16_prefix normalization, signature and usage
+ok   official dim=512 official document batch: every vector equals its same-dimension document single baseline exactly (max_abs_diff=0)
+ok   official dim=512 official document batch: every vector matches official PyTorch FP32 raw reference cos>=0.999 (min 0.999852)
+ok   official dim=1024: official query/document single baselines return HTTP 200 with width/index/signature/normalization/usage
+ok   official dim=1024: official query/document singles match official PyTorch CPU FP32 raw reference cos>=0.999 (min 0.999816)
+ok   official dim=1024 official query batch: HTTP 200, ordered index, d finite bf16 values, bf16_prefix normalization, signature and usage
+ok   official dim=1024 official query batch: every vector equals its same-dimension query single baseline exactly (max_abs_diff=0)
+ok   official dim=1024 official query batch: every vector matches official PyTorch FP32 raw reference cos>=0.999 (min 0.999816)
+ok   official dim=1024 official document batch: HTTP 200, ordered index, d finite bf16 values, bf16_prefix normalization, signature and usage
+ok   official dim=1024 official document batch: every vector equals its same-dimension document single baseline exactly (max_abs_diff=0)
+ok   official dim=1024 official document batch: every vector matches official PyTorch FP32 raw reference cos>=0.999 (min 0.999842)
+ok   official dim=1024 official raw batch: raw single/batch 200 with ordered index, signature, bf16_prefix normalization and usage
+ok   official dim=1024 official raw batch: every raw batch vector equals its same-dimension raw single baseline exactly
+ok   official dim=1024 official raw batch: vectors match official PyTorch FP32 raw reference cos>=0.999
+ok   T25d official prompts={} prompt_name batch rejects whole request 400 naming index/value/empty catalog, no data
+ok   T25d official rejected prompt_name batch triggers zero ANE forwards
+ok   T25d official valid query batch recovers byte-identically after prompt_name rejection
+ok   T25d official valid document batch recovers byte-identically after prompt_name rejection
+ok   T25d official service shuts down cleanly on SIGTERM (exit 0)
+ok   T25d official log has one wemm request ok per evaluated item (192)
+ok   T25d official batch summaries log raw/query/document task routing
+ok   T25d official batch summaries confirm fresh zero-state per item across 18 GDN + 6 attention layers
+
+[T25d configured test prompts service: task batches, MRL, retrieval, rejection/recovery]
+ok   T25d configured service becomes ready (200 ok) in 10199 ms
+ok   configured dim=64: configured query/document/prompt_name single baselines return expected shape/fields/usage
+ok   configured dim=64 query batch: ordered index/signature/bf16_prefix/usage, exact single equality, official query reference cos>=0.999 (min 0.999896)
+ok   configured dim=64 document batch: ordered index/signature/bf16_prefix/usage, exact single equality, official document reference cos>=0.999 (min 0.999838)
+ok   configured dim=64 prompt_name Classification batch: ordered index/signature/bf16_prefix/usage, exact single equality, official Classification reference cos>=0.999 (min 0.999919)
+ok   configured dim=64: configured task vectors differ from raw/other-task vectors (q/raw=0.980315, doc/raw=0.967001, class/raw=0.932304, class/doc=0.901150)
+ok   configured dim=64: retrieval Top-3 over the curated 5-document index for all 3 rank queries equals official PyTorch CPU FP32 ranking (q_ane d_ane>d_gdn>d_zh_multimodal vs d_ane>d_gdn>d_zh_multimodal)
+ok   configured dim=64 mixed input_type object batch: raw/query/document/raw items route independently in input order and equal their single baselines
+ok   configured dim=128: configured query/document/prompt_name single baselines return expected shape/fields/usage
+ok   configured dim=128 query batch: ordered index/signature/bf16_prefix/usage, exact single equality, official query reference cos>=0.999 (min 0.999882)
+ok   configured dim=128 document batch: ordered index/signature/bf16_prefix/usage, exact single equality, official document reference cos>=0.999 (min 0.999850)
+ok   configured dim=128 prompt_name Classification batch: ordered index/signature/bf16_prefix/usage, exact single equality, official Classification reference cos>=0.999 (min 0.999906)
+ok   configured dim=128: configured task vectors differ from raw/other-task vectors (q/raw=0.975084, doc/raw=0.966690, class/raw=0.931308, class/doc=0.901061)
+ok   configured dim=128: retrieval Top-3 over the curated 5-document index for all 3 rank queries equals official PyTorch CPU FP32 ranking (q_ane d_ane>d_gdn>d_zh_multimodal vs d_ane>d_gdn>d_zh_multimodal)
+ok   configured dim=256: configured query/document/prompt_name single baselines return expected shape/fields/usage
+ok   configured dim=256 query batch: ordered index/signature/bf16_prefix/usage, exact single equality, official query reference cos>=0.999 (min 0.999848)
+ok   configured dim=256 document batch: ordered index/signature/bf16_prefix/usage, exact single equality, official document reference cos>=0.999 (min 0.999810)
+ok   configured dim=256 prompt_name Classification batch: ordered index/signature/bf16_prefix/usage, exact single equality, official Classification reference cos>=0.999 (min 0.999872)
+ok   configured dim=256: configured task vectors differ from raw/other-task vectors (q/raw=0.970751, doc/raw=0.961526, class/raw=0.915799, class/doc=0.882349)
+ok   configured dim=256: retrieval Top-3 over the curated 5-document index for all 3 rank queries equals official PyTorch CPU FP32 ranking (q_ane d_ane>d_gdn>d_zh_multimodal vs d_ane>d_gdn>d_zh_multimodal)
+ok   configured dim=512: configured query/document/prompt_name single baselines return expected shape/fields/usage
+ok   configured dim=512 query batch: ordered index/signature/bf16_prefix/usage, exact single equality, official query reference cos>=0.999 (min 0.999834)
+ok   configured dim=512 document batch: ordered index/signature/bf16_prefix/usage, exact single equality, official document reference cos>=0.999 (min 0.999795)
+ok   configured dim=512 prompt_name Classification batch: ordered index/signature/bf16_prefix/usage, exact single equality, official Classification reference cos>=0.999 (min 0.999852)
+ok   configured dim=512: configured task vectors differ from raw/other-task vectors (q/raw=0.968998, doc/raw=0.962148, class/raw=0.910532, class/doc=0.880350)
+ok   configured dim=512: retrieval Top-3 over the curated 5-document index for all 3 rank queries equals official PyTorch CPU FP32 ranking (q_ane d_ane>d_gdn>d_zh_multimodal vs d_ane>d_gdn>d_zh_multimodal)
+ok   configured dim=1024: configured query/document/prompt_name single baselines return expected shape/fields/usage
+ok   configured dim=1024 query batch: ordered index/signature/bf16_prefix/usage, exact single equality, official query reference cos>=0.999 (min 0.999837)
+ok   configured dim=1024 document batch: ordered index/signature/bf16_prefix/usage, exact single equality, official document reference cos>=0.999 (min 0.999800)
+ok   configured dim=1024 prompt_name Classification batch: ordered index/signature/bf16_prefix/usage, exact single equality, official Classification reference cos>=0.999 (min 0.999834)
+ok   configured dim=1024: configured task vectors differ from raw/other-task vectors (q/raw=0.968385, doc/raw=0.964403, class/raw=0.903834, class/doc=0.883448)
+ok   configured dim=1024: retrieval Top-3 over the curated 5-document index for all 3 rank queries equals official PyTorch CPU FP32 ranking (q_ane d_ane>d_gdn>d_zh_multimodal vs d_ane>d_gdn>d_zh_multimodal)
+ok   configured dim=1024 mixed input_type object batch: raw/query/document/raw items route independently in input order and equal their single baselines
+ok   T25d configured query/document/prompt_name batches across all five MRL dimensions passed shape/single/reference checks
+ok   T25d configured single baselines across all dimensions match official PyTorch CPU FP32 references (worst cos 0.999795)
+ok   T25d configured query/document/Classification outputs are distinct from raw and other-task reference directions at every dimension
+ok   T25d retrieval Top-3 over the curated 5-document index equals official PyTorch CPU FP32 reference ranking for every ranked query at every MRL dimension
+ok   T25d object batch with top-level prompt_name Classification routes all raw items to their single baselines
+ok   T25d configured dim=64 baselines are available for isolation checks
+ok   T25d reversed query batch keeps every vector equal to its own single baseline and index order
+ok   T25d reordered/replaced document subset keeps every target equal to its single baseline
+ok   T25d duplicate query at positions 0 and 2 returns identical vectors equal to the single baseline
+ok   T25d configured whole-batch rejection (query task overlong (66 tokens) at index 1) returns HTTP 400 with index/needles, no data and zero ANE forwards
+ok   T25d configured task batch recovers byte-identically after rejection (query task overlong (66 tokens) at index 1)
+ok   T25d configured whole-batch rejection (document task overlong at index 2) returns HTTP 400 with index/needles, no data and zero ANE forwards
+ok   T25d configured task batch recovers byte-identically after rejection (document task overlong at index 2)
+ok   T25d configured whole-batch rejection (document task malformed pre-rendered at index 1) returns HTTP 400 with index/needles, no data and zero ANE forwards
+ok   T25d configured task batch recovers byte-identically after rejection (document task malformed pre-rendered at index 1)
+ok   T25d configured whole-batch rejection (query batch invalid dimensions=384) returns HTTP 400 with index/needles, no data and zero ANE forwards
+ok   T25d configured task batch recovers byte-identically after rejection (query batch invalid dimensions=384)
+ok   T25d configured whole-batch rejection (query + prompt_name conflict batch) returns HTTP 400 with index/needles, no data and zero ANE forwards
+ok   T25d configured task batch recovers byte-identically after rejection (query + prompt_name conflict batch)
+ok   T25d configured whole-batch rejection (unknown prompt_name batch) returns HTTP 400 with index/needles, no data and zero ANE forwards
+ok   T25d configured task batch recovers byte-identically after rejection (unknown prompt_name batch)
+ok   T25d configured whole-batch rejection (empty array) returns HTTP 400 with index/needles, no data and zero ANE forwards
+ok   T25d configured whole-batch rejection (non-string element at index 2) returns HTTP 400 with index/needles, no data and zero ANE forwards
+ok   T25d prompt_name Classification batch accepts an input filling exactly 64 configured tokens and reports summed usage
+ok   T25d configured final query batch equals pre-rejection baseline after every rejection
+ok   T25d configured final single query equals its pre-rejection single baseline
+ok   T25d configured service shuts down cleanly on SIGTERM (exit 0)
+ok   T25d configured log has one wemm request ok per evaluated item (269)
+ok   T25d configured log confirms final <embedding> token id 248077 for every evaluated item
+ok   T25d configured every evaluated item ran the 24-layer ANE trunk (96 kernels)
+ok   T25d configured log reports three loaded test prompts from config_sentence_transformers.json
+ok   T25d configured batch summaries log query/document/Classification/raw routing
+ok   T25d configured batch summaries confirm fresh zero-state isolated execution
+ok   T25d configured rejection logs retain failing index and real token counts above the 64-token limit
+ok   T25d configured malformed pre-rendered task routing rejection is logged with its batch index
+ok   T25d official read-only model directory snapshot (entries/sizes/mtimes) unchanged after both services
+ok   T25d official config_sentence_transformers.json SHA-256 unchanged after both services
+
+T25D_CHECKS=125 T25D_FAILURES=0

@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t53b2-tmp/t53b2-rejects/missing-quantization-settings",
+  "cache_root": "/private/tmp/ghostane-t53b2-tmp/t53b2-rejects/cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "invalid WeMM safetensors source: model.safetensors tensor 'model.language_model.embed_tokens.weight' has packed U32 dtype but config.json has no MLX affine quantization settings enabling module 'model.language_model.embed_tokens'",
+  "timings_ms": {
+    "process": 4.941084
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /private/tmp/ghostane-t53b2-tmp/t53b2-rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: invalid WeMM safetensors source: model.safetensors tensor 'model.language_model.embed_tokens.weight' has packed U32 dtype but config.json has no MLX affine quantization settings enabling module 'model.language_model.embed_tokens'

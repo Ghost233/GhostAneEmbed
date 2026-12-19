@@ -1,0 +1,10 @@
+{
+  "manifest_path": "/Volumes/外挂/cache/ghostane-t30b-cache/wemm-ane-w8a8/1eb3b265d03c4e114f57d8ce1b2d6712390e6ecc5c4827d56e01edb79bc825d2/manifest.json",
+  "requested": true,
+  "needle_found": true,
+  "recovered_ready": true,
+  "recovered_cache_hit": "false",
+  "recovered_cache_key_matches": true,
+  "restored_requested_quant_w8a8": true,
+  "vectors_match_cold": true
+}

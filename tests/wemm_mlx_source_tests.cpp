@@ -200,9 +200,9 @@ void test_quantization_config() {
   reject("missing quantization settings rejected", parse_json(wemm_arch_config("")), {"missing MLX quantization"});
   reject("quantization null rejected", parse_json(wemm_arch_config("\"quantization\":null")),
          {"config.quantization must be a JSON object"});
-  reject("non-affine mode mxfp4 rejected before any decode",
+  reject("mxfp4 with affine group_size=64 rejected before any decode",
          parse_json(wemm_arch_config("\"quantization\":{\"bits\":4,\"group_size\":64,\"mode\":\"mxfp4\"}")),
-         {"mode 'mxfp4'", "only 'affine' is supported"});
+         {"mxfp4 requires group_size=32", "group_size=64"});
   reject("non-affine quant_method bitsandbytes rejected",
          parse_json(wemm_arch_config("\"quantization\":{\"bits\":4,\"group_size\":64,\"quant_method\":\"bitsandbytes\"}")),
          {"quant_method", "must be \"mlx\" or \"affine\""});
@@ -247,6 +247,144 @@ void test_quantization_config() {
   }
 }
 
+void test_mxfp_quantization_config() {
+  std::printf("\n[T53b1 MLX MXFP4/MXFP8 quantization config parsing + mixed mode overrides]\n");
+  auto find = [](const ghostane::WemmMlxQuantizationPlan &plan,
+                 const std::string &module) -> const ghostane::WemmMlxModuleQuantization * {
+    for (const auto &entry : plan.modules) if (entry.module == module) return &entry;
+    return nullptr;
+  };
+  for (const std::string mode : {"mxfp4", "mxfp8"}) {
+    const int bits = mode == "mxfp4" ? 4 : 8;
+    const std::string text = wemm_arch_config("\"quantization\":{\"bits\":" + std::to_string(bits) +
+                                             ",\"group_size\":32,\"mode\":\"" + mode + "\"}");
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    const bool ok = ghostane::wemm_mlx_parse_quantization(parse_json(text), &plan, &error);
+    bool all_modules = ok && plan.modules.size() == 187;
+    for (const auto &entry : plan.modules) {
+      all_modules = all_modules && entry.quantized && entry.mode == mode && entry.bits == bits &&
+                    entry.group_size == 32;
+    }
+    check(ok && plan.source_dtype == "mlx-" + mode + "-g32" && plan.mode == mode &&
+              plan.default_bits == bits && plan.default_group_size == 32 &&
+              plan.quantized_modules() == 187 && all_modules,
+          "uniform " + mode + " bits=" + std::to_string(bits) +
+              " group_size=32 accepted with 187 modules, per-module mode and source_dtype=" +
+              plan.source_dtype + (error.empty() ? "" : " error=" + error));
+  }
+  {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json(
+        "{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\","
+        "\"model.language_model.embed_tokens\":false,"
+        "\"model.language_model.layers.0.linear_attn.in_proj_a\":false,"
+        "\"model.language_model.layers.0.linear_attn.in_proj_qkv\":{\"bits\":4,\"group_size\":32,\"mode\":\"affine\"},"
+        "\"model.language_model.layers.0.mlp.up_proj\":{\"bits\":8,\"group_size\":32,\"mode\":\"mxfp8\"},"
+        "\"model.language_model.layers.3.self_attn.q_proj\":{\"bits\":8,\"group_size\":64,\"mode\":\"affine\"},"
+        "\"model.language_model.layers.7.self_attn.v_proj\":true,"
+        "\"model.language_model.layers.23.mlp.down_proj\":{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\"}}"));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    const bool ok = ghostane::wemm_mlx_parse_quantization(root, &plan, &error);
+    const auto *embed = find(plan, "model.language_model.embed_tokens");
+    const auto *in_a = find(plan, "model.language_model.layers.0.linear_attn.in_proj_a");
+    const auto *qkv = find(plan, "model.language_model.layers.0.linear_attn.in_proj_qkv");
+    const auto *up = find(plan, "model.language_model.layers.0.mlp.up_proj");
+    const auto *qproj = find(plan, "model.language_model.layers.3.self_attn.q_proj");
+    const auto *vproj = find(plan, "model.language_model.layers.7.self_attn.v_proj");
+    const auto *down = find(plan, "model.language_model.layers.23.mlp.down_proj");
+    const auto *defaulted = find(plan, "model.language_model.layers.1.mlp.gate_proj");
+    const bool valid = ok && plan.source_dtype == "mlx-mxfp-mixed" && plan.mode == "mxfp4" &&
+                       plan.default_bits == 4 && plan.default_group_size == 32 &&
+                       plan.quantized_modules() == 185 && embed && embed->listed && !embed->quantized &&
+                       embed->bits == 0 && in_a && in_a->listed && !in_a->quantized &&
+                       qkv && qkv->listed && qkv->quantized && qkv->mode == "affine" && qkv->bits == 4 &&
+                       qkv->group_size == 32 && up && up->listed && up->quantized && up->mode == "mxfp8" &&
+                       up->bits == 8 && up->group_size == 32 && qproj && qproj->mode == "affine" &&
+                       qproj->bits == 8 && qproj->group_size == 64 && vproj && vproj->listed &&
+                       vproj->quantized && vproj->mode == "mxfp4" && vproj->bits == 4 &&
+                       vproj->group_size == 32 && down && down->mode == "mxfp4" && down->bits == 4 &&
+                       down->group_size == 32 && defaulted && !defaulted->listed && defaulted->quantized &&
+                       defaulted->mode == "mxfp4" && defaulted->bits == 4 && defaulted->group_size == 32;
+    check(valid, "mixed mxfp4/mxfp8/affine/false overrides resolved with source_dtype=mlx-mxfp-mixed: " + error);
+    check(ok && plan.modules.empty() == false, "mixed plan retains canonical 187-module order");
+  }
+  {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json(
+        "{\"bits\":8,\"group_size\":32,\"mode\":\"mxfp8\","
+        "\"model.language_model.embed_tokens\":false}"));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    check(ghostane::wemm_mlx_parse_quantization(root, &plan, &error) &&
+              plan.source_dtype == "mlx-mxfp8-g32" && plan.quantized_modules() == 186,
+          "uniform mxfp8 remains mlx-mxfp8-g32 with a disabled high-precision override");
+  }
+  {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json(
+        "{\"bits\":4,\"group_size\":64,\"mode\":\"affine\","
+        "\"model.language_model.layers.0.mlp.up_proj\":{\"bits\":8,\"group_size\":32,\"mode\":\"mxfp8\"}}"));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    check(ghostane::wemm_mlx_parse_quantization(root, &plan, &error) &&
+              plan.source_dtype == "mlx-mxfp-mixed" && plan.mode == "affine" &&
+              plan.quantized_modules() == 187,
+          "affine default with one mxfp8 override classified as mlx-mxfp-mixed");
+  }
+  auto reject = [&](const std::string &label, const std::string &quantization,
+                    const std::vector<std::string> &needles) {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json(quantization));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    const bool ok = ghostane::wemm_mlx_parse_quantization(root, &plan, &error);
+    bool matched = !ok;
+    for (const std::string &needle : needles) matched = matched && has(error, needle);
+    check(matched, label + ": " + error);
+  };
+  reject("unknown mxfp3 mode rejected", "{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp3\"}",
+         {"unsupported MLX quantization mode 'mxfp3'", "supported modes: affine, mxfp4, mxfp8, nvfp4"});
+  reject("mxfp4 bits=8 rejected", "{\"bits\":8,\"group_size\":32,\"mode\":\"mxfp4\"}",
+         {"mxfp4 requires bits=4", "got bits=8"});
+  reject("mxfp4 group_size=16 rejected", "{\"bits\":4,\"group_size\":16,\"mode\":\"mxfp4\"}",
+         {"mxfp4 requires group_size=32", "got group_size=16"});
+  reject("mxfp8 bits=4 rejected", "{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp8\"}",
+         {"mxfp8 requires bits=8", "got bits=4"});
+  reject("mxfp8 group_size=64 rejected", "{\"bits\":8,\"group_size\":64,\"mode\":\"mxfp8\"}",
+         {"mxfp8 requires group_size=32", "got group_size=64"});
+  reject("mxfp4 missing bits rejected", "{\"group_size\":32,\"mode\":\"mxfp4\"}", {"bits is missing"});
+  reject("mxfp8 missing group_size rejected", "{\"bits\":8,\"mode\":\"mxfp8\"}",
+         {"group_size is missing"});
+  reject("mxfp4 non-string mode rejected", "{\"bits\":4,\"group_size\":32,\"mode\":4}",
+         {".mode must be a string", "\"affine\", \"mxfp4\", \"mxfp8\" or \"nvfp4\""});
+  reject("per-module mxfp8 bits=4 rejected naming module",
+         "{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\","
+         "\"model.language_model.layers.0.mlp.up_proj\":{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp8\"}}",
+         {"model.language_model.layers.0.mlp.up_proj", "mxfp8 requires bits=8", "got bits=4"});
+  reject("per-module mxfp4 group_size=64 rejected naming module",
+         "{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\","
+         "\"model.language_model.layers.3.self_attn.q_proj\":{\"bits\":4,\"group_size\":64,\"mode\":\"mxfp4\"}}",
+         {"model.language_model.layers.3.self_attn.q_proj", "mxfp4 requires group_size=32",
+          "got group_size=64"});
+  reject("per-module global_scale=true on mxfp4 rejected naming module and mode",
+         "{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\","
+         "\"model.language_model.embed_tokens\":{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\",\"global_scale\":true}}",
+         {"model.language_model.embed_tokens.global_scale", "only supported for MLX nvfp4", "mode is 'mxfp4'"});
+  reject("per-module unknown field rejected with full expected field list",
+         "{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\","
+         "\"model.language_model.embed_tokens\":{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\",\"foo\":true}}",
+         {"unsupported field 'foo'", "expected bits, group_size, mode, global_scale"});
+  reject("per-module string override rejected",
+         "{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\",\"model.language_model.embed_tokens\":\"mxfp8\"}",
+         {"must be false, true, or an object"});
+  reject("unknown mode override module key rejected",
+         "{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\",\"model.language_model.layers.0.mlp.typo_proj\":false}",
+         {"typo_proj", "not a WeMM text-trunk quantizable module"});
+}
+
+
 std::string dtype_bytes(std::uint32_t value) {
   std::string out(sizeof(value), '\0');
   for (std::size_t i = 0; i < sizeof(value); ++i) out[i] = static_cast<char>((value >> (8 * i)) & 0xffu);
@@ -275,6 +413,196 @@ std::string build_safetensors(const std::vector<std::pair<std::string, std::pair
   out += header;
   for (const std::string &payload : payloads) out += payload;
   return out;
+}
+
+void test_nvfp4_quantization_config() {
+  std::printf("\n[T53b2 MLX NVFP4 quantization config parsing + optional global_scale + mixed overrides]\n");
+  auto find = [](const ghostane::WemmMlxQuantizationPlan &plan,
+                 const std::string &module) -> const ghostane::WemmMlxModuleQuantization * {
+    for (const auto &entry : plan.modules) if (entry.module == module) return &entry;
+    return nullptr;
+  };
+  {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json("{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\"}"));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    const bool ok = ghostane::wemm_mlx_parse_quantization(root, &plan, &error);
+    bool all_modules = ok && plan.modules.size() == 187;
+    for (const auto &entry : plan.modules) {
+      all_modules = all_modules && entry.quantized && entry.mode == "nvfp4" && entry.bits == 4 &&
+                    entry.group_size == 16 && !entry.global_scale;
+    }
+    check(ok && plan.source_dtype == "mlx-nvfp4-g16" && plan.mode == "nvfp4" && plan.default_bits == 4 &&
+              plan.default_group_size == 16 && !plan.default_global_scale && plan.quantized_modules() == 187 &&
+              all_modules,
+          "uniform plain nvfp4 bits=4 group_size=16 accepted with 187 modules, global_scale=false, source_dtype=" +
+              plan.source_dtype + (error.empty() ? "" : " error=" + error));
+  }
+  {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json(
+        "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\",\"global_scale\":true,"
+        "\"model.language_model.embed_tokens\":{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\"},"
+        "\"model.language_model.layers.7.self_attn.v_proj\":true,"
+        "\"model.language_model.layers.3.self_attn.q_proj\":false}"));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    const bool ok = ghostane::wemm_mlx_parse_quantization(root, &plan, &error);
+    const auto *embed = find(plan, "model.language_model.embed_tokens");
+    const auto *vproj = find(plan, "model.language_model.layers.7.self_attn.v_proj");
+    const auto *qproj = find(plan, "model.language_model.layers.3.self_attn.q_proj");
+    const auto *defaulted = find(plan, "model.language_model.layers.1.mlp.gate_proj");
+    const bool valid = ok && plan.source_dtype == "mlx-nvfp4-g16" && plan.default_global_scale &&
+                       plan.quantized_modules() == 186 && embed && embed->listed && embed->quantized &&
+                       !embed->global_scale && embed->mode == "nvfp4" && vproj && vproj->listed && vproj->quantized &&
+                       vproj->global_scale && qproj && qproj->listed && !qproj->quantized && !qproj->global_scale &&
+                       qproj->bits == 0 && qproj->group_size == 0 && qproj->mode.empty() && defaulted &&
+                       !defaulted->listed && defaulted->quantized && defaulted->global_scale;
+    check(valid, "nvfp4 global_scale=true default inherited by true/unlisted modules; object without global_scale opts out; false clears it: " + error);
+  }
+  {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json(
+        "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\","
+        "\"model.language_model.embed_tokens\":false,"
+        "\"model.language_model.layers.0.linear_attn.in_proj_b\":{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\",\"global_scale\":true},"
+        "\"model.language_model.layers.0.mlp.up_proj\":{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\"},"
+        "\"model.language_model.layers.1.mlp.gate_proj\":{\"bits\":8,\"group_size\":32,\"mode\":\"mxfp8\"},"
+        "\"model.language_model.layers.3.self_attn.o_proj\":{\"bits\":4,\"group_size\":32,\"mode\":\"affine\"},"
+        "\"model.language_model.layers.7.self_attn.v_proj\":true}"));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    const bool ok = ghostane::wemm_mlx_parse_quantization(root, &plan, &error);
+    const auto *embed = find(plan, "model.language_model.embed_tokens");
+    const auto *in_b = find(plan, "model.language_model.layers.0.linear_attn.in_proj_b");
+    const auto *up = find(plan, "model.language_model.layers.0.mlp.up_proj");
+    const auto *gate = find(plan, "model.language_model.layers.1.mlp.gate_proj");
+    const auto *o = find(plan, "model.language_model.layers.3.self_attn.o_proj");
+    const auto *vproj = find(plan, "model.language_model.layers.7.self_attn.v_proj");
+    const auto *defaulted = find(plan, "model.language_model.layers.2.mlp.gate_proj");
+    const bool valid = ok && plan.source_dtype == "mlx-nvfp4-mixed" && plan.mode == "nvfp4" &&
+                       plan.default_bits == 4 && plan.default_group_size == 16 && !plan.default_global_scale &&
+                       plan.quantized_modules() == 186 && embed && embed->listed && !embed->quantized &&
+                       embed->mode.empty() && embed->bits == 0 && embed->group_size == 0 && embed->global_scale == false &&
+                       in_b && in_b->listed && in_b->quantized && in_b->mode == "nvfp4" && in_b->global_scale &&
+                       up && up->listed && up->mode == "mxfp4" && up->bits == 4 && up->group_size == 32 && !up->global_scale &&
+                       gate && gate->listed && gate->mode == "mxfp8" && gate->bits == 8 && gate->group_size == 32 &&
+                       o && o->listed && o->mode == "affine" && o->bits == 4 && o->group_size == 32 &&
+                       vproj && vproj->listed && vproj->mode == "nvfp4" && vproj->bits == 4 && vproj->group_size == 16 &&
+                       !vproj->global_scale && defaulted && !defaulted->listed && defaulted->mode == "nvfp4" &&
+                       defaulted->bits == 4 && defaulted->group_size == 16 && !defaulted->global_scale;
+    check(valid, "mixed nvfp4(default/global_scale)/mxfp4/mxfp8/affine/false overrides resolved with source_dtype=mlx-nvfp4-mixed: " + error);
+  }
+  {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json(
+        "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\","
+        "\"model.language_model.layers.0.mlp.up_proj\":{\"bits\":4,\"group_size\":32,\"mode\":\"affine\"}}"));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    check(ghostane::wemm_mlx_parse_quantization(root, &plan, &error) &&
+              plan.source_dtype == "mlx-nvfp4-mixed" && plan.quantized_modules() == 187,
+          "nvfp4 default with one affine override classified as mlx-nvfp4-mixed: " + error);
+  }
+  {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json(
+        "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\",\"model.language_model.embed_tokens\":false}"));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    check(ghostane::wemm_mlx_parse_quantization(root, &plan, &error) &&
+              plan.source_dtype == "mlx-nvfp4-g16" && plan.quantized_modules() == 186,
+          "uniform nvfp4 g16 remains mlx-nvfp4-g16 with a disabled high-precision override: " + error);
+  }
+  {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json(
+        "{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\","
+        "\"model.language_model.layers.0.mlp.up_proj\":{\"bits\":4,\"group_size\":32,\"mode\":\"affine\"}}"));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    check(ghostane::wemm_mlx_parse_quantization(root, &plan, &error) &&
+              plan.source_dtype == "mlx-mxfp-mixed" && plan.quantized_modules() == 187,
+          "mxfp4 default with affine override still classified as mlx-mxfp-mixed: " + error);
+  }
+  {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json(
+        "{\"bits\":4,\"group_size\":64,\"mode\":\"affine\","
+        "\"model.language_model.layers.3.self_attn.q_proj\":{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\"}}"));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    check(ghostane::wemm_mlx_parse_quantization(root, &plan, &error) &&
+              plan.source_dtype == "mlx-nvfp4-mixed" && plan.quantized_modules() == 187,
+          "affine default with one nvfp4 override classified as mlx-nvfp4-mixed: " + error);
+  }
+  auto reject = [&](const std::string &label, const std::string &quantization,
+                    const std::vector<std::string> &needles) {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json(quantization));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    const bool ok = ghostane::wemm_mlx_parse_quantization(root, &plan, &error);
+    bool matched = !ok;
+    for (const std::string &needle : needles) matched = matched && has(error, needle);
+    check(matched, label + ": " + error);
+  };
+  reject("nvfp4 bits=8 rejected naming mode and required bits",
+         "{\"bits\":8,\"group_size\":16,\"mode\":\"nvfp4\"}",
+         {"nvfp4", "bits=4", "got bits=8"});
+  reject("nvfp4 group_size=32 rejected naming mode and required group_size",
+         "{\"bits\":4,\"group_size\":32,\"mode\":\"nvfp4\"}",
+         {"nvfp4", "group_size=16", "got group_size=32"});
+  reject("nvfp4 missing bits rejected", "{\"group_size\":16,\"mode\":\"nvfp4\"}", {"bits is missing"});
+  reject("nvfp4 missing group_size rejected", "{\"bits\":4,\"mode\":\"nvfp4\"}", {"group_size is missing"});
+  reject("nvfp4 non-string mode rejected listing supported modes", "{\"bits\":4,\"group_size\":16,\"mode\":4}",
+         {".mode must be a string", "\"affine\", \"mxfp4\", \"mxfp8\" or \"nvfp4\""});
+  reject("global_scale=true on affine top-level rejected naming field",
+         "{\"bits\":4,\"group_size\":64,\"mode\":\"affine\",\"global_scale\":true}",
+         {"config.quantization.global_scale", "only supported for MLX nvfp4", "mode is 'affine'"});
+  reject("global_scale=true on mxfp8 rejected naming field",
+         "{\"bits\":8,\"group_size\":32,\"mode\":\"mxfp8\",\"global_scale\":true}",
+         {"config.quantization.global_scale", "only supported for MLX nvfp4", "mode is 'mxfp8'"});
+  reject("non-boolean global_scale rejected naming field",
+         "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\",\"global_scale\":\"yes\"}",
+         {"config.quantization.global_scale", "boolean"});
+  reject("numeric global_scale rejected naming field",
+         "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\",\"global_scale\":1}",
+         {"config.quantization.global_scale", "boolean"});
+  reject("per-module nvfp4 bits=8 rejected naming module",
+         "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\","
+         "\"model.language_model.layers.0.mlp.up_proj\":{\"bits\":8,\"group_size\":16,\"mode\":\"nvfp4\"}}",
+         {"model.language_model.layers.0.mlp.up_proj", "nvfp4 requires bits=4", "got bits=8"});
+  reject("per-module nvfp4 group_size=32 rejected naming module",
+         "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\","
+         "\"model.language_model.layers.3.self_attn.q_proj\":{\"bits\":4,\"group_size\":32,\"mode\":\"nvfp4\"}}",
+         {"model.language_model.layers.3.self_attn.q_proj", "nvfp4 requires group_size=16", "got group_size=32"});
+  reject("per-module global_scale=true on affine override rejected naming module",
+         "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\","
+         "\"model.language_model.layers.0.mlp.up_proj\":{\"bits\":4,\"group_size\":32,\"mode\":\"affine\",\"global_scale\":true}}",
+         {"model.language_model.layers.0.mlp.up_proj.global_scale", "only supported for MLX nvfp4", "mode is 'affine'"});
+  reject("per-module nvfp4 override unknown field rejected listing expected fields",
+         "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\","
+         "\"model.language_model.layers.0.mlp.up_proj\":{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\",\"scale\":true}}",
+         {"model.language_model.layers.0.mlp.up_proj", "unsupported field 'scale'", "expected bits, group_size, mode, global_scale"});
+  reject("per-module nvfp4 string override rejected",
+         "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\",\"model.language_model.embed_tokens\":\"nvfp4\"}",
+         {"must be false, true, or an object"});
+  reject("per-module nvfp4 unknown module key rejected",
+         "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\",\"model.language_model.layers.0.mlp.typo_proj\":false}",
+         {"typo_proj", "not a WeMM text-trunk quantizable module"});
+  {
+    ghostane::Json root = parse_json(wemm_arch_config("\"quantization\":{}"));
+    root.set("quantization", parse_json(
+        "{\"bits\":4,\"group_size\":16,\"mode\":\"nvfp4\",\"quant_method\":\"mlx\","
+        "\"model.language_model.layers.0.mlp.up_proj\":{\"bits\":4,\"group_size\":32,\"mode\":\"mxfp4\",\"global_scale\":false}}"));
+    ghostane::WemmMlxQuantizationPlan plan;
+    std::string error;
+    check(ghostane::wemm_mlx_parse_quantization(root, &plan, &error) &&
+              plan.source_dtype == "mlx-nvfp4-mixed" && plan.quantized_modules() == 187,
+          "quant_method=mlx plus mxfp4 override with global_scale=false accepted: " + error);
+  }
 }
 
 void test_decode_via_reader(const fs::path &temp) {
@@ -548,6 +876,8 @@ int main() {
   fs::remove_all(temp, ec);
   fs::create_directories(temp, ec);
   test_quantization_config();
+  test_mxfp_quantization_config();
+  test_nvfp4_quantization_config();
   test_decode_via_reader(temp);
   test_tensor_validation(temp);
   test_dense_f16_and_reader_detection(temp);

@@ -1,0 +1,17 @@
+{
+  "pid": 19446,
+  "ready_ms": 14889.355416991748,
+  "requests": 3,
+  "http_200_embedding": 3,
+  "request_wall_ms": [
+    5619.6,
+    5091.7,
+    9558.7
+  ],
+  "balance_snapshot_bytes": 44958,
+  "balance_pid_creator_hits": 96,
+  "creator_marker": "pid 19446, ghost-ane-embed",
+  "h11_snapshot_lines": 23,
+  "h11_firmware_loaded": true,
+  "all_passed": true
+}
