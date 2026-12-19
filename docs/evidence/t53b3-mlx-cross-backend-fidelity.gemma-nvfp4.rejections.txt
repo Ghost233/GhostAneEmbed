@@ -1,0 +1,70 @@
+
+[rejection diagnostics: NVFP4 bits/group/mode/overrides, missing tensors/global_scale, wrong grouping/scales/weight dtype, unexpected biases/global_scale, invalid E4M3FN NaN scale codes, invalid global_scale dtype/shape/value, read-only derived copies]
+ok   NVFP4 plain rejection base config readable
+ok   NVFP4 global-scale rejection base config readable
+ok   NVFP4 base source safetensors header readable for rejection shape diagnostics
+ok   NVFP4 base header carries 2-D packed weight and group-scale shapes for down_proj
+ok   nvfp4 bits=8 derived config written
+ok   nvfp4 bits=8 rejected naming mode and required bits=4
+ok   nvfp4 group_size=32 derived config written
+ok   nvfp4 group_size=32 rejected naming mode and required group_size=16
+ok   mode=mxfp3 derived config written
+ok   unknown mode mxfp3 rejected with supported modes including nvfp4
+ok   unknown override derived config written
+ok   unknown per-module override key rejected under nvfp4
+ok   override nvfp4 bits=8 derived config written
+ok   per-module nvfp4 override bits=8 rejected naming module and required bits
+ok   override nvfp4 group_size=32 derived config written
+ok   per-module nvfp4 override group_size=32 rejected naming module and required group_size=16
+ok   override affine with global_scale=true derived config written
+ok   per-module global_scale=true on affine override rejected naming field
+ok   missing tokenizer.json rejected with NVFP4 diagnostic
+ok   missing model.safetensors rejected with NVFP4 diagnostic
+ok   derived config without quantization written
+ok   removed MLX quantization config falls back to raw safetensors path and explicitly rejects U32 packed weights
+ok   nvfp4 config for missing-scales written
+ok   missing-scales derived sparse safetensors written
+ok   missing nvfp4 .scales tensor rejected naming module, scales tensor and required U8 FP8 E4M3FN group scales
+ok   nvfp4 config for missing-weight written
+ok   missing-weight derived sparse safetensors written
+ok   missing nvfp4 packed .weight tensor rejected naming module
+ok   global_scale=true config over plain source written
+ok   missing per-module F32 global_scale tensor rejected naming module and tensor when config enables global_scale
+ok   nvfp4 config for wrong-scales-shape written
+ok   wrong-scales-shape derived sparse safetensors written
+ok   wrong nvfp4 scales shape (cols/32 grouping) rejected naming actual and expected [rows, cols/16] shape
+ok   nvfp4 config for wrong-weight-shape written
+ok   wrong-weight-shape derived sparse safetensors written
+ok   wrong nvfp4 packed weight shape rejected naming actual and expected U32 packed shape
+ok   nvfp4 config for wrong-scales-dtype written
+ok   wrong-scales-dtype derived sparse safetensors written
+ok   nvfp4 scales dtype F32 rejected naming tensor and expected U8 FP8 E4M3FN group scale bytes
+ok   nvfp4 config for wrong-weight-dtype written
+ok   wrong-weight-dtype derived sparse safetensors written
+ok   non-U32 nvfp4 packed weight dtype rejected naming tensor and expected U32
+ok   nvfp4 config for unexpected-biases written
+ok   unexpected-biases derived sparse safetensors written
+ok   unexpected .biases tensor on nvfp4 module rejected naming tensor and no-biases rule
+ok   nvfp4 config for unexpected-global-scale written
+ok   unexpected-global-scale derived sparse safetensors written
+ok   unexpected .global_scale tensor without config global_scale=true rejected naming tensor
+ok   nvfp4 per-module global_scale config for wrong dtype written
+ok   wrong-global-scale-dtype derived sparse safetensors written
+ok   non-F32 global_scale tensor rejected naming tensor and expected F32 scalar
+ok   nvfp4 per-module global_scale config for wrong shape written
+ok   wrong-global-scale-shape derived sparse safetensors written
+ok   non-scalar global_scale shape [1] rejected naming tensor and expected [] scalar
+ok   nvfp4 per-module global_scale config for NaN value written
+ok   NaN global_scale derived sparse safetensors written
+ok   non-finite NaN global_scale value rejected naming tensor
+ok   nvfp4 per-module global_scale config for zero value written
+ok   zero global_scale derived sparse safetensors written
+ok   zero global_scale value rejected naming tensor as non-positive
+ok   nvfp4 config for E4M3FN NaN 0x7F written
+ok   invalid E4M3FN 0x7F scale derived sparse safetensors written
+ok   E4M3FN 0x7F NaN scale encoding rejected naming module, scales tensor and row/group
+ok   nvfp4 config for E4M3FN NaN 0xFF written
+ok   invalid E4M3FN 0xFF scale derived sparse safetensors written
+ok   E4M3FN 0xFF NaN scale encoding rejected naming module, scales tensor and row/group
+
+66 checks, 0 failures

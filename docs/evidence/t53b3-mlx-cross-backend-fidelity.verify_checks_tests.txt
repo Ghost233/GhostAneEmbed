@@ -1,0 +1,24 @@
+test_gemma_report_audit_matches_stored_t18b_fixture (__main__.AuditTests) ... ok
+test_wemm_manifest_audit_matches_stored_t53b2_fixture (__main__.AuditTests) ... ok
+test_cosine_and_norm (__main__.CoreMathTests) ... ok
+test_gemma_quantizable_modules_count_and_endpoints (__main__.CoreMathTests) ... ok
+test_wemm_quantizable_modules_follow_layer_types (__main__.CoreMathTests) ... ok
+test_each_invariant_failure_is_detected (__main__.EvaluateTests) ... ok
+test_official_cosine_below_gate_is_only_recorded (__main__.EvaluateTests) ... ok
+test_valid_reply_passes_and_records_official_cosine (__main__.EvaluateTests) ... ok
+test_wemm_embedding_fields_checked (__main__.EvaluateTests) ... ok
+test_cache_key_formulas_match_stored_fixtures (__main__.MetadataTests) ... ok
+test_gemma_preimage_matches_t18b_fixture (__main__.MetadataTests) ... ok
+test_weight_conversion_routes (__main__.MetadataTests) ... ok
+test_weight_source_aggregate_matches_t18b_fixture (__main__.MetadataTests) ... ok
+test_wemm_preimage_matches_t53b2_fixture (__main__.MetadataTests) ... ok
+test_gemma_mixed_plan (__main__.PlanTests) ... ok
+test_invalid_rule_rejected (__main__.PlanTests) ... ok
+test_mxfp_and_affine_mixed_classification (__main__.PlanTests) ... ok
+test_uniform_classification_and_global_scale (__main__.PlanTests) ... ok
+test_wemm_mixed_plan (__main__.PlanTests) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 0.054s
+
+OK

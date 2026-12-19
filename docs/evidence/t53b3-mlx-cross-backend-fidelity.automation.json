@@ -1,0 +1,97 @@
+{
+  "rejections": {
+    "gemma-affine-rejections": {
+      "checks": 29,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.gemma-affine.rejections.txt",
+      "pass": true
+    },
+    "gemma-mxfp-rejections": {
+      "checks": 58,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.gemma-mxfp.rejections.txt",
+      "pass": true
+    },
+    "gemma-nvfp4-rejections": {
+      "checks": 66,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.gemma-nvfp4.rejections.txt",
+      "pass": true
+    },
+    "wemm-affine-rejections": {
+      "checks": 39,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.wemm-affine.rejections.txt",
+      "pass": true
+    },
+    "wemm-mxfp-rejections": {
+      "checks": 87,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.wemm-mxfp.rejections.txt",
+      "pass": true
+    },
+    "wemm-nvfp4-rejections": {
+      "checks": 97,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.wemm-nvfp4.rejections.txt",
+      "pass": true
+    }
+  },
+  "tests": {
+    "verify_checks_tests": {
+      "checks": 19,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.verify_checks_tests.txt",
+      "pass": true
+    },
+    "gemma_mlx_converter_tests": {
+      "checks": 108,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.gemma_mlx_converter_tests.txt",
+      "pass": true
+    },
+    "model_metadata_tests": {
+      "checks": 154,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.model_metadata_tests.txt",
+      "pass": true
+    },
+    "ane_quant_tests": {
+      "checks": 196,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.ane_quant_tests.txt",
+      "pass": true
+    },
+    "wemm_mlx_source_tests": {
+      "checks": 94,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.wemm_mlx_source_tests.txt",
+      "pass": true
+    },
+    "wemm_mlx_mxfp_source_tests": {
+      "checks": 70,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.wemm_mlx_mxfp_source_tests.txt",
+      "pass": true
+    },
+    "wemm_mlx_nvfp4_source_tests": {
+      "checks": 93,
+      "failures": 0,
+      "exit_code": 0,
+      "log": "t53b3-mlx-cross-backend-fidelity.wemm_mlx_nvfp4_source_tests.txt",
+      "pass": true
+    }
+  }
+}
