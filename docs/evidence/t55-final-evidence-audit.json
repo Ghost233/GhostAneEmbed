@@ -1,0 +1,2599 @@
+{
+  "schema": "ghostane-embed-t55-final-evidence-audit/v1",
+  "issue": 89,
+  "parent_issue": 13,
+  "total_tree": "tree-612fa460725aa93b",
+  "task": "issue-89",
+  "branch": "issue/89-t55-final-evidence-audit",
+  "head_short": "f607b69",
+  "audit_date": "2026-12-20",
+  "status": "OPEN / NOT FULLY ACCEPTED",
+  "method": "只读静态证据审计：文档、JSON 与小脚本；未启动引擎、ane_trace、模型权重加载或 >10GB 作业；未补任何开发、未改生产代码。",
+  "hard_constraints": {
+    "no_fp32_level_validation": true,
+    "excluded_gt_10gb_jobs": true,
+    "no_runtime_or_model_weight_loading": true,
+    "no_new_development": true,
+    "no_substitute_for_per_model_real_tests": true
+  },
+  "open_issues": [
+    {
+      "number": 67,
+      "ticket": "T51",
+      "title": "WeMM 9B 独立验收",
+      "state": "OPEN",
+      "model": "wemm-embedding-9b",
+      "reason": "缺真实服务文本与图文验收、独立签名/维度/设备、视觉结果和独立参考向量；T54j 仅离线预处理/前端准备，不能复用 Omni-9B 结论。",
+      "missing": [
+        "真实 CLI/HTTP 服务与冷/热缓存",
+        "官方 CPU 参考向量（文本/图文）",
+        "MRL、拒绝/恢复、性能/内存、ANE 归属",
+        "T54j 视频真实联验（另 #88）"
+      ],
+      "evidence": [
+        "t54j"
+      ]
+    },
+    {
+      "number": 70,
+      "ticket": "T52c",
+      "title": "Omni 9B 媒体适配",
+      "state": "OPEN",
+      "model": "wemm-embedding-omni-9b",
+      "reason": "离线配置/预处理与真实服务功能、几何、懒加载、拒绝恢复、ioreg 通过；但质量只对官方 CPU BF16 诊断参考 14/24 行≥0.999、10/24 行<0.999，all_pass=false、脚本 exit 1。最终 0.999 门禁须官方 CPU FP32 全模型参考复验。",
+      "missing": [
+        "完整官方 CPU FP32 全模型参考",
+        "最终 FP32 门禁下图像/音频/交错逐项质量与 MRL 复验",
+        "失败行回归（wide image 低维/4096、asymmetric、large-wide、audio tone/text/middle/boundary、interleave）"
+      ],
+      "evidence": [
+        "t52c"
+      ]
+    },
+    {
+      "number": 84,
+      "ticket": "T54f",
+      "title": "Omni 5B 视频联验",
+      "state": "OPEN",
+      "model": "wemm-embedding-omni-5b",
+      "reason": "仅离线候选：已修复 5B joint video-audio 预算/分组并完成 processor-only preflight、原生模板/token/MRoPE 对拍、单测；未运行完整官方 5B CPU FP32 参考，未启动真实 ghost-ane-embed，未采 MRL/拒绝/恢复/延迟/内存/ANE。",
+      "missing": [
+        "官方 5B FP32 参考（7纯视频+5联合）",
+        "真实服务与性能/内存/ANE/ioreg",
+        "同片有/无音轨单向量与预算门禁"
+      ],
+      "evidence": [
+        "t54f"
+      ]
+    },
+    {
+      "number": 85,
+      "ticket": "T54g",
+      "title": "Omni 9B 视频联验",
+      "state": "OPEN",
+      "model": "wemm-embedding-omni-9b",
+      "reason": "仅离线候选：processor-only preflight、native ids/MRoPE/NFC 对拍、CPU 解码与规划单测通过；未生成约38GB官方 CPU FP32 参考，未启动真实服务或 ane_trace，无余弦/单向量/性能证据。",
+      "missing": [
+        "完整 9B 官方 FP32 参考（7纯视频+5联合）",
+        "真实服务、MRL 7维、拒绝/恢复",
+        "性能/内存/ANE"
+      ],
+      "evidence": [
+        "t54g"
+      ]
+    },
+    {
+      "number": 88,
+      "ticket": "T54j",
+      "title": "WeMM 9B 无音频视频",
+      "state": "OPEN",
+      "model": "wemm-embedding-9b",
+      "reason": "仅轻量离线准备：AutoProcessor-only 探针、原生前端 63 checks、配置/视频单测；未运行完整官方 CPU FP32 参考（约36GB FP32 权重），未启动真实服务，无 MRL/拒绝/恢复/性能/ANE。",
+      "missing": [
+        "官方 9B 无音频版 CPU FP32 参考（8视频+4图文）",
+        "真实服务与无音频拒绝/恢复",
+        "MRL 7维与 ANE/性能记录"
+      ],
+      "evidence": [
+        "t54j"
+      ]
+    }
+  ],
+  "open_issue_89": "本汇总单自身 OPEN；不关闭任何开放工单，不以汇总代替逐款实测。",
+  "evidence_index": {
+    "t03": [
+      "docs/evidence/t03-gemma-single-embedding.md",
+      "docs/evidence/t03-gemma-single-embedding.json"
+    ],
+    "t06": [
+      "docs/evidence/t06-dimensions-signature.md",
+      "docs/evidence/t06-dimensions-signature.json"
+    ],
+    "t07": [
+      "docs/evidence/t07-long-text-truncation.md",
+      "docs/evidence/t07-long-text-truncation.json"
+    ],
+    "t08": [
+      "docs/evidence/t08-batch-text-isolation.md",
+      "docs/evidence/t08-batch-text-isolation.json"
+    ],
+    "t14": [
+      "docs/evidence/t14-gemma-raw-convert.md",
+      "docs/evidence/t14-gemma-raw-convert.json"
+    ],
+    "t15": [
+      "docs/evidence/t15-gguf-high-precision.md"
+    ],
+    "t16a": [
+      "docs/evidence/t16a-gguf-q8-0.md"
+    ],
+    "t16b": [
+      "docs/evidence/t16b-gguf-k-quant.md",
+      "docs/evidence/t16b-gguf-k-quant.json"
+    ],
+    "t16c": [
+      "docs/evidence/t16c-ud-mixed-precision.md",
+      "docs/evidence/t16c-ud-mixed-precision.json"
+    ],
+    "t17": [
+      "docs/evidence/t17-mlx-affine-import.md"
+    ],
+    "t18a": [
+      "docs/evidence/t18a-mlx-mxfp-import.md"
+    ],
+    "t18b": [
+      "docs/evidence/t18b-mlx-nvfp4-import.md"
+    ],
+    "t23": [
+      "docs/evidence/t23-wemm-0.9b-text-service.md"
+    ],
+    "t24": [
+      "docs/evidence/t24-wemm-long-context.md",
+      "docs/evidence/t24-wemm-long-context.json",
+      "docs/evidence/t24-wemm-long-context.external-verification.md"
+    ],
+    "t25a": [
+      "docs/evidence/t25a-wemm-task-semantics.md"
+    ],
+    "t25b": [
+      "docs/evidence/t25b-wemm-dim-signature.md"
+    ],
+    "t25c": [
+      "docs/evidence/t25c-wemm-batch-isolation.md"
+    ],
+    "t25d": [
+      "docs/evidence/t25d-wemm-batch-retrieval.md"
+    ],
+    "t26": [
+      "docs/evidence/t26-wemm-gguf-text-pack.md"
+    ],
+    "t27": [
+      "docs/evidence/t27-wemm-mlx-text-pack.md"
+    ],
+    "t28": [
+      "docs/evidence/t28-original-fp16.md"
+    ],
+    "t29a": [
+      "docs/evidence/t29a-coreml-w8a16.md",
+      "docs/evidence/t29a-coreml-w8a16.json"
+    ],
+    "t29b": [
+      "docs/evidence/t29b-wemm-w8a16.md"
+    ],
+    "t30a": [
+      "docs/evidence/t30a-coreml-w8a8.md"
+    ],
+    "t30b": [
+      "docs/evidence/t30b-wemm-w8a8.md"
+    ],
+    "t31a": [
+      "docs/evidence/t31a-coreml-w4a16.md",
+      "docs/evidence/t31a-coreml-w4a16.json"
+    ],
+    "t31b": [
+      "docs/evidence/t31b-wemm-w4a16.md"
+    ],
+    "t34": [
+      "docs/evidence/t34-gemma-vision-text.md"
+    ],
+    "t35": [
+      "docs/evidence/t35-multi-image-interleaved.md"
+    ],
+    "t36": [
+      "docs/evidence/t36-gemma-audio-tower.md"
+    ],
+    "t37": [
+      "docs/evidence/t37-gemma-video.md",
+      "docs/evidence/t37-gemma-video.json"
+    ],
+    "t38": [
+      "docs/evidence/t38-shared-media-context.md"
+    ],
+    "t39a": [
+      "docs/evidence/t39a-preload-modality-towers.md"
+    ],
+    "t40": [
+      "docs/evidence/t40-wemm-vision.md"
+    ],
+    "t41": [
+      "docs/evidence/t41-wemm-audio-omni.md"
+    ],
+    "t42": [
+      "docs/evidence/t42-wemm-video-omni.md"
+    ],
+    "t43a": [
+      "docs/evidence/t43a-wemm-video-audio-switch.md"
+    ],
+    "t43b": [
+      "docs/evidence/t43b-wemm-omni-interleave.md"
+    ],
+    "t44a": [
+      "docs/evidence/t44a-wemm-gguf-vision.md",
+      "docs/evidence/t44a-wemm-gguf-vision.json"
+    ],
+    "t44b": [
+      "docs/evidence/t44b-wemm-gguf-audio.md"
+    ],
+    "t45a": [
+      "docs/evidence/t45a-gemma-vision-auto-convert.md"
+    ],
+    "t45b": [
+      "docs/evidence/t45b-gemma-audio-auto-convert.md"
+    ],
+    "t46": [
+      "docs/evidence/t46-omni-3b-text.md",
+      "docs/evidence/t46-omni-3b-text.json"
+    ],
+    "t47": [
+      "docs/evidence/t47-omni-5b-text.md",
+      "docs/evidence/t47-omni-5b-text.json"
+    ],
+    "t48": [
+      "docs/evidence/t48-omni-9b-text.md",
+      "docs/evidence/t48-omni-9b-text.json",
+      "docs/evidence/t48-omni-9b-text.first-run-tokenizer-failure.md"
+    ],
+    "t49": [
+      "docs/evidence/t49-wemm-2b.md",
+      "docs/evidence/t49-wemm-2b.json"
+    ],
+    "t50": [
+      "docs/evidence/t50-wemm-4b.md",
+      "docs/evidence/t50-wemm-4b.json",
+      "docs/evidence/t50-wemm-4b.placeholder-audit.json"
+    ],
+    "t52a": [
+      "docs/evidence/t52a-omni-3b-media.md",
+      "docs/evidence/t52a-omni-3b-media.json"
+    ],
+    "t52b": [
+      "docs/evidence/t52b-omni-5b-media.md",
+      "docs/evidence/t52b-omni-5b-media.json"
+    ],
+    "t52c": [
+      "docs/evidence/t52c-omni-9b-media.md",
+      "docs/evidence/t52c-omni-9b-media.json"
+    ],
+    "t53a": [
+      "docs/evidence/t53a-gguf-cross-backend-fidelity.md",
+      "docs/evidence/t53a-gguf-cross-backend-fidelity.mainline-applicability.md"
+    ],
+    "t53b1": [
+      "docs/evidence/t53b1-wemm-mxfp-import.md"
+    ],
+    "t53b2": [
+      "docs/evidence/t53b2-wemm-nvfp4-import.md"
+    ],
+    "t53b3": [
+      "docs/evidence/t53b3-mlx-cross-backend-fidelity.md",
+      "docs/evidence/t53b3-mlx-cross-backend-fidelity.json"
+    ],
+    "t53c": [
+      "docs/evidence/t53c-coreml-auto-quant.md",
+      "docs/evidence/t53c-coreml-auto-quant.json"
+    ],
+    "t53d": [
+      "docs/evidence/t53d-wemm-auto.md",
+      "docs/evidence/t53d-wemm-auto.json"
+    ],
+    "t54a1": [
+      "docs/evidence/t54a1-interleaved-order-offline-limits.md"
+    ],
+    "t54a2": [
+      "docs/evidence/t54a2-cross-model-media-context.md"
+    ],
+    "t54b": [
+      "docs/evidence/t54b-wemm-gguf-companion.md"
+    ],
+    "t54c1": [
+      "docs/evidence/t54c1-gemma-gguf-media.md"
+    ],
+    "t54c2": [
+      "docs/evidence/t54c2-gemma-mlx-multitower.md"
+    ],
+    "t54d": [
+      "docs/evidence/t54d-modality-tower-reload.md"
+    ],
+    "t54e": [
+      "docs/evidence/t54e-omni-3b-video.md",
+      "docs/evidence/t54e-omni-3b-video.candidate.json",
+      "docs/evidence/t54e-omni-3b-video.candidate.compare.json"
+    ],
+    "t54f": [
+      "docs/evidence/t54f-omni-5b-video.md",
+      "docs/evidence/t54f-omni-5b-video.preflight-geometry.json",
+      "docs/evidence/t54f-omni-5b-video.offline-regression.txt"
+    ],
+    "t54g": [
+      "docs/evidence/t54g-omni-9b-video.md",
+      "docs/evidence/t54g-omni-9b-video.preflight-geometry.json",
+      "docs/evidence/t54g-omni-9b-video.offline-regression.txt"
+    ],
+    "t54h": [
+      "docs/evidence/t54h-wemm-2b-video.md",
+      "docs/evidence/t54h-wemm-2b-video.json",
+      "docs/evidence/t54h-wemm-2b-video.compare.json"
+    ],
+    "t54i": [
+      "docs/evidence/t54i-wemm-4b-video.md",
+      "docs/evidence/t54i-wemm-4b-video.json",
+      "docs/evidence/t54i-wemm-4b-video.compare.json"
+    ],
+    "t54j": [
+      "docs/evidence/t54j-wemm-9b-video.md",
+      "docs/evidence/t54j-wemm-9b-video.processor-probe.txt",
+      "docs/evidence/t54j-wemm-9b-video.offline-frontend.txt",
+      "docs/evidence/t54j-wemm-9b-video.offline-config-unit.txt",
+      "docs/evidence/t54j-wemm-9b-video.offline-video-unit.txt"
+    ]
+  },
+  "models": [
+    {
+      "id": "embeddinggemma-2",
+      "display_name": "EmbeddingGemma 2（Gemma 家族）",
+      "family": "Gemma",
+      "source_model": "google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e；兼容预构建包 junmo-k/embeddinggemma-2-ane；派生 GGUF/MLX 源见表",
+      "applicable_modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "declared": {
+        "output_dimensions": 768,
+        "mrl_dimensions": [
+          128,
+          256,
+          512,
+          768
+        ],
+        "max_context": 8192,
+        "length_buckets": [
+          64,
+          128,
+          256,
+          512,
+          768,
+          1024,
+          1280,
+          1536,
+          2048,
+          3072,
+          4096,
+          6144,
+          8192
+        ]
+      },
+      "overall_status": "partial",
+      "profile_matrix": [
+        {
+          "profile": "FP16（original/fp16 实际档位 fp16）",
+          "status": "partial",
+          "effective_profile": "fp16",
+          "scope": "预构建兼容 Core ML 包：文本 13 桶 native 768；图像/音频/视频/混合上下文广泛通过。官方 safetensors/GGUF/MLX：短桶文本与选定媒体通过。",
+          "gaps": [
+            "逐桶逐 MRL 全矩阵不完整：长桶主要 native 768，低维只在短桶/选定媒体实测。",
+            "官方 raw 自动转换的长文本/长视频桶未逐桶验收（T45a 明确 >512 行视频超出其单范围）；GGUF/MLX 未覆盖全部媒体/长桶。"
+          ],
+          "evidence": [
+            "t03",
+            "t06",
+            "t07",
+            "t08",
+            "t14",
+            "t15",
+            "t16b",
+            "t16c",
+            "t17",
+            "t18a",
+            "t18b",
+            "t34",
+            "t35",
+            "t36",
+            "t37",
+            "t38",
+            "t45a",
+            "t45b",
+            "t53a",
+            "t53b3",
+            "t54c1",
+            "t54c2"
+          ]
+        },
+        {
+          "profile": "W8A16",
+          "status": "partial",
+          "effective_profile": "w8a16",
+          "scope": "仅官方高精度 safetensors 文本主干、64-token 短桶、MRL 128/256/512/768（9 用例×4 维）通过；对官方 FP32 最小余弦 0.999654203116 ≥0.995。",
+          "gaps": [
+            "更长桶 128–8192 未实测；图像/音频/视频未覆盖，--mmproj 明确拒绝（仅文本主干）。",
+            "预构建 Core ML/GGUF/MLX/已量化源明确拒绝。"
+          ],
+          "evidence": [
+            "t29a",
+            "t31a",
+            "t53c"
+          ]
+        },
+        {
+          "profile": "W8A8",
+          "status": "partial",
+          "effective_profile": "w8a8",
+          "scope": "仅官方 safetensors 文本主干、64-token 短桶、MRL 128/256/512/768（9×4）通过；对官方 FP32 最小余弦 0.996606041 ≥0.995；校准 t30a-w8a8-v1（57 条语料，margin 1.0/pooled 1.25）。",
+          "gaps": [
+            "更长桶 128–8192 未实测；媒体/--mmproj 不支持。",
+            "预构建/GGUF/MLX/已量化源明确拒绝；冷启动峰值 RSS 含转换/编译，不可外推长序列/媒体。"
+          ],
+          "evidence": [
+            "t30a",
+            "t53c"
+          ]
+        },
+        {
+          "profile": "W4A16",
+          "status": "partial",
+          "effective_profile": "w4a16",
+          "scope": "仅官方 safetensors 文本主干、64-token 短桶、MRL 128/256/512/768（9×4）通过；对同源 CPU FP32 反量化参考最小余弦 0.999984291969 ≥0.995。",
+          "gaps": [
+            "更长桶 128–8192 未实测；媒体/--mmproj 不支持，仅文本主干。",
+            "对未量化官方参考诊断最小余弦 0.909289 <0.999（量化损失记录；按同源反量化门限通过，但不得宣称对官方原模型高保真）。",
+            "预构建/GGUF/MLX/已量化源明确拒绝。"
+          ],
+          "evidence": [
+            "t31a",
+            "t53c"
+          ]
+        }
+      ],
+      "modality_matrix": [
+        {
+          "modality": "text",
+          "status": "partial",
+          "buckets": "13/13 桶上下边界均实测（64/128/256/512/768/1024/1280/1536/2048/3072/4096/6144/8192），fp16 预构建包 native 768，26/26，最小余弦 0.999926665；低精度三档仅短桶 64。",
+          "mrl": "短桶 64：fp16/w8a16/w8a8/w4a16/auto 均覆盖 128/256/512/768；GGUF/MLX 短桶同四维；长桶仅 native 768，未逐桶复验各 MRL 低维。",
+          "gaps": [
+            "缺 13 桶×4 MRL 的完整逐桶逐维实测，尤其长桶低维与低精度长桶。"
+          ],
+          "evidence": [
+            "t06",
+            "t07",
+            "t08",
+            "t14",
+            "t28",
+            "t29a",
+            "t30a",
+            "t31a",
+            "t53a",
+            "t53b3",
+            "t53c"
+          ]
+        },
+        {
+          "modality": "image",
+          "status": "partial",
+          "buckets": "T35 覆盖 embed_512..winl8192 共 10 个多模态桶；T34 短图 embed_512；T38/T54a2 混合；T45a raw 自动转换只验 ≤512 行。",
+          "mrl": "T34 全 7 用例四维；T35 代表用例；T38 10 条混合全四维；T45a 单用例；T54c2 MLX 多塔仅抽测 256。",
+          "gaps": [
+            "10 桶×4 MRL 未逐项全测；raw 自动转换无 1024–8192 图片证据；GGUF/MLX 媒体导入无视频证据。"
+          ],
+          "evidence": [
+            "t34",
+            "t35",
+            "t38",
+            "t45a",
+            "t54a1",
+            "t54a2",
+            "t54c1",
+            "t54c2"
+          ]
+        },
+        {
+          "modality": "audio",
+          "status": "partial",
+          "buckets": "命中 embed_64(24 行纯音频)、embed_128(82 行消息)、embed_512(短音频/音文/混合)、embed_768(533/534 行混合)、winp1536_b512(1304 行图+音+长文本)；T36/T45b 静态 audio_512（≤512 soft tokens，20.48 s）。",
+          "mrl": "T38 10 条混合/单模态全四维；T54a1/a2 主要 768；T36/T45b 仅 768。",
+          "gaps": [
+            "音频专项未覆盖 embed_256/1024/1280/2048/3072/4096/6144/8192；共享上下文最长仅 1536 桶带短音频；长音频静态上限未验。"
+          ],
+          "evidence": [
+            "t36",
+            "t38",
+            "t45b",
+            "t54a1",
+            "t54a2",
+            "t54d"
+          ]
+        },
+        {
+          "modality": "video",
+          "status": "partial",
+          "buckets": "T37 8 例实际命中 embed_512、embed_768、embed_1024、embed_1280、winp1536_b512、winp2048_b512、winl4096_b512；T54a2 276 行；T45a raw 仅 embed_512。",
+          "mrl": "T37 仅 video-short-only 覆盖 128/256/512/768；T45a 同短例四维；其余视频桶仅 native 768。",
+          "gaps": [
+            "未见 winl3072_b512/winl6144_b512/winl8192_b512 视频桶；逐桶×全 MRL 未覆盖；raw 自动转换 >512 行视频未验收。"
+          ],
+          "evidence": [
+            "t37",
+            "t45a",
+            "t54a2"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source": "兼容预构建 Core ML 包（junmo-k/embeddinggemma-2-ane + 视觉/音频包）",
+          "variants": "fp16 多函数文本包 + BF16 外置词表；vision_280/vision_140/audio_512 FP16 ML Program",
+          "profiles": [
+            "original",
+            "fp16"
+          ],
+          "modalities": [
+            "text",
+            "image",
+            "audio",
+            "video"
+          ],
+          "status": "pass_in_tested_scope",
+          "notes": "低精度三档对预构建源明确拒绝（T29a/T30a/T31a/T53c）。",
+          "evidence": [
+            "t03",
+            "t07",
+            "t08",
+            "t34",
+            "t35",
+            "t37",
+            "t38",
+            "t39a",
+            "t45a",
+            "t45b",
+            "t54a1",
+            "t54d"
+          ]
+        },
+        {
+          "source": "官方高精度 safetensors（google/embeddinggemma-2，原生转换）",
+          "variants": "BF16 safetensors；原生生成文本/视觉/音频包",
+          "profiles": [
+            "original",
+            "fp16",
+            "w8a16",
+            "w8a8",
+            "w4a16"
+          ],
+          "modalities": [
+            "text",
+            "image",
+            "audio",
+            "video"
+          ],
+          "status": "partial",
+          "notes": "四档均仅该源可用；文本证据为 64 桶 + MRL 四维；媒体自动转换 fp16 只验短桶（图片/短音频/≤512 行视频）；更长文本桶未见 raw 源专项。",
+          "evidence": [
+            "t14",
+            "t28",
+            "t29a",
+            "t30a",
+            "t31a",
+            "t45a",
+            "t45b",
+            "t53c"
+          ]
+        },
+        {
+          "source": "GGUF",
+          "variants": "F16/BF16/F32、Q8_0、Q2_K–Q6_K、Q4_K_M+Q8_0 混合、UD 混合（IQ4_NL/IQ4_XS/Q4_K/Q6_K/Q8_0）；T53a 代表正式源 8 个；T54c1 BF16/Q8_0 + 视觉/音频 Core ML 包",
+          "profiles": [
+            "original",
+            "fp16"
+          ],
+          "modalities": [
+            "text",
+            "image",
+            "audio"
+          ],
+          "status": "partial",
+          "notes": "文本短桶+MRL 四维通过；T53a 证据采自原候选 614e290…（非主线最终二进制；如发布要求最终哈希需重采）。T54c1 仅 BF16/Q8_0 + 图像/音频配套，未验视频/长桶；低精度源拒绝。",
+          "evidence": [
+            "t15",
+            "t16a",
+            "t16b",
+            "t16c",
+            "t53a",
+            "t54c1"
+          ]
+        },
+        {
+          "source": "MLX 文本包 / MLX 多塔包",
+          "variants": "affine 2/3/4/5/6/8-bit，group 32/64/128 导入单测，真实正式源 T53b3 13 个（含 mixed/MXFP4/MXFP8/NVFP4 global）；T54c2 多塔 3 源（text 4-bit g64；vision/audio affine 或 BF16）",
+          "profiles": [
+            "original",
+            "fp16"
+          ],
+          "modalities": [
+            "text",
+            "image",
+            "audio"
+          ],
+          "status": "partial",
+          "notes": "文本短桶+四维 MRL 对同源反量化 ≥0.995；T53b3 整体 min 0.999392344。多塔仅图像/音频短桶，抽测 MRL 256，未验视频/长桶；低精度档拒绝。",
+          "evidence": [
+            "t17",
+            "t18a",
+            "t18b",
+            "t53b3",
+            "t54c2"
+          ]
+        }
+      ],
+      "performance": [
+        {
+          "scope": "fp16 预构建文本短桶（T08）",
+          "reference": "官方 FP32",
+          "metrics": {
+            "single_p50_ms": 4.1,
+            "single_p95_ms": 4.495,
+            "single_p99_ms": 4.781,
+            "batch_9x100_p50_ms": 34.782,
+            "batch_effective_vectors_per_s": 257.7,
+            "peak_rss_mib": 915.08,
+            "physical_footprint_mib": 242.35
+          },
+          "evidence": [
+            "t08"
+          ]
+        },
+        {
+          "scope": "fp16 预构建文本 13 桶（T07）",
+          "reference": "官方 FP32",
+          "metrics": {
+            "embed_64_hot_median_ms": 4.459,
+            "winl8192_b512_hot_median_ms": 1075.13,
+            "winl8192_upper_first_request_ms": 3626.215,
+            "peak_rss_kib": 1712880,
+            "ane_ioreg": "真实进程命中"
+          },
+          "evidence": [
+            "t07"
+          ]
+        },
+        {
+          "scope": "官方 safetensors 四档文本短桶（T29a/T30a/T31a；各自口径，非同一轮统一基准）",
+          "reference": "fp16/W8A16/W8A8 官方≥0.995；W4A16 同源反量化≥0.995",
+          "metrics": {
+            "fp16_p50_ms_T31a": 4.206,
+            "fp16_batch_vectors_s_T31a": 265.615,
+            "w8a16_p50_ms_T29a": 4.046,
+            "w8a16_batch_vectors_s_T29a": 267.627,
+            "w8a8_p50_ms_T30a": 4.49,
+            "w8a8_batch_vectors_s_T30a": 247.871,
+            "w4a16_p50_ms_T31a": 3.912,
+            "w4a16_batch_vectors_s_T31a": 293.39,
+            "peak_rss_kib_w8a16_T29a": 320816,
+            "peak_rss_kib_w8a8_T30a_cold": 1307456,
+            "peak_rss_kib_w4a16_T31a": 323184,
+            "ane_ioreg": "各档真实进程命中；compute plan neural_engine weight=1.0"
+          },
+          "evidence": [
+            "t29a",
+            "t30a",
+            "t31a"
+          ]
+        },
+        {
+          "scope": "fp16 媒体/重载（T37/T39a/T45b/T54d）",
+          "reference": "官方 FP32",
+          "metrics": {
+            "video_cold_first_ms": 213638.004,
+            "video_warm_first_ms": 38842.45,
+            "video_warm_short_p50_ms": 336.735,
+            "video_long_3938_rows_ms": 4376.636,
+            "cached_audio_hot_p50_ms": 90.402,
+            "T39a_preload_warm_first_image_ms": 445.3,
+            "T39a_preload_warm_first_audio_ms": 124.8
+          },
+          "evidence": [
+            "t37",
+            "t39a",
+            "t45b",
+            "t54d"
+          ]
+        }
+      ],
+      "gaps": [
+        "W8A16/W8A8/W4A16 只在官方高精度 safetensors 的文本 64-token 短桶+MRL 128/256/512/768 有质量/性能记录；12 个更长桶与所有媒体未覆盖（--mmproj 明确拒绝）；预构建/GGUF/MLX/已量化源对低精度明确拒绝。",
+        "全系列逐桶逐维不完整：13 文本桶仅 fp16 native 768 全测；MRL 低维主要短桶/少量媒体抽样；音频缺 256/1024/1280/2048/3072/4096/6144/8192，视频缺 3072/6144/8192，raw 图像长桶未验。",
+        "官方 raw 自动转换媒体只验短桶（≤512 行）；GGUF/MLX 配套媒体只覆盖图像/音频短用例，未验视频/长桶；T53a GGUF 证据为原候选二进制的风险需最终主线二进制复采确认。",
+        "源量化偏差/诊断低余弦保留：W4A16 对未量化官方诊断 min 0.909289；源量化 GGUF/MLX 对官方高精余弦低只记录，不代替同源反量化门限，也不能外推对官方原模型无损。"
+      ],
+      "return_to": [
+        "低精度长桶/媒体缺口 → #38 T29a、#40 T30a、#42 T31a、#75 T53c",
+        "逐桶逐 MRL 与媒体长桶/来源补齐 → #8 T07、#46 T34、#49 T37、#50 T38、#60 T45a、#61 T45b、#80 T54c1、#81 T54c2",
+        "T53a 最终主线复采 → #71 T53a"
+      ]
+    },
+    {
+      "id": "wemm-embedding-omni-0.9b",
+      "display_name": "WeMM-Embedding-Omni-0.9B",
+      "family": "WeMM",
+      "source_model": "tencent/WeMM-Embedding-Omni-0.9B @ 027287f57de3d701f73361bfd35a141c997ebd81；派生 GGUF/MLX 见来源表",
+      "applicable_modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "declared": {
+        "output_dimensions": 1024,
+        "mrl_dimensions": [
+          64,
+          128,
+          256,
+          512,
+          1024
+        ],
+        "max_context": 32768,
+        "length_buckets": "固定 64-token 空间桶 + 64-token 状态分块（不暴露 Gemma 多函数桶）",
+        "tested_lengths": [
+          64,
+          65,
+          512,
+          2048,
+          8192,
+          32768
+        ]
+      },
+      "overall_status": "partial",
+      "profile_matrix": [
+        {
+          "profile": "FP16（original/fp16 → ane-fp16+cpu-fp32）",
+          "status": "partial",
+          "effective_profile": "ane-fp16+cpu-fp32",
+          "scope": "文本原始 BF16 与 GGUF/MLX 通过；T24 原始路径覆盖 64/65/512/2048/8192/32768 × 五维全矩阵（min 0.999716493）。媒体原 BF16 四模态与 GGUF 配套（视觉/音频/视频）均有通过记录。",
+          "gaps": [
+            "媒体 MRL 主要视频/联合/交错首用例及 GGUF 代表用例抽测；独立图像/音频全 MRL 未系统覆盖。",
+            "媒体长序列仅有限样例（多数≤872 tokens，长文本+媒体 1304 行）；无 32768 满载媒体。"
+          ],
+          "evidence": [
+            "t23",
+            "t24",
+            "t25b",
+            "t26",
+            "t27",
+            "t40",
+            "t41",
+            "t42",
+            "t43a",
+            "t43b",
+            "t44a",
+            "t44b",
+            "t53a",
+            "t53b1",
+            "t53b2",
+            "t53b3",
+            "t54a1",
+            "t54a2",
+            "t54b",
+            "t54d"
+          ]
+        },
+        {
+          "profile": "W8A16",
+          "status": "partial",
+          "effective_profile": "ane-w8a16+cpu-fp32",
+          "scope": "原始 BF16 safetensors 文本短桶：T53d 3 文本×5 MRL 15/15，min 0.999451447 ≥0.995；p50 35.399 ms，批量 19.040 vectors/s，RSS 2084.8 MB。",
+          "gaps": [
+            "长序列 512/2048/8192/32768 无质量/性能记录；媒体仅 T29b HTTP smoke（200/有限/归一化，24层192 kernels），未测对官方参考的媒体余弦，不算媒体质量通过。",
+            "GGUF/MLX/已量化源无低精度档记录；T53d 范围只覆盖 BF16 safetensors+64 桶。"
+          ],
+          "evidence": [
+            "t29b",
+            "t53d"
+          ]
+        },
+        {
+          "profile": "W8A8",
+          "status": "partial",
+          "effective_profile": "ane-w8a8+cpu-fp32",
+          "scope": "原始 BF16 safetensors 文本短桶：T53d 15/15，min 0.998841885 ≥0.995；p50 58.724 ms，批量 12.379 vectors/s，RSS 2207.6 MB。校准 wemm-w8a8-cal-v2（19 条，margin 1.25）。",
+          "gaps": [
+            "长序列与媒体质量未测（T30b 仅 HTTP smoke）；校准表只匹配 0.9B 布局，其他 WeMM 型号 w8a8 被拒绝。",
+            "GGUF/MLX/已量化源无低精度档记录。"
+          ],
+          "evidence": [
+            "t30b",
+            "t53d"
+          ]
+        },
+        {
+          "profile": "W4A16",
+          "status": "partial",
+          "effective_profile": "ane-w4a16+cpu-fp32",
+          "scope": "原始 BF16 safetensors 文本短桶：T53d 15/15，对同源 CPU FP32 反量化 min 0.999981452 ≥0.995；p50 34.973 ms，批量 15.646 vectors/s，RSS 2220.0 MB。",
+          "gaps": [
+            "长序列与媒体质量未测（T31b 仅 HTTP smoke）；GGUF/MLX 无低精度记录。",
+            "实现为 per-output-channel int4（96 核，fp16 激活）非分组 block32，不可外推到未验证分组方案。"
+          ],
+          "evidence": [
+            "t31b",
+            "t53d"
+          ]
+        }
+      ],
+      "modality_matrix": [
+        {
+          "modality": "text",
+          "status": "pass",
+          "scope": "原始路径 original/fp16：T24 覆盖 64、65、512、2048、8192、32768；32768 接受、32769 拒绝并恢复；批量/任务语义/MRL 签名通过。低精度三档只覆盖短桶，见档位表。",
+          "buckets": "6 个长度（近似 64/512/2048/8192/32768 边界）全五维；GGUF/MLX 正式源短桶三输入；T53b3 每源 15 向量。",
+          "mrl": "原始 T24 6 长度×[64,128,256,512,1024] 全 30 组通过 min 0.999716493；GGUF/MLX 短桶五维。",
+          "gaps": [
+            "三档量化无长文本；GGUF/MLX 无长序列专项。"
+          ],
+          "evidence": [
+            "t23",
+            "t24",
+            "t25a",
+            "t25b",
+            "t25c",
+            "t25d",
+            "t26",
+            "t27",
+            "t53a",
+            "t53b3"
+          ]
+        },
+        {
+          "modality": "image",
+          "status": "partial",
+          "scope": "原始 BF16 T40 5 用例（含 448 vision tokens/466 rows）；T44a GGUF 文本 Q6_K/BF16 + 视觉 mmproj（官方 f16+f32/Q8_0/Q4_K_M）；T54b GGUF 双配套通过。",
+          "buckets": "短上下文 70–466 rows；无长图/长上下文专项。",
+          "mrl": "T40 原始图像未系统覆盖 MRL（明确不含 T25b MRL）；T44a GGUF 首用例五维；T54b 交错首用例五维。",
+          "gaps": [
+            "独立图像五维 MRL 未全用例；长上下文图/MLX 图配套无证据；低精度主干只有 smoke。"
+          ],
+          "evidence": [
+            "t40",
+            "t44a",
+            "t54b"
+          ]
+        },
+        {
+          "modality": "audio",
+          "status": "partial",
+          "scope": "T41 原始 BF16 9 用例（含 5.0/5.2/10.2/30.2s 分组/多块）；T44b audio.gguf 9 用例；T54b BF16/Q6_K 双配套。CPU FP32 塔在官方特征上 cos=1.000000；T41 服务最小 0.999418283；T44b Q6_K 最小 0.996214118（≥0.995）。",
+          "buckets": "最多 2 chunks/300 pads/30.2s（扩展边界 66s 在视频联合中）；独立音频最大 30.2s。",
+          "mrl": "T41/T44b 未系统覆盖 MRL；T54b MRL 抽测交错首用例非独立音频全维。",
+          "gaps": [
+            "独立音频五维 MRL 未逐用例；MLX 音频配套无证据；低精度主干音频仅 smoke 无质量门禁；更长独立音频未测。"
+          ],
+          "evidence": [
+            "t41",
+            "t44b",
+            "t54b"
+          ]
+        },
+        {
+          "modality": "video",
+          "status": "partial",
+          "scope": "T42 原始无音轨 8 用例；T43a 同片有/无音轨 5 用例（含66s 3 chunks/450t）；T43b 交错 8 用例；T54b GGUF 配套视频开关。服务级原始最小余弦 0.999659993；路径/data URI 逐字节一致。",
+          "buckets": "短视频 18–418 tokens；66s 3 chunks/450 audio tokens；图音文交错 226/545/324 tokens。",
+          "mrl": "T42/T43a/T43b 各只首用例覆盖五维 [64,128,256,512,1024]；其余 native 1024。",
+          "gaps": [
+            "全部视频/联合/交错用例未全 MRL；MLX 视频无证据；低精度三档无视频质量/性能；无 32768 满载视频。"
+          ],
+          "evidence": [
+            "t42",
+            "t43a",
+            "t43b",
+            "t54b"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source": "官方 BF16 safetensors",
+          "variants": "单文件 model.safetensors（文本/视觉/音频同源同文件）",
+          "profiles": [
+            "original",
+            "fp16",
+            "w8a16",
+            "w8a8",
+            "w4a16"
+          ],
+          "modalities": [
+            "text",
+            "image",
+            "audio",
+            "video"
+          ],
+          "status": "partial",
+          "notes": "original/fp16 覆盖文本全长度×MRL与四模态；低精度三档仅文本短桶+可选媒体 smoke。T29b/T30b/T31b/T53d 有真实服务/缓存签名隔离/ANE 归属/性能。",
+          "evidence": [
+            "t24",
+            "t29b",
+            "t30b",
+            "t31b",
+            "t40",
+            "t41",
+            "t42",
+            "t43a",
+            "t43b",
+            "t53d"
+          ]
+        },
+        {
+          "source": "GGUF 文本包 + GGUF 视觉/音频配套",
+          "variants": "官方 Q6_K/Q8_0、generated BF16/F16/Q2_K/Q4_K_M/Q5_K_M；视觉 mmproj 官方 f16+f32、Q8_0、Q4_K_M；音频 audio.gguf f16-gguf",
+          "profiles": [
+            "original",
+            "fp16"
+          ],
+          "modalities": [
+            "text",
+            "image",
+            "audio",
+            "video"
+          ],
+          "status": "partial",
+          "notes": "T26/T53a 文本短桶；T44a/b 单配套；T54b 双配套组合通过（BF16 文本 min 0.999414654；Q6_K min 0.996214118 按≥0.995）。Q4_K_M 视觉对同源反量化通过，对官方基线 0.991–0.994 仅记录源量化偏差。低精度档无记录。",
+          "evidence": [
+            "t26",
+            "t44a",
+            "t44b",
+            "t53a",
+            "t54b"
+          ]
+        },
+        {
+          "source": "MLX 文本包",
+          "variants": "affine 3/4/5/6/8-bit g64+mixed；MXFP4/8+mixed；NVFP4 plain/global_scale+mixed；T53b3 正式 12 源；affine 2-bit 仅诊断、formal 门禁排除",
+          "profiles": [
+            "original",
+            "fp16"
+          ],
+          "modalities": [
+            "text"
+          ],
+          "status": "partial",
+          "notes": "文本短桶+五维 MRL 对同源 CPU FP32 反量化 ≥0.995；正式源全 15/15 向量（整体 min 0.999392344；T53b1 min 0.999857313；T53b2 min 0.999850704）。无媒体配套；低精度档无证据。",
+          "evidence": [
+            "t27",
+            "t53b1",
+            "t53b2",
+            "t53b3"
+          ]
+        }
+      ],
+      "performance": [
+        {
+          "scope": "原始 BF16 文本长/短（T24）",
+          "reference": "官方 PyTorch CPU FP32",
+          "metrics": {
+            "boundary_32768_wall_ms": 289072.619,
+            "median_8192_ms": 38473.394,
+            "median_2048_ms": 9570.522,
+            "median_512_ms": 2047.057,
+            "peak_rss_mb_max": 1293.3,
+            "ane_ioreg": "真实进程命中96条"
+          },
+          "evidence": [
+            "t24"
+          ]
+        },
+        {
+          "scope": "四档文本短桶（T53d 同条件对比）",
+          "reference": "fp16 官方≥0.999；W8/W4 同源或官方≥0.995",
+          "metrics": {
+            "fp16_p50_ms": 38.271,
+            "fp16_batch_vectors_s": 17.665,
+            "fp16_peak_rss_mb": 2079.6,
+            "w8a16_p50_ms": 35.399,
+            "w8a16_batch_vectors_s": 19.04,
+            "w8a16_peak_rss_mb": 2084.8,
+            "w8a8_p50_ms": 58.724,
+            "w8a8_batch_vectors_s": 12.379,
+            "w8a8_peak_rss_mb": 2207.6,
+            "w4a16_p50_ms": 34.973,
+            "w4a16_batch_vectors_s": 15.646,
+            "w4a16_peak_rss_mb": 2220,
+            "ane_layers_kernels": "fp16 24/96；w8a16 24/96；w8a8 24/192；w4a16 24/96"
+          },
+          "evidence": [
+            "t53d",
+            "t53c"
+          ]
+        },
+        {
+          "scope": "媒体原始 BF16（T40/T41/T42/T43a/T43b）",
+          "reference": "官方 PyTorch CPU FP32",
+          "metrics": {
+            "image_p50_ms": "435.1–1087.5；大图3285.0",
+            "audio_single_chunk_p50_ms": "2697.7–3069.96",
+            "audio_30_2s_p50_ms": 5583.99,
+            "video_short_p50_ms": "145.2–369.7",
+            "video_64frame_418tok_p50_ms": 1861.8,
+            "request_peak_rss_mb": 2322.8
+          },
+          "evidence": [
+            "t40",
+            "t41",
+            "t42",
+            "t43a",
+            "t43b"
+          ]
+        }
+      ],
+      "gaps": [
+        "W8A16、W8A8、W4A16 只在原始 BF16 safetensors 文本 64-token 短桶与五维 MRL 有证明；512/2048/8192/32768 与所有媒体对官方参考质量/性能未覆盖，HTTP smoke 不能当质量通过。",
+        "GGUF/MLX/已量化源只有 original/fp16；MLX 只有文本，affine 2-bit 仅诊断不计正式通过。",
+        "媒体 MRL 抽样：独立图、音无全维系统覆盖；视频、联合、交错只有首用例五维；媒体长上下文与 32768 未测。",
+        "T53a GGUF 全量证据为原候选二进制，如发布要求最终主线哈希需重采。"
+      ],
+      "return_to": [
+        "量化档长序列与媒体缺口 → #39 T29b、#41 T30b、#43 T31b、#76 T53d",
+        "媒体 MRL、长上下文、MLX 媒体配套缺口 → #53 T40、#54 T41、#55 T42、#56 T43a、#57 T43b、#36 T27、#72 T53b1、#73 T53b2",
+        "T53a 主线复采 → #71 T53a"
+      ]
+    },
+    {
+      "id": "wemm-embedding-omni-3b",
+      "display_name": "WeMM-Embedding-Omni-3B",
+      "family": "WeMM",
+      "source_model": "tencent/WeMM-Embedding-Omni-3B（只读双 shard safetensors；T46/T52a/T54e）",
+      "applicable_modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "declared": {
+        "output_dimensions": 2048,
+        "mrl_dimensions": [
+          64,
+          128,
+          256,
+          512,
+          1024,
+          2048
+        ],
+        "max_context": 32768,
+        "length_buckets": "固定 64-token 分块至 32768",
+        "tested_lengths": [
+          64,
+          512,
+          2048,
+          8192
+        ],
+        "declared_unverified_boundary": [
+          32768
+        ]
+      },
+      "overall_status": "partial",
+      "profile_matrix": [
+        {
+          "profile": "FP16（original/fp16 → ane-fp16+cpu-fp32）",
+          "status": "partial",
+          "effective_profile": "ane-fp16+cpu-fp32",
+          "scope": "真实服务文本、图像/音频/交错、最终视频候选均通过各自官方参考；文本主干 96 私有 ANE kernel，媒体塔诚实 CPU FP32。",
+          "gaps": [
+            "仅 original/fp16；长桶/媒体仅 native 抽样；32768 只有拒绝测试无接受质量；原始 JPEG 大图失败保留。"
+          ],
+          "evidence": [
+            "t46",
+            "t52a",
+            "t54e",
+            "t54a2"
+          ]
+        },
+        {
+          "profile": "W8A16",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见 3B W8A16 验收记录。",
+          "gaps": [
+            "不能记为通过；退回私有 ANE 档位实施或型号接入项。"
+          ],
+          "evidence": [
+            "t46"
+          ]
+        },
+        {
+          "profile": "W8A8",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "T46 实测 --ane-quant w8a8 exit 1：校准表不匹配（0.9B 1024→8224 不适用 3B 2048→8224），属实现拒绝而非支持。",
+          "gaps": [
+            "3B 无匹配校准或可执行 W8A8。"
+          ],
+          "evidence": [
+            "t46"
+          ]
+        },
+        {
+          "profile": "W4A16",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见 3B W4A16 验收记录。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t46"
+          ]
+        }
+      ],
+      "modality_matrix": [
+        {
+          "modality": "text",
+          "status": "partial",
+          "scope": "T46 11 组通过（短文本3句 + 510/2725/8196 tokens，测试桶 64/512/2048/8192）；超 32768 拒绝 PASS。官方 FP32 最低余弦 0.9997980145；p50 80.55 ms；ANE ioreg与ane_trace。",
+          "buckets": "64/512/2048/8192 native；精确 32768 接受未测（仅 32780 拒绝）。",
+          "mrl": "short_en_weather 覆盖 64..2048 全 6 维；其余长序列仅 native 2048；T54a2 边界主要 2048。",
+          "gaps": [
+            "32768 接受及各维质量未测；未逐桶全 6 维；批量有效吞吐未报告。"
+          ],
+          "evidence": [
+            "t46"
+          ]
+        },
+        {
+          "modality": "image",
+          "status": "partial",
+          "scope": "T52a PNG 主门禁 5 用例 + wide PNG 全 6 维 PASS；其余 native 2048。原始 JPEG wide_landscape_640x240.jpg 对官方 FP32 仅 0.99699–0.99883（六维均小于 0.999，保留 FAIL*）。",
+          "buckets": "70–177 tokens 短上下文（PNG）；大图未见。",
+          "mrl": "wide PNG 全 6 维通过（0.99985426–0.99995808）；其余仅 native 2048。",
+          "gaps": [
+            "原始 JPEG 格式未过 0.999（ImageIO 与 Pillow 归因；主门禁改同帧无损 PNG，不能算 JPEG 通过）；未全用例乘全 MRL。"
+          ],
+          "evidence": [
+            "t52a"
+          ]
+        },
+        {
+          "modality": "audio",
+          "status": "partial",
+          "scope": "T52a 10 行短音、真实语音、音文追加、显式中间、5.2s 边界与图文音交错，对官方 FP32 全部 PASS（最小 audio-explicit-middle 0.99955917）；音频塔 CPU FP32。",
+          "buckets": "162–231 tokens 短上下文。",
+          "mrl": "audio-speech-only 全 6 维；其余仅 native 2048。",
+          "gaps": [
+            "无长音频或 32768；其余音频用例未全 MRL；无其他音频容器系统证据。"
+          ],
+          "evidence": [
+            "t52a"
+          ]
+        },
+        {
+          "modality": "video",
+          "status": "partial",
+          "scope": "T54e 最终候选（stereo 视频音轨修复已合入 #167）：7 纯视频、5 同片联合或仅画面、768 cap 全部真实服务通过，all_passed=true、独立复核失败项为空；原基线 AAC joint 0.99882220 FAIL 保留不覆盖。",
+          "buckets": "7 纯视频 18–418 tokens；5 联合 168–872 tokens（使用 8192 AV 预算）。",
+          "mrl": "18/18 通过：纯视频、联合、仅画面各 1 个代表乘 6 维；其余 native 2048。",
+          "gaps": [
+            "全部视频用例乘 6 维未全测；32768 满载视频未测；低精度档无视频证据。"
+          ],
+          "evidence": [
+            "t54e"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source": "官方 BF16 safetensors",
+          "variants": "双 shard model-00001/00002-of-00002.safetensors（文本/视觉/音频），T46/T52a/T54e 只读",
+          "profiles": [
+            "original",
+            "fp16"
+          ],
+          "modalities": [
+            "text",
+            "image",
+            "audio",
+            "video"
+          ],
+          "status": "partial",
+          "notes": "未见 3B GGUF、MLX 或其他量化源真实服务记录；离线单测的 0.9B GGUF 兼容不等于 3B 来源通过。",
+          "evidence": [
+            "t46",
+            "t52a",
+            "t54e"
+          ]
+        }
+      ],
+      "performance": [
+        {
+          "scope": "original/fp16 文本（T46）",
+          "reference": "官方 CPU FP32",
+          "metrics": {
+            "cold_prepare_ms": 19095.5,
+            "warm_trace_prepare_ms": 13649.3,
+            "short_p50_ms": 80.55,
+            "short_p95_ms": 81.48,
+            "short_p99_ms": 81.67,
+            "tok8196_http_ms": 34535.01,
+            "cold_ready_peak_rss_mb": 3347,
+            "warm_trace_peak_rss_mb": 664.2
+          },
+          "evidence": [
+            "t46"
+          ]
+        },
+        {
+          "scope": "original/fp16 媒体/视频（T52a/T54e）",
+          "reference": "官方 CPU FP32",
+          "metrics": {
+            "image_http_ms_range": "701.4–1977.1",
+            "audio_http_ms_range": "6960.6–8608.7",
+            "vision_load_ms": 895,
+            "audio_load_ms": 2534.9,
+            "media_peak_rss_mb": 8172.2,
+            "video_candidate_ready_s": 10.418,
+            "video_candidate_peak_rss_mb": 8098.3,
+            "video_candidate_joint_max_ms": 23115.3
+          },
+          "evidence": [
+            "t52a",
+            "t54e"
+          ]
+        }
+      ],
+      "gaps": [
+        "仅 FP16/original 有实测；W8A16、W8A8、W4A16 无 3B 通过记录（W8A8 明确校准不匹配被拒绝）。",
+        "文本只有短用例全 MRL，长桶仅 native 2048；32768 接受及质量未测。",
+        "T52a 原始 JPG 大图六维均低于 0.999，主门禁靠无损 PNG；若保留所有格式包含该 JPEG，则此项未通过。",
+        "仅官方 BF16 safetensors 来源；视频 MRL/长上下文为抽样。"
+      ],
+      "return_to": [
+        "文本、32768、逐桶 MRL → #62 T46",
+        "原始 JPEG 失败与图、音全维 MRL → #68 T52a",
+        "视频全用例 MRL 与长上下文 → #83 T54e",
+        "缺失量化档 → 私有 ANE 档位实施项 #39 T29b、#41 T30b、#43 T31b 与 3B 接入项"
+      ]
+    },
+    {
+      "id": "wemm-embedding-omni-5b",
+      "display_name": "WeMM-Embedding-Omni-5B",
+      "family": "WeMM",
+      "source_model": "tencent/WeMM-Embedding-Omni-5B（只读三 shard safetensors；T47/T52b/T54f）",
+      "applicable_modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "declared": {
+        "output_dimensions": 2560,
+        "mrl_dimensions": [
+          64,
+          128,
+          256,
+          512,
+          1024,
+          2560
+        ],
+        "max_context": 32768,
+        "length_buckets": "固定 64-token 分块至 32768",
+        "tested_lengths": [
+          64,
+          512,
+          2048,
+          8192,
+          32768
+        ],
+        "declared_unverified_boundary": [
+          32768
+        ]
+      },
+      "overall_status": "partial",
+      "profile_matrix": [
+        {
+          "profile": "FP16（original/fp16 → ane-fp16+cpu-fp32）",
+          "status": "partial",
+          "effective_profile": "ane-fp16+cpu-fp32",
+          "scope": "文本 T47 通过；媒体 T52b 图像、音频、交错通过；视频 T54f 仅离线候选，真实服务未运行。",
+          "gaps": [
+            "视频真实服务、参考、性能、ANE 全部缺失（#84 开放）；32768 仅有限值与范数；逐桶 MRL 与原始 JPEG 缺口同 3B。"
+          ],
+          "evidence": [
+            "t47",
+            "t52b",
+            "t54f"
+          ]
+        },
+        {
+          "profile": "W8A16",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见 5B W8A16 验收记录。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t47"
+          ]
+        },
+        {
+          "profile": "W8A8",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "T47 --ane-quant w8a8 exit 1：expected 96 calibrated kernels but model layout has 128，明确拒绝。",
+          "gaps": [
+            "无 5B 可执行 W8A8 或匹配校准。"
+          ],
+          "evidence": [
+            "t47"
+          ]
+        },
+        {
+          "profile": "W4A16",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见 5B W4A16 验收记录。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t47"
+          ]
+        }
+      ],
+      "modality_matrix": [
+        {
+          "modality": "text",
+          "status": "partial",
+          "scope": "T47 11 行通过（对应 64/512/2048/8192）；32768 独立热启请求仅验证 HTTP 200、有限值、L2=1.000123，无官方参考余弦、非逐维。官方 FP32 最低原生余弦 0.9995256435（8192）；p50 211.6 ms；ANE ioreg与ane_trace。",
+          "buckets": "64/512/2048/8192 native 全测；32768 接受仅有限、范数、维数；超 32768 拒绝 PASS。",
+          "mrl": "short_en_weather 全 6 维；长序列仅 native 2560；32768 仅 native 有限与范数。",
+          "gaps": [
+            "32768 无余弦或逐维质量；其余长桶未全 MRL；批量有效吞吐未报告。"
+          ],
+          "evidence": [
+            "t47"
+          ]
+        },
+        {
+          "modality": "image",
+          "status": "partial",
+          "scope": "T52b 主门禁 PNG 5 图/图文及大图 448 tokens（454 rows）；额外 6 维 MRL 在 wide PNG。PNG 全部 PASS。原始 JPG wide_landscape_640x240.jpg 余弦 0.99639549 小于 0.999，保留 FAIL*；原始 WebP 通过。",
+          "buckets": "70–454 tokens 短上下文。",
+          "mrl": "wide PNG 覆盖 64/128/256/512/1024/2560 全 6 维（0.99979474–0.99991235）；其余 native 2560。",
+          "gaps": [
+            "原始 JPEG 未通过 0.999；全用例乘全 MRL 未覆盖。"
+          ],
+          "evidence": [
+            "t52b"
+          ]
+        },
+        {
+          "modality": "audio",
+          "status": "partial",
+          "scope": "T52b 音频 11 行含短音、真实语音、多块 30.2s（600 audio tokens/653 prompt tokens）与 5.2s 分组边界；均短上下文。官方 FP32 全部 PASS，最小约 0.99947884；音频塔 CPU FP32。",
+          "buckets": "最多 2 chunks/600 audio tokens/30.2s。",
+          "mrl": "audio-speech-only 全 6 维；其余仅 native 2560。",
+          "gaps": [
+            "无长音频或 32768 媒体；其余音频用例未全 MRL；低精度主干音频质量无记录。"
+          ],
+          "evidence": [
+            "t52b"
+          ]
+        },
+        {
+          "modality": "video",
+          "status": "offline_only",
+          "scope": "T54f 仅离线：修复 5B joint video-audio 预算（0.1 s/300 tokens per chunk）与分组，7 纯视频与 5 联合 processor-only preflight、12/12 原生模板/token/MRoPE 对拍、单测与真实解码回归通过。PARTIAL：未运行完整 5B 官方 CPU FP32 参考，未启动真实 ghost-ane-embed，未采 ANE、性能、内存；报告明确不得据此关闭 #84。",
+          "buckets": "预检 7 纯视频与 5 联合预算/分组，无真实输出。",
+          "mrl": "无真实输出，故无 MRL 实测（声明 6 维）。",
+          "gaps": [
+            "真实视频向量质量、单向量输出、MRL 6 维、拒绝与恢复、延迟、内存、ANE 归属全部待补。"
+          ],
+          "evidence": [
+            "t54f"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source": "官方 BF16 safetensors",
+          "variants": "三 shard model-00001..00003-of-00003.safetensors；T54f 只读静态核对",
+          "profiles": [
+            "original",
+            "fp16"
+          ],
+          "modalities": [
+            "text",
+            "image",
+            "audio",
+            "video"
+          ],
+          "status": "partial",
+          "notes": "仅原始/显式 fp16 有真实服务证据；未见 5B GGUF、MLX 或其他源验收记录。",
+          "evidence": [
+            "t47",
+            "t52b",
+            "t54f"
+          ]
+        }
+      ],
+      "performance": [
+        {
+          "scope": "original/fp16 文本（T47）",
+          "reference": "官方 CPU FP32",
+          "metrics": {
+            "ready_cold_s": 25.354,
+            "ready_warm_s": 18.202,
+            "short_p50_ms": 211.6,
+            "short_p95_ms": 227.02,
+            "short_p99_ms": 227.23,
+            "tok8196_http_ms": 86629.84,
+            "boundary32768_http_ms": 627370.82,
+            "prepare_peak_rss_mb_cold": 9026.2,
+            "prepare_peak_rss_mb_warm": 2179.1,
+            "peak_rss_mb_8196_request": 10083.7,
+            "boundary32768_peak_rss_mb": 4879.8
+          },
+          "evidence": [
+            "t47"
+          ]
+        },
+        {
+          "scope": "original/fp16 媒体（T52b）",
+          "reference": "官方 CPU FP32",
+          "metrics": {
+            "ready_warm_s": 30.71,
+            "image_http_p50_ms": 3038.8,
+            "image_http_p95_ms": 8521,
+            "image_max_ms": 12676.1,
+            "audio_http_p50_ms": 10249.1,
+            "audio_long_30_2s_ms": 21671.2,
+            "interleave_ms": 10815.6,
+            "peak_rss_mb": 7396.3
+          },
+          "evidence": [
+            "t52b"
+          ]
+        }
+      ],
+      "gaps": [
+        "视频联验 #84 仍开放：只有离线候选、处理器预检、单测，无官方 FP32 参考向量，无真实服务，无 MRL、拒绝、恢复、性能、ANE 证据。",
+        "W8A16、W8A8、W4A16 无 5B 通过记录（W8A8 明确因校准不匹配被拒绝）；仅 original/fp16。",
+        "文本 32768 只验边界有限值与范数，未验余弦或 MRL；长文本仅 native 2560；原始 JPEG 大图 FAIL*；媒体 MRL 只抽测部分用例。",
+        "仅官方 BF16 safetensors 来源。"
+      ],
+      "return_to": [
+        "视频缺口 → #84 T54f（需大内存/ANE 窗口完成官方参考与真实服务）",
+        "文本 32768 逐维质量 → #63 T47",
+        "原始 JPEG 失败、其余媒体 MRL → #69 T52b",
+        "缺失量化档 → 私有 ANE 档位实施项 #39、#41、#43 与 5B 接入或媒体项"
+      ]
+    },
+    {
+      "id": "wemm-embedding-omni-9b",
+      "display_name": "WeMM-Embedding-Omni-9B",
+      "family": "WeMM",
+      "source_model": "tencent/WeMM-Embedding-Omni-9B（只读四 shard safetensors；T48/T52c/T54g；与无音频 WeMM-Embedding-9B 不同款）",
+      "applicable_modalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "declared": {
+        "output_dimensions": 4096,
+        "mrl_dimensions": [
+          64,
+          128,
+          256,
+          512,
+          1024,
+          2048,
+          4096
+        ],
+        "max_context": 32768,
+        "length_buckets": "固定 64-token 分块至 32768",
+        "tested_lengths": [
+          64,
+          512,
+          2048,
+          8192,
+          32768
+        ],
+        "declared_unverified_boundary": [
+          32768
+        ]
+      },
+      "overall_status": "partial",
+      "profile_matrix": [
+        {
+          "profile": "FP16（original/fp16 → ane-fp16+cpu-fp32）",
+          "status": "partial",
+          "effective_profile": "ane-fp16+cpu-fp32",
+          "scope": "文本主干按官方 FP32 参考 6 个 native 4096 向量通过（最低 0.9991283121）；图像、音频、交错真实服务功能与几何通过，但对官方 BF16 诊断参考 10/24 行低于 0.999，最终 FP32 门禁未跑，all_pass=false；视频无真实服务。",
+          "gaps": [
+            "媒体最终官方 CPU FP32 参考缺失（#70 开放）；视频真实联验缺失（#85 开放）；文本低维仅 BF16 参考通过，未对 FP32 复测；32768 无余弦。"
+          ],
+          "evidence": [
+            "t48",
+            "t52c",
+            "t54g",
+            "t54a2"
+          ]
+        },
+        {
+          "profile": "W8A16",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见 9B W8A16 验收记录。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t48"
+          ]
+        },
+        {
+          "profile": "W8A8",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "T48 --ane-quant w8a8 exit 1，96 vs 128 校准表布局不匹配明确拒绝。",
+          "gaps": [
+            "无 9B 可执行 W8A8 或匹配校准。"
+          ],
+          "evidence": [
+            "t48"
+          ]
+        },
+        {
+          "profile": "W4A16",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见 9B W4A16 验收记录。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t48"
+          ]
+        }
+      ],
+      "modality_matrix": [
+        {
+          "modality": "text",
+          "status": "partial",
+          "scope": "T48 12 组向量：short_en 7 个 MRL 与其余 5 用例 native 4096（512/2048/8192 测试桶）；精确 32768 接受（HTTP 200 有限与范数）与 32769 拒绝恢复通过，但 32768 未做官方参考余弦。首轮 tokenizer 失配已修复并保留失败记录。BF16 参考 11/12 PASS，1 FAIL（len_512_en=0.9988392227）；最终对官方 CPU FP32 六例 PASS（min 0.9991283121），BF16 失败原样保留归因为参考精度差。",
+          "buckets": "64/512/2048/8192 native 全测；32768 接受仅有限与范数；32769 拒绝恢复。",
+          "mrl": "7 维 [64,128,256,512,1024,2048,4096] 对官方 BF16 short_en 全通过；对应官方 FP32 参考已采集但引擎低维未复测（lead 内存约束），只有 native 4096 六例对 FP32 通过。其余长序列仅 native 4096。",
+          "gaps": [
+            "MRL 低维缺 engine 对 FP32 实测（只有 BF16 参考，FP32 参考已备未跑）；32768 无余弦或逐维；长桶未全维。"
+          ],
+          "evidence": [
+            "t48"
+          ]
+        },
+        {
+          "modality": "image",
+          "status": "not_accepted",
+          "scope": "T52c 5 PNG 主门禁与 3 原始 JPG/WebP 补充，真实服务 HTTP 200、几何、懒加载、拒绝恢复通过；4096 维。对官方 CPU BF16 诊断参考 14/24 行通过（跨全部媒体），10/24 低于 0.999；图像部分含 wide 1024/2048/4096、asymmetric、large-wide 失败；原始 JPG/WebP 补充也有失败。完整 FP32 参考未跑。",
+          "buckets": "73/179/105/90/457 tokens 等短上下文。",
+          "mrl": "仅 wide image-text 7 维（诊断 BF16）与部分用例；其余 native 4096。",
+          "gaps": [
+            "最终官方 CPU FP32 参考未运行，不能判定通过；#70 开放。"
+          ],
+          "evidence": [
+            "t52c"
+          ]
+        },
+        {
+          "modality": "audio",
+          "status": "not_accepted",
+          "scope": "T52c 6 音频与音频交错用例，真实服务 HTTP 200、有限、几何、分组通过；2 chunks/30.2s 有覆盖。BF16 诊断下 tone、audio-text、audio-explicit-middle、boundary-5.2s 等 4096 维低于 0.999；两例 30.2s 与 speech 低维通过。最终 FP32 未跑。",
+          "buckets": "315/320/321/656 tokens；最多 2 chunks/30.2s。",
+          "mrl": "audio-speech-only 7 维诊断 BF16；其余 native 4096。",
+          "gaps": [
+            "最终官方 FP32 质量门禁未完成；其余低精度或长音频组合未测。"
+          ],
+          "evidence": [
+            "t52c"
+          ]
+        },
+        {
+          "modality": "video",
+          "status": "offline_only",
+          "scope": "T54g PARTIAL 离线：7 纯视频与 5 同片音视频官方 AutoProcessor preflight 通过；原生 ids/MRoPE/NFC 12/12 对拍；真实 CPU 解码与规划 37 checks 通过。未生成完整 9B PyTorch FP32 参考（约 38GB 权重），未启动真实 ghost-ane-embed 或 ane_trace，无延迟、RSS、余弦、单向量门禁。",
+          "buckets": "预检 12 用例与 7 维 MRL 声明，无真实输出。",
+          "mrl": "无真实向量；只有 7 维配置声明与预检预期。",
+          "gaps": [
+            "视频质量、MRL 7 维、拒绝恢复、性能、ANE 全部未实测；#85 开放。"
+          ],
+          "evidence": [
+            "t54g"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source": "官方 BF16 safetensors",
+          "variants": "四 shard model-00001..00004-of-00004.safetensors；T48/T52c 实机只读；T54g 预检",
+          "profiles": [
+            "original",
+            "fp16"
+          ],
+          "modalities": [
+            "text",
+            "image",
+            "audio",
+            "video"
+          ],
+          "status": "partial",
+          "notes": "仅 original/fp16 有实机记录；本文不将其与无音频 WeMM-Embedding-9B 复用。",
+          "evidence": [
+            "t48",
+            "t52c",
+            "t54g"
+          ]
+        }
+      ],
+      "performance": [
+        {
+          "scope": "original/fp16 文本（T48）",
+          "reference": "官方 CPU FP32；低维仅 BF16",
+          "metrics": {
+            "first_miss_ready_s": 112.43,
+            "warm_ready_s": 36.3,
+            "short_p50_ms": 377.03,
+            "short_p95_ms": 456.35,
+            "short_p99_ms": 472.68,
+            "tok8198_http_ms": 136564.15,
+            "boundary32768_http_ms": 786685.96,
+            "first_prepare_peak_rss_mb": 9151.2,
+            "warm_prepare_peak_rss_mb": 4073.3,
+            "cached_weight_bytes": 12629049344
+          },
+          "evidence": [
+            "t48"
+          ]
+        },
+        {
+          "scope": "original/fp16 媒体诊断（T52c）",
+          "reference": "官方 CPU BF16 诊断（非最终门禁）",
+          "metrics": {
+            "ready_warm_s": 33.34,
+            "image_http_p50_ms": 3121.2,
+            "image_max_http_ms": 10773.7,
+            "audio_http_p50_ms": 10434.1,
+            "audio_max_http_ms": 22645.5,
+            "interleave_ms": 14880.8,
+            "service_peak_rss_mb_max": 7555.9,
+            "vision_load_ms": 1322.7,
+            "audio_load_ms": 4599.7
+          },
+          "evidence": [
+            "t52c"
+          ]
+        }
+      ],
+      "gaps": [
+        "T52c 10/24 行对官方 BF16 诊断参考低于 0.999，真实服务 all_pass=false、脚本 exit 1；官方 CPU FP32 全模型参考尚未采集，最终 0.999 门禁未完成；#70 开放。媒体功能与几何通过不等于质量通过。",
+        "T54g 视频仅离线候选，未跑完整参考与真实服务；#85 开放。",
+        "文本低维 MRL 缺 engine 对 FP32 数据；32768 无余弦；原始 JPG/WebP 补充低于门限保留；三档量化无 9B 证据（W8A8 明确拒绝）。",
+        "仅官方 BF16 safetensors 来源；不得复用无音频 WeMM-Embedding-9B 或 T48 文本结论覆盖 9B 其他部分。"
+      ],
+      "return_to": [
+        "媒体最终 FP32 门禁与失败行 → #70 T52c（需释放内存后重采官方 FP32 并复验）",
+        "视频真实联验 → #85 T54g（需约 38GB 参考与独占 ANE 窗口）",
+        "文本低维 FP32 复测与 32768 质量 → #64 T48",
+        "缺失量化档 → 私有 ANE 档位实施项 #39、#41、#43 与 9B 接入项"
+      ]
+    },
+    {
+      "id": "wemm-embedding-2b",
+      "display_name": "WeMM-Embedding-2B（无音频 VL 版）",
+      "family": "WeMM",
+      "source_model": "tencent/WeMM-Embedding-2B（无音频 VL；单 shard BF16 safetensors；T49/T54h）",
+      "applicable_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "not_applicable_modalities": {
+        "audio": "模型无 audio_config、0 个 model.audio.* 张量；T49/T54h 6 类音频请求与 use_audio_in_video=true 均显式 501，属设计不适用。"
+      },
+      "declared": {
+        "output_dimensions": 2048,
+        "mrl_dimensions": [
+          64,
+          128,
+          256,
+          512,
+          1024,
+          2048
+        ],
+        "max_context": 32768,
+        "length_buckets": "固定 64-token 分块至 32768",
+        "tested_lengths": [
+          64,
+          512,
+          2048,
+          8192,
+          32768
+        ],
+        "declared_unverified_boundary": [
+          32768
+        ]
+      },
+      "overall_status": "partial",
+      "profile_matrix": [
+        {
+          "profile": "FP16（original/fp16 → ane-fp16+cpu-fp32）",
+          "status": "partial",
+          "effective_profile": "ane-fp16+cpu-fp32",
+          "scope": "文本 T49 全 4 长度桶乘 6 MRL 共 36 行 PASS；图像 9 行 PASS；视频 T54h 8 用例与 MRL、拒绝、恢复、ANE 全部通过。",
+          "gaps": [
+            "32768 仅接受、有限、范数，无官方余弦或 MRL；媒体全用例未逐维 MRL；低精度三档无记录。"
+          ],
+          "evidence": [
+            "t49",
+            "t54h",
+            "t54a2"
+          ]
+        },
+        {
+          "profile": "W8A16",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见 2B W8A16 验收记录。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t49"
+          ]
+        },
+        {
+          "profile": "W8A8",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "T49/T54h 未记录 2B 的 W8A8 实测（0.9B 校准不适用于其他布局；需实测确认拒绝或支持）。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t49",
+            "t54h"
+          ]
+        },
+        {
+          "profile": "W4A16",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见 2B W4A16 验收记录。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t49"
+          ]
+        }
+      ],
+      "modality_matrix": [
+        {
+          "modality": "text",
+          "status": "partial",
+          "scope": "T49 4 个测试长度桶 64/512/2048/8192 全通过（对应 468/1960/8070 tokens）；精确 32768 接受、32769 拒绝恢复通过，但只验有限、L2、维数，无官方参考余弦。真实进程 p50 90.25 ms；批量 4 条有效吞吐 9.92 vectors/s；ANE 96 核。",
+          "buckets": "测试桶 64/512/2048/8192 native；32768 接受仅有限、范数、维数。",
+          "mrl": "4 桶乘 6 维 [64,128,256,512,1024,2048] 共 36/36 行 PASS，全部不低于 0.999；8192 桶的 d=2048 有 engine 对 FP32 实参考，其余维度按报告口径均通过。",
+          "gaps": [
+            "32768 无官方向量质量或 MRL；长桶其余维度参考口径见原表。"
+          ],
+          "evidence": [
+            "t49"
+          ]
+        },
+        {
+          "modality": "image",
+          "status": "partial",
+          "scope": "T49 无损 PNG 9 行（仅图、图文追加、前置、显式中间），70/177/102/88 tokens 短上下文；对官方 CPU FP32 全部 PASS，视觉塔诚实 CPU FP32，文本主干 ANE。",
+          "buckets": "70–177 tokens 短上下文。",
+          "mrl": "wide-text-appended 全 6 维；其余仅 native 2048。",
+          "gaps": [
+            "未覆盖全图像用例乘全 MRL；长上下文图像或原始 JPEG 解码差异不在主门禁；未见 2B 其他来源图像。"
+          ],
+          "evidence": [
+            "t49"
+          ]
+        },
+        {
+          "modality": "audio",
+          "status": "not_applicable",
+          "scope": "不适用：无音频塔；6 类音频或带音轨视频请求均 501，拒绝后文本与图像恢复一致。",
+          "buckets": "不适用",
+          "mrl": "不适用",
+          "gaps": [
+            "无需补齐音频能力；按适用范围排除。"
+          ],
+          "evidence": [
+            "t49",
+            "t54h"
+          ]
+        },
+        {
+          "modality": "video",
+          "status": "partial",
+          "scope": "T54h 8 真实视频用例通过（310/316/315/317/302/158/1832 tokens；800 帧采样 cap=768 逐项一致），26/26 拒绝恢复通过；带 AAC 音轨的视觉路径与无音轨一致。官方 CPU FP32 最低 cosine 0.999602658；真实服务、性能、ANE 归属齐全。",
+          "buckets": "8 视频 158–1832 tokens + 768 cap 采样；无音频联合。",
+          "mrl": "首用例 video-mp4-only 全 6 维 MRL 通过；其余视频 native 2048。",
+          "gaps": [
+            "其余视频用例未全 MRL；未测 32768 满载视频；低精度档无视频证据。"
+          ],
+          "evidence": [
+            "t54h"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source": "官方 BF16 safetensors",
+          "variants": "单 shard model.safetensors（618 BF16 张量，0 音频张量），T49/T54h 只读",
+          "profiles": [
+            "original",
+            "fp16"
+          ],
+          "modalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "status": "partial",
+          "notes": "未见 2B GGUF、MLX 或其他来源真实服务证据；低精度档无记录。",
+          "evidence": [
+            "t49",
+            "t54h"
+          ]
+        }
+      ],
+      "performance": [
+        {
+          "scope": "original/fp16 文本与图像（T49）",
+          "reference": "官方 CPU FP32",
+          "metrics": {
+            "cold_total_prepare_ms": 15121.4,
+            "warm_total_prepare_ms": 10655.4,
+            "cold_prepare_peak_rss_mb": 3233.1,
+            "warm_prepare_peak_rss_mb": 533.9,
+            "short_p50_ms": 90.25,
+            "short_p95_ms": 104.39,
+            "batch4_wall_ms": 403.21,
+            "batch4_effective_vectors_per_s": 9.92,
+            "service_peak_rss_mib": 2584.8,
+            "ane_ioreg": "真实进程命中96条"
+          },
+          "evidence": [
+            "t49"
+          ]
+        },
+        {
+          "scope": "original/fp16 视频（T54h）",
+          "reference": "官方 CPU FP32",
+          "metrics": {
+            "ready_cold_ms": 12723.1,
+            "ready_warm_ms": 9488.9,
+            "short_video_p50_ms": "1386.2–2798.6",
+            "video_24frame_1832tok_ms": 17165.7,
+            "peak_rss_mb": 5321.7,
+            "cold_exit_code": 0,
+            "warm_exit_code": 0
+          },
+          "evidence": [
+            "t54h"
+          ]
+        }
+      ],
+      "gaps": [
+        "W8A16、W8A8、W4A16 无 2B 记录；仅 BF16 safetensors original/fp16。",
+        "32768 只有边界接受、有限、L2，无官方余弦或 MRL；媒体主要 native 2048，仅代表用例全 MRL。",
+        "无 GGUF、MLX 等来源记录；视频长满载未测。"
+      ],
+      "return_to": [
+        "文本 32768 质量与逐桶 MRL → #65 T49",
+        "视频其余用例 MRL 与长上下文 → #86 T54h",
+        "缺失量化档与来源 → 私有 ANE 档位实施项 #39、#41、#43 与 2B 接入项"
+      ]
+    },
+    {
+      "id": "wemm-embedding-4b",
+      "display_name": "WeMM-Embedding-4B（无音频 VL 版）",
+      "family": "WeMM",
+      "source_model": "tencent/WeMM-Embedding-4B（无音频 VL；单 shard BF16 safetensors；T50/T54i）",
+      "applicable_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "not_applicable_modalities": {
+        "audio": "无 audio_config、0 个 model.audio.* 张量；T50/T54i 音频与 use_audio_in_video=true 均显式 501，属设计不适用。"
+      },
+      "declared": {
+        "output_dimensions": 2560,
+        "mrl_dimensions": [
+          64,
+          128,
+          256,
+          512,
+          1024,
+          2560
+        ],
+        "max_context": 32768,
+        "length_buckets": "固定 64-token 分块至 32768",
+        "tested_lengths": [
+          64,
+          512,
+          2048,
+          8192,
+          32768
+        ],
+        "declared_unverified_boundary": [
+          32768
+        ]
+      },
+      "overall_status": "partial",
+      "profile_matrix": [
+        {
+          "profile": "FP16（original/fp16 → ane-fp16+cpu-fp32）",
+          "status": "partial",
+          "effective_profile": "ane-fp16+cpu-fp32",
+          "scope": "文本 T50 36/36 行（4 长度桶乘 6 MRL）通过；图像 T50 9/9、T54i 4 图文复验；视频 T54i 8 用例与 26 拒绝恢复真实服务全部通过。",
+          "gaps": [
+            "32768 仅接受、有限、范数，无官方余弦或 MRL；图像与视频 MRL 主要首用例抽测；低精度无记录。"
+          ],
+          "evidence": [
+            "t50",
+            "t54i",
+            "t54a2"
+          ]
+        },
+        {
+          "profile": "W8A16",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见 4B W8A16 验收记录。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t50"
+          ]
+        },
+        {
+          "profile": "W8A8",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "T50 --ane-quant w8a8 exit 1：embedded calibration mismatch，expected 96 calibrated projections but 128。",
+          "gaps": [
+            "无 4B 可执行 W8A8 或匹配校准。"
+          ],
+          "evidence": [
+            "t50"
+          ]
+        },
+        {
+          "profile": "W4A16",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见 4B W4A16 验收记录。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t50"
+          ]
+        }
+      ],
+      "modality_matrix": [
+        {
+          "modality": "text",
+          "status": "partial",
+          "scope": "T50 4 个测试桶 64/512/2048/8192 全通过；精确 32768 接受、32769 拒绝恢复通过，但只验有限、范数、维数，无官方余弦。真实进程 p50 223.19 ms，Batch-4 4.22 vectors/s，ANE 116 核加 CPU mlp_down 12 层。",
+          "buckets": "64/512/2048/8192 native 全测；32768 接受仅有限、范数、维数。",
+          "mrl": "4 桶乘 6 维 [64,128,256,512,1024,2560] 全 36/36 PASS；对官方 FP32 与 bf16_prefix 两种参考均不低于 0.999；最低 0.9993357887（8192 原生）。",
+          "gaps": [
+            "32768 无官方参考余弦或 MRL；批量吞吐仅 4 条短句代表负载。"
+          ],
+          "evidence": [
+            "t50"
+          ]
+        },
+        {
+          "modality": "image",
+          "status": "partial",
+          "scope": "T50 9/9 无损 PNG 通过（70/177/102/88 tokens，含显式中间 88 tokens 修正审计）；T54i 4 图文用例对官方 CPU FP32 复验通过；官方参考最低 0.9998601334；视觉塔 CPU FP32（非 ANE）。",
+          "buckets": "70–177 tokens 短上下文。",
+          "mrl": "wide-text 全 6 维；其余 native 2560。",
+          "gaps": [
+            "全图像用例未全 MRL；原始 JPG/WebP 编码器差异未作为 4B 主门禁（主门禁 PNG）；无 4B 其他来源。"
+          ],
+          "evidence": [
+            "t50",
+            "t54i"
+          ]
+        },
+        {
+          "modality": "audio",
+          "status": "not_applicable",
+          "scope": "不适用：无音频塔；音频或带音轨开关请求 501 且恢复一致。",
+          "buckets": "不适用",
+          "mrl": "不适用",
+          "gaps": [
+            "无需补齐音频；按适用范围排除。"
+          ],
+          "evidence": [
+            "t50",
+            "t54i"
+          ]
+        },
+        {
+          "modality": "video",
+          "status": "partial",
+          "scope": "T54i 真实服务 8 视频用例（310/316/315/317/310/302/158/1832 tokens）与 768 帧采样 cap 全部通过；26/26 拒绝恢复通过；带 AAC 音轨仅视觉与无音轨一致。官方 CPU FP32 最低余弦 0.999578590（ProRes）；视觉塔 CPU FP32，文本主干 ANE 116 核；真实服务、性能、ANE 归属齐全。",
+          "buckets": "8 视频 158–1832 tokens 加 768 cap 采样；无音频联合。",
+          "mrl": "首视频 video-mp4-only 全 6 维 MRL 通过；其余 native 2560。",
+          "gaps": [
+            "其余视频用例未全 MRL；未测 32768 满载视频；低精度档无视频证据。"
+          ],
+          "evidence": [
+            "t54i"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source": "官方 BF16 safetensors",
+          "variants": "单 shard model.safetensors（724 张量，297 视觉 BF16 张量，0 音频），T50/T54i 只读",
+          "profiles": [
+            "original",
+            "fp16"
+          ],
+          "modalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "status": "partial",
+          "notes": "未见 4B GGUF、MLX 或其他来源真实服务证据；低精度档无记录。",
+          "evidence": [
+            "t50",
+            "t54i"
+          ]
+        }
+      ],
+      "performance": [
+        {
+          "scope": "original/fp16 文本与图像（T50）",
+          "reference": "官方 CPU FP32",
+          "metrics": {
+            "ready_cold_s": 26.412,
+            "ready_warm_s": 23.438,
+            "cold_peak_rss_bytes": 10321552998,
+            "warm_peak_rss_bytes": 2694001459,
+            "short_p50_ms": 223.19,
+            "short_p95_ms": 237.18,
+            "short_p99_ms": 238.32,
+            "batch4_wall_ms": 947.32,
+            "batch4_effective_vectors_per_s": 4.22,
+            "ane_ioreg_matches": 116,
+            "boundary32768_http_ms": 574303.66
+          },
+          "evidence": [
+            "t50"
+          ]
+        },
+        {
+          "scope": "original/fp16 视频（T54i）",
+          "reference": "官方 CPU FP32",
+          "metrics": {
+            "ready_cold_s": 31.859,
+            "ready_warm_s": 20.808,
+            "short_video_p50_ms": "2452.3–5547.8",
+            "video_24frame_1832tok_ms": 34136.5,
+            "cold_vision_ready_peak_rss_mb": 8922.4,
+            "exit_code": 0
+          },
+          "evidence": [
+            "t54i"
+          ]
+        }
+      ],
+      "gaps": [
+        "W8A16、W8A8、W4A16 无 4B 记录；仅 BF16 safetensors original/fp16。",
+        "32768 只有边界接受、有限、L2，无官方余弦或 MRL；图像与视频主要 native 2560，仅代表用例全 MRL。",
+        "无 GGUF、MLX 等来源记录；原始 JPEG/WebP 非 4B 主门禁；视频长满载未测。"
+      ],
+      "return_to": [
+        "文本 32768 质量与逐桶 MRL → #66 T50",
+        "视频其余用例 MRL 与长上下文 → #87 T54i",
+        "缺失量化档与来源 → 私有 ANE 档位实施项 #39、#41、#43 与 4B 接入项"
+      ]
+    },
+    {
+      "id": "wemm-embedding-9b",
+      "display_name": "WeMM-Embedding-9B（无音频 VL 版）",
+      "family": "WeMM",
+      "source_model": "tencent/WeMM-Embedding-9B（无音频 VL；T51 #67 未关闭；仅 T54j 离线准备；非 Omni-9B）",
+      "applicable_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "not_applicable_modalities": {
+        "audio": "T54j 静态确认无音频 VL 声明，离线前端锁定拒绝音频；未经真实服务验收，音频能力按配置不适用。"
+      },
+      "declared": {
+        "output_dimensions": 4096,
+        "mrl_dimensions": [
+          64,
+          128,
+          256,
+          512,
+          1024,
+          2048,
+          4096
+        ],
+        "max_context": 32768,
+        "length_buckets": "配置声明固定 64-token 分块至 32768；未经真实服务验收",
+        "tested_lengths": [],
+        "declared_unverified_boundary": [
+          32768
+        ]
+      },
+      "overall_status": "not_accepted",
+      "profile_matrix": [
+        {
+          "profile": "FP16（original/fp16 → 预期 ane-fp16+cpu-fp32）",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "无真实引擎进程、无官方参考向量、无 ANE 归属或性能记录；T54j 仅静态配置、AutoProcessor-only 预检与原生前端离线测试。",
+          "gaps": [
+            "T51 独立文本与图文验收缺失；T54j 真实视频服务与参考缺失，不能记为通过。"
+          ],
+          "evidence": [
+            "t54j"
+          ]
+        },
+        {
+          "profile": "W8A16",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见任何 9B 无音频版 W8A16 记录。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t54j"
+          ]
+        },
+        {
+          "profile": "W8A8",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见任何 9B 无音频版 W8A8 记录（同系列其他型号因校准不匹配被拒绝；本型号未实测）。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t54j"
+          ]
+        },
+        {
+          "profile": "W4A16",
+          "status": "not_evidenced",
+          "effective_profile": null,
+          "scope": "未见任何 9B 无音频版 W4A16 记录。",
+          "gaps": [
+            "不能记为通过。"
+          ],
+          "evidence": [
+            "t54j"
+          ]
+        }
+      ],
+      "modality_matrix": [
+        {
+          "modality": "text",
+          "status": "not_evidenced",
+          "scope": "T51 #67 要求运行无音频 9B 文本和图文样本，目前无任何真实服务记录。T54j 仅离线配置与前端核对（配置驱动 H4096/32层、MRL 七档、Identity/Signature 单测）。",
+          "buckets": "无实测；仅配置与处理器前端核对。",
+          "mrl": "无实测；声明 [64,128,256,512,1024,2048,4096] 与单测锁定。",
+          "gaps": [
+            "独立签名、维度、设备、官方参考、真实 HTTP、性能、ANE 全缺；#67 开放。"
+          ],
+          "evidence": [
+            "t54j"
+          ]
+        },
+        {
+          "modality": "image",
+          "status": "not_evidenced",
+          "scope": "T51 #67 的无音频 9B 图文独立验收未执行。T54j 仅用官方 9B AutoProcessor 对 4 个图文夹具产出 token/manifest 预期，原生引擎实际仍待授权窗口。",
+          "buckets": "官方处理器预检 4 例（70/177/102/88 tokens），非真实服务。",
+          "mrl": "无实测；仅处理器输入与配置声明。",
+          "gaps": [
+            "图像与图文向量质量、视觉塔前向、设备、拒绝恢复均未测。"
+          ],
+          "evidence": [
+            "t54j"
+          ]
+        },
+        {
+          "modality": "audio",
+          "status": "not_applicable",
+          "scope": "不适用：T54j 配置与处理器规则锁定无音频、拒绝音频；非 Omni-9B。",
+          "buckets": "不适用",
+          "mrl": "不适用",
+          "gaps": [
+            "无需音频能力；不得与 Omni-9B 混淆。"
+          ],
+          "evidence": [
+            "t54j"
+          ]
+        },
+        {
+          "modality": "video",
+          "status": "offline_only",
+          "scope": "T54j PARTIAL 仅轻量离线准备：官方 AutoProcessor-only 探针 exit 0（8 视频用例加 768 cap、4 图文）；原生离线前端 63 checks/0 failures（上采样、帧序、时间戳、token 逐项一致）；配置与视频单测通过。未生成完整官方 CPU FP32 参考（约 36GB FP32 权重），未启动真实 ghost-ane-embed，无 MRL、拒绝、恢复、性能、ANE。",
+          "buckets": "处理器采样 9 视频用例（prompt tokens 158–1832）与 768 cap；无真实向量。",
+          "mrl": "无真实输出，7 维 MRL 未验。",
+          "gaps": [
+            "像素值对官方参考与视觉塔前向、MRoPE position_ids、最终向量与 MRL、真实拒绝恢复、延迟、内存、ANE 全部待补；#88 开放。"
+          ],
+          "evidence": [
+            "t54j"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source": "官方 BF16 safetensors（tencent/WeMM-Embedding-9B）",
+          "variants": "只读单文件 model.safetensors（约18.8GB，T54j 登记 SHA-256）；T54j 只加载 AutoProcessor 或前端，未加载权重",
+          "profiles": [
+            "original",
+            "fp16"
+          ],
+          "modalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "status": "not_evidenced",
+          "notes": "仅有只读哈希、处理器、前端离线证据；真实服务零记录。未见 GGUF/MLX 来源。",
+          "evidence": [
+            "t54j"
+          ]
+        }
+      ],
+      "performance": [],
+      "gaps": [
+        "整款 WeMM-Embedding-9B 无任何真实服务验收通过记录；T51 (#67) 文本与图文独立验收未完成，T54j (#88) 视频仅离线前端与处理器准备。",
+        "MRL 七档、维度 4096、max_tokens 32768、text/image/video 模态在真实服务中的质量、性能、内存、ANE 归属均无证据。",
+        "四个目标档位（含 FP16）均不能记通过；不能复用 WeMM-Embedding-Omni-9B 的文本或媒体结论。",
+        "没有官方 CPU BF16/FP32 参考向量；未验证独立签名、设备、音频拒绝与恢复；离线 processor-only 与单测不等于验收。"
+      ],
+      "return_to": [
+        "无音频 9B 文本与图文独立验收 → #67 T51",
+        "无音频 9B 视频真实联验 → #88 T54j（需约 36GB FP32 参考与独占 ANE 窗口）",
+        "四档量化均未验证 → 对应档位实施项 #39、#41、#43 与 9B 接入项"
+      ]
+    }
+  ],
+  "nonpass_records": [
+    {
+      "id": "T48-bf16-diagnostic",
+      "model": "wemm-embedding-omni-9b",
+      "record": "官方 CPU BF16 参考下 12 组中 11 PASS、1 FAIL：len_512_en=0.9988392227 <0.999；后续官方 CPU FP32 参考下该例=0.9991283121、6 个 native 4096 向量全部≥0.999。",
+      "disposition": "BF16 原始失败证据保留；规格最终按 FP32 参考判定文本主干通过。仅 6 个 native 4096 维对 FP32 实测，低维仅 BF16 参考。",
+      "evidence": [
+        "t48"
+      ]
+    },
+    {
+      "id": "T52c-bf16-diagnostic",
+      "model": "wemm-embedding-omni-9b",
+      "record": "官方 CPU BF16 诊断参考下 24 行中 14 行≥0.999、10 行<0.999，最小 0.99703682；all_pass=false，run_acceptance 与独立复核 exit 1。",
+      "disposition": "不能记为通过；保留未通过结论；工单 #70 开放，待官方 CPU FP32 全模型参考与最终门禁复验。",
+      "evidence": [
+        "t52c"
+      ]
+    },
+    {
+      "id": "T54e-baseline-aac",
+      "model": "wemm-embedding-omni-3b",
+      "record": "修复前基线原 AAC 44.1k stereo joint va-chord-gradient-mp4-text=0.99882220 <0.999，all_passed=false/exit 1；PCM 定位对照 0.99927232 PASS。",
+      "disposition": "基线失败记录保留；stereo 视频音轨修复已合入 #167，候选最终真实复验原 AAC joint=0.99922174、整组 7纯+5联合+18MRL 全 PASS，独立复核 exit 0。",
+      "evidence": [
+        "t54e"
+      ]
+    },
+    {
+      "id": "T52a-raw-jpg",
+      "model": "wemm-embedding-omni-3b",
+      "record": "原始 JPEG wide_landscape_640x240.jpg 对官方 CPU FP32 六个 MRL 维余弦 0.99699361–0.99882619，均<0.999；同帧 Pillow 无损 PNG 六维 0.99985426–0.99995808 PASS。",
+      "disposition": "原始 JPEG 失败保留；归因为 ImageIO 与 Pillow libjpeg 色度上采样/IDCT 差异；主门禁改用 PNG，但不得把 JPEG 格式记为通过。",
+      "evidence": [
+        "t52a"
+      ]
+    },
+    {
+      "id": "T52b-raw-jpg",
+      "model": "wemm-embedding-omni-5b",
+      "record": "原始 JPEG wide_landscape_640x240.jpg 余弦 0.99639549 <0.999；同帧无损 PNG 六维 0.99979474–0.99991235 PASS；原始 WebP 通过。",
+      "disposition": "原始 JPEG 失败保留；主门禁用 PNG，不得把原始 JPEG 记为通过。",
+      "evidence": [
+        "t52b"
+      ]
+    },
+    {
+      "id": "T52c-raw-jpg-webp",
+      "model": "wemm-embedding-omni-9b",
+      "record": "BF16 诊断补充原始夹具：raw-jpg-wide-text-appended 0.99839474 <0.999；raw-webp-asymmetric-explicit-middle 0.99828818 <0.999；raw-webp-portrait 0.99951734 PASS。",
+      "disposition": "补充失败原样保留；非最终 FP32 门禁但显示原始编码器路径差异。",
+      "evidence": [
+        "t52c"
+      ]
+    },
+    {
+      "id": "T31a-w4-official-diagnostic",
+      "model": "embeddinggemma-2",
+      "record": "W4A16 对未量化官方 PyTorch 参考诊断为最低 0.909289，对同源 CPU FP32 反量化参考最小 0.999984291969。",
+      "disposition": "共同口径 W4A16 门限为同源反量化≥0.995，因此通过共同门禁；但对官方未量化原模型不保真这一量化损失记录必须保留，不能宣称对官方原模型高保真。",
+      "evidence": [
+        "t31a"
+      ]
+    },
+    {
+      "id": "T53b3-wemm-2bit-diagnostic",
+      "model": "wemm-embedding-omni-0.9b",
+      "record": "WeMM MLX affine uniform-2bit-g64 为 diagnostic-only，decoder/layout 验证但被正式 FP16 精度门禁排除；官方高精参考最低余弦记录含低值（如0.589）属于已量化源自身偏差。",
+      "disposition": "不计为正式通过；WeMM 0.9B MLX formal 为 3/4/5/6/8-bit+mixed 等 12 源。",
+      "evidence": [
+        "t53b3"
+      ]
+    },
+    {
+      "id": "T44a-q4k-vs-official",
+      "model": "wemm-embedding-omni-0.9b",
+      "record": "GGUF Q4_K_M 视觉 mmproj 对官方高精基线 0.991–0.994，低于0.999；对同源 CPU FP32 反量化参考通过≥0.995。",
+      "disposition": "按已量化源共同口径对同源反量化通过；对官方高精偏差作为源量化损失记录保留。",
+      "evidence": [
+        "t44a"
+      ]
+    },
+    {
+      "id": "T54f-T54g-T54j-partial",
+      "model": "wemm-embedding-omni-5b / wemm-embedding-omni-9b / wemm-embedding-9b",
+      "record": "三份视频报告明确 PARTIAL/partial；无真实服务、无官方参考向量、无性能/ANE数据。",
+      "disposition": "不构成验收通过；对应 #84/#85/#88 保持 OPEN。",
+      "evidence": [
+        "t54f",
+        "t54g",
+        "t54j"
+      ]
+    }
+  ],
+  "historical_failures_resolved": [
+    {
+      "id": "T48-first-run-tokenizer",
+      "detail": "首轮 9B tokenizer 误用旧换行剥离，tokens 少2、余弦 0.976–0.990；已修 normalizer 并回归/逐 token 对拍，失败原样保留于 first-run-tokenizer-failure 文档。",
+      "evidence": [
+        "t48"
+      ]
+    },
+    {
+      "id": "T52b-baseline-harness-bug",
+      "detail": "首轮验收脚本把显式占位符写成字面 <image>/<audio> 导致错位，非引擎缺陷；修正后主门禁全通过，旧失败记录保留。",
+      "evidence": [
+        "t52b"
+      ]
+    },
+    {
+      "id": "T53a-candidate-provenance",
+      "detail": "GGUF 跨后端真实证据采自原候选二进制 614e290…（基线92a0740+修复），非主线最终二进制；主线性等价性见 mainline-applicability，如发布要求最终哈希需独占AN窗口重采。",
+      "evidence": [
+        "t53a"
+      ]
+    }
+  ],
+  "uncovered_gaps_and_responsible": [
+    {
+      "gap": "Gemma 低精度 W8A16/W8A8/W4A16 仅官方 safetensors 文本 64-token 短桶 + MRL 四维；更长桶与媒体缺失",
+      "models": [
+        "embeddinggemma-2"
+      ],
+      "responsible": [
+        "#38 T29a",
+        "#40 T30a",
+        "#42 T31a",
+        "#75 T53c"
+      ]
+    },
+    {
+      "gap": "Gemma 13 桶仅 fp16 native 768 全测；逐桶×全 MRL 与各媒体未覆盖的长桶/组合",
+      "models": [
+        "embeddinggemma-2"
+      ],
+      "responsible": [
+        "#8 T07",
+        "#46 T34",
+        "#49 T37",
+        "#50 T38",
+        "#60 T45a",
+        "#61 T45b",
+        "#80 T54c1",
+        "#81 T54c2"
+      ]
+    },
+    {
+      "gap": "WeMM Omni 0.9B 三档量化仅原始 BF16 文本短桶+五维；长序列与媒体对官方质量未验",
+      "models": [
+        "wemm-embedding-omni-0.9b"
+      ],
+      "responsible": [
+        "#39 T29b",
+        "#41 T30b",
+        "#43 T31b",
+        "#76 T53d"
+      ]
+    },
+    {
+      "gap": "WeMM Omni 0.9B GGUF/MLX 只 original/fp16；MLX 仅文本、2bit仅诊断；媒体 MRL 抽样",
+      "models": [
+        "wemm-embedding-omni-0.9b"
+      ],
+      "responsible": [
+        "#53 T40",
+        "#54 T41",
+        "#55 T42",
+        "#56 T43a",
+        "#57 T43b",
+        "#36 T27",
+        "#72 T53b1",
+        "#73 T53b2",
+        "#71 T53a"
+      ]
+    },
+    {
+      "gap": "Omni 3B/5B/9B、WeMM 2B/4B/9B：W8A16/W8A8/W4A16 无通过记录；其中3B/4B/5B/9B Omni的W8A8因校准布局不匹配明确拒绝",
+      "models": [
+        "wemm-embedding-omni-3b",
+        "wemm-embedding-omni-5b",
+        "wemm-embedding-omni-9b",
+        "wemm-embedding-2b",
+        "wemm-embedding-4b",
+        "wemm-embedding-9b"
+      ],
+      "responsible": [
+        "#39 T29b",
+        "#41 T30b",
+        "#43 T31b",
+        "各型号接入/验收项 #62/#63/#64/#65/#66/#67"
+      ]
+    },
+    {
+      "gap": "仅 WeMM Omni 0.9B 有 GGUF/MLX 派生源记录；其余六款 WeMM 仅官方 BF16 safetensors original/fp16",
+      "models": [
+        "wemm-embedding-omni-3b",
+        "wemm-embedding-omni-5b",
+        "wemm-embedding-omni-9b",
+        "wemm-embedding-2b",
+        "wemm-embedding-4b",
+        "wemm-embedding-9b"
+      ],
+      "responsible": [
+        "对应来源导入项 #17–#27 / #53b1–#53b3 及型号接入项"
+      ]
+    },
+    {
+      "gap": "Omni 3B/5B: 32768仅边界接受/范数，无官方余弦或全MRL；长桶仅native；原始 JPEG 大图未过0.999",
+      "models": [
+        "wemm-embedding-omni-3b",
+        "wemm-embedding-omni-5b"
+      ],
+      "responsible": [
+        "#62 T46",
+        "#68 T52a",
+        "#63 T47",
+        "#69 T52b"
+      ]
+    },
+    {
+      "gap": "Omni 9B 媒体最终FP32门禁未完成(10/24行BF16诊断<0.999)；文本低维缺FP32复测",
+      "models": [
+        "wemm-embedding-omni-9b"
+      ],
+      "responsible": [
+        "#70 T52c",
+        "#64 T48"
+      ]
+    },
+    {
+      "gap": "Omni 5B视频仅离线；Omni 9B视频仅离线；WeMM 9B(无音频)文本/图文/视频全无真实验收",
+      "models": [
+        "wemm-embedding-omni-5b",
+        "wemm-embedding-omni-9b",
+        "wemm-embedding-9b"
+      ],
+      "responsible": [
+        "#84 T54f",
+        "#85 T54g",
+        "#67 T51",
+        "#88 T54j"
+      ]
+    },
+    {
+      "gap": "WeMM 2B/4B：32768 只有边界接受/有限/范数，无官方余弦或 MRL；图像/视频只抽测首用例子集 MRL；长桶未全媒体覆盖",
+      "models": [
+        "wemm-embedding-2b",
+        "wemm-embedding-4b"
+      ],
+      "responsible": [
+        "#65 T49",
+        "#66 T50",
+        "#86 T54h",
+        "#87 T54i"
+      ]
+    },
+    {
+      "gap": "T53a GGUF跨后端真实证据为原候选二进制而非最终主线；发布若要求最终哈希需重采",
+      "models": [
+        "embeddinggemma-2",
+        "wemm-embedding-omni-0.9b"
+      ],
+      "responsible": [
+        "#71 T53a"
+      ]
+    }
+  ],
+  "verification": {
+    "evidence_index_keys": 68,
+    "evidence_files": 109,
+    "missing_files": [],
+    "bad_refs": [],
+    "models_count": 8,
+    "profile_rows_per_model": [
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "modality_rows_per_model": [
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "note": "所有 evidence_index 文件与 matrix 引用在做审计时静态存在；未运行任何被测程序。"
+  }
+}
