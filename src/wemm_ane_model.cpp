@@ -19,8 +19,10 @@
 
 #include "ane_private.h"
 #include "ane_quant.h"
+#include "ane_w8a16.h"
 #include "json_dom.h"
 #include "wemm_attention.h"
+#include "wemm_ane_cache.h"
 #include "wemm_gdn.h"
 #include "wemm_mlx_source.h"
 #include "wemm_tensor.h"
@@ -29,8 +31,6 @@
 namespace ghostane {
 namespace {
 
-constexpr const char *kCacheFormatVersion = "wemm-ane-fp16-repack-v3";
-constexpr const char *kAnEProfile = "ane-fp16";
 
 double now_ms() {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch())
@@ -87,6 +87,18 @@ bool read_fp16_file(const std::string &path, std::size_t count, std::vector<std:
   return ok;
 }
 
+bool read_bytes_file(const std::string &path, std::size_t expected, std::vector<std::uint8_t> *out) {
+  std::uintmax_t size = 0;
+  if (!stat_regular(path, &size, nullptr) || size != static_cast<std::uintmax_t>(expected)) return false;
+  FILE *file = std::fopen(path.c_str(), "rb");
+  if (file == nullptr) return false;
+  out->resize(expected);
+  const bool ok = expected == 0 || std::fread(out->data(), 1, expected, file) == expected;
+  std::fclose(file);
+  if (!ok) out->clear();
+  return ok;
+}
+
 std::string canonical_path(const std::string &path) {
   std::error_code ec;
   const std::filesystem::path resolved = std::filesystem::weakly_canonical(path, ec);
@@ -138,9 +150,6 @@ struct KernelSpec {
   std::string tag;
   int input_features = 0;
   int output_features = 0;
-  std::size_t bytes() const {
-    return static_cast<std::size_t>(input_features) * output_features * sizeof(std::uint16_t);
-  }
 };
 
 std::vector<KernelSpec> expected_kernel_specs(const WemmConfig &cfg) {
@@ -173,7 +182,7 @@ std::vector<KernelSpec> expected_kernel_specs(const WemmConfig &cfg) {
 bool manifest_matches(const Json &manifest, const std::string &cache_key, const std::string &config_sha,
                       const std::string &weights_sha, std::uintmax_t weights_bytes,
                       long long weights_mtime_sec, long long weights_mtime_nsec, const std::string &dir,
-                      const std::vector<KernelSpec> &specs, const std::string &requested_quant,
+                      const std::vector<KernelSpec> &specs, const WemmAnECacheSpec &cache_spec,
                       const std::string &source_dtype) {
   if (!manifest.is_object()) return false;
   auto str_is = [&](const char *key, const std::string &expected) {
@@ -184,11 +193,16 @@ bool manifest_matches(const Json &manifest, const std::string &cache_key, const 
     const Json *v = manifest.find(key);
     return v != nullptr && v->is_number() && static_cast<long long>(v->as_number()) == expected;
   };
-  if (!str_is("format_version", kCacheFormatVersion) || !str_is("profile", kAnEProfile) ||
-      !str_is("requested_quant", requested_quant) ||
+  if (!str_is("format_version", cache_spec.format_version) || !str_is("profile", cache_spec.manifest_profile) ||
+      !str_is("requested_quant", cache_spec.requested_quant) ||
       !str_is("source_dtype", source_dtype) ||
       !str_is("cache_key", cache_key) || !str_is("config_sha256", config_sha) ||
       !str_is("weights_sha256", weights_sha)) {
+    return false;
+  }
+  if (cache_spec.mode == AneQuantMode::kW8A16 &&
+      (!str_is("weight_precision", cache_spec.weight_precision) ||
+       !str_is("activation_precision", cache_spec.activation_precision))) {
     return false;
   }
   if (!int_is("bucket_tokens", kWemmShortBucketTokens) || !int_is("weights_bytes", static_cast<long long>(weights_bytes)) ||
@@ -209,11 +223,16 @@ bool manifest_matches(const Json &manifest, const std::string &cache_key, const 
     if (tag == nullptr || !tag->is_string() || tag->as_string() != specs[i].tag || in == nullptr ||
         !in->is_number() || in->as_int() != specs[i].input_features || out == nullptr || !out->is_number() ||
         out->as_int() != specs[i].output_features || bytes == nullptr || !bytes->is_number() ||
-        static_cast<unsigned long long>(bytes->as_int64()) != static_cast<unsigned long long>(specs[i].bytes())) {
+        static_cast<unsigned long long>(bytes->as_int64()) !=
+            static_cast<unsigned long long>(wemm_ane_cached_weight_bytes(
+                cache_spec.mode, specs[i].input_features, specs[i].output_features))) {
       return false;
     }
     std::uintmax_t blob_size = 0;
-    if (!stat_regular(dir + "/" + specs[i].tag + ".fp16", &blob_size, nullptr) || blob_size != specs[i].bytes()) {
+    const std::size_t expected_bytes = wemm_ane_cached_weight_bytes(
+        cache_spec.mode, specs[i].input_features, specs[i].output_features);
+    if (!stat_regular(dir + "/" + specs[i].tag + cache_spec.blob_extension, &blob_size, nullptr) ||
+        blob_size != expected_bytes) {
       return false;
     }
   }
@@ -245,6 +264,8 @@ struct WemmAneModel::Impl {
   std::string cache_key;
   std::string cache_status = "disabled";
   std::string requested_quant = "original";
+  AneQuantMode quant_mode = AneQuantMode::kOriginal;
+  WemmAnECacheSpec cache_spec;
   AneQuantPolicy quant_policy;
   std::string source_dtype;
   std::string model_real;
@@ -325,7 +346,7 @@ struct WemmAneModel::Impl {
       return;
     }
     const double lookup_start = now_ms();
-    cache_root = cache_dir_option + "/wemm-ane-fp16";
+    cache_root = wemm_ane_cache_root(cache_dir_option, quant_mode);
     config_sha = (identity_prehashed && !prehashed_config_sha.empty())
                      ? prehashed_config_sha
                      : sha256_file(model_dir + "/config.json");
@@ -338,9 +359,7 @@ struct WemmAneModel::Impl {
     // Request mode is part of the index file name, cache key and manifest: the
     // original and explicit fp16 entries are independent even when a cache root
     // is shared.
-    const std::string index_identity =
-        model_real + "\nrequested_quant=" + requested_quant + "\nsource_dtype=" + source_dtype;
-    const std::string index_path = cache_root + "/index-" + sha256_bytes(index_identity) + ".json";
+    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode, source_dtype);
     std::string index_text;
     if (read_text_file(index_path, &index_text)) {
       try {
@@ -355,8 +374,9 @@ struct WemmAneModel::Impl {
         };
         const Json *sha_field = index.find("weights_sha256");
         const Json *key_field = index.find("cache_key");
-        if (str_is("format_version", kCacheFormatVersion) && str_is("profile", kAnEProfile) &&
-            str_is("requested_quant", requested_quant) &&
+        if (str_is("format_version", cache_spec.format_version) &&
+            str_is("profile", cache_spec.manifest_profile) &&
+            str_is("requested_quant", cache_spec.requested_quant) &&
             str_is("source_dtype", source_dtype) &&
             str_is("model_dir", model_real) && str_is("config_sha256", config_sha) &&
             int_is("bucket_tokens", kWemmShortBucketTokens) &&
@@ -372,8 +392,7 @@ struct WemmAneModel::Impl {
           if (read_text_file(dir + "/manifest.json", &manifest_text)) {
             const Json manifest = Json::parse(manifest_text);
             if (manifest_matches(manifest, key, config_sha, recorded_sha, weights_bytes,
-                                 weights_mtime_sec(), weights_mtime_nsec(), dir, specs, requested_quant,
-                                 source_dtype)) {
+                                 weights_mtime_sec(), weights_mtime_nsec(), dir, specs, cache_spec, source_dtype)) {
               cache_key = key;
               weights_sha = recorded_sha;
               cache_dir_path = dir;
@@ -410,10 +429,7 @@ struct WemmAneModel::Impl {
       weights_sha = sha256_file(model_dir + "/model.safetensors");
       weights_hash_ms = now_ms() - hash_start;
     }
-    cache_key = sha256_bytes(std::string(kCacheFormatVersion) + "\nconfig=" + config_sha +
-                             "\nweights=" + weights_sha + "\nbucket=" +
-                             std::to_string(kWemmShortBucketTokens) + "\nprofile=" + kAnEProfile +
-                             "\nrequested_quant=" + requested_quant + "\nsource_dtype=" + source_dtype + "\n");
+    cache_key = wemm_ane_cache_key(cache_spec, config_sha, weights_sha, kWemmShortBucketTokens, source_dtype);
     cache_dir_path = cache_root + "/" + cache_key;
     std::filesystem::create_directories(cache_dir_path, ec);
     if (ec) {
@@ -429,10 +445,13 @@ struct WemmAneModel::Impl {
   void write_cache_metadata(const std::vector<KernelSpec> &specs) {
     if (!cache_enabled || cache_hit) return;
     Json manifest = Json::object();
-    manifest.set("format_version", Json(kCacheFormatVersion));
-    manifest.set("profile", Json(kAnEProfile));
-    manifest.set("requested_quant", Json(requested_quant));
+    manifest.set("format_version", Json(cache_spec.format_version));
+    manifest.set("profile", Json(cache_spec.manifest_profile));
+    manifest.set("requested_quant", Json(cache_spec.requested_quant));
     manifest.set("source_dtype", Json(source_dtype.empty() ? kWemmSourceDtype : source_dtype));
+    manifest.set("weight_precision", Json(cache_spec.weight_precision));
+    manifest.set("activation_precision", Json(cache_spec.activation_precision));
+    manifest.set("weight_storage", Json(cache_spec.weight_storage));
     manifest.set("bucket_tokens", Json(kWemmShortBucketTokens));
     manifest.set("cache_key", Json(cache_key));
     manifest.set("config_sha256", Json(config_sha));
@@ -476,10 +495,20 @@ struct WemmAneModel::Impl {
       entry.set("tag", Json(spec.tag));
       entry.set("input_features", Json(spec.input_features));
       entry.set("output_features", Json(spec.output_features));
-      entry.set("bytes", Json(static_cast<long long>(spec.bytes())));
+      const std::size_t cached_bytes =
+          wemm_ane_cached_weight_bytes(quant_mode, spec.input_features, spec.output_features);
+      const std::size_t fp16_bytes = static_cast<std::size_t>(spec.input_features) *
+                                     static_cast<std::size_t>(spec.output_features) * sizeof(std::uint16_t);
+      entry.set("bytes", Json(static_cast<long long>(cached_bytes)));
+      entry.set("cached_weight_bytes", Json(static_cast<long long>(cached_bytes)));
+      entry.set("fp16_equivalent_bytes", Json(static_cast<long long>(fp16_bytes)));
+      entry.set("weight_precision", Json(cache_spec.weight_precision));
       kernels_json.push(std::move(entry));
     }
     manifest.set("kernels", std::move(kernels_json));
+    manifest.set("cached_weight_bytes", Json(static_cast<long long>(prepare.cached_weight_bytes)));
+    manifest.set("fp16_equivalent_weight_bytes", Json(static_cast<long long>(prepare.fp16_equivalent_weight_bytes)));
+    manifest.set("weight_blob_reduction_ratio", Json(prepare.weight_blob_reduction_ratio));
     const std::string manifest_text = manifest.dump(2);
     if (!write_bytes_atomic(cache_dir_path + "/manifest.json", manifest_text.data(), manifest_text.size())) {
       cache_enabled = false;
@@ -487,10 +516,12 @@ struct WemmAneModel::Impl {
       return;
     }
     Json index = Json::object();
-    index.set("format_version", Json(kCacheFormatVersion));
-    index.set("profile", Json(kAnEProfile));
-    index.set("requested_quant", Json(requested_quant));
+    index.set("format_version", Json(cache_spec.format_version));
+    index.set("profile", Json(cache_spec.manifest_profile));
+    index.set("requested_quant", Json(cache_spec.requested_quant));
     index.set("source_dtype", Json(source_dtype.empty() ? kWemmSourceDtype : source_dtype));
+    index.set("weight_precision", Json(cache_spec.weight_precision));
+    index.set("activation_precision", Json(cache_spec.activation_precision));
     index.set("bucket_tokens", Json(kWemmShortBucketTokens));
     index.set("model_dir", Json(model_real));
     index.set("config_sha256", Json(config_sha));
@@ -501,9 +532,7 @@ struct WemmAneModel::Impl {
     index.set("cache_key", Json(cache_key));
     index.set("kernel_count", Json(prepare.kernel_count));
     const std::string index_text = index.dump(2);
-    const std::string index_identity =
-        model_real + "\nrequested_quant=" + requested_quant + "\nsource_dtype=" + source_dtype;
-    const std::string index_path = cache_root + "/index-" + sha256_bytes(index_identity) + ".json";
+    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode, source_dtype);
     if (!write_bytes_atomic(index_path, index_text.data(), index_text.size())) {
       cache_enabled = false;
       cache_status = "write_index_failed";
@@ -537,10 +566,8 @@ struct WemmAneModel::Impl {
     }
   }
 
-  void load_kernel_fp16(int index, std::vector<std::uint16_t> &bits, int input_features,
-                        int output_features, const std::string &tag) {
-    auto kernel = std::make_unique<ane_private::LinearKernel>();
-    kernel->load_fp16(bits, input_features, output_features, kWemmShortBucketTokens, tag);
+  void register_kernel(int index, std::unique_ptr<ane_private::LinearKernel> kernel, int input_features,
+                       int output_features, const std::string &tag) {
     const ane_private::KernelTimings &timing = kernel->timings();
     WemmKernelStat stat;
     stat.tag = tag;
@@ -549,11 +576,28 @@ struct WemmAneModel::Impl {
     stat.spatial_length = kWemmShortBucketTokens;
     stat.compile_ms = timing.compile_ms;
     stat.load_ms = timing.load_ms;
+    stat.weight_precision = kernel->weight_precision();
+    stat.cached_weight_bytes = kernel->cached_weight_bytes();
+    stat.fp16_equivalent_weight_bytes = kernel->fp16_equivalent_weight_bytes();
     prepare.kernels.push_back(stat);
     prepare.ane_compile_ms += timing.compile_ms;
     prepare.ane_load_ms += timing.load_ms;
     kernels[static_cast<std::size_t>(index)] = std::move(kernel);
+  }
+
+  void load_kernel_fp16(int index, std::vector<std::uint16_t> &bits, int input_features,
+                        int output_features, const std::string &tag) {
+    auto kernel = std::make_unique<ane_private::LinearKernel>();
+    kernel->load_fp16(bits, input_features, output_features, kWemmShortBucketTokens, tag);
+    register_kernel(index, std::move(kernel), input_features, output_features, tag);
     std::vector<std::uint16_t>().swap(bits);
+  }
+
+  void load_kernel_w8a16(int index, const ane_w8a16::QuantizedWeight &weight, int input_features,
+                         int output_features, const std::string &tag) {
+    auto kernel = std::make_unique<ane_private::LinearKernel>();
+    kernel->load_w8a16(weight, kWemmShortBucketTokens, tag);
+    register_kernel(index, std::move(kernel), input_features, output_features, tag);
   }
 
   // Loads one ANE projection. sources lists the read-only safetensors weight
@@ -561,14 +605,29 @@ struct WemmAneModel::Impl {
   void load_linear(int index, const std::string &tag, int in_cols, int out_rows,
                    const std::vector<std::pair<std::string, int>> &sources) {
     const std::size_t elements = static_cast<std::size_t>(in_cols) * out_rows;
-    const std::string blob_path = cache_dir_path + "/" + tag + ".fp16";
+    const std::string blob_path = cache_dir_path + "/" + tag + cache_spec.blob_extension;
     if (cache_enabled && cache_hit) {
       const double read_start = now_ms();
-      std::vector<std::uint16_t> bits;
-      if (read_fp16_file(blob_path, elements, &bits)) {
-        cache_read_ms += now_ms() - read_start;
-        load_kernel_fp16(index, bits, in_cols, out_rows, tag);
-        return;
+      if (quant_mode == AneQuantMode::kW8A16) {
+        std::vector<std::uint8_t> bytes;
+        const std::size_t expected = wemm_ane_cached_weight_bytes(quant_mode, in_cols, out_rows);
+        if (read_bytes_file(blob_path, expected, &bytes)) {
+          ane_w8a16::QuantizedWeight weight;
+          std::string decode_error;
+          if (ane_w8a16::decode_cache_blob(bytes, &weight, &decode_error) &&
+              weight.input_features == in_cols && weight.output_features == out_rows) {
+            cache_read_ms += now_ms() - read_start;
+            load_kernel_w8a16(index, weight, in_cols, out_rows, tag);
+            return;
+          }
+        }
+      } else {
+        std::vector<std::uint16_t> bits;
+        if (read_fp16_file(blob_path, elements, &bits)) {
+          cache_read_ms += now_ms() - read_start;
+          load_kernel_fp16(index, bits, in_cols, out_rows, tag);
+          return;
+        }
       }
       // A blob that passed manifest validation failed to read: rebuild this
       // kernel from source and leave the cache invalid for the next launch.
@@ -589,6 +648,27 @@ struct WemmAneModel::Impl {
     }
     if (fused.size() != elements) {
       throw std::runtime_error("fused weight '" + tag + "' has unexpected element count");
+    }
+    if (quant_mode == AneQuantMode::kW8A16) {
+      ane_w8a16::QuantizedWeight quantized;
+      try {
+        quantized = ane_w8a16::quantize_per_output_channel(fused, in_cols, out_rows);
+      } catch (const std::invalid_argument &error) {
+        throw std::runtime_error("W8A16 quantization failed for '" + tag + "': " + error.what());
+      }
+      std::vector<float>().swap(fused);
+      const std::vector<std::uint8_t> blob = ane_w8a16::encode_cache_blob(quantized);
+      if (cache_enabled) {
+        const double write_start = now_ms();
+        const bool ok = write_bytes_atomic(blob_path, blob.data(), blob.size());
+        cache_write_ms += now_ms() - write_start;
+        if (!ok) {
+          cache_enabled = false;
+          cache_status = "write_failed_disabled";
+        }
+      }
+      load_kernel_w8a16(index, quantized, in_cols, out_rows, tag);
+      return;
     }
     std::vector<std::uint16_t> bits = ane_private::encode_fp16_weights(fused);
     std::vector<float>().swap(fused);
@@ -672,9 +752,17 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
                              ane_quant_backend_implemented_values(AneQuantBackend::kWemmAnE) +
                              "' (w8a16 is Core ML EmbeddingGemma 2 only)");
   }
+  s.quant_mode = quant;
+  s.cache_spec = wemm_ane_cache_spec(quant);
   s.quant_policy = resolved_policy != nullptr ? *resolved_policy
                                               : ane_quant_policy(AneQuantBackend::kWemmAnE, quant);
   s.requested_quant = s.quant_policy.requested_quant;
+  s.prepare.requested_quant = s.quant_policy.requested_quant;
+  s.prepare.effective_profile = s.quant_policy.effective_profile;
+  s.prepare.weight_conversion = s.quant_policy.weight_conversion;
+  s.prepare.weight_precision = s.quant_policy.weight_precision;
+  s.prepare.activation_precision = s.quant_policy.activation_precision;
+  s.prepare.weight_storage = s.quant_policy.weight_storage;
   if (source_identity != nullptr && source_identity->prehashed) {
     s.identity_prehashed = true;
     s.prehashed_config_sha = source_identity->config_sha256;
@@ -687,6 +775,18 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   s.prepare.gdn_layers = s.config.linear_layers();
   s.prepare.full_attention_layers = s.config.full_attention_layers();
   const std::vector<KernelSpec> specs = expected_kernel_specs(s.config);
+  for (const KernelSpec &spec : specs) {
+    s.prepare.cached_weight_bytes +=
+        wemm_ane_cached_weight_bytes(quant, spec.input_features, spec.output_features);
+    s.prepare.fp16_equivalent_weight_bytes +=
+        static_cast<std::size_t>(spec.input_features) * static_cast<std::size_t>(spec.output_features) *
+        sizeof(std::uint16_t);
+  }
+  s.prepare.weight_blob_reduction_ratio =
+      s.prepare.fp16_equivalent_weight_bytes == 0
+          ? 0.0
+          : 1.0 - static_cast<double>(s.prepare.cached_weight_bytes) /
+                      static_cast<double>(s.prepare.fp16_equivalent_weight_bytes);
 
   // T27: open the read-only source and resolve its logical weight view before
   // any cache lookup so cache keys can be isolated by the actual source_dtype.
@@ -735,8 +835,13 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   s.prepare.source_dtype = s.source_dtype;
   s.prepare.effective_profile = s.quant_policy.effective_profile;
   s.prepare.weight_conversion = s.source->is_mlx_affine()
-                                    ? "mlx-affine-dequant-to-cpu-fp32-then-ane-fp16"
+                                    ? (quant == AneQuantMode::kW8A16
+                                           ? "mlx-affine-dequant-to-cpu-fp32-then-ane-w8a16"
+                                           : "mlx-affine-dequant-to-cpu-fp32-then-ane-fp16")
                                     : s.quant_policy.weight_conversion;
+  s.prepare.weight_precision = s.quant_policy.weight_precision;
+  s.prepare.activation_precision = s.quant_policy.activation_precision;
+  s.prepare.weight_storage = s.quant_policy.weight_storage;
   s.prepare.cache_lookup_ms = s.cache_lookup_ms;
   s.prepare.weights_hash_ms = s.weights_hash_ms;
   s.prepare.cache_read_ms = s.cache_read_ms;

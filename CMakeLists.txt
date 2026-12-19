@@ -34,6 +34,7 @@ find_library(ICU_CORE_LIBRARY icucore REQUIRED)
 add_library(ghostane_core STATIC
   src/ane_private.mm
   src/ane_quant.cpp
+  src/ane_w8a16.cpp
   src/audio_decode.mm
   src/cli.cpp
   src/coreml_cache.cpp
@@ -69,6 +70,7 @@ add_library(ghostane_core STATIC
   src/video_decode.mm
   src/wemm_attention.cpp
   src/wemm_ane_model.cpp
+  src/wemm_ane_cache.cpp
   src/wemm_ane_segment.cpp
   src/wemm_audio.cpp
   src/wemm_chunk_check.cpp
@@ -659,6 +661,11 @@ if(BUILD_TESTING)
   target_compile_definitions(ane_quant_auto_tests PRIVATE
     GHOSTANE_T32_RECORDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/evidence/t32-records")
   add_test(NAME ane_quant_auto COMMAND ane_quant_auto_tests)
+
+  add_executable(ane_w8a16_tests tests/ane_w8a16_tests.cpp)
+  target_link_libraries(ane_w8a16_tests PRIVATE ghostane_core)
+  target_compile_options(ane_w8a16_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME ane_w8a16 COMMAND ane_w8a16_tests)
 
   add_executable(pooling_blackbox_tests tests/pooling_blackbox_tests.cpp)
   target_link_libraries(pooling_blackbox_tests PRIVATE ghostane_core)

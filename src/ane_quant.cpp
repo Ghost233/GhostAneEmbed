@@ -8,7 +8,7 @@ namespace {
 std::string unsupported_message(const std::string &value) {
   return "option '--ane-quant' value '" + value +
          "' is not implemented in this build; implemented modes are 'original', 'fp16', 'auto' and 'w8a16' "
-         "(w8a16 is Core ML EmbeddingGemma 2 only; w8a8 and w4a16 are reserved but unsupported)";
+         "(w8a16 is supported on Core ML official EmbeddingGemma 2 safetensors and WeMM private ANE; w8a8 and w4a16 are reserved but unsupported)";
 }
 
 std::string unknown_message(const std::string &value) {
@@ -73,13 +73,26 @@ bool ane_quant_is_implemented(AneQuantMode mode) {
 const char *ane_quant_implemented_values() { return "original, fp16, auto, w8a16"; }
 
 bool ane_quant_supported_for_backend(AneQuantBackend backend, AneQuantMode mode) {
-  if (!ane_quant_is_implemented(mode)) return false;
-  if (mode != AneQuantMode::kW8A16) return true;
-  return backend == AneQuantBackend::kGemmaCoreMl;
+  (void)backend;
+  return ane_quant_is_implemented(mode);
+}
+
+bool ane_quant_backend_supports(AneQuantBackend backend, AneQuantMode mode) {
+  return ane_quant_supported_for_backend(backend, mode);
+}
+
+std::string ane_quant_unsupported_reason(AneQuantBackend backend, AneQuantMode mode) {
+  (void)backend;
+  const std::string name = ane_quant_mode_name(mode);
+  if (!ane_quant_is_implemented(mode)) {
+    return "option '--ane-quant " + name + "' is not implemented in this build";
+  }
+  return "option '--ane-quant " + name + "' is not supported by the selected execution backend";
 }
 
 const char *ane_quant_backend_implemented_values(AneQuantBackend backend) {
-  return backend == AneQuantBackend::kGemmaCoreMl ? "original, fp16, auto, w8a16" : "original, fp16, auto";
+  (void)backend;
+  return "original, fp16, auto, w8a16";
 }
 
 const char *ane_quant_backend_name(AneQuantBackend backend) {
@@ -95,10 +108,7 @@ const std::vector<std::string> &ane_quant_implemented_profiles(AneQuantBackend b
 AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
   AneQuantPolicy policy;
   policy.requested_quant = ane_quant_mode_name(mode);
-  if (mode == AneQuantMode::kW8A16) {
-    if (backend != AneQuantBackend::kGemmaCoreMl) {
-      throw std::logic_error("w8a16 is not supported by the WeMM ANE backend");
-    }
+  if (mode == AneQuantMode::kW8A16 && backend == AneQuantBackend::kGemmaCoreMl) {
     policy.source_dtype = kGemmaSourceDtype;
     policy.effective_profile = kGemmaW8A16EffectiveProfile;
     policy.weight_conversion =
@@ -106,6 +116,7 @@ AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
     policy.weight_precision = "int8-per-output-channel-affine";
     policy.activation_precision = "fp16";
     policy.weight_quantization = "constexpr_affine_dequantize-int8-symmetric-per-output-channel";
+    policy.weight_storage = "int8-per-output-channel-affine-coreml-constexpr-affine-dequantize";
     return policy;
   }
   if (backend == AneQuantBackend::kGemmaCoreMl) {
@@ -118,9 +129,19 @@ AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
     policy.weight_precision = "fp16";
     policy.activation_precision = "fp16";
     policy.weight_quantization = "none";
+    policy.weight_storage = "fp16-mlprogram-weights-passthrough";
     return policy;
   }
   policy.source_dtype = kWemmSourceDtype;
+  if (mode == AneQuantMode::kW8A16) {
+    policy.effective_profile = kWemmW8A16EffectiveProfile;
+    policy.weight_conversion = kWemmW8A16WeightConversion;
+    policy.weight_precision = "int8-per-output-channel-symmetric";
+    policy.activation_precision = "fp16";
+    policy.weight_quantization = "constexpr_affine_dequantize-int8-symmetric-per-output-channel";
+    policy.weight_storage = kWemmW8A16WeightStorage;
+    return policy;
+  }
   policy.effective_profile = kWemmEffectiveProfile;
   // The read-only source is BF16 safetensors. Apple's private ANE kernels in
   // this build accept FP16 weights, so original mode still performs the
@@ -130,6 +151,7 @@ AneQuantPolicy ane_quant_policy(AneQuantBackend backend, AneQuantMode mode) {
   policy.weight_precision = "fp16";
   policy.activation_precision = "fp16";
   policy.weight_quantization = "none";
+  policy.weight_storage = "fp16-row-major-ane-weight-file";
   return policy;
 }
 

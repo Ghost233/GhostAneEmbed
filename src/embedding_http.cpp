@@ -1208,6 +1208,9 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
           json::quote(metadata.weight_quantization.empty() ? "none" : metadata.weight_quantization);
   const std::string quant_selection_json = render_quant_selection_json(metadata);
   if (!quant_selection_json.empty()) body += ",\"quant_selection\":" + quant_selection_json;
+  if (!metadata.weight_storage.empty()) {
+    body += ",\"weight_storage\":" + json::quote(metadata.weight_storage);
+  }
   body += ",\"index_signature\":" + json::quote(compute_index_signature(metadata, requested_dimensions));
   if (results.size() == 1 && (!results[0].function_name.empty() || results[0].bucket_tokens != 0)) {
     const EmbeddingVector &single = results[0];

@@ -279,6 +279,15 @@ int run_pack_only(const ghostane::CliOptions &options) {
         report.set("effective_profile", ghostane::Json(md.effective_profile));
         report.set("source_dtype", ghostane::Json(md.source_dtype));
         report.set("weight_conversion", ghostane::Json(md.weight_conversion));
+        if (!md.weight_precision.empty()) {
+          report.set("weight_precision", ghostane::Json(md.weight_precision));
+          report.set("activation_precision", ghostane::Json(md.activation_precision));
+          report.set("weight_storage", ghostane::Json(md.weight_storage));
+        }
+        report.set("cached_weight_bytes", ghostane::Json(static_cast<long long>(prepare.cached_weight_bytes)));
+        report.set("fp16_equivalent_weight_bytes",
+                   ghostane::Json(static_cast<long long>(prepare.fp16_equivalent_weight_bytes)));
+        report.set("weight_blob_reduction_ratio", ghostane::Json(prepare.weight_blob_reduction_ratio));
         report.set("output_dimensions", ghostane::Json(static_cast<long long>(md.default_dimensions)));
         ghostane::Json modalities = ghostane::Json::array();
         for (const std::string &modality : md.modalities) modalities.push(ghostane::Json(modality));
@@ -763,18 +772,19 @@ int main(int argc, char **argv) {
                        (info.vision_available || info.audio_available) ? "available" : "none");
         }
         std::fprintf(stderr,
-                     "%s: embedding engine ready: model=%s compute_units=privateANE+CPU profile=ane-fp16+cpu-fp32 "
+                     "%s: embedding engine ready: model=%s compute_units=privateANE+CPU profile=%s "
                      "bucket=%d tokens output_dim=%d ane_trunk_layers=%d ane_kernels=%d (/health 200 ok)\n",
-                     ghostane::kProgramName, info.model_name.c_str(), info.bucket_tokens,
+                     ghostane::kProgramName, info.model_name.c_str(), info.effective_profile.c_str(), info.bucket_tokens,
                      info.output_dimension, info.layers, info.kernel_count);
         const ghostane::ModelMetadata &md = loaded->metadata();
         std::fprintf(stderr,
                      "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
                      "profile=%s weight_conversion=%s weight_precision=%s activation_precision=%s "
-                     "weight_quantization=%s\n",
+                     "weight_quantization=%s weight_storage=%s\n",
                      ghostane::kProgramName, md.requested_quant.c_str(), md.source_dtype.c_str(),
                      md.effective_profile.c_str(), md.profile.c_str(), md.weight_conversion.c_str(),
-                     md.weight_precision.c_str(), md.activation_precision.c_str(), md.weight_quantization.c_str());
+                     md.weight_precision.c_str(), md.activation_precision.c_str(), md.weight_quantization.c_str(),
+                     md.weight_storage.c_str());
         log_quant_selection(md);
         if (modality_idle_timeout_seconds > 0) {
           std::fprintf(stderr,

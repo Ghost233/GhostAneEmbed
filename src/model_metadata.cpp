@@ -181,6 +181,9 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
           json::quote(metadata.weight_quantization.empty() ? "none" : metadata.weight_quantization);
   const std::string quant_selection_json = render_quant_selection_json(metadata);
   if (!quant_selection_json.empty()) body += ",\"quant_selection\":" + quant_selection_json;
+  if (!metadata.weight_storage.empty()) {
+    body += ",\"weight_storage\":" + json::quote(metadata.weight_storage);
+  }
   body += ",\"function\":" + json::quote(metadata.function_name);
   body += ",\"bucket_tokens\":" + std::to_string(metadata.bucket_tokens);
   if (!metadata.length_buckets.empty()) {
