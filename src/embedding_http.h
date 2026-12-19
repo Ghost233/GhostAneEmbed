@@ -58,8 +58,9 @@ inline const char *text_input_type_name(TextInputType type) {
 }
 
 // One text-only embedding request after HTTP-level validation. prompt_name is
-// an optional official EmbeddingGemma 2 prompt key from the model's
-// config_sentence_transformers.json; backends without that routing reject it.
+// an optional configured prompt key from the model's official prompt catalog
+// (EmbeddingGemma 2's config_sentence_transformers.json or WeMM's data-driven
+// prompts mapping); backends without that routing reject it.
 struct TextRequest {
   std::string text;
   TextInputType input_type = TextInputType::kRaw;
@@ -79,6 +80,10 @@ class EmbeddingBackend {
   // Capabilities, weight-source fingerprint and execution profile of the
   // loaded model; drives MRL validation and IndexSignatures.
   virtual const ModelMetadata &metadata() const = 0;
+  // Thread-safe snapshot for concurrent request/metadata handlers. Backends
+  // with mutable lifecycle-observed metadata fields override this with a
+  // synchronized copy; default preserves the simple immutable fake/backend.
+  virtual ModelMetadata metadata_copy() const { return metadata(); }
   // Encodes one raw text without adding task prefixes. Truncation is backend-owned
   // and explicit (Gemma: only when serving with --allow-truncate); usage reports
   // the actual evaluated token count.
@@ -87,11 +92,15 @@ class EmbeddingBackend {
   // True when POST /v1/embeddings may accept a JSON array of raw-text strings.
   virtual bool supports_text_batches() const { return false; }
   // Evaluates independent raw-text samples in order. The default implementation
-  // delegates each sample to embed_raw_text without sharing per-sample state and
-  // prefixes any failure with its batch index so the whole request can be rejected.
+  // delegates each sample to embed_text (raw, prompt_name empty) without sharing
+  // per-sample state and prefixes any failure with its batch index so the whole
+  // request can be rejected. dimensions is the HTTP-validated MRL width: l2
+  // backends return native width and HTTP applies MRL, while native bf16_prefix
+  // backends pool every item at that width themselves.
   virtual EmbedResultKind embed_raw_text_batch(const std::vector<std::string> &texts,
                                               std::vector<EmbeddingVector> *out,
-                                              std::string *error) const;
+                                              std::string *error,
+                                              std::size_t dimensions = 0) const;
   // Encodes one text after model-specific task routing. Raw requests keep the
   // exact embed_raw_text contract; backends that do not implement task
   // semantics explicitly reject non-raw input types or prompt_name.

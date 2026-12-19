@@ -1,0 +1,279 @@
+ok   T39A-CLI-HELP            --help documents --preload-all, default lazy and unavailable semantics
+     input:    ghost-ane-embed --help
+     expected: exit 0; mentions --preload-all, default, preloaded towers, unavailable
+     actual:   exit=0; mentions=yes
+ok   T39A-CLI-REJECT          --preload-all rejected outside serving mode with exit 2
+     input:    ghost-ane-embed -m <dir> --self-check --preload-all
+     expected: exit code 2; stderr names --preload-all and serving mode
+     actual:   exit=2; output=ghost-ane-embed: option '--preload-all' is only valid in serving mode
+Try 'ghost-ane-embed --help' for more information.
+
+
+[text-only model with --preload-all]
+
+[text-only + --preload-all: explicit unavailable semantics]
+ok   T39A-TEXTONLY-READY      text-only model starts ready with --preload-all (no media tower to preload)
+     input:    ghost-ane-embed -m <text-only-dir> --cache-dir <cache> --metrics --preload-all
+     expected: /health 200 ok; transient CoreML internal-failure startup retried up to 3 attempts
+     actual:   ready=yes; attempts=1
+ok   T39A-TEXTONLY-LOG        --preload-all logs empty preloaded set and explicit unavailable towers
+     input:    startup log for text-only model with --preload-all
+     expected: preload-all requested=yes preloaded_towers=[] unavailable_towers=[vision,audio]; no tower preload attempts
+     actual:   log_matched=yes
+ok   T39A-TEXTONLY-PROPS      text-only model reports unavailable vision/audio explicitly and never claims them loaded
+     input:    GET /props and GET /v1/models with no media towers
+     expected: modalities=[text]; text loaded; vision/audio available=no loaded=no state=unavailable
+     actual:   props{available=yes loaded=yes state=loaded; vision available=no loaded=no state=unavailable; audio available=no loaded=no state=unavailable}; models_matched=yes
+ok   T39A-TEXTONLY-METRICS    metrics explicitly report unavailable vision/audio with loaded=0 and no memory fabrication
+     input:    GET /metrics on text-only --preload-all service before traffic
+     expected: text loaded=1 state=loaded; vision/audio loaded=0 state=unavailable available=no; RSS samples >0; memory_bytes absent
+     actual:   text_loaded=1; vision_loaded=0; audio_loaded=0
+ok   T39A-TEXTONLY-REJECT-RECOVER missing image/audio towers reject 501 with clear diagnostic and text recovers
+     input:    POST image then audio then text on text-only --preload-all service
+     expected: image/audio HTTP 501 naming unavailable resources; text HTTP 200 768 finite; no false load claim
+     actual:   image_status=501; audio_status=501; text_status=200
+ok   T39A-TEXTONLY-NO-FALSE-LOAD rejected media requests never flip unavailable towers to loaded
+     input:    GET /metrics and /props after image/audio 501 rejections
+     expected: vision/audio remain unavailable/loaded=0; /props unchanged
+     actual:   vision_loaded=0; audio_loaded=0; props_identical=yes
+ok   T39A-TEXTONLY-SHUTDOWN   text-only service exits cleanly on SIGTERM
+     input:    SIGTERM to exact child pid
+     expected: exit code 0
+     actual:   exit 0
+
+[warm cache: default lazy vs explicit --preload-all with available vision+audio]
+ok   T39A-lazy-warm-READY     service becomes ready and reports loading while preparing towers
+     input:    ghost-ane-embed (default lazy) --metrics -m <model> --cache-dir <isolated-cache>
+     expected: /health 200 ok; loading 503 observed during asynchronous startup; ready_ms measured; transient CoreML internal-failure startup retried up to 3 attempts
+     actual:   ready=yes; saw_loading=yes; attempts=1; ready_ms=41950.2
+ok   T39A-lazy-warm-STARTUP-MODE default startup keeps vision/audio towers unloaded (lazy on demand)
+     input:    service startup log before any media request (lazy-unloaded)
+     expected: vision+audio state=lazy-unloaded, no tower ready/preload/text-bucket lazy log before requests
+     actual:   preload_logs=matched; cold_compile_at_startup=not-required; log_head=ghost-ane-embed: pooling constraint: model=embeddinggemma-2 native=mean normalization=l2 requested=omitted action=accepted-native
+ghost-ane-embed: Core ML cache root: /tmp/ghostane-t39a-tmp/ghostane-t39a-NXscp4/cache-warm (source=cli:--cache-dir)
+ghost-ane-embed listening on http://127.0.0.1:51460 (
+ok   T39A-lazy-warm-PROPS-BEFORE /props reports text loaded and vision/audio available but unloaded at startup
+     input:    GET /props at ready before traffic
+     expected: text available=yes loaded=yes state=loaded; vision/audio available=yes loaded=no state=unloaded
+     actual:   text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=no state=unloaded}; audio{available=yes loaded=no state=unloaded}
+ok   T39A-lazy-warm-METRICS-BEFORE /metrics reports text loaded and vision/audio unloaded available before media traffic
+     input:    GET /metrics at ready before traffic
+     expected: loaded 1 only for actually loaded towers; info state matches; process RSS sample >0; memory_bytes omitted
+     actual:   text{loaded=1,1}; vision{loaded=0}; audio{loaded=0}
+ok   T39A-lazy-warm-MEMORY-BASELINE baseline RSS/footprint gauges cross-check with independent libproc child observation
+     input:    GET /metrics memory gauges vs libproc proc_pid_rusage(pid) before media requests
+     expected: both metric and external RSS/footprint >0; difference within max(25%, 64MiB)
+     actual:   metric_rss=1404272640 ext_rss=1404305408 ratio=1.0000; metric_footprint=152372904 ext_footprint=152405672 ratio=0.9998
+ok   T39A-lazy-warm-TEXT-BEFORE-MEDIA text embedding works before/without media tower activation
+     input:    POST /v1/embeddings {input:hello world} before first media request
+     expected: HTTP 200, 768 finite L2 values, positive tokens
+     actual:   status=200; dims=768; norm=1.000000; tokens=4
+ok   T39A-lazy-warm-IMAGE     first image request succeeds against official reference vector
+     input:    {"input":{"image":"tools/gemma_vision_reference/images/vision_gradient_96x96.png"}}
+     expected: HTTP 200, 768 finite L2 values, positive tokens, cosine vs official reference >= 0.999
+     actual:   status=200; dims=768; finite=yes; norm=1.000000; tokens=260; reference_cos=0.999980866; first_request_ms=63417.2
+ok   T39A-lazy-warm-IMAGE-TRIGGER lazy first image request loads vision tower and shared embed_512 bucket, not audio
+     input:    service stderr delta produced while serving first image request
+     expected: vision lazy load requested + vision ready state=lazy-loaded + text bucket lazy-loaded; no audio ready
+     actual:   delta_bytes=1380; delta_head=ghost-ane-embed: gemma vision tower lazy load requested: state=unloaded -> loading function=vision_280 package=/tmp/ghostane-t39a-tmp/ghostane-t39a-NXscp4/model-both/EmbeddingGemma2Vision.mlpackage
+ghost-ane-embed: gemma vision tower ready: state=lazy-loaded f
+ok   T39A-lazy-warm-PROPS-AFTER-IMAGE /props updates vision tower to loaded after image request; audio remains unloaded
+     input:    GET /props after first image request
+     expected: vision available=yes loaded=yes state=loaded; audio available=yes loaded=no state=unloaded
+     actual:   vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=no state=unloaded}; identical_to_before=no
+ok   T39A-lazy-warm-METRICS-AFTER-IMAGE real vision tower lifecycle state is reflected in /metrics after image request
+     input:    GET /metrics after first image request
+     expected: vision loaded=1 info state=loaded available=yes; audio loaded=0 state=unloaded available=yes
+     actual:   vision_loaded=1; audio_loaded=0
+ok   T39A-lazy-warm-AUDIO     first audio request succeeds against official reference vector
+     input:    {"input":{"audio":"tools/gemma_audio_reference/audio/tone440_0.8s.wav"}}
+     expected: HTTP 200, 768 finite L2 values, positive tokens, cosine vs official reference >= 0.999
+     actual:   status=200; dims=768; finite=yes; norm=1.000000; tokens=24; reference_cos=0.999952802; first_request_ms=25770.5
+ok   T39A-lazy-warm-AUDIO-TRIGGER lazy first audio request loads the audio tower on demand
+     input:    service stderr delta produced while serving first audio request
+     expected: audio lazy load requested + audio ready state=lazy-loaded
+     actual:   delta_bytes=834; delta_head=ghost-ane-embed: gemma audio tower lazy load requested: state=unloaded -> loading function=audio_512 source=auto
+ghost-ane-embed: gemma audio tower ready: state=lazy-loaded function=audio_512 profile=fp16 compute_units=cpuAndNeuralEngine bucket_tokens=512 cach
+ok   T39A-lazy-warm-PROPS-AFTER-AUDIO /props reports all three towers loaded after both media requests
+     input:    GET /props after first audio request
+     expected: text/vision/audio available=yes loaded=yes state=loaded
+     actual:   text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}; identical_to_before=no
+ok   T39A-lazy-warm-METRICS-AFTER-AUDIO all loaded towers are observable in /metrics with real RSS samples and no fabricated memory
+     input:    GET /metrics after first audio request
+     expected: text/vision/audio loaded=1 state=loaded available=yes; process RSS sample per tower >0; memory_bytes omitted
+     actual:   text_loaded=1; vision_loaded=1; audio_loaded=1
+ok   T39A-lazy-warm-MEMORY-AFTER-MEDIA final RSS/footprint gauges cross-check with independent libproc child observation
+     input:    GET /metrics memory gauges vs libproc proc_pid_rusage(pid) after image+audio requests
+     expected: both metric and external RSS/footprint >0; difference within max(25%, 64MiB)
+     actual:   metric_rss=1378615296 ext_rss=1378615296 ratio=1.0000; metric_footprint=257247032 ext_footprint=257247032 ratio=1.0000
+ok   T39A-lazy-warm-SHUTDOWN  service exits cleanly on SIGTERM (exact child pid)
+     input:    SIGTERM to child pid 95834
+     expected: exit code 0
+     actual:   exit 0
+ok   T39A-preload-warm-READY  service becomes ready and reports loading while preparing towers
+     input:    ghost-ane-embed --preload-all --metrics -m <model> --cache-dir <isolated-cache>
+     expected: /health 200 ok; loading 503 observed during asynchronous startup; ready_ms measured; transient CoreML internal-failure startup retried up to 3 attempts
+     actual:   ready=yes; saw_loading=yes; attempts=1; ready_ms=138338.3
+ok   T39A-preload-warm-STARTUP-MODE --preload-all compiles/loads vision, audio and shared multimodal text bucket before readiness
+     input:    service startup log before any media request (preload requested)
+     expected: vision+audio preload requested/ready state=preloaded, text bucket preloaded, preload-all summary, no lazy tower load
+     actual:   preload_logs=matched; cold_compile_at_startup=not-required; log_head=ghost-ane-embed: pooling constraint: model=embeddinggemma-2 native=mean normalization=l2 requested=omitted action=accepted-native
+ghost-ane-embed: Core ML cache root: /tmp/ghostane-t39a-tmp/ghostane-t39a-NXscp4/cache-warm (source=cli:--cache-dir)
+ghost-ane-embed listening on http://127.0.0.1:54918 (
+ok   T39A-preload-warm-PROPS-BEFORE /props reports all three towers loaded before the first media request
+     input:    GET /props at ready before traffic
+     expected: text/vision/audio available=yes loaded=yes state=loaded
+     actual:   text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}
+ok   T39A-preload-warm-METRICS-BEFORE /metrics reports loaded/info/RSS for all towers before traffic; no invented tower memory gauge
+     input:    GET /metrics at ready before traffic
+     expected: loaded 1 only for actually loaded towers; info state matches; process RSS sample >0; memory_bytes omitted
+     actual:   text{loaded=1,1}; vision{loaded=1}; audio{loaded=1}
+ok   T39A-preload-warm-MEMORY-BASELINE baseline RSS/footprint gauges cross-check with independent libproc child observation
+     input:    GET /metrics memory gauges vs libproc proc_pid_rusage(pid) before media requests
+     expected: both metric and external RSS/footprint >0; difference within max(25%, 64MiB)
+     actual:   metric_rss=1270120448 ext_rss=1270120448 ratio=1.0000; metric_footprint=152372880 ext_footprint=152372880 ratio=1.0000
+ok   T39A-preload-warm-TEXT-BEFORE-MEDIA text embedding works before/without media tower activation
+     input:    POST /v1/embeddings {input:hello world} before first media request
+     expected: HTTP 200, 768 finite L2 values, positive tokens
+     actual:   status=200; dims=768; norm=1.000000; tokens=4
+ok   T39A-preload-warm-IMAGE  first image request succeeds against official reference vector
+     input:    {"input":{"image":"tools/gemma_vision_reference/images/vision_gradient_96x96.png"}}
+     expected: HTTP 200, 768 finite L2 values, positive tokens, cosine vs official reference >= 0.999
+     actual:   status=200; dims=768; finite=yes; norm=1.000000; tokens=260; reference_cos=0.999980866; first_request_ms=445.3
+ok   T39A-preload-warm-IMAGE-TRIGGER preloaded first image request performs no tower/text-bucket load or compile
+     input:    service stderr delta produced while serving first image request
+     expected: no gemma vision/audio/text-bucket load/ready lines and no compile_calls=1
+     actual:   delta_bytes=0; delta_head=
+ok   T39A-preload-warm-PROPS-AFTER-IMAGE /props remains identical after image request while all towers stay loaded
+     input:    GET /props after first image request
+     expected: byte-identical to ready /props; vision/audio loaded=yes state=loaded
+     actual:   vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}; identical_to_before=yes
+ok   T39A-preload-warm-METRICS-AFTER-IMAGE real vision tower lifecycle state is reflected in /metrics after image request
+     input:    GET /metrics after first image request
+     expected: vision loaded=1 state=loaded; audio still loaded=1 state=loaded
+     actual:   vision_loaded=1; audio_loaded=1
+ok   T39A-preload-warm-AUDIO  first audio request succeeds against official reference vector
+     input:    {"input":{"audio":"tools/gemma_audio_reference/audio/tone440_0.8s.wav"}}
+     expected: HTTP 200, 768 finite L2 values, positive tokens, cosine vs official reference >= 0.999
+     actual:   status=200; dims=768; finite=yes; norm=1.000000; tokens=24; reference_cos=0.999952802; first_request_ms=124.8
+ok   T39A-preload-warm-AUDIO-TRIGGER preloaded first audio request performs no tower/text-bucket load or compile
+     input:    service stderr delta produced while serving first audio request
+     expected: no gemma vision/audio/text-bucket load/ready lines and no compile_calls=1
+     actual:   delta_bytes=0; delta_head=
+ok   T39A-preload-warm-PROPS-AFTER-AUDIO /props stays byte-identical after both media requests
+     input:    GET /props after first audio request
+     expected: byte-identical to ready /props with all towers loaded
+     actual:   text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}; identical_to_before=yes
+ok   T39A-preload-warm-METRICS-AFTER-AUDIO all loaded towers are observable in /metrics with real RSS samples and no fabricated memory
+     input:    GET /metrics after first audio request
+     expected: text/vision/audio loaded=1 state=loaded available=yes; process RSS sample per tower >0; memory_bytes omitted
+     actual:   text_loaded=1; vision_loaded=1; audio_loaded=1
+ok   T39A-preload-warm-MEMORY-AFTER-MEDIA final RSS/footprint gauges cross-check with independent libproc child observation
+     input:    GET /metrics memory gauges vs libproc proc_pid_rusage(pid) after image+audio requests
+     expected: both metric and external RSS/footprint >0; difference within max(25%, 64MiB)
+     actual:   metric_rss=1362182144 ext_rss=1362182144 ratio=1.0000; metric_footprint=239994704 ext_footprint=239994704 ratio=1.0000
+ok   T39A-preload-warm-SHUTDOWN service exits cleanly on SIGTERM (exact child pid)
+     input:    SIGTERM to child pid 97020
+     expected: exit code 0
+     actual:   exit 0
+
+[cold media cache: explicit --preload-all compile placement before readiness]
+ok   T39A-preload-cold-READY  service becomes ready and reports loading while preparing towers
+     input:    ghost-ane-embed --preload-all --metrics -m <model> --cache-dir <isolated-cache>
+     expected: /health 200 ok; loading 503 observed during asynchronous startup; ready_ms measured; transient CoreML internal-failure startup retried up to 3 attempts
+     actual:   ready=yes; saw_loading=yes; attempts=1; ready_ms=172316.9
+ok   T39A-preload-cold-STARTUP-MODE --preload-all compiles/loads vision, audio and shared multimodal text bucket before readiness
+     input:    service startup log before any media request (preload requested)
+     expected: vision+audio preload requested/ready state=preloaded, text bucket preloaded, preload-all summary, no lazy tower load
+     actual:   preload_logs=matched; cold_compile_at_startup=yes(miss>=2,compile_calls=1>=2); log_head=ghost-ane-embed: pooling constraint: model=embeddinggemma-2 native=mean normalization=l2 requested=omitted action=accepted-native
+ghost-ane-embed: Core ML cache root: /tmp/ghostane-t39a-tmp/ghostane-t39a-NXscp4/cache-cold-preload (source=cli:--cache-dir)
+ghost-ane-embed listening on http://127.0.0.1
+ok   T39A-preload-cold-PROPS-BEFORE /props reports all three towers loaded before the first media request
+     input:    GET /props at ready before traffic
+     expected: text/vision/audio available=yes loaded=yes state=loaded
+     actual:   text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}
+ok   T39A-preload-cold-METRICS-BEFORE /metrics reports loaded/info/RSS for all towers before traffic; no invented tower memory gauge
+     input:    GET /metrics at ready before traffic
+     expected: loaded 1 only for actually loaded towers; info state matches; process RSS sample >0; memory_bytes omitted
+     actual:   text{loaded=1,1}; vision{loaded=1}; audio{loaded=1}
+ok   T39A-preload-cold-MEMORY-BASELINE baseline RSS/footprint gauges cross-check with independent libproc child observation
+     input:    GET /metrics memory gauges vs libproc proc_pid_rusage(pid) before media requests
+     expected: both metric and external RSS/footprint >0; difference within max(25%, 64MiB)
+     actual:   metric_rss=1234567168 ext_rss=1234583552 ratio=1.0000; metric_footprint=1216988888 ext_footprint=1217005272 ratio=1.0000
+ok   T39A-preload-cold-TEXT-BEFORE-MEDIA text embedding works before/without media tower activation
+     input:    POST /v1/embeddings {input:hello world} before first media request
+     expected: HTTP 200, 768 finite L2 values, positive tokens
+     actual:   status=200; dims=768; norm=1.000000; tokens=4
+ok   T39A-preload-cold-IMAGE  first image request succeeds against official reference vector
+     input:    {"input":{"image":"tools/gemma_vision_reference/images/vision_gradient_96x96.png"}}
+     expected: HTTP 200, 768 finite L2 values, positive tokens, cosine vs official reference >= 0.999
+     actual:   status=200; dims=768; finite=yes; norm=1.000000; tokens=260; reference_cos=0.999980866; first_request_ms=438.6
+ok   T39A-preload-cold-IMAGE-TRIGGER preloaded first image request performs no tower/text-bucket load or compile
+     input:    service stderr delta produced while serving first image request
+     expected: no gemma vision/audio/text-bucket load/ready lines and no compile_calls=1
+     actual:   delta_bytes=0; delta_head=
+ok   T39A-preload-cold-PROPS-AFTER-IMAGE /props remains identical after image request while all towers stay loaded
+     input:    GET /props after first image request
+     expected: byte-identical to ready /props; vision/audio loaded=yes state=loaded
+     actual:   vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}; identical_to_before=yes
+ok   T39A-preload-cold-METRICS-AFTER-IMAGE real vision tower lifecycle state is reflected in /metrics after image request
+     input:    GET /metrics after first image request
+     expected: vision loaded=1 state=loaded; audio still loaded=1 state=loaded
+     actual:   vision_loaded=1; audio_loaded=1
+ok   T39A-preload-cold-AUDIO  first audio request succeeds against official reference vector
+     input:    {"input":{"audio":"tools/gemma_audio_reference/audio/tone440_0.8s.wav"}}
+     expected: HTTP 200, 768 finite L2 values, positive tokens, cosine vs official reference >= 0.999
+     actual:   status=200; dims=768; finite=yes; norm=1.000000; tokens=24; reference_cos=0.999952802; first_request_ms=125.5
+ok   T39A-preload-cold-AUDIO-TRIGGER preloaded first audio request performs no tower/text-bucket load or compile
+     input:    service stderr delta produced while serving first audio request
+     expected: no gemma vision/audio/text-bucket load/ready lines and no compile_calls=1
+     actual:   delta_bytes=0; delta_head=
+ok   T39A-preload-cold-PROPS-AFTER-AUDIO /props stays byte-identical after both media requests
+     input:    GET /props after first audio request
+     expected: byte-identical to ready /props with all towers loaded
+     actual:   text{available=yes loaded=yes state=loaded}; vision{available=yes loaded=yes state=loaded}; audio{available=yes loaded=yes state=loaded}; identical_to_before=yes
+ok   T39A-preload-cold-METRICS-AFTER-AUDIO all loaded towers are observable in /metrics with real RSS samples and no fabricated memory
+     input:    GET /metrics after first audio request
+     expected: text/vision/audio loaded=1 state=loaded available=yes; process RSS sample per tower >0; memory_bytes omitted
+     actual:   text_loaded=1; vision_loaded=1; audio_loaded=1
+ok   T39A-preload-cold-MEMORY-AFTER-MEDIA final RSS/footprint gauges cross-check with independent libproc child observation
+     input:    GET /metrics memory gauges vs libproc proc_pid_rusage(pid) after image+audio requests
+     expected: both metric and external RSS/footprint >0; difference within max(25%, 64MiB)
+     actual:   metric_rss=1312358400 ext_rss=1312358400 ratio=1.0000; metric_footprint=1289750352 ext_footprint=1289750352 ratio=1.0000
+ok   T39A-preload-cold-SHUTDOWN service exits cleanly on SIGTERM (exact child pid)
+     input:    SIGTERM to child pid 98538
+     expected: exit code 0
+     actual:   exit 0
+
+[cross-mode comparison: memory, first request, vectors]
+ok   T39A-VECTOR-LAZY-VS-PRELOAD-WARM preloaded and lazy warm vectors are numerically equivalent
+     input:    lazy-warm vs preload-warm real HTTP embedding outputs
+     expected: cosine >= 0.999999 and max_abs <= 1e-5 for both image and audio vectors
+     actual:   image_cos=1.000000000; image_max_abs=0.000000000; audio_cos=1.000000000; audio_max_abs=0.000000000
+ok   T39A-VECTOR-LAZY-WARM-VS-PRELOAD-COLD preloaded cold-compiled and default lazy warm vectors are numerically equivalent
+     input:    lazy-warm vs preload-cold real HTTP embedding outputs
+     expected: cosine >= 0.999999 and max_abs <= 1e-5 for both image and audio vectors
+     actual:   image_cos=1.000000000; image_max_abs=0.000000000; audio_cos=1.000000000; audio_max_abs=0.000000000
+ok   T39A-MEMORY-BASELINE-COMPARISON records both startup modes baseline RSS/physical footprint and deltas at ready before media traffic
+     input:    independent libproc proc_pid_rusage for lazy-warm and preload-warm at baseline; both cross-checked with /metrics
+     expected: both modes have valid non-zero RSS/footprint; comparative deltas recorded without assuming a direction under host memory pressure
+     actual:   lazy{ext_rss=1404305408,ext_footprint=152405672}; preload{ext_rss=1270120448,ext_footprint=152372880}; preload_minus_lazy{rss=-134184960,footprint=-32792}
+ok   T39A-MEMORY-AFTER-MEDIA-COMPARISON records both startup modes RSS/physical footprint and deltas after serving image and audio requests
+     input:    independent libproc proc_pid_rusage for lazy-warm and preload-warm after image+audio; both cross-checked with /metrics
+     expected: both modes have valid non-zero RSS/footprint; comparative deltas recorded; ratio is descriptive under host memory pressure
+     actual:   lazy{ext_rss=1378615296,ext_footprint=257247032}; preload{ext_rss=1362182144,ext_footprint=239994704}; preload_minus_lazy{rss=-16433152,footprint=-17252328}; footprint_relative_delta=0.0671
+ok   T39A-LATENCY-WARM-FIRST-IMAGE preloaded warm first image request is faster than lazy warm first image request
+     input:    time POST /v1/embeddings image on preload-warm vs lazy-warm
+     expected: preload first_image_ms < lazy first_image_ms; lazy log shows tower load while preload log shows none
+     actual:   lazy_ms=63417.2; preload_ms=445.3
+ok   T39A-LATENCY-WARM-FIRST-AUDIO preloaded warm first audio request is faster than lazy warm first audio request
+     input:    time POST /v1/embeddings audio on preload-warm vs lazy-warm
+     expected: preload first_audio_ms < lazy first_audio_ms; lazy log shows tower load while preload log shows none
+     actual:   lazy_ms=25770.5; preload_ms=124.8
+ok   T39A-LATENCY-COLD-PRELOAD-VS-WARM-LAZY cold-media preload moves compile cost into startup before ready; first media requests have no cold compile
+     input:    ready_ms and first request latencies on lazy-warm vs cold-media preload-cold; cold preload startup logs show compile_calls=1
+     expected: cold preload ready_ms > warm lazy ready_ms; cold preload first image/audio ms < warm lazy first image/audio ms; cold preload first request logs show no tower/text-bucket compile/load
+     actual:   ready_ms lazy_warm=41950.2 preload_cold=172316.9; image_ms lazy_warm=63417.2 preload_cold=438.6; audio_ms lazy_warm=25770.5 preload_cold=125.5
+
+64 checks, 0 failures
+RC=0

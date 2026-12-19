@@ -1,0 +1,4 @@
+ghost-ane-embed: pooling constraint: model=embeddinggemma-2 native=mean normalization=l2 requested=omitted action=accepted-native
+ghost-ane-embed: Core ML cache root: /private/tmp/ghostane-t18a-tmp/rejects/cache (source=cli:--cache-dir)
+ghost-ane-embed listening on http://127.0.0.1:62542 (loading EmbeddingGemma 2 Core ML model; /health returns 503; read/write timeout=600s; parallelism=1)
+ghost-ane-embed: failed to load embedding model from '/private/tmp/ghostane-t18a-tmp/rejects/overflow-scale-fe': Gemma MLX MXFP conversion failed: MLX mxfp4 tensor 'language_model.embed_tokens.weight' decodes to non-finite float32 at row 0 col 0 (element code 0x07, E8M0 scale 0xFE) (cache entry '/private/tmp/ghostane-t18a-tmp/rejects/cache/coreml/cbf6536615ab7e065503c5a318e9e89bb228ccf3bfcd35772073416b49dc8115')

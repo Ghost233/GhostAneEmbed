@@ -14,10 +14,12 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
 #include "coreml_cache.h"
+#include "metrics.h"
 #include "gemma_audio_converter.h"
 #include "gemma_audio_cache.h"
 #include "wemm_weights.h"
@@ -200,6 +202,30 @@ bool inspect_compute_plan(NSURL *compiled_url, MLModelConfiguration *configurati
   return true;
 }
 
+// T39a/T39b: Apple CoreML can transiently fail MLComputePlan construction with
+// an internal failure under host contention (documented in T39a evidence).
+// Retry only that explicit transient diagnostic a bounded number of times so
+// an on-demand media reload does not turn a transient plan failure into a
+// request error; persistent failures still report the real diagnostic.
+bool inspect_compute_plan_with_retry(NSURL *compiled_url, MLModelConfiguration *configuration, GemmaAudioInfo *info,
+                                     std::string *error) {
+  for (int attempt = 1; attempt <= 3; ++attempt) {
+    std::string attempt_error;
+    if (inspect_compute_plan(compiled_url, configuration, info, &attempt_error)) return true;
+    const bool transient =
+        attempt_error.find("Failed to construct compute plan, internal failure") != std::string::npos;
+    std::fprintf(stderr,
+                 "%s: gemma audio tower compute plan inspection failed: attempt=%d/3 transient=%s error=%s\n",
+                 "ghost-ane-embed", attempt, transient ? "yes" : "no", attempt_error.c_str());
+    if (!transient || attempt == 3) {
+      if (error) *error = attempt_error;
+      return false;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  }
+  return false;
+}
+
 }  // namespace
 
 bool resolve_gemma_audio_resources(const GemmaAudioOptions &options, GemmaAudioResources *out, std::string *error) {
@@ -285,6 +311,9 @@ struct GemmaAudioTower::Impl {
   void *model_handle = nullptr;
   GemmaAudioInfo info;
 
+  // Requires mutex held by caller. Prepares/loads the Core ML audio tower on first call.
+  bool ensure_loaded_locked(bool preload, std::string *error);
+
   ~Impl() {
     if (model_handle != nullptr) {
       GAEGemmaAudioCoreMlHolder *holder = (__bridge_transfer GAEGemmaAudioCoreMlHolder *)model_handle;
@@ -297,69 +326,44 @@ struct GemmaAudioTower::Impl {
 GemmaAudioTower::GemmaAudioTower() : impl_(std::make_unique<Impl>()) {}
 GemmaAudioTower::~GemmaAudioTower() = default;
 
-std::unique_ptr<GemmaAudioTower> GemmaAudioTower::create(const GemmaAudioOptions &options,
-                                                        const GemmaAudioResources &resources, std::string *error) {
-  if (!resources.available) {
-    if (error) *error = "audio resources are not available";
-    return nullptr;
-  }
-  if (options.cache_dir.empty()) {
-    if (error) *error = "audio tower requires a cache directory";
-    return nullptr;
-  }
-  auto tower = std::unique_ptr<GemmaAudioTower>(new GemmaAudioTower());
-  tower->impl_->options = options;
-  tower->impl_->resources = resources;
-  tower->impl_->info.package_path = resources.package_path;
-  return tower;
-}
-
-bool GemmaAudioTower::loaded() const {
-  std::lock_guard<std::mutex> lock(impl_->mutex);
-  return impl_->loaded;
-}
-
-const GemmaAudioInfo &GemmaAudioTower::info() const { return impl_->info; }
-
-bool GemmaAudioTower::encode_audio(const GemmaAudioFeatures &features, std::vector<float> *out_tokens,
-                                   int *out_soft_tokens, std::string *error) {
+bool GemmaAudioTower::Impl::ensure_loaded_locked(bool preload, std::string *error) {
   auto fail = [&](const std::string &message) {
-    if (error) *error = message;
+    if (error != nullptr) *error = message;
+    load_error = message;
+    if (options.metrics != nullptr) options.metrics->set_modality_tower("audio", "unloaded", true);
     return false;
   };
-  if (features.bucket_tokens != kBucketTokens) {
-    return fail("audio features were prepared for a different bucket than the loaded audio_512 package");
-  }
-  std::lock_guard<std::mutex> lock(impl_->mutex);
+  if (loaded) return true;
   using Clock = std::chrono::steady_clock;
   auto elapsed_ms = [](Clock::time_point start) {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
   };
-  if (!impl_->loaded) {
     const auto total_start = Clock::now();
     constexpr const char *kLog = "ghost-ane-embed";
-    std::fprintf(stderr, "%s: gemma audio tower lazy load requested: state=unloaded -> loading function=%s source=%s\n",
-                 kLog, kAudioBucketFunction, impl_->resources.source.c_str());
-    std::string package_path = impl_->resources.package_path;
+    std::fprintf(stderr, "%s: gemma audio tower %s: state=unloaded -> loading function=%s source=%s\n",
+                 kLog, preload ? "preload requested" : "lazy load requested", kAudioBucketFunction,
+                 resources.source.c_str());
+    if (options.metrics != nullptr) options.metrics->set_modality_tower("audio", "loading", true);
+    std::string package_path = resources.package_path;
     CoreMlSourceFingerprint raw_source;
     bool has_raw_source = false;
-    if (impl_->resources.needs_conversion) {
+    if (resources.needs_conversion) {
       std::string fingerprint_error;
-      if (!compute_gemma_audio_source_fingerprint(impl_->options.model_dir, &raw_source, &fingerprint_error)) {
-        impl_->load_error = "cannot fingerprint read-only audio source: " + fingerprint_error;
-        return fail(impl_->load_error);
+      if (!compute_gemma_audio_source_fingerprint(options.model_dir, &raw_source, &fingerprint_error)) {
+        load_error = "cannot fingerprint read-only audio source: " + fingerprint_error;
+        return fail(load_error);
       }
       has_raw_source = true;
       const CoreMlCacheConfig generation_config = gemma_audio_cache_config("");
       const std::string generation_key = gemma_audio_generated_cache_key(raw_source, generation_config);
       const CoreMlCachePaths generation_paths =
-          gemma_audio_generated_cache_paths(impl_->options.cache_dir, generation_key);
-      impl_->info.conversion_key = generation_key;
+          gemma_audio_generated_cache_paths(options.cache_dir, generation_key);
+      info.conversion_key = generation_key;
       const auto validate_start = Clock::now();
       std::string generation_reason;
       const CoreMlCacheValidation generation_validation =
           validate_coreml_cache_entry(generation_paths, raw_source, generation_config, &generation_reason);
-      impl_->info.conversion_validate_ms = elapsed_ms(validate_start);
+      info.conversion_validate_ms = elapsed_ms(validate_start);
       package_path = generation_paths.artifact_dir;
       if (generation_validation == CoreMlCacheValidation::kInvalid) {
         std::fprintf(stderr,
@@ -367,37 +371,37 @@ bool GemmaAudioTower::encode_audio(const GemmaAudioFeatures &features, std::vect
                      kLog, generation_key.c_str(), generation_paths.manifest_path.c_str(), generation_reason.c_str());
         std::string invalidate_error;
         if (!invalidate_gemma_audio_generated_entry(generation_paths, &invalidate_error)) {
-          impl_->load_error = "cannot invalidate invalid generated audio cache entry: " + invalidate_error;
-          return fail(impl_->load_error);
+          load_error = "cannot invalidate invalid generated audio cache entry: " + invalidate_error;
+          return fail(load_error);
         }
       }
       if (generation_validation == CoreMlCacheValidation::kHit) {
-        impl_->info.conversion_decision = "cache-hit";
-        impl_->info.conversion_report_path =
+        info.conversion_decision = "cache-hit";
+        info.conversion_report_path =
             (fs::path(generation_paths.entry_dir) / kGemmaAudioReportName).string();
-        impl_->info.conversion_ms = 0.0;
+        info.conversion_ms = 0.0;
         std::fprintf(stderr,
                      "%s: gemma audio native conversion ready: decision=cache-hit bucket_tokens=%d key=%s "
                      "package=%s manifest=%s validate_ms=%.3f conversion_ms=0.000 reason=\"%s\"\n",
                      kLog, kBucketTokens, generation_key.c_str(), generation_paths.artifact_dir.c_str(),
-                     generation_paths.manifest_path.c_str(), impl_->info.conversion_validate_ms,
+                     generation_paths.manifest_path.c_str(), info.conversion_validate_ms,
                      generation_reason.c_str());
       } else {
         std::string staging_dir;
         std::string staging_error;
         if (!prepare_gemma_audio_generation_staging(generation_paths, &staging_dir, &staging_error)) {
-          impl_->load_error = staging_error;
-          return fail(impl_->load_error);
+          load_error = staging_error;
+          return fail(load_error);
         }
         const auto convert_start = Clock::now();
         GemmaAudioConversionReport report;
         std::string convert_error;
         std::fprintf(stderr, "%s: gemma audio native conversion requested: source=%s bucket_tokens=%d key=%s\n",
-                     kLog, impl_->options.model_dir.c_str(), kBucketTokens, generation_key.c_str());
-        if (!generate_gemma_audio_coreml_package(impl_->options.model_dir, staging_dir, kBucketTokens, &report,
+                     kLog, options.model_dir.c_str(), kBucketTokens, generation_key.c_str());
+        if (!generate_gemma_audio_coreml_package(options.model_dir, staging_dir, kBucketTokens, &report,
                                                  &convert_error)) {
           discard_gemma_audio_generation_staging(staging_dir);
-          impl_->load_error = convert_error;
+          load_error = convert_error;
           return fail(convert_error);
         }
         CoreMlCacheManifest manifest;
@@ -405,45 +409,45 @@ bool GemmaAudioTower::encode_audio(const GemmaAudioFeatures &features, std::vect
         if (!publish_gemma_audio_generated_entry(generation_paths, staging_dir, raw_source, generation_config,
                                                  &manifest, &publish_error)) {
           discard_gemma_audio_generation_staging(staging_dir);
-          impl_->load_error = publish_error;
+          load_error = publish_error;
           return fail(publish_error);
         }
         discard_gemma_audio_generation_staging(staging_dir);
-        impl_->info.conversion_decision = "generated";
-        impl_->info.conversion_report_path =
+        info.conversion_decision = "generated";
+        info.conversion_report_path =
             (fs::path(generation_paths.entry_dir) / kGemmaAudioReportName).string();
-        impl_->info.conversion_ms = elapsed_ms(convert_start);
+        info.conversion_ms = elapsed_ms(convert_start);
         std::fprintf(stderr,
                      "%s: gemma audio native conversion ready: decision=generated bucket_tokens=%d layers=%d "
                      "ops=%zu blobs=%zu model_bytes=%llu weight_bytes=%llu conversion_ms=%.3f key=%s package=%s "
                      "manifest=%s report=%s\n",
                      kLog, kBucketTokens, report.layers, report.operation_count, report.weight_blob_count,
                      static_cast<unsigned long long>(report.model_bytes),
-                     static_cast<unsigned long long>(report.weight_bytes), impl_->info.conversion_ms,
+                     static_cast<unsigned long long>(report.weight_bytes), info.conversion_ms,
                      generation_key.c_str(), generation_paths.artifact_dir.c_str(),
-                     generation_paths.manifest_path.c_str(), impl_->info.conversion_report_path.c_str());
+                     generation_paths.manifest_path.c_str(), info.conversion_report_path.c_str());
       }
     } else {
-      impl_->info.conversion_decision = "not-applicable";
+      info.conversion_decision = "not-applicable";
     }
-    impl_->info.package_path = package_path;
+    info.package_path = package_path;
 
     CoreMlSourceFingerprint compile_source;
     std::string fingerprint_error;
     if (!fingerprint_gemma_audio_compiled_source(package_path, has_raw_source ? &raw_source : nullptr, &compile_source,
                                                  &fingerprint_error)) {
-      impl_->load_error = fingerprint_error;
+      load_error = fingerprint_error;
       return fail(fingerprint_error);
     }
     NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
     const CoreMlCacheConfig compile_config =
         gemma_audio_cache_config(os_version != nil ? std::string(os_version.UTF8String) : "");
     const std::string cache_key = compute_coreml_cache_key(compile_source, compile_config);
-    const CoreMlCachePaths compile_paths = gemma_audio_compiled_cache_paths(impl_->options.cache_dir, cache_key);
+    const CoreMlCachePaths compile_paths = gemma_audio_compiled_cache_paths(options.cache_dir, cache_key);
     const fs::path artifact_dir(compile_paths.artifact_dir);
-    impl_->info.cache_key = cache_key;
-    impl_->info.cache_artifact_path = artifact_dir.string();
-    impl_->info.cache_manifest_path = compile_paths.manifest_path;
+    info.cache_key = cache_key;
+    info.cache_artifact_path = artifact_dir.string();
+    info.cache_manifest_path = compile_paths.manifest_path;
     MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
     configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
     configuration.functionName = @"audio_512";
@@ -453,7 +457,7 @@ bool GemmaAudioTower::encode_audio(const GemmaAudioFeatures &features, std::vect
     std::string validation_reason;
     CoreMlCacheValidation validation =
         validate_coreml_cache_entry(compile_paths, compile_source, compile_config, &validation_reason);
-    impl_->info.cache_validate_ms = elapsed_ms(validate_start);
+    info.cache_validate_ms = elapsed_ms(validate_start);
     std::string decision = validation == CoreMlCacheValidation::kHit
                                ? "hit"
                                : (validation == CoreMlCacheValidation::kMiss ? "miss" : "invalid");
@@ -487,7 +491,7 @@ bool GemmaAudioTower::encode_audio(const GemmaAudioFeatures &features, std::vect
     if (model == nil) {
       std::string staging;
       if (!prepare_coreml_staging_path(compile_paths, &staging, &fingerprint_error)) {
-        impl_->load_error = fingerprint_error;
+        load_error = fingerprint_error;
         return fail(fingerprint_error);
       }
       const auto compile_start = Clock::now();
@@ -495,7 +499,7 @@ bool GemmaAudioTower::encode_audio(const GemmaAudioFeatures &features, std::vect
       std::string compile_error;
       if (!compile_package_into([NSString stringWithUTF8String:package_path.c_str()], staging, &compile_error)) {
         discard_coreml_staging(staging);
-        impl_->load_error = compile_error;
+        load_error = compile_error;
         return fail(compile_error);
       }
       compile_ms = elapsed_ms(compile_start);
@@ -504,13 +508,13 @@ bool GemmaAudioTower::encode_audio(const GemmaAudioFeatures &features, std::vect
       if (!build_coreml_cache_manifest(compile_source, compile_config, staging, kGemmaAudioArtifactDirName, &manifest,
                                        &manifest_error)) {
         discard_coreml_staging(staging);
-        impl_->load_error = "cannot record compiled audio cache manifest: " + manifest_error;
-        return fail(impl_->load_error);
+        load_error = "cannot record compiled audio cache manifest: " + manifest_error;
+        return fail(load_error);
       }
       if (!publish_coreml_cache_entry(compile_paths, staging, manifest, &manifest_error)) {
         discard_coreml_staging(staging);
-        impl_->load_error = manifest_error;
-        return fail(impl_->load_error);
+        load_error = manifest_error;
+        return fail(load_error);
       }
       const auto load_start = Clock::now();
       model = load_model_from_compiled(compiled_ns, configuration, &cached_error);
@@ -518,13 +522,22 @@ bool GemmaAudioTower::encode_audio(const GemmaAudioFeatures &features, std::vect
       if (model == nil) {
         std::string invalidate_error;
         invalidate_coreml_cache_entry(compile_paths, &invalidate_error);
-        impl_->load_error = "failed to load audio_512 after compiling: " + cached_error;
-        return fail(impl_->load_error);
+        load_error = "failed to load audio_512 after compiling: " + cached_error;
+        return fail(load_error);
       }
     }
     GAEGemmaAudioCoreMlHolder *holder = [[GAEGemmaAudioCoreMlHolder alloc] init];
     holder.model = model;
-    impl_->model_handle = (__bridge_retained void *)holder;
+    model_handle = (__bridge_retained void *)holder;
+    auto discard_loaded_model = [this]() {
+      if (model_handle == nullptr) return;
+      @autoreleasepool {
+        GAEGemmaAudioCoreMlHolder *loaded_holder =
+            (__bridge_transfer GAEGemmaAudioCoreMlHolder *)model_handle;
+        model_handle = nullptr;
+        loaded_holder.model = nil;
+      }
+    };
     MLModelDescription *description = model.modelDescription;
     std::string description_error;
     if (!check_feature(description.inputDescriptionsByName[@"input_features"], "input_features",
@@ -535,34 +548,98 @@ bool GemmaAudioTower::encode_audio(const GemmaAudioFeatures &features, std::vect
                        {1, 1, kBlocks, kChunk, kContext}, MLMultiArrayDataTypeFloat16, &description_error) ||
         !check_feature(description.outputDescriptionsByName[@"audio_tokens"], "audio_tokens",
                        {1, kBucketTokens, kSoftDim}, MLMultiArrayDataTypeFloat32, &description_error)) {
-      impl_->load_error = description_error;
+      load_error = description_error;
+      discard_loaded_model();
       return fail(description_error);
     }
     std::string plan_error;
-    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, &impl_->info, &plan_error)) {
-      impl_->load_error = plan_error;
+    if (!inspect_compute_plan_with_retry([NSURL fileURLWithPath:compiled_ns], configuration, &info, &plan_error)) {
+      load_error = plan_error;
+      discard_loaded_model();
       return fail(plan_error);
     }
-    impl_->info.cache_decision = decision;
-    impl_->info.cache_action = action;
-    impl_->info.cache_reason = reason;
-    impl_->info.cache_compile_ms = compile_ms;
-    impl_->info.cache_load_ms = load_ms;
-    impl_->info.cache_total_ms = elapsed_ms(total_start);
-    impl_->info.cache_compile_calls = compile_calls;
-    impl_->info.loaded = true;
-    impl_->loaded = true;
+    info.cache_decision = decision;
+    info.cache_action = action;
+    info.cache_reason = reason;
+    info.cache_compile_ms = compile_ms;
+    info.cache_load_ms = load_ms;
+    info.cache_total_ms = elapsed_ms(total_start);
+    info.cache_compile_calls = compile_calls;
+    info.loaded = true;
+    loaded = true;
+    if (options.metrics != nullptr) options.metrics->set_modality_tower("audio", "loaded", true);
     std::fprintf(stderr,
-                 "%s: gemma audio tower ready: state=lazy-loaded function=audio_512 profile=fp16 "
+                 "%s: gemma audio tower ready: state=%s function=audio_512 profile=fp16 "
                  "compute_units=cpuAndNeuralEngine bucket_tokens=512 cache_decision=%s cache_action=%s key=%s "
                  "manifest=%s artifact=%s validate_ms=%.3f compile_ms=%.3f load_ms=%.3f total_ms=%.3f "
                  "compile_calls=%d reason=\"%s\"\n",
-                 kLog, decision.c_str(), action.c_str(), cache_key.c_str(), compile_paths.manifest_path.c_str(),
-                 artifact_dir.string().c_str(), impl_->info.cache_validate_ms, compile_ms, load_ms,
-                 impl_->info.cache_total_ms, compile_calls, reason.c_str());
-    std::fprintf(stderr, "%s: %s\n", kLog, impl_->info.compute_plan_summary.c_str());
-  }
+                 kLog, preload ? "preloaded" : "lazy-loaded", decision.c_str(), action.c_str(), cache_key.c_str(),
+                 compile_paths.manifest_path.c_str(), artifact_dir.string().c_str(), info.cache_validate_ms,
+                 compile_ms, load_ms, info.cache_total_ms, compile_calls, reason.c_str());
+    std::fprintf(stderr, "%s: %s\n", kLog, info.compute_plan_summary.c_str());
+  return true;
+}
 
+std::unique_ptr<GemmaAudioTower> GemmaAudioTower::create(const GemmaAudioOptions &options,
+                                                        const GemmaAudioResources &resources, std::string *error) {
+  if (!resources.available) {
+    if (error) *error = "audio resources are not available";
+    return nullptr;
+  }
+  if (options.cache_dir.empty()) {
+    if (error) *error = "audio tower requires a cache directory";
+    return nullptr;
+  }
+  auto tower = std::unique_ptr<GemmaAudioTower>(new GemmaAudioTower());
+  tower->impl_->options = options;
+  tower->impl_->resources = resources;
+  tower->impl_->info.package_path = resources.package_path;
+  return tower;
+}
+
+bool GemmaAudioTower::loaded() const {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  return impl_->loaded;
+}
+
+bool GemmaAudioTower::preload(std::string *error) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  return impl_->ensure_loaded_locked(true, error);
+}
+
+bool GemmaAudioTower::unload(std::string *error) {
+  (void)error;
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  @autoreleasepool {
+    if (impl_->model_handle != nullptr) {
+      GAEGemmaAudioCoreMlHolder *holder =
+          (__bridge_transfer GAEGemmaAudioCoreMlHolder *)impl_->model_handle;
+      impl_->model_handle = nullptr;
+      holder.model = nil;
+      impl_->loaded = false;
+      impl_->info.loaded = false;
+    }
+  }
+  return true;
+}
+
+const GemmaAudioInfo &GemmaAudioTower::info() const { return impl_->info; }
+
+bool GemmaAudioTower::encode_audio(const GemmaAudioFeatures &features, std::vector<float> *out_tokens,
+                                   int *out_soft_tokens, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (features.bucket_tokens != kBucketTokens) {
+    return fail("audio features were prepared for a different bucket than the loaded audio_512 package");
+  }
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  using Clock = std::chrono::steady_clock;
+  auto elapsed_ms = [](Clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+  };
+  if (!impl_->ensure_loaded_locked(false, error)) return false;
   const auto encode_start = Clock::now();
   @autoreleasepool {
     GAEGemmaAudioCoreMlHolder *holder = (__bridge GAEGemmaAudioCoreMlHolder *)impl_->model_handle;

@@ -9,8 +9,11 @@
 #include "embedding_http.h"
 #include "ane_quant.h"
 #include "gemma_text_buckets.h"
+#include "quant_selection.h"
 
 namespace ghostane {
+
+class MetricsRegistry;
 
 class GemmaTokenizer;
 
@@ -18,10 +21,14 @@ struct GemmaEmbeddingOptions {
   std::string model_dir;
   std::string cache_dir;
   std::string mmproj;  // explicit -mm/--mmproj vision package; empty = auto-discover
-  // T28: serving request mode (--ane-quant, default original). Both implemented
-  // modes use the source fp16 ML Program; requested_quant still separates cache
-  // entries, manifests and IndexSignatures.
+  // T28/T29a: serving request mode (--ane-quant, default original). original
+  // and fp16 use the source fp16 ML Program; w8a16 is implemented only for the
+  // read-only official high-precision safetensors directory and emits int8
+  // per-output-channel affine-dequantized linear weights with fp16 activations.
   AneQuantMode quant = AneQuantMode::kOriginal;
+  // T32 replayable measurement records consulted only by explicit auto; explicit
+  // original/fp16 ignore them.
+  QuantRecordSet quant_records;
   // T13b --pack-only: after preparation/load, revalidate the published cache
   // entry checksums (manifest, compiled artifact and generated assets) so a
   // complete pack is only reported valid when a later serving process will
@@ -31,6 +38,14 @@ struct GemmaEmbeddingOptions {
   // text bucket present in the package) and explicit truncation policy.
   std::size_t ctx_size = 0;
   bool allow_truncate = false;
+  // T39a: serving lifecycle observation and explicit preload policy.
+  // metrics is optional (nullptr for standalone use); preload_all defaults false
+  // so modality towers remain lazy unless the operator explicitly opts in.
+  MetricsRegistry *metrics = nullptr;
+  bool preload_all = false;
+  // T39b: idle-unload window for EmbeddingGemma 2 media towers (vision/audio
+  // and the shared multimodal text bucket). 0 disables automatic release.
+  int modality_idle_timeout_seconds = 0;
 };
 
 struct GemmaEmbeddingInfo {
@@ -126,6 +141,20 @@ struct GemmaEmbeddingInfo {
   std::size_t weight_blobs = 0;
   std::uint64_t model_bytes = 0;
   std::uint64_t raw_weight_bytes = 0;
+  // T29a W8A16 compression diagnostics parsed from conversion_report.json.
+  std::string weight_precision = "fp16";
+  std::string activation_precision = "fp16";
+  std::string weight_quantization = "none";
+  std::uint64_t quantized_source_tensors = 0;
+  std::uint64_t quantized_source_elements = 0;
+  std::uint64_t affine_dequantize_ops = 0;
+  std::uint64_t int8_weight_payload_bytes = 0;
+  std::uint64_t scale_bytes = 0;
+  std::uint64_t logical_zero_point_bytes = 0;
+  std::uint64_t zero_weight_rows = 0;
+  std::uint64_t clipped_weight_values = 0;
+  double max_abs_quantization_error = 0.0;
+  double rms_quantization_error = 0.0;
 };
 
 // Fast, read-only validation of a compatible EmbeddingGemma 2 Core ML model
@@ -145,6 +174,7 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
 
   const std::string &model_name() const override;
   const ModelMetadata &metadata() const override;
+  ModelMetadata metadata_copy() const override;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
   bool supports_text_batches() const override { return true; }
@@ -152,6 +182,11 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
                              std::string *error) const override;
   EmbedResultKind embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
                                    std::string *error) const override;
+
+  // T39a: compile/load every available media modality tower (vision, audio)
+  // and, when any media tower is available, the shared embed_512 multimodal
+  // text bucket. Called by load() before readiness when preload_all is set.
+  bool preload_all_towers(std::string *error);
 
   const GemmaTokenizer *tokenizer() const;
   const GemmaEmbeddingInfo &info() const;

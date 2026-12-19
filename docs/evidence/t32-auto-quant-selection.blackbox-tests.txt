@@ -1,0 +1,174 @@
+T32 blackbox: exe=/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t32-auto-quant-selection/build/ghost-ane-embed model=/Volumes/外挂/cache/gemma-coreml/junmo-k-embeddinggemma-2-ane cache=/tmp/ghostane-t32-cache home=/tmp/ghostane-t32-tmp/ghostane-t32-blackbox-KdFwJd/home tmp=/tmp/ghostane-t32-tmp/ghostane-t32-blackbox-KdFwJd/tmp
+
+[gemma-coreml: default original vs --ane-quant auto/public records]
+ok   gemma-coreml: loaded official reference cases
+
+-- default original (no --ane-quant) --
+ok   service observed 503 loading before ready
+ok   default-original: service ready in 43677.502250 ms
+ok   default-original: /props reports requested_quant=original, actual effective_profile=fp16, source_dtype and weight_conversion
+ok   default-original: /v1/models reports the same original/fp16 metadata
+ok   default-original: explicit original has no auto quant_selection report object
+ok   default-original: all /v1/embeddings report original/fp16, matching IndexSignature and no quant_selection
+ok   default-original: received one embedding response per official case
+  default-original mode=original case=text-en-short status=200 dims=768 finite=true norm=0.999999995 norm_err=5.220e-09 cosine_official=0.999995605115 max_abs_official=0.000343755
+  default-original mode=original case=text-en-sentence status=200 dims=768 finite=true norm=1.000000000 norm_err=9.039e-11 cosine_official=0.999984093537 max_abs_official=0.000655552
+  default-original mode=original case=text-zh-basic status=200 dims=768 finite=true norm=0.999999997 norm_err=3.029e-09 cosine_official=0.999997235884 max_abs_official=0.000286234
+  default-original mode=original case=text-code status=200 dims=768 finite=true norm=1.000000001 norm_err=1.220e-09 cosine_official=0.999991984831 max_abs_official=0.000538364
+  default-original mode=original case=text-multilingual status=200 dims=768 finite=true norm=1.000000005 norm_err=4.727e-09 cosine_official=0.999993889630 max_abs_official=0.000449382
+  default-original mode=original case=text-raw-literal status=200 dims=768 finite=true norm=0.999999998 norm_err=1.606e-09 cosine_official=0.999997156520 max_abs_official=0.000266001
+  default-original mode=original case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000000 norm_err=3.248e-10 cosine_official=0.999994433434 max_abs_official=0.000356175
+  default-original mode=original case=text-near-bucket status=200 dims=768 finite=true norm=1.000000003 norm_err=3.434e-09 cosine_official=0.999995499240 max_abs_official=0.000393126
+  default-original mode=original case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000000 norm_err=4.395e-10 cosine_official=0.999995401067 max_abs_official=0.000364791
+ok   default-original: all vectors finite
+ok   default-original: all vectors have the expected dimension and response dimensions
+ok   default-original: all vectors are L2-normalized within tolerance (worst norm error 0.000000)
+ok   default-original: all vectors clear official reference cosine threshold 0.999000 (min 0.999984)
+ok   default-original: coreml cache decision=hit key=e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e compile_calls=0 (warm cache clone hit)
+ok   default-original: cache manifest records requested_quant=original and actual profile=fp16
+ok   default-original: preimage stays the backward-compatible v1 original preimage without requested_quant suffix
+
+-- records fixtures (synthetic replay inputs, not new performance claims) --
+
+-- auto with no records source --
+ok   service observed 503 loading before ready
+ok   auto-no-records: service ready in 70795.448208 ms
+ok   auto-no-records: /props reports requested_quant=auto with actual effective_profile/profile=fp16
+ok   auto-no-records: /v1/models reports requested_quant=auto and actual fp16 profile
+ok   auto-no-records: quant_selection is present, valid and identical in /props and /v1/models
+ok   auto-no-records: quant_selection reports the 64-hex read-only input_version 010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec
+ok   auto-no-records: all /v1/embeddings report requested_quant=auto, actual fp16, quant_selection and matching IndexSignature
+ok   auto-no-records: /v1/embeddings quant_selection matches /props decision/reason/counts
+ok   auto-no-records: reports fallback-original/no-records-source with null selected_profile/records_source and zero counts
+ok   auto-no-records: startup log reports requested_quant=auto, actual fp16 and fallback reason
+ok   auto-no-records: fallback detail names the original fidelity path
+ok   auto-no-records: all vectors match default original (worst max_abs_diff=0.000000)
+ok   auto-no-records: received one embedding response per official case
+  auto-no-records mode=auto case=text-en-short status=200 dims=768 finite=true norm=0.999999995 norm_err=5.220e-09 cosine_official=0.999995605115 max_abs_official=0.000343755
+  auto-no-records mode=auto case=text-en-sentence status=200 dims=768 finite=true norm=1.000000000 norm_err=9.039e-11 cosine_official=0.999984093537 max_abs_official=0.000655552
+  auto-no-records mode=auto case=text-zh-basic status=200 dims=768 finite=true norm=0.999999997 norm_err=3.029e-09 cosine_official=0.999997235884 max_abs_official=0.000286234
+  auto-no-records mode=auto case=text-code status=200 dims=768 finite=true norm=1.000000001 norm_err=1.220e-09 cosine_official=0.999991984831 max_abs_official=0.000538364
+  auto-no-records mode=auto case=text-multilingual status=200 dims=768 finite=true norm=1.000000005 norm_err=4.727e-09 cosine_official=0.999993889630 max_abs_official=0.000449382
+  auto-no-records mode=auto case=text-raw-literal status=200 dims=768 finite=true norm=0.999999998 norm_err=1.606e-09 cosine_official=0.999997156520 max_abs_official=0.000266001
+  auto-no-records mode=auto case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000000 norm_err=3.248e-10 cosine_official=0.999994433434 max_abs_official=0.000356175
+  auto-no-records mode=auto case=text-near-bucket status=200 dims=768 finite=true norm=1.000000003 norm_err=3.434e-09 cosine_official=0.999995499240 max_abs_official=0.000393126
+  auto-no-records mode=auto case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000000 norm_err=4.395e-10 cosine_official=0.999995401067 max_abs_official=0.000364791
+ok   auto-no-records: all vectors finite
+ok   auto-no-records: all vectors have the expected dimension and response dimensions
+ok   auto-no-records: all vectors are L2-normalized within tolerance (worst norm error 0.000000)
+ok   auto-no-records: all vectors clear official reference cosine threshold 0.999000 (min 0.999984)
+ok   auto-no-records: auto Core ML cache key differs from default original (b776694da6e865c6a4e043af4b548faac6d1021eabbf177b359584900d6ee0a2 vs e6bd1a8dfd3197208795418220325f7b7b3d6621ed702531fbe5191cab0fc50e)
+ok   auto-no-records: coreml cache decision line records auto key=b776694da6e865c6a4e043af4b548faac6d1021eabbf177b359584900d6ee0a2 decision=miss compile_calls=1
+ok   auto-no-records: auto manifest has requested_quant=auto, profile=fp16 and source.sha256 == input_version
+ok   auto-no-records: IndexSignature preimage equals original preimage + |requested_quant=auto
+ok   auto-no-records: default IndexSignature and per-dimension signature sets are both reported
+ok   auto-no-records: every MRL dimension IndexSignature differs from default original
+
+-- explicit original with records supplied (explicit selection precedence) --
+ok   explicit-original: requested_quant stays original even though a faster-qualified records file is supplied
+ok   explicit-original: service ready in 48522.318333 ms
+ok   explicit-original: /props reports requested_quant=original, actual effective_profile=fp16, source_dtype and weight_conversion
+ok   explicit-original: /v1/models reports the same original/fp16 metadata
+ok   explicit-original: explicit original has no auto quant_selection report object
+ok   explicit-original: all /v1/embeddings report original/fp16, matching IndexSignature and no quant_selection
+ok   explicit-original: per-dimension IndexSignatures match the default original baseline
+ok   explicit-original: received one embedding response per official case
+  explicit-original mode=original case=text-en-short status=200 dims=768 finite=true norm=0.999999995 norm_err=5.220e-09 cosine_official=0.999995605115 max_abs_official=0.000343755
+  explicit-original mode=original case=text-en-sentence status=200 dims=768 finite=true norm=1.000000000 norm_err=9.039e-11 cosine_official=0.999984093537 max_abs_official=0.000655552
+  explicit-original mode=original case=text-zh-basic status=200 dims=768 finite=true norm=0.999999997 norm_err=3.029e-09 cosine_official=0.999997235884 max_abs_official=0.000286234
+  explicit-original mode=original case=text-code status=200 dims=768 finite=true norm=1.000000001 norm_err=1.220e-09 cosine_official=0.999991984831 max_abs_official=0.000538364
+  explicit-original mode=original case=text-multilingual status=200 dims=768 finite=true norm=1.000000005 norm_err=4.727e-09 cosine_official=0.999993889630 max_abs_official=0.000449382
+  explicit-original mode=original case=text-raw-literal status=200 dims=768 finite=true norm=0.999999998 norm_err=1.606e-09 cosine_official=0.999997156520 max_abs_official=0.000266001
+  explicit-original mode=original case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000000 norm_err=3.248e-10 cosine_official=0.999994433434 max_abs_official=0.000356175
+  explicit-original mode=original case=text-near-bucket status=200 dims=768 finite=true norm=1.000000003 norm_err=3.434e-09 cosine_official=0.999995499240 max_abs_official=0.000393126
+  explicit-original mode=original case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000000 norm_err=4.395e-10 cosine_official=0.999995401067 max_abs_official=0.000364791
+ok   explicit-original: all vectors finite
+ok   explicit-original: all vectors have the expected dimension and response dimensions
+ok   explicit-original: all vectors are L2-normalized within tolerance (worst norm error 0.000000)
+ok   explicit-original: all vectors clear official reference cosine threshold 0.999000 (min 0.999984)
+ok   explicit-original: reuses the default original cache entry (hit/load/compile_calls=0)
+ok   explicit-original: vectors equal default original (worst diff 0.000000)
+
+-- auto with accuracy-failing record --
+ok   auto-accuracy-fail: service ready in 25257.093458 ms
+ok   auto-accuracy-fail: /props reports requested_quant=auto with actual effective_profile/profile=fp16
+ok   auto-accuracy-fail: /v1/models reports requested_quant=auto and actual fp16 profile
+ok   auto-accuracy-fail: quant_selection is present, valid and identical in /props and /v1/models
+ok   auto-accuracy-fail: quant_selection reports the 64-hex read-only input_version 010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec
+ok   auto-accuracy-fail: all /v1/embeddings report requested_quant=auto, actual fp16, quant_selection and matching IndexSignature
+ok   auto-accuracy-fail: /v1/embeddings quant_selection matches /props decision/reason/counts
+ok   auto-accuracy-fail: rejects fp16 accuracy below 0.999 and falls back to original with rejected detail
+ok   auto-accuracy-fail: fallback detail explains no qualified implemented profile
+ok   auto-accuracy-fail: startup selection log reports fallback reason and rejected actual profile
+ok   auto-accuracy-fail: reuses the auto cache entry (hit/load/compile_calls=0, key=b776694da6e865c6a4e043af4b548faac6d1021eabbf177b359584900d6ee0a2)
+ok   auto-accuracy-fail: vectors match default original (worst max_abs_diff=0.000000)
+
+-- auto with accuracy-qualified but unimplemented low-precision record --
+ok   auto-unimplemented: service ready in 6825.734666 ms
+ok   auto-unimplemented: /props reports requested_quant=auto with actual effective_profile/profile=fp16
+ok   auto-unimplemented: /v1/models reports requested_quant=auto and actual fp16 profile
+ok   auto-unimplemented: quant_selection is present, valid and identical in /props and /v1/models
+ok   auto-unimplemented: quant_selection reports the 64-hex read-only input_version 010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec
+ok   auto-unimplemented: all /v1/embeddings report requested_quant=auto, actual fp16, quant_selection and matching IndexSignature
+ok   auto-unimplemented: /v1/embeddings quant_selection matches /props decision/reason/counts
+ok   auto-unimplemented: qualified w8a16 record is excluded because this build implements only actual fp16; falls back to original
+ok   auto-unimplemented: startup log names no-implemented-profiles fallback and excluded w8a16
+ok   auto-unimplemented: reuses the auto cache entry (hit/load/compile_calls=0, key=b776694da6e865c6a4e043af4b548faac6d1021eabbf177b359584900d6ee0a2)
+ok   auto-unimplemented: vectors match default original (worst max_abs_diff=0.000000)
+
+-- auto with records for another backend/input version --
+ok   auto-unrelated-records: service ready in 6911.559875 ms
+ok   auto-unrelated-records: /props reports requested_quant=auto with actual effective_profile/profile=fp16
+ok   auto-unrelated-records: /v1/models reports requested_quant=auto and actual fp16 profile
+ok   auto-unrelated-records: quant_selection is present, valid and identical in /props and /v1/models
+ok   auto-unrelated-records: quant_selection reports the 64-hex read-only input_version 010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec
+ok   auto-unrelated-records: all /v1/embeddings report requested_quant=auto, actual fp16, quant_selection and matching IndexSignature
+ok   auto-unrelated-records: /v1/embeddings quant_selection matches /props decision/reason/counts
+ok   auto-unrelated-records: WeMM record and other-input-version record never qualify Gemma; fallback no-matching-records
+ok   auto-unrelated-records: startup log reports no-matching-records and matching_records=0
+ok   auto-unrelated-records: reuses the auto cache entry (hit/load/compile_calls=0, key=b776694da6e865c6a4e043af4b548faac6d1021eabbf177b359584900d6ee0a2)
+ok   auto-unrelated-records: vectors match default original (worst max_abs_diff=0.000000)
+
+-- auto with one qualified actual profile recorded under original and fp16 --
+ok   auto-selected: service ready in 6698.848000 ms
+ok   auto-selected: /props reports requested_quant=auto with actual effective_profile/profile=fp16
+ok   auto-selected: /v1/models reports requested_quant=auto and actual fp16 profile
+ok   auto-selected: quant_selection is present, valid and identical in /props and /v1/models
+ok   auto-selected: quant_selection reports the 64-hex read-only input_version 010b870911c64c0debc1e7532e181ce1755956923cd531707ebe49f8ca94a8ec
+ok   auto-selected: all /v1/embeddings report requested_quant=auto, actual fp16, quant_selection and matching IndexSignature
+ok   auto-selected: /v1/embeddings quant_selection matches /props decision/reason/counts
+ok   auto-selected: duplicate original+fp16 records collapse to ONE actual fp16 candidate; selected fastest-qualified-profile
+ok   auto-selected: candidate records=2 with request names original/fp16 retained only as provenance
+ok   auto-selected: duplicate actual-profile metrics use conservative worst p50=4.2ms and lowest throughput=230 vectors/s
+ok   auto-selected: startup log reports selected fp16 actual profile, reason and requested_quant=auto
+ok   auto-selected: reuses the auto cache entry (hit/load/compile_calls=0, key=b776694da6e865c6a4e043af4b548faac6d1021eabbf177b359584900d6ee0a2)
+ok   auto-selected: vectors match default original (worst max_abs_diff=0.000000)
+ok   auto-selected: received one embedding response per official case
+  auto-selected mode=auto-selected case=text-en-short status=200 dims=768 finite=true norm=0.999999995 norm_err=5.220e-09 cosine_official=0.999995605115 max_abs_official=0.000343755
+  auto-selected mode=auto-selected case=text-en-sentence status=200 dims=768 finite=true norm=1.000000000 norm_err=9.039e-11 cosine_official=0.999984093537 max_abs_official=0.000655552
+  auto-selected mode=auto-selected case=text-zh-basic status=200 dims=768 finite=true norm=0.999999997 norm_err=3.029e-09 cosine_official=0.999997235884 max_abs_official=0.000286234
+  auto-selected mode=auto-selected case=text-code status=200 dims=768 finite=true norm=1.000000001 norm_err=1.220e-09 cosine_official=0.999991984831 max_abs_official=0.000538364
+  auto-selected mode=auto-selected case=text-multilingual status=200 dims=768 finite=true norm=1.000000005 norm_err=4.727e-09 cosine_official=0.999993889630 max_abs_official=0.000449382
+  auto-selected mode=auto-selected case=text-raw-literal status=200 dims=768 finite=true norm=0.999999998 norm_err=1.606e-09 cosine_official=0.999997156520 max_abs_official=0.000266001
+  auto-selected mode=auto-selected case=text-punctuation-whitespace status=200 dims=768 finite=true norm=1.000000000 norm_err=3.248e-10 cosine_official=0.999994433434 max_abs_official=0.000356175
+  auto-selected mode=auto-selected case=text-near-bucket status=200 dims=768 finite=true norm=1.000000003 norm_err=3.434e-09 cosine_official=0.999995499240 max_abs_official=0.000393126
+  auto-selected mode=auto-selected case=text-at-bucket-64 status=200 dims=768 finite=true norm=1.000000000 norm_err=4.395e-10 cosine_official=0.999995401067 max_abs_official=0.000364791
+ok   auto-selected: all vectors finite
+ok   auto-selected: all vectors have the expected dimension and response dimensions
+ok   auto-selected: all vectors are L2-normalized within tolerance (worst norm error 0.000000)
+ok   auto-selected: all vectors clear official reference cosine threshold 0.999000 (min 0.999984)
+ok   auto-selected: auto IndexSignature stays isolated from original and equals the auto fallback signature (same actual profile, same requested_quant)
+
+[real executable: --ane-quant auto records errors and CLI rejection]
+ok   auto with invalid/missing records file fails startup with exit 1 before listening (cannot read quant records file): status=1
+ok   auto with invalid/missing records file fails startup with exit 1 before listening (invalid quant records JSON): status=1
+ok   auto with invalid/missing records file fails startup with exit 1 before listening (format): status=1
+ok   auto with invalid/missing records file fails startup with exit 1 before listening (effective_profile): status=1
+ok   unknown --ane-quant auto2 is still exit 2 on the real executable
+ok   duplicate --ane-quant-records is rejected (exit 2)
+ok   --ane-quant-records with --self-check is rejected as serving-only (exit 2)
+ok   reserved --ane-quant w8a8 remains non-zero exit 1
+ok   gemma-coreml: read-only source files (size, mtime, inventory) are unchanged after all runs
+
+114 checks, 0 failures
+EXIT=0
