@@ -141,8 +141,13 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.alias = value;
     } else if (argument == "--metrics") {
       result.options.metrics = true;
-    } else if (argument == "--preload-all") {
+    } else if (argument == "--preload-all" || argument == "--preload-modalities") {
+      if (result.options.preload_all_explicit) {
+        result.error = "option '--preload-all' / '--preload-modalities' cannot be given more than once";
+        return result;
+      }
       result.options.preload_all = true;
+      result.options.preload_all_explicit = true;
     } else if (argument == "--idle-unload-seconds" || argument == "--modality-idle-timeout" ||
                argument.rfind("--idle-unload-seconds=", 0) == 0 ||
                argument.rfind("--modality-idle-timeout=", 0) == 0) {
@@ -332,6 +337,7 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.api_key_file = value;
     } else if (argument == "--host" || argument == "--port" || argument == "-m" || argument == "--model" ||
                argument == "-mm" || argument == "--mmproj" ||
+               argument == "--audio-mmproj" ||
                argument == "-to" || argument == "--timeout" ||
                argument == "--reference-dir" || argument == "--self-check-output" || argument == "--cache-dir" ||
                argument == "--chunk-size" || argument == "--chunk-sizes" ||
@@ -378,6 +384,12 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
           return result;
         }
         result.options.mmproj = value;
+      } else if (argument == "--audio-mmproj") {
+        if (!result.options.audio_mmproj.empty()) {
+          result.error = "option '--audio-mmproj' cannot be given more than once";
+          return result;
+        }
+        result.options.audio_mmproj = value;
       } else if (argument == "--chunk-size") {
         if (!parse_bounded_int(value, 1, 32768, &result.options.chunk_size)) {
           result.error = "invalid value for '--chunk-size': '" + value + "' (expected 1-32768)";
@@ -477,6 +489,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--mmproj' is only valid in serving mode";
       return result;
     }
+    if (!result.options.audio_mmproj.empty()) {
+      result.error = "option '--audio-mmproj' is only valid in serving mode";
+      return result;
+    }
     if (!result.options.alias.empty()) {
       result.error = "option '--alias' is only valid in serving mode";
       return result;
@@ -524,6 +540,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     }
     if (!result.options.mmproj.empty()) {
       result.error = "option '--mmproj' is only valid in serving mode";
+      return result;
+    }
+    if (!result.options.audio_mmproj.empty()) {
+      result.error = "option '--audio-mmproj' is only valid in serving mode";
       return result;
     }
     if (!result.options.alias.empty()) {
@@ -616,6 +636,10 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.error = "option '--mmproj' requires '-m' / '--model' naming a text model or WeMM GGUF text pack";
       return result;
     }
+    if (!result.options.audio_mmproj.empty() && result.options.model.empty()) {
+      result.error = "option '--audio-mmproj' requires '-m' / '--model' naming a WeMM GGUF text pack";
+      return result;
+    }
   }
   return result;
 }
@@ -698,6 +722,17 @@ std::string help_text() {
          "                             source metadata are reported in vision_source and fingerprinted\n"
          "                             into weight_source_sha256 / IndexSignatures. --mmproj is rejected\n"
          "                             for WeMM safetensors directories and without a text pack.\n"
+         "      --audio-mmproj <path>  WeMM GGUF text pack only: explicit read-only WeMM audio GGUF\n"
+         "                             projection resource (audio.gguf, general.architecture=wemm_audio,\n"
+         "                             exact 244-tensor Whisper-12 + Q-Former audio tower loaded as\n"
+         "                             CPU FP32). Alone it is equivalent to -mm/--mmproj <audio.gguf>.\n"
+         "                             Paired with -mm/--mmproj <vision.gguf>, both companions mount\n"
+         "                             together on one WeMM GGUF text pack (dual companion mounting):\n"
+         "                             --mmproj must be the clip vision mmproj and --audio-mmproj\n"
+         "                             must be the wemm_audio resource; mismatched kinds, a second\n"
+         "                             audio resource, duplicates, corrupt/missing resources or\n"
+         "                             non-WeMM-GGUF sources exit 1 before ANE work (duplicate\n"
+         "                             --audio-mmproj is a usage error exit 2).\n"
          "  -a, --alias <name>         Instance-scoped model alias for serving mode (optional).\n"
          "                             The alias is this process's exposed external model id: it\n"
          "                             becomes id/model in GET /props and GET /v1/models, the\n"
@@ -848,18 +883,24 @@ std::string help_text() {
         "                             --self-check / --chunk-state-check).\n"
         "      --preload-all          Serving mode only (rejected with --self-check / --chunk-state-check,\n"
         "                             exit code 2). Explicitly preload every available media modality tower\n"
-        "                             (EmbeddingGemma 2 vision/audio) and the shared multimodal text bucket\n"
-        "                             before /health becomes ready, so the first media request performs no\n"
-        "                             tower compile/load. Default is disabled: media towers stay unloaded and\n"
-        "                             compile/load lazily on first use. Unavailable towers (for example a\n"
-        "                             text-only package or missing audio/vision resources) stay explicitly\n"
-        "                             reported as unavailable/no and are never claimed loaded or preloaded;\n"
-        "                             a failure preparing an available tower fails startup rather than\n"
-        "                             reporting ready. /props, /v1/models modality_towers and --metrics\n"
-        "                             loaded/info fields report the real lifecycle state.\n"
+        "                             (EmbeddingGemma 2 vision/audio and shared multimodal text bucket;\n"
+        "                             WeMM-Embedding-Omni vision/audio CPU towers) before /health becomes\n"
+        "                             ready, so the first media request performs no tower compile/load.\n"
+        "                             Default is disabled: media towers stay unloaded and compile/load\n"
+        "                             lazily on first use. --preload-modalities is accepted as a\n"
+        "                             compatibility alias; the option may be given at most once.\n"
+        "                             Unavailable towers (for example a text-only package or missing\n"
+        "                             audio/vision resources) stay explicitly reported as unavailable/no\n"
+        "                             and are never claimed loaded or preloaded; a failure preparing an\n"
+        "                             available tower fails startup rather than reporting ready. /props,\n"
+        "                             /v1/models modality_towers and --metrics loaded/info fields report\n"
+        "                             the real lifecycle state.\n"
         "      --idle-unload-seconds <seconds>\n"
         "                             Serving mode only (rejected with --self-check / --chunk-state-check /\n"
-        "                             --pack-only, exit code 2). Idle-unload EmbeddingGemma 2 media towers:\n"
+        "                             --pack-only, exit code 2). Idle-unload media towers for both model\n"
+        "                             families (EmbeddingGemma 2 Core ML vision/audio + shared embed_512;\n"
+        "                             WeMM-Embedding-Omni private ANE text trunk keeps running while its\n"
+        "                             CPU vision/audio towers are released and lazily reloaded):\n"
         "                             positive integer seconds 1-86400 enable automatic release; 0, off,\n"
         "                             disabled or none disable it (default: disabled, no automatic release).\n"
         "                             --modality-idle-timeout is accepted as a compatibility alias; the\n"
@@ -1036,7 +1077,16 @@ std::string help_text() {
          "  <audio.gguf> (general.architecture=wemm_audio, 244-tensor Whisper-12 + Q-Former +\n"
          "  audio_proj), the audio tower loads as CPU FP32, declaring modalities=[text,audio]\n"
          "  with audio_resource metadata (image/video remain unavailable / 501). Companion\n"
-         "  mmproj fingerprints enter weight_source_sha256 and every IndexSignature. source_dtype\n"
+         "  mmproj fingerprints enter weight_source_sha256 and every IndexSignature.\n"
+         "  With dual companion mounting (-mm/--mmproj <vision.gguf> --audio-mmproj <audio.gguf>)\n"
+         "  both towers load together as CPU FP32 and the same WeMM GGUF text pack declares\n"
+         "  modalities=[text,image,video,audio]; image, audio, interleaved image+audio+text and\n"
+         "  video requests (use_audio_in_video=true uses both video and audio towers; false or\n"
+         "  omitted keeps the pure visual path) all run on the one process. vision_source and\n"
+         "  audio_resource each report their own file/SHA-256/source_dtype/profile; all three\n"
+         "  files (text pack, vision mmproj, audio GGUF) enter weight_source_files,\n"
+         "  weight_source_sha256 and every IndexSignature, isolating dual-mount embeddings from\n"
+         "  single-companion or text-only signatures. source_dtype\n"
          "  (f16-gguf/bf16-gguf/q8_0-gguf/q2_k..q6_k or mixed + -gguf) is recorded in cache keys,\n"
          "  manifest/index and all 5 bf16_prefix IndexSignature dimensions.\n"
          "  Tokenization uses the native WeMM tokenizer/user-turn template with the trailing\n"
@@ -1082,8 +1132,9 @@ std::string help_text() {
          "  input_type=raw/query/document, plus top-level prompt_name; one homogeneous MRL\n"
          "  dimensions per batch; every element routed and validated first; overlong/non-string\n"
          "  items reject the whole batch with HTTP 400 naming the failing index) are supported;\n"
-         "  media parts inside messages, input/messages mixing and non-text inputs with task\n"
-         "  semantics remain 400; unsupported dimensions values return 400 naming [64..1024].\n"
+         "  ordered text/image/audio messages (T33/T43b/T54a1) are supported; input/messages\n"
+         "  mixing and non-text inputs with task semantics remain 400; unsupported dimensions\n"
+         "  values return 400 naming [64..1024].\n"
          "  POST /v1/embeddings returns 503 while loading and 200 with a 1024-d vector by\n"
          "  default (or the requested supported MRL dimension) once ready; GET /health is\n"
          "  503 {\"status\":\"loading\"} then 200 {\"status\":\"ok\"}.\n"
@@ -1148,8 +1199,9 @@ std::string help_text() {
          "  toward the same -c/--ctx-size budget; over-budget requests return HTTP 400. With\n"
          "  --allow-truncate only ordinary text tokens are dropped from the tail (bos/eos and\n"
          "  every paired media marker+soft-token block are never truncated); if protected media\n"
-         "  alone exceeds the limit the request still returns HTTP 400. Multiple images, audios\n"
-         "  or videos and media inside messages remain HTTP 400 (multi-image interleaving is T35).\n"
+         "  alone exceeds the limit the request still returns HTTP 400. Beyond the pure multi-image\n"
+         "  T35 path, multiple same-modality flat mixed fields remain HTTP 400; ordered messages\n"
+         "  accept text/image parts and, with an audio tower, ordered audio/input_audio parts (T54a1).\n"
          "  Task prefixes/prompt_name remain text-only; mixed media requires raw/omitted input_type.\n"
          "\n"
          "Endpoints (serving mode):\n"

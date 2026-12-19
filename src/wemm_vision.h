@@ -144,6 +144,11 @@ class WemmVisionTower {
  public:
   static std::shared_ptr<const WemmVisionTower> load(const std::string &model_dir,
                                                      std::string *error);
+  // T54d: validate config + tensor availability without decoding any BF16
+  // weights. Returns load metadata with available=true, state="unloaded" and
+  // the known CPU FP32 inventory so lazy tower status can be reported before
+  // the first image/video request.
+  static bool probe(const std::string &model_dir, WemmVisionLoadInfo *info, std::string *error);
   // T44a: loads the same Qwen3.5 vision tower + spatial merger from a separate
   // read-only WeMM-0.9B GGUF vision mmproj file (llama.cpp clip/qwen3vl_merger,
   // 154 raw tensors -> 153 canonical tensors). Per-tensor high-precision decode

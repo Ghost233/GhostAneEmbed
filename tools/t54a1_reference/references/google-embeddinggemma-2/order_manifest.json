@@ -1,0 +1,52 @@
+{
+  "format": "gemma-t54a1-swapped-order-manifest/1",
+  "generator": "tools/t54a1_reference/generate_reference.py",
+  "model": {
+    "id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "license": "Apache-2.0"
+  },
+  "reference": {
+    "profile": "official-pytorch-fp32-cpu",
+    "precision": "FP32 compute over official BF16 checkpoint weights",
+    "torch": "2.14.1",
+    "transformers": "5.22.2",
+    "device": "cpu",
+    "pooling": "mean over all real evaluated rows of last_hidden_state",
+    "normalization": "L2",
+    "dimensions": 768,
+    "cosine_min": 0.999,
+    "purpose": "Same text and media as existing text-before-media official cases, with media placeholder before text to verify order sensitivity."
+  },
+  "counterparts": {
+    "image-text-png-circle": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54a1-interleaved-order-offline-limits/tools/gemma_vision_reference/references/google-embeddinggemma-2/vision_cases.json",
+    "audio-tone1k-text": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54a1-interleaved-order-offline-limits/tools/gemma_audio_reference/references/google-embeddinggemma-2/audio_cases.json"
+  },
+  "cases": [
+    {
+      "id": "image-before-text",
+      "counterpart_id": "image-text-png-circle",
+      "prompt": "<|image|> a yellow circle and a blue rectangle",
+      "token_count": 267,
+      "counterpart_token_count": 268,
+      "cosine_to_counterpart": 0.9266334306155486
+    },
+    {
+      "id": "audio-before-text",
+      "counterpart_id": "audio-tone1k-text",
+      "prompt": "<|audio|> a steady pure tone of one kilohertz",
+      "token_count": 53,
+      "counterpart_token_count": 54,
+      "cosine_to_counterpart": 0.9935947716991247
+    }
+  ],
+  "cases_json": {
+    "sha256": "3232dd6c1dde9a0b1b200eb4f6dea3b288f4685d440d97bbc3f037f9de4b4adb",
+    "size": 54982
+  },
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.14"
+  }
+}

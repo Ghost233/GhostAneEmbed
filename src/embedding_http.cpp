@@ -433,7 +433,7 @@ bool is_supported_message_role(const std::string &role) {
 // placeholder at their exact content position. Images remain in content order
 // for the model driver. Other media parts stay explicitly unsupported here.
 bool collect_message_content_parts(const json::Value &content, const std::string &where,
-                                   bool interleaved_audio, std::vector<FlatPart> *parts,
+                                   bool allow_audio, std::vector<FlatPart> *parts,
                                    std::vector<std::string> *images, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
@@ -538,7 +538,7 @@ bool collect_message_content_parts(const json::Value &content, const std::string
       continue;
     }
     if (type->string == "audio" || type->string == "input_audio") {
-      if (!interleaved_audio) {
+      if (!allow_audio) {
         return fail("unsupported content part type '" + type->string + "' in " + where +
                     ": ordered messages support text and image parts only in this build; audio and video parts are "
                     "not implemented for messages");
@@ -630,7 +630,7 @@ bool collect_message_content_parts(const json::Value &content, const std::string
       parts->push_back(std::move(flat));
       continue;
     }
-    if (interleaved_audio) {
+    if (allow_audio) {
       return fail("unsupported content part type '" + type->string + "' in " + where +
                   ": ordered messages support text, image and audio parts in this build; video and file parts are "
                   "not implemented for messages");
@@ -642,7 +642,8 @@ bool collect_message_content_parts(const json::Value &content, const std::string
   return true;
 }
 
-bool parse_messages_group(const json::Value &group, const std::string &where, bool interleaved_audio,
+bool parse_messages_group(const json::Value &group, const std::string &where, bool allow_audio,
+                          bool interleaved_media,
                           MessageGroupPlan *out, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
@@ -681,13 +682,15 @@ bool parse_messages_group(const json::Value &group, const std::string &where, bo
                   "'; supported roles are system, developer, user, assistant and tool");
     }
     if (content == nullptr) return fail(message_where + " is missing required 'content'");
-    if (!collect_message_content_parts(*content, message_where, interleaved_audio, &parts, &images, error)) {
+    if (!collect_message_content_parts(*content, message_where, allow_audio, &parts, &images, error)) {
       return false;
     }
   }
   bool any_media = false;
+  bool any_audio = false;
   for (const FlatPart &part : parts) {
     if (part.has_image || part.has_audio) any_media = true;
+    if (part.has_audio) any_audio = true;
   }
   std::string prompt;
   if (!any_media) {
@@ -696,7 +699,7 @@ bool parse_messages_group(const json::Value &group, const std::string &where, bo
     out->prompt = std::move(prompt);
     return true;
   }
-  if (!interleaved_audio) {
+  if (!interleaved_media && !any_audio) {
     std::string prompt_error;
     if (!build_image_prompt(parts, images.size(), &prompt, &prompt_error)) {
       return fail(where + ": " + prompt_error);
@@ -724,7 +727,8 @@ bool parse_messages_group(const json::Value &group, const std::string &where, bo
 // Each group becomes one embedding sample; message and content segment counts
 // never become sample counts. A group with image content parts is one
 // interleaved multi-image sample; text-only groups keep the exact T33 path.
-bool parse_messages(const json::Value &messages, bool interleaved_audio, MessagesInput *out,
+bool parse_messages(const json::Value &messages, bool allow_audio, bool interleaved_media,
+                    MessagesInput *out,
                     std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
@@ -749,7 +753,7 @@ bool parse_messages(const json::Value &messages, bool interleaved_audio, Message
       }
     }
     MessageGroupPlan group;
-    if (!parse_messages_group(messages, "'messages'", interleaved_audio, &group, error)) return false;
+    if (!parse_messages_group(messages, "'messages'", allow_audio, interleaved_media, &group, error)) return false;
     out->any_media = group.has_media();
     out->groups.push_back(std::move(group));
     return true;
@@ -765,7 +769,7 @@ bool parse_messages(const json::Value &messages, bool interleaved_audio, Message
                     " is not an array");
       }
       MessageGroupPlan plan;
-      if (!parse_messages_group(group, where, interleaved_audio, &plan, error)) return false;
+      if (!parse_messages_group(group, where, allow_audio, interleaved_media, &plan, error)) return false;
       out->any_media = out->any_media || plan.has_media();
       out->groups.push_back(std::move(plan));
     }
@@ -953,10 +957,12 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
   }
 
   const bool interleaved_backend = backend->supports_interleaved_media();
+  const bool ordered_message_audio = backend->supports_ordered_message_audio();
   MessagesInput messages_input;
   if (messages != nullptr) {
     std::string messages_error;
-    if (!parse_messages(*messages, interleaved_backend, &messages_input, &messages_error)) {
+    if (!parse_messages(*messages, ordered_message_audio, interleaved_backend, &messages_input,
+                        &messages_error)) {
       return json_error(400, messages_error);
     }
   }
@@ -1068,7 +1074,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
         sample.text = group.prompt;
         if (group.has_media()) {
           sample.multimodal = true;
-          if (interleaved_backend) {
+          if (interleaved_backend || !group.media.empty()) {
             sample.media = group.media;
             std::size_t audio_items = 0;
             std::string single_audio;

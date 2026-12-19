@@ -276,16 +276,23 @@ int run_pack_only(const ghostane::CliOptions &options) {
       return fail_report("wemm-ane", "option '--mmproj' is only supported for EmbeddingGemma 2 models and "
                                      "WeMM GGUF text packs; WeMM safetensors directories already carry their vision/audio weights");
     }
+    if (!options.audio_mmproj.empty() && !gguf_source) {
+      return fail_report("wemm-ane", "option '--audio-mmproj' is only supported for WeMM GGUF text packs; "
+                                     "WeMM safetensors directories already carry their vision/audio weights");
+    }
     const bool valid = gguf_source ? ghostane::validate_wemm_gguf_file(model_source, &error)
                                    : ghostane::validate_wemm_model_directory(model_source, &error);
     if (!valid) return fail_report("wemm-ane", error);
-    if (gguf_source && !options.mmproj.empty() &&
-        ghostane::classify_and_validate_wemm_mmproj(options.mmproj, &error) == ghostane::WemmGgufMmprojKind::kInvalid) {
-      return fail_report("wemm-ane", "WeMM GGUF mmproj '" + options.mmproj + "' rejected: " + error);
+    if (gguf_source && (!options.mmproj.empty() || !options.audio_mmproj.empty())) {
+      ghostane::WemmGgufCompanions companions;
+      if (!ghostane::resolve_wemm_gguf_companions(options.mmproj, options.audio_mmproj, &companions, &error)) {
+        return fail_report("wemm-ane", error);
+      }
     }
     ghostane::WemmEmbeddingOptions wemm_options;
     wemm_options.model_dir = model_source;
     wemm_options.mmproj = options.mmproj;
+    wemm_options.audio_mmproj = options.audio_mmproj;
     wemm_options.cache_dir = cache_resolution.path;
     wemm_options.quant = options.ane_quant;
     std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
@@ -433,6 +440,9 @@ int run_pack_only(const ghostane::CliOptions &options) {
       }
 
       std::string error;
+      if (!options.audio_mmproj.empty()) {
+        return fail_report("coreml-gemma", "option '--audio-mmproj' is only supported for WeMM GGUF text packs");
+      }
       if (!ghostane::validate_gemma_model_directory(model_source, &error)) {
         return fail_report("coreml-gemma", error);
       }
@@ -498,6 +508,9 @@ int run_pack_only(const ghostane::CliOptions &options) {
     }
     if (ghostane::wemm_gguf_metadata_is_candidate(*metadata)) {
       return run_wemm_pack_only(true);
+    }
+    if (!options.audio_mmproj.empty()) {
+      return fail_report("coreml-gemma", "option '--audio-mmproj' is only supported for WeMM GGUF text packs");
     }
     if (!ghostane::validate_gemma_gguf_file(model_source, &error)) {
       return fail_report("coreml-gemma", error);
@@ -626,6 +639,11 @@ int main(int argc, char **argv) {
         // T24: WeMM serving accepts -c/--ctx-size (0 = config max_tokens 32768)
         // and --allow-truncate; WemmEmbeddingEngine validates the real limits
         // against the validated model configuration before preparing weights.
+        if (!parsed.options.audio_mmproj.empty()) {
+          std::fprintf(stderr, "%s: option '--audio-mmproj' is only supported for WeMM GGUF text packs\n",
+                       ghostane::kProgramName);
+          return 1;
+        }
         if (!parsed.options.mmproj.empty()) {
           std::fprintf(stderr, "%s: option '--mmproj' is only supported for EmbeddingGemma 2 models and "
                        "WeMM GGUF text packs; a WeMM safetensors model directory already carries its vision/audio weights\n",
@@ -647,6 +665,11 @@ int main(int argc, char **argv) {
           return 1;
         }
       } else {
+        if (!parsed.options.audio_mmproj.empty()) {
+          std::fprintf(stderr, "%s: option '--audio-mmproj' is only supported for WeMM GGUF text packs\n",
+                       ghostane::kProgramName);
+          return 1;
+        }
         if (!ghostane::validate_gemma_model_directory(model_dir, &error)) {
           std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
           return 1;
@@ -714,11 +737,11 @@ int main(int argc, char **argv) {
           std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
           return 1;
         }
-        if (!parsed.options.mmproj.empty()) {
-          if (ghostane::classify_and_validate_wemm_mmproj(parsed.options.mmproj, &error) ==
-              ghostane::WemmGgufMmprojKind::kInvalid) {
-            std::fprintf(stderr, "%s: WeMM GGUF mmproj '%s' rejected: %s\n", ghostane::kProgramName,
-                         parsed.options.mmproj.c_str(), error.c_str());
+        if (!parsed.options.mmproj.empty() || !parsed.options.audio_mmproj.empty()) {
+          ghostane::WemmGgufCompanions companions;
+          if (!ghostane::resolve_wemm_gguf_companions(parsed.options.mmproj, parsed.options.audio_mmproj,
+                                                      &companions, &error)) {
+            std::fprintf(stderr, "%s: %s\n", ghostane::kProgramName, error.c_str());
             return 1;
           }
         }
@@ -756,6 +779,11 @@ int main(int argc, char **argv) {
         model_dir = parsed.options.model;
         resolve_cache_directory();
       } else {
+        if (!parsed.options.audio_mmproj.empty()) {
+          std::fprintf(stderr, "%s: option '--audio-mmproj' is only supported for WeMM GGUF text packs\n",
+                       ghostane::kProgramName);
+          return 1;
+        }
         if (parsed.options.pooling_explicit) {
           std::fprintf(stderr,
                        "%s: option '--pooling' is only valid with a loaded embedding model directory "
@@ -925,6 +953,7 @@ int main(int argc, char **argv) {
     const int modality_idle_timeout_seconds = parsed.options.modality_idle_timeout_seconds;
     loader = std::thread([&readiness, &engine_mutex, &gemma_engine, &wemm_engine, &load_failed,
                           &load_error, &metrics, model_dir, cache_dir, mmproj = parsed.options.mmproj,
+                          audio_mmproj = parsed.options.audio_mmproj,
                           wemm_model_directory_mode, quant_mode, preload_all, ctx_size, allow_truncate, modality_idle_timeout_seconds, quant_records]() {
       auto log_quant_selection = [](const ghostane::ModelMetadata &md) {
         if (md.quant_selection.decision.empty()) return;
@@ -937,11 +966,15 @@ int main(int argc, char **argv) {
         ghostane::WemmEmbeddingOptions options;
         options.model_dir = model_dir;
         options.mmproj = mmproj;
+        options.audio_mmproj = audio_mmproj;
         options.cache_dir = cache_dir;
         options.quant = quant_mode;
         options.quant_records = quant_records;
         options.ctx_size = ctx_size;
         options.allow_truncate = allow_truncate;
+        options.preload_all = preload_all;
+        options.modality_idle_timeout_seconds = modality_idle_timeout_seconds;
+        options.metrics = &metrics;
         std::string error;
         std::shared_ptr<const ghostane::WemmEmbeddingEngine> loaded =
             ghostane::WemmEmbeddingEngine::load(options, &error);
@@ -962,29 +995,39 @@ int main(int argc, char **argv) {
           return;
         }
         const ghostane::WemmEmbeddingInfo &info = loaded->info();
-        metrics.set_modality_tower("text", "loaded", true);
-        metrics.set_modality_tower("vision", info.vision_available ? "loaded" : "unavailable",
-                                   info.vision_available);
-        metrics.set_modality_tower("audio", info.audio_available ? "loaded" : "unavailable",
-                                   info.audio_available);
+        const ghostane::ModelMetadata ready_md = loaded->metadata_copy();
         {
+          // T54d: engine already registered live lifecycle states through
+          // options.metrics; summarize the actual ready-time tower state from
+          // the locked metadata snapshot.
           std::string preloaded;
+          std::string lazy_unloaded;
           std::string unavailable;
           auto add = [](std::string &dst, const char *name) { if (!dst.empty()) dst += ","; dst += name; };
-          if (info.vision_available) add(preloaded, "vision"); else add(unavailable, "vision");
-          if (info.audio_available) add(preloaded, "audio"); else add(unavailable, "audio");
+          auto classify = [&](const char *name) {
+            bool available = false;
+            std::string state = "unavailable";
+            for (const ghostane::ModalityTowerStatus &tower : ready_md.modality_towers) {
+              if (tower.name == name) { available = tower.available; state = tower.state; break; }
+            }
+            if (!available) add(unavailable, name);
+            else if (state == "loaded") add(preloaded, name);
+            else add(lazy_unloaded, name);
+          };
+          classify("vision");
+          classify("audio");
           std::fprintf(stderr,
-                       "%s: preload-all: requested=%s preloaded_towers=[%s] lazy_unloaded_towers=[] "
-                       "unavailable_towers=[%s] shared_text_bucket=%s note=wemm-towers-loaded-during-engine-load\n",
-                       ghostane::kProgramName, preload_all ? "yes" : "no", preloaded.c_str(), unavailable.c_str(),
-                       (info.vision_available || info.audio_available) ? "available" : "none");
+                       "%s: preload-all: requested=%s preloaded_towers=[%s] lazy_unloaded_towers=[%s] "
+                       "unavailable_towers=[%s] shared_text_bucket=none note=wemm-cpu-media-towers-lazy-or-preloaded\n",
+                       ghostane::kProgramName, preload_all ? "yes" : "no", preloaded.c_str(),
+                       lazy_unloaded.c_str(), unavailable.c_str());
         }
         std::fprintf(stderr,
                      "%s: embedding engine ready: model=%s compute_units=privateANE+CPU profile=%s "
                      "bucket=%d tokens output_dim=%d ane_trunk_layers=%d ane_kernels=%d (/health 200 ok)\n",
                      ghostane::kProgramName, info.model_name.c_str(), info.effective_profile.c_str(), info.bucket_tokens,
                      info.output_dimension, info.layers, info.kernel_count);
-        const ghostane::ModelMetadata &md = loaded->metadata();
+        const ghostane::ModelMetadata &md = ready_md;
         std::fprintf(stderr,
                      "%s: ane quant: requested_quant=%s source_dtype=%s effective_profile=%s "
                      "profile=%s weight_conversion=%s weight_precision=%s activation_precision=%s "
@@ -994,12 +1037,6 @@ int main(int argc, char **argv) {
                      md.weight_precision.c_str(), md.activation_precision.c_str(), md.weight_quantization.c_str(),
                      md.weight_storage.c_str());
         log_quant_selection(md);
-        if (modality_idle_timeout_seconds > 0) {
-          std::fprintf(stderr,
-                       "%s: modality idle unload: timeout_seconds=%d applied=no "
-                       "reason=wemm-towers-prepared-during-engine-load (text/vision/audio stay resident)\n",
-                       ghostane::kProgramName, modality_idle_timeout_seconds);
-        }
         return;
       }
       ghostane::GemmaEmbeddingOptions options;
