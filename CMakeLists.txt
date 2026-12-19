@@ -163,6 +163,11 @@ if(BUILD_TESTING)
   target_compile_options(wemm_video_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME wemm_video COMMAND wemm_video_tests)
 
+  add_executable(wemm_video_audio_tests tests/wemm_video_audio_tests.cpp)
+  target_link_libraries(wemm_video_audio_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_video_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_video_audio COMMAND wemm_video_audio_tests)
+
   add_executable(wemm_audio_tests tests/wemm_audio_tests.cpp)
   target_link_libraries(wemm_audio_tests PRIVATE ghostane_core)
   target_compile_options(wemm_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -207,6 +212,20 @@ if(BUILD_TESTING)
   # read-only official checkpoint is absent; optional cache dir comes from
   # -DWEMM_VIDEO_TEST_CACHE_DIR or GHOSTANE_WEMM_VIDEO_TEST_CACHE_DIR.
   set(WEMM_VIDEO_TEST_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for WeMM video blackbox tests")
+  # T43a: WeMM joint video-audio toggle (offline decode/towers/prompt and real
+  # service when not in offline-only mode); skips 77 without checkpoint/reference.
+  set(WEMM_VIDEO_AUDIO_TEST_CACHE_DIR "" CACHE PATH "Writable prepared-weight cache for WeMM joint video-audio blackbox tests")
+  add_executable(wemm_video_audio_blackbox_tests tests/wemm_video_audio_blackbox_tests.cpp)
+  target_link_libraries(wemm_video_audio_blackbox_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_video_audio_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME wemm_video_audio_blackbox
+    COMMAND wemm_video_audio_blackbox_tests $<TARGET_FILE:ghost-ane-embed>
+            "$<IF:$<BOOL:${WEMM_MODEL_DIR}>,${WEMM_MODEL_DIR},$ENV{WEMM_MODEL_DIR}>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_video_audio_reference/references/WeMM-Embedding-Omni-0.9B-video-audio"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_video_audio_reference/videos"
+            "$<IF:$<BOOL:${WEMM_VIDEO_AUDIO_TEST_CACHE_DIR}>,${WEMM_VIDEO_AUDIO_TEST_CACHE_DIR},$ENV{GHOSTANE_WEMM_VIDEO_AUDIO_TEST_CACHE_DIR}>")
+  set_tests_properties(wemm_video_audio_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
+
   add_executable(wemm_video_blackbox_tests tests/wemm_video_blackbox_tests.cpp)
   target_link_libraries(wemm_video_blackbox_tests PRIVATE ghostane_core)
   target_compile_options(wemm_video_blackbox_tests PRIVATE -Wall -Wextra -Wpedantic)

@@ -269,6 +269,7 @@ struct SamplePlan {
   std::vector<std::string> images;
   std::string audio;
   std::string video;
+  bool audio_in_video = false;
   TextInputType input_type = TextInputType::kRaw;
   bool has_input_type = false;
 };
@@ -727,6 +728,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
       if (part.has_input_type && part.input_type != TextInputType::kRaw) non_raw_part_input_type = true;
       sample->multimodal = true;
       sample->video = part.video;
+      sample->audio_in_video = part.has_use_audio_in_video && part.use_audio_in_video;
       sample->text = canonical_shared_media_prompt({part}).text;
       return true;
     }
@@ -1092,6 +1094,11 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
         if (sample.images.size() == 1) request.image = sample.images.front();
         request.audio = sample.audio;
         request.video = sample.video;
+        if (sample.audio_in_video && !sample.video.empty()) {
+          request.media.push_back(MultimodalMediaItem{MultimodalMediaKind::kVideo, sample.video});
+          request.media.push_back(
+              MultimodalMediaItem{MultimodalMediaKind::kAudioInVideo, sample.video});
+        }
         item_kind = backend->embed_multimodal(request, &item, &item_error);
       } else {
         const TextRequest text_request{sample.text, sample.input_type, prompt_name, requested_dimensions};

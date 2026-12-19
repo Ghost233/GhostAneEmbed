@@ -149,10 +149,18 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
   // T41: one flat audio-only or audio+text sample. Caller holds inference_mutex.
   EmbedResultKind embed_audio_request(const MultimodalRequest &request, std::size_t requested_dimension,
                                       EmbeddingVector *out, std::string *error) const;
-  // T42: one flat video-only or video+text sample (audio-less video frames;
-  // audio track joint encoding remains T43a). Caller holds inference_mutex.
+  // T42: one flat video-only or video+text sample (visual frames only).
+  // Caller holds inference_mutex.
   EmbedResultKind embed_video_request(const MultimodalRequest &request, std::size_t requested_dimension,
                                       EmbeddingVector *out, std::string *error) const;
+  // T43a: one flat video sample with use_audio_in_video=true. Decodes the
+  // video's own audio track, runs the CPU FP32 vision and audio towers, and
+  // scatters both video_pad and audio_pad embeddings into the private-ANE
+  // stateful text trunk under the official joint timestamp/MRoPE template.
+  // Caller holds inference_mutex.
+  EmbedResultKind embed_video_audio_request(const MultimodalRequest &request,
+                                            std::size_t requested_dimension,
+                                            EmbeddingVector *out, std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

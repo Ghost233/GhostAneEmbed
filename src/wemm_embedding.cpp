@@ -742,9 +742,14 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
       return EmbedResultKind::kRejected;
     }
     if (!request.audio.empty()) {
-      if (error) *error = "simultaneous video and audio inputs are not supported in this build (audio-track joint encoding is T43a)";
+      if (error) *error = "simultaneous video and separate audio inputs are not supported in this build; omit 'audio' and use use_audio_in_video=true to encode the video's own audio track";
       return EmbedResultKind::kRejected;
     }
+    bool audio_in_video = false;
+    for (const MultimodalMediaItem &item : request.media) {
+      if (item.kind == MultimodalMediaKind::kAudioInVideo) audio_in_video = true;
+    }
+    if (audio_in_video) return embed_video_audio_request(request, requested_dimension, out, error);
     return embed_video_request(request, requested_dimension, out, error);
   }
   if (!request.audio.empty()) {
@@ -1260,6 +1265,284 @@ EmbedResultKind WemmEmbeddingEngine::embed_audio_request(const MultimodalRequest
                stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms,
                stats.ane_unpack_ms, stats.cpu_aux_ms, stats.embedding_lookup_ms,
                stats.final_norm_pool_ms, stats.forward_ms - accounted, peak_rss_mb());
+  return EmbedResultKind::kOk;
+}
+
+EmbedResultKind WemmEmbeddingEngine::embed_video_audio_request(const MultimodalRequest &request,
+                                                               std::size_t requested_dimension,
+                                                               EmbeddingVector *out,
+                                                               std::string *error) const {
+  Impl &s = *impl_;
+  if (!s.vision || !s.info.vision_available) {
+    if (error) {
+      *error = "video input is not available: this WeMM model directory has no vision weights "
+               "(model.visual.* tensors); use_audio_in_video=true requires both vision and audio towers";
+    }
+    return EmbedResultKind::kNotImplemented;
+  }
+  if (!s.audio || !s.info.audio_available) {
+    if (error) {
+      *error = "video audio track input is not available: this WeMM model directory has no audio tower weights "
+               "(model.audio.* tensors); use_audio_in_video=true requires both vision and audio towers; other modalities remain available";
+    }
+    return EmbedResultKind::kNotImplemented;
+  }
+  if (out == nullptr) {
+    if (error) *error = "null video-audio embedding output";
+    return EmbedResultKind::kInternalError;
+  }
+  const double request_start = now_ms();
+
+  std::string before, after, prompt_error;
+  if (!wemm_split_canonical_video_audio_prompt(request.text, &before, &after, &prompt_error)) {
+    if (error) *error = prompt_error;
+    return EmbedResultKind::kRejected;
+  }
+
+  const double decode_start = now_ms();
+  WemmDecodedVideoAudio decoded;
+  std::string decode_error;
+  if (!decode_wemm_video_audio_source(request.video, s.model->config().max_frames,
+                                      kWemmJointVideoAudioMaxSeconds, &decoded, &decode_error)) {
+    if (error) *error = "video input rejected for use_audio_in_video=true: " + decode_error;
+    return EmbedResultKind::kRejected;
+  }
+  const double decode_ms = now_ms() - decode_start;
+  if (decoded.frames.empty() || decoded.frame_timestamps.size() != decoded.frames.size() ||
+      decoded.frame_indices.size() != decoded.frames.size()) {
+    if (error) *error = "joint video-audio decoder returned an inconsistent sampled frame list";
+    return EmbedResultKind::kInternalError;
+  }
+
+  const double preprocess_start = now_ms();
+  WemmVideoPreprocessInfo prepared;
+  std::string preprocess_error;
+  if (!prepare_wemm_joint_video_inputs(decoded.frames, decoded.plan.max_pixels, decoded.plan.total_pixels,
+                                       &prepared, &preprocess_error)) {
+    if (error) *error = "video input rejected: " + preprocess_error;
+    return EmbedResultKind::kRejected;
+  }
+  const double preprocess_ms = now_ms() - preprocess_start;
+  std::vector<double> token_timestamps;
+  std::string timestamp_error;
+  if (!wemm_video_token_timestamps(decoded.frame_timestamps, prepared.grid_t, &token_timestamps,
+                                   &timestamp_error)) {
+    if (error) *error = "video input rejected: " + timestamp_error;
+    return EmbedResultKind::kRejected;
+  }
+
+  const double features_start = now_ms();
+  DecodedAudio audio_source;
+  audio_source.samples = std::move(decoded.audio_samples);
+  audio_source.source_kind = "video-audio-track";
+  WemmAudioFeatures features;
+  std::string feature_error;
+  if (!prepare_wemm_audio_features(audio_source, &features, &feature_error)) {
+    if (error) *error = "video audio track rejected: " + feature_error;
+    return EmbedResultKind::kRejected;
+  }
+  const double features_ms = now_ms() - features_start;
+  if (features.audio_tokens != decoded.plan.audio_tokens || features.chunks != decoded.plan.audio_chunks) {
+    if (error) *error = "joint video-audio audio budget and extracted feature chunks are inconsistent";
+    return EmbedResultKind::kInternalError;
+  }
+  std::vector<int> audio_group_tokens;
+  std::string group_error;
+  // Official path video_audio (ReadVideoAudio) uses the regular
+  // split_into_groups_3vl allocation across temporal blocks.
+  const bool grouped = wemm_joint_audio_group_tokens(features.audio_tokens, prepared.grid_t,
+                                                     decoded.plan.fps, &audio_group_tokens,
+                                                     &group_error);
+  if (!grouped) {
+    if (error) *error = "WeMM joint audio grouping failed: " + group_error;
+    return EmbedResultKind::kInternalError;
+  }
+
+  const double tokenize_start = now_ms();
+  const std::string rendered = wemm_render_video_audio_prompt(before, after, prepared.grid_t,
+                                                               prepared.grid_h, prepared.grid_w,
+                                                               token_timestamps, audio_group_tokens);
+  std::vector<int> token_ids;
+  std::string tokenize_error;
+  if (!s.tokenizer.encode_rendered_prompt(rendered, &token_ids, &tokenize_error)) {
+    if (error) *error = "WeMM joint video-audio tokenization failed: " + tokenize_error;
+    return EmbedResultKind::kInternalError;
+  }
+  if (token_ids.empty() || token_ids.back() != s.info.embedding_token_id) {
+    if (error) {
+      *error = "native WeMM joint video-audio template did not end with <embedding> token id " +
+               std::to_string(s.info.embedding_token_id);
+    }
+    return EmbedResultKind::kInternalError;
+  }
+  const int token_count = static_cast<int>(token_ids.size());
+  const int max_tokens = s.model->config().max_tokens;
+  if (token_count > max_tokens) {
+    if (error) {
+      *error = "video input is too long: " + std::to_string(token_count) +
+               " tokens (native WeMM joint video-audio template plus trailing <embedding>) exceeds model max_tokens " +
+               std::to_string(max_tokens) + " (no silent truncation)";
+    }
+    return EmbedResultKind::kRejected;
+  }
+  std::vector<int> pos_t, pos_h, pos_w;
+  std::string position_error;
+  if (!wemm_build_video_audio_position_ids(token_ids, prepared.grid_t, prepared.grid_h, prepared.grid_w,
+                                            audio_group_tokens, &pos_t, &pos_h, &pos_w,
+                                            &position_error)) {
+    if (error) *error = "native WeMM joint video-audio template positions failed: " + position_error;
+    return EmbedResultKind::kInternalError;
+  }
+  const double tokenize_ms = now_ms() - tokenize_start;
+
+  const double vision_start = now_ms();
+  WemmVisionStats vision_stats;
+  std::vector<float> video_embeddings;
+  std::string vision_error;
+  if (!s.vision->project(prepared, &video_embeddings, &vision_stats, &vision_error)) {
+    if (error) *error = "WeMM vision tower failed: " + vision_error;
+    return EmbedResultKind::kInternalError;
+  }
+  if (video_embeddings.size() != static_cast<std::size_t>(prepared.merged_tokens) * s.info.output_dimension) {
+    if (error) *error = "WeMM vision tower returned an inconsistent projected video embedding count";
+    return EmbedResultKind::kInternalError;
+  }
+  vision_stats.preprocess_ms = preprocess_ms;
+  vision_stats.total_ms = preprocess_ms + vision_stats.forward_ms;
+  const double vision_ms = now_ms() - vision_start;
+
+  const double audio_start = now_ms();
+  WemmAudioStats audio_stats;
+  std::vector<float> audio_embeddings;
+  std::string audio_error;
+  if (!s.audio->project(features, &audio_embeddings, &audio_stats, &audio_error)) {
+    if (error) *error = "WeMM audio tower failed: " + audio_error;
+    return EmbedResultKind::kInternalError;
+  }
+  if (audio_embeddings.size() != static_cast<std::size_t>(features.audio_tokens) * s.info.output_dimension) {
+    if (error) *error = "WeMM audio tower returned an inconsistent projected audio embedding count";
+    return EmbedResultKind::kInternalError;
+  }
+  audio_stats.preprocess_ms = features_ms;
+  audio_stats.total_ms = features_ms + audio_stats.forward_ms;
+  const double audio_ms = now_ms() - audio_start;
+
+  WemmSequenceInput sequence;
+  sequence.input_ids = token_ids;
+  sequence.position_t = std::move(pos_t);
+  sequence.position_h = std::move(pos_h);
+  sequence.position_w = std::move(pos_w);
+  sequence.video_token_id = kWemmVideoTokenId;
+  sequence.video_embeddings = std::move(video_embeddings);
+  sequence.audio_token_id = kWemmAudioTokenId;
+  sequence.audio_embeddings = std::move(audio_embeddings);
+  WemmRequestStats stats;
+  std::vector<float> values;
+  try {
+    s.model->forward_sequence(sequence, &values, &stats, static_cast<int>(requested_dimension));
+  } catch (const std::exception &e) {
+    if (error) *error = std::string("WeMM ANE joint video-audio forward failed: ") + e.what();
+    std::fprintf(stderr, "%s: wemm video audio request error: %s\n", kProgramName, e.what());
+    return EmbedResultKind::kInternalError;
+  }
+  if (values.size() != requested_dimension) {
+    if (error) *error = "WeMM forward returned a wrong-sized or non-finite embedding";
+    return EmbedResultKind::kInternalError;
+  }
+  for (const float value : values) {
+    if (!std::isfinite(value)) {
+      if (error) *error = "WeMM forward returned a non-finite embedding";
+      return EmbedResultKind::kInternalError;
+    }
+  }
+  out->values = std::move(values);
+  out->token_count = static_cast<std::size_t>(token_count);
+  const double total_ms = now_ms() - request_start;
+
+  auto join_ints = [](const std::vector<int> &items) {
+    std::string text;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      if (i > 0) text += ",";
+      text += std::to_string(items[i]);
+    }
+    return text;
+  };
+  auto join_doubles = [](const std::vector<double> &items, const char *format) {
+    std::string text;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      if (i > 0) text += ",";
+      char buffer[64];
+      std::snprintf(buffer, sizeof(buffer), format, items[i]);
+      text += buffer;
+    }
+    return text;
+  };
+  std::string rendered_timestamps_text;
+  for (std::size_t pos = 0; pos < rendered.size();) {
+    if (rendered[pos] == '<') {
+      const std::size_t seconds = rendered.find(" seconds>", pos + 1);
+      if (seconds != std::string::npos && seconds > pos + 1) {
+        const std::string inner = rendered.substr(pos + 1, seconds - pos - 1);
+        bool numeric = !inner.empty();
+        for (const char ch : inner) {
+          if (!((ch >= '0' && ch <= '9') || ch == '.')) { numeric = false; break; }
+        }
+        if (numeric) {
+          if (!rendered_timestamps_text.empty()) rendered_timestamps_text += ",";
+          rendered_timestamps_text += inner;
+          pos = seconds + 9;
+          continue;
+        }
+      }
+    }
+    ++pos;
+  }
+  const double vision_forward_ms = vision_stats.patch_embed_ms + vision_stats.position_embed_ms +
+                                   vision_stats.blocks_ms + vision_stats.merger_ms;
+  const double audio_forward_ms = audio_stats.conv_ms + audio_stats.whisper_ms +
+                                  audio_stats.qformer_ms + audio_stats.project_ms;
+
+  std::fprintf(stderr,
+               "%s: wemm video audio ok: toggle=use_audio_in_video=true device=cpu profile=cpu-fp32 "
+               "compute=accelerate-cblas-sgemm+scalar-fp32 vision_device=cpu audio_device=cpu "
+               "source_frames=%d source_fps=%.6f duration_s=%.4f window_start_s=%.6f window_end_s=%.6f "
+               "torch_fps=%.9f sampled_frames=%d padded_frames=%d grid=%dx%dx%d original=%dx%d resized=%dx%d "
+               "patches=%d merged_tokens=%d frame_indices=[%s] frame_timestamps=[%s] token_timestamps=[%s] "
+               "rendered_timestamps=[%s] audio_samples=%d audio_chunks=%d audio_tokens=%d audio_group_tokens=[%s] "
+               "vision_blocks=%d audio_whisper_layers=%d audio_qformer_layers=%d "
+               "decode_ms=%.3f preprocess_ms=%.3f features_ms=%.3f vision_forward_ms=%.3f audio_forward_ms=%.3f "
+               "vision_total_ms=%.3f audio_total_ms=%.3f\n",
+               kProgramName, decoded.source_total_frames, decoded.source_fps, decoded.source_duration_seconds,
+               decoded.plan.start_seconds, decoded.plan.end_seconds, decoded.plan.fps,
+               static_cast<int>(decoded.frame_indices.size()), prepared.padded_frames,
+               prepared.grid_t, prepared.grid_h, prepared.grid_w, prepared.original_width,
+               prepared.original_height, prepared.resized_width, prepared.resized_height, prepared.patches,
+               prepared.merged_tokens, join_ints(decoded.frame_indices).c_str(),
+               join_doubles(decoded.frame_timestamps, "%.6f").c_str(),
+               join_doubles(token_timestamps, "%.6f").c_str(), rendered_timestamps_text.c_str(),
+               static_cast<int>(audio_source.samples.size()), features.chunks, features.audio_tokens,
+               join_ints(audio_group_tokens).c_str(),
+               vision_stats.blocks, audio_stats.whisper_layers, audio_stats.qformer_layers, decode_ms,
+               preprocess_ms, features_ms, vision_forward_ms, audio_forward_ms, vision_stats.total_ms,
+               audio_stats.total_ms);
+  const double accounted = stats.ane_eval_ms + stats.ane_pack_ms + stats.ane_unpack_ms +
+                           stats.cpu_aux_ms + stats.embedding_lookup_ms +
+                           stats.final_norm_pool_ms;
+  std::fprintf(stderr,
+               "%s: wemm video audio request ok: toggle=use_audio_in_video=true tokens=%d chunks=%d "
+               "video_tokens=%d audio_tokens=%d audio_groups=%d dim=%d text_trunk_device=privateANE+CPU "
+               "text_profile=%s vision_device=cpu vision_profile=cpu-fp32 audio_device=cpu "
+               "audio_profile=cpu-fp32 tokenize_ms=%.3f decode_ms=%.3f preprocess_ms=%.3f features_ms=%.3f "
+               "vision_ms=%.3f audio_ms=%.3f ane_forward_ms=%.3f total_ms=%.3f ane_layers=%d "
+               "ane_kernels=%d ane_eval_ms=%.3f ane_pack_ms=%.3f ane_unpack_ms=%.3f cpu_aux_ms=%.3f "
+               "embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f other_ms=%.3f peak_rss_mb=%.1f\n",
+               kProgramName, token_count, stats.sequence_chunks, stats.video_tokens, stats.audio_tokens,
+               static_cast<int>(audio_group_tokens.size()), static_cast<int>(requested_dimension),
+               s.info.effective_profile.c_str(), tokenize_ms, decode_ms, preprocess_ms, features_ms,
+               vision_ms, audio_ms, stats.forward_ms, total_ms, stats.ane_layers,
+               stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms, stats.ane_unpack_ms,
+               stats.cpu_aux_ms, stats.embedding_lookup_ms, stats.final_norm_pool_ms,
+               stats.forward_ms - accounted, peak_rss_mb());
   return EmbedResultKind::kOk;
 }
 
