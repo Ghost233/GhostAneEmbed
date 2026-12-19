@@ -163,6 +163,30 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
     body += "}";
   }
   body += "}";
+  if (metadata.audio_resource.present) {
+    const AudioResourceMetadata &audio = metadata.audio_resource;
+    body += ",\"audio_resource\":{";
+    body += "\"available\":true";
+    body += ",\"loaded\":";
+    body += audio.loaded ? "true" : "false";
+    body += ",\"format\":" + json::quote(audio.format);
+    body += ",\"architecture\":" + json::quote(audio.architecture);
+    body += ",\"protocol\":" + json::quote(audio.protocol);
+    body += ",\"source_dtype\":" + json::quote(audio.source_dtype);
+    body += ",\"file\":" + json::quote(audio.file);
+    body += ",\"sha256\":" + json::quote(audio.sha256);
+    body += ",\"config_sha256\":" + json::quote(audio.config_sha256);
+    body += ",\"source_config_sha256\":" + json::quote(audio.source_config_sha256);
+    body += ",\"weight_source\":" + json::quote(audio.weight_source);
+    body += ",\"profile\":" + json::quote(audio.profile);
+    body += ",\"compute_units\":" + json::quote(audio.compute_units);
+    body += ",\"whisper_layers\":" + std::to_string(audio.whisper_layers);
+    body += ",\"qformer_layers\":" + std::to_string(audio.qformer_layers);
+    body += ",\"weight_tensors\":" + std::to_string(audio.weight_tensors);
+    body += ",\"weight_bytes_fp32\":" + std::to_string(audio.weight_bytes_fp32);
+    body += ",\"resource_bytes\":" + std::to_string(audio.resource_bytes);
+    body += "}";
+  }
   body += ",\"output_dimensions\":" + std::to_string(metadata.default_dimensions);
   body += ",\"mrl_dimensions\":[";
   for (std::size_t i = 0; i < metadata.mrl_dimensions.size(); ++i) {

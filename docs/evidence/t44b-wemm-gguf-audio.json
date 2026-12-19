@@ -1,0 +1,3139 @@
+{
+  "task": "GhostAneEmbed #59 [T44b] Omni GGUF audio resource",
+  "tree": "tree-612fa460725aa93b",
+  "issue_task": "issue-59",
+  "collected_at_utc": "2026-12-19T04:36:57.176526+00:00",
+  "host": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "python_external_only": "3.12.15",
+  "binary": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t44b-wemm-gguf-audio/build/ghost-ane-embed",
+  "binary_sha256": "c43fe58d50b98a42ef84be0536003cc1ff0fcd058d8d72168700c635e6591fc1",
+  "language_gguf": {
+    "path": "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+    "size": 1204521312,
+    "mode": "0o444",
+    "mtime_ns": 1797644845217385624,
+    "sha256": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b"
+  },
+  "audio_gguf": {
+    "path": "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+    "size": 216005024,
+    "mode": "0o444",
+    "mtime_ns": 1797649820725602866,
+    "sha256": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab"
+  },
+  "cache_dir": "/Volumes/外挂/cache/ghostane-t44b-cache/evidence-20261219T123656Z",
+  "reference_dir": "tools/wemm_audio_reference/references/WeMM-Embedding-Omni-0.9B-audio",
+  "reference_manifest_sha256": "994ba7997d748200f1d003b8a7bbb716adc765d3d37e05763ae36ad2c8523abf",
+  "audio_dir": "tools/wemm_audio_reference/audio",
+  "samples_per_case": 2,
+  "long_samples": 1,
+  "source_read_only_before": {
+    "language_gguf": {
+      "path": "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+      "size": 1204521312,
+      "mode": "0o444",
+      "mtime_ns": 1797644845217385624,
+      "sha256": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b"
+    },
+    "audio_gguf": {
+      "path": "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+      "size": 216005024,
+      "mode": "0o444",
+      "mtime_ns": 1797649820725602866,
+      "sha256": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab"
+    }
+  },
+  "reference_summary": {
+    "model_id": "tencent/WeMM-Embedding-Omni-0.9B",
+    "reference_dtype": "float32",
+    "reference_device": "cpu",
+    "torch": "2.14.1",
+    "transformers": "5.11.0",
+    "cases": 9,
+    "audio_tower_param_dtypes": [
+      "torch.float32"
+    ],
+    "audio_input": {
+      "sampling_rate": 16000,
+      "channels": 1,
+      "chunk_seconds": 30,
+      "mel_bins": 80,
+      "mel_frames_per_chunk": 3000,
+      "n_fft": 400,
+      "hop_length": 160,
+      "window": "hann_periodic",
+      "stft_center": true,
+      "stft_pad_mode": "reflect",
+      "mel_scale": "slaney",
+      "mel_norm": "slaney",
+      "log_mel": "log10 max-8 +4 /4",
+      "tokens_per_chunk": 150,
+      "seconds_per_token": 0.2,
+      "tokens_per_group": 25,
+      "whisper_layers": 12,
+      "qformer_layers": 2,
+      "qformer_query_length": 1,
+      "qformer_window_frames": 10
+    },
+    "source_files": {
+      "config.json": {
+        "bytes": 6280,
+        "sha256": "10311c0ed6d37e1f48528f5b16bcf23166bd9b26bbb0c1797747948bdf696939"
+      },
+      "model.safetensors": {
+        "bytes": 1921263018,
+        "sha256": "31da1f3998c44fb90a5bcd4ae3be6c99ccfbaa96f36fb33f928cc52b91d93e34"
+      },
+      "tokenizer.json": {
+        "bytes": 19990378,
+        "sha256": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+      },
+      "tokenizer_config.json": {
+        "bytes": 1129,
+        "sha256": "1fc5c245a8105b366e6bb103d448e462fda0e1177405f02678aa0c7b3f1dbeb3"
+      },
+      "preprocessor_config.json": {
+        "bytes": 390,
+        "sha256": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"
+      },
+      "processor_config.json": {
+        "bytes": 151,
+        "sha256": "d02a1468d5431efc819c7a081e1ba912eecb0edcf4d2de8897c0e79aae59b135"
+      },
+      "chat_template.jinja": {
+        "bytes": 7755,
+        "sha256": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80"
+      },
+      "processing_wemm_embedding.py": {
+        "bytes": 137348,
+        "sha256": "974566a2ea2857004062d5070d0d7f8be96d01e54dd9f9f9e343a61e49368591"
+      },
+      "modeling_qwen3_5.py": {
+        "bytes": 102901,
+        "sha256": "16f68fbccbd5f81fdddf6a2f3f2d4ac5697d2a53fb3d734e1f0c999793ea8e4f"
+      },
+      "embedding_output.py": {
+        "bytes": 7360,
+        "sha256": "a5378a7385ac9229ed9253fd53a8a5d70ed21720c9ab5e7fcf212461842e4b5c"
+      },
+      "h5_modeling_whisper.py": {
+        "bytes": 69750,
+        "sha256": "30fb87637df9d2080af1843a2ee28c5403e08c85d931949610b6cbc093c0f3f8"
+      },
+      "h5_modeling_bert.py": {
+        "bytes": 50135,
+        "sha256": "3f62ed4924fab1acb9baacb0c27676b1dd59731218be28e7f2c6d49c3361955f"
+      }
+    },
+    "audio_gguf_official": {
+      "repo": "tencent/WeMM-Embedding-Omni-0.9B-GGUF",
+      "file": "audio.gguf",
+      "url": "https://huggingface.co/tencent/WeMM-Embedding-Omni-0.9B-GGUF/resolve/main/audio.gguf",
+      "bytes": 216005024,
+      "lfs_oid_sha256": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab",
+      "general_architecture": "wemm_audio",
+      "protocol": "wemm_embedding_whisper30_qformer_v1",
+      "tensor_count": 244,
+      "tensor_type_counts": {
+        "F16": 97,
+        "F32": 147
+      },
+      "source_config_sha256": "5964df503a1b487f9e9c184d2e7805da029578095295616f8d29de05de366c93"
+    },
+    "audio": {
+      "audio-tone-short-only": {
+        "audio": "tone440_0.8s.wav",
+        "sha256": "b52e238d9829097f8515469e266c28b162cd36953505ded1a87c62399d42702b",
+        "bytes": 25644,
+        "samples": 12800,
+        "duration_seconds": 0.8
+      },
+      "audio-speech-only": {
+        "audio": "speech.wav",
+        "sha256": "0497e70d431e9d827c10bbaff120c9cbabf0834a747107f83cb161dc1f759880",
+        "bytes": 89560,
+        "samples": 42732,
+        "duration_seconds": 2.67075
+      },
+      "audio-text-then-appended": {
+        "audio": "chord_1.6s.wav",
+        "sha256": "a63fd865e73828fbbda8a23e7e7a2a6f332d850535a2f0c14ff275e8949889d0",
+        "bytes": 51244,
+        "samples": 25600,
+        "duration_seconds": 1.6
+      },
+      "audio-array-first-then-text": {
+        "audio": "speech.wav",
+        "sha256": "0497e70d431e9d827c10bbaff120c9cbabf0834a747107f83cb161dc1f759880",
+        "bytes": 89560,
+        "samples": 42732,
+        "duration_seconds": 2.67075
+      },
+      "audio-explicit-middle": {
+        "audio": "tone440_0.8s.wav",
+        "sha256": "b52e238d9829097f8515469e266c28b162cd36953505ded1a87c62399d42702b",
+        "bytes": 25644,
+        "samples": 12800,
+        "duration_seconds": 0.8
+      },
+      "audio-boundary-exact-5s": {
+        "audio": "boundary_5.0s.wav",
+        "sha256": "a19e3a3e3d5a0f82f9f652a3f6435be1ab87aeaea4fd66de00bc858400058119",
+        "bytes": 160044,
+        "samples": 80000,
+        "duration_seconds": 5.0
+      },
+      "audio-boundary-5.2s": {
+        "audio": "boundary_5.2s.wav",
+        "sha256": "6563a5402111e8e0d9cd4af38f9603d8d641d3abae62dc0577440d3a851aecbb",
+        "bytes": 166444,
+        "samples": 83200,
+        "duration_seconds": 5.2
+      },
+      "audio-boundary-10.2s": {
+        "audio": "boundary_10.2s.wav",
+        "sha256": "72ac39c42b08bf5393ce2ed6b976fa857e6e96cf35deb632b49fc4aa97338cb8",
+        "bytes": 326444,
+        "samples": 163200,
+        "duration_seconds": 10.2
+      },
+      "audio-long-30.2s-two-chunks": {
+        "audio": "long_30.2s.wav",
+        "sha256": "9dab36449ae4a5f0d22702c2ef3d51cf426231a5a7a2919d3e8b5c4e1044255f",
+        "bytes": 966444,
+        "samples": 483200,
+        "duration_seconds": 30.2
+      }
+    }
+  },
+  "cli_resource_rejections": [
+    {
+      "name": "missing-audio-path",
+      "command": [
+        "./build/ghost-ane-embed",
+        "-m",
+        "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+        "-mm",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/missing-audio.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "55172",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/cache"
+      ],
+      "expected": {
+        "exit_code": 1,
+        "stderr_contains": [
+          "WeMM audio GGUF resource rejected",
+          "cannot open model file"
+        ]
+      },
+      "actual": {
+        "exit_code": 1,
+        "timeout": false,
+        "elapsed_ms": 338.1628329807427,
+        "output_tail": "ghost-ane-embed: WeMM audio GGUF resource rejected: cannot open model file '/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/missing-audio.gguf': No such file or directory\n"
+      },
+      "passed": true
+    },
+    {
+      "name": "language-pack-as-audio-resource",
+      "command": [
+        "./build/ghost-ane-embed",
+        "-m",
+        "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+        "-mm",
+        "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "55177",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/cache"
+      ],
+      "expected": {
+        "exit_code": 1,
+        "stderr_contains": [
+          "unsupported WeMM audio GGUF architecture",
+          "general.architecture='qwen35'",
+          "expected 'wemm_audio'"
+        ]
+      },
+      "actual": {
+        "exit_code": 1,
+        "timeout": false,
+        "elapsed_ms": 355.3487919853069,
+        "output_tail": "ghost-ane-embed: WeMM audio GGUF resource '/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf' rejected: unsupported WeMM audio GGUF architecture: general.architecture='qwen35' (expected 'wemm_audio' for an audio projection resource; vision mmproj/other GGUF packs are rejected by the audio importer)\n"
+      },
+      "passed": true
+    },
+    {
+      "name": "wrong-architecture-audio",
+      "command": [
+        "./build/ghost-ane-embed",
+        "-m",
+        "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+        "-mm",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/wrong-arch.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "55178",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/cache"
+      ],
+      "expected": {
+        "exit_code": 1,
+        "stderr_contains": [
+          "unsupported WeMM audio GGUF architecture",
+          "general.architecture='clip_audio'"
+        ]
+      },
+      "actual": {
+        "exit_code": 1,
+        "timeout": false,
+        "elapsed_ms": 285.7775829907041,
+        "output_tail": "ghost-ane-embed: WeMM audio GGUF resource '/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/wrong-arch.gguf' rejected: unsupported WeMM audio GGUF architecture: general.architecture='clip_audio' (expected 'wemm_audio' for an audio projection resource; vision mmproj/other GGUF packs are rejected by the audio importer)\n"
+      },
+      "passed": true
+    },
+    {
+      "name": "wrong-protocol-audio",
+      "command": [
+        "./build/ghost-ane-embed",
+        "-m",
+        "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+        "-mm",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/wrong-protocol.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "55181",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/cache"
+      ],
+      "expected": {
+        "exit_code": 1,
+        "stderr_contains": [
+          "unsupported WeMM audio GGUF protocol",
+          "wemm_embedding_whisper30_qformer_v2"
+        ]
+      },
+      "actual": {
+        "exit_code": 1,
+        "timeout": false,
+        "elapsed_ms": 284.84595799818635,
+        "output_tail": "ghost-ane-embed: WeMM audio GGUF resource '/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/wrong-protocol.gguf' rejected: unsupported WeMM audio GGUF protocol: wemm.audio.protocol='wemm_embedding_whisper30_qformer_v2' (expected 'wemm_embedding_whisper30_qformer_v1')\n"
+      },
+      "passed": true
+    },
+    {
+      "name": "extra-tensor-audio",
+      "command": [
+        "./build/ghost-ane-embed",
+        "-m",
+        "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+        "-mm",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/extra-tensor.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "55185",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/cache"
+      ],
+      "expected": {
+        "exit_code": 1,
+        "stderr_contains": [
+          "unexpected tensor 'a.audio_proj.biax'"
+        ]
+      },
+      "actual": {
+        "exit_code": 1,
+        "timeout": false,
+        "elapsed_ms": 290.94962499220856,
+        "output_tail": "ghost-ane-embed: WeMM audio GGUF resource '/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/extra-tensor.gguf' rejected: WeMM audio GGUF resource contains unexpected tensor 'a.audio_proj.biax' (type F32); expected the exact 244-tensor wemm_audio inventory (vision/non-audio/extras are rejected)\n"
+      },
+      "passed": true
+    },
+    {
+      "name": "truncated-audio",
+      "command": [
+        "./build/ghost-ane-embed",
+        "-m",
+        "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+        "-mm",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/truncated-audio.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "55187",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/cache"
+      ],
+      "expected": {
+        "exit_code": 1,
+        "stderr_contains": [
+          "WeMM audio GGUF resource rejected",
+          "exceeds file size"
+        ]
+      },
+      "actual": {
+        "exit_code": 1,
+        "timeout": false,
+        "elapsed_ms": 264.421207975829,
+        "output_tail": "ghost-ane-embed: WeMM audio GGUF resource rejected: '/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/truncated-audio.gguf': GGUF tensor 'a.audio_proj.weight' data range [23456, 1596320) exceeds file size 1048576\n"
+      },
+      "passed": true
+    },
+    {
+      "name": "non-gguf-magic",
+      "command": [
+        "./build/ghost-ane-embed",
+        "-m",
+        "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+        "-mm",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/not-gguf.bin",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "55188",
+        "--cache-dir",
+        "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/cache"
+      ],
+      "expected": {
+        "exit_code": 1,
+        "stderr_contains": [
+          "WeMM audio GGUF resource rejected",
+          "bad magic"
+        ]
+      },
+      "actual": {
+        "exit_code": 1,
+        "timeout": false,
+        "elapsed_ms": 277.49287500046194,
+        "output_tail": "ghost-ane-embed: WeMM audio GGUF resource rejected: '/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/not-gguf.bin' is not a GGUF file (bad magic)\n"
+      },
+      "passed": true
+    }
+  ],
+  "derived_rejection_inputs": {
+    "wrong-arch": {
+      "path": "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/wrong-arch.gguf",
+      "size": 216005024,
+      "replaced_occurrences_in_header": 1,
+      "replaced_first_at": 64
+    },
+    "wrong-protocol": {
+      "path": "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/wrong-protocol.gguf",
+      "size": 216005024,
+      "replaced_occurrences_in_header": 1,
+      "replaced_first_at": 2240
+    },
+    "extra-tensor": {
+      "path": "/Volumes/外挂/cache/ghostane-t44b-evidence-work/rejections-20261219T043657Z/extra-tensor.gguf",
+      "size": 216005024,
+      "replaced_occurrences_in_header": 1,
+      "replaced_first_at": 2398
+    }
+  },
+  "cold_start": {
+    "attempt": 1,
+    "ready_ms": 13583.352042012848,
+    "loading_samples": 460,
+    "first_loading": {
+      "http_status": 503,
+      "body": "{\"status\":\"loading\"}"
+    },
+    "loading_embed_reject": {
+      "status": 503,
+      "body": "{\"error\":\"model is loading\"}",
+      "wall_ms": 0.4626670270226896
+    },
+    "command": [
+      "./build/ghost-ane-embed",
+      "-m",
+      "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+      "-mm",
+      "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "55191",
+      "--cache-dir",
+      "/Volumes/外挂/cache/ghostane-t44b-cache/evidence-20261219T123656Z"
+    ],
+    "log_fields": {
+      "ane_trunk_prepared": {
+        "layers": 24,
+        "gdn": 18,
+        "full_attention": "6)",
+        "kernels": 96,
+        "profile": "ane-fp16+cpu-fp32",
+        "bucket": 64,
+        "output_dim": 1024,
+        "tokenizer_load_ms": 153.8,
+        "weight_prepare_ms": 2589.5,
+        "ane_compile_ms": 6500.4,
+        "ane_load_ms": 1001.8,
+        "total_prepare_ms": 13005.4,
+        "peak_rss_mb": 1457.4,
+        "cache_hit": "false",
+        "cache_enabled": 1,
+        "cache_status": "miss_prepared",
+        "cache_key": "c38f690214bfd6ce3403bc370cdad231e86acaa98032519f0f15c59b0a6bd4d6",
+        "cache_lookup_ms": 696.6,
+        "weights_hash_ms": 714.2,
+        "cache_read_ms": 0.0,
+        "cache_write_ms": 549.2,
+        "source_weights_sha256": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "cached_weight_bytes": 995229696,
+        "fp16_equivalent_weight_bytes": 995229696,
+        "weight_blob_reduction_ratio": 0.0
+      },
+      "audio_tower": {
+        "state": "loaded",
+        "available": "yes",
+        "profile": "ane-fp16+cpu-fp32",
+        "compute_units": "cpu",
+        "format": "gguf",
+        "source_dtype": "f16-gguf",
+        "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+        "resource": "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+        "device_scope": "audio_cpu_fp32",
+        "execution": "accelerate-cblas-sgemm+scalar-fp32",
+        "whisper_layers": 12,
+        "qformer_layers": 2,
+        "hidden": 768,
+        "out_hidden": 1024,
+        "weight_tensors": 244,
+        "weight_bytes_fp32": 431389696,
+        "resource_bytes": 216005024,
+        "load_ms": 579.8,
+        "peak_rss_mb": 1457.4,
+        "modalities": "[text,audio]",
+        "text_trunk": "device=privateANE+CPU"
+      },
+      "audio_tower_raw": "state=loaded available=yes profile=cpu-fp32 compute_units=cpu format=gguf source_dtype=f16-gguf weight_source=read-only-f16-gguf-decoded-to-cpu-fp32 resource=/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf device_scope=audio_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 whisper_layers=12 qformer_layers=2 hidden=768 out_hidden=1024 weight_tensors=244 weight_bytes_fp32=431389696 resource_bytes=216005024 load_ms=579.8 peak_rss_mb=1457.4 modalities=[text,audio] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32",
+      "vision_tower": {
+        "state": "unavailable",
+        "available": "no",
+        "reason": "no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable",
+        "modalities": "[text,audio]"
+      },
+      "vision_tower_raw": "state=unavailable available=no reason=\"no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable\" modalities=[text,audio] (text-or-audio serving remains available; image/video requests are rejected with an explicit 501 diagnostic)"
+    },
+    "exit_code": 0,
+    "log_fields_after_requests": {
+      "ane_trunk_prepared": {
+        "layers": 24,
+        "gdn": 18,
+        "full_attention": "6)",
+        "kernels": 96,
+        "profile": "ane-fp16+cpu-fp32",
+        "bucket": 64,
+        "output_dim": 1024,
+        "tokenizer_load_ms": 153.8,
+        "weight_prepare_ms": 2589.5,
+        "ane_compile_ms": 6500.4,
+        "ane_load_ms": 1001.8,
+        "total_prepare_ms": 13005.4,
+        "peak_rss_mb": 1457.4,
+        "cache_hit": "false",
+        "cache_enabled": 1,
+        "cache_status": "miss_prepared",
+        "cache_key": "c38f690214bfd6ce3403bc370cdad231e86acaa98032519f0f15c59b0a6bd4d6",
+        "cache_lookup_ms": 696.6,
+        "weights_hash_ms": 714.2,
+        "cache_read_ms": 0.0,
+        "cache_write_ms": 549.2,
+        "source_weights_sha256": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "cached_weight_bytes": 995229696,
+        "fp16_equivalent_weight_bytes": 995229696,
+        "weight_blob_reduction_ratio": 0.0
+      },
+      "audio_tower": {
+        "state": "loaded",
+        "available": "yes",
+        "profile": "ane-fp16+cpu-fp32",
+        "compute_units": "cpu",
+        "format": "gguf",
+        "source_dtype": "f16-gguf",
+        "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+        "resource": "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+        "device_scope": "audio_cpu_fp32",
+        "execution": "accelerate-cblas-sgemm+scalar-fp32",
+        "whisper_layers": 12,
+        "qformer_layers": 2,
+        "hidden": 768,
+        "out_hidden": 1024,
+        "weight_tensors": 244,
+        "weight_bytes_fp32": 431389696,
+        "resource_bytes": 216005024,
+        "load_ms": 579.8,
+        "peak_rss_mb": 1457.4,
+        "modalities": "[text,audio]",
+        "text_trunk": "device=privateANE+CPU"
+      },
+      "audio_tower_raw": "state=loaded available=yes profile=cpu-fp32 compute_units=cpu format=gguf source_dtype=f16-gguf weight_source=read-only-f16-gguf-decoded-to-cpu-fp32 resource=/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf device_scope=audio_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 whisper_layers=12 qformer_layers=2 hidden=768 out_hidden=1024 weight_tensors=244 weight_bytes_fp32=431389696 resource_bytes=216005024 load_ms=579.8 peak_rss_mb=1457.4 modalities=[text,audio] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32",
+      "vision_tower": {
+        "state": "unavailable",
+        "available": "no",
+        "reason": "no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable",
+        "modalities": "[text,audio]"
+      },
+      "vision_tower_raw": "state=unavailable available=no reason=\"no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable\" modalities=[text,audio] (text-or-audio serving remains available; image/video requests are rejected with an explicit 501 diagnostic)",
+      "last_audio_ok": {
+        "device": "cpu",
+        "profile": "cpu-fp32",
+        "compute": "accelerate-cblas-sgemm+scalar-fp32",
+        "audio_format": "gguf",
+        "audio_source_dtype": "f16-gguf",
+        "whisper_layers": 12,
+        "qformer_layers": 2,
+        "chunks": 1,
+        "mel_frames": 3000,
+        "windows": 150,
+        "audio_tokens": 150,
+        "duration_s": 0.8,
+        "samples": 12800,
+        "decode_ms": 0.934,
+        "features_ms": 1320.048,
+        "conv_ms": 23.986,
+        "whisper_ms": 1619.889,
+        "qformer_ms": 54.099,
+        "project_ms": 2.157,
+        "audio_forward_ms": 1700.13,
+        "audio_total_ms": 3020.237
+      },
+      "last_audio_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 audio_format=gguf audio_source_dtype=f16-gguf whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=0.8000 samples=12800 decode_ms=0.934 features_ms=1320.048 conv_ms=23.986 whisper_ms=1619.889 qformer_ms=54.099 project_ms=2.157 audio_forward_ms=1700.130 audio_total_ms=3020.237",
+      "last_audio_request_ok": {
+        "tokens": 162,
+        "chunks": 3,
+        "audio_tokens": 150,
+        "audio_groups": 1,
+        "dim": 1024,
+        "text_trunk_device": "privateANE+CPU",
+        "text_profile": "ane-fp16+cpu-fp32",
+        "audio_device": "cpu",
+        "audio_profile": "cpu-fp32",
+        "tokenize_ms": 0.618,
+        "decode_ms": 0.934,
+        "audio_ms": 3021.047,
+        "ane_forward_ms": 799.902,
+        "total_ms": 3821.907,
+        "ane_layers": 24,
+        "ane_kernels": 288,
+        "ane_eval_ms": 136.519,
+        "ane_pack_ms": 83.437,
+        "ane_unpack_ms": 149.976,
+        "cpu_aux_ms": 422.545,
+        "embedding_lookup_ms": 0.099,
+        "final_norm_pool_ms": 0.03,
+        "other_ms": 7.297,
+        "peak_rss_mb": 1629.5
+      },
+      "last_audio_request_ok_raw": "tokens=162 chunks=3 audio_tokens=150 audio_groups=1 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 tokenize_ms=0.618 decode_ms=0.934 audio_ms=3021.047 ane_forward_ms=799.902 total_ms=3821.907 ane_layers=24 ane_kernels=288 ane_eval_ms=136.519 ane_pack_ms=83.437 ane_unpack_ms=149.976 cpu_aux_ms=422.545 embedding_lookup_ms=0.099 final_norm_pool_ms=0.030 other_ms=7.297 peak_rss_mb=1629.5"
+    }
+  },
+  "capabilities": {
+    "props_status": 200,
+    "models_status": 200,
+    "props": {
+      "object": "model",
+      "id": "wemm-embedding-omni-0.9b",
+      "model": "wemm-embedding-omni-0.9b",
+      "alias": "",
+      "underlying_model": "wemm-embedding-omni-0.9b",
+      "owned_by": "ghostane",
+      "context_length": 64,
+      "modalities": [
+        "text",
+        "audio"
+      ],
+      "modality_towers": {
+        "text": {
+          "available": true,
+          "loaded": true,
+          "state": "loaded"
+        },
+        "vision": {
+          "available": false,
+          "loaded": false,
+          "state": "unavailable"
+        },
+        "audio": {
+          "available": true,
+          "loaded": true,
+          "state": "loaded"
+        }
+      },
+      "audio_resource": {
+        "available": true,
+        "loaded": true,
+        "format": "gguf",
+        "architecture": "wemm_audio",
+        "protocol": "wemm_embedding_whisper30_qformer_v1",
+        "source_dtype": "f16-gguf",
+        "file": "audio.gguf",
+        "sha256": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab",
+        "config_sha256": "cada0a96aaed21516ba539ffadb2b905b72ae8ff233c0f8558cfc241d5c499c1",
+        "source_config_sha256": "5964df503a1b487f9e9c184d2e7805da029578095295616f8d29de05de366c93",
+        "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+        "profile": "cpu-fp32",
+        "compute_units": "cpu",
+        "whisper_layers": 12,
+        "qformer_layers": 2,
+        "weight_tensors": 244,
+        "weight_bytes_fp32": 431389696,
+        "resource_bytes": 216005024
+      },
+      "output_dimensions": 1024,
+      "mrl_dimensions": [
+        64,
+        128,
+        256,
+        512,
+        1024
+      ],
+      "normalization": "bf16_prefix",
+      "pooling": "last",
+      "pooling_normalization": "bf16_prefix",
+      "pooling_marker": "<embedding>",
+      "pooling_marker_token_id": 248077,
+      "profile": "ane-fp16+cpu-fp32",
+      "compute_units": "privateANE+CPU",
+      "requested_quant": "original",
+      "source_dtype": "q6_k-gguf",
+      "effective_profile": "ane-fp16+cpu-fp32",
+      "weight_conversion": "gguf-per-tensor-source-dequant-to-cpu-fp32-then-ane-fp16",
+      "weight_precision": "fp16",
+      "activation_precision": "fp16",
+      "weight_quantization": "none",
+      "function": "wemm_ane_24l_64",
+      "bucket_tokens": 64,
+      "weight_source_sha256": "d4f90f327b2d7fa3378fdf79365bd5ea356ff480e9844139a7e5d4281814e4a8",
+      "weight_source_files": {
+        "audio.gguf": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab",
+        "language-Q6_K.gguf": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b"
+      },
+      "index_signature_algorithm": "sha256",
+      "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+      "index_signature": "d249a3b63e6e0dcc70730c12111e99f99aa8adfdaa8a309bda246c599c88e13c",
+      "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|normalization=bf16_prefix|weight_source_sha256=d4f90f327b2d7fa3378fdf79365bd5ea356ff480e9844139a7e5d4281814e4a8|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU|source_dtype=q6_k-gguf",
+      "index_signatures": {
+        "64": "baf5ecfeadc4d5065968ecf946fe32270a12d9954a8ebc7b1f694dd01c5bc8b7",
+        "128": "bcf4c71f1d95936146915bb7e872c1d907414b37757d85dcd129009d7bf8f453",
+        "256": "ce4922b6833912c239e8dbdfda6d04d2acd85ab33c6da05048685192de99e9dd",
+        "512": "d9c695a828169b0b5c61f5f3099cac93e8a407ed5e034dc8bb5c2f87fe4f0f7c",
+        "1024": "d249a3b63e6e0dcc70730c12111e99f99aa8adfdaa8a309bda246c599c88e13c"
+      }
+    },
+    "models": {
+      "object": "list",
+      "data": [
+        {
+          "object": "model",
+          "id": "wemm-embedding-omni-0.9b",
+          "model": "wemm-embedding-omni-0.9b",
+          "alias": "",
+          "underlying_model": "wemm-embedding-omni-0.9b",
+          "owned_by": "ghostane",
+          "context_length": 64,
+          "modalities": [
+            "text",
+            "audio"
+          ],
+          "modality_towers": {
+            "text": {
+              "available": true,
+              "loaded": true,
+              "state": "loaded"
+            },
+            "vision": {
+              "available": false,
+              "loaded": false,
+              "state": "unavailable"
+            },
+            "audio": {
+              "available": true,
+              "loaded": true,
+              "state": "loaded"
+            }
+          },
+          "audio_resource": {
+            "available": true,
+            "loaded": true,
+            "format": "gguf",
+            "architecture": "wemm_audio",
+            "protocol": "wemm_embedding_whisper30_qformer_v1",
+            "source_dtype": "f16-gguf",
+            "file": "audio.gguf",
+            "sha256": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab",
+            "config_sha256": "cada0a96aaed21516ba539ffadb2b905b72ae8ff233c0f8558cfc241d5c499c1",
+            "source_config_sha256": "5964df503a1b487f9e9c184d2e7805da029578095295616f8d29de05de366c93",
+            "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+            "profile": "cpu-fp32",
+            "compute_units": "cpu",
+            "whisper_layers": 12,
+            "qformer_layers": 2,
+            "weight_tensors": 244,
+            "weight_bytes_fp32": 431389696,
+            "resource_bytes": 216005024
+          },
+          "output_dimensions": 1024,
+          "mrl_dimensions": [
+            64,
+            128,
+            256,
+            512,
+            1024
+          ],
+          "normalization": "bf16_prefix",
+          "pooling": "last",
+          "pooling_normalization": "bf16_prefix",
+          "pooling_marker": "<embedding>",
+          "pooling_marker_token_id": 248077,
+          "profile": "ane-fp16+cpu-fp32",
+          "compute_units": "privateANE+CPU",
+          "requested_quant": "original",
+          "source_dtype": "q6_k-gguf",
+          "effective_profile": "ane-fp16+cpu-fp32",
+          "weight_conversion": "gguf-per-tensor-source-dequant-to-cpu-fp32-then-ane-fp16",
+          "weight_precision": "fp16",
+          "activation_precision": "fp16",
+          "weight_quantization": "none",
+          "function": "wemm_ane_24l_64",
+          "bucket_tokens": 64,
+          "weight_source_sha256": "d4f90f327b2d7fa3378fdf79365bd5ea356ff480e9844139a7e5d4281814e4a8",
+          "weight_source_files": {
+            "audio.gguf": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab",
+            "language-Q6_K.gguf": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b"
+          },
+          "index_signature_algorithm": "sha256",
+          "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+          "index_signature": "d249a3b63e6e0dcc70730c12111e99f99aa8adfdaa8a309bda246c599c88e13c",
+          "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|normalization=bf16_prefix|weight_source_sha256=d4f90f327b2d7fa3378fdf79365bd5ea356ff480e9844139a7e5d4281814e4a8|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU|source_dtype=q6_k-gguf",
+          "index_signatures": {
+            "64": "baf5ecfeadc4d5065968ecf946fe32270a12d9954a8ebc7b1f694dd01c5bc8b7",
+            "128": "bcf4c71f1d95936146915bb7e872c1d907414b37757d85dcd129009d7bf8f453",
+            "256": "ce4922b6833912c239e8dbdfda6d04d2acd85ab33c6da05048685192de99e9dd",
+            "512": "d9c695a828169b0b5c61f5f3099cac93e8a407ed5e034dc8bb5c2f87fe4f0f7c",
+            "1024": "d249a3b63e6e0dcc70730c12111e99f99aa8adfdaa8a309bda246c599c88e13c"
+          }
+        }
+      ]
+    },
+    "props_repeat_byte_identical": true,
+    "checks": [
+      {
+        "name": "modalities",
+        "passed": true,
+        "expected": [
+          "text",
+          "audio"
+        ],
+        "actual": [
+          "text",
+          "audio"
+        ]
+      },
+      {
+        "name": "models_modalities",
+        "passed": true,
+        "expected": [
+          "text",
+          "audio"
+        ],
+        "actual": [
+          "text",
+          "audio"
+        ]
+      },
+      {
+        "name": "no_vision_modalities",
+        "passed": true,
+        "expected": "no image/video claimed",
+        "actual": [
+          "text",
+          "audio"
+        ]
+      },
+      {
+        "name": "text_tower_loaded",
+        "passed": true,
+        "expected": "text loaded",
+        "actual": {
+          "available": true,
+          "loaded": true,
+          "state": "loaded"
+        }
+      },
+      {
+        "name": "vision_tower_unavailable",
+        "passed": true,
+        "expected": "vision unavailable/false/unloaded",
+        "actual": {
+          "available": false,
+          "loaded": false,
+          "state": "unavailable"
+        }
+      },
+      {
+        "name": "audio_tower_loaded",
+        "passed": true,
+        "expected": "audio loaded",
+        "actual": {
+          "available": true,
+          "loaded": true,
+          "state": "loaded"
+        }
+      },
+      {
+        "name": "audio_resource_present",
+        "passed": true,
+        "expected": "available/loaded true",
+        "actual": {
+          "available": true,
+          "loaded": true,
+          "format": "gguf",
+          "architecture": "wemm_audio",
+          "protocol": "wemm_embedding_whisper30_qformer_v1",
+          "source_dtype": "f16-gguf",
+          "file": "audio.gguf",
+          "sha256": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab",
+          "config_sha256": "cada0a96aaed21516ba539ffadb2b905b72ae8ff233c0f8558cfc241d5c499c1",
+          "source_config_sha256": "5964df503a1b487f9e9c184d2e7805da029578095295616f8d29de05de366c93",
+          "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+          "profile": "cpu-fp32",
+          "compute_units": "cpu",
+          "whisper_layers": 12,
+          "qformer_layers": 2,
+          "weight_tensors": 244,
+          "weight_bytes_fp32": 431389696,
+          "resource_bytes": 216005024
+        }
+      },
+      {
+        "name": "audio_resource.format",
+        "passed": true,
+        "expected": "gguf",
+        "actual": "gguf"
+      },
+      {
+        "name": "audio_resource.architecture",
+        "passed": true,
+        "expected": "wemm_audio",
+        "actual": "wemm_audio"
+      },
+      {
+        "name": "audio_resource.protocol",
+        "passed": true,
+        "expected": "wemm_embedding_whisper30_qformer_v1",
+        "actual": "wemm_embedding_whisper30_qformer_v1"
+      },
+      {
+        "name": "audio_resource.source_dtype",
+        "passed": true,
+        "expected": "f16-gguf",
+        "actual": "f16-gguf"
+      },
+      {
+        "name": "audio_resource.file",
+        "passed": true,
+        "expected": "audio.gguf",
+        "actual": "audio.gguf"
+      },
+      {
+        "name": "audio_resource.sha256",
+        "passed": true,
+        "expected": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab",
+        "actual": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab"
+      },
+      {
+        "name": "audio_resource.source_config_sha256",
+        "passed": true,
+        "expected": "5964df503a1b487f9e9c184d2e7805da029578095295616f8d29de05de366c93",
+        "actual": "5964df503a1b487f9e9c184d2e7805da029578095295616f8d29de05de366c93"
+      },
+      {
+        "name": "audio_resource.weight_source",
+        "passed": true,
+        "expected": "read-only-f16-gguf-decoded-to-cpu-fp32",
+        "actual": "read-only-f16-gguf-decoded-to-cpu-fp32"
+      },
+      {
+        "name": "audio_resource.profile",
+        "passed": true,
+        "expected": "cpu-fp32",
+        "actual": "cpu-fp32"
+      },
+      {
+        "name": "audio_resource.compute_units",
+        "passed": true,
+        "expected": "cpu",
+        "actual": "cpu"
+      },
+      {
+        "name": "audio_resource.whisper_layers",
+        "passed": true,
+        "expected": 12,
+        "actual": 12
+      },
+      {
+        "name": "audio_resource.qformer_layers",
+        "passed": true,
+        "expected": 2,
+        "actual": 2
+      },
+      {
+        "name": "audio_resource.weight_tensors",
+        "passed": true,
+        "expected": 244,
+        "actual": 244
+      },
+      {
+        "name": "audio_resource.weight_bytes_fp32",
+        "passed": true,
+        "expected": 431389696,
+        "actual": 431389696
+      },
+      {
+        "name": "audio_resource.resource_bytes",
+        "passed": true,
+        "expected": 216005024,
+        "actual": 216005024
+      },
+      {
+        "name": "audio_resource.config_sha256_is_64hex",
+        "passed": true,
+        "expected": "64 lowercase hex",
+        "actual": "cada0a96aaed21516ba539ffadb2b905b72ae8ff233c0f8558cfc241d5c499c1"
+      },
+      {
+        "name": "weight_source_files_contains_audio",
+        "passed": true,
+        "expected": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab",
+        "actual": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab"
+      },
+      {
+        "name": "weight_source_files_contains_language",
+        "passed": true,
+        "expected": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b",
+        "actual": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b"
+      },
+      {
+        "name": "weight_source_sha256_recomputed",
+        "passed": true,
+        "expected": "d4f90f327b2d7fa3378fdf79365bd5ea356ff480e9844139a7e5d4281814e4a8",
+        "actual": "d4f90f327b2d7fa3378fdf79365bd5ea356ff480e9844139a7e5d4281814e4a8"
+      },
+      {
+        "name": "models_mirror_audio_resource",
+        "passed": true,
+        "expected": {
+          "available": true,
+          "loaded": true,
+          "format": "gguf",
+          "architecture": "wemm_audio",
+          "protocol": "wemm_embedding_whisper30_qformer_v1",
+          "source_dtype": "f16-gguf",
+          "file": "audio.gguf",
+          "sha256": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab",
+          "config_sha256": "cada0a96aaed21516ba539ffadb2b905b72ae8ff233c0f8558cfc241d5c499c1",
+          "source_config_sha256": "5964df503a1b487f9e9c184d2e7805da029578095295616f8d29de05de366c93",
+          "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+          "profile": "cpu-fp32",
+          "compute_units": "cpu",
+          "whisper_layers": 12,
+          "qformer_layers": 2,
+          "weight_tensors": 244,
+          "weight_bytes_fp32": 431389696,
+          "resource_bytes": 216005024
+        },
+        "actual": {
+          "available": true,
+          "loaded": true,
+          "format": "gguf",
+          "architecture": "wemm_audio",
+          "protocol": "wemm_embedding_whisper30_qformer_v1",
+          "source_dtype": "f16-gguf",
+          "file": "audio.gguf",
+          "sha256": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab",
+          "config_sha256": "cada0a96aaed21516ba539ffadb2b905b72ae8ff233c0f8558cfc241d5c499c1",
+          "source_config_sha256": "5964df503a1b487f9e9c184d2e7805da029578095295616f8d29de05de366c93",
+          "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+          "profile": "cpu-fp32",
+          "compute_units": "cpu",
+          "whisper_layers": 12,
+          "qformer_layers": 2,
+          "weight_tensors": 244,
+          "weight_bytes_fp32": 431389696,
+          "resource_bytes": 216005024
+        }
+      },
+      {
+        "name": "source_dtype_text_pack",
+        "passed": true,
+        "expected": "q6_k-gguf",
+        "actual": "q6_k-gguf"
+      }
+    ],
+    "all_passed": true
+  },
+  "text_only_before_audio": {
+    "status": 200,
+    "sha256": "488ee9c0d88de086d2a1f07085bdd613ccc6867edae9507c5ec29cf1df5d945d"
+  },
+  "cases": [
+    {
+      "id": "audio-tone-short-only",
+      "mode": "audio-only-short-single-group",
+      "audio": "tone440_0.8s.wav",
+      "samples": 12800,
+      "duration_seconds": 0.8,
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0
+      ],
+      "expected_tokens": 162,
+      "canonical_text": "<|audio|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 1.0001066203171505,
+        "l2_norm_error": 0.00010662031715047426,
+        "cosine_vs_official": 0.9973962542521569,
+        "max_abs_vs_official": 0.007812499949999999,
+        "cosine_threshold": 0.995,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 162,
+          "total_tokens": 162
+        },
+        "expected_token_count": 162,
+        "expected_audio_chunks": 1,
+        "expected_audio_tokens": 150,
+        "expected_audio_groups": [
+          150
+        ],
+        "expected_audio_timestamps": [
+          0.0
+        ],
+        "wall_ms": 2994.2790000059176,
+        "server_log": {
+          "ane_trunk_prepared": {
+            "layers": 24,
+            "gdn": 18,
+            "full_attention": "6)",
+            "kernels": 96,
+            "profile": "ane-fp16+cpu-fp32",
+            "bucket": 64,
+            "output_dim": 1024,
+            "tokenizer_load_ms": 153.8,
+            "weight_prepare_ms": 2589.5,
+            "ane_compile_ms": 6500.4,
+            "ane_load_ms": 1001.8,
+            "total_prepare_ms": 13005.4,
+            "peak_rss_mb": 1457.4,
+            "cache_hit": "false",
+            "cache_enabled": 1,
+            "cache_status": "miss_prepared",
+            "cache_key": "c38f690214bfd6ce3403bc370cdad231e86acaa98032519f0f15c59b0a6bd4d6",
+            "cache_lookup_ms": 696.6,
+            "weights_hash_ms": 714.2,
+            "cache_read_ms": 0.0,
+            "cache_write_ms": 549.2,
+            "source_weights_sha256": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_quantization": "none",
+            "weight_storage": "fp16-row-major-ane-weight-file",
+            "cached_weight_bytes": 995229696,
+            "fp16_equivalent_weight_bytes": 995229696,
+            "weight_blob_reduction_ratio": 0.0
+          },
+          "audio_tower": {
+            "state": "loaded",
+            "available": "yes",
+            "profile": "ane-fp16+cpu-fp32",
+            "compute_units": "cpu",
+            "format": "gguf",
+            "source_dtype": "f16-gguf",
+            "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+            "resource": "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+            "device_scope": "audio_cpu_fp32",
+            "execution": "accelerate-cblas-sgemm+scalar-fp32",
+            "whisper_layers": 12,
+            "qformer_layers": 2,
+            "hidden": 768,
+            "out_hidden": 1024,
+            "weight_tensors": 244,
+            "weight_bytes_fp32": 431389696,
+            "resource_bytes": 216005024,
+            "load_ms": 579.8,
+            "peak_rss_mb": 1457.4,
+            "modalities": "[text,audio]",
+            "text_trunk": "device=privateANE+CPU"
+          },
+          "audio_tower_raw": "state=loaded available=yes profile=cpu-fp32 compute_units=cpu format=gguf source_dtype=f16-gguf weight_source=read-only-f16-gguf-decoded-to-cpu-fp32 resource=/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf device_scope=audio_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 whisper_layers=12 qformer_layers=2 hidden=768 out_hidden=1024 weight_tensors=244 weight_bytes_fp32=431389696 resource_bytes=216005024 load_ms=579.8 peak_rss_mb=1457.4 modalities=[text,audio] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32",
+          "vision_tower": {
+            "state": "unavailable",
+            "available": "no",
+            "reason": "no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable",
+            "modalities": "[text,audio]"
+          },
+          "vision_tower_raw": "state=unavailable available=no reason=\"no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable\" modalities=[text,audio] (text-or-audio serving remains available; image/video requests are rejected with an explicit 501 diagnostic)",
+          "last_audio_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "audio_format": "gguf",
+            "audio_source_dtype": "f16-gguf",
+            "whisper_layers": 12,
+            "qformer_layers": 2,
+            "chunks": 1,
+            "mel_frames": 3000,
+            "windows": 150,
+            "audio_tokens": 150,
+            "duration_s": 0.8,
+            "samples": 12800,
+            "decode_ms": 7.864,
+            "features_ms": 1079.808,
+            "conv_ms": 19.128,
+            "whisper_ms": 1315.5,
+            "qformer_ms": 21.962,
+            "project_ms": 0.586,
+            "audio_forward_ms": 1357.175,
+            "audio_total_ms": 2436.993
+          },
+          "last_audio_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 audio_format=gguf audio_source_dtype=f16-gguf whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=0.8000 samples=12800 decode_ms=7.864 features_ms=1079.808 conv_ms=19.128 whisper_ms=1315.500 qformer_ms=21.962 project_ms=0.586 audio_forward_ms=1357.175 audio_total_ms=2436.993",
+          "last_audio_request_ok": {
+            "tokens": 162,
+            "chunks": 3,
+            "audio_tokens": 150,
+            "audio_groups": 1,
+            "dim": 1024,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "audio_device": "cpu",
+            "audio_profile": "cpu-fp32",
+            "tokenize_ms": 0.482,
+            "decode_ms": 7.864,
+            "audio_ms": 2437.595,
+            "ane_forward_ms": 548.038,
+            "total_ms": 2993.513,
+            "ane_layers": 24,
+            "ane_kernels": 288,
+            "ane_eval_ms": 82.206,
+            "ane_pack_ms": 64.226,
+            "ane_unpack_ms": 105.706,
+            "cpu_aux_ms": 293.421,
+            "embedding_lookup_ms": 0.084,
+            "final_norm_pool_ms": 0.025,
+            "other_ms": 2.369,
+            "peak_rss_mb": 1620.1
+          },
+          "last_audio_request_ok_raw": "tokens=162 chunks=3 audio_tokens=150 audio_groups=1 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 tokenize_ms=0.482 decode_ms=7.864 audio_ms=2437.595 ane_forward_ms=548.038 total_ms=2993.513 ane_layers=24 ane_kernels=288 ane_eval_ms=82.206 ane_pack_ms=64.226 ane_unpack_ms=105.706 cpu_aux_ms=293.421 embedding_lookup_ms=0.084 final_norm_pool_ms=0.025 other_ms=2.369 peak_rss_mb=1620.1"
+        },
+        "audio_resource_log_fields": {
+          "format": "gguf",
+          "source_dtype": "f16-gguf",
+          "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+          "resource": "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+          "resource_bytes": 216005024,
+          "weight_tensors": 244,
+          "weight_bytes_fp32": 431389696,
+          "modalities": "[text,audio]",
+          "audio_format": "gguf",
+          "audio_source_dtype": "f16-gguf"
+        },
+        "server_devices": {
+          "audio_device": "cpu",
+          "audio_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "audio_forward_device_fields_present": true
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 2979.942584002856,
+        "latency_ms": {
+          "samples": 2,
+          "min": 2894.2780409997795,
+          "p50": 2926.8299374962226,
+          "p95": 2956.1266443430213,
+          "p99": 2958.7307960627368,
+          "mean": 2926.8299374962226,
+          "max": 2959.3818339926656,
+          "single_stream_effective_rps": 0.34166658854646575
+        }
+      }
+    },
+    {
+      "id": "audio-speech-only",
+      "mode": "audio-only-real-speech",
+      "audio": "speech.wav",
+      "samples": 42732,
+      "duration_seconds": 2.67075,
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0
+      ],
+      "expected_tokens": 162,
+      "canonical_text": "<|audio|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 1.0001074419857396,
+        "l2_norm_error": 0.00010744198573964248,
+        "cosine_vs_official": 0.9992927284869861,
+        "max_abs_vs_official": 0.004394531200000003,
+        "cosine_threshold": 0.995,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 162,
+          "total_tokens": 162
+        },
+        "expected_token_count": 162,
+        "expected_audio_chunks": 1,
+        "expected_audio_tokens": 150,
+        "expected_audio_groups": [
+          150
+        ],
+        "expected_audio_timestamps": [
+          0.0
+        ],
+        "wall_ms": 2907.227709016297,
+        "server_log": {
+          "last_audio_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "audio_format": "gguf",
+            "audio_source_dtype": "f16-gguf",
+            "whisper_layers": 12,
+            "qformer_layers": 2,
+            "chunks": 1,
+            "mel_frames": 3000,
+            "windows": 150,
+            "audio_tokens": 150,
+            "duration_s": 2.6707,
+            "samples": 42732,
+            "decode_ms": 1.432,
+            "features_ms": 1055.081,
+            "conv_ms": 13.588,
+            "whisper_ms": 1209.312,
+            "qformer_ms": 15.24,
+            "project_ms": 0.676,
+            "audio_forward_ms": 1238.816,
+            "audio_total_ms": 2293.942
+          },
+          "last_audio_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 audio_format=gguf audio_source_dtype=f16-gguf whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=2.6707 samples=42732 decode_ms=1.432 features_ms=1055.081 conv_ms=13.588 whisper_ms=1209.312 qformer_ms=15.240 project_ms=0.676 audio_forward_ms=1238.816 audio_total_ms=2293.942",
+          "last_audio_request_ok": {
+            "tokens": 162,
+            "chunks": 3,
+            "audio_tokens": 150,
+            "audio_groups": 1,
+            "dim": 1024,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "audio_device": "cpu",
+            "audio_profile": "cpu-fp32",
+            "tokenize_ms": 0.053,
+            "decode_ms": 1.432,
+            "audio_ms": 2294.084,
+            "ane_forward_ms": 610.667,
+            "total_ms": 2906.195,
+            "ane_layers": 24,
+            "ane_kernels": 288,
+            "ane_eval_ms": 87.598,
+            "ane_pack_ms": 63.854,
+            "ane_unpack_ms": 117.305,
+            "cpu_aux_ms": 339.867,
+            "embedding_lookup_ms": 0.086,
+            "final_norm_pool_ms": 0.025,
+            "other_ms": 1.932,
+            "peak_rss_mb": 1629.5
+          },
+          "last_audio_request_ok_raw": "tokens=162 chunks=3 audio_tokens=150 audio_groups=1 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 tokenize_ms=0.053 decode_ms=1.432 audio_ms=2294.084 ane_forward_ms=610.667 total_ms=2906.195 ane_layers=24 ane_kernels=288 ane_eval_ms=87.598 ane_pack_ms=63.854 ane_unpack_ms=117.305 cpu_aux_ms=339.867 embedding_lookup_ms=0.086 final_norm_pool_ms=0.025 other_ms=1.932 peak_rss_mb=1629.5"
+        },
+        "audio_resource_log_fields": {
+          "format": null,
+          "source_dtype": null,
+          "weight_source": null,
+          "resource": null,
+          "resource_bytes": null,
+          "weight_tensors": null,
+          "weight_bytes_fp32": null,
+          "modalities": null,
+          "audio_format": "gguf",
+          "audio_source_dtype": "f16-gguf"
+        },
+        "server_devices": {
+          "audio_device": "cpu",
+          "audio_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "audio_forward_device_fields_present": true
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 2962.01341698179,
+        "latency_ms": {
+          "samples": 2,
+          "min": 2999.212750000879,
+          "p50": 3086.7069579981035,
+          "p95": 3165.4517451956053,
+          "p99": 3172.4512818353833,
+          "mean": 3086.7069579981035,
+          "max": 3174.2011659953278,
+          "single_stream_effective_rps": 0.32396985318248483
+        }
+      }
+    },
+    {
+      "id": "audio-text-then-appended",
+      "mode": "joint-text-first-audio-appended",
+      "audio": "chord_1.6s.wav",
+      "samples": 25600,
+      "duration_seconds": 1.6,
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0
+      ],
+      "expected_tokens": 168,
+      "canonical_text": "a two-note synthetic chord <|audio|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 0.9999868028887637,
+        "l2_norm_error": 1.319711123626277e-05,
+        "cosine_vs_official": 0.9969895247570019,
+        "max_abs_vs_official": 0.008544921849999998,
+        "cosine_threshold": 0.995,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 168,
+          "total_tokens": 168
+        },
+        "expected_token_count": 168,
+        "expected_audio_chunks": 1,
+        "expected_audio_tokens": 150,
+        "expected_audio_groups": [
+          150
+        ],
+        "expected_audio_timestamps": [
+          0.0
+        ],
+        "wall_ms": 3252.7330000011716,
+        "server_log": {
+          "last_audio_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "audio_format": "gguf",
+            "audio_source_dtype": "f16-gguf",
+            "whisper_layers": 12,
+            "qformer_layers": 2,
+            "chunks": 1,
+            "mel_frames": 3000,
+            "windows": 150,
+            "audio_tokens": 150,
+            "duration_s": 1.6,
+            "samples": 25600,
+            "decode_ms": 1.896,
+            "features_ms": 1124.43,
+            "conv_ms": 15.333,
+            "whisper_ms": 1351.436,
+            "qformer_ms": 40.631,
+            "project_ms": 1.132,
+            "audio_forward_ms": 1408.532,
+            "audio_total_ms": 2533.019
+          },
+          "last_audio_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 audio_format=gguf audio_source_dtype=f16-gguf whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=1.6000 samples=25600 decode_ms=1.896 features_ms=1124.430 conv_ms=15.333 whisper_ms=1351.436 qformer_ms=40.631 project_ms=1.132 audio_forward_ms=1408.532 audio_total_ms=2533.019",
+          "last_audio_request_ok": {
+            "tokens": 168,
+            "chunks": 3,
+            "audio_tokens": 150,
+            "audio_groups": 1,
+            "dim": 1024,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "audio_device": "cpu",
+            "audio_profile": "cpu-fp32",
+            "tokenize_ms": 0.647,
+            "decode_ms": 1.896,
+            "audio_ms": 2533.761,
+            "ane_forward_ms": 714.819,
+            "total_ms": 3250.497,
+            "ane_layers": 24,
+            "ane_kernels": 288,
+            "ane_eval_ms": 97.681,
+            "ane_pack_ms": 76.234,
+            "ane_unpack_ms": 148.753,
+            "cpu_aux_ms": 388.16,
+            "embedding_lookup_ms": 0.138,
+            "final_norm_pool_ms": 0.04,
+            "other_ms": 3.813,
+            "peak_rss_mb": 1629.5
+          },
+          "last_audio_request_ok_raw": "tokens=168 chunks=3 audio_tokens=150 audio_groups=1 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 tokenize_ms=0.647 decode_ms=1.896 audio_ms=2533.761 ane_forward_ms=714.819 total_ms=3250.497 ane_layers=24 ane_kernels=288 ane_eval_ms=97.681 ane_pack_ms=76.234 ane_unpack_ms=148.753 cpu_aux_ms=388.160 embedding_lookup_ms=0.138 final_norm_pool_ms=0.040 other_ms=3.813 peak_rss_mb=1629.5"
+        },
+        "audio_resource_log_fields": {
+          "format": null,
+          "source_dtype": null,
+          "weight_source": null,
+          "resource": null,
+          "resource_bytes": null,
+          "weight_tensors": null,
+          "weight_bytes_fp32": null,
+          "modalities": null,
+          "audio_format": "gguf",
+          "audio_source_dtype": "f16-gguf"
+        },
+        "server_devices": {
+          "audio_device": "cpu",
+          "audio_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "audio_forward_device_fields_present": true
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 3283.0266669916455,
+        "latency_ms": {
+          "samples": 2,
+          "min": 3203.4842080029193,
+          "p50": 3364.168354004505,
+          "p95": 3508.7840854059323,
+          "p99": 3521.638817086059,
+          "mean": 3364.168354004505,
+          "max": 3524.852500006091,
+          "single_stream_effective_rps": 0.2972502844007969
+        }
+      }
+    },
+    {
+      "id": "audio-array-first-then-text",
+      "mode": "joint-audio-first-array",
+      "audio": "speech.wav",
+      "samples": 42732,
+      "duration_seconds": 2.67075,
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0
+      ],
+      "expected_tokens": 166,
+      "canonical_text": "<|audio|> a short spoken passage",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 0.9999819292511544,
+        "l2_norm_error": 1.807074884563331e-05,
+        "cosine_vs_official": 0.9988911511939166,
+        "max_abs_vs_official": 0.004882812550000004,
+        "cosine_threshold": 0.995,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 166,
+          "total_tokens": 166
+        },
+        "expected_token_count": 166,
+        "expected_audio_chunks": 1,
+        "expected_audio_tokens": 150,
+        "expected_audio_groups": [
+          150
+        ],
+        "expected_audio_timestamps": [
+          0.0
+        ],
+        "wall_ms": 2896.3949999888428,
+        "server_log": {
+          "last_audio_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "audio_format": "gguf",
+            "audio_source_dtype": "f16-gguf",
+            "whisper_layers": 12,
+            "qformer_layers": 2,
+            "chunks": 1,
+            "mel_frames": 3000,
+            "windows": 150,
+            "audio_tokens": 150,
+            "duration_s": 2.6707,
+            "samples": 42732,
+            "decode_ms": 0.739,
+            "features_ms": 1060.16,
+            "conv_ms": 13.902,
+            "whisper_ms": 1245.175,
+            "qformer_ms": 17.233,
+            "project_ms": 0.299,
+            "audio_forward_ms": 1276.609,
+            "audio_total_ms": 2336.779
+          },
+          "last_audio_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 audio_format=gguf audio_source_dtype=f16-gguf whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=2.6707 samples=42732 decode_ms=0.739 features_ms=1060.160 conv_ms=13.902 whisper_ms=1245.175 qformer_ms=17.233 project_ms=0.299 audio_forward_ms=1276.609 audio_total_ms=2336.779",
+          "last_audio_request_ok": {
+            "tokens": 166,
+            "chunks": 3,
+            "audio_tokens": 150,
+            "audio_groups": 1,
+            "dim": 1024,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "audio_device": "cpu",
+            "audio_profile": "cpu-fp32",
+            "tokenize_ms": 11.964,
+            "decode_ms": 0.739,
+            "audio_ms": 2348.871,
+            "ane_forward_ms": 545.212,
+            "total_ms": 2894.833,
+            "ane_layers": 24,
+            "ane_kernels": 288,
+            "ane_eval_ms": 92.145,
+            "ane_pack_ms": 69.062,
+            "ane_unpack_ms": 104.034,
+            "cpu_aux_ms": 278.559,
+            "embedding_lookup_ms": 0.065,
+            "final_norm_pool_ms": 0.03,
+            "other_ms": 1.318,
+            "peak_rss_mb": 1629.5
+          },
+          "last_audio_request_ok_raw": "tokens=166 chunks=3 audio_tokens=150 audio_groups=1 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 tokenize_ms=11.964 decode_ms=0.739 audio_ms=2348.871 ane_forward_ms=545.212 total_ms=2894.833 ane_layers=24 ane_kernels=288 ane_eval_ms=92.145 ane_pack_ms=69.062 ane_unpack_ms=104.034 cpu_aux_ms=278.559 embedding_lookup_ms=0.065 final_norm_pool_ms=0.030 other_ms=1.318 peak_rss_mb=1629.5"
+        },
+        "audio_resource_log_fields": {
+          "format": null,
+          "source_dtype": null,
+          "weight_source": null,
+          "resource": null,
+          "resource_bytes": null,
+          "weight_tensors": null,
+          "weight_bytes_fp32": null,
+          "modalities": null,
+          "audio_format": "gguf",
+          "audio_source_dtype": "f16-gguf"
+        },
+        "server_devices": {
+          "audio_device": "cpu",
+          "audio_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "audio_forward_device_fields_present": true
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 2729.2113750008866,
+        "latency_ms": {
+          "samples": 2,
+          "min": 2925.035416003084,
+          "p50": 3029.6328955009812,
+          "p95": 3123.770627049089,
+          "p99": 3132.1384254089207,
+          "mean": 3029.6328955009812,
+          "max": 3134.2303749988787,
+          "single_stream_effective_rps": 0.3300729938221243
+        }
+      }
+    },
+    {
+      "id": "audio-explicit-middle",
+      "mode": "joint-explicit-placeholder-middle",
+      "audio": "tone440_0.8s.wav",
+      "samples": 12800,
+      "duration_seconds": 0.8,
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0
+      ],
+      "expected_tokens": 169,
+      "canonical_text": "before the tone <|audio|> after the tone",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 1.0001165034483548,
+        "l2_norm_error": 0.00011650344835478776,
+        "cosine_vs_official": 0.9984216206431108,
+        "max_abs_vs_official": 0.0057830810525,
+        "cosine_threshold": 0.995,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 169,
+          "total_tokens": 169
+        },
+        "expected_token_count": 169,
+        "expected_audio_chunks": 1,
+        "expected_audio_tokens": 150,
+        "expected_audio_groups": [
+          150
+        ],
+        "expected_audio_timestamps": [
+          0.0
+        ],
+        "wall_ms": 2664.3775000120513,
+        "server_log": {
+          "last_audio_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "audio_format": "gguf",
+            "audio_source_dtype": "f16-gguf",
+            "whisper_layers": 12,
+            "qformer_layers": 2,
+            "chunks": 1,
+            "mel_frames": 3000,
+            "windows": 150,
+            "audio_tokens": 150,
+            "duration_s": 0.8,
+            "samples": 12800,
+            "decode_ms": 0.974,
+            "features_ms": 1015.874,
+            "conv_ms": 10.574,
+            "whisper_ms": 1113.76,
+            "qformer_ms": 14.198,
+            "project_ms": 0.293,
+            "audio_forward_ms": 1138.826,
+            "audio_total_ms": 2154.709
+          },
+          "last_audio_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 audio_format=gguf audio_source_dtype=f16-gguf whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=0.8000 samples=12800 decode_ms=0.974 features_ms=1015.874 conv_ms=10.574 whisper_ms=1113.760 qformer_ms=14.198 project_ms=0.293 audio_forward_ms=1138.826 audio_total_ms=2154.709",
+          "last_audio_request_ok": {
+            "tokens": 169,
+            "chunks": 3,
+            "audio_tokens": 150,
+            "audio_groups": 1,
+            "dim": 1024,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "audio_device": "cpu",
+            "audio_profile": "cpu-fp32",
+            "tokenize_ms": 0.284,
+            "decode_ms": 0.974,
+            "audio_ms": 2155.08,
+            "ane_forward_ms": 507.359,
+            "total_ms": 2663.433,
+            "ane_layers": 24,
+            "ane_kernels": 288,
+            "ane_eval_ms": 76.23,
+            "ane_pack_ms": 59.53,
+            "ane_unpack_ms": 93.67,
+            "cpu_aux_ms": 276.581,
+            "embedding_lookup_ms": 0.06,
+            "final_norm_pool_ms": 0.036,
+            "other_ms": 1.253,
+            "peak_rss_mb": 1629.5
+          },
+          "last_audio_request_ok_raw": "tokens=169 chunks=3 audio_tokens=150 audio_groups=1 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 tokenize_ms=0.284 decode_ms=0.974 audio_ms=2155.080 ane_forward_ms=507.359 total_ms=2663.433 ane_layers=24 ane_kernels=288 ane_eval_ms=76.230 ane_pack_ms=59.530 ane_unpack_ms=93.670 cpu_aux_ms=276.581 embedding_lookup_ms=0.060 final_norm_pool_ms=0.036 other_ms=1.253 peak_rss_mb=1629.5"
+        },
+        "audio_resource_log_fields": {
+          "format": null,
+          "source_dtype": null,
+          "weight_source": null,
+          "resource": null,
+          "resource_bytes": null,
+          "weight_tensors": null,
+          "weight_bytes_fp32": null,
+          "modalities": null,
+          "audio_format": "gguf",
+          "audio_source_dtype": "f16-gguf"
+        },
+        "server_devices": {
+          "audio_device": "cpu",
+          "audio_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "audio_forward_device_fields_present": true
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 2693.44916701084,
+        "latency_ms": {
+          "samples": 2,
+          "min": 2690.430499991635,
+          "p50": 2699.6184999879915,
+          "p95": 2707.8876999847125,
+          "p99": 2708.622739984421,
+          "mean": 2699.6184999879915,
+          "max": 2708.806499984348,
+          "single_stream_effective_rps": 0.37042270972896657
+        }
+      }
+    },
+    {
+      "id": "audio-boundary-exact-5s",
+      "mode": "group-boundary-exact-5s",
+      "audio": "boundary_5.0s.wav",
+      "samples": 80000,
+      "duration_seconds": 5.0,
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0
+      ],
+      "expected_tokens": 162,
+      "canonical_text": "<|audio|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 0.9997588340665348,
+        "l2_norm_error": 0.00024116593346523718,
+        "cosine_vs_official": 0.9977016769284798,
+        "max_abs_vs_official": 0.0110168457075,
+        "cosine_threshold": 0.995,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 162,
+          "total_tokens": 162
+        },
+        "expected_token_count": 162,
+        "expected_audio_chunks": 1,
+        "expected_audio_tokens": 150,
+        "expected_audio_groups": [
+          150
+        ],
+        "expected_audio_timestamps": [
+          0.0
+        ],
+        "wall_ms": 2669.867707998492,
+        "server_log": {
+          "last_audio_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "audio_format": "gguf",
+            "audio_source_dtype": "f16-gguf",
+            "whisper_layers": 12,
+            "qformer_layers": 2,
+            "chunks": 1,
+            "mel_frames": 3000,
+            "windows": 150,
+            "audio_tokens": 150,
+            "duration_s": 5.0,
+            "samples": 80000,
+            "decode_ms": 1.394,
+            "features_ms": 999.157,
+            "conv_ms": 10.68,
+            "whisper_ms": 1152.561,
+            "qformer_ms": 12.278,
+            "project_ms": 0.264,
+            "audio_forward_ms": 1175.782,
+            "audio_total_ms": 2174.946
+          },
+          "last_audio_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 audio_format=gguf audio_source_dtype=f16-gguf whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=5.0000 samples=80000 decode_ms=1.394 features_ms=999.157 conv_ms=10.680 whisper_ms=1152.561 qformer_ms=12.278 project_ms=0.264 audio_forward_ms=1175.782 audio_total_ms=2174.946",
+          "last_audio_request_ok": {
+            "tokens": 162,
+            "chunks": 3,
+            "audio_tokens": 150,
+            "audio_groups": 1,
+            "dim": 1024,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "audio_device": "cpu",
+            "audio_profile": "cpu-fp32",
+            "tokenize_ms": 0.043,
+            "decode_ms": 1.394,
+            "audio_ms": 2175.076,
+            "ane_forward_ms": 492.541,
+            "total_ms": 2669.02,
+            "ane_layers": 24,
+            "ane_kernels": 288,
+            "ane_eval_ms": 76.915,
+            "ane_pack_ms": 59.052,
+            "ane_unpack_ms": 95.102,
+            "cpu_aux_ms": 260.298,
+            "embedding_lookup_ms": 0.036,
+            "final_norm_pool_ms": 0.025,
+            "other_ms": 1.113,
+            "peak_rss_mb": 1629.5
+          },
+          "last_audio_request_ok_raw": "tokens=162 chunks=3 audio_tokens=150 audio_groups=1 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 tokenize_ms=0.043 decode_ms=1.394 audio_ms=2175.076 ane_forward_ms=492.541 total_ms=2669.020 ane_layers=24 ane_kernels=288 ane_eval_ms=76.915 ane_pack_ms=59.052 ane_unpack_ms=95.102 cpu_aux_ms=260.298 embedding_lookup_ms=0.036 final_norm_pool_ms=0.025 other_ms=1.113 peak_rss_mb=1629.5"
+        },
+        "audio_resource_log_fields": {
+          "format": null,
+          "source_dtype": null,
+          "weight_source": null,
+          "resource": null,
+          "resource_bytes": null,
+          "weight_tensors": null,
+          "weight_bytes_fp32": null,
+          "modalities": null,
+          "audio_format": "gguf",
+          "audio_source_dtype": "f16-gguf"
+        },
+        "server_devices": {
+          "audio_device": "cpu",
+          "audio_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "audio_forward_device_fields_present": true
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 2819.642832997488,
+        "latency_ms": {
+          "samples": 2,
+          "min": 2776.318500022171,
+          "p50": 2812.5612500152783,
+          "p95": 2845.179725009075,
+          "p99": 2848.0791450085235,
+          "mean": 2812.5612500152783,
+          "max": 2848.8040000083856,
+          "single_stream_effective_rps": 0.35554781251237383
+        }
+      }
+    },
+    {
+      "id": "audio-boundary-5.2s",
+      "mode": "group-boundary-split-5.2s",
+      "audio": "boundary_5.2s.wav",
+      "samples": 83200,
+      "duration_seconds": 5.2,
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        25,
+        125
+      ],
+      "audio_group_timestamps": [
+        0.0,
+        5.0
+      ],
+      "expected_tokens": 168,
+      "canonical_text": "<|audio|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 1.0000514368007867,
+        "l2_norm_error": 5.143680078667501e-05,
+        "cosine_vs_official": 0.9962141178623759,
+        "max_abs_vs_official": 0.0085449218725,
+        "cosine_threshold": 0.995,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 168,
+          "total_tokens": 168
+        },
+        "expected_token_count": 168,
+        "expected_audio_chunks": 1,
+        "expected_audio_tokens": 150,
+        "expected_audio_groups": [
+          25,
+          125
+        ],
+        "expected_audio_timestamps": [
+          0.0,
+          5.0
+        ],
+        "wall_ms": 3172.0179169788025,
+        "server_log": {
+          "last_audio_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "audio_format": "gguf",
+            "audio_source_dtype": "f16-gguf",
+            "whisper_layers": 12,
+            "qformer_layers": 2,
+            "chunks": 1,
+            "mel_frames": 3000,
+            "windows": 150,
+            "audio_tokens": 150,
+            "duration_s": 5.2,
+            "samples": 83200,
+            "decode_ms": 1.523,
+            "features_ms": 1140.99,
+            "conv_ms": 28.519,
+            "whisper_ms": 1374.224,
+            "qformer_ms": 21.855,
+            "project_ms": 0.527,
+            "audio_forward_ms": 1425.125,
+            "audio_total_ms": 2566.125
+          },
+          "last_audio_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 audio_format=gguf audio_source_dtype=f16-gguf whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=5.2000 samples=83200 decode_ms=1.523 features_ms=1140.990 conv_ms=28.519 whisper_ms=1374.224 qformer_ms=21.855 project_ms=0.527 audio_forward_ms=1425.125 audio_total_ms=2566.125",
+          "last_audio_request_ok": {
+            "tokens": 168,
+            "chunks": 3,
+            "audio_tokens": 150,
+            "audio_groups": 2,
+            "dim": 1024,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "audio_device": "cpu",
+            "audio_profile": "cpu-fp32",
+            "tokenize_ms": 0.062,
+            "decode_ms": 1.523,
+            "audio_ms": 2566.276,
+            "ane_forward_ms": 602.51,
+            "total_ms": 3170.331,
+            "ane_layers": 24,
+            "ane_kernels": 288,
+            "ane_eval_ms": 105.774,
+            "ane_pack_ms": 73.5,
+            "ane_unpack_ms": 105.624,
+            "cpu_aux_ms": 315.479,
+            "embedding_lookup_ms": 0.069,
+            "final_norm_pool_ms": 0.047,
+            "other_ms": 2.018,
+            "peak_rss_mb": 1629.5
+          },
+          "last_audio_request_ok_raw": "tokens=168 chunks=3 audio_tokens=150 audio_groups=2 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 tokenize_ms=0.062 decode_ms=1.523 audio_ms=2566.276 ane_forward_ms=602.510 total_ms=3170.331 ane_layers=24 ane_kernels=288 ane_eval_ms=105.774 ane_pack_ms=73.500 ane_unpack_ms=105.624 cpu_aux_ms=315.479 embedding_lookup_ms=0.069 final_norm_pool_ms=0.047 other_ms=2.018 peak_rss_mb=1629.5"
+        },
+        "audio_resource_log_fields": {
+          "format": null,
+          "source_dtype": null,
+          "weight_source": null,
+          "resource": null,
+          "resource_bytes": null,
+          "weight_tensors": null,
+          "weight_bytes_fp32": null,
+          "modalities": null,
+          "audio_format": "gguf",
+          "audio_source_dtype": "f16-gguf"
+        },
+        "server_devices": {
+          "audio_device": "cpu",
+          "audio_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "audio_forward_device_fields_present": true
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 2872.9368330095895,
+        "latency_ms": {
+          "samples": 2,
+          "min": 3148.1969579763245,
+          "p50": 3168.706103984732,
+          "p95": 3187.164335392299,
+          "p99": 3188.8050670729717,
+          "mean": 3168.706103984732,
+          "max": 3189.21524999314,
+          "single_stream_effective_rps": 0.3155862257918061
+        }
+      }
+    },
+    {
+      "id": "audio-boundary-10.2s",
+      "mode": "group-boundary-three-groups-10.2s",
+      "audio": "boundary_10.2s.wav",
+      "samples": 163200,
+      "duration_seconds": 10.2,
+      "audio_chunks": 1,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        25,
+        25,
+        100
+      ],
+      "audio_group_timestamps": [
+        0.0,
+        5.0,
+        10.0
+      ],
+      "expected_tokens": 175,
+      "canonical_text": "<|audio|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 1.0002235054877398,
+        "l2_norm_error": 0.0002235054877397502,
+        "cosine_vs_official": 0.9991903071251276,
+        "max_abs_vs_official": 0.004150390649999999,
+        "cosine_threshold": 0.995,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 175,
+          "total_tokens": 175
+        },
+        "expected_token_count": 175,
+        "expected_audio_chunks": 1,
+        "expected_audio_tokens": 150,
+        "expected_audio_groups": [
+          25,
+          25,
+          100
+        ],
+        "expected_audio_timestamps": [
+          0.0,
+          5.0,
+          10.0
+        ],
+        "wall_ms": 2954.0253749873955,
+        "server_log": {
+          "last_audio_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "audio_format": "gguf",
+            "audio_source_dtype": "f16-gguf",
+            "whisper_layers": 12,
+            "qformer_layers": 2,
+            "chunks": 1,
+            "mel_frames": 3000,
+            "windows": 150,
+            "audio_tokens": 150,
+            "duration_s": 10.2,
+            "samples": 163200,
+            "decode_ms": 1.737,
+            "features_ms": 1072.084,
+            "conv_ms": 16.857,
+            "whisper_ms": 1235.035,
+            "qformer_ms": 26.089,
+            "project_ms": 0.802,
+            "audio_forward_ms": 1278.784,
+            "audio_total_ms": 2350.883
+          },
+          "last_audio_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 audio_format=gguf audio_source_dtype=f16-gguf whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=10.2000 samples=163200 decode_ms=1.737 features_ms=1072.084 conv_ms=16.857 whisper_ms=1235.035 qformer_ms=26.089 project_ms=0.802 audio_forward_ms=1278.784 audio_total_ms=2350.883",
+          "last_audio_request_ok": {
+            "tokens": 175,
+            "chunks": 3,
+            "audio_tokens": 150,
+            "audio_groups": 3,
+            "dim": 1024,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "audio_device": "cpu",
+            "audio_profile": "cpu-fp32",
+            "tokenize_ms": 0.24,
+            "decode_ms": 1.737,
+            "audio_ms": 2351.216,
+            "ane_forward_ms": 595.955,
+            "total_ms": 2951.089,
+            "ane_layers": 24,
+            "ane_kernels": 288,
+            "ane_eval_ms": 91.047,
+            "ane_pack_ms": 69.402,
+            "ane_unpack_ms": 116.215,
+            "cpu_aux_ms": 315.886,
+            "embedding_lookup_ms": 0.094,
+            "final_norm_pool_ms": 0.036,
+            "other_ms": 3.273,
+            "peak_rss_mb": 1629.5
+          },
+          "last_audio_request_ok_raw": "tokens=175 chunks=3 audio_tokens=150 audio_groups=3 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 tokenize_ms=0.240 decode_ms=1.737 audio_ms=2351.216 ane_forward_ms=595.955 total_ms=2951.089 ane_layers=24 ane_kernels=288 ane_eval_ms=91.047 ane_pack_ms=69.402 ane_unpack_ms=116.215 cpu_aux_ms=315.886 embedding_lookup_ms=0.094 final_norm_pool_ms=0.036 other_ms=3.273 peak_rss_mb=1629.5"
+        },
+        "audio_resource_log_fields": {
+          "format": null,
+          "source_dtype": null,
+          "weight_source": null,
+          "resource": null,
+          "resource_bytes": null,
+          "weight_tensors": null,
+          "weight_bytes_fp32": null,
+          "modalities": null,
+          "audio_format": "gguf",
+          "audio_source_dtype": "f16-gguf"
+        },
+        "server_devices": {
+          "audio_device": "cpu",
+          "audio_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "audio_forward_device_fields_present": true
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 2956.8092089903075,
+        "latency_ms": {
+          "samples": 2,
+          "min": 2895.6794159894343,
+          "p50": 3109.855561997392,
+          "p95": 3302.6140934045543,
+          "p99": 3319.748185085191,
+          "mean": 3109.855561997392,
+          "max": 3324.03170800535,
+          "single_stream_effective_rps": 0.32155834252241666
+        }
+      }
+    },
+    {
+      "id": "audio-long-30.2s-two-chunks",
+      "mode": "multi-chunk-30.2s",
+      "audio": "long_30.2s.wav",
+      "samples": 483200,
+      "duration_seconds": 30.2,
+      "audio_chunks": 2,
+      "audio_tokens": 300,
+      "audio_group_tokens": [
+        25,
+        25,
+        25,
+        25,
+        25,
+        25,
+        150
+      ],
+      "audio_group_timestamps": [
+        0.0,
+        5.0,
+        10.0,
+        15.0,
+        20.0,
+        25.0,
+        30.0
+      ],
+      "expected_tokens": 353,
+      "canonical_text": "<|audio|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 1024,
+        "finite": true,
+        "l2_norm": 0.9993587275799621,
+        "l2_norm_error": 0.0006412724200378639,
+        "cosine_vs_official": 0.9994486503899711,
+        "max_abs_vs_official": 0.003906250025000002,
+        "cosine_threshold": 0.995,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 353,
+          "total_tokens": 353
+        },
+        "expected_token_count": 353,
+        "expected_audio_chunks": 2,
+        "expected_audio_tokens": 300,
+        "expected_audio_groups": [
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          150
+        ],
+        "expected_audio_timestamps": [
+          0.0,
+          5.0,
+          10.0,
+          15.0,
+          20.0,
+          25.0,
+          30.0
+        ],
+        "wall_ms": 6739.623041998129,
+        "server_log": {
+          "last_audio_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "audio_format": "gguf",
+            "audio_source_dtype": "f16-gguf",
+            "whisper_layers": 12,
+            "qformer_layers": 2,
+            "chunks": 2,
+            "mel_frames": 3000,
+            "windows": 150,
+            "audio_tokens": 300,
+            "duration_s": 30.2,
+            "samples": 483200,
+            "decode_ms": 3.583,
+            "features_ms": 2363.923,
+            "conv_ms": 40.5,
+            "whisper_ms": 2879.867,
+            "qformer_ms": 65.434,
+            "project_ms": 1.767,
+            "audio_forward_ms": 2987.567,
+            "audio_total_ms": 5351.523
+          },
+          "last_audio_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 audio_format=gguf audio_source_dtype=f16-gguf whisper_layers=12 qformer_layers=2 chunks=2 mel_frames=3000 windows=150 audio_tokens=300 duration_s=30.2000 samples=483200 decode_ms=3.583 features_ms=2363.923 conv_ms=40.500 whisper_ms=2879.867 qformer_ms=65.434 project_ms=1.767 audio_forward_ms=2987.567 audio_total_ms=5351.523",
+          "last_audio_request_ok": {
+            "tokens": 353,
+            "chunks": 6,
+            "audio_tokens": 300,
+            "audio_groups": 7,
+            "dim": 1024,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "audio_device": "cpu",
+            "audio_profile": "cpu-fp32",
+            "tokenize_ms": 0.45,
+            "decode_ms": 3.583,
+            "audio_ms": 5352.233,
+            "ane_forward_ms": 1381.334,
+            "total_ms": 6737.181,
+            "ane_layers": 24,
+            "ane_kernels": 576,
+            "ane_eval_ms": 221.134,
+            "ane_pack_ms": 137.034,
+            "ane_unpack_ms": 230.048,
+            "cpu_aux_ms": 786.765,
+            "embedding_lookup_ms": 0.24,
+            "final_norm_pool_ms": 0.025,
+            "other_ms": 6.088,
+            "peak_rss_mb": 1629.5
+          },
+          "last_audio_request_ok_raw": "tokens=353 chunks=6 audio_tokens=300 audio_groups=7 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 tokenize_ms=0.450 decode_ms=3.583 audio_ms=5352.233 ane_forward_ms=1381.334 total_ms=6737.181 ane_layers=24 ane_kernels=576 ane_eval_ms=221.134 ane_pack_ms=137.034 ane_unpack_ms=230.048 cpu_aux_ms=786.765 embedding_lookup_ms=0.240 final_norm_pool_ms=0.025 other_ms=6.088 peak_rss_mb=1629.5"
+        },
+        "audio_resource_log_fields": {
+          "format": null,
+          "source_dtype": null,
+          "weight_source": null,
+          "resource": null,
+          "resource_bytes": null,
+          "weight_tensors": null,
+          "weight_bytes_fp32": null,
+          "modalities": null,
+          "audio_format": "gguf",
+          "audio_source_dtype": "f16-gguf"
+        },
+        "server_devices": {
+          "audio_device": "cpu",
+          "audio_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "audio_forward_device_fields_present": true
+        },
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 6961.904791009147,
+        "latency_ms": {
+          "samples": 1,
+          "min": 7190.807458013296,
+          "p50": 7190.807458013296,
+          "p95": 7190.807458013296,
+          "p99": 7190.807458013296,
+          "mean": 7190.807458013296,
+          "max": 7190.807458013296,
+          "single_stream_effective_rps": 0.1390664408467257
+        }
+      }
+    }
+  ],
+  "rejections": [
+    {
+      "name": "remote-http",
+      "request": {
+        "input": {
+          "audio": "http://example.com/a.wav"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "remote",
+          "never downloads"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "remote-https",
+      "request": {
+        "input": {
+          "audio": "https://example.com/a.wav"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "remote",
+          "never downloads"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"remote audio URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local audio file path or data:audio/...;base64,... URI\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "missing-local-file",
+      "request": {
+        "input": {
+          "audio": "/definitely/missing/t44b-audio.wav"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "not found"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"audio input rejected: audio file not found or is not a regular file: '/definitely/missing/t44b-audio.wav'\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "corrupt-local-file",
+      "request": {
+        "input": {
+          "audio": "/Volumes/外挂/cache/ghostane-t44b-evidence-work/corrupt_audio.wav"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "audio input rejected"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"audio input rejected: audio decode rejected: cannot open media (ExtAudioFileOpen failed (AudioToolbox OSStatus 1954115647))\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "corrupt-data-uri",
+      "request": {
+        "input": {
+          "audio": "data:audio/wav;base64,bm90IGFuIGF1ZGlv"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "audio input rejected"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"audio input rejected: cannot open audio data URI: AudioFileOpenWithCallbacks failed (AudioToolbox OSStatus 1954115647)\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "unsupported-uri-scheme",
+      "request": {
+        "input": {
+          "audio": "file:///tmp/t44b.wav"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "scheme"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"unsupported audio URI scheme: only local file paths and data:audio/...;base64,... data URIs are supported (HTTP 400)\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "multiple-audio",
+      "request": {
+        "input": {
+          "audio": [
+            "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t44b-wemm-gguf-audio/tools/wemm_audio_reference/audio/tone440_0.8s.wav",
+            "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t44b-wemm-gguf-audio/tools/wemm_audio_reference/audio/tone440_0.8s.wav"
+          ]
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "multiple audio"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"multiple audio inputs are not supported in this build; 'audio' must be a single local path or data:audio/...;base64,... URI string\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "too-long-over-360s",
+      "request": {
+        "input": {
+          "audio": "/Volumes/外挂/cache/ghostane-t44b-evidence-work/too_long_361s.wav"
+        }
+      },
+      "expected": {
+        "http_status": 400,
+        "body_contains": [
+          "360"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"audio input rejected: audio duration exceeds the official 360-second max_audio_seconds limit\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "image-not-claimed-without-vision",
+      "request": {
+        "input": {
+          "image": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t44b-wemm-gguf-audio/tools/wemm_audio_reference/wemm_vision_reference/images/square_gradient_96x96.png"
+        }
+      },
+      "expected": {
+        "http_status": 501,
+        "body_contains": [
+          "image input is not available",
+          "vision"
+        ]
+      },
+      "actual": {
+        "http_status": 501,
+        "body": "{\"error\":\"image input is not available: no vision tower is loaded (a WeMM safetensors model directory is missing model.visual.* tensors, or a WeMM GGUF text pack has no vision resource loaded); text-only serving remains available\"}"
+      },
+      "passed": true
+    }
+  ],
+  "recovery": {
+    "status": 200,
+    "byte_identical_to_first_cold_audio_response": true
+  },
+  "text_only_after_audio": {
+    "status": 200,
+    "byte_identical_to_before": true
+  },
+  "warm_start": {
+    "attempt": 1,
+    "ready_ms": 13927.89870800334,
+    "loading_samples": 451,
+    "first_loading": {
+      "http_status": 503,
+      "body": "{\"status\":\"loading\"}"
+    },
+    "loading_embed_reject": {
+      "status": 503,
+      "body": "{\"error\":\"model is loading\"}",
+      "wall_ms": 0.8452089969068766
+    },
+    "command": [
+      "./build/ghost-ane-embed",
+      "-m",
+      "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+      "-mm",
+      "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "56526",
+      "--cache-dir",
+      "/Volumes/外挂/cache/ghostane-t44b-cache/evidence-20261219T123656Z"
+    ],
+    "log_fields": {
+      "ane_trunk_prepared": {
+        "layers": 24,
+        "gdn": 18,
+        "full_attention": "6)",
+        "kernels": 96,
+        "profile": "ane-fp16+cpu-fp32",
+        "bucket": 64,
+        "output_dim": 1024,
+        "tokenizer_load_ms": 207.5,
+        "weight_prepare_ms": 1912.9,
+        "ane_compile_ms": 7315.5,
+        "ane_load_ms": 859.5,
+        "total_prepare_ms": 13043.9,
+        "peak_rss_mb": 725.3,
+        "cache_hit": "true",
+        "cache_enabled": 1,
+        "cache_status": "hit",
+        "cache_key": "c38f690214bfd6ce3403bc370cdad231e86acaa98032519f0f15c59b0a6bd4d6",
+        "cache_lookup_ms": 1418.6,
+        "weights_hash_ms": 0.0,
+        "cache_read_ms": 297.2,
+        "cache_write_ms": 0.0,
+        "source_weights_sha256": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "cached_weight_bytes": 995229696,
+        "fp16_equivalent_weight_bytes": 995229696,
+        "weight_blob_reduction_ratio": 0.0
+      },
+      "audio_tower": {
+        "state": "loaded",
+        "available": "yes",
+        "profile": "ane-fp16+cpu-fp32",
+        "compute_units": "cpu",
+        "format": "gguf",
+        "source_dtype": "f16-gguf",
+        "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+        "resource": "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+        "device_scope": "audio_cpu_fp32",
+        "execution": "accelerate-cblas-sgemm+scalar-fp32",
+        "whisper_layers": 12,
+        "qformer_layers": 2,
+        "hidden": 768,
+        "out_hidden": 1024,
+        "weight_tensors": 244,
+        "weight_bytes_fp32": 431389696,
+        "resource_bytes": 216005024,
+        "load_ms": 825.5,
+        "peak_rss_mb": 725.3,
+        "modalities": "[text,audio]",
+        "text_trunk": "device=privateANE+CPU"
+      },
+      "audio_tower_raw": "state=loaded available=yes profile=cpu-fp32 compute_units=cpu format=gguf source_dtype=f16-gguf weight_source=read-only-f16-gguf-decoded-to-cpu-fp32 resource=/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf device_scope=audio_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 whisper_layers=12 qformer_layers=2 hidden=768 out_hidden=1024 weight_tensors=244 weight_bytes_fp32=431389696 resource_bytes=216005024 load_ms=825.5 peak_rss_mb=725.3 modalities=[text,audio] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32",
+      "vision_tower": {
+        "state": "unavailable",
+        "available": "no",
+        "reason": "no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable",
+        "modalities": "[text,audio]"
+      },
+      "vision_tower_raw": "state=unavailable available=no reason=\"no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable\" modalities=[text,audio] (text-or-audio serving remains available; image/video requests are rejected with an explicit 501 diagnostic)"
+    },
+    "first_audio_status": 200,
+    "first_audio_wall_ms": 3794.145000021672,
+    "first_audio_byte_identical_to_cold": true,
+    "cache_hit_field": true,
+    "log_fields_after_first_audio": {
+      "ane_trunk_prepared": {
+        "layers": 24,
+        "gdn": 18,
+        "full_attention": "6)",
+        "kernels": 96,
+        "profile": "ane-fp16+cpu-fp32",
+        "bucket": 64,
+        "output_dim": 1024,
+        "tokenizer_load_ms": 207.5,
+        "weight_prepare_ms": 1912.9,
+        "ane_compile_ms": 7315.5,
+        "ane_load_ms": 859.5,
+        "total_prepare_ms": 13043.9,
+        "peak_rss_mb": 725.3,
+        "cache_hit": "true",
+        "cache_enabled": 1,
+        "cache_status": "hit",
+        "cache_key": "c38f690214bfd6ce3403bc370cdad231e86acaa98032519f0f15c59b0a6bd4d6",
+        "cache_lookup_ms": 1418.6,
+        "weights_hash_ms": 0.0,
+        "cache_read_ms": 297.2,
+        "cache_write_ms": 0.0,
+        "source_weights_sha256": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "cached_weight_bytes": 995229696,
+        "fp16_equivalent_weight_bytes": 995229696,
+        "weight_blob_reduction_ratio": 0.0
+      },
+      "audio_tower": {
+        "state": "loaded",
+        "available": "yes",
+        "profile": "ane-fp16+cpu-fp32",
+        "compute_units": "cpu",
+        "format": "gguf",
+        "source_dtype": "f16-gguf",
+        "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+        "resource": "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+        "device_scope": "audio_cpu_fp32",
+        "execution": "accelerate-cblas-sgemm+scalar-fp32",
+        "whisper_layers": 12,
+        "qformer_layers": 2,
+        "hidden": 768,
+        "out_hidden": 1024,
+        "weight_tensors": 244,
+        "weight_bytes_fp32": 431389696,
+        "resource_bytes": 216005024,
+        "load_ms": 825.5,
+        "peak_rss_mb": 725.3,
+        "modalities": "[text,audio]",
+        "text_trunk": "device=privateANE+CPU"
+      },
+      "audio_tower_raw": "state=loaded available=yes profile=cpu-fp32 compute_units=cpu format=gguf source_dtype=f16-gguf weight_source=read-only-f16-gguf-decoded-to-cpu-fp32 resource=/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf device_scope=audio_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 whisper_layers=12 qformer_layers=2 hidden=768 out_hidden=1024 weight_tensors=244 weight_bytes_fp32=431389696 resource_bytes=216005024 load_ms=825.5 peak_rss_mb=725.3 modalities=[text,audio] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32",
+      "vision_tower": {
+        "state": "unavailable",
+        "available": "no",
+        "reason": "no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable",
+        "modalities": "[text,audio]"
+      },
+      "vision_tower_raw": "state=unavailable available=no reason=\"no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable\" modalities=[text,audio] (text-or-audio serving remains available; image/video requests are rejected with an explicit 501 diagnostic)",
+      "last_audio_ok": {
+        "device": "cpu",
+        "profile": "cpu-fp32",
+        "compute": "accelerate-cblas-sgemm+scalar-fp32",
+        "audio_format": "gguf",
+        "audio_source_dtype": "f16-gguf",
+        "whisper_layers": 12,
+        "qformer_layers": 2,
+        "chunks": 1,
+        "mel_frames": 3000,
+        "windows": 150,
+        "audio_tokens": 150,
+        "duration_s": 0.8,
+        "samples": 12800,
+        "decode_ms": 10.73,
+        "features_ms": 1305.542,
+        "conv_ms": 24.1,
+        "whisper_ms": 1621.786,
+        "qformer_ms": 35.794,
+        "project_ms": 0.433,
+        "audio_forward_ms": 1682.113,
+        "audio_total_ms": 2987.673
+      },
+      "last_audio_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 audio_format=gguf audio_source_dtype=f16-gguf whisper_layers=12 qformer_layers=2 chunks=1 mel_frames=3000 windows=150 audio_tokens=150 duration_s=0.8000 samples=12800 decode_ms=10.730 features_ms=1305.542 conv_ms=24.100 whisper_ms=1621.786 qformer_ms=35.794 project_ms=0.433 audio_forward_ms=1682.113 audio_total_ms=2987.673",
+      "last_audio_request_ok": {
+        "tokens": 162,
+        "chunks": 3,
+        "audio_tokens": 150,
+        "audio_groups": 1,
+        "dim": 1024,
+        "text_trunk_device": "privateANE+CPU",
+        "text_profile": "ane-fp16+cpu-fp32",
+        "audio_device": "cpu",
+        "audio_profile": "cpu-fp32",
+        "tokenize_ms": 0.524,
+        "decode_ms": 10.73,
+        "audio_ms": 2988.333,
+        "ane_forward_ms": 793.212,
+        "total_ms": 3792.33,
+        "ane_layers": 24,
+        "ane_kernels": 288,
+        "ane_eval_ms": 169.458,
+        "ane_pack_ms": 69.829,
+        "ane_unpack_ms": 135.745,
+        "cpu_aux_ms": 414.315,
+        "embedding_lookup_ms": 0.176,
+        "final_norm_pool_ms": 0.033,
+        "other_ms": 3.656,
+        "peak_rss_mb": 999.2
+      },
+      "last_audio_request_ok_raw": "tokens=162 chunks=3 audio_tokens=150 audio_groups=1 dim=1024 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 tokenize_ms=0.524 decode_ms=10.730 audio_ms=2988.333 ane_forward_ms=793.212 total_ms=3792.330 ane_layers=24 ane_kernels=288 ane_eval_ms=169.458 ane_pack_ms=69.829 ane_unpack_ms=135.745 cpu_aux_ms=414.315 embedding_lookup_ms=0.176 final_norm_pool_ms=0.033 other_ms=3.656 peak_rss_mb=999.2"
+    },
+    "exit_code": 0
+  },
+  "textonly_without_mmproj": {
+    "start": {
+      "attempt": 1,
+      "ready_ms": 11517.546375020174,
+      "loading_samples": 379,
+      "first_loading": {
+        "http_status": 503,
+        "body": "{\"status\":\"loading\"}"
+      },
+      "loading_embed_reject": {
+        "status": 503,
+        "body": "{\"error\":\"model is loading\"}",
+        "wall_ms": 4.8060829867608845
+      }
+    },
+    "command": [
+      "./build/ghost-ane-embed",
+      "-m",
+      "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "57145",
+      "--cache-dir",
+      "/Volumes/外挂/cache/ghostane-t44b-cache/evidence-20261219T123656Z"
+    ],
+    "props": {
+      "object": "model",
+      "id": "wemm-embedding-omni-0.9b",
+      "model": "wemm-embedding-omni-0.9b",
+      "alias": "",
+      "underlying_model": "wemm-embedding-omni-0.9b",
+      "owned_by": "ghostane",
+      "context_length": 64,
+      "modalities": [
+        "text"
+      ],
+      "modality_towers": {
+        "text": {
+          "available": true,
+          "loaded": true,
+          "state": "loaded"
+        },
+        "vision": {
+          "available": false,
+          "loaded": false,
+          "state": "unavailable"
+        },
+        "audio": {
+          "available": false,
+          "loaded": false,
+          "state": "unavailable"
+        }
+      },
+      "output_dimensions": 1024,
+      "mrl_dimensions": [
+        64,
+        128,
+        256,
+        512,
+        1024
+      ],
+      "normalization": "bf16_prefix",
+      "pooling": "last",
+      "pooling_normalization": "bf16_prefix",
+      "pooling_marker": "<embedding>",
+      "pooling_marker_token_id": 248077,
+      "profile": "ane-fp16+cpu-fp32",
+      "compute_units": "privateANE+CPU",
+      "requested_quant": "original",
+      "source_dtype": "q6_k-gguf",
+      "effective_profile": "ane-fp16+cpu-fp32",
+      "weight_conversion": "gguf-per-tensor-source-dequant-to-cpu-fp32-then-ane-fp16",
+      "weight_precision": "fp16",
+      "activation_precision": "fp16",
+      "weight_quantization": "none",
+      "function": "wemm_ane_24l_64",
+      "bucket_tokens": 64,
+      "weight_source_sha256": "b79eff4509085689d86b8234dbb444435c102f55bef6be51c3c51ed81eab565b",
+      "weight_source_files": {
+        "language-Q6_K.gguf": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b"
+      },
+      "index_signature_algorithm": "sha256",
+      "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+      "index_signature": "43cf533ededf8842248097a43902e8be901a7ae93281ed5a54ea4a67937b0afc",
+      "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|normalization=bf16_prefix|weight_source_sha256=b79eff4509085689d86b8234dbb444435c102f55bef6be51c3c51ed81eab565b|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU|source_dtype=q6_k-gguf",
+      "index_signatures": {
+        "64": "4446277820903ad6a6a162a1298caa3da425bc4f6375674feb4d3d4208cb02cb",
+        "128": "004c0eae6b8c18d1c5e3368fd89bbc6ebb1b9ed4ce4c3b5be0654e00193a093a",
+        "256": "d7148c08b9df1b0b73b46ecb9fa62caf7d1fd7b250314ee4c0a2905718e76518",
+        "512": "9e1a8a31d2b38e12309a85c70f81eb464883f26bbe664bcfc88082418161e7ce",
+        "1024": "43cf533ededf8842248097a43902e8be901a7ae93281ed5a54ea4a67937b0afc"
+      }
+    },
+    "models": {
+      "object": "list",
+      "data": [
+        {
+          "object": "model",
+          "id": "wemm-embedding-omni-0.9b",
+          "model": "wemm-embedding-omni-0.9b",
+          "alias": "",
+          "underlying_model": "wemm-embedding-omni-0.9b",
+          "owned_by": "ghostane",
+          "context_length": 64,
+          "modalities": [
+            "text"
+          ],
+          "modality_towers": {
+            "text": {
+              "available": true,
+              "loaded": true,
+              "state": "loaded"
+            },
+            "vision": {
+              "available": false,
+              "loaded": false,
+              "state": "unavailable"
+            },
+            "audio": {
+              "available": false,
+              "loaded": false,
+              "state": "unavailable"
+            }
+          },
+          "output_dimensions": 1024,
+          "mrl_dimensions": [
+            64,
+            128,
+            256,
+            512,
+            1024
+          ],
+          "normalization": "bf16_prefix",
+          "pooling": "last",
+          "pooling_normalization": "bf16_prefix",
+          "pooling_marker": "<embedding>",
+          "pooling_marker_token_id": 248077,
+          "profile": "ane-fp16+cpu-fp32",
+          "compute_units": "privateANE+CPU",
+          "requested_quant": "original",
+          "source_dtype": "q6_k-gguf",
+          "effective_profile": "ane-fp16+cpu-fp32",
+          "weight_conversion": "gguf-per-tensor-source-dequant-to-cpu-fp32-then-ane-fp16",
+          "weight_precision": "fp16",
+          "activation_precision": "fp16",
+          "weight_quantization": "none",
+          "function": "wemm_ane_24l_64",
+          "bucket_tokens": 64,
+          "weight_source_sha256": "b79eff4509085689d86b8234dbb444435c102f55bef6be51c3c51ed81eab565b",
+          "weight_source_files": {
+            "language-Q6_K.gguf": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b"
+          },
+          "index_signature_algorithm": "sha256",
+          "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+          "index_signature": "43cf533ededf8842248097a43902e8be901a7ae93281ed5a54ea4a67937b0afc",
+          "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-omni-0.9b|dimensions=1024|normalization=bf16_prefix|weight_source_sha256=b79eff4509085689d86b8234dbb444435c102f55bef6be51c3c51ed81eab565b|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU|source_dtype=q6_k-gguf",
+          "index_signatures": {
+            "64": "4446277820903ad6a6a162a1298caa3da425bc4f6375674feb4d3d4208cb02cb",
+            "128": "004c0eae6b8c18d1c5e3368fd89bbc6ebb1b9ed4ce4c3b5be0654e00193a093a",
+            "256": "d7148c08b9df1b0b73b46ecb9fa62caf7d1fd7b250314ee4c0a2905718e76518",
+            "512": "9e1a8a31d2b38e12309a85c70f81eb464883f26bbe664bcfc88082418161e7ce",
+            "1024": "43cf533ededf8842248097a43902e8be901a7ae93281ed5a54ea4a67937b0afc"
+          }
+        }
+      ]
+    },
+    "checks": [
+      {
+        "name": "textonly_modalities",
+        "passed": true,
+        "expected": [
+          "text"
+        ],
+        "actual": [
+          "text"
+        ]
+      },
+      {
+        "name": "textonly_models_modalities",
+        "passed": true,
+        "expected": [
+          "text"
+        ],
+        "actual": [
+          "text"
+        ]
+      },
+      {
+        "name": "textonly_vision_unavailable",
+        "passed": true,
+        "expected": "vision unavailable",
+        "actual": {
+          "available": false,
+          "loaded": false,
+          "state": "unavailable"
+        }
+      },
+      {
+        "name": "textonly_audio_unavailable",
+        "passed": true,
+        "expected": "audio unavailable",
+        "actual": {
+          "available": false,
+          "loaded": false,
+          "state": "unavailable"
+        }
+      },
+      {
+        "name": "textonly_no_audio_resource",
+        "passed": true,
+        "expected": "absent",
+        "actual": null
+      },
+      {
+        "name": "textonly_text_embedding_200",
+        "passed": true,
+        "expected": "HTTP 200, same usage tokens, 1024 finite values, cosine>=0.9999 vs cold text response",
+        "actual": {
+          "status": 200,
+          "dims": 1024,
+          "tokens": 6,
+          "cold_tokens": 6,
+          "cosine_vs_cold": 1.0000000000000002,
+          "byte_identical": false,
+          "sha256": "b68ec257ade615fb2d8fb42f6f533f145d618b319537867295f17c059a52d9cd"
+        }
+      },
+      {
+        "name": "textonly_audio_request_501",
+        "passed": true,
+        "expected": {
+          "status": 501,
+          "body_contains": [
+            "audio input is not available",
+            "-mm/--mmproj"
+          ]
+        },
+        "actual": {
+          "status": 501,
+          "body": "{\"error\":\"audio input is not available: no WeMM audio tower is loaded (a WeMM safetensors model directory is missing model.audio.* weights, or a WeMM GGUF text pack was started without -mm/--mmproj <audio.gguf>); other modalities remain available\"}"
+        }
+      }
+    ],
+    "all_passed": true,
+    "exit_code": 0,
+    "log_fields": {
+      "ane_trunk_prepared": {
+        "layers": 24,
+        "gdn": 18,
+        "full_attention": "6)",
+        "kernels": 96,
+        "profile": "ane-fp16+cpu-fp32",
+        "bucket": 64,
+        "output_dim": 1024,
+        "tokenizer_load_ms": 202.6,
+        "weight_prepare_ms": 1789.2,
+        "ane_compile_ms": 6773.9,
+        "ane_load_ms": 783.3,
+        "total_prepare_ms": 10828.3,
+        "peak_rss_mb": 410.5,
+        "cache_hit": "true",
+        "cache_enabled": 1,
+        "cache_status": "hit",
+        "cache_key": "c38f690214bfd6ce3403bc370cdad231e86acaa98032519f0f15c59b0a6bd4d6",
+        "cache_lookup_ms": 978.8,
+        "weights_hash_ms": 0.0,
+        "cache_read_ms": 255.8,
+        "cache_write_ms": 0.0,
+        "source_weights_sha256": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_quantization": "none",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "cached_weight_bytes": 995229696,
+        "fp16_equivalent_weight_bytes": 995229696,
+        "weight_blob_reduction_ratio": 0.0
+      },
+      "audio_tower": {
+        "state": "unavailable",
+        "available": "no",
+        "reason": "no audio tower is loaded: WeMM GGUF text packs contain text-trunk tensors only and no -mm/--mmproj <audio.gguf> resource was provided"
+      },
+      "audio_tower_raw": "state=unavailable available=no reason=\"no audio tower is loaded: WeMM GGUF text packs contain text-trunk tensors only and no -mm/--mmproj <audio.gguf> resource was provided\" (other modalities remain available; audio requests are rejected with an explicit 501 diagnostic)",
+      "vision_tower": {
+        "state": "unavailable",
+        "available": "no",
+        "reason": "no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable",
+        "modalities": "[text]"
+      },
+      "vision_tower_raw": "state=unavailable available=no reason=\"no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable\" modalities=[text] (text-or-audio serving remains available; image/video requests are rejected with an explicit 501 diagnostic)"
+    }
+  },
+  "pack_only": {
+    "command": [
+      "./build/ghost-ane-embed",
+      "--pack-only",
+      "-m",
+      "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+      "-mm",
+      "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+      "--cache-dir",
+      "/Volumes/外挂/cache/ghostane-t44b-cache/evidence-20261219T123656Z"
+    ],
+    "exit_code": 0,
+    "timeout": false,
+    "elapsed_ms": 12224.242750002304,
+    "report": {
+      "mode": "pack-only",
+      "status": "ok",
+      "valid": true,
+      "pack_complete": true,
+      "integrity_verified": true,
+      "integrity_reason": "WeMM weight-repack cache manifest verified/published (cache_status=hit)",
+      "listened": false,
+      "backend": "wemm-ane",
+      "model": "wemm-embedding-omni-0.9b",
+      "model_source": "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+      "source_kind": "wemm-gguf",
+      "cache_root": "/Volumes/外挂/cache/ghostane-t44b-cache/evidence-20261219T123656Z",
+      "cache_root_source": "cli:--cache-dir",
+      "cache_key": "c38f690214bfd6ce3403bc370cdad231e86acaa98032519f0f15c59b0a6bd4d6",
+      "cache_entry_dir": "/Volumes/外挂/cache/ghostane-t44b-cache/evidence-20261219T123656Z/wemm-ane-fp16/c38f690214bfd6ce3403bc370cdad231e86acaa98032519f0f15c59b0a6bd4d6",
+      "manifest_path": "/Volumes/外挂/cache/ghostane-t44b-cache/evidence-20261219T123656Z/wemm-ane-fp16/c38f690214bfd6ce3403bc370cdad231e86acaa98032519f0f15c59b0a6bd4d6/manifest.json",
+      "cache_enabled": true,
+      "cache_hit": true,
+      "cache_status": "hit",
+      "cache_decision": "hit",
+      "cache_action": "load",
+      "reused": true,
+      "function_name": "wemm_ane_24l_64",
+      "bucket_tokens": 64,
+      "compute_units": "privateANE+CPU",
+      "profile": "ane-fp16+cpu-fp32",
+      "requested_quant": "original",
+      "effective_profile": "ane-fp16+cpu-fp32",
+      "source_dtype": "q6_k-gguf",
+      "weight_conversion": "gguf-per-tensor-source-dequant-to-cpu-fp32-then-ane-fp16",
+      "weight_precision": "fp16",
+      "activation_precision": "fp16",
+      "weight_storage": "",
+      "cached_weight_bytes": 995229696,
+      "fp16_equivalent_weight_bytes": 995229696,
+      "weight_blob_reduction_ratio": 0,
+      "output_dimensions": 1024,
+      "modalities": [
+        "text",
+        "audio"
+      ],
+      "prepared_towers": [
+        "text",
+        "audio"
+      ],
+      "audio_resource": {
+        "format": "gguf",
+        "architecture": "wemm_audio",
+        "protocol": "wemm_embedding_whisper30_qformer_v1",
+        "source_dtype": "f16-gguf",
+        "file": "audio.gguf",
+        "sha256": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab",
+        "config_sha256": "cada0a96aaed21516ba539ffadb2b905b72ae8ff233c0f8558cfc241d5c499c1",
+        "source_config_sha256": "5964df503a1b487f9e9c184d2e7805da029578095295616f8d29de05de366c93",
+        "weight_source": "read-only-f16-gguf-decoded-to-cpu-fp32",
+        "profile": "cpu-fp32",
+        "compute_units": "cpu",
+        "whisper_layers": 12,
+        "qformer_layers": 2,
+        "weight_tensors": 244,
+        "weight_bytes_fp32": 431389696,
+        "resource_bytes": 216005024
+      },
+      "timings_ms": {
+        "tokenizer_load": 195.461374998,
+        "weight_prepare": 1787.10746801,
+        "ane_compile": 6561.90753987,
+        "ane_load": 682.756207079,
+        "total": 11062.649208,
+        "process": 11709.642875
+      }
+    },
+    "log_tail": "ane-embed: wemm ANE kernels: device=ane+cpu profile=ane-fp16+cpu-fp32 trunk_ane=24_layers_all_linear_mlp gdn_state_dtype=fp32 cpu_aux=gdn_recurrence_attention_softmax_rope_rmsnorm_gate_residual_embedding_lookup_pooling formal_ane_success=true weight_precision=fp16 activation_precision=fp16\nghost-ane-embed: wemm vision tower: state=unavailable available=no reason=\"no vision tower is present: WeMM GGUF text packs contain text-trunk tensors only and the T44b audio GGUF resource supplies audio only; image/video remain unavailable\" modalities=[text,audio] (text-or-audio serving remains available; image/video requests are rejected with an explicit 501 diagnostic)\nghost-ane-embed: wemm audio tower: state=loaded available=yes profile=cpu-fp32 compute_units=cpu format=gguf source_dtype=f16-gguf weight_source=read-only-f16-gguf-decoded-to-cpu-fp32 resource=/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf device_scope=audio_cpu_fp32 execution=accelerate-cblas-sgemm+scalar-fp32 whisper_layers=12 qformer_layers=2 hidden=768 out_hidden=1024 weight_tensors=244 weight_bytes_fp32=431389696 resource_bytes=216005024 load_ms=604.2 peak_rss_mb=899.0 modalities=[text,audio] text_trunk=device=privateANE+CPU profile=ane-fp16+cpu-fp32\nghost-ane-embed: wemm ane quant: requested_quant=original source_dtype=q6_k-gguf effective_profile=ane-fp16+cpu-fp32 profile=ane-fp16+cpu-fp32 weight_conversion=gguf-per-tensor-source-dequant-to-cpu-fp32-then-ane-fp16 weight_precision=fp16 activation_precision=fp16 weight_storage=fp16-row-major-ane-weight-file\nghost-ane-embed: wemm task prompts: source=config_sentence_transformers.json configured=0 mode=raw/query/document+prompt_name\nghost-ane-embed: pack-only ok backend=wemm-ane model=wemm-embedding-omni-0.9b cache_key=c38f690214bfd6ce3403bc370cdad231e86acaa98032519f0f15c59b0a6bd4d6 cache_status=hit manifest=/Volumes/外挂/cache/ghostane-t44b-cache/evidence-20261219T123656Z/wemm-ane-fp16/c38f690214bfd6ce3403bc370cdad231e86acaa98032519f0f15c59b0a6bd4d6/manifest.json\n",
+    "passed": true
+  },
+  "source_read_only_after": {
+    "language_gguf": {
+      "path": "/Volumes/外挂/cache/wemm-gguf/official-Q6_K/language-Q6_K.gguf",
+      "size": 1204521312,
+      "mode": "0o444",
+      "mtime_ns": 1797644845217385624,
+      "sha256": "08171cda2db1d6f0d1a52d22ca527ad6f7b17b7ce5becec771fe4de3dafa1b9b"
+    },
+    "audio_gguf": {
+      "path": "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+      "size": 216005024,
+      "mode": "0o444",
+      "mtime_ns": 1797649820725602866,
+      "sha256": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab"
+    }
+  },
+  "source_unchanged": true
+}

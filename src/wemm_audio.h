@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -9,6 +10,13 @@
 #include "audio_decode.h"
 
 namespace ghostane {
+
+class Json;
+
+// Validates the shared Whisper encoder + Q-Former geometry used by both the
+// read-only safetensors model directory and the T44b WeMM audio GGUF resource
+// (wemm.audio.config JSON). Pure metadata check; no tensor payload is read.
+bool validate_wemm_audio_config_json(const Json &audio_config, std::string *error);
 
 // WeMM-Embedding-Omni-0.9B audio front end constants (Qwen3.5 mixer config:
 // Whisper encoder 12 layers + 2-layer Q-Former with 1 query token + audio_proj).
@@ -122,6 +130,17 @@ struct WemmAudioLoadInfo {
   std::string profile = "cpu-fp32";
   std::string compute_units = "cpu";
   std::string weight_source = "read-only-bf16-safetensors-widened-to-cpu-fp32";
+  // T44b: actual read-only media resource identity. Safetensors keeps the
+  // legacy values; a WeMM audio GGUF reports format="gguf", architecture
+  // "wemm_audio", its protocol and actual source dtype (e.g. f16-gguf).
+  std::string format = "safetensors";
+  std::string source_dtype = "bf16-safetensors";
+  std::string resource_path;
+  std::string architecture;
+  std::string protocol;
+  std::string config_sha256;
+  std::string source_config_sha256;
+  std::size_t resource_bytes = 0;
   int whisper_layers = kWemmAudioWhisperLayers;
   int qformer_layers = kWemmAudioQFormerLayers;
   int hidden = kWemmAudioWhisperHidden;
@@ -141,6 +160,14 @@ class WemmAudioTower {
  public:
   static std::shared_ptr<const WemmAudioTower> load(const std::string &model_dir,
                                                    std::string *error);
+  // T44b: loads the same 244-tensor Whisper + Q-Former + audio_proj CPU FP32
+  // tower from a read-only WeMM audio GGUF resource (general.architecture=
+  // "wemm_audio", official audio.gguf layout). Missing/extra tensors, shape or
+  // dtype mismatches, non-finite values, unsupported architecture/protocol and
+  // corrupt metadata/truncation are rejected with diagnostics; no vision pack
+  // is read or implied.
+  static std::shared_ptr<const WemmAudioTower> load_gguf(const std::string &audio_gguf_path,
+                                                         std::string *error);
   ~WemmAudioTower();
 
   const WemmAudioLoadInfo &load_info() const;
@@ -153,6 +180,9 @@ class WemmAudioTower {
 
  private:
   WemmAudioTower();
+  using AudioWeightReader = std::function<std::vector<float>(const std::string &, const std::vector<long long> &)>;
+  static std::shared_ptr<WemmAudioTower> build_from_reader(const AudioWeightReader &reader,
+                                                           std::string *error);
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };
