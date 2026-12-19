@@ -1,0 +1,82 @@
+# T52c Omni-9B offline native media tests (no model weights decoded, no ANE)
+$ ./build/wemm_omni9b_media_tests /Volumes/外挂/cache/wemm-embedding-omni-9B-official /Volumes/外挂/cache/ghostane-t52c-omni-9b-media-cache/references-9b-processor/manifest.json /Volumes/外挂/cache/ghostane-t52c-omni-9b-media-cache/fixtures/images-png tools/wemm_audio_reference/audio
+ok   manifest was collected with --processor-only (no weights loaded)
+
+[Omni 9B actual config & native geometry]
+ok   native vision config parser accepts official Omni-9B config.json: 
+ok   vision geometry 27x1152, 16 heads (head_dim 72), ffn 4304, merger 4608->4608->4096, pos 2304
+ok   vision derived geometry/header inventory: 333 tensors, 1824041920 FP32 bytes
+ok   native audio config parser accepts official Omni-9B audio_config: 
+ok   audio geometry: Whisper 32x1280, 20 heads, ffn 5120, 128 mel bins, 1500 positions, 0.1 s/token
+ok   Q-Former geometry: 2 layers, hidden 4104 (12 heads, head_dim 342), encoder width 1280, ffn 12288, out 4096
+ok   audio derived geometry/header inventory: 300 windows/chunk, 544 tensors, 4315156512 FP32 bytes
+ok   reference manifest: output_dimension 4096, MRL [64,128,256,512,1024,2048,4096]
+ok   reference manifest vision_config matches native parsed geometry
+ok   reference manifest audio_config matches native parsed geometry
+ok   reference manifest qformer_config matches native parsed geometry
+ok   header-only vision probe succeeds on read-only official model dir: 
+ok   vision probe reports 27x1152->4096, 333 tensors from shard4, cpu-fp32, lazy unloaded
+ok   header-only audio probe succeeds on read-only official model dir: 
+ok   audio probe reports 32x1280/128-mel + 2-layer 4104 Q-Former -> 4096, 544 tensors from shard1, cpu-fp32, lazy unloaded
+
+[official processor vs native image preprocessing]
+ok   image/image-square-only: native ImageIO decodes lossless PNG fixture: 
+ok   image/image-square-only: native smart_resize/bicubic/patchify succeeds: 
+ok   image/image-square-only: grid/tokens tailor 96x96 -> 256x256 grid [1,16,16] merged=64 match official
+ok   image/image-square-only: official pixel_values shape [256,1536] matches native
+ok   image/image-square-only: normalized patch values match official within 1e-4 (max_abs=0.000000, mean_abs=0.000000, rmse=0.000000)
+ok   image/image-wide-text-appended: native ImageIO decodes lossless PNG fixture: 
+ok   image/image-wide-text-appended: native smart_resize/bicubic/patchify succeeds: 
+ok   image/image-wide-text-appended: grid/tokens tailor 640x240 -> 640x256 grid [1,16,40] merged=160 match official
+ok   image/image-wide-text-appended: official pixel_values shape [640,1536] matches native
+ok   image/image-wide-text-appended: normalized patch values match official within 1e-4 (max_abs=0.000000, mean_abs=0.000000, rmse=0.000000)
+ok   image/image-portrait-array-first: native ImageIO decodes lossless PNG fixture: 
+ok   image/image-portrait-array-first: native smart_resize/bicubic/patchify succeeds: 
+ok   image/image-portrait-array-first: grid/tokens tailor 180x480 -> 192x480 grid [1,30,12] merged=90 match official
+ok   image/image-portrait-array-first: official pixel_values shape [360,1536] matches native
+ok   image/image-portrait-array-first: normalized patch values match official within 1e-4 (max_abs=0.000000, mean_abs=0.000000, rmse=0.000000)
+ok   image/image-asymmetric-explicit-middle: native ImageIO decodes lossless PNG fixture: 
+ok   image/image-asymmetric-explicit-middle: native smart_resize/bicubic/patchify succeeds: 
+ok   image/image-asymmetric-explicit-middle: grid/tokens tailor 333x197 -> 352x224 grid [1,14,22] merged=77 match official
+ok   image/image-asymmetric-explicit-middle: official pixel_values shape [308,1536] matches native
+ok   image/image-asymmetric-explicit-middle: normalized patch values match official within 1e-4 (max_abs=0.000000, mean_abs=0.000000, rmse=0.000000)
+ok   image/image-large-wide-1024x448-only: native ImageIO decodes lossless PNG fixture: 
+ok   image/image-large-wide-1024x448-only: native smart_resize/bicubic/patchify succeeds: 
+ok   image/image-large-wide-1024x448-only: grid/tokens tailor 1024x448 -> 1024x448 grid [1,28,64] merged=448 match official
+ok   image/image-large-wide-1024x448-only: official pixel_values shape [1792,1536] matches native
+ok   image/image-large-wide-1024x448-only: normalized patch values match official within 1e-4 (max_abs=0.000000, mean_abs=0.000000, rmse=0.000000)
+
+[official processor vs native 128-mel audio features]
+ok   audio/audio-tone-short-only: native AudioToolbox decodes PCM16 WAV fixture: 
+ok   audio/audio-tone-short-only: native 128-mel log-mel succeeds: 
+ok   audio/audio-tone-short-only: samples=12800 chunks=1 mel_bins=128 tokens=300 features=[1,128,3000] match official
+ok   audio/audio-tone-short-only: official audio_features [1,128,3000] matches native size
+ok   audio/audio-tone-short-only: log-mel feature values match official within 1e-4 (max_abs=0.000008, mean_abs=0.000000, rmse=0.000000)
+ok   audio/audio-speech-only: native AudioToolbox decodes PCM16 WAV fixture: 
+ok   audio/audio-speech-only: native 128-mel log-mel succeeds: 
+ok   audio/audio-speech-only: samples=42732 chunks=1 mel_bins=128 tokens=300 features=[1,128,3000] match official
+ok   audio/audio-speech-only: official audio_features [1,128,3000] matches native size
+ok   audio/audio-speech-only: log-mel feature values match official within 1e-4 (max_abs=0.000022, mean_abs=0.000000, rmse=0.000000)
+ok   audio/audio-text-then-appended: native AudioToolbox decodes PCM16 WAV fixture: 
+ok   audio/audio-text-then-appended: native 128-mel log-mel succeeds: 
+ok   audio/audio-text-then-appended: samples=25600 chunks=1 mel_bins=128 tokens=300 features=[1,128,3000] match official
+ok   audio/audio-text-then-appended: official audio_features [1,128,3000] matches native size
+ok   audio/audio-text-then-appended: log-mel feature values match official within 1e-4 (max_abs=0.000014, mean_abs=0.000000, rmse=0.000000)
+ok   audio/audio-explicit-middle: native AudioToolbox decodes PCM16 WAV fixture: 
+ok   audio/audio-explicit-middle: native 128-mel log-mel succeeds: 
+ok   audio/audio-explicit-middle: samples=12800 chunks=1 mel_bins=128 tokens=300 features=[1,128,3000] match official
+ok   audio/audio-explicit-middle: official audio_features [1,128,3000] matches native size
+ok   audio/audio-explicit-middle: log-mel feature values match official within 1e-4 (max_abs=0.000008, mean_abs=0.000000, rmse=0.000000)
+ok   audio/audio-boundary-5.2s: native AudioToolbox decodes PCM16 WAV fixture: 
+ok   audio/audio-boundary-5.2s: native 128-mel log-mel succeeds: 
+ok   audio/audio-boundary-5.2s: samples=83200 chunks=1 mel_bins=128 tokens=300 features=[1,128,3000] match official
+ok   audio/audio-boundary-5.2s: official audio_features [1,128,3000] matches native size
+ok   audio/audio-boundary-5.2s: log-mel feature values match official within 1e-4 (max_abs=0.000058, mean_abs=0.000000, rmse=0.000001)
+ok   audio/audio-two-chunk-30.2s: native AudioToolbox decodes PCM16 WAV fixture: 
+ok   audio/audio-two-chunk-30.2s: native 128-mel log-mel succeeds: 
+ok   audio/audio-two-chunk-30.2s: samples=483200 chunks=2 mel_bins=128 tokens=600 features=[2,128,3000] match official
+ok   audio/audio-two-chunk-30.2s: official audio_features [2,128,3000] matches native size
+ok   audio/audio-two-chunk-30.2s: log-mel feature values match official within 1e-4 (max_abs=0.000058, mean_abs=0.000000, rmse=0.000002)
+
+71 checks, 0 failures
+exit=0

@@ -1,0 +1,16 @@
+# T52c Omni-9B NFC-only 7-token text --allow-truncate boundaries (after fix)
+[T52c Omni-9B NFC-only 7-token text --allow-truncate boundaries]
+ok   9B NFC text exact-fit 64 tokens [198,im_start,user,198,...,im_end,198,embedding] unchanged with or without --allow-truncate
+ok   9B NFC text 65 tokens over 64 still rejects by default with real counts and --allow-truncate hint
+ok   9B NFC text 65->64 --allow-truncate keeps 4-token prefix, 57 leading content tokens and full [im_end,198,embedding] suffix
+ok   9B NFC text --allow-truncate down to 7 protected tokens keeps exactly the 4-token prefix + [im_end,198,embedding] and drops all content
+ok   9B NFC text context limit 6 below the 7 protected template tokens rejected even with --allow-truncate
+ok   9B NFC direct-marker text prefix ([198,im_start,user,vision_start]) uses 3-token prefix + 3-token suffix on truncation
+ok   9B NFC direct-marker text template rejects context 5 below its 6 protected boundary tokens
+ok   legacy 5-token text truncation still keeps old 3-token prefix + 2-token [im_end,embedding] suffix
+ok   legacy 5-token minimum truncation behavior unchanged
+ok   legacy context 4 rejection keeps old 5-token/3-token-prefix diagnostic
+ok   after NFC/legacy rejection cases, a valid 32-token NFC prompt still passes unchanged
+
+96 checks, 0 failures
+exit=0

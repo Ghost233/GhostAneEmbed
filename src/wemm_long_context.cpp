@@ -12,6 +12,79 @@ std::size_t chunk_count_for(std::size_t tokens) {
   return 1 + (tokens - 1) / kWemmChunkTokens;
 }
 
+constexpr int kWemmTemplateImStartTokenId = 248045;
+constexpr int kWemmTemplateUserTokenId = 846;
+constexpr int kWemmTemplateNewlineTokenId = 198;
+constexpr int kWemmTemplateImEndTokenId = 248046;
+
+struct WemmTemplateBoundaries {
+  bool nfc = false;
+  std::size_t prefix_len = 0;
+  std::size_t suffix_len = 0;
+};
+
+// Detects the two native prompt boundary layouts from the tokens themselves:
+//  * legacy 0.9B/3B/5B (normalizer strips template newlines): 3-token
+//    [im_start, user, newline] prefix, or 2-token [im_start, user] when Qwen
+//    lstrip absorbs the newline before a leading vision/audio marker; suffix
+//    [im_end, embedding].
+//  * Omni-9B (NFC-only tokenizer preserves template newlines): leading newline
+//    before [im_start, user], newline (or leading marker) after user, and
+//    suffix [im_end, newline, embedding].
+bool detect_wemm_template_boundaries(const std::vector<int> &token_ids, bool multimodal,
+                                     WemmTemplateBoundaries *out, std::string *error) {
+  const std::string label =
+      multimodal ? "native WeMM multimodal template" : "native WeMM template";
+  auto fail = [&](const std::string &message) {
+    if (error != nullptr) *error = message;
+    return false;
+  };
+  const std::size_t n = token_ids.size();
+  if (n < kWemmProtectedTemplateTokens) {
+    return fail(label + " is shorter than the minimal protected template tokens");
+  }
+  if (token_ids[n - 1] != kWemmEmbeddingTokenId) {
+    return fail(label + " boundary tokens are malformed: expected the user-turn prefix and the trailing <embedding> suffix");
+  }
+  WemmTemplateBoundaries b;
+  if (n >= 3 && token_ids[0] == kWemmTemplateImStartTokenId && token_ids[1] == kWemmTemplateUserTokenId) {
+    if (token_ids[2] == kWemmTemplateNewlineTokenId) {
+      b.prefix_len = kWemmTemplatePrefixTokens;
+    } else if (token_ids[2] == kWemmVisionStartTokenId || token_ids[2] == kWemmAudioStartTokenId) {
+      b.prefix_len = 2;
+    } else {
+      return fail(label + " boundary tokens are malformed: expected newline or a leading <vision_start>/<audio_start> marker after <im_start>user");
+    }
+  } else if (n >= 4 && token_ids[0] == kWemmTemplateNewlineTokenId &&
+             token_ids[1] == kWemmTemplateImStartTokenId && token_ids[2] == kWemmTemplateUserTokenId) {
+    b.nfc = true;
+    if (token_ids[3] == kWemmTemplateNewlineTokenId) {
+      b.prefix_len = 4;
+    } else if (token_ids[3] == kWemmVisionStartTokenId || token_ids[3] == kWemmAudioStartTokenId) {
+      b.prefix_len = 3;
+    } else {
+      return fail(label + " boundary tokens are malformed: expected newline or a leading <vision_start>/<audio_start> marker after <im_start>user");
+    }
+  } else {
+    return fail(label + " boundary tokens are malformed: expected the user-turn prefix and the trailing <embedding> suffix");
+  }
+  if (n >= 3 && token_ids[n - 3] == kWemmTemplateImEndTokenId && token_ids[n - 2] == kWemmTemplateNewlineTokenId) {
+    b.suffix_len = 3;
+  } else if (token_ids[n - 2] == kWemmTemplateImEndTokenId) {
+    b.suffix_len = kWemmTemplateSuffixTokens;
+  } else {
+    return fail(label + " boundary tokens are malformed: expected the user-turn prefix and the trailing <embedding> suffix");
+  }
+  // Native tokenizer styles never mix: legacy strips both template newlines,
+  // while Omni-9B NFC-only preserves the leading and trailing ones.
+  if ((b.suffix_len == 3) != b.nfc) {
+    return fail(label + " boundary tokens are malformed: inconsistent prefix/suffix template style");
+  }
+  if (out != nullptr) *out = b;
+  if (error != nullptr) error->clear();
+  return true;
+}
+
 }  // namespace
 
 bool resolve_wemm_context_limit(std::size_t requested_ctx, int model_max_tokens,
@@ -58,11 +131,36 @@ WemmTextRunPlan plan_wemm_text_run(const std::vector<int> &token_ids,
     plan.error = "tokenizer produced no tokens for the input";
     return plan;
   }
-  if (context_limit < kWemmProtectedTemplateTokens) {
-    plan.error = "context limit " + std::to_string(context_limit) +
-                 " is below the " + std::to_string(kWemmProtectedTemplateTokens) +
-                 " protected native WeMM template tokens (3-token user-turn prefix plus "
-                 "<|im_end|> and trailing <embedding>); it cannot evaluate any input";
+  WemmTemplateBoundaries boundaries;
+  std::string boundary_error;
+  const bool valid_boundaries =
+      detect_wemm_template_boundaries(token_ids, /*multimodal=*/false, &boundaries, &boundary_error);
+  const bool nfc_template = valid_boundaries && boundaries.nfc;
+  if (!valid_boundaries && token_ids[0] == kWemmTemplateNewlineTokenId) {
+    // A leading template newline declares the Omni-9B NFC-only layout; malformed
+    // boundaries must not fall back to legacy 3+2 truncation.
+    plan.error = boundary_error;
+    return plan;
+  }
+  // Legacy 5-token behavior is unchanged: 3-token prefix + 2-token suffix.
+  // Only the NFC-only layout declared by the preserved leading newline uses its
+  // detected 4+3 (or direct-marker 3+3) protected boundaries.
+  const std::size_t prefix_len = nfc_template ? boundaries.prefix_len : kWemmTemplatePrefixTokens;
+  const std::size_t suffix_len = nfc_template ? boundaries.suffix_len : kWemmTemplateSuffixTokens;
+  const std::size_t protected_tokens = prefix_len + suffix_len;
+  if (context_limit < protected_tokens) {
+    if (!nfc_template) {
+      plan.error = "context limit " + std::to_string(context_limit) +
+                   " is below the " + std::to_string(kWemmProtectedTemplateTokens) +
+                   " protected native WeMM template tokens (3-token user-turn prefix plus "
+                   "<\u200b|im_end|> and trailing <embedding>); it cannot evaluate any input";
+    } else {
+      plan.error = "context limit " + std::to_string(context_limit) +
+                   " is below the " + std::to_string(protected_tokens) +
+                   " protected native WeMM template tokens (" + std::to_string(prefix_len) +
+                   "-token user-turn prefix plus " + std::to_string(suffix_len) +
+                   "-token suffix ending in <embedding>); it cannot evaluate any input";
+    }
     return plan;
   }
   if (token_ids.size() <= context_limit) {
@@ -81,16 +179,16 @@ WemmTextRunPlan plan_wemm_text_run(const std::vector<int> &token_ids,
                  "truncate overlong inputs (no silent truncation)";
     return plan;
   }
-  // Explicit truncation keeps the leading 3-token user-turn prefix, the
-  // leading content tokens and the trailing <|im_end|> + <embedding> suffix.
-  // Only ordinary content tokens at the tail are dropped.
-  const std::size_t content_keep = context_limit - kWemmTemplatePrefixTokens - kWemmTemplateSuffixTokens;
-  const std::size_t leading_keep = kWemmTemplatePrefixTokens + content_keep;
+  // Explicit truncation keeps the detected native user-turn prefix, the
+  // leading content tokens and the trailing template suffix. Only ordinary
+  // content tokens at the tail are dropped.
+  const std::size_t content_keep = context_limit - prefix_len - suffix_len;
+  const std::size_t leading_keep = prefix_len + content_keep;
   plan.token_ids.reserve(context_limit);
   plan.token_ids.insert(plan.token_ids.end(), token_ids.begin(),
                         token_ids.begin() + static_cast<std::ptrdiff_t>(leading_keep));
   plan.token_ids.insert(plan.token_ids.end(),
-                        token_ids.end() - static_cast<std::ptrdiff_t>(kWemmTemplateSuffixTokens),
+                        token_ids.end() - static_cast<std::ptrdiff_t>(suffix_len),
                         token_ids.end());
   plan.ok = true;
   plan.truncated = true;
@@ -117,42 +215,26 @@ WemmMediaRunPlan plan_wemm_media_run(const std::vector<int> &token_ids,
                 "trailing <embedding>); it cannot evaluate any multimodal input");
   }
   if (token_ids.empty()) return fail("tokenizer produced no tokens for the multimodal input");
-  if (token_ids.size() < kWemmProtectedTemplateTokens) {
-    return fail("native WeMM multimodal template is shorter than the 5 protected template tokens");
+  WemmTemplateBoundaries boundaries;
+  std::string boundary_error;
+  if (!detect_wemm_template_boundaries(token_ids, /*multimodal=*/true, &boundaries, &boundary_error)) {
+    return fail(boundary_error);
   }
   const std::size_t n = token_ids.size();
-  constexpr int kImStart = 248045;
-  constexpr int kUser = 846;
-  constexpr int kNewline = 198;
-  constexpr int kImEnd = 248046;
-  if (token_ids[0] != kImStart || token_ids[1] != kUser ||
-      token_ids[n - 2] != kImEnd || token_ids[n - 1] != kWemmEmbeddingTokenId) {
-    return fail("native WeMM multimodal template boundary tokens are malformed: expected the "
-                "<|im_start|>user prefix and the trailing <|im_end|><embedding> suffix");
-  }
-  // Qwen added_tokens lstrip=true absorbs the newline between user and a leading
-  // <|vision_start|> or <|audio_start|> marker on media-only / media-first prompts.
-  std::size_t prefix_len = 0;
-  if (token_ids[2] == kNewline) {
-    prefix_len = kWemmTemplatePrefixTokens;
-  } else if (token_ids[2] == kWemmVisionStartTokenId || token_ids[2] == kWemmAudioStartTokenId) {
-    prefix_len = 2;
-  } else {
-    return fail("native WeMM multimodal template boundary tokens are malformed: expected newline or a "
-                "leading <|vision_start|>/<|audio_start|> marker after <|im_start|>user");
-  }
+  const std::size_t prefix_len = boundaries.prefix_len;
+  const std::size_t suffix_len = boundaries.suffix_len;
 
   // Protected spans: template prefix/suffix and every balanced media marker
   // block inclusive of its markers, pads and timestamp/text tokens inside.
   std::vector<bool> is_protected(n, false);
   for (std::size_t i = 0; i < prefix_len && i < n; ++i) is_protected[i] = true;
-  for (std::size_t i = 0; i < kWemmTemplateSuffixTokens && i < n; ++i) is_protected[n - 1 - i] = true;
+  for (std::size_t i = 0; i < suffix_len && i < n; ++i) is_protected[n - 1 - i] = true;
   std::vector<bool> vision_stack;  // per open vision block: has media pad content
   bool audio_open = false;
   bool audio_has_pad = false;
   std::size_t media_blocks = 0;
   std::size_t protected_media_tokens = 0;
-  for (std::size_t i = prefix_len; i + kWemmTemplateSuffixTokens < n; ++i) {
+  for (std::size_t i = prefix_len; i + suffix_len < n; ++i) {
     const int id = token_ids[i];
     const bool in_vision = !vision_stack.empty();
     const bool in_audio = audio_open;
@@ -241,7 +323,7 @@ WemmMediaRunPlan plan_wemm_media_run(const std::vector<int> &token_ids,
   for (std::size_t i = 0; i < n; ++i) {
     if (!is_protected[i]) continue;
     ++protected_count;
-    if (i >= prefix_len && i + kWemmTemplateSuffixTokens < n) ++protected_media_tokens;
+    if (i >= prefix_len && i + suffix_len < n) ++protected_media_tokens;
   }
   plan.protected_tokens = protected_count;
   plan.protected_media_tokens = protected_media_tokens;

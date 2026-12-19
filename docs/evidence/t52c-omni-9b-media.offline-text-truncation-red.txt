@@ -1,0 +1,120 @@
+
+[-c/--ctx-size resolution]
+ok   -c 0 selects the model default max_tokens 32768
+ok   -c 5 is accepted within the model maximum
+ok   -c 64 is accepted within the model maximum
+ok   -c 512 is accepted within the model maximum
+ok   -c 2048 is accepted within the model maximum
+ok   -c 8192 is accepted within the model maximum
+ok   -c 32768 is accepted within the model maximum
+ok   -c above the model max_tokens is rejected naming requested and supported maximum
+ok   -c 1 below the 5-token native template is rejected
+ok   -c 2 below the 5-token native template is rejected
+ok   -c 4 below the 5-token native template is rejected
+ok   non-positive model max_tokens is rejected
+
+[chunk boundaries and maximum context]
+ok   5 tokens: unchanged, 1 chunks of at most 64 tokens
+ok   6 tokens: unchanged, 1 chunks of at most 64 tokens
+ok   64 tokens: unchanged, 1 chunks of at most 64 tokens
+ok   65 tokens: unchanged, 2 chunks of at most 64 tokens
+ok   512 tokens: unchanged, 8 chunks of at most 64 tokens
+ok   2048 tokens: unchanged, 32 chunks of at most 64 tokens
+ok   8192 tokens: unchanged, 128 chunks of at most 64 tokens
+ok   32768 tokens: unchanged, 512 chunks of at most 64 tokens
+ok   32768 tokens over a configured 32767-token context is rejected
+ok   exact model maximum 32768 tokens is accepted without truncation in 512 chunks
+
+[overlong rejection without --allow-truncate]
+ok   65 tokens exceeds 64: rejected naming real count, limit and --allow-truncate hint (no silent truncation)
+ok   exactly 64 tokens is accepted unchanged with rejection policy
+ok   32769 tokens over the default maximum 32768 is rejected naming both counts
+
+[explicit --allow-truncate policy]
+ok   65 -> 64: keeps leading prefix/content and trailing <|im_end|>/<embedding>, drops tail content only
+ok   512 -> 64: keeps leading prefix/content and trailing <|im_end|>/<embedding>, drops tail content only
+ok   2048 -> 512: keeps leading prefix/content and trailing <|im_end|>/<embedding>, drops tail content only
+ok   2049 -> 512: keeps leading prefix/content and trailing <|im_end|>/<embedding>, drops tail content only
+ok   8192 -> 2048: keeps leading prefix/content and trailing <|im_end|>/<embedding>, drops tail content only
+ok   32769 -> 32768: keeps leading prefix/content and trailing <|im_end|>/<embedding>, drops tail content only
+ok   input already within context is unchanged (truncated=false) even when --allow-truncate is on
+ok   -c 5 --allow-truncate can drop all content while preserving template prefix and <|im_end|>/<embedding>
+ok   context below the 5 protected template tokens stays rejected even with --allow-truncate
+ok   empty token sequence is rejected
+
+[T54a2 WeMM multimodal exact fit and over-limit diagnostics]
+ok   synthetic interleaved image+audio prompt has 31 tokens
+ok   exactly full 31-token image+audio prompt is accepted unchanged in one 64-token chunk
+ok   one token over 30 is rejected with HTTP-400 budget diagnostics naming counts, media protection and --allow-truncate
+ok   --allow-truncate leaves an exactly fitting multimodal prompt unchanged
+
+[T54a2 WeMM multimodal explicit truncation keeps paired media blocks]
+ok   -c 28 --allow-truncate drops three trailing text tokens after the audio block and preserves every marker/pad
+ok   -c 26 --allow-truncate removes right-to-left text around media without splitting either media block
+ok   truncation down to protected rows keeps template prefix/suffix and complete image/audio marker pairs
+ok   budget below protected template + media blocks is rejected naming protected rows and never truncating media
+ok   truncated 65-token multimodal sequence still reports two 64-token ANE chunks
+
+[T54a2 WeMM nested video and joint video-audio protection]
+ok   synthetic nested video prompt is structurally valid for position planning
+ok   exact-fit nested video prompt (outer + per-block vision markers) is accepted unchanged
+ok   explicit truncation drops trailing text after the nested video block and the rightmost preceding text token only
+ok   video truncation down to protected rows preserves outer and per-block vision marker pairs
+ok   video budget one below template + video blocks is rejected without splitting nested markers
+ok   synthetic joint video-audio prompt is structurally valid for position planning
+ok   exact-fit joint video-audio prompt accepts audio pads nested inside vision blocks
+ok   joint video-audio -1 token drops only the trailing text token and keeps both nested audio groups
+ok   joint video-audio truncation drops ordinary text only and keeps every nested video/audio pad and marker pair
+ok   joint video-audio budget below protected template + nested blocks is rejected
+
+[T54a2 WeMM multimodal marker pairing validation]
+ok   unclosed <|vision_start|> rejected as broken media marker pairing
+ok   unmatched <|vision_end|> rejected
+ok   empty vision block without any media pad token rejected
+ok   <|image_pad|> outside a paired vision block rejected
+ok   image_pad mixed into audio block rejected
+ok   stray <|audio_pad|> outside vision/audio block rejected
+ok   cross-nested vision block inside audio block rejected
+ok   empty audio block rejected
+ok   multimodal planner rejects template with no media markers
+ok   malformed template suffix rejected
+ok   context limit below protected 5-token template rejected
+ok   empty multimodal sequence rejected
+
+[T54a2 WeMM media-only / media-first 2-token prefix]
+ok   bare nested video with 2-token <|im_start|>user prefix passes exact-fit unchanged
+ok   bare audio with 2-token <|im_start|>user prefix passes exact-fit unchanged
+ok   media-first video with trailing text truncates exactly to bare 2-token-prefix video
+ok   media-first video one below protected count is rejected even with --allow-truncate
+ok   2-token prefix followed by ordinary text (not media marker) is rejected
+
+[T52c Omni-9B NFC-only 7-token template boundaries]
+ok   9B NFC image-only prompt has 13 tokens (4 prefix + 6 image + 3 suffix)
+ok   9B NFC image-only prompt exact-fit accepted with 4-token prefix, 6-token vision block and 3-token suffix protected
+ok   9B NFC standalone audio prompt exact-fit accepted with prefix/suffix newlines protected
+ok   9B NFC interleaved image+audio prompt has 33 tokens
+ok   9B NFC interleaved image+text+audio exact-fit accepted with 4 prefix + 3 suffix protected
+ok   9B NFC interleaved prompt one token over budget rejected by default with real counts
+ok   9B NFC --allow-truncate drops only trailing unprefixed text while preserving leading/user/trailing newlines and both media blocks
+ok   9B NFC budget below 27 protected template+media tokens rejected naming protected count
+ok   9B preserved-leading-newline prefix with direct vision marker after user is accepted
+ok   NFC newline prefix with legacy [im_end, embedding] suffix missing preserved newline rejected
+ok   legacy prefix with NFC [im_end, newline, embedding] suffix rejected
+ok   NFC prefix with ordinary text after user (no newline or leading marker) rejected
+ok   NFC leading newline followed by a non-im_start token rejected
+ok   NFC template missing trailing <embedding> rejected
+
+[T52c Omni-9B NFC-only 7-token text --allow-truncate boundaries]
+ok   9B NFC text exact-fit 64 tokens [198,im_start,user,198,...,im_end,198,embedding] unchanged with or without --allow-truncate
+ok   9B NFC text 65 tokens over 64 still rejects by default with real counts and --allow-truncate hint
+FAIL 9B NFC text 65->64 --allow-truncate keeps 4-token prefix, 57 leading content tokens and full [im_end,198,embedding] suffix
+FAIL 9B NFC text --allow-truncate down to 7 protected tokens keeps exactly the 4-token prefix + [im_end,198,embedding] and drops all content
+FAIL 9B NFC text context limit 6 below the 7 protected template tokens rejected even with --allow-truncate
+FAIL 9B NFC direct-marker text prefix ([198,im_start,user,vision_start]) uses 3-token prefix + 3-token suffix on truncation
+FAIL 9B NFC direct-marker text template rejects context 5 below its 6 protected boundary tokens
+ok   legacy 5-token text truncation still keeps old 3-token prefix + 2-token [im_end,embedding] suffix
+ok   legacy 5-token minimum truncation behavior unchanged
+ok   legacy context 4 rejection keeps old 5-token/3-token-prefix diagnostic
+ok   after NFC/legacy rejection cases, a valid 32-token NFC prompt still passes unchanged
+
+96 checks, 5 failures

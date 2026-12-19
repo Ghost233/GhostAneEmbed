@@ -1,0 +1,45 @@
+# T52c Omni-9B native media tokenizer parity vs official processor-only manifest
+$ ./build/wemm_media_tokenizer_tests /Volumes/外挂/cache/wemm-embedding-omni-9B-official/tokenizer.json /Volumes/外挂/cache/ghostane-t52c-omni-9b-media-cache/references-9b-processor/manifest.json
+ok   image/image-square-only: canonical image placeholder splits: 
+ok   image/image-square-only: native image template tokenizes to official input_ids (73/73)
+ok   image/image-wide-text-appended: canonical image placeholder splits: 
+ok   image/image-wide-text-appended: native image template tokenizes to official input_ids (179/179)
+ok   image/image-portrait-array-first: canonical image placeholder splits: 
+ok   image/image-portrait-array-first: native image template tokenizes to official input_ids (105/105)
+ok   image/image-asymmetric-explicit-middle: canonical image placeholder splits: 
+ok   image/image-asymmetric-explicit-middle: native image template tokenizes to official input_ids (90/90)
+ok   image/image-large-wide-1024x448-only: canonical image placeholder splits: 
+ok   image/image-large-wide-1024x448-only: native image template tokenizes to official input_ids (457/457)
+ok   raw-image/raw-jpg-wide-text-appended: canonical image placeholder splits: 
+ok   raw-image/raw-jpg-wide-text-appended: native image template tokenizes to official input_ids (179/179)
+ok   raw-image/raw-webp-portrait-array-first: canonical image placeholder splits: 
+ok   raw-image/raw-webp-portrait-array-first: native image template tokenizes to official input_ids (105/105)
+ok   raw-image/raw-webp-asymmetric-explicit-middle: canonical image placeholder splits: 
+ok   raw-image/raw-webp-asymmetric-explicit-middle: native image template tokenizes to official input_ids (90/90)
+ok   audio/audio-tone-short-only: engine grouping matches official groups/timestamps/tokens: 
+ok   audio/audio-tone-short-only: canonical audio placeholder splits: 
+ok   audio/audio-tone-short-only: rendered prompt embeds the native audio block
+ok   audio/audio-tone-short-only: native audio template tokenizes to official input_ids (315/315)
+ok   audio/audio-speech-only: engine grouping matches official groups/timestamps/tokens: 
+ok   audio/audio-speech-only: canonical audio placeholder splits: 
+ok   audio/audio-speech-only: rendered prompt embeds the native audio block
+ok   audio/audio-speech-only: native audio template tokenizes to official input_ids (315/315)
+ok   audio/audio-text-then-appended: engine grouping matches official groups/timestamps/tokens: 
+ok   audio/audio-text-then-appended: canonical audio placeholder splits: 
+ok   audio/audio-text-then-appended: rendered prompt embeds the native audio block
+ok   audio/audio-text-then-appended: native audio template tokenizes to official input_ids (320/320)
+ok   audio/audio-explicit-middle: engine grouping matches official groups/timestamps/tokens: 
+ok   audio/audio-explicit-middle: canonical audio placeholder splits: 
+ok   audio/audio-explicit-middle: rendered prompt embeds the native audio block
+ok   audio/audio-explicit-middle: native audio template tokenizes to official input_ids (321/321)
+ok   audio/audio-boundary-5.2s: engine grouping matches official groups/timestamps/tokens: 
+ok   audio/audio-boundary-5.2s: canonical audio placeholder splits: 
+ok   audio/audio-boundary-5.2s: rendered prompt embeds the native audio block
+ok   audio/audio-boundary-5.2s: native audio template tokenizes to official input_ids (321/321)
+ok   audio/audio-two-chunk-30.2s: engine grouping matches official groups/timestamps/tokens: 
+ok   audio/audio-two-chunk-30.2s: canonical audio placeholder splits: 
+ok   audio/audio-two-chunk-30.2s: rendered prompt embeds the native audio block
+ok   audio/audio-two-chunk-30.2s: native audio template tokenizes to official input_ids (656/656)
+
+40 checks, 0 failures
+exit=0

@@ -254,6 +254,11 @@ if(BUILD_TESTING)
   target_link_libraries(wemm_media_tokenizer_tests PRIVATE ghostane_core)
   target_compile_options(wemm_media_tokenizer_tests PRIVATE -Wall -Wextra -Wpedantic)
 
+  # T52c: Omni-9B native config/probe checks and official-processor parity for media front ends.
+  add_executable(wemm_omni9b_media_tests tests/wemm_omni9b_media_tests.cpp)
+  target_link_libraries(wemm_omni9b_media_tests PRIVATE ghostane_core)
+  target_compile_options(wemm_omni9b_media_tests PRIVATE -Wall -Wextra -Wpedantic)
+
   # T43b: pure C++ interleaved prompt/position planning tests.
   add_executable(wemm_interleave_tests tests/wemm_interleave_tests.cpp)
   target_link_libraries(wemm_interleave_tests PRIVATE ghostane_core)
