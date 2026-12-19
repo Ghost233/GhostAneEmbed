@@ -15,6 +15,10 @@ class WemmVisionTower;
 
 struct WemmEmbeddingOptions {
   std::string model_dir;
+  // T44b: explicit independent WeMM audio GGUF projection resource (-mm/--mmproj)
+  // paired with a WeMM GGUF text pack. Empty keeps audio unavailable for GGUF
+  // text packs; safetensors model directories load audio from model.safetensors.
+  std::string mmproj;
   // Cache root for prepared WeMM weight blobs: <cache_dir>/wemm-ane-fp16 for
   // original/fp16, <cache_dir>/wemm-ane-w8a16 for explicit w8a16 and
   // <cache_dir>/wemm-ane-w4a16 for explicit w4a16.
@@ -60,6 +64,15 @@ struct WemmEmbeddingInfo {
   std::string audio_detail;
   std::string audio_profile = "cpu-fp32";
   std::string audio_compute_units = "cpu";
+  std::string audio_format = "safetensors";
+  std::string audio_source_dtype = "bf16-safetensors";
+  std::string audio_resource_path;
+  std::string audio_architecture;
+  std::string audio_protocol;
+  std::string audio_config_sha256;
+  std::string audio_source_config_sha256;
+  std::string audio_weight_source;
+  std::size_t audio_resource_bytes = 0;
   int audio_whisper_layers = 0;
   int audio_qformer_layers = 0;
   std::size_t audio_weight_tensors = 0;
