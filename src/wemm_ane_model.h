@@ -22,6 +22,11 @@ struct WemmKernelStat {
   double compile_ms = 0.0;
   double load_ms = 0.0;
   std::string weight_precision = "fp16";
+  std::string activation_precision = "fp16";
+  std::string activation_kernel;  // W8A8: shared unit-scale ANE activation qdq kernel id
+  int activation_channels = 0;  // W8A8 calibrated per-input-channel scale count
+  std::string activation_scale_hash;  // W8A8 FNV-1a 64-bit per-channel scale vector hash hex
+  int private_models = 1;  // resident private ANE models contributed by this kernel entry
   std::size_t cached_weight_bytes = 0;
   std::size_t fp16_equivalent_weight_bytes = 0;
 };
@@ -36,8 +41,7 @@ struct WemmPrepareStats {
   double ane_load_ms = 0.0;
   double total_prepare_ms = 0.0;
   // Prepared weight cache: --cache-dir/wemm-ane-fp16 for original/fp16,
-  // --cache-dir/wemm-ane-w8a16 for explicit w8a16 and
-  // --cache-dir/wemm-ane-w4a16 for explicit w4a16.
+  // --cache-dir/wemm-ane-w8a16, wemm-ane-w8a8, and wemm-ane-w4a16.
   // Cache keys cover the read-only config hash, full weights SHA-256, profile
   // and short bucket; a warm hit verifies the source stat gate and all blobs.
   bool cache_enabled = false;
@@ -53,7 +57,15 @@ struct WemmPrepareStats {
   // T29b: actual weight precision/storage and prepared weight-size accounting.
   std::string weight_precision = "fp16";
   std::string activation_precision = "fp16";
+  std::string weight_quantization = "none";
   std::string weight_storage = "fp16-row-major-ane-weight-file";
+  // T30b W8A8 only: calibrated activation identity and additional private-ANE
+  // shared unit-scale quantize/dequantize kernels (one weightless model per
+  // unique input_features shape; 3 shared models for official WeMM-0.9B).
+  std::string activation_calibration;
+  int activation_quant_kernel_count = 0;
+  int ane_model_count = 0;
+  std::vector<WemmKernelStat> activation_kernels;
   std::size_t cached_weight_bytes = 0;
   std::size_t fp16_equivalent_weight_bytes = 0;
   double weight_blob_reduction_ratio = 0.0;
@@ -71,7 +83,11 @@ struct WemmRequestStats {
   int audio_tokens = 0;
   int video_tokens = 0;
   int ane_layers = 0;
+  // Actual private ANE model evaluations: W8A8 counts both the activation
+  // quantize/dequantize kernel and the affine-dequantized int8-weight conv
+  // kernel per projection; other profiles count one conv evaluation per kernel.
   int ane_kernel_evaluations = 0;
+  int ane_activation_kernel_evaluations = 0;
   double embedding_lookup_ms = 0.0;
   double cpu_aux_ms = 0.0;
   double ane_eval_ms = 0.0;
@@ -124,9 +140,8 @@ struct WemmSequenceInput {
 // while GDN recurrence state and lightweight auxiliary math stay CPU FP32.
 // Weights are read from the read-only safetensors source; original/fp16 widen
 // them to ANE FP16, explicit w8a16 stores per-output-channel symmetric int8
-// weights (fp16 scales, fp16 activations) and explicit w4a16 stores grouped
-// signed-int4 weights (fp16 per-group scales, fp16 activations), both decoded
-// natively by the ANE compiler. The source directory is never modified.
+// weights (fp16 scales/activations), w8a8 adds shared unit-scale ANE activation qdq
+// with per-input-channel fp16 scales, and w4a16 stores packed signed-int4 weights.
 class WemmAneModel {
  public:
   explicit WemmAneModel(const std::string &model_dir, const std::string &cache_dir = {},

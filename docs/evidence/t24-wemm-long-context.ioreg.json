@@ -1,0 +1,51 @@
+{
+  "binary": "./build/ghost-ane-embed",
+  "binary_sha256": "3735b52c85e4f6f87b8a78c394f88214a21834039af0fdf21eba0f43a0a8deef",
+  "pid": 97044,
+  "port": 56257,
+  "ready_ms": 8402.987791982014,
+  "cmd": [
+    "./build/ghost-ane-embed",
+    "-m",
+    "/Volumes/外挂/cache/wemm-embedding-omni-0.9B-official",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "56257",
+    "--cache-dir",
+    "/Volumes/外挂/cache/ghostane-t24-cache"
+  ],
+  "responses": [
+    {
+      "case": "text-64",
+      "http_status": 200,
+      "client_ms": 254.92574999225326,
+      "prompt_tokens": 64,
+      "chunks": 1,
+      "context_length": 32768
+    },
+    {
+      "case": "text-512",
+      "http_status": 200,
+      "client_ms": 1799.9481250008103,
+      "prompt_tokens": 512,
+      "chunks": 8,
+      "context_length": 32768
+    }
+  ],
+  "ioreg_loadbalancer_file": "/tmp/ghostane-t24-ioreg/t24.ane-ioreg-loadbalancer.txt",
+  "ioreg_loadbalancer_bytes": 44958,
+  "ioreg_h11_ane_file": "/tmp/ghostane-t24-ioreg/t24.ane-ioreg-H11ANEIn.txt",
+  "ioreg_h11_ane_lines": 23,
+  "owned_creator_needle": "pid 97044, ghost-ane-embed",
+  "owned_user_client_creator_count": 96,
+  "total_user_client_creator_lines": 100,
+  "creator_lines_sample": [
+    "|     \"IOUserClientCreator\" = \"pid 594, aned\"",
+    "|     \"IOUserClientCreator\" = \"pid 35984, QQ\"",
+    "|     \"IOUserClientCreator\" = \"pid 35984, QQ\""
+  ],
+  "h11_ane_has_H11ANEIn": true,
+  "service_log": "/tmp/ghostane-t24-ioreg/t24.service.log",
+  "exit_status": 0
+}

@@ -1,0 +1,254 @@
+{
+  "ok": true,
+  "cases": [
+    {
+      "case": "video-motion-tone-joint-only",
+      "mode": "joint-pcm-auto-only-single-block",
+      "video": "video_motion_tone_2s.mov",
+      "sampled_frames": 2,
+      "video_grid_thw": [
+        1,
+        4,
+        4
+      ],
+      "patches": 16,
+      "video_tokens": 4,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "expected_tokens": 168,
+      "visual_expected_tokens": 18,
+      "usage": {
+        "prompt_tokens": 168,
+        "total_tokens": 168
+      },
+      "visual_usage": {
+        "prompt_tokens": 18,
+        "total_tokens": 18
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "visual_finite": true,
+      "l2_norm": 0.99960612376555,
+      "visual_l2_norm": 0.9999161549151153,
+      "cosine_vs_official_joint_fp32": 0.9996812461210969,
+      "cosine_vs_official_visual_fp32": 0.9998536008500437,
+      "joint_vs_visual_cosine": 0.47570590271034735,
+      "max_abs_vs_official_joint": 0.002990722668750001,
+      "max_abs_vs_official_visual": 0.001953125,
+      "path_and_data_uri_byte_identical": true,
+      "joint_and_visual_response_distinct": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "video-motion-tone-joint-array-text-first",
+      "mode": "joint-pcm-ordered-array-text-first",
+      "video": "video_motion_tone_2s.mov",
+      "sampled_frames": 2,
+      "video_grid_thw": [
+        1,
+        4,
+        4
+      ],
+      "patches": 16,
+      "video_tokens": 4,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        150
+      ],
+      "expected_tokens": 175,
+      "visual_expected_tokens": 25,
+      "usage": {
+        "prompt_tokens": 175,
+        "total_tokens": 175
+      },
+      "visual_usage": {
+        "prompt_tokens": 25,
+        "total_tokens": 25
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "visual_finite": true,
+      "l2_norm": 0.9988128099582839,
+      "visual_l2_norm": 0.9995994101729636,
+      "cosine_vs_official_joint_fp32": 0.9996344210349942,
+      "cosine_vs_official_visual_fp32": 0.9997387712739425,
+      "joint_vs_visual_cosine": 0.7689474226213042,
+      "max_abs_vs_official_joint": 0.003417968724999998,
+      "max_abs_vs_official_visual": 0.00244140625,
+      "path_and_data_uri_byte_identical": true,
+      "joint_and_visual_response_distinct": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "video-chord-gradient-joint-text-mp4",
+      "mode": "joint-aac-stereo-44k-resample-two-blocks-text-appended",
+      "video": "video_chord_gradient_4s.mp4",
+      "sampled_frames": 4,
+      "video_grid_thw": [
+        2,
+        4,
+        4
+      ],
+      "patches": 32,
+      "video_tokens": 8,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        10,
+        140
+      ],
+      "expected_tokens": 188,
+      "visual_expected_tokens": 38,
+      "usage": {
+        "prompt_tokens": 188,
+        "total_tokens": 188
+      },
+      "visual_usage": {
+        "prompt_tokens": 38,
+        "total_tokens": 38
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "visual_finite": true,
+      "l2_norm": 0.9999180273697343,
+      "visual_l2_norm": 0.9999108041840276,
+      "cosine_vs_official_joint_fp32": 0.9994263237277125,
+      "cosine_vs_official_visual_fp32": 0.9996644404638194,
+      "joint_vs_visual_cosine": 0.693939452202574,
+      "max_abs_vs_official_joint": 0.003936767576875,
+      "max_abs_vs_official_visual": 0.0032033920325585936,
+      "path_and_data_uri_byte_identical": true,
+      "joint_and_visual_response_distinct": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "video-resize-odd-joint-explicit-middle",
+      "mode": "joint-pcm-resize-odd-frame-explicit-pair",
+      "video": "video_resize_odd_3s.mov",
+      "sampled_frames": 3,
+      "video_grid_thw": [
+        2,
+        4,
+        8
+      ],
+      "patches": 64,
+      "video_tokens": 16,
+      "audio_tokens": 150,
+      "audio_group_tokens": [
+        10,
+        140
+      ],
+      "expected_tokens": 195,
+      "visual_expected_tokens": 45,
+      "usage": {
+        "prompt_tokens": 195,
+        "total_tokens": 195
+      },
+      "visual_usage": {
+        "prompt_tokens": 45,
+        "total_tokens": 45
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "visual_finite": true,
+      "l2_norm": 1.0004705691854303,
+      "visual_l2_norm": 1.0000857536755485,
+      "cosine_vs_official_joint_fp32": 0.9997003202999555,
+      "cosine_vs_official_visual_fp32": 0.9995558831565213,
+      "joint_vs_visual_cosine": 0.833369462088505,
+      "max_abs_vs_official_joint": 0.003906250500000014,
+      "max_abs_vs_official_visual": 0.004150390625,
+      "path_and_data_uri_byte_identical": true,
+      "joint_and_visual_response_distinct": true,
+      "threshold": 0.999,
+      "passed": true
+    },
+    {
+      "case": "video-long-overflow-joint-array",
+      "mode": "joint-aac-long-66s-three-chunks-max64-frames-uniform-grid",
+      "video": "video_long_66f_64x64.mp4",
+      "sampled_frames": 64,
+      "video_grid_thw": [
+        32,
+        4,
+        4
+      ],
+      "patches": 512,
+      "video_tokens": 128,
+      "audio_tokens": 450,
+      "audio_group_tokens": [
+        10,
+        10,
+        10,
+        11,
+        10,
+        10,
+        11,
+        10,
+        10,
+        11,
+        10,
+        10,
+        11,
+        10,
+        10,
+        11,
+        10,
+        10,
+        10,
+        11,
+        10,
+        10,
+        11,
+        10,
+        10,
+        11,
+        10,
+        10,
+        11,
+        10,
+        10,
+        131
+      ],
+      "expected_tokens": 872,
+      "visual_expected_tokens": 422,
+      "usage": {
+        "prompt_tokens": 872,
+        "total_tokens": 872
+      },
+      "visual_usage": {
+        "prompt_tokens": 422,
+        "total_tokens": 422
+      },
+      "dimensions": 1024,
+      "finite": true,
+      "visual_finite": true,
+      "l2_norm": 1.000114711837185,
+      "visual_l2_norm": 1.0001310803013095,
+      "cosine_vs_official_joint_fp32": 0.9996476005706935,
+      "cosine_vs_official_visual_fp32": 0.99974473739305,
+      "joint_vs_visual_cosine": 0.7449387983939881,
+      "max_abs_vs_official_joint": 0.003417968699999996,
+      "max_abs_vs_official_visual": 0.0029296875,
+      "path_and_data_uri_byte_identical": true,
+      "joint_and_visual_response_distinct": true,
+      "threshold": 0.999,
+      "passed": true
+    }
+  ],
+  "warm_first_byte_identical": true,
+  "collected_summary": {
+    "mrl_passed": true,
+    "rejections_passed": true,
+    "recovery_passed": true,
+    "false_visual_passed": true,
+    "mixed_batch_passed": true,
+    "cold_exit_code": 0,
+    "warm_exit_code": 0,
+    "warm_cache_hit": true
+  }
+}

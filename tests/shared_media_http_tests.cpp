@@ -39,10 +39,16 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
  public:
   const std::string &model_name() const override { return name_; }
   const ghostane::ModelMetadata &metadata() const override { return metadata_; }
-  ghostane::EmbedResultKind embed_raw_text(const std::string &, ghostane::EmbeddingVector *,
+  ghostane::EmbedResultKind embed_raw_text(const std::string &, ghostane::EmbeddingVector *out,
                                            std::string *error) const override {
-    if (error) *error = "unexpected raw text path";
-    return ghostane::EmbedResultKind::kRejected;
+    if (!accept_raw) {
+      if (error) *error = "unexpected raw text path";
+      return ghostane::EmbedResultKind::kRejected;
+    }
+    out->values.assign(768, 0.0f);
+    out->values[0] = 1.0f;
+    out->token_count = token_count;
+    return ghostane::EmbedResultKind::kOk;
   }
   ghostane::EmbedResultKind embed_multimodal(const ghostane::MultimodalRequest &request,
                                              ghostane::EmbeddingVector *out, std::string *error) const override {
@@ -71,6 +77,7 @@ class FakeBackend final : public ghostane::EmbeddingBackend {
   std::size_t bucket_tokens = 768;
   std::size_t original_token_count = 571;
   bool truncated = false;
+  bool accept_raw = false;
   ghostane::EmbedResultKind kind = ghostane::EmbedResultKind::kOk;
   std::string error_message = "backend rejected";
 };
@@ -156,6 +163,16 @@ void test_audio_in_video_prompt() {
   response = post(R"({"input":[{"text":"clip"},{"video":"/tmp/clip.mp4","use_audio_in_video":true}]})", &backend);
   check(response.status == 200 && backend.last.text == "clip <|video|> <|audio|>",
         "ordered array with use_audio_in_video=true builds one paired shared prompt");
+  check(backend.last.media.size() == 2 && backend.last.media[0].kind == MultimodalMediaKind::kVideo &&
+            backend.last.media[1].kind == MultimodalMediaKind::kAudioInVideo,
+        "ordered all-object joint sample carries the same ordered video/audio-in-video media pair");
+  backend.accept_raw = true;
+  response = post(R"({"input":["plain text",{"video":"/tmp/clip.mp4","use_audio_in_video":true,"text":"watch and listen"}]})", &backend);
+  check(response.status == 200 && backend.last.text == "watch and listen <|video|> <|audio|>" &&
+            backend.last.media.size() == 2 && backend.last.media[0].kind == MultimodalMediaKind::kVideo &&
+            backend.last.media[1].kind == MultimodalMediaKind::kAudioInVideo &&
+            backend.last.media[1].source == "/tmp/clip.mp4",
+        "mixed string/object batch preserves the joint audio-in-video media pair for the video sample");
 }
 
 void test_validation_and_boundaries() {
