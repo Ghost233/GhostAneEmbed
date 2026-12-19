@@ -37,6 +37,24 @@ struct GemmaMlxModuleQuantization {
   bool global_scale = false;
 };
 
+// T54c2: effective quantization plan for one media tower (vision or audio).
+// Canonical quantizable modules are the 2-D linear/embedding weights of the
+// official EmbeddingGemma 2 tower inventory (114 vision, 135 audio). The
+// parser fills every module with the global default rule and applies explicit
+// config.quantization overrides (true/false/object) for that tower. Because
+// real MLX repositories may keep media weights in BF16/F16/F32 even when the
+// global default quantizes the text trunk, gemma_mlx_resolve_media_plan()
+// later resolves unlisted modules from their actual stored tensor dtype.
+struct GemmaMlxTowerQuantization {
+  std::string tower;       // "vision" or "audio"
+  bool present = false;    // any canonical namespace tensor exists in model.safetensors
+  std::string source_dtype;  // resolved tower source dtype (empty until resolved)
+  std::vector<GemmaMlxModuleQuantization> modules;
+  std::size_t high_precision_observed = 0;  // resolved modules stored high precision
+  std::size_t quantized_modules() const;
+  std::size_t high_precision_modules() const { return high_precision_observed; }
+};
+
 struct GemmaMlxQuantizationPlan {
   int default_bits = 0;
   int default_group_size = 0;
@@ -55,6 +73,10 @@ struct GemmaMlxQuantizationPlan {
   std::string source_dtype;
   // Every quantizable EmbeddingGemma 2 text-trunk module in canonical order.
   std::vector<GemmaMlxModuleQuantization> modules;
+  // T54c2: vision/audio tower group configuration parsed from the same
+  // config.quantization object (text modules above stay unchanged).
+  GemmaMlxTowerQuantization vision_tower;
+  GemmaMlxTowerQuantization audio_tower;
 
   std::size_t quantized_modules() const;
 };
@@ -142,6 +164,46 @@ bool gemma_mlx_decode_nvfp4(const std::string &module, int bits, int group_size,
                             std::size_t scales_bytes, const float *global_scale,
                             std::vector<float> *out, std::string *error);
 
+// T54c2: resolves effective vision/audio tower rules against the actual
+// model.safetensors layout. Explicit per-module overrides stay authoritative;
+// unlisted media modules are quantized with the global default rule only when
+// their stored weight is packed U32, otherwise they stay high precision.
+// Explicit media overrides whose namespace is entirely absent from the file
+// are rejected as config/weight mismatches. Text modules are never changed.
+bool gemma_mlx_resolve_media_plan(const SafetensorsFile &file, GemmaMlxQuantizationPlan *plan,
+                                  std::string *error);
+
+// T54c2: reads config.json, parses the quantization plan, opens
+// model.safetensors read-only and resolves the media plan.
+bool gemma_mlx_load_media_plan(const std::string &model_dir, Json *config_out,
+                               GemmaMlxQuantizationPlan *plan_out, std::string *error);
+
+// T54c2: header-only description of one canonical tensor using the shared
+// MLX weight rules (shape, dtype, packed byte sizes, scales/biases/global
+// scale presence). Quantized media modules describe their decoded F32 stream.
+bool gemma_mlx_describe_tensor(const SafetensorsFile &file, const GemmaMlxQuantizationPlan &plan,
+                               const std::string &name, const std::vector<std::int64_t> &expected_shape,
+                               std::string *effective_dtype, std::string *error);
+
+// T54c2: reads any canonical MLX tensor as FP32 values (dequantizing planned
+// 2-D weight modules with the shared affine/MXFP/NVFP4 decoders, reading
+// remaining high-precision BF16/F32/F16 tensors directly) or as FP16 bits
+// with accumulated statistics and FP16 overflow/non-finite rejection.
+bool gemma_mlx_read_tensor_fp32(const SafetensorsFile &file, const GemmaMlxQuantizationPlan &plan,
+                                const std::string &name, const std::vector<std::int64_t> &expected_shape,
+                                std::vector<float> *values, std::string *error);
+bool gemma_mlx_read_tensor_fp16(const SafetensorsFile &file, const GemmaMlxQuantizationPlan &plan,
+                                const std::string &name, const std::vector<std::int64_t> &expected_shape,
+                                std::vector<std::uint16_t> *bits, GemmaWeightStats *stats, std::string *error);
+
+// T54c2: validates the small quantization metadata payloads (affine F32/F16/
+// BF16 scales and biases, MXFP UE8M0 scales, NVFP4 E4M3FN scales/global_scale)
+// of one media tower for non-finite/NaN/Inf values so corrupt weights are
+// rejected before a modality is advertised as available.
+bool gemma_mlx_validate_media_quantization_values(const SafetensorsFile &file,
+                                                  const GemmaMlxQuantizationPlan &plan, bool vision,
+                                                  std::string *error);
+
 // True when model_dir is an EmbeddingGemma 2 text checkpoint directory whose
 // config.json carries a "quantization" (or "quantization_config") object.
 bool looks_like_gemma_mlx_directory(const std::string &model_dir);
@@ -162,5 +224,15 @@ bool gemma_mlx_source_dtype(const std::string &model_dir, std::string *source_dt
 bool generate_gemma_mlx_coreml_package(const std::string &model_dir, const std::string &output_dir,
                                       const CoreMlSourceFingerprint *source_fingerprint,
                                       GemmaPackageReport *report, std::string *error);
+
+// T54c2: generates an additional fixed-bucket text package (for example
+// embed_512, 16 slots) from the same read-only MLX quantized directory using
+// the shared graph writer and MLX text-trunk weight decoder. Used lazily for
+// multi-tower image/audio rows that require the shared multimodal context.
+bool generate_gemma_mlx_text_bucket_package(const std::string &model_dir, const std::string &output_dir,
+                                            int bucket_tokens, int slots, const std::string &function_name,
+                                            const std::string &package_dir_name,
+                                            const CoreMlSourceFingerprint *source_fingerprint,
+                                            GemmaPackageReport *report, std::string *error);
 
 }  // namespace ghostane
