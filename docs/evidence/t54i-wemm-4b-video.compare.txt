@@ -1,0 +1,19 @@
+video-mp4-only: tokens=310 grid=[2, 24, 24] frames=4 video_tokens=288 dim=2560 finite=True norm=1.00002064 cos_final=0.999850713 cos_fp32=0.999854400 max_abs=0.001465 path==data:True PASS
+video-mp4-text-leading: tokens=316 grid=[2, 24, 24] frames=4 video_tokens=288 dim=2560 finite=True norm=1.00002800 cos_final=0.999821157 cos_fp32=0.999823322 max_abs=0.001556 path==data:True PASS
+video-mp4-array-video-then-text: tokens=315 grid=[2, 24, 24] frames=4 video_tokens=288 dim=2560 finite=True norm=1.00000863 cos_final=0.999883602 cos_fp32=0.999886166 max_abs=0.001160 path==data:True PASS
+video-mp4-explicit-middle: tokens=317 grid=[2, 24, 24] frames=4 video_tokens=288 dim=2560 finite=True norm=1.00000829 cos_final=0.999741158 cos_fp32=0.999744761 max_abs=0.001953 path==data:True PASS
+video-audio-track-visual-only: tokens=310 grid=[2, 24, 24] frames=4 video_tokens=288 dim=2560 finite=True norm=1.00002064 cos_final=0.999850713 cos_fp32=0.999854400 max_abs=0.001465 path==data:True PASS
+video-mov-prores-resize: tokens=302 grid=[2, 20, 28] frames=4 video_tokens=280 dim=2560 finite=True norm=1.00005939 cos_final=0.999578590 cos_fp32=0.999583493 max_abs=0.002075 path==data:True PASS
+video-tiny-two-frames: tokens=158 grid=[1, 24, 24] frames=2 video_tokens=144 dim=2560 finite=True norm=1.00000637 cos_final=0.999837302 cos_fp32=0.999840016 max_abs=0.001587 path==data:True PASS
+video-24frames-2048-bracket: tokens=1832 grid=[12, 24, 24] frames=24 video_tokens=1728 dim=2560 finite=True norm=1.00007791 cos_final=0.999864493 cos_fp32=0.999868091 max_abs=0.001221 path==data:True PASS
+image-square-only: tokens=70 grid=[1, 16, 16] dim=2560 finite=True norm=0.99984688 cos_final=0.999955133 cos_fp32=0.999957481 path==data:True PASS
+image-wide-text-appended: tokens=177 grid=[1, 16, 40] dim=2560 finite=True norm=1.00000692 cos_final=0.999873032 cos_fp32=0.999874785 path==data:True PASS
+image-portrait-array-first: tokens=102 grid=[1, 30, 12] dim=2560 finite=True norm=1.00005793 cos_final=0.999856574 cos_fp32=0.999860133 path==data:True PASS
+image-asymmetric-explicit-middle: tokens=88 grid=[1, 14, 22] dim=2560 finite=True norm=1.00015906 cos_final=0.999900051 cos_fp32=0.999903033 path==data:True PASS
+MRL video-mp4-only d=64: dim=64 norm=0.99965620 cos=0.999955606 PASS
+MRL video-mp4-only d=128: dim=128 norm=1.00051500 cos=0.999934686 PASS
+MRL video-mp4-only d=256: dim=256 norm=0.99979556 cos=0.999913611 PASS
+MRL video-mp4-only d=512: dim=512 norm=1.00004543 cos=0.999893895 PASS
+MRL video-mp4-only d=1024: dim=1024 norm=1.00003411 cos=0.999870958 PASS
+MRL video-mp4-only d=2560: dim=2560 norm=1.00002064 cos=0.999850713 PASS
+ALL_PASSED=True

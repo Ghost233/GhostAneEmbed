@@ -1113,6 +1113,42 @@ void test_wemm_4b_vl_config_loading(const fs::path &root) {
   check(ghostane::wemm_function_name(cfg, 64) == "wemm_ane_32l_h2560_64",
         "4B function_name is wemm_ane_32l_h2560_64");
   check(ghostane::validate_wemm_config(cfg, &err), "4B config validates: " + err);
+  const ghostane::WemmVideoRules &vr = cfg.video_rules;
+  check(vr.sampler == ghostane::WemmVideoSampler::kQwenVlSmartNframes &&
+            vr.resize_kernel == ghostane::WemmVideoResizeKernel::kTorchvisionAntialias && vr.qwen3vl_prompt &&
+            vr.sample_fps == 2.0 && vr.min_frames == 4 && vr.max_frames == 768 && vr.resize_factor == 32 &&
+            vr.min_pixels == 131072 && vr.max_pixels == 786432.0 &&
+            vr.total_pixels == 128000.0 * 1024.0 * 0.9 && vr.max_pixels_floor == 137625 &&
+            vr.processor_resize_factor == 32 && vr.processor_min_pixels == 4096 &&
+            vr.processor_max_pixels == 234881024LL,
+        "4B defaults select the non-audio VL Qwen3VL video rules");
+
+  // T54i: 4B video_processor bounds/factor are checkpoint-config driven; an
+  // unsupported patch*merge geometry is rejected instead of silently running.
+  const fs::path dir_proc = root / "vl_4b_processor";
+  write_text(dir_proc / "config.json", config_4b);
+  write_text(dir_proc / "tokenizer.json",
+             R"({"added_tokens":[{"id":248044,"content":"<​|endoftext|>"},{"id":248077,"content":"<embedding>"}]})");
+  write_text(dir_proc / "processor_config.json",
+             R"({"video_processor":{"patch_size":16,"merge_size":2,"size":{"shortest_edge":8192,"longest_edge":117440512}}})");
+  const ghostane::WemmConfig proc_cfg = ghostane::load_wemm_config(dir_proc.string());
+  check(proc_cfg.video_rules.processor_resize_factor == 32 &&
+            proc_cfg.video_rules.processor_min_pixels == 8192 &&
+            proc_cfg.video_rules.processor_max_pixels == 117440512LL,
+        "4B processor_config video_processor factor/size are read into WemmVideoRules");
+  const fs::path dir_badproc = root / "vl_4b_bad_processor";
+  write_text(dir_badproc / "config.json", config_4b);
+  write_text(dir_badproc / "tokenizer.json",
+             R"({"added_tokens":[{"id":248044,"content":"<​|endoftext|>"},{"id":248077,"content":"<embedding>"}]})");
+  write_text(dir_badproc / "processor_config.json",
+             R"({"video_processor":{"patch_size":14,"merge_size":2,"size":{"shortest_edge":4096,"longest_edge":234881024}}})");
+  bool bad_proc_threw = false;
+  try {
+    (void)ghostane::load_wemm_config(dir_badproc.string());
+  } catch (const std::exception &) {
+    bad_proc_threw = true;
+  }
+  check(bad_proc_threw, "4B rejects unsupported video_processor patch_size*merge_size=28");
 
   // Same 2560/32 trunk with the Omni architecture and an audio tower stays Omni-5B.
   const fs::path dir_omni = root / "omni_5b_same_trunk";

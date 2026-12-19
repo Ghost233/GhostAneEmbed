@@ -1,0 +1,64 @@
+[offline T54i: WeMM-Embedding-4B audio-less video native front end vs official 4B AutoProcessor probe (no weights)]
+ok   4B config selects non-audio VL video rules: qwen_vl_utils fps=2/min4/max768 + config processor stage 4096..234881024
+ok   model identity is wemm-embedding-4b
+ok   4B config: 32-layer H=2560 trunk, output_dim=2560, MRL [64,128,256,512,1024,2560], max_tokens=32768, embedding id=248077
+ok   official read-only source directory recorded unchanged by external collector
+ok   reference manifest identifies official tencent/WeMM-Embedding-4B
+ok   video reference manifest contains all 8 forward cases
+ok   reference manifest contains the 768-frame cap sampling-only case
+ok   reference manifest contains the 4 T50 image-text cases re-collected on 4B
+ok   frontend-only manifest was produced without loading full 4B weights
+ok   VL decode rejects audio-only container with no video track
+ok   VL decode rejects remote video URL without downloading
+ok   VL decode rejects corrupt video data URI
+ok   video-mp4-only: budget invariants video_tokens=patches/4=288, prompt tokens=310 <= context 32768, no token over-count
+ok   video-mp4-only: native AVFoundation VL decode succeeds
+ok   video-mp4-only: source 12 frames @ 6.000000 fps -> sampled indices [0,4,7,11] match official 4B qwen_vl_utils trace (4 frames)
+ok   video-mp4-only: native preprocess -> 384x384 grid 2x24x24 patches=1152 video_tokens=288
+ok   video-mp4-only: temporal-pair source timestamps match official source frame index / source fps averages
+ok   video-mp4-only: native Qwen3VL video prompt tokenizes to official 4B input_ids exactly (310 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-mp4-text-leading: budget invariants video_tokens=patches/4=288, prompt tokens=316 <= context 32768, no token over-count
+ok   video-mp4-text-leading: native AVFoundation VL decode succeeds
+ok   video-mp4-text-leading: source 12 frames @ 6.000000 fps -> sampled indices [0,4,7,11] match official 4B qwen_vl_utils trace (4 frames)
+ok   video-mp4-text-leading: native preprocess -> 384x384 grid 2x24x24 patches=1152 video_tokens=288
+ok   video-mp4-text-leading: temporal-pair source timestamps match official source frame index / source fps averages
+ok   video-mp4-text-leading: native Qwen3VL video prompt tokenizes to official 4B input_ids exactly (316 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-mp4-array-video-then-text: budget invariants video_tokens=patches/4=288, prompt tokens=315 <= context 32768, no token over-count
+ok   video-mp4-array-video-then-text: native AVFoundation VL decode succeeds
+ok   video-mp4-array-video-then-text: source 12 frames @ 6.000000 fps -> sampled indices [0,4,7,11] match official 4B qwen_vl_utils trace (4 frames)
+ok   video-mp4-array-video-then-text: native preprocess -> 384x384 grid 2x24x24 patches=1152 video_tokens=288
+ok   video-mp4-array-video-then-text: temporal-pair source timestamps match official source frame index / source fps averages
+ok   video-mp4-array-video-then-text: native Qwen3VL video prompt tokenizes to official 4B input_ids exactly (315 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-mp4-explicit-middle: budget invariants video_tokens=patches/4=288, prompt tokens=317 <= context 32768, no token over-count
+ok   video-mp4-explicit-middle: native AVFoundation VL decode succeeds
+ok   video-mp4-explicit-middle: source 12 frames @ 6.000000 fps -> sampled indices [0,4,7,11] match official 4B qwen_vl_utils trace (4 frames)
+ok   video-mp4-explicit-middle: native preprocess -> 384x384 grid 2x24x24 patches=1152 video_tokens=288
+ok   video-mp4-explicit-middle: temporal-pair source timestamps match official source frame index / source fps averages
+ok   video-mp4-explicit-middle: native Qwen3VL video prompt tokenizes to official 4B input_ids exactly (317 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-audio-track-visual-only: budget invariants video_tokens=patches/4=288, prompt tokens=310 <= context 32768, no token over-count
+ok   video-audio-track-visual-only: native AVFoundation VL decode succeeds
+ok   video-audio-track-visual-only: source 12 frames @ 6.000000 fps -> sampled indices [0,4,7,11] match official 4B qwen_vl_utils trace (4 frames)
+ok   video-audio-track-visual-only: native preprocess -> 384x384 grid 2x24x24 patches=1152 video_tokens=288
+ok   video-audio-track-visual-only: temporal-pair source timestamps match official source frame index / source fps averages
+ok   video-audio-track-visual-only: native Qwen3VL video prompt tokenizes to official 4B input_ids exactly (310 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-mov-prores-resize: budget invariants video_tokens=patches/4=280, prompt tokens=302 <= context 32768, no token over-count
+ok   video-mov-prores-resize: native AVFoundation VL decode succeeds
+ok   video-mov-prores-resize: source 10 frames @ 5.000000 fps -> sampled indices [0,3,6,9] match official 4B qwen_vl_utils trace (4 frames)
+ok   video-mov-prores-resize: native preprocess -> 448x320 grid 2x20x28 patches=1120 video_tokens=280
+ok   video-mov-prores-resize: temporal-pair source timestamps match official source frame index / source fps averages
+ok   video-mov-prores-resize: native Qwen3VL video prompt tokenizes to official 4B input_ids exactly (302 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-tiny-two-frames: budget invariants video_tokens=patches/4=144, prompt tokens=158 <= context 32768, no token over-count
+ok   video-tiny-two-frames: native AVFoundation VL decode succeeds
+ok   video-tiny-two-frames: source 3 frames @ 24.000000 fps -> sampled indices [0,2] match official 4B qwen_vl_utils trace (2 frames)
+ok   video-tiny-two-frames: native preprocess -> 384x384 grid 1x24x24 patches=576 video_tokens=144
+ok   video-tiny-two-frames: temporal-pair source timestamps match official source frame index / source fps averages
+ok   video-tiny-two-frames: native Qwen3VL video prompt tokenizes to official 4B input_ids exactly (158 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-24frames-2048-bracket: budget invariants video_tokens=patches/4=1728, prompt tokens=1832 <= context 32768, no token over-count
+ok   video-24frames-2048-bracket: native AVFoundation VL decode succeeds
+ok   video-24frames-2048-bracket: source 96 frames @ 8.000000 fps -> sampled indices [0,4,8,12,17,21,25,29,33,37,41,45,50,54,58,62,66,70,74,78,83,87,91,95] match official 4B qwen_vl_utils trace (24 frames)
+ok   video-24frames-2048-bracket: native preprocess -> 384x384 grid 12x24x24 patches=6912 video_tokens=1728
+ok   video-24frames-2048-bracket: temporal-pair source timestamps match official source frame index / source fps averages
+ok   video-24frames-2048-bracket: native Qwen3VL video prompt tokenizes to official 4B input_ids exactly (1832 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-sampling-768cap: AVFoundation decode selects 768 indices capped at max_frames=768 on 800 source frames and matches official 4B sampling-only trace
+
+61 checks, 0 failures

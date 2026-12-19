@@ -1,0 +1,133 @@
+
+[config validation & naming]
+ok   0.9B config valid: 
+ok   0.9B model name preserved
+ok   0.9B function_name preserved
+ok   3B config valid: 
+ok   3B model name
+ok   3B function_name distinct
+ok   5B/4B GQA+GVA config valid: 
+ok   5B model name
+ok   9B config valid: 
+ok   9B model name
+ok   rejects non-divisible GQA head count
+ok   rejects non-divisible GDN value/key heads
+ok   rejects odd rotary_dim
+ok   rejects rotary_dim > head_dim
+ok   rejects output_dimension > hidden_size
+ok   rejects MRL dimension > output_dimension
+ok   rejects zero hidden_size
+ok   rejects layer_types length mismatch
+ok   pooling rejection names wemm-embedding-omni-3b
+ok   default wemm_pooling_constraint stays 0.9B
+ok   0.9B BF16 legacy IndexSignature preimage unchanged
+ok   3B MLX IndexSignature isolates source_dtype
+ok   3B GGUF IndexSignature isolates source_dtype
+ok   non-audio 2B VL model name
+ok   non-audio 4B VL model name
+ok   non-audio 9B VL model name
+ok   2B VL and Omni-3B IndexSignatures are strictly isolated
+ok   2B VL IndexSignature preimage records wemm-embedding-2b
+
+[WeMM VL non-audio config loading]
+ok   VL 2B config sets has_audio=false
+ok   VL 2B loads as wemm-embedding-2b
+ok   VL 2B defaults output_dimension to hidden_size=2048
+ok   VL 2B reads embedding_token_id from tokenizer.json
+ok   VL 2B defaults pooling_type to LAST
+ok   VL 2B defaults pooling_normalization to bf16_prefix
+ok   VL 2B caps max_tokens to supported 32768 boundary
+ok   rejects Qwen3_5ForConditionalGeneration without WeMMEmbedding auto_map
+ok   rejects VL config missing <embedding> in tokenizer.json
+ok   Omni config missing pooling_type still rejected: WeMM config: missing pooling_type (expected LAST: native WeMM pooling selects the final <embedding> token)
+
+[multi-shard safetensors]
+ok   single-file layout resolves: 
+ok   single-file layout metadata
+ok   single-file weights sha256 matches raw sha256_file
+ok   multi-shard layout resolves: 
+ok   multi-shard layout lists index + 2 shards
+ok   multi-shard contains()
+ok   multi-shard sorted names()
+ok   multi-shard row_to_float32 from shard 1
+ok   multi-shard to_float32 from shard 2
+ok   multi-shard raw_view valid for shard 2
+ok   multi-shard sha hashes index + 2 shards
+ok   mutating shard 2 invalidates aggregate sha256
+ok   rejects empty weight_map
+ok   rejects path traversal in weight_map
+ok   rejects absolute shard path in weight_map
+ok   rejects missing shard file
+ok   rejects tensor listed in weight_map but absent in shard
+ok   rejects duplicate tensor across shards
+
+[synthetic multi-shard WemmModel forward]
+ok   looks_like_wemm_model_directory detects sharded dir
+ok   validate_wemm_model_directory accepts sharded model: 
+ok   forward native dim == 64
+ok   forward native embedding L2-normalized
+ok   forward vs forward_chunked match on sharded model
+ok   all 3 MRL dims pooled [16, 32, 64]
+ok   MRL dim 16 L2-normalized
+ok   MRL dim 32 L2-normalized
+ok   MRL dim 64 L2-normalized
+ok   validate_wemm_model_directory rejects missing shard
+
+[T47 Omni 5B config, naming, signature & asymmetric GDN 3-shard]
+ok   5B full config valid: 
+ok   5B 24 GDN + 8 full attention layers
+ok   5B canonical model name
+ok   5B canonical function_name
+ok   rejects key_heads > value_heads
+ok   rejects 32 % 12 != 0 GDN heads
+ok   rejects zero linear_num_key_heads
+ok   pooling rejection names wemm-embedding-omni-5b
+ok   5B IndexSignature preimage names model and 2560 dim
+ok   5B IndexSignature distinguishes MRL dim 64 vs 2560
+ok   3-shard layout resolves with 3 shards
+ok   validate_wemm_model_directory accepts 3-shard asymmetric GDN model: 
+ok   GVA 3-shard native dim == 64
+ok   GVA 3-shard native embedding L2-normalized
+ok   GVA forward vs chunk_size=2 match
+ok   GVA forward vs chunk_size=3 match
+ok   layer0 mixer matches repeat_interleave(2) reference (cos=1.000000)
+ok   layer0 mixer clearly differs from wrong tiled pairing (cos=0.533321)
+
+[Omni 9B identity & 4-shard asymmetric GDN]
+ok   Omni 9B full config valid: 
+ok   Omni 9B model name is wemm-embedding-omni-9b
+ok   Omni 9B function_name is wemm_ane_32l_h4096_64
+ok   Omni 9B layer mix is 24 linear + 8 full attention
+ok   pooling rejection names wemm-embedding-omni-9b
+ok   Omni 9B IndexSignature distinct from non-audio 9B
+ok   Omni 9B IndexSignature distinct from Omni 3B
+ok   Omni 9B IndexSignature distinct from Omni 0.9B
+ok   4-shard layout resolves cleanly: 
+ok   validate_wemm_model_directory accepts 4-shard asymmetric GDN model: 
+ok   4-shard asymmetric GDN native dim == 32
+ok   4-shard asymmetric GDN embedding L2-normalized
+ok   4-shard asymmetric GDN forward vs forward_chunked match
+ok   4-shard asymmetric GDN layer 0 mixer populated
+
+[T50 WeMM 4B non-audio VL config loading]
+ok   4B HF-packaged config is recognized as a WeMM VL checkpoint
+ok   4B config sets has_audio=false
+ok   4B loads as wemm-embedding-4b, not wemm-embedding-omni-5b
+ok   4B text trunk geometry: 32 layers (24 GDN + 8 full attention), H=2560
+ok   4B asymmetric GDN and GQA geometry preserved from config
+ok   4B defaults output_dimension to hidden_size=2560
+ok   4B full MRL dimension set [64,128,256,512,1024,2560]
+ok   4B reads <embedding> id 248077 from tokenizer.json
+ok   4B defaults to native LAST pooling with bf16_prefix normalization
+ok   4B max_tokens caps 262144 positions to supported 32768 boundary
+ok   4B function_name is wemm_ane_32l_h2560_64
+ok   4B config validates: 
+ok   4B defaults select the non-audio VL Qwen3VL video rules
+ok   4B processor_config video_processor factor/size are read into WemmVideoRules
+ok   4B rejects unsupported video_processor patch_size*merge_size=28
+ok   same 2560/32 trunk with Omni architecture remains wemm-embedding-omni-5b
+ok   4B and Omni-5B model identities are strictly distinct
+ok   4B IndexSignature preimage names wemm-embedding-4b and 2560 dim
+ok   4B and Omni-5B IndexSignatures are strictly isolated
+
+117 checks, 0 failure(s)

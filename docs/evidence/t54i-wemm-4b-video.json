@@ -1,0 +1,4267 @@
+{
+  "task": "GhostAneEmbed #87 [T54i] WeMM 4B 无音频视频",
+  "tree": "tree-612fa460725aa93b",
+  "issue_task": "issue-87",
+  "collected_at_utc": "2026-12-19T15:26:38.811627+00:00",
+  "host": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "python_external_only": "3.12.15",
+  "binary": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/build/ghost-ane-embed",
+  "binary_sha256": "9ce2a2f407866b25bb48ed66bbb4fdb21c699eb7b8d22921b4ae091d56b66567",
+  "model_dir": "/Volumes/外挂/cache/wemm-embedding-4B-official",
+  "cache_dir": "/Volumes/外挂/cache/ghostane-t54i-wemm-4b-video-cache/evidence-work/cache-20261219T152638Z",
+  "reference_dir": "tools/t54i_reference/references/WeMM-Embedding-4B-video",
+  "reference_manifest_sha256": "16229bd56f2209898cc1d990f59da91bfb58f10fec6bc011358361140a3d96f4",
+  "videos_dir": "tools/t54h_reference/videos",
+  "images_dir": "tools/t50_reference/images",
+  "samples_per_case": 3,
+  "long_samples": 1,
+  "output_dimension": 2560,
+  "mrl_dims": [
+    64,
+    128,
+    256,
+    512,
+    1024,
+    2560
+  ],
+  "reference_summary": {
+    "model_id": "tencent/WeMM-Embedding-4B",
+    "reference_dtype": "float32",
+    "reference_device": "cpu",
+    "torch": "2.14.1",
+    "transformers": "5.11.0",
+    "torchvision": "0.29.2",
+    "qwen_vl_utils_version": "0.0.14",
+    "cases": {
+      "video-mp4-only": {
+        "mode": "video-only-mp4-h264-12source-4sampled",
+        "video": "video_gradient_12f_64x64.mp4",
+        "video_sha256": "8497f97ca5abe2ec21cc996fad3d73bcaa7455c1eb2c61f17ee868991a1ffbc2",
+        "source_total_frames": 12,
+        "source_fps": 6.0,
+        "frame_count": 4,
+        "frame_indices": [
+          0,
+          4,
+          7,
+          11
+        ],
+        "token_timestamps": [
+          0.3333333333333333,
+          1.5
+        ],
+        "decoded_timestamps": [
+          0.3,
+          1.5
+        ],
+        "video_grid_thw": [
+          2,
+          24,
+          24
+        ],
+        "patches": 1152,
+        "resized_height": 384,
+        "resized_width": 384,
+        "video_tokens": 288,
+        "token_count": 310,
+        "canonical_text": "<|video|>"
+      },
+      "video-mp4-text-leading": {
+        "mode": "flat-object-text-then-video",
+        "video": "video_gradient_12f_64x64.mp4",
+        "video_sha256": "8497f97ca5abe2ec21cc996fad3d73bcaa7455c1eb2c61f17ee868991a1ffbc2",
+        "source_total_frames": 12,
+        "source_fps": 6.0,
+        "frame_count": 4,
+        "frame_indices": [
+          0,
+          4,
+          7,
+          11
+        ],
+        "token_timestamps": [
+          0.3333333333333333,
+          1.5
+        ],
+        "decoded_timestamps": [
+          0.3,
+          1.5
+        ],
+        "video_grid_thw": [
+          2,
+          24,
+          24
+        ],
+        "patches": 1152,
+        "resized_height": 384,
+        "resized_width": 384,
+        "video_tokens": 288,
+        "token_count": 316,
+        "canonical_text": "a moving synthetic color gradient <|video|>"
+      },
+      "video-mp4-array-video-then-text": {
+        "mode": "ordered-array-video-first-then-text",
+        "video": "video_gradient_12f_64x64.mp4",
+        "video_sha256": "8497f97ca5abe2ec21cc996fad3d73bcaa7455c1eb2c61f17ee868991a1ffbc2",
+        "source_total_frames": 12,
+        "source_fps": 6.0,
+        "frame_count": 4,
+        "frame_indices": [
+          0,
+          4,
+          7,
+          11
+        ],
+        "token_timestamps": [
+          0.3333333333333333,
+          1.5
+        ],
+        "decoded_timestamps": [
+          0.3,
+          1.5
+        ],
+        "video_grid_thw": [
+          2,
+          24,
+          24
+        ],
+        "patches": 1152,
+        "resized_height": 384,
+        "resized_width": 384,
+        "video_tokens": 288,
+        "token_count": 315,
+        "canonical_text": "<|video|> a moving synthetic color gradient"
+      },
+      "video-mp4-explicit-middle": {
+        "mode": "explicit-placeholder-middle",
+        "video": "video_gradient_12f_64x64.mp4",
+        "video_sha256": "8497f97ca5abe2ec21cc996fad3d73bcaa7455c1eb2c61f17ee868991a1ffbc2",
+        "source_total_frames": 12,
+        "source_fps": 6.0,
+        "frame_count": 4,
+        "frame_indices": [
+          0,
+          4,
+          7,
+          11
+        ],
+        "token_timestamps": [
+          0.3333333333333333,
+          1.5
+        ],
+        "decoded_timestamps": [
+          0.3,
+          1.5
+        ],
+        "video_grid_thw": [
+          2,
+          24,
+          24
+        ],
+        "patches": 1152,
+        "resized_height": 384,
+        "resized_width": 384,
+        "video_tokens": 288,
+        "token_count": 317,
+        "canonical_text": "before the clip <|video|> after the clip"
+      },
+      "video-audio-track-visual-only": {
+        "mode": "muxed-aac-audio-track-visual-path-only",
+        "video": "video_audio_track_12f_64x64.mp4",
+        "video_sha256": "cf99e0df6b9db636fcf8150f7ced62743dcf56aef7b4d3a4fc7ea852433508ac",
+        "source_total_frames": 12,
+        "source_fps": 6.0,
+        "frame_count": 4,
+        "frame_indices": [
+          0,
+          4,
+          7,
+          11
+        ],
+        "token_timestamps": [
+          0.3333333333333333,
+          1.5
+        ],
+        "decoded_timestamps": [
+          0.3,
+          1.5
+        ],
+        "video_grid_thw": [
+          2,
+          24,
+          24
+        ],
+        "patches": 1152,
+        "resized_height": 384,
+        "resized_width": 384,
+        "video_tokens": 288,
+        "token_count": 310,
+        "canonical_text": "<|video|>"
+      },
+      "video-mov-prores-resize": {
+        "mode": "mov-prores-96x64-upscale-320x448",
+        "video": "video_resize_10f_96x64.mov",
+        "video_sha256": "f17c6bf30ca575041c748b76e6098492e09846a504b091ca0a8853edb883d11d",
+        "source_total_frames": 10,
+        "source_fps": 5.0,
+        "frame_count": 4,
+        "frame_indices": [
+          0,
+          3,
+          6,
+          9
+        ],
+        "token_timestamps": [
+          0.3,
+          1.5
+        ],
+        "decoded_timestamps": [
+          0.3,
+          1.5
+        ],
+        "video_grid_thw": [
+          2,
+          20,
+          28
+        ],
+        "patches": 1120,
+        "resized_height": 320,
+        "resized_width": 448,
+        "video_tokens": 280,
+        "token_count": 302,
+        "canonical_text": "<|video|>"
+      },
+      "video-tiny-two-frames": {
+        "mode": "3-source-frames-clamped-to-2-sampled-grid-t1",
+        "video": "video_tiny_3f_64x64.mp4",
+        "video_sha256": "948af991574d5433569565631475d8499203df3a1ff422629c43d469cd361091",
+        "source_total_frames": 3,
+        "source_fps": 24.0,
+        "frame_count": 2,
+        "frame_indices": [
+          0,
+          2
+        ],
+        "token_timestamps": [
+          0.041666666666666664
+        ],
+        "decoded_timestamps": [
+          0.0
+        ],
+        "video_grid_thw": [
+          1,
+          24,
+          24
+        ],
+        "patches": 576,
+        "resized_height": 384,
+        "resized_width": 384,
+        "video_tokens": 144,
+        "token_count": 158,
+        "canonical_text": "<|video|>"
+      },
+      "video-24frames-2048-bracket": {
+        "mode": "96-source-frames-8fps-24-sampled-2048-token-bracket",
+        "video": "video_24f_96source_64x64.mp4",
+        "video_sha256": "554a16dd7119f8f17ed388e5e376ab9b47e9bf333372da8a233d6b6875ae8fb9",
+        "source_total_frames": 96,
+        "source_fps": 8.0,
+        "frame_count": 24,
+        "frame_indices": [
+          0,
+          4,
+          8,
+          12,
+          17,
+          21,
+          25,
+          29,
+          33,
+          37,
+          41,
+          45,
+          50,
+          54,
+          58,
+          62,
+          66,
+          70,
+          74,
+          78,
+          83,
+          87,
+          91,
+          95
+        ],
+        "token_timestamps": [
+          0.25,
+          1.25,
+          2.375,
+          3.375,
+          4.375,
+          5.375,
+          6.5,
+          7.5,
+          8.5,
+          9.5,
+          10.625,
+          11.625
+        ],
+        "decoded_timestamps": [
+          0.2,
+          1.2,
+          2.4,
+          3.4,
+          4.4,
+          5.4,
+          6.5,
+          7.5,
+          8.5,
+          9.5,
+          10.6,
+          11.6
+        ],
+        "video_grid_thw": [
+          12,
+          24,
+          24
+        ],
+        "patches": 6912,
+        "resized_height": 384,
+        "resized_width": 384,
+        "video_tokens": 1728,
+        "token_count": 1832,
+        "canonical_text": "<|video|>"
+      }
+    },
+    "image_cases": {
+      "image-square-only": {
+        "mode": "image-only",
+        "image": "square_gradient_96x96.png",
+        "image_sha256": "4cfc5447a0517f850a5b04f7e3dfcdf1a11c8aed0b750f85afe6b72f2208023c",
+        "image_grid_thw": [
+          1,
+          16,
+          16
+        ],
+        "token_count": 70
+      },
+      "image-wide-text-appended": {
+        "mode": "joint-text-then-image",
+        "image": "wide_landscape_640x240.png",
+        "image_sha256": "d1ea123cd4f6f01be7034fe8de34164a43fdd6b2d61d6f44f1201b5f04fb6c51",
+        "image_grid_thw": [
+          1,
+          16,
+          40
+        ],
+        "token_count": 177
+      },
+      "image-portrait-array-first": {
+        "mode": "joint-image-then-text",
+        "image": "portrait_shapes_180x480.png",
+        "image_sha256": "5832c3272f75cb16c5519256a89677abbf2bca73a1cc6a45df25aeb7f44486c3",
+        "image_grid_thw": [
+          1,
+          30,
+          12
+        ],
+        "token_count": 102
+      },
+      "image-asymmetric-explicit-middle": {
+        "mode": "joint-explicit-middle",
+        "image": "asymmetric_333x197.png",
+        "image_sha256": "9dcbb91f88b2da06bb7106c29ba804f206c95196fa3f1fe60c43d46add12566a",
+        "image_grid_thw": [
+          1,
+          14,
+          22
+        ],
+        "token_count": 88
+      }
+    },
+    "video_rules": {
+      "sample_fps": 2.0,
+      "min_frames": 4,
+      "max_frames": 768,
+      "frame_factor": 2,
+      "model_seq_len": 128000,
+      "image_patch_size": 16,
+      "resize_factor": 32,
+      "video_min_token_num": 128,
+      "video_max_token_num": 768,
+      "frame_min_pixels": 131072,
+      "frame_max_pixels": 786432,
+      "total_pixels": 117964800.0,
+      "max_pixels_floor": 137625,
+      "frame_resample": "torchvision.transforms.functional.resize BICUBIC antialias=True (Keys a=-0.5, float32 accumulation, uint8 round-to-even)",
+      "processor_stage": {
+        "factor": 32,
+        "min_pixels": 4096,
+        "max_pixels": 234881024,
+        "resample": 3,
+        "patch_size": 16,
+        "merge_size": 2,
+        "temporal_patch_size": 2
+      },
+      "processor_config_declared_sampling_not_used_by_process_vision_info": {
+        "fps": 2,
+        "min_frames": 4,
+        "max_frames": 768,
+        "note": "process_vision_info returns do_sample_frames=False after qwen_vl_utils fetch_video sampled with fps=2/min_frames=4/max_frames=768"
+      },
+      "temporal_patch_size": 2,
+      "spatial_merge_size": 2,
+      "patch_size": 16,
+      "normalization": "(v-127.5)/127.5",
+      "image_mean": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "image_std": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "rescale_factor": 0.00392156862745098,
+      "timestamp_policy": "source frame index/source fps; temporal pair average formatted <.1f seconds>",
+      "prompt_template": "Qwen3VLProcessor stock video template with outer vision_start/vision_end, one timestamped block per temporal pair and in-place timestamp tokenization",
+      "pooling_normalization": "bf16_prefix"
+    },
+    "source_files": {
+      ".DOWNLOAD_COMPLETE": {
+        "bytes": 26,
+        "sha256": "82f03131bd1a8f206287047ad77fe43192a6e13e963857508662239ac07e6d17"
+      },
+      ".gitattributes": {
+        "bytes": 50,
+        "sha256": "ee05350c7fda0af4da116020dd7b976d731de3beed4f5e717d5bcc95ead24550"
+      },
+      "LICENSE": {
+        "bytes": 24546,
+        "sha256": "f0d0dad40901290d9b25a37e3b25c317b627001178aa1dd0b8963ee3ba5181e3"
+      },
+      "README.md": {
+        "bytes": 7894,
+        "sha256": "bd412e67d5b3ea9f7230d00b5501d52046573c6e48e33653516ad0eaadb4a346"
+      },
+      "chat_template.jinja": {
+        "bytes": 7755,
+        "sha256": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80"
+      },
+      "config.json": {
+        "bytes": 3058,
+        "sha256": "c7f7f7416997863d984010a7567bf1467108475d6982e132f99c067eb01e9a50"
+      },
+      "config_sentence_transformers.json": {
+        "bytes": 245,
+        "sha256": "7957a6bc6c8f20335abd7b4e55d433db830551b86be932400a6a1200a28d4bb6"
+      },
+      "embedding_chat_template.jinja": {
+        "bytes": 1086,
+        "sha256": "7c3df2aab83ab9096428ec27b6b99ad87c4790418b830d119957634f28c677ba"
+      },
+      "model.safetensors": {
+        "bytes": 10347541240,
+        "sha256": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45"
+      },
+      "modeling_st_wemm.py": {
+        "bytes": 3180,
+        "sha256": "521d02c1c60ae727cc9dc6500cdb0b28c53b259e0ce3d37197920a33ba4dd333"
+      },
+      "modeling_wemm_embedding.py": {
+        "bytes": 1205,
+        "sha256": "ac255e1fad459cc3e68891d6c3327f4486922aed02fb3c5c13fb53277ba8e94f"
+      },
+      "modules.json": {
+        "bytes": 106,
+        "sha256": "be6481eec30eb56a0020baea14d5fc6d14a2134a44c6485e3595781cceb04f8f"
+      },
+      "patch_sglang_video.py": {
+        "bytes": 1983,
+        "sha256": "c20c73e803a634e5dc54c39bc1c20cec0e7929c0320121769268a3dfb2e58a2d"
+      },
+      "processor_config.json": {
+        "bytes": 1192,
+        "sha256": "d601e2fe0de1bc11852de3aa843f01a1677ca84f4dc743916c9ce4b8d30fb384"
+      },
+      "sentence_bert_config.json": {
+        "bytes": 950,
+        "sha256": "9d3d5f6695cf12784c13b03dbef305c80ee2bdf378abf5cb15ed032de578d00b"
+      },
+      "tokenizer.json": {
+        "bytes": 19990378,
+        "sha256": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+      },
+      "tokenizer_config.json": {
+        "bytes": 1148,
+        "sha256": "35db43580d8c551641a5fe1d1daafb10e73d0a1243db18ff7bc00413a6152ff5"
+      }
+    },
+    "sampling_only_cases": {
+      "video-sampling-768cap": {
+        "video": "video_sampling_768cap_800f_64x64.mp4",
+        "video_sha256": "7b01b78c21d998341c9623031e19fe29fa38ea4e2addc417617c399c68dc043b",
+        "source_total_frames": 800,
+        "source_fps": 1.0,
+        "sampled_frames": 768,
+        "frame_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          113,
+          114,
+          115,
+          116,
+          117,
+          118,
+          119,
+          120,
+          121,
+          122,
+          123,
+          124,
+          125,
+          126,
+          127,
+          128,
+          129,
+          130,
+          131,
+          132,
+          133,
+          134,
+          135,
+          136,
+          138,
+          139,
+          140,
+          141,
+          142,
+          143,
+          144,
+          145,
+          146,
+          147,
+          148,
+          149,
+          150,
+          151,
+          152,
+          153,
+          154,
+          155,
+          156,
+          157,
+          158,
+          159,
+          160,
+          161,
+          163,
+          164,
+          165,
+          166,
+          167,
+          168,
+          169,
+          170,
+          171,
+          172,
+          173,
+          174,
+          175,
+          176,
+          177,
+          178,
+          179,
+          180,
+          181,
+          182,
+          183,
+          184,
+          185,
+          186,
+          188,
+          189,
+          190,
+          191,
+          192,
+          193,
+          194,
+          195,
+          196,
+          197,
+          198,
+          199,
+          200,
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          213,
+          214,
+          215,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224,
+          225,
+          226,
+          227,
+          228,
+          229,
+          230,
+          231,
+          232,
+          233,
+          234,
+          235,
+          236,
+          238,
+          239,
+          240,
+          241,
+          242,
+          243,
+          244,
+          245,
+          246,
+          247,
+          248,
+          249,
+          250,
+          251,
+          252,
+          253,
+          254,
+          255,
+          256,
+          257,
+          258,
+          259,
+          260,
+          261,
+          263,
+          264,
+          265,
+          266,
+          267,
+          268,
+          269,
+          270,
+          271,
+          272,
+          273,
+          274,
+          275,
+          276,
+          277,
+          278,
+          279,
+          280,
+          281,
+          282,
+          283,
+          284,
+          285,
+          286,
+          288,
+          289,
+          290,
+          291,
+          292,
+          293,
+          294,
+          295,
+          296,
+          297,
+          298,
+          299,
+          300,
+          301,
+          302,
+          303,
+          304,
+          305,
+          306,
+          307,
+          308,
+          309,
+          310,
+          311,
+          313,
+          314,
+          315,
+          316,
+          317,
+          318,
+          319,
+          320,
+          321,
+          322,
+          323,
+          324,
+          325,
+          326,
+          327,
+          328,
+          329,
+          330,
+          331,
+          332,
+          333,
+          334,
+          335,
+          336,
+          338,
+          339,
+          340,
+          341,
+          342,
+          343,
+          344,
+          345,
+          346,
+          347,
+          348,
+          349,
+          350,
+          351,
+          352,
+          353,
+          354,
+          355,
+          356,
+          357,
+          358,
+          359,
+          360,
+          361,
+          363,
+          364,
+          365,
+          366,
+          367,
+          368,
+          369,
+          370,
+          371,
+          372,
+          373,
+          374,
+          375,
+          376,
+          377,
+          378,
+          379,
+          380,
+          381,
+          382,
+          383,
+          384,
+          385,
+          386,
+          388,
+          389,
+          390,
+          391,
+          392,
+          393,
+          394,
+          395,
+          396,
+          397,
+          398,
+          399,
+          400,
+          401,
+          402,
+          403,
+          404,
+          405,
+          406,
+          407,
+          408,
+          409,
+          410,
+          411,
+          413,
+          414,
+          415,
+          416,
+          417,
+          418,
+          419,
+          420,
+          421,
+          422,
+          423,
+          424,
+          425,
+          426,
+          427,
+          428,
+          429,
+          430,
+          431,
+          432,
+          433,
+          434,
+          435,
+          436,
+          438,
+          439,
+          440,
+          441,
+          442,
+          443,
+          444,
+          445,
+          446,
+          447,
+          448,
+          449,
+          450,
+          451,
+          452,
+          453,
+          454,
+          455,
+          456,
+          457,
+          458,
+          459,
+          460,
+          461,
+          463,
+          464,
+          465,
+          466,
+          467,
+          468,
+          469,
+          470,
+          471,
+          472,
+          473,
+          474,
+          475,
+          476,
+          477,
+          478,
+          479,
+          480,
+          481,
+          482,
+          483,
+          484,
+          485,
+          486,
+          488,
+          489,
+          490,
+          491,
+          492,
+          493,
+          494,
+          495,
+          496,
+          497,
+          498,
+          499,
+          500,
+          501,
+          502,
+          503,
+          504,
+          505,
+          506,
+          507,
+          508,
+          509,
+          510,
+          511,
+          513,
+          514,
+          515,
+          516,
+          517,
+          518,
+          519,
+          520,
+          521,
+          522,
+          523,
+          524,
+          525,
+          526,
+          527,
+          528,
+          529,
+          530,
+          531,
+          532,
+          533,
+          534,
+          535,
+          536,
+          538,
+          539,
+          540,
+          541,
+          542,
+          543,
+          544,
+          545,
+          546,
+          547,
+          548,
+          549,
+          550,
+          551,
+          552,
+          553,
+          554,
+          555,
+          556,
+          557,
+          558,
+          559,
+          560,
+          561,
+          563,
+          564,
+          565,
+          566,
+          567,
+          568,
+          569,
+          570,
+          571,
+          572,
+          573,
+          574,
+          575,
+          576,
+          577,
+          578,
+          579,
+          580,
+          581,
+          582,
+          583,
+          584,
+          585,
+          586,
+          588,
+          589,
+          590,
+          591,
+          592,
+          593,
+          594,
+          595,
+          596,
+          597,
+          598,
+          599,
+          600,
+          601,
+          602,
+          603,
+          604,
+          605,
+          606,
+          607,
+          608,
+          609,
+          610,
+          611,
+          613,
+          614,
+          615,
+          616,
+          617,
+          618,
+          619,
+          620,
+          621,
+          622,
+          623,
+          624,
+          625,
+          626,
+          627,
+          628,
+          629,
+          630,
+          631,
+          632,
+          633,
+          634,
+          635,
+          636,
+          638,
+          639,
+          640,
+          641,
+          642,
+          643,
+          644,
+          645,
+          646,
+          647,
+          648,
+          649,
+          650,
+          651,
+          652,
+          653,
+          654,
+          655,
+          656,
+          657,
+          658,
+          659,
+          660,
+          661,
+          663,
+          664,
+          665,
+          666,
+          667,
+          668,
+          669,
+          670,
+          671,
+          672,
+          673,
+          674,
+          675,
+          676,
+          677,
+          678,
+          679,
+          680,
+          681,
+          682,
+          683,
+          684,
+          685,
+          686,
+          688,
+          689,
+          690,
+          691,
+          692,
+          693,
+          694,
+          695,
+          696,
+          697,
+          698,
+          699,
+          700,
+          701,
+          702,
+          703,
+          704,
+          705,
+          706,
+          707,
+          708,
+          709,
+          710,
+          711,
+          713,
+          714,
+          715,
+          716,
+          717,
+          718,
+          719,
+          720,
+          721,
+          722,
+          723,
+          724,
+          725,
+          726,
+          727,
+          728,
+          729,
+          730,
+          731,
+          732,
+          733,
+          734,
+          735,
+          736,
+          738,
+          739,
+          740,
+          741,
+          742,
+          743,
+          744,
+          745,
+          746,
+          747,
+          748,
+          749,
+          750,
+          751,
+          752,
+          753,
+          754,
+          755,
+          756,
+          757,
+          758,
+          759,
+          760,
+          761,
+          763,
+          764,
+          765,
+          766,
+          767,
+          768,
+          769,
+          770,
+          771,
+          772,
+          773,
+          774,
+          775,
+          776,
+          777,
+          778,
+          779,
+          780,
+          781,
+          782,
+          783,
+          784,
+          785,
+          786,
+          788,
+          789,
+          790,
+          791,
+          792,
+          793,
+          794,
+          795,
+          796,
+          797,
+          798,
+          799
+        ]
+      }
+    }
+  },
+  "cold_start": {
+    "attempt": 1,
+    "ready_ms": 31859.287457999017,
+    "loading_samples": 1023,
+    "first_loading": {
+      "http_status": 503,
+      "body": "{\"status\":\"loading\"}"
+    },
+    "loading_embed_reject": {
+      "status": 503,
+      "body": "{\"error\":\"model is loading\"}",
+      "wall_ms": 0.33179199999722186
+    },
+    "pid": 75587,
+    "command": [
+      "./build/ghost-ane-embed",
+      "-m",
+      "/Volumes/外挂/cache/wemm-embedding-4B-official",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "62258",
+      "--cache-dir",
+      "/Volumes/外挂/cache/ghostane-t54i-wemm-4b-video-cache/evidence-work/cache-20261219T152638Z"
+    ],
+    "log_fields": {
+      "ane_trunk_prepared": {
+        "layers": 32,
+        "gdn": 24,
+        "full_attention": "8)",
+        "kernels": 116,
+        "profile": "ane-fp16+cpu-fp32",
+        "bucket": 64,
+        "output_dim": 2560,
+        "tokenizer_load_ms": 173.2,
+        "weight_prepare_ms": 11637.6,
+        "ane_compile_ms": 11822.4,
+        "ane_load_ms": 573.7,
+        "total_prepare_ms": 31522.0,
+        "peak_rss_mb": 6458.9,
+        "cache_hit": "false",
+        "cache_enabled": 1,
+        "cache_status": "miss_prepared",
+        "cache_key": "14553d2be6d1638c4e25540df3ca32c8699d9256a03dcebfaa56a3f1c4c5c733",
+        "cache_lookup_ms": 0.1,
+        "weights_hash_ms": 5513.2,
+        "cache_read_ms": 0.0,
+        "cache_write_ms": 1513.8,
+        "source_weights_sha256": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "weight_quantization": "none",
+        "cached_weight_bytes": 6571950080,
+        "fp16_equivalent_weight_bytes": 6571950080,
+        "weight_blob_reduction_ratio": 0.0,
+        "activation_calibration": "none",
+        "activation_quant_kernels": 0,
+        "ane_models": 116
+      },
+      "ane_quant": {
+        "requested_quant": "original",
+        "source_dtype": "bf16-safetensors",
+        "effective_profile": "ane-fp16+cpu-fp32",
+        "profile": "ane-fp16+cpu-fp32",
+        "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "weight_quantization": "none",
+        "activation_calibration": "none"
+      }
+    },
+    "exit_code": 0,
+    "log_fields_after_requests": {
+      "ane_trunk_prepared": {
+        "layers": 32,
+        "gdn": 24,
+        "full_attention": "8)",
+        "kernels": 116,
+        "profile": "ane-fp16+cpu-fp32",
+        "bucket": 64,
+        "output_dim": 2560,
+        "tokenizer_load_ms": 173.2,
+        "weight_prepare_ms": 11637.6,
+        "ane_compile_ms": 11822.4,
+        "ane_load_ms": 573.7,
+        "total_prepare_ms": 31522.0,
+        "peak_rss_mb": 6458.9,
+        "cache_hit": "false",
+        "cache_enabled": 1,
+        "cache_status": "miss_prepared",
+        "cache_key": "14553d2be6d1638c4e25540df3ca32c8699d9256a03dcebfaa56a3f1c4c5c733",
+        "cache_lookup_ms": 0.1,
+        "weights_hash_ms": 5513.2,
+        "cache_read_ms": 0.0,
+        "cache_write_ms": 1513.8,
+        "source_weights_sha256": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "weight_quantization": "none",
+        "cached_weight_bytes": 6571950080,
+        "fp16_equivalent_weight_bytes": 6571950080,
+        "weight_blob_reduction_ratio": 0.0,
+        "activation_calibration": "none",
+        "activation_quant_kernels": 0,
+        "ane_models": 116
+      },
+      "ane_quant": {
+        "requested_quant": "original",
+        "source_dtype": "bf16-safetensors",
+        "effective_profile": "ane-fp16+cpu-fp32",
+        "profile": "ane-fp16+cpu-fp32",
+        "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "weight_quantization": "none",
+        "activation_calibration": "none"
+      },
+      "last_video_ok": {
+        "device": "cpu",
+        "profile": "cpu-fp32",
+        "compute": "accelerate-cblas-sgemm+scalar-fp32",
+        "source_frames": 12,
+        "source_fps": 6.0,
+        "duration_s": 2.0,
+        "frame_indices": "[0,4,7,11]",
+        "sampled_frames": 4,
+        "padded_frames": 4,
+        "grid": "2x24x24",
+        "original": "64x64",
+        "resized": "384x384",
+        "patches": 1152,
+        "merged_tokens": 288,
+        "token_timestamps": "[0.3,1.5]",
+        "rendered_timestamps": "[0.3,1.5]",
+        "blocks": 24,
+        "decode_ms": 149.525,
+        "preprocess_ms": 2.617,
+        "patch_embed_ms": 1.852,
+        "position_embed_ms": 0.492,
+        "blocks_ms": 1675.747,
+        "merger_ms": 16.311,
+        "vision_forward_ms": 1694.401,
+        "vision_total_ms": 1697.018
+      },
+      "last_video_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=12 source_fps=6.000000 duration_s=2.0000 frame_indices=[0,4,7,11] sampled_frames=4 padded_frames=4 grid=2x24x24 original=64x64 resized=384x384 patches=1152 merged_tokens=288 token_timestamps=[0.3,1.5] rendered_timestamps=[0.3,1.5] blocks=24 decode_ms=149.525 preprocess_ms=2.617 patch_embed_ms=1.852 position_embed_ms=0.492 blocks_ms=1675.747 merger_ms=16.311 vision_forward_ms=1694.401 vision_total_ms=1697.018",
+      "last_video_request_ok": {
+        "tokens": 310,
+        "chunks": 5,
+        "video_tokens": 288,
+        "dim": 2560,
+        "text_trunk_device": "privateANE+CPU",
+        "text_profile": "ane-fp16+cpu-fp32",
+        "vision_device": "cpu",
+        "vision_profile": "cpu-fp32",
+        "tokenize_ms": 0.103,
+        "decode_ms": 149.525,
+        "preprocess_ms": 2.617,
+        "vision_ms": 1694.674,
+        "ane_forward_ms": 3065.216,
+        "total_ms": 4912.156,
+        "ane_layers": 32,
+        "ane_kernels": 580,
+        "ane_eval_ms": 405.164,
+        "ane_pack_ms": 350.004,
+        "ane_unpack_ms": 526.417,
+        "cpu_aux_ms": 1776.678,
+        "embedding_lookup_ms": 0.136,
+        "final_norm_pool_ms": 0.09,
+        "other_ms": 6.727,
+        "peak_rss_mb": 8922.4,
+        "truncated": "false",
+        "original_tokens": 310,
+        "context_limit": 32768,
+        "text_tokens_dropped": 0,
+        "media_blocks": 3
+      },
+      "last_video_request_ok_raw": "tokens=310 chunks=5 video_tokens=288 dim=2560 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.103 decode_ms=149.525 preprocess_ms=2.617 vision_ms=1694.674 ane_forward_ms=3065.216 total_ms=4912.156 ane_layers=32 ane_kernels=580 ane_eval_ms=405.164 ane_pack_ms=350.004 ane_unpack_ms=526.417 cpu_aux_ms=1776.678 embedding_lookup_ms=0.136 final_norm_pool_ms=0.090 other_ms=6.727 peak_rss_mb=8922.4 truncated=false original_tokens=310 context_limit=32768 text_tokens_dropped=0 media_blocks=3",
+      "vision_tower_ready": {
+        "state": "lazy-loaded",
+        "function": "vision_280",
+        "device": "cpu",
+        "profile": "cpu-fp32",
+        "compute_units": "cpu",
+        "blocks": 24,
+        "weight_tensors": 297,
+        "weight_bytes_fp32": 1334056960,
+        "load_ms": 1224.3,
+        "peak_rss_mb": 8922.4,
+        "total_ms": 1228.5
+      }
+    }
+  },
+  "capabilities": {
+    "props_status": 200,
+    "props": {
+      "object": "model",
+      "id": "wemm-embedding-4b",
+      "model": "wemm-embedding-4b",
+      "alias": "",
+      "underlying_model": "wemm-embedding-4b",
+      "owned_by": "ghostane",
+      "context_length": 32768,
+      "max_context_length": 32768,
+      "allow_truncate": false,
+      "truncation_policy": "reject-overlong",
+      "modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "modality_towers": {
+        "text": {
+          "available": true,
+          "loaded": true,
+          "state": "loaded"
+        },
+        "vision": {
+          "available": true,
+          "loaded": false,
+          "state": "unloaded"
+        },
+        "audio": {
+          "available": false,
+          "loaded": false,
+          "state": "unavailable"
+        }
+      },
+      "output_dimensions": 2560,
+      "mrl_dimensions": [
+        64,
+        128,
+        256,
+        512,
+        1024,
+        2560
+      ],
+      "normalization": "bf16_prefix",
+      "pooling": "last",
+      "pooling_normalization": "bf16_prefix",
+      "pooling_marker": "<embedding>",
+      "pooling_marker_token_id": 248077,
+      "profile": "ane-fp16+cpu-fp32",
+      "compute_units": "privateANE+CPU",
+      "requested_quant": "original",
+      "source_dtype": "bf16-safetensors",
+      "effective_profile": "ane-fp16+cpu-fp32",
+      "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+      "weight_precision": "fp16",
+      "activation_precision": "fp16",
+      "weight_quantization": "none",
+      "function": "wemm_ane_32l_h2560_64",
+      "bucket_tokens": 64,
+      "weight_source_sha256": "ef84d621ba9e0e16dcaeb3da1bba58dcb0ad314837915e8e81c2c4376dda3e99",
+      "weight_source_files": {
+        "config.json": "c7f7f7416997863d984010a7567bf1467108475d6982e132f99c067eb01e9a50",
+        "model.safetensors": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+        "tokenizer.json": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+      },
+      "vision_source": {
+        "available": true,
+        "state": "unloaded",
+        "format": "safetensors",
+        "file": "model.safetensors",
+        "sha256": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+        "source_dtype": "bf16-safetensors",
+        "architecture": "qwen3_5",
+        "projector_type": "qwen3vl_merger",
+        "profile": "cpu-fp32",
+        "compute_units": "cpu",
+        "execution": "accelerate-cblas-sgemm+scalar-fp32",
+        "blocks": 24,
+        "hidden": 1024,
+        "out_hidden": 2560,
+        "source_tensors": 297,
+        "weight_tensors": 297,
+        "weight_bytes_fp32": 1334056960,
+        "tensor_type_counts": {},
+        "detail": "Qwen3.5 vision tower (24 blocks, hidden=1024) + spatial merger 4096->4096->2560 present in read-only safetensors; CPU FP32 weights load lazily"
+      },
+      "index_signature_algorithm": "sha256",
+      "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+      "index_signature": "fba7b143b388102ac1a5459810dacfbd228548180a08587e592403cd3767941b",
+      "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-4b|dimensions=2560|normalization=bf16_prefix|weight_source_sha256=ef84d621ba9e0e16dcaeb3da1bba58dcb0ad314837915e8e81c2c4376dda3e99|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+      "index_signatures": {
+        "64": "d9057bf92ba8bb9a2ad3e0f26f08d3e0fd3b98fee92dff3952b188f7b78b27a3",
+        "128": "e6453901eebd65f2ad5643ead8492666c2b90980cc6ccc178d13eca055ae6eca",
+        "256": "814cc8aba8259684c4483c0bf8b76b8cb6b859f0d2d5f25ec26198347e0ac3cc",
+        "512": "bbac84dac387152f039a8ac7f8cbe7655e5c1639d1770ae6d6c3753e988ea604",
+        "1024": "2925feafcd6ab5381ca943550d2c3824b2f2e881fb08337b57ff2e19e48168ba",
+        "2560": "fba7b143b388102ac1a5459810dacfbd228548180a08587e592403cd3767941b"
+      }
+    },
+    "props_repeat_byte_identical": true,
+    "models_status": 200,
+    "models": {
+      "object": "list",
+      "data": [
+        {
+          "object": "model",
+          "id": "wemm-embedding-4b",
+          "model": "wemm-embedding-4b",
+          "alias": "",
+          "underlying_model": "wemm-embedding-4b",
+          "owned_by": "ghostane",
+          "context_length": 32768,
+          "max_context_length": 32768,
+          "allow_truncate": false,
+          "truncation_policy": "reject-overlong",
+          "modalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "modality_towers": {
+            "text": {
+              "available": true,
+              "loaded": true,
+              "state": "loaded"
+            },
+            "vision": {
+              "available": true,
+              "loaded": false,
+              "state": "unloaded"
+            },
+            "audio": {
+              "available": false,
+              "loaded": false,
+              "state": "unavailable"
+            }
+          },
+          "output_dimensions": 2560,
+          "mrl_dimensions": [
+            64,
+            128,
+            256,
+            512,
+            1024,
+            2560
+          ],
+          "normalization": "bf16_prefix",
+          "pooling": "last",
+          "pooling_normalization": "bf16_prefix",
+          "pooling_marker": "<embedding>",
+          "pooling_marker_token_id": 248077,
+          "profile": "ane-fp16+cpu-fp32",
+          "compute_units": "privateANE+CPU",
+          "requested_quant": "original",
+          "source_dtype": "bf16-safetensors",
+          "effective_profile": "ane-fp16+cpu-fp32",
+          "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+          "weight_precision": "fp16",
+          "activation_precision": "fp16",
+          "weight_quantization": "none",
+          "function": "wemm_ane_32l_h2560_64",
+          "bucket_tokens": 64,
+          "weight_source_sha256": "ef84d621ba9e0e16dcaeb3da1bba58dcb0ad314837915e8e81c2c4376dda3e99",
+          "weight_source_files": {
+            "config.json": "c7f7f7416997863d984010a7567bf1467108475d6982e132f99c067eb01e9a50",
+            "model.safetensors": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+            "tokenizer.json": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+          },
+          "vision_source": {
+            "available": true,
+            "state": "unloaded",
+            "format": "safetensors",
+            "file": "model.safetensors",
+            "sha256": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+            "source_dtype": "bf16-safetensors",
+            "architecture": "qwen3_5",
+            "projector_type": "qwen3vl_merger",
+            "profile": "cpu-fp32",
+            "compute_units": "cpu",
+            "execution": "accelerate-cblas-sgemm+scalar-fp32",
+            "blocks": 24,
+            "hidden": 1024,
+            "out_hidden": 2560,
+            "source_tensors": 297,
+            "weight_tensors": 297,
+            "weight_bytes_fp32": 1334056960,
+            "tensor_type_counts": {},
+            "detail": "Qwen3.5 vision tower (24 blocks, hidden=1024) + spatial merger 4096->4096->2560 present in read-only safetensors; CPU FP32 weights load lazily"
+          },
+          "index_signature_algorithm": "sha256",
+          "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+          "index_signature": "fba7b143b388102ac1a5459810dacfbd228548180a08587e592403cd3767941b",
+          "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-4b|dimensions=2560|normalization=bf16_prefix|weight_source_sha256=ef84d621ba9e0e16dcaeb3da1bba58dcb0ad314837915e8e81c2c4376dda3e99|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+          "index_signatures": {
+            "64": "d9057bf92ba8bb9a2ad3e0f26f08d3e0fd3b98fee92dff3952b188f7b78b27a3",
+            "128": "e6453901eebd65f2ad5643ead8492666c2b90980cc6ccc178d13eca055ae6eca",
+            "256": "814cc8aba8259684c4483c0bf8b76b8cb6b859f0d2d5f25ec26198347e0ac3cc",
+            "512": "bbac84dac387152f039a8ac7f8cbe7655e5c1639d1770ae6d6c3753e988ea604",
+            "1024": "2925feafcd6ab5381ca943550d2c3824b2f2e881fb08337b57ff2e19e48168ba",
+            "2560": "fba7b143b388102ac1a5459810dacfbd228548180a08587e592403cd3767941b"
+          }
+        }
+      ]
+    },
+    "props_after_video": {
+      "object": "model",
+      "id": "wemm-embedding-4b",
+      "model": "wemm-embedding-4b",
+      "alias": "",
+      "underlying_model": "wemm-embedding-4b",
+      "owned_by": "ghostane",
+      "context_length": 32768,
+      "max_context_length": 32768,
+      "allow_truncate": false,
+      "truncation_policy": "reject-overlong",
+      "modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "modality_towers": {
+        "text": {
+          "available": true,
+          "loaded": true,
+          "state": "loaded"
+        },
+        "vision": {
+          "available": true,
+          "loaded": true,
+          "state": "loaded"
+        },
+        "audio": {
+          "available": false,
+          "loaded": false,
+          "state": "unavailable"
+        }
+      },
+      "output_dimensions": 2560,
+      "mrl_dimensions": [
+        64,
+        128,
+        256,
+        512,
+        1024,
+        2560
+      ],
+      "normalization": "bf16_prefix",
+      "pooling": "last",
+      "pooling_normalization": "bf16_prefix",
+      "pooling_marker": "<embedding>",
+      "pooling_marker_token_id": 248077,
+      "profile": "ane-fp16+cpu-fp32",
+      "compute_units": "privateANE+CPU",
+      "requested_quant": "original",
+      "source_dtype": "bf16-safetensors",
+      "effective_profile": "ane-fp16+cpu-fp32",
+      "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+      "weight_precision": "fp16",
+      "activation_precision": "fp16",
+      "weight_quantization": "none",
+      "function": "wemm_ane_32l_h2560_64",
+      "bucket_tokens": 64,
+      "weight_source_sha256": "ef84d621ba9e0e16dcaeb3da1bba58dcb0ad314837915e8e81c2c4376dda3e99",
+      "weight_source_files": {
+        "config.json": "c7f7f7416997863d984010a7567bf1467108475d6982e132f99c067eb01e9a50",
+        "model.safetensors": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+        "tokenizer.json": "40e444c744512f423da4c8443c47c21e22ff76056ba4e9796a81c04c13a9daf0"
+      },
+      "vision_source": {
+        "available": true,
+        "state": "loaded",
+        "format": "safetensors",
+        "file": "model.safetensors",
+        "sha256": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+        "source_dtype": "bf16-safetensors",
+        "architecture": "qwen3_5",
+        "projector_type": "qwen3vl_merger",
+        "profile": "cpu-fp32",
+        "compute_units": "cpu",
+        "execution": "accelerate-cblas-sgemm+scalar-fp32",
+        "blocks": 24,
+        "hidden": 1024,
+        "out_hidden": 2560,
+        "source_tensors": 297,
+        "weight_tensors": 297,
+        "weight_bytes_fp32": 1334056960,
+        "tensor_type_counts": {},
+        "detail": "Qwen3.5 vision tower (24 blocks, hidden=1024) + spatial merger 4096->4096->2560 present in read-only safetensors; CPU FP32 weights load lazily"
+      },
+      "index_signature_algorithm": "sha256",
+      "index_signature_scheme": "GhostAneEmbed|index-signature-v1",
+      "index_signature": "fba7b143b388102ac1a5459810dacfbd228548180a08587e592403cd3767941b",
+      "index_signature_preimage": "GhostAneEmbed|index-signature-v1|model=wemm-embedding-4b|dimensions=2560|normalization=bf16_prefix|weight_source_sha256=ef84d621ba9e0e16dcaeb3da1bba58dcb0ad314837915e8e81c2c4376dda3e99|profile=ane-fp16+cpu-fp32|compute_units=privateANE+CPU",
+      "index_signatures": {
+        "64": "d9057bf92ba8bb9a2ad3e0f26f08d3e0fd3b98fee92dff3952b188f7b78b27a3",
+        "128": "e6453901eebd65f2ad5643ead8492666c2b90980cc6ccc178d13eca055ae6eca",
+        "256": "814cc8aba8259684c4483c0bf8b76b8cb6b859f0d2d5f25ec26198347e0ac3cc",
+        "512": "bbac84dac387152f039a8ac7f8cbe7655e5c1639d1770ae6d6c3753e988ea604",
+        "1024": "2925feafcd6ab5381ca943550d2c3824b2f2e881fb08337b57ff2e19e48168ba",
+        "2560": "fba7b143b388102ac1a5459810dacfbd228548180a08587e592403cd3767941b"
+      }
+    }
+  },
+  "text_only_before_video": {
+    "status": 200,
+    "sha256": "4b39118d04078434a70e5d2e5128569a329ef8d02002cebdb063b07662a95f2f"
+  },
+  "cases": [
+    {
+      "id": "video-mp4-only",
+      "mode": "video-only-mp4-h264-12source-4sampled",
+      "video": "video_gradient_12f_64x64.mp4",
+      "video_sha256": "8497f97ca5abe2ec21cc996fad3d73bcaa7455c1eb2c61f17ee868991a1ffbc2",
+      "source_total_frames": 12,
+      "source_fps": 6.0,
+      "sampled_frames": 4,
+      "frame_indices": [
+        0,
+        4,
+        7,
+        11
+      ],
+      "video_grid_thw": [
+        2,
+        24,
+        24
+      ],
+      "patches": 1152,
+      "resized_height": 384,
+      "resized_width": 384,
+      "video_tokens": 288,
+      "expected_tokens": 310,
+      "decoded_timestamps": [
+        0.3,
+        1.5
+      ],
+      "canonical_text": "<|video|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 2560,
+        "finite": true,
+        "l2_norm": 1.00002063698042,
+        "l2_norm_error": 2.0636980420096762e-05,
+        "cosine_vs_official_final_bf16_prefix": 0.9998507125186097,
+        "cosine_vs_official_final_fp32": 0.9998544002101667,
+        "max_abs_vs_official_final": 0.00146484375,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 310,
+          "total_tokens": 310
+        },
+        "expected_token_count": 310,
+        "expected_video_tokens": 288,
+        "expected_video_grid_thw": [
+          2,
+          24,
+          24
+        ],
+        "expected_frame_indices": [
+          0,
+          4,
+          7,
+          11
+        ],
+        "expected_frame_timestamps": [
+          0.3333333333333333,
+          1.5
+        ],
+        "expected_decoded_timestamps": [
+          0.3,
+          1.5
+        ],
+        "wall_ms": 7265.159083000981,
+        "server_log": {
+          "ane_trunk_prepared": {
+            "layers": 32,
+            "gdn": 24,
+            "full_attention": "8)",
+            "kernels": 116,
+            "profile": "ane-fp16+cpu-fp32",
+            "bucket": 64,
+            "output_dim": 2560,
+            "tokenizer_load_ms": 173.2,
+            "weight_prepare_ms": 11637.6,
+            "ane_compile_ms": 11822.4,
+            "ane_load_ms": 573.7,
+            "total_prepare_ms": 31522.0,
+            "peak_rss_mb": 6458.9,
+            "cache_hit": "false",
+            "cache_enabled": 1,
+            "cache_status": "miss_prepared",
+            "cache_key": "14553d2be6d1638c4e25540df3ca32c8699d9256a03dcebfaa56a3f1c4c5c733",
+            "cache_lookup_ms": 0.1,
+            "weights_hash_ms": 5513.2,
+            "cache_read_ms": 0.0,
+            "cache_write_ms": 1513.8,
+            "source_weights_sha256": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_storage": "fp16-row-major-ane-weight-file",
+            "weight_quantization": "none",
+            "cached_weight_bytes": 6571950080,
+            "fp16_equivalent_weight_bytes": 6571950080,
+            "weight_blob_reduction_ratio": 0.0,
+            "activation_calibration": "none",
+            "activation_quant_kernels": 0,
+            "ane_models": 116
+          },
+          "ane_quant": {
+            "requested_quant": "original",
+            "source_dtype": "bf16-safetensors",
+            "effective_profile": "ane-fp16+cpu-fp32",
+            "profile": "ane-fp16+cpu-fp32",
+            "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+            "weight_precision": "fp16",
+            "activation_precision": "fp16",
+            "weight_storage": "fp16-row-major-ane-weight-file",
+            "weight_quantization": "none",
+            "activation_calibration": "none"
+          },
+          "last_video_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "source_frames": 12,
+            "source_fps": 6.0,
+            "duration_s": 2.0,
+            "frame_indices": "[0,4,7,11]",
+            "sampled_frames": 4,
+            "padded_frames": 4,
+            "grid": "2x24x24",
+            "original": "64x64",
+            "resized": "384x384",
+            "patches": 1152,
+            "merged_tokens": 288,
+            "token_timestamps": "[0.3,1.5]",
+            "rendered_timestamps": "[0.3,1.5]",
+            "blocks": 24,
+            "decode_ms": 357.206,
+            "preprocess_ms": 3.672,
+            "patch_embed_ms": 2.572,
+            "position_embed_ms": 0.673,
+            "blocks_ms": 1875.657,
+            "merger_ms": 18.696,
+            "vision_forward_ms": 1897.598,
+            "vision_total_ms": 1901.269
+          },
+          "last_video_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=12 source_fps=6.000000 duration_s=2.0000 frame_indices=[0,4,7,11] sampled_frames=4 padded_frames=4 grid=2x24x24 original=64x64 resized=384x384 patches=1152 merged_tokens=288 token_timestamps=[0.3,1.5] rendered_timestamps=[0.3,1.5] blocks=24 decode_ms=357.206 preprocess_ms=3.672 patch_embed_ms=2.572 position_embed_ms=0.673 blocks_ms=1875.657 merger_ms=18.696 vision_forward_ms=1897.598 vision_total_ms=1901.269",
+          "last_video_request_ok": {
+            "tokens": 310,
+            "chunks": 5,
+            "video_tokens": 288,
+            "dim": 2560,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "vision_device": "cpu",
+            "vision_profile": "cpu-fp32",
+            "tokenize_ms": 0.412,
+            "decode_ms": 357.206,
+            "preprocess_ms": 3.672,
+            "vision_ms": 1898.001,
+            "ane_forward_ms": 3775.144,
+            "total_ms": 6034.746,
+            "ane_layers": 32,
+            "ane_kernels": 580,
+            "ane_eval_ms": 443.079,
+            "ane_pack_ms": 385.913,
+            "ane_unpack_ms": 620.956,
+            "cpu_aux_ms": 2311.526,
+            "embedding_lookup_ms": 1.418,
+            "final_norm_pool_ms": 0.106,
+            "other_ms": 12.146,
+            "peak_rss_mb": 8922.4,
+            "truncated": "false",
+            "original_tokens": 310,
+            "context_limit": 32768,
+            "text_tokens_dropped": 0,
+            "media_blocks": 3
+          },
+          "last_video_request_ok_raw": "tokens=310 chunks=5 video_tokens=288 dim=2560 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.412 decode_ms=357.206 preprocess_ms=3.672 vision_ms=1898.001 ane_forward_ms=3775.144 total_ms=6034.746 ane_layers=32 ane_kernels=580 ane_eval_ms=443.079 ane_pack_ms=385.913 ane_unpack_ms=620.956 cpu_aux_ms=2311.526 embedding_lookup_ms=1.418 final_norm_pool_ms=0.106 other_ms=12.146 peak_rss_mb=8922.4 truncated=false original_tokens=310 context_limit=32768 text_tokens_dropped=0 media_blocks=3",
+          "vision_tower_ready": {
+            "state": "lazy-loaded",
+            "function": "vision_280",
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute_units": "cpu",
+            "blocks": 24,
+            "weight_tensors": 297,
+            "weight_bytes_fp32": 1334056960,
+            "load_ms": 1224.3,
+            "peak_rss_mb": 8922.4,
+            "total_ms": 1228.5
+          }
+        },
+        "server_devices": {
+          "vision_device": "cpu",
+          "vision_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "vision_forward_fields_present": true
+        },
+        "sampled_frame_indices_match_expected": true,
+        "sampled_frames_match_expected": true,
+        "source_frames_match_expected": true,
+        "grid_match_expected": true,
+        "video_tokens_match_expected": true,
+        "token_timestamps_match_official": true,
+        "rendered_timestamps_match_official": true,
+        "request_video_tokens_match_expected": true,
+        "text_trunk_device_ane": true,
+        "vision_profile_cpu_fp32": true,
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 5175.427375001163,
+        "latency_ms": {
+          "samples": 3,
+          "min": 5251.02012500065,
+          "p50": 5547.823500000959,
+          "p95": 5563.670700001057,
+          "p99": 5565.079340001066,
+          "mean": 5454.758375000893,
+          "max": 5565.431500001068,
+          "single_stream_effective_rps": 0.18332617711959356
+        }
+      }
+    },
+    {
+      "id": "video-mp4-text-leading",
+      "mode": "flat-object-text-then-video",
+      "video": "video_gradient_12f_64x64.mp4",
+      "video_sha256": "8497f97ca5abe2ec21cc996fad3d73bcaa7455c1eb2c61f17ee868991a1ffbc2",
+      "source_total_frames": 12,
+      "source_fps": 6.0,
+      "sampled_frames": 4,
+      "frame_indices": [
+        0,
+        4,
+        7,
+        11
+      ],
+      "video_grid_thw": [
+        2,
+        24,
+        24
+      ],
+      "patches": 1152,
+      "resized_height": 384,
+      "resized_width": 384,
+      "video_tokens": 288,
+      "expected_tokens": 316,
+      "decoded_timestamps": [
+        0.3,
+        1.5
+      ],
+      "canonical_text": "a moving synthetic color gradient <|video|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 2560,
+        "finite": true,
+        "l2_norm": 1.0000279951128976,
+        "l2_norm_error": 2.7995112897638563e-05,
+        "cosine_vs_official_final_bf16_prefix": 0.9998211571431806,
+        "cosine_vs_official_final_fp32": 0.9998233222552927,
+        "max_abs_vs_official_final": 0.001556396483125,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 316,
+          "total_tokens": 316
+        },
+        "expected_token_count": 316,
+        "expected_video_tokens": 288,
+        "expected_video_grid_thw": [
+          2,
+          24,
+          24
+        ],
+        "expected_frame_indices": [
+          0,
+          4,
+          7,
+          11
+        ],
+        "expected_frame_timestamps": [
+          0.3333333333333333,
+          1.5
+        ],
+        "expected_decoded_timestamps": [
+          0.3,
+          1.5
+        ],
+        "wall_ms": 5256.1052500004735,
+        "server_log": {
+          "last_video_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "source_frames": 12,
+            "source_fps": 6.0,
+            "duration_s": 2.0,
+            "frame_indices": "[0,4,7,11]",
+            "sampled_frames": 4,
+            "padded_frames": 4,
+            "grid": "2x24x24",
+            "original": "64x64",
+            "resized": "384x384",
+            "patches": 1152,
+            "merged_tokens": 288,
+            "token_timestamps": "[0.3,1.5]",
+            "rendered_timestamps": "[0.3,1.5]",
+            "blocks": 24,
+            "decode_ms": 34.252,
+            "preprocess_ms": 2.496,
+            "patch_embed_ms": 2.502,
+            "position_embed_ms": 0.379,
+            "blocks_ms": 1944.426,
+            "merger_ms": 20.716,
+            "vision_forward_ms": 1968.023,
+            "vision_total_ms": 1970.519
+          },
+          "last_video_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=12 source_fps=6.000000 duration_s=2.0000 frame_indices=[0,4,7,11] sampled_frames=4 padded_frames=4 grid=2x24x24 original=64x64 resized=384x384 patches=1152 merged_tokens=288 token_timestamps=[0.3,1.5] rendered_timestamps=[0.3,1.5] blocks=24 decode_ms=34.252 preprocess_ms=2.496 patch_embed_ms=2.502 position_embed_ms=0.379 blocks_ms=1944.426 merger_ms=20.716 vision_forward_ms=1968.023 vision_total_ms=1970.519",
+          "last_video_request_ok": {
+            "tokens": 316,
+            "chunks": 5,
+            "video_tokens": 288,
+            "dim": 2560,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "vision_device": "cpu",
+            "vision_profile": "cpu-fp32",
+            "tokenize_ms": 0.529,
+            "decode_ms": 34.252,
+            "preprocess_ms": 2.496,
+            "vision_ms": 1968.387,
+            "ane_forward_ms": 3248.866,
+            "total_ms": 5254.56,
+            "ane_layers": 32,
+            "ane_kernels": 580,
+            "ane_eval_ms": 382.808,
+            "ane_pack_ms": 347.353,
+            "ane_unpack_ms": 529.724,
+            "cpu_aux_ms": 1980.389,
+            "embedding_lookup_ms": 1.078,
+            "final_norm_pool_ms": 0.116,
+            "other_ms": 7.398,
+            "peak_rss_mb": 8922.4,
+            "truncated": "false",
+            "original_tokens": 316,
+            "context_limit": 32768,
+            "text_tokens_dropped": 0,
+            "media_blocks": 3
+          },
+          "last_video_request_ok_raw": "tokens=316 chunks=5 video_tokens=288 dim=2560 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.529 decode_ms=34.252 preprocess_ms=2.496 vision_ms=1968.387 ane_forward_ms=3248.866 total_ms=5254.560 ane_layers=32 ane_kernels=580 ane_eval_ms=382.808 ane_pack_ms=347.353 ane_unpack_ms=529.724 cpu_aux_ms=1980.389 embedding_lookup_ms=1.078 final_norm_pool_ms=0.116 other_ms=7.398 peak_rss_mb=8922.4 truncated=false original_tokens=316 context_limit=32768 text_tokens_dropped=0 media_blocks=3"
+        },
+        "server_devices": {
+          "vision_device": "cpu",
+          "vision_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "vision_forward_fields_present": true
+        },
+        "sampled_frame_indices_match_expected": true,
+        "sampled_frames_match_expected": true,
+        "source_frames_match_expected": true,
+        "grid_match_expected": true,
+        "video_tokens_match_expected": true,
+        "token_timestamps_match_official": true,
+        "rendered_timestamps_match_official": true,
+        "request_video_tokens_match_expected": true,
+        "text_trunk_device_ane": true,
+        "vision_profile_cpu_fp32": true,
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 5652.1471249998285,
+        "latency_ms": {
+          "samples": 3,
+          "min": 4540.693500000998,
+          "p50": 4628.767332998905,
+          "p95": 4734.441957999843,
+          "p99": 4743.835257999926,
+          "mean": 4638.548138666617,
+          "max": 4746.183582999947,
+          "single_stream_effective_rps": 0.21558469807914013
+        }
+      }
+    },
+    {
+      "id": "video-mp4-array-video-then-text",
+      "mode": "ordered-array-video-first-then-text",
+      "video": "video_gradient_12f_64x64.mp4",
+      "video_sha256": "8497f97ca5abe2ec21cc996fad3d73bcaa7455c1eb2c61f17ee868991a1ffbc2",
+      "source_total_frames": 12,
+      "source_fps": 6.0,
+      "sampled_frames": 4,
+      "frame_indices": [
+        0,
+        4,
+        7,
+        11
+      ],
+      "video_grid_thw": [
+        2,
+        24,
+        24
+      ],
+      "patches": 1152,
+      "resized_height": 384,
+      "resized_width": 384,
+      "video_tokens": 288,
+      "expected_tokens": 315,
+      "decoded_timestamps": [
+        0.3,
+        1.5
+      ],
+      "canonical_text": "<|video|> a moving synthetic color gradient",
+      "metrics": {
+        "status": 200,
+        "dimensions": 2560,
+        "finite": true,
+        "l2_norm": 1.0000086311921061,
+        "l2_norm_error": 8.631192106145491e-06,
+        "cosine_vs_official_final_bf16_prefix": 0.999883601643444,
+        "cosine_vs_official_final_fp32": 0.9998861656400725,
+        "max_abs_vs_official_final": 0.0011596679725000003,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 315,
+          "total_tokens": 315
+        },
+        "expected_token_count": 315,
+        "expected_video_tokens": 288,
+        "expected_video_grid_thw": [
+          2,
+          24,
+          24
+        ],
+        "expected_frame_indices": [
+          0,
+          4,
+          7,
+          11
+        ],
+        "expected_frame_timestamps": [
+          0.3333333333333333,
+          1.5
+        ],
+        "expected_decoded_timestamps": [
+          0.3,
+          1.5
+        ],
+        "wall_ms": 4574.729709000167,
+        "server_log": {
+          "last_video_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "source_frames": 12,
+            "source_fps": 6.0,
+            "duration_s": 2.0,
+            "frame_indices": "[0,4,7,11]",
+            "sampled_frames": 4,
+            "padded_frames": 4,
+            "grid": "2x24x24",
+            "original": "64x64",
+            "resized": "384x384",
+            "patches": 1152,
+            "merged_tokens": 288,
+            "token_timestamps": "[0.3,1.5]",
+            "rendered_timestamps": "[0.3,1.5]",
+            "blocks": 24,
+            "decode_ms": 32.667,
+            "preprocess_ms": 2.368,
+            "patch_embed_ms": 4.167,
+            "position_embed_ms": 0.403,
+            "blocks_ms": 1618.257,
+            "merger_ms": 15.325,
+            "vision_forward_ms": 1638.152,
+            "vision_total_ms": 1640.52
+          },
+          "last_video_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=12 source_fps=6.000000 duration_s=2.0000 frame_indices=[0,4,7,11] sampled_frames=4 padded_frames=4 grid=2x24x24 original=64x64 resized=384x384 patches=1152 merged_tokens=288 token_timestamps=[0.3,1.5] rendered_timestamps=[0.3,1.5] blocks=24 decode_ms=32.667 preprocess_ms=2.368 patch_embed_ms=4.167 position_embed_ms=0.403 blocks_ms=1618.257 merger_ms=15.325 vision_forward_ms=1638.152 vision_total_ms=1640.520",
+          "last_video_request_ok": {
+            "tokens": 315,
+            "chunks": 5,
+            "video_tokens": 288,
+            "dim": 2560,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "vision_device": "cpu",
+            "vision_profile": "cpu-fp32",
+            "tokenize_ms": 0.105,
+            "decode_ms": 32.667,
+            "preprocess_ms": 2.368,
+            "vision_ms": 1638.423,
+            "ane_forward_ms": 2900.027,
+            "total_ms": 4573.608,
+            "ane_layers": 32,
+            "ane_kernels": 580,
+            "ane_eval_ms": 361.129,
+            "ane_pack_ms": 334.103,
+            "ane_unpack_ms": 496.545,
+            "cpu_aux_ms": 1704.433,
+            "embedding_lookup_ms": 0.348,
+            "final_norm_pool_ms": 0.1,
+            "other_ms": 3.369,
+            "peak_rss_mb": 8922.4,
+            "truncated": "false",
+            "original_tokens": 315,
+            "context_limit": 32768,
+            "text_tokens_dropped": 0,
+            "media_blocks": 3
+          },
+          "last_video_request_ok_raw": "tokens=315 chunks=5 video_tokens=288 dim=2560 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.105 decode_ms=32.667 preprocess_ms=2.368 vision_ms=1638.423 ane_forward_ms=2900.027 total_ms=4573.608 ane_layers=32 ane_kernels=580 ane_eval_ms=361.129 ane_pack_ms=334.103 ane_unpack_ms=496.545 cpu_aux_ms=1704.433 embedding_lookup_ms=0.348 final_norm_pool_ms=0.100 other_ms=3.369 peak_rss_mb=8922.4 truncated=false original_tokens=315 context_limit=32768 text_tokens_dropped=0 media_blocks=3"
+        },
+        "server_devices": {
+          "vision_device": "cpu",
+          "vision_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "vision_forward_fields_present": true
+        },
+        "sampled_frame_indices_match_expected": true,
+        "sampled_frames_match_expected": true,
+        "source_frames_match_expected": true,
+        "grid_match_expected": true,
+        "video_tokens_match_expected": true,
+        "token_timestamps_match_official": true,
+        "rendered_timestamps_match_official": true,
+        "request_video_tokens_match_expected": true,
+        "text_trunk_device_ane": true,
+        "vision_profile_cpu_fp32": true,
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 4650.8895000006305,
+        "latency_ms": {
+          "samples": 3,
+          "min": 4580.989208001483,
+          "p50": 4652.309791999869,
+          "p95": 4720.69456669924,
+          "p99": 4726.773213339184,
+          "mean": 4653.863958333507,
+          "max": 4728.29287499917,
+          "single_stream_effective_rps": 0.21487521099737691
+        }
+      }
+    },
+    {
+      "id": "video-mp4-explicit-middle",
+      "mode": "explicit-placeholder-middle",
+      "video": "video_gradient_12f_64x64.mp4",
+      "video_sha256": "8497f97ca5abe2ec21cc996fad3d73bcaa7455c1eb2c61f17ee868991a1ffbc2",
+      "source_total_frames": 12,
+      "source_fps": 6.0,
+      "sampled_frames": 4,
+      "frame_indices": [
+        0,
+        4,
+        7,
+        11
+      ],
+      "video_grid_thw": [
+        2,
+        24,
+        24
+      ],
+      "patches": 1152,
+      "resized_height": 384,
+      "resized_width": 384,
+      "video_tokens": 288,
+      "expected_tokens": 317,
+      "decoded_timestamps": [
+        0.3,
+        1.5
+      ],
+      "canonical_text": "before the clip <|video|> after the clip",
+      "metrics": {
+        "status": 200,
+        "dimensions": 2560,
+        "finite": true,
+        "l2_norm": 1.0000082928436584,
+        "l2_norm_error": 8.29284365844174e-06,
+        "cosine_vs_official_final_bf16_prefix": 0.9997411575362,
+        "cosine_vs_official_final_fp32": 0.9997447607406142,
+        "max_abs_vs_official_final": 0.001953125,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 317,
+          "total_tokens": 317
+        },
+        "expected_token_count": 317,
+        "expected_video_tokens": 288,
+        "expected_video_grid_thw": [
+          2,
+          24,
+          24
+        ],
+        "expected_frame_indices": [
+          0,
+          4,
+          7,
+          11
+        ],
+        "expected_frame_timestamps": [
+          0.3333333333333333,
+          1.5
+        ],
+        "expected_decoded_timestamps": [
+          0.3,
+          1.5
+        ],
+        "wall_ms": 4746.443500000169,
+        "server_log": {
+          "last_video_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "source_frames": 12,
+            "source_fps": 6.0,
+            "duration_s": 2.0,
+            "frame_indices": "[0,4,7,11]",
+            "sampled_frames": 4,
+            "padded_frames": 4,
+            "grid": "2x24x24",
+            "original": "64x64",
+            "resized": "384x384",
+            "patches": 1152,
+            "merged_tokens": 288,
+            "token_timestamps": "[0.3,1.5]",
+            "rendered_timestamps": "[0.3,1.5]",
+            "blocks": 24,
+            "decode_ms": 62.611,
+            "preprocess_ms": 2.258,
+            "patch_embed_ms": 1.938,
+            "position_embed_ms": 0.35,
+            "blocks_ms": 1715.104,
+            "merger_ms": 18.884,
+            "vision_forward_ms": 1736.276,
+            "vision_total_ms": 1738.534
+          },
+          "last_video_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=12 source_fps=6.000000 duration_s=2.0000 frame_indices=[0,4,7,11] sampled_frames=4 padded_frames=4 grid=2x24x24 original=64x64 resized=384x384 patches=1152 merged_tokens=288 token_timestamps=[0.3,1.5] rendered_timestamps=[0.3,1.5] blocks=24 decode_ms=62.611 preprocess_ms=2.258 patch_embed_ms=1.938 position_embed_ms=0.350 blocks_ms=1715.104 merger_ms=18.884 vision_forward_ms=1736.276 vision_total_ms=1738.534",
+          "last_video_request_ok": {
+            "tokens": 317,
+            "chunks": 5,
+            "video_tokens": 288,
+            "dim": 2560,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "vision_device": "cpu",
+            "vision_profile": "cpu-fp32",
+            "tokenize_ms": 0.192,
+            "decode_ms": 62.611,
+            "preprocess_ms": 2.258,
+            "vision_ms": 1736.555,
+            "ane_forward_ms": 2943.87,
+            "total_ms": 4745.505,
+            "ane_layers": 32,
+            "ane_kernels": 580,
+            "ane_eval_ms": 363.956,
+            "ane_pack_ms": 330.888,
+            "ane_unpack_ms": 493.203,
+            "cpu_aux_ms": 1747.902,
+            "embedding_lookup_ms": 3.648,
+            "final_norm_pool_ms": 0.101,
+            "other_ms": 4.172,
+            "peak_rss_mb": 8922.4,
+            "truncated": "false",
+            "original_tokens": 317,
+            "context_limit": 32768,
+            "text_tokens_dropped": 0,
+            "media_blocks": 3
+          },
+          "last_video_request_ok_raw": "tokens=317 chunks=5 video_tokens=288 dim=2560 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.192 decode_ms=62.611 preprocess_ms=2.258 vision_ms=1736.555 ane_forward_ms=2943.870 total_ms=4745.505 ane_layers=32 ane_kernels=580 ane_eval_ms=363.956 ane_pack_ms=330.888 ane_unpack_ms=493.203 cpu_aux_ms=1747.902 embedding_lookup_ms=3.648 final_norm_pool_ms=0.101 other_ms=4.172 peak_rss_mb=8922.4 truncated=false original_tokens=317 context_limit=32768 text_tokens_dropped=0 media_blocks=3"
+        },
+        "server_devices": {
+          "vision_device": "cpu",
+          "vision_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "vision_forward_fields_present": true
+        },
+        "sampled_frame_indices_match_expected": true,
+        "sampled_frames_match_expected": true,
+        "source_frames_match_expected": true,
+        "grid_match_expected": true,
+        "video_tokens_match_expected": true,
+        "token_timestamps_match_official": true,
+        "rendered_timestamps_match_official": true,
+        "request_video_tokens_match_expected": true,
+        "text_trunk_device_ane": true,
+        "vision_profile_cpu_fp32": true,
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 4440.243792001638,
+        "latency_ms": {
+          "samples": 3,
+          "min": 4559.586542000034,
+          "p50": 4620.132832998934,
+          "p95": 4676.218358900951,
+          "p99": 4681.20373898113,
+          "mean": 4620.723153000047,
+          "max": 4682.450084001175,
+          "single_stream_effective_rps": 0.21641634153103087
+        }
+      }
+    },
+    {
+      "id": "video-audio-track-visual-only",
+      "mode": "muxed-aac-audio-track-visual-path-only",
+      "video": "video_audio_track_12f_64x64.mp4",
+      "video_sha256": "cf99e0df6b9db636fcf8150f7ced62743dcf56aef7b4d3a4fc7ea852433508ac",
+      "source_total_frames": 12,
+      "source_fps": 6.0,
+      "sampled_frames": 4,
+      "frame_indices": [
+        0,
+        4,
+        7,
+        11
+      ],
+      "video_grid_thw": [
+        2,
+        24,
+        24
+      ],
+      "patches": 1152,
+      "resized_height": 384,
+      "resized_width": 384,
+      "video_tokens": 288,
+      "expected_tokens": 310,
+      "decoded_timestamps": [
+        0.3,
+        1.5
+      ],
+      "canonical_text": "<|video|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 2560,
+        "finite": true,
+        "l2_norm": 1.00002063698042,
+        "l2_norm_error": 2.0636980420096762e-05,
+        "cosine_vs_official_final_bf16_prefix": 0.9998507125186097,
+        "cosine_vs_official_final_fp32": 0.9998544002101667,
+        "max_abs_vs_official_final": 0.00146484375,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 310,
+          "total_tokens": 310
+        },
+        "expected_token_count": 310,
+        "expected_video_tokens": 288,
+        "expected_video_grid_thw": [
+          2,
+          24,
+          24
+        ],
+        "expected_frame_indices": [
+          0,
+          4,
+          7,
+          11
+        ],
+        "expected_frame_timestamps": [
+          0.3333333333333333,
+          1.5
+        ],
+        "expected_decoded_timestamps": [
+          0.3,
+          1.5
+        ],
+        "wall_ms": 4514.939833999961,
+        "server_log": {
+          "last_video_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "source_frames": 12,
+            "source_fps": 6.0,
+            "duration_s": 2.0,
+            "frame_indices": "[0,4,7,11]",
+            "sampled_frames": 4,
+            "padded_frames": 4,
+            "grid": "2x24x24",
+            "original": "64x64",
+            "resized": "384x384",
+            "patches": 1152,
+            "merged_tokens": 288,
+            "token_timestamps": "[0.3,1.5]",
+            "rendered_timestamps": "[0.3,1.5]",
+            "blocks": 24,
+            "decode_ms": 82.597,
+            "preprocess_ms": 2.62,
+            "patch_embed_ms": 2.562,
+            "position_embed_ms": 0.36,
+            "blocks_ms": 1549.879,
+            "merger_ms": 13.477,
+            "vision_forward_ms": 1566.277,
+            "vision_total_ms": 1568.897
+          },
+          "last_video_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=12 source_fps=6.000000 duration_s=2.0000 frame_indices=[0,4,7,11] sampled_frames=4 padded_frames=4 grid=2x24x24 original=64x64 resized=384x384 patches=1152 merged_tokens=288 token_timestamps=[0.3,1.5] rendered_timestamps=[0.3,1.5] blocks=24 decode_ms=82.597 preprocess_ms=2.620 patch_embed_ms=2.562 position_embed_ms=0.360 blocks_ms=1549.879 merger_ms=13.477 vision_forward_ms=1566.277 vision_total_ms=1568.897",
+          "last_video_request_ok": {
+            "tokens": 310,
+            "chunks": 5,
+            "video_tokens": 288,
+            "dim": 2560,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "vision_device": "cpu",
+            "vision_profile": "cpu-fp32",
+            "tokenize_ms": 0.077,
+            "decode_ms": 82.597,
+            "preprocess_ms": 2.62,
+            "vision_ms": 1566.549,
+            "ane_forward_ms": 2862.102,
+            "total_ms": 4513.961,
+            "ane_layers": 32,
+            "ane_kernels": 580,
+            "ane_eval_ms": 373.072,
+            "ane_pack_ms": 329.895,
+            "ane_unpack_ms": 492.158,
+            "cpu_aux_ms": 1662.594,
+            "embedding_lookup_ms": 0.13,
+            "final_norm_pool_ms": 0.089,
+            "other_ms": 4.164,
+            "peak_rss_mb": 8922.4,
+            "truncated": "false",
+            "original_tokens": 310,
+            "context_limit": 32768,
+            "text_tokens_dropped": 0,
+            "media_blocks": 3
+          },
+          "last_video_request_ok_raw": "tokens=310 chunks=5 video_tokens=288 dim=2560 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.077 decode_ms=82.597 preprocess_ms=2.620 vision_ms=1566.549 ane_forward_ms=2862.102 total_ms=4513.961 ane_layers=32 ane_kernels=580 ane_eval_ms=373.072 ane_pack_ms=329.895 ane_unpack_ms=492.158 cpu_aux_ms=1662.594 embedding_lookup_ms=0.130 final_norm_pool_ms=0.089 other_ms=4.164 peak_rss_mb=8922.4 truncated=false original_tokens=310 context_limit=32768 text_tokens_dropped=0 media_blocks=3"
+        },
+        "server_devices": {
+          "vision_device": "cpu",
+          "vision_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "vision_forward_fields_present": true
+        },
+        "sampled_frame_indices_match_expected": true,
+        "sampled_frames_match_expected": true,
+        "source_frames_match_expected": true,
+        "grid_match_expected": true,
+        "video_tokens_match_expected": true,
+        "token_timestamps_match_official": true,
+        "rendered_timestamps_match_official": true,
+        "request_video_tokens_match_expected": true,
+        "text_trunk_device_ane": true,
+        "vision_profile_cpu_fp32": true,
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 4595.90420800123,
+        "latency_ms": {
+          "samples": 3,
+          "min": 4538.5569160007435,
+          "p50": 4623.389667000083,
+          "p95": 4634.466716699899,
+          "p99": 4635.451343339882,
+          "mean": 4599.214694333568,
+          "max": 4635.697499999878,
+          "single_stream_effective_rps": 0.21742842342890478
+        }
+      }
+    },
+    {
+      "id": "video-mov-prores-resize",
+      "mode": "mov-prores-96x64-upscale-320x448",
+      "video": "video_resize_10f_96x64.mov",
+      "video_sha256": "f17c6bf30ca575041c748b76e6098492e09846a504b091ca0a8853edb883d11d",
+      "source_total_frames": 10,
+      "source_fps": 5.0,
+      "sampled_frames": 4,
+      "frame_indices": [
+        0,
+        3,
+        6,
+        9
+      ],
+      "video_grid_thw": [
+        2,
+        20,
+        28
+      ],
+      "patches": 1120,
+      "resized_height": 320,
+      "resized_width": 448,
+      "video_tokens": 280,
+      "expected_tokens": 302,
+      "decoded_timestamps": [
+        0.3,
+        1.5
+      ],
+      "canonical_text": "<|video|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 2560,
+        "finite": true,
+        "l2_norm": 1.0000593886463554,
+        "l2_norm_error": 5.938864635535168e-05,
+        "cosine_vs_official_final_bf16_prefix": 0.9995785903277469,
+        "cosine_vs_official_final_fp32": 0.9995834930373314,
+        "max_abs_vs_official_final": 0.0020751953625000007,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 302,
+          "total_tokens": 302
+        },
+        "expected_token_count": 302,
+        "expected_video_tokens": 280,
+        "expected_video_grid_thw": [
+          2,
+          20,
+          28
+        ],
+        "expected_frame_indices": [
+          0,
+          3,
+          6,
+          9
+        ],
+        "expected_frame_timestamps": [
+          0.3,
+          1.5
+        ],
+        "expected_decoded_timestamps": [
+          0.3,
+          1.5
+        ],
+        "wall_ms": 4204.762332999962,
+        "server_log": {
+          "last_video_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "source_frames": 10,
+            "source_fps": 5.0,
+            "duration_s": 2.0,
+            "frame_indices": "[0,3,6,9]",
+            "sampled_frames": 4,
+            "padded_frames": 4,
+            "grid": "2x20x28",
+            "original": "96x64",
+            "resized": "448x320",
+            "patches": 1120,
+            "merged_tokens": 280,
+            "token_timestamps": "[0.3,1.5]",
+            "rendered_timestamps": "[0.3,1.5]",
+            "blocks": 24,
+            "decode_ms": 62.172,
+            "preprocess_ms": 2.027,
+            "patch_embed_ms": 1.824,
+            "position_embed_ms": 0.381,
+            "blocks_ms": 1458.863,
+            "merger_ms": 11.518,
+            "vision_forward_ms": 1472.586,
+            "vision_total_ms": 1474.613
+          },
+          "last_video_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=10 source_fps=5.000000 duration_s=2.0000 frame_indices=[0,3,6,9] sampled_frames=4 padded_frames=4 grid=2x20x28 original=96x64 resized=448x320 patches=1120 merged_tokens=280 token_timestamps=[0.3,1.5] rendered_timestamps=[0.3,1.5] blocks=24 decode_ms=62.172 preprocess_ms=2.027 patch_embed_ms=1.824 position_embed_ms=0.381 blocks_ms=1458.863 merger_ms=11.518 vision_forward_ms=1472.586 vision_total_ms=1474.613",
+          "last_video_request_ok": {
+            "tokens": 302,
+            "chunks": 5,
+            "video_tokens": 280,
+            "dim": 2560,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "vision_device": "cpu",
+            "vision_profile": "cpu-fp32",
+            "tokenize_ms": 0.053,
+            "decode_ms": 62.172,
+            "preprocess_ms": 2.027,
+            "vision_ms": 1472.844,
+            "ane_forward_ms": 2666.774,
+            "total_ms": 4203.883,
+            "ane_layers": 32,
+            "ane_kernels": 580,
+            "ane_eval_ms": 342.419,
+            "ane_pack_ms": 315.919,
+            "ane_unpack_ms": 451.54,
+            "cpu_aux_ms": 1552.958,
+            "embedding_lookup_ms": 0.099,
+            "final_norm_pool_ms": 0.076,
+            "other_ms": 3.763,
+            "peak_rss_mb": 8922.4,
+            "truncated": "false",
+            "original_tokens": 302,
+            "context_limit": 32768,
+            "text_tokens_dropped": 0,
+            "media_blocks": 3
+          },
+          "last_video_request_ok_raw": "tokens=302 chunks=5 video_tokens=280 dim=2560 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.053 decode_ms=62.172 preprocess_ms=2.027 vision_ms=1472.844 ane_forward_ms=2666.774 total_ms=4203.883 ane_layers=32 ane_kernels=580 ane_eval_ms=342.419 ane_pack_ms=315.919 ane_unpack_ms=451.540 cpu_aux_ms=1552.958 embedding_lookup_ms=0.099 final_norm_pool_ms=0.076 other_ms=3.763 peak_rss_mb=8922.4 truncated=false original_tokens=302 context_limit=32768 text_tokens_dropped=0 media_blocks=3"
+        },
+        "server_devices": {
+          "vision_device": "cpu",
+          "vision_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "vision_forward_fields_present": true
+        },
+        "sampled_frame_indices_match_expected": true,
+        "sampled_frames_match_expected": true,
+        "source_frames_match_expected": true,
+        "grid_match_expected": true,
+        "video_tokens_match_expected": true,
+        "token_timestamps_match_official": true,
+        "rendered_timestamps_match_official": true,
+        "request_video_tokens_match_expected": true,
+        "text_trunk_device_ane": true,
+        "vision_profile_cpu_fp32": true,
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 4164.594541998667,
+        "latency_ms": {
+          "samples": 3,
+          "min": 4126.112583000577,
+          "p50": 4128.224125000997,
+          "p95": 4303.742087199862,
+          "p99": 4319.343683839761,
+          "mean": 4192.52693033377,
+          "max": 4323.244082999736,
+          "single_stream_effective_rps": 0.2385196366336493
+        }
+      }
+    },
+    {
+      "id": "video-tiny-two-frames",
+      "mode": "3-source-frames-clamped-to-2-sampled-grid-t1",
+      "video": "video_tiny_3f_64x64.mp4",
+      "video_sha256": "948af991574d5433569565631475d8499203df3a1ff422629c43d469cd361091",
+      "source_total_frames": 3,
+      "source_fps": 24.0,
+      "sampled_frames": 2,
+      "frame_indices": [
+        0,
+        2
+      ],
+      "video_grid_thw": [
+        1,
+        24,
+        24
+      ],
+      "patches": 576,
+      "resized_height": 384,
+      "resized_width": 384,
+      "video_tokens": 144,
+      "expected_tokens": 158,
+      "decoded_timestamps": [
+        0.0
+      ],
+      "canonical_text": "<|video|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 2560,
+        "finite": true,
+        "l2_norm": 1.0000063725578536,
+        "l2_norm_error": 6.372557853628891e-06,
+        "cosine_vs_official_final_bf16_prefix": 0.999837301894096,
+        "cosine_vs_official_final_fp32": 0.9998400156984428,
+        "max_abs_vs_official_final": 0.0015869141125000007,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 158,
+          "total_tokens": 158
+        },
+        "expected_token_count": 158,
+        "expected_video_tokens": 144,
+        "expected_video_grid_thw": [
+          1,
+          24,
+          24
+        ],
+        "expected_frame_indices": [
+          0,
+          2
+        ],
+        "expected_frame_timestamps": [
+          0.041666666666666664
+        ],
+        "expected_decoded_timestamps": [
+          0.0
+        ],
+        "wall_ms": 2506.467082999734,
+        "server_log": {
+          "last_video_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "source_frames": 3,
+            "source_fps": 24.0,
+            "duration_s": 0.125,
+            "frame_indices": "[0,2]",
+            "sampled_frames": 2,
+            "padded_frames": 2,
+            "grid": "1x24x24",
+            "original": "64x64",
+            "resized": "384x384",
+            "patches": 576,
+            "merged_tokens": 144,
+            "token_timestamps": "[0.0]",
+            "rendered_timestamps": "[0.0]",
+            "blocks": 24,
+            "decode_ms": 72.363,
+            "preprocess_ms": 1.203,
+            "patch_embed_ms": 1.158,
+            "position_embed_ms": 0.306,
+            "blocks_ms": 806.659,
+            "merger_ms": 8.411,
+            "vision_forward_ms": 816.534,
+            "vision_total_ms": 817.737
+          },
+          "last_video_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=3 source_fps=24.000000 duration_s=0.1250 frame_indices=[0,2] sampled_frames=2 padded_frames=2 grid=1x24x24 original=64x64 resized=384x384 patches=576 merged_tokens=144 token_timestamps=[0.0] rendered_timestamps=[0.0] blocks=24 decode_ms=72.363 preprocess_ms=1.203 patch_embed_ms=1.158 position_embed_ms=0.306 blocks_ms=806.659 merger_ms=8.411 vision_forward_ms=816.534 vision_total_ms=817.737",
+          "last_video_request_ok": {
+            "tokens": 158,
+            "chunks": 3,
+            "video_tokens": 144,
+            "dim": 2560,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "vision_device": "cpu",
+            "vision_profile": "cpu-fp32",
+            "tokenize_ms": 0.042,
+            "decode_ms": 72.363,
+            "preprocess_ms": 1.203,
+            "vision_ms": 816.68,
+            "ane_forward_ms": 1615.141,
+            "total_ms": 2505.453,
+            "ane_layers": 32,
+            "ane_kernels": 348,
+            "ane_eval_ms": 240.848,
+            "ane_pack_ms": 178.663,
+            "ane_unpack_ms": 272.941,
+            "cpu_aux_ms": 919.529,
+            "embedding_lookup_ms": 0.114,
+            "final_norm_pool_ms": 0.052,
+            "other_ms": 2.995,
+            "peak_rss_mb": 8922.4,
+            "truncated": "false",
+            "original_tokens": 158,
+            "context_limit": 32768,
+            "text_tokens_dropped": 0,
+            "media_blocks": 2
+          },
+          "last_video_request_ok_raw": "tokens=158 chunks=3 video_tokens=144 dim=2560 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.042 decode_ms=72.363 preprocess_ms=1.203 vision_ms=816.680 ane_forward_ms=1615.141 total_ms=2505.453 ane_layers=32 ane_kernels=348 ane_eval_ms=240.848 ane_pack_ms=178.663 ane_unpack_ms=272.941 cpu_aux_ms=919.529 embedding_lookup_ms=0.114 final_norm_pool_ms=0.052 other_ms=2.995 peak_rss_mb=8922.4 truncated=false original_tokens=158 context_limit=32768 text_tokens_dropped=0 media_blocks=2"
+        },
+        "server_devices": {
+          "vision_device": "cpu",
+          "vision_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "vision_forward_fields_present": true
+        },
+        "sampled_frame_indices_match_expected": true,
+        "sampled_frames_match_expected": true,
+        "source_frames_match_expected": true,
+        "grid_match_expected": true,
+        "video_tokens_match_expected": true,
+        "token_timestamps_match_official": true,
+        "rendered_timestamps_match_official": true,
+        "request_video_tokens_match_expected": true,
+        "text_trunk_device_ane": true,
+        "vision_profile_cpu_fp32": true,
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 2434.669333000784,
+        "latency_ms": {
+          "samples": 3,
+          "min": 2444.8937500001193,
+          "p50": 2452.2643339987553,
+          "p95": 2468.680145899816,
+          "p99": 2470.1393291799104,
+          "mean": 2455.8874029996027,
+          "max": 2470.504124999934,
+          "single_stream_effective_rps": 0.40718479144386155
+        }
+      }
+    },
+    {
+      "id": "video-24frames-2048-bracket",
+      "mode": "96-source-frames-8fps-24-sampled-2048-token-bracket",
+      "video": "video_24f_96source_64x64.mp4",
+      "video_sha256": "554a16dd7119f8f17ed388e5e376ab9b47e9bf333372da8a233d6b6875ae8fb9",
+      "source_total_frames": 96,
+      "source_fps": 8.0,
+      "sampled_frames": 24,
+      "frame_indices": [
+        0,
+        4,
+        8,
+        12,
+        17,
+        21,
+        25,
+        29,
+        33,
+        37,
+        41,
+        45,
+        50,
+        54,
+        58,
+        62,
+        66,
+        70,
+        74,
+        78,
+        83,
+        87,
+        91,
+        95
+      ],
+      "video_grid_thw": [
+        12,
+        24,
+        24
+      ],
+      "patches": 6912,
+      "resized_height": 384,
+      "resized_width": 384,
+      "video_tokens": 1728,
+      "expected_tokens": 1832,
+      "decoded_timestamps": [
+        0.2,
+        1.2,
+        2.4,
+        3.4,
+        4.4,
+        5.4,
+        6.5,
+        7.5,
+        8.5,
+        9.5,
+        10.6,
+        11.6
+      ],
+      "canonical_text": "<|video|>",
+      "metrics": {
+        "status": 200,
+        "dimensions": 2560,
+        "finite": true,
+        "l2_norm": 1.0000779087724092,
+        "l2_norm_error": 7.790877240920757e-05,
+        "cosine_vs_official_final_bf16_prefix": 0.9998644927895649,
+        "cosine_vs_official_final_fp32": 0.9998680910068533,
+        "max_abs_vs_official_final": 0.0012207031749999972,
+        "cosine_threshold": 0.999,
+        "passed": true,
+        "usage": {
+          "prompt_tokens": 1832,
+          "total_tokens": 1832
+        },
+        "expected_token_count": 1832,
+        "expected_video_tokens": 1728,
+        "expected_video_grid_thw": [
+          12,
+          24,
+          24
+        ],
+        "expected_frame_indices": [
+          0,
+          4,
+          8,
+          12,
+          17,
+          21,
+          25,
+          29,
+          33,
+          37,
+          41,
+          45,
+          50,
+          54,
+          58,
+          62,
+          66,
+          70,
+          74,
+          78,
+          83,
+          87,
+          91,
+          95
+        ],
+        "expected_frame_timestamps": [
+          0.25,
+          1.25,
+          2.375,
+          3.375,
+          4.375,
+          5.375,
+          6.5,
+          7.5,
+          8.5,
+          9.5,
+          10.625,
+          11.625
+        ],
+        "expected_decoded_timestamps": [
+          0.2,
+          1.2,
+          2.4,
+          3.4,
+          4.4,
+          5.4,
+          6.5,
+          7.5,
+          8.5,
+          9.5,
+          10.6,
+          11.6
+        ],
+        "wall_ms": 32662.179999999353,
+        "server_log": {
+          "last_video_ok": {
+            "device": "cpu",
+            "profile": "cpu-fp32",
+            "compute": "accelerate-cblas-sgemm+scalar-fp32",
+            "source_frames": 96,
+            "source_fps": 8.0,
+            "duration_s": 12.0,
+            "frame_indices": "[0,4,8,12,17,21,25,29,33,37,41,45,50,54,58,62,66,70,74,78,83,87,91,95]",
+            "sampled_frames": 24,
+            "padded_frames": 24,
+            "grid": "12x24x24",
+            "original": "64x64",
+            "resized": "384x384",
+            "patches": 6912,
+            "merged_tokens": 1728,
+            "token_timestamps": "[0.2,1.2,2.4,3.4,4.4,5.4,6.5,7.5,8.5,9.5,10.6,11.6]",
+            "rendered_timestamps": "[0.2,1.2,2.4,3.4,4.4,5.4,6.5,7.5,8.5,9.5,10.6,11.6]",
+            "blocks": 24,
+            "decode_ms": 584.499,
+            "preprocess_ms": 25.747,
+            "patch_embed_ms": 19.455,
+            "position_embed_ms": 1.16,
+            "blocks_ms": 10154.217,
+            "merger_ms": 113.952,
+            "vision_forward_ms": 10288.784,
+            "vision_total_ms": 10314.53
+          },
+          "last_video_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=96 source_fps=8.000000 duration_s=12.0000 frame_indices=[0,4,8,12,17,21,25,29,33,37,41,45,50,54,58,62,66,70,74,78,83,87,91,95] sampled_frames=24 padded_frames=24 grid=12x24x24 original=64x64 resized=384x384 patches=6912 merged_tokens=1728 token_timestamps=[0.2,1.2,2.4,3.4,4.4,5.4,6.5,7.5,8.5,9.5,10.6,11.6] rendered_timestamps=[0.2,1.2,2.4,3.4,4.4,5.4,6.5,7.5,8.5,9.5,10.6,11.6] blocks=24 decode_ms=584.499 preprocess_ms=25.747 patch_embed_ms=19.455 position_embed_ms=1.160 blocks_ms=10154.217 merger_ms=113.952 vision_forward_ms=10288.784 vision_total_ms=10314.530",
+          "last_video_request_ok": {
+            "tokens": 1832,
+            "chunks": 29,
+            "video_tokens": 1728,
+            "dim": 2560,
+            "text_trunk_device": "privateANE+CPU",
+            "text_profile": "ane-fp16+cpu-fp32",
+            "vision_device": "cpu",
+            "vision_profile": "cpu-fp32",
+            "tokenize_ms": 0.231,
+            "decode_ms": 584.499,
+            "preprocess_ms": 25.747,
+            "vision_ms": 10290.486,
+            "ane_forward_ms": 21759.53,
+            "total_ms": 32660.579,
+            "ane_layers": 32,
+            "ane_kernels": 3364,
+            "ane_eval_ms": 2691.501,
+            "ane_pack_ms": 2360.665,
+            "ane_unpack_ms": 3569.043,
+            "cpu_aux_ms": 13096.529,
+            "embedding_lookup_ms": 1.241,
+            "final_norm_pool_ms": 0.08,
+            "other_ms": 40.47,
+            "peak_rss_mb": 8922.4,
+            "truncated": "false",
+            "original_tokens": 1832,
+            "context_limit": 32768,
+            "text_tokens_dropped": 0,
+            "media_blocks": 13
+          },
+          "last_video_request_ok_raw": "tokens=1832 chunks=29 video_tokens=1728 dim=2560 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.231 decode_ms=584.499 preprocess_ms=25.747 vision_ms=10290.486 ane_forward_ms=21759.530 total_ms=32660.579 ane_layers=32 ane_kernels=3364 ane_eval_ms=2691.501 ane_pack_ms=2360.665 ane_unpack_ms=3569.043 cpu_aux_ms=13096.529 embedding_lookup_ms=1.241 final_norm_pool_ms=0.080 other_ms=40.470 peak_rss_mb=8922.4 truncated=false original_tokens=1832 context_limit=32768 text_tokens_dropped=0 media_blocks=13"
+        },
+        "server_devices": {
+          "vision_device": "cpu",
+          "vision_profile": "cpu-fp32",
+          "text_trunk_device": "privateANE+CPU",
+          "text_profile": "ane-fp16+cpu-fp32",
+          "vision_forward_fields_present": true
+        },
+        "sampled_frame_indices_match_expected": true,
+        "sampled_frames_match_expected": true,
+        "source_frames_match_expected": true,
+        "grid_match_expected": true,
+        "video_tokens_match_expected": true,
+        "token_timestamps_match_official": true,
+        "rendered_timestamps_match_official": true,
+        "request_video_tokens_match_expected": true,
+        "text_trunk_device_ane": true,
+        "vision_profile_cpu_fp32": true,
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 37052.38299999837,
+        "latency_ms": {
+          "samples": 1,
+          "min": 34136.5057919993,
+          "p50": 34136.5057919993,
+          "p95": 34136.5057919993,
+          "p99": 34136.5057919993,
+          "mean": 34136.5057919993,
+          "max": 34136.5057919993,
+          "single_stream_effective_rps": 0.02929415230994069
+        }
+      }
+    }
+  ],
+  "image_cases": [
+    {
+      "id": "image-square-only",
+      "mode": "image-only",
+      "image": "square_gradient_96x96.png",
+      "image_sha256": "4cfc5447a0517f850a5b04f7e3dfcdf1a11c8aed0b750f85afe6b72f2208023c",
+      "image_grid_thw": [
+        1,
+        16,
+        16
+      ],
+      "expected_tokens": 70,
+      "metrics": {
+        "status": 200,
+        "dimensions": 2560,
+        "finite": true,
+        "l2_norm": 0.999846876989585,
+        "l2_norm_error": 0.00015312301041503495,
+        "cosine_vs_official_final_bf16_prefix": 0.9999551327761161,
+        "cosine_vs_official_final_fp32": 0.999957480986784,
+        "max_abs_vs_official_final": 0.0007324219249999972,
+        "cosine_threshold": 0.999,
+        "usage": {
+          "prompt_tokens": 70,
+          "total_tokens": 70
+        },
+        "expected_token_count": 70,
+        "wall_ms": 1451.7765829987184,
+        "passed": true,
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 1200.5634999986796,
+        "latency_ms": {
+          "samples": 3,
+          "min": 1095.3334580008232,
+          "p50": 1106.7080829998304,
+          "p95": 1120.790083299471,
+          "p99": 1122.041816659439,
+          "mean": 1108.1320970000281,
+          "max": 1122.354749999431,
+          "single_stream_effective_rps": 0.9024194883509223
+        }
+      }
+    },
+    {
+      "id": "image-wide-text-appended",
+      "mode": "joint-text-then-image",
+      "image": "wide_landscape_640x240.png",
+      "image_sha256": "d1ea123cd4f6f01be7034fe8de34164a43fdd6b2d61d6f44f1201b5f04fb6c51",
+      "image_grid_thw": [
+        1,
+        16,
+        40
+      ],
+      "expected_tokens": 177,
+      "metrics": {
+        "status": 200,
+        "dimensions": 2560,
+        "finite": true,
+        "l2_norm": 1.0000069213613243,
+        "l2_norm_error": 6.921361324296882e-06,
+        "cosine_vs_official_final_bf16_prefix": 0.9998730321368632,
+        "cosine_vs_official_final_fp32": 0.9998747847367815,
+        "max_abs_vs_official_final": 0.00109863281125,
+        "cosine_threshold": 0.999,
+        "usage": {
+          "prompt_tokens": 177,
+          "total_tokens": 177
+        },
+        "expected_token_count": 177,
+        "wall_ms": 2720.967291999841,
+        "passed": true,
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 2730.804917000569,
+        "latency_ms": {
+          "samples": 3,
+          "min": 2679.8482920003153,
+          "p50": 2747.6467910000792,
+          "p95": 2830.432616899452,
+          "p99": 2837.7913569793964,
+          "mean": 2755.708708333259,
+          "max": 2839.6310419993824,
+          "single_stream_effective_rps": 0.36288305689785044
+        }
+      }
+    },
+    {
+      "id": "image-portrait-array-first",
+      "mode": "joint-image-then-text",
+      "image": "portrait_shapes_180x480.png",
+      "image_sha256": "5832c3272f75cb16c5519256a89677abbf2bca73a1cc6a45df25aeb7f44486c3",
+      "image_grid_thw": [
+        1,
+        30,
+        12
+      ],
+      "expected_tokens": 102,
+      "metrics": {
+        "status": 200,
+        "dimensions": 2560,
+        "finite": true,
+        "l2_norm": 1.0000579275193766,
+        "l2_norm_error": 5.792751937661045e-05,
+        "cosine_vs_official_final_bf16_prefix": 0.9998565743763159,
+        "cosine_vs_official_final_fp32": 0.9998601333672383,
+        "max_abs_vs_official_final": 0.00128173828,
+        "cosine_threshold": 0.999,
+        "usage": {
+          "prompt_tokens": 102,
+          "total_tokens": 102
+        },
+        "expected_token_count": 102,
+        "wall_ms": 1480.983916999321,
+        "passed": true,
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 1519.5878750000702,
+        "latency_ms": {
+          "samples": 3,
+          "min": 1517.595084000277,
+          "p50": 1530.4657500000758,
+          "p95": 1535.3023878007662,
+          "p99": 1535.7323111608275,
+          "mean": 1527.9668753337319,
+          "max": 1535.8397920008429,
+          "single_stream_effective_rps": 0.6544644495526674
+        }
+      }
+    },
+    {
+      "id": "image-asymmetric-explicit-middle",
+      "mode": "joint-explicit-middle",
+      "image": "asymmetric_333x197.png",
+      "image_sha256": "9dcbb91f88b2da06bb7106c29ba804f206c95196fa3f1fe60c43d46add12566a",
+      "image_grid_thw": [
+        1,
+        14,
+        22
+      ],
+      "expected_tokens": 88,
+      "metrics": {
+        "status": 200,
+        "dimensions": 2560,
+        "finite": true,
+        "l2_norm": 1.0001590618852705,
+        "l2_norm_error": 0.00015906188527048393,
+        "cosine_vs_official_final_bf16_prefix": 0.999900051372855,
+        "cosine_vs_official_final_fp32": 0.9999030326479132,
+        "max_abs_vs_official_final": 0.0010986328162500003,
+        "cosine_threshold": 0.999,
+        "usage": {
+          "prompt_tokens": 88,
+          "total_tokens": 88
+        },
+        "expected_token_count": 88,
+        "wall_ms": 1388.623708000523,
+        "passed": true,
+        "data_uri_status": 200,
+        "path_and_data_uri_byte_identical": true,
+        "data_uri_wall_ms": 1324.4207909992838,
+        "latency_ms": {
+          "samples": 3,
+          "min": 1307.7213749984367,
+          "p50": 1313.5195840004599,
+          "p95": 1349.4394083994848,
+          "p99": 1352.6322816793981,
+          "mean": 1324.8904863327577,
+          "max": 1353.4304999993765,
+          "single_stream_effective_rps": 0.7547793650235641
+        }
+      }
+    }
+  ],
+  "ioreg_during": {
+    "pid": 75587,
+    "service_client_lines": 116,
+    "loadbalancer_bytes": 52509,
+    "h11anein_bytes": 1337
+  },
+  "mrl": {
+    "rows": [
+      {
+        "case": "video-mp4-only",
+        "dimensions": 64,
+        "status": 200,
+        "response_dimensions": 64,
+        "cosine_vs_official_mrl_vector": 0.9999556064679905,
+        "reference_vector": "mrl_64",
+        "l2_norm": 0.9996562045860664,
+        "usage": {
+          "prompt_tokens": 310,
+          "total_tokens": 310
+        },
+        "passed": true
+      },
+      {
+        "case": "video-mp4-only",
+        "dimensions": 128,
+        "status": 200,
+        "response_dimensions": 128,
+        "cosine_vs_official_mrl_vector": 0.9999346862304592,
+        "reference_vector": "mrl_128",
+        "l2_norm": 1.000515003475698,
+        "usage": {
+          "prompt_tokens": 310,
+          "total_tokens": 310
+        },
+        "passed": true
+      },
+      {
+        "case": "video-mp4-only",
+        "dimensions": 256,
+        "status": 200,
+        "response_dimensions": 256,
+        "cosine_vs_official_mrl_vector": 0.9999136112422823,
+        "reference_vector": "mrl_256",
+        "l2_norm": 0.9997955564799195,
+        "usage": {
+          "prompt_tokens": 310,
+          "total_tokens": 310
+        },
+        "passed": true
+      },
+      {
+        "case": "video-mp4-only",
+        "dimensions": 512,
+        "status": 200,
+        "response_dimensions": 512,
+        "cosine_vs_official_mrl_vector": 0.9998938952870148,
+        "reference_vector": "mrl_512",
+        "l2_norm": 1.0000454298502677,
+        "usage": {
+          "prompt_tokens": 310,
+          "total_tokens": 310
+        },
+        "passed": true
+      },
+      {
+        "case": "video-mp4-only",
+        "dimensions": 1024,
+        "status": 200,
+        "response_dimensions": 1024,
+        "cosine_vs_official_mrl_vector": 0.9998709577052987,
+        "reference_vector": "mrl_1024",
+        "l2_norm": 1.0000341071442274,
+        "usage": {
+          "prompt_tokens": 310,
+          "total_tokens": 310
+        },
+        "passed": true
+      },
+      {
+        "case": "video-mp4-only",
+        "dimensions": 2560,
+        "status": 200,
+        "response_dimensions": 2560,
+        "cosine_vs_official_mrl_vector": 0.9998507125186097,
+        "reference_vector": "mrl_2560",
+        "l2_norm": 1.00002063698042,
+        "usage": {
+          "prompt_tokens": 310,
+          "total_tokens": 310
+        },
+        "passed": true
+      }
+    ],
+    "passed": true
+  },
+  "rejections": [
+    {
+      "name": "flat-audio-only",
+      "request": {
+        "input": {
+          "audio": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/wemm_audio_reference/audio/tone440_0.8s.wav"
+        }
+      },
+      "expected": {
+        "http_status": [
+          501
+        ],
+        "body_contains": [
+          "audio input is not available"
+        ]
+      },
+      "actual": {
+        "http_status": 501,
+        "body": "{\"error\":\"audio input is not available: no WeMM audio tower is loaded (a WeMM safetensors model directory is missing model.audio.* weights, or a WeMM GGUF text pack was started without -mm/--mmproj <audio.gguf> or --audio-mmproj <audio.gguf>); other modalities remain available\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "array-audio-only",
+      "request": {
+        "input": [
+          {
+            "audio": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/wemm_audio_reference/audio/tone440_0.8s.wav"
+          }
+        ]
+      },
+      "expected": {
+        "http_status": [
+          501
+        ],
+        "body_contains": [
+          "audio input is not available"
+        ]
+      },
+      "actual": {
+        "http_status": 501,
+        "body": "{\"error\":\"audio input is not available: no WeMM audio tower is loaded (a WeMM safetensors model directory is missing model.audio.* weights, or a WeMM GGUF text pack was started without -mm/--mmproj <audio.gguf> or --audio-mmproj <audio.gguf>); other modalities remain available\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "flat-audio-plus-text",
+      "request": {
+        "input": {
+          "audio": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/wemm_audio_reference/audio/tone440_0.8s.wav",
+          "text": "listen to this tone"
+        }
+      },
+      "expected": {
+        "http_status": [
+          501
+        ],
+        "body_contains": [
+          "audio input is not available"
+        ]
+      },
+      "actual": {
+        "http_status": 501,
+        "body": "{\"error\":\"audio input is not available: no WeMM audio tower is loaded (a WeMM safetensors model directory is missing model.audio.* weights, or a WeMM GGUF text pack was started without -mm/--mmproj <audio.gguf> or --audio-mmproj <audio.gguf>); other modalities remain available\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "interleaved-image-audio-text",
+      "request": {
+        "input": [
+          {
+            "image": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t50_reference/images/square_gradient_96x96.png"
+          },
+          {
+            "audio": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/wemm_audio_reference/audio/tone440_0.8s.wav"
+          },
+          {
+            "text": "together"
+          }
+        ]
+      },
+      "expected": {
+        "http_status": [
+          501
+        ],
+        "body_contains": [
+          "audio input is not available"
+        ]
+      },
+      "actual": {
+        "http_status": 501,
+        "body": "{\"error\":\"audio input is not available: this WeMM model directory has no audio tower weights (model.audio.* tensors); other modalities remain available\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "messages-input-audio",
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "input_audio",
+                "input_audio": {
+                  "data": "UklGRiRkAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQBkAAAAAGcErAivDFEQdxMJFvIXJRmZGUkZOBhvFvoT7hBgDWwJMQXOAGX8F/gF9E/wEe1j6lnoBOdu5prmiOcx6Yfreu7y8dX1Bvpl/s8CJAdDCwwPYhIsFVUXzBiFGXwZsRgqF/IUGhK4DuYKwQZpAv79ovl39ZzxL+5K6wPpa+eO5nTmHOeC6JvqV+2h8GH0efjL/DUBlgXMCbcNOxE6FKAWWRhYGZYZERnNF9QVNBMBEFUMSwgBBJn/NPv09vjyYO9H7MTp6ufI5mfmyObq58TpR+xg7/jy9PY0+5n/AQRLCFUMARA0E9QVzRcRGZYZWBlZGKAWOhQ7EbcNzAmWBTUBy/x5+GH0ofBX7Zvqgugc53TmjuZr5wPpSusv7pzxd/Wi+f79aQLBBuYKuA4aEvIUKhexGHwZhRnMGFUXLBViEgwPQwskB88CZf4G+tX18vF67ofrMemI55rmbuYE51noY+oR7U/wBfQX+GX8zgAxBWwJYA3uEPoTbxY4GEkZmRklGfIXCRZ3E1EQrwysCGcEAACZ+1T3UfOv74ns9+kO6NvmZ+a35sjnkekG7BLvoPKU9s/6Mv+bA+kH+wuxD+8SnRWnF/wYkhlmGXgYzxZ5FIYRDg4rCvoFmwEx/dz4vfT08J7t1Oqr6DTne+aE5k/n1ugO6+btSPEa9T/5l/0CAl4GiQpkDtERthT9FpUYchmMGeQYfhdlFakSXw+fC4cHNQPL/mr6NPZJ8sXuxutg6afnqOZq5u/mM+gs6szs/++r87X3//tnAMwEDAkIDaAQuRM8FhYYOBmZGTgZFhg8FrkToBAIDQwJzARnAP/7tfer8//vzOws6jPo7+Zq5qjmp+dg6cbrxe5J8jT2avrL/jUDhwefC18PqRJlFX4X5BiMGXIZlRj9FrYU0RFkDokKXgYCApf9P/ka9Ujx5u0O69boT+eE5nvmNOer6NTqnu308L303Pgx/ZsB+gUrCg4OhhF5FM8WeBhmGZIZ/BinF50V7xKxD/sL6QebAzL/z/qU9qDyEu8G7JHpyOe35mfm2+YO6Pfpieyv71HzVPeZ+wAAZwSsCK8MURB3EwkW8hclGZkZSRk4GG8W+hPuEGANbAkxBc4AZfwX+AX0T/AR7WPqWegE527mmuaI5zHph+t67vLx1fUG+mX+zwIkB0MLDA9iEiwVVRfMGIUZfBmxGCoX8hQaErgO5grBBmkC/v2i+Xf1nPEv7krrA+lr547mdOYc54Lom+pX7aHwYfR5+Mv8NQGWBcwJtw07EToUoBZZGFgZlhkRGc0X1BU0EwEQVQxLCAEEmf80+/T2+PJg70fsxOnq58jmZ+bI5urnxOlH7GDv+PL09jT7mf8BBEsIVQwBEDQT1BXNFxEZlhlYGVkYoBY6FDsRtw3MCZYFNQHL/Hn4YfSh8Fftm+qC6BzndOaO5mvnA+lK6y/unPF39aL5/v1pAsEG5gq4DhoS8hQqF7EYfBmFGcwYVRcsFWISDA9DCyQHzwJl/gb61fXy8Xruh+sx6YjnmuZu5gTnWehj6hHtT/AF9Bf4ZfzOADEFbAlgDe4Q+hNvFjgYSRmZGSUZ8hcJFncTURCvDKwIZwQAAJn7VPdR86/viez36Q7o2+Zn5rfmyOeR6QbsEu+g8pT2z/oy/5sD6Qf7C7EP7xKdFacX/BiSGWYZeBjPFnkUhhEODisK+gWbATH93Pi99PTwnu3U6qvoNOd75oTmT+fW6A7r5u1I8Rr1P/mX/QICXgaJCmQO0RG2FP0WlRhyGYwZ5Bh+F2UVqRJfD58Lhwc1A8v+avo09knyxe7G62Dpp+eo5mrm7+Yz6CzqzOz/76vztff/+2cAzAQMCQgNoBC5EzwWFhg4GZkZOBkWGDwWuROgEAgNDAnMBGcA//u196vz/+/M7CzqM+jv5mrmqOan52DpxuvF7knyNPZq+sv+NQOHB58LXw+pEmUVfhfkGIwZchmVGP0WthTREWQOiQpeBgICl/0/+Rr1SPHm7Q7r1uhP54Tme+Y056vo1Oqe7fTwvfTc+DH9mwH6BSsKDg6GEXkUzxZ4GGYZkhn8GKcXnRXvErEP+wvpB5sDMv/P+pT2oPIS7wbskenI57fmZ+bb5g7o9+mJ7K/vUfNU95n7AABnBKwIrwxREHcTCRbyFyUZmRlJGTgYbxb6E+4QYA1sCTEFzgBl/Bf4BfRP8BHtY+pZ6ATnbuaa5ojnMemH63ru8vHV9Qb6Zf7PAiQHQwsMD2ISLBVVF8wYhRl8GbEYKhfyFBoSuA7mCsEGaQL+/aL5d/Wc8S/uSusD6WvnjuZ05hznguib6lftofBh9Hn4y/w1AZYFzAm3DTsROhSgFlkYWBmWGREZzRfUFTQTARBVDEsIAQSZ/zT79Pb48mDvR+zE6ernyOZn5sjm6ufE6UfsYO/48vT2NPuZ/wEESwhVDAEQNBPUFc0XERmWGVgZWRigFjoUOxG3DcwJlgU1Acv8efhh9KHwV+2b6oLoHOd05o7ma+cD6UrrL+6c8Xf1ovn+/WkCwQbmCrgOGhLyFCoXsRh8GYUZzBhVFywVYhIMD0MLJAfPAmX+BvrV9fLxeu6H6zHpiOea5m7mBOdZ6GPqEe1P8AX0F/hl/M4AMQVsCWAN7hD6E28WOBhJGZkZJRnyFwkWdxNREK8MrAhnBAAAmftU91Hzr++J7PfpDujb5mfmt+bI55HpBuwS76DylPbP+jL/mwPpB/sLsQ/vEp0Vpxf8GJIZZhl4GM8WeRSGEQ4OKwr6BZsBMf3c+L309PCe7dTqq+g053vmhOZP59boDuvm7UjxGvU/+Zf9AgJeBokKZA7REbYU/RaVGHIZjBnkGH4XZRWpEl8PnwuHBzUDy/5q+jT2SfLF7sbrYOmn56jmaubv5jPoLOrM7P/vq/O19//7ZwDMBAwJCA2gELkTPBYWGDgZmRk4GRYYPBa5E6AQCA0MCcwEZwD/+7X3q/P/78zsLOoz6O/mauao5qfnYOnG68XuSfI09mr6y/41A4cHnwtfD6kSZRV+F+QYjBlyGZUY/Ra2FNERZA6JCl4GAgKX/T/5GvVI8ebtDuvW6E/nhOZ75jTnq+jU6p7t9PC99Nz4Mf2bAfoFKwoODoYReRTPFngYZhmSGfwYpxedFe8SsQ/7C+kHmwMy/8/6lPag8hLvBuyR6cjnt+Zn5tvmDuj36Ynsr+9R81T3mfsAAGcErAivDFEQdxMJFvIXJRmZGUkZOBhvFvoT7hBgDWwJMQXOAGX8F/gF9E/wEe1j6lnoBOdu5prmiOcx6Yfreu7y8dX1Bvpl/s8CJAdDCwwPYhIsFVUXzBiFGXwZsRgqF/IUGhK4DuYKwQZpAv79ovl39ZzxL+5K6wPpa+eO5nTmHOeC6JvqV+2h8GH0efjL/DUBlgXMCbcNOxE6FKAWWRhYGZYZERnNF9QVNBMBEFUMSwgBBJn/NPv09vjyYO9H7MTp6ufI5mfmyObq58TpR+xg7/jy9PY0+5n/AQRLCFUMARA0E9QVzRcRGZYZWBlZGKAWOhQ7EbcNzAmWBTUBy/x5+GH0ofBX7Zvqgugc53TmjuZr5wPpSusv7pzxd/Wi+f79aQLBBuYKuA4aEvIUKhexGHwZhRnMGFUXLBViEgwPQwskB88CZf4G+tX18vF67ofrMemI55rmbuYE51noY+oR7U/wBfQX+GX8zgAxBWwJYA3uEPoTbxY4GEkZmRklGfIXCRZ3E1EQrwysCGcEAACZ+1T3UfOv74ns9+kO6NvmZ+a35sjnkekG7BLvoPKU9s/6Mv+bA+kH+wuxD+8SnRWnF/wYkhlmGXgYzxZ5FIYRDg4rCvoFmwEx/dz4vfT08J7t1Oqr6DTne+aE5k/n1ugO6+btSPEa9T/5l/0CAl4GiQpkDtERthT9FpUYchmMGeQYfhdlFakSXw+fC4cHNQPL/mr6NPZJ8sXuxutg6afnqOZq5u/mM+gs6szs/++r87X3//tnAMwEDAkIDaAQuRM8FhYYOBmZGTgZFhg8FrkToBAIDQwJzARnAP/7tfer8//vzOws6jPo7+Zq5qjmp+dg6cbrxe5J8jT2avrL/jUDhwefC18PqRJlFX4X5BiMGXIZlRj9FrYU0RFkDokKXgYCApf9P/ka9Ujx5u0O69boT+eE5nvmNOer6NTqnu308L303Pgx/ZsB+gUrCg4OhhF5FM8WeBhmGZIZ/BinF50V7xKxD/sL6QebAzL/z/qU9qDyEu8G7JHpyOe35mfm2+YO6Pfpieyv71HzVPeZ+wAAZwSsCK8MURB3EwkW8hclGZkZSRk4GG8W+hPuEGANbAkxBc4AZfwX+AX0T/AR7WPqWegE527mmuaI5zHph+t67vLx1fUG+mX+zwIkB0MLDA9iEiwVVRfMGIUZfBmxGCoX8hQaErgO5grBBmkC/v2i+Xf1nPEv7krrA+lr547mdOYc54Lom+pX7aHwYfR5+Mv8NQGWBcwJtw07EToUoBZZGFgZlhkRGc0X1BU0EwEQVQxLCAEEmf80+/T2+PJg70fsxOnq58jmZ+bI5urnxOlH7GDv+PL09jT7mf8BBEsIVQwBEDQT1BXNFxEZlhlYGVkYoBY6FDsRtw3MCZYFNQHL/Hn4YfSh8Fftm+qC6BzndOaO5mvnA+lK6y/unPF39aL5/v1pAsEG5gq4DhoS8hQqF7EYfBmFGcwYVRcsFWISDA9DCyQHzwJl/gb61fXy8Xruh+sx6YjnmuZu5gTnWehj6hHtT/AF9Bf4ZfzOADEFbAlgDe4Q+hNvFjgYSRmZGSUZ8hcJFncTURCvDKwIZwQAAJn7VPdR86/viez36Q7o2+Zn5rfmyOeR6QbsEu+g8pT2z/oy/5sD6Qf7C7EP7xKdFacX/BiSGWYZeBjPFnkUhhEODisK+gWbATH93Pi99PTwnu3U6qvoNOd75oTmT+fW6A7r5u1I8Rr1P/mX/QICXgaJCmQO0RG2FP0WlRhyGYwZ5Bh+F2UVqRJfD58Lhwc1A8v+avo09knyxe7G62Dpp+eo5mrm7+Yz6CzqzOz/76vztff/+2cAzAQMCQgNoBC5EzwWFhg4GZkZOBkWGDwWuROgEAgNDAnMBGcA//u196vz/+/M7CzqM+jv5mrmqOan52DpxuvF7knyNPZq+sv+NQOHB58LXw+pEmUVfhfkGIwZchmVGP0WthTREWQOiQpeBgICl/0/+Rr1SPHm7Q7r1uhP54Tme+Y056vo1Oqe7fTwvfTc+DH9mwH6BSsKDg6GEXkUzxZ4GGYZkhn8GKcXnRXvErEP+wvpB5sDMv/P+pT2oPIS7wbskenI57fmZ+bb5g7o9+mJ7K/vUfNU95n7AABnBKwIrwxREHcTCRbyFyUZmRlJGTgYbxb6E+4QYA1sCTEFzgBl/Bf4BfRP8BHtY+pZ6ATnbuaa5ojnMemH63ru8vHV9Qb6Zf7PAiQHQwsMD2ISLBVVF8wYhRl8GbEYKhfyFBoSuA7mCsEGaQL+/aL5d/Wc8S/uSusD6WvnjuZ05hznguib6lftofBh9Hn4y/w1AZYFzAm3DTsROhSgFlkYWBmWGREZzRfUFTQTARBVDEsIAQSZ/zT79Pb48mDvR+zE6ernyOZn5sjm6ufE6UfsYO/48vT2NPuZ/wEESwhVDAEQNBPUFc0XERmWGVgZWRigFjoUOxG3DcwJlgU1Acv8efhh9KHwV+2b6oLoHOd05o7ma+cD6UrrL+6c8Xf1ovn+/WkCwQbmCrgOGhLyFCoXsRh8GYUZzBhVFywVYhIMD0MLJAfPAmX+BvrV9fLxeu6H6zHpiOea5m7mBOdZ6GPqEe1P8AX0F/hl/M4AMQVsCWAN7hD6E28WOBhJGZkZJRnyFwkWdxNREK8MrAhnBAAAmftU91Hzr++J7PfpDujb5mfmt+bI55HpBuwS76DylPbP+jL/mwPpB/sLsQ/vEp0Vpxf8GJIZZhl4GM8WeRSGEQ4OKwr6BZsBMf3c+L309PCe7dTqq+g053vmhOZP59boDuvm7UjxGvU/+Zf9AgJeBokKZA7REbYU/RaVGHIZjBnkGH4XZRWpEl8PnwuHBzUDy/5q+jT2SfLF7sbrYOmn56jmaubv5jPoLOrM7P/vq/O19//7ZwDMBAwJCA2gELkTPBYWGDgZmRk4GRYYPBa5E6AQCA0MCcwEZwD/+7X3q/P/78zsLOoz6O/mauao5qfnYOnG68XuSfI09mr6y/41A4cHnwtfD6kSZRV+F+QYjBlyGZUY/Ra2FNERZA6JCl4GAgKX/T/5GvVI8ebtDuvW6E/nhOZ75jTnq+jU6p7t9PC99Nz4Mf2bAfoFKwoODoYReRTPFngYZhmSGfwYpxedFe8SsQ/7C+kHmwMy/8/6lPag8hLvBuyR6cjnt+Zn5tvmDuj36Ynsr+9R81T3mfsAAGcErAivDFEQdxMJFvIXJRmZGUkZOBhvFvoT7hBgDWwJMQXOAGX8F/gF9E/wEe1j6lnoBOdu5prmiOcx6Yfreu7y8dX1Bvpl/s8CJAdDCwwPYhIsFVUXzBiFGXwZsRgqF/IUGhK4DuYKwQZpAv79ovl39ZzxL+5K6wPpa+eO5nTmHOeC6JvqV+2h8GH0efjL/DUBlgXMCbcNOxE6FKAWWRhYGZYZERnNF9QVNBMBEFUMSwgBBJn/NPv09vjyYO9H7MTp6ufI5mfmyObq58TpR+xg7/jy9PY0+5n/AQRLCFUMARA0E9QVzRcRGZYZWBlZGKAWOhQ7EbcNzAmWBTUBy/x5+GH0ofBX7Zvqgugc53TmjuZr5wPpSusv7pzxd/Wi+f79aQLBBuYKuA4aEvIUKhexGHwZhRnMGFUXLBViEgwPQwskB88CZf4G+tX18vF67ofrMemI55rmbuYE51noY+oR7U/wBfQX+GX8zgAxBWwJYA3uEPoTbxY4GEkZmRklGfIXCRZ3E1EQrwysCGcEAACZ+1T3UfOv74ns9+kO6NvmZ+a35sjnkekG7BLvoPKU9s/6Mv+bA+kH+wuxD+8SnRWnF/wYkhlmGXgYzxZ5FIYRDg4rCvoFmwEx/dz4vfT08J7t1Oqr6DTne+aE5k/n1ugO6+btSPEa9T/5l/0CAl4GiQpkDtERthT9FpUYchmMGeQYfhdlFakSXw+fC4cHNQPL/mr6NPZJ8sXuxutg6afnqOZq5u/mM+gs6szs/++r87X3//tnAMwEDAkIDaAQuRM8FhYYOBmZGTgZFhg8FrkToBAIDQwJzARnAP/7tfer8//vzOws6jPo7+Zq5qjmp+dg6cbrxe5J8jT2avrL/jUDhwefC18PqRJlFX4X5BiMGXIZlRj9FrYU0RFkDokKXgYCApf9P/ka9Ujx5u0O69boT+eE5nvmNOer6NTqnu308L303Pgx/ZsB+gUrCg4OhhF5FM8WeBhmGZIZ/BinF50V7xKxD/sL6QebAzL/z/qU9qDyEu8G7JHpyOe35mfm2+YO6Pfpieyv71HzVPeZ+wAAZwSsCK8MURB3EwkW8hclGZkZSRk4GG8W+hPuEGANbAkxBc4AZfwX+AX0T/AR7WPqWegE527mmuaI5zHph+t67vLx1fUG+mX+zwIkB0MLDA9iEiwVVRfMGIUZfBmxGCoX8hQaErgO5grBBmkC/v2i+Xf1nPEv7krrA+lr547mdOYc54Lom+pX7aHwYfR5+Mv8NQGWBcwJtw07EToUoBZZGFgZlhkRGc0X1BU0EwEQVQxLCAEEmf80+/T2+PJg70fsxOnq58jmZ+bI5urnxOlH7GDv+PL09jT7mf8BBEsIVQwBEDQT1BXNFxEZlhlYGVkYoBY6FDsRtw3MCZYFNQHL/Hn4YfSh8Fftm+qC6BzndOaO5mvnA+lK6y/unPF39aL5/v1pAsEG5gq4DhoS8hQqF7EYfBmFGcwYVRcsFWISDA9DCyQHzwJl/gb61fXy8Xruh+sx6YjnmuZu5gTnWehj6hHtT/AF9Bf4ZfzOADEFbAlgDe4Q+hNvFjgYSRmZGSUZ8hcJFncTURCvDKwIZwQAAJn7VPdR86/viez36Q7o2+Zn5rfmyOeR6QbsEu+g8pT2z/oy/5sD6Qf7C7EP7xKdFacX/BiSGWYZeBjPFnkUhhEODisK+gWbATH93Pi99PTwnu3U6qvoNOd75oTmT+fW6A7r5u1I8Rr1P/mX/QICXgaJCmQO0RG2FP0WlRhyGYwZ5Bh+F2UVqRJfD58Lhwc1A8v+avo09knyxe7G62Dpp+eo5mrm7+Yz6CzqzOz/76vztff/+2cAzAQMCQgNoBC5EzwWFhg4GZkZOBkWGDwWuROgEAgNDAnMBGcA//u196vz/+/M7CzqM+jv5mrmqOan52DpxuvF7knyNPZq+sv+NQOHB58LXw+pEmUVfhfkGIwZchmVGP0WthTREWQOiQpeBgICl/0/+Rr1SPHm7Q7r1uhP54Tme+Y056vo1Oqe7fTwvfTc+DH9mwH6BSsKDg6GEXkUzxZ4GGYZkhn8GKcXnRXvErEP+wvpB5sDMv/P+pT2oPIS7wbskenI57fmZ+bb5g7o9+mJ7K/vUfNU95n7AABnBKwIrwxREHcTCRbyFyUZmRlJGTgYbxb6E+4QYA1sCTEFzgBl/Bf4BfRP8BHtY+pZ6ATnbuaa5ojnMemH63ru8vHV9Qb6Zf7PAiQHQwsMD2ISLBVVF8wYhRl8GbEYKhfyFBoSuA7mCsEGaQL+/aL5d/Wc8S/uSusD6WvnjuZ05hznguib6lftofBh9Hn4y/w1AZYFzAm3DTsROhSgFlkYWBmWGREZzRfUFTQTARBVDEsIAQSZ/zT79Pb48mDvR+zE6ernyOZn5sjm6ufE6UfsYO/48vT2NPuZ/wEESwhVDAEQNBPUFc0XERmWGVgZWRigFjoUOxG3DcwJlgU1Acv8efhh9KHwV+2b6oLoHOd05o7ma+cD6UrrL+6c8Xf1ovn+/WkCwQbmCrgOGhLyFCoXsRh8GYUZzBhVFywVYhIMD0MLJAfPAmX+BvrV9fLxeu6H6zHpiOea5m7mBOdZ6GPqEe1P8AX0F/hl/M4AMQVsCWAN7hD6E28WOBhJGZkZJRnyFwkWdxNREK8MrAhnBAAAmftU91Hzr++J7PfpDujb5mfmt+bI55HpBuwS76DylPbP+jL/mwPpB/sLsQ/vEp0Vpxf8GJIZZhl4GM8WeRSGEQ4OKwr6BZsBMf3c+L309PCe7dTqq+g053vmhOZP59boDuvm7UjxGvU/+Zf9AgJeBokKZA7REbYU/RaVGHIZjBnkGH4XZRWpEl8PnwuHBzUDy/5q+jT2SfLF7sbrYOmn56jmaubv5jPoLOrM7P/vq/O19//7ZwDMBAwJCA2gELkTPBYWGDgZmRk4GRYYPBa5E6AQCA0MCcwEZwD/+7X3q/P/78zsLOoz6O/mauao5qfnYOnG68XuSfI09mr6y/41A4cHnwtfD6kSZRV+F+QYjBlyGZUY/Ra2FNERZA6JCl4GAgKX/T/5GvVI8ebtDuvW6E/nhOZ75jTnq+jU6p7t9PC99Nz4Mf2bAfoFKwoODoYReRTPFngYZhmSGfwYpxedFe8SsQ/7C+kHmwMy/8/6lPag8hLvBuyR6cjnt+Zn5tvmDuj36Ynsr+9R81T3mfsAAGcErAivDFEQdxMJFvIXJRmZGUkZOBhvFvoT7hBgDWwJMQXOAGX8F/gF9E/wEe1j6lnoBOdu5prmiOcx6Yfreu7y8dX1Bvpl/s8CJAdDCwwPYhIsFVUXzBiFGXwZsRgqF/IUGhK4DuYKwQZpAv79ovl39ZzxL+5K6wPpa+eO5nTmHOeC6JvqV+2h8GH0efjL/DUBlgXMCbcNOxE6FKAWWRhYGZYZERnNF9QVNBMBEFUMSwgBBJn/NPv09vjyYO9H7MTp6ufI5mfmyObq58TpR+xg7/jy9PY0+5n/AQRLCFUMARA0E9QVzRcRGZYZWBlZGKAWOhQ7EbcNzAmWBTUBy/x5+GH0ofBX7Zvqgugc53TmjuZr5wPpSusv7pzxd/Wi+f79aQLBBuYKuA4aEvIUKhexGHwZhRnMGFUXLBViEgwPQwskB88CZf4G+tX18vF67ofrMemI55rmbuYE51noY+oR7U/wBfQX+GX8zgAxBWwJYA3uEPoTbxY4GEkZmRklGfIXCRZ3E1EQrwysCGcEAACZ+1T3UfOv74ns9+kO6NvmZ+a35sjnkekG7BLvoPKU9s/6Mv+bA+kH+wuxD+8SnRWnF/wYkhlmGXgYzxZ5FIYRDg4rCvoFmwEx/dz4vfT08J7t1Oqr6DTne+aE5k/n1ugO6+btSPEa9T/5l/0CAl4GiQpkDtERthT9FpUYchmMGeQYfhdlFakSXw+fC4cHNQPL/mr6NPZJ8sXuxutg6afnqOZq5u/mM+gs6szs/++r87X3//tnAMwEDAkIDaAQuRM8FhYYOBmZGTgZFhg8FrkToBAIDQwJzARnAP/7tfer8//vzOws6jPo7+Zq5qjmp+dg6cbrxe5J8jT2avrL/jUDhwefC18PqRJlFX4X5BiMGXIZlRj9FrYU0RFkDokKXgYCApf9P/ka9Ujx5u0O69boT+eE5nvmNOer6NTqnu308L303Pgx/ZsB+gUrCg4OhhF5FM8WeBhmGZIZ/BinF50V7xKxD/sL6QebAzL/z/qU9qDyEu8G7JHpyOe35mfm2+YO6Pfpieyv71HzVPeZ+wAAZwSsCK8MURB3EwkW8hclGZkZSRk4GG8W+hPuEGANbAkxBc4AZfwX+AX0T/AR7WPqWegE527mmuaI5zHph+t67vLx1fUG+mX+zwIkB0MLDA9iEiwVVRfMGIUZfBmxGCoX8hQaErgO5grBBmkC/v2i+Xf1nPEv7krrA+lr547mdOYc54Lom+pX7aHwYfR5+Mv8NQGWBcwJtw07EToUoBZZGFgZlhkRGc0X1BU0EwEQVQxLCAEEmf80+/T2+PJg70fsxOnq58jmZ+bI5urnxOlH7GDv+PL09jT7mf8BBEsIVQwBEDQT1BXNFxEZlhlYGVkYoBY6FDsRtw3MCZYFNQHL/Hn4YfSh8Fftm+qC6BzndOaO5mvnA+lK6y/unPF39aL5/v1pAsEG5gq4DhoS8hQqF7EYfBmFGcwYVRcsFWISDA9DCyQHzwJl/gb61fXy8Xruh+sx6YjnmuZu5gTnWehj6hHtT/AF9Bf4ZfzOADEFbAlgDe4Q+hNvFjgYSRmZGSUZ8hcJFncTURCvDKwIZwQAAJn7VPdR86/viez36Q7o2+Zn5rfmyOeR6QbsEu+g8pT2z/oy/5sD6Qf7C7EP7xKdFacX/BiSGWYZeBjPFnkUhhEODisK+gWbATH93Pi99PTwnu3U6qvoNOd75oTmT+fW6A7r5u1I8Rr1P/mX/QICXgaJCmQO0RG2FP0WlRhyGYwZ5Bh+F2UVqRJfD58Lhwc1A8v+avo09knyxe7G62Dpp+eo5mrm7+Yz6CzqzOz/76vztff/+2cAzAQMCQgNoBC5EzwWFhg4GZkZOBkWGDwWuROgEAgNDAnMBGcA//u196vz/+/M7CzqM+jv5mrmqOan52DpxuvF7knyNPZq+sv+NQOHB58LXw+pEmUVfhfkGIwZchmVGP0WthTREWQOiQpeBgICl/0/+Rr1SPHm7Q7r1uhP54Tme+Y056vo1Oqe7fTwvfTc+DH9mwH6BSsKDg6GEXkUzxZ4GGYZkhn8GKcXnRXvErEP+wvpB5sDMv/P+pT2oPIS7wbskenI57fmZ+bb5g7o9+mJ7K/vUfNU95n7AABnBKwIrwxREHcTCRbyFyUZmRlJGTgYbxb6E+4QYA1sCTEFzgBl/Bf4BfRP8BHtY+pZ6ATnbuaa5ojnMemH63ru8vHV9Qb6Zf7PAiQHQwsMD2ISLBVVF8wYhRl8GbEYKhfyFBoSuA7mCsEGaQL+/aL5d/Wc8S/uSusD6WvnjuZ05hznguib6lftofBh9Hn4y/w1AZYFzAm3DTsROhSgFlkYWBmWGREZzRfUFTQTARBVDEsIAQSZ/zT79Pb48mDvR+zE6ernyOZn5sjm6ufE6UfsYO/48vT2NPuZ/wEESwhVDAEQNBPUFc0XERmWGVgZWRigFjoUOxG3DcwJlgU1Acv8efhh9KHwV+2b6oLoHOd05o7ma+cD6UrrL+6c8Xf1ovn+/WkCwQbmCrgOGhLyFCoXsRh8GYUZzBhVFywVYhIMD0MLJAfPAmX+BvrV9fLxeu6H6zHpiOea5m7mBOdZ6GPqEe1P8AX0F/hl/M4AMQVsCWAN7hD6E28WOBhJGZkZJRnyFwkWdxNREK8MrAhnBAAAmftU91Hzr++J7PfpDujb5mfmt+bI55HpBuwS76DylPbP+jL/mwPpB/sLsQ/vEp0Vpxf8GJIZZhl4GM8WeRSGEQ4OKwr6BZsBMf3c+L309PCe7dTqq+g053vmhOZP59boDuvm7UjxGvU/+Zf9AgJeBokKZA7REbYU/RaVGHIZjBnkGH4XZRWpEl8PnwuHBzUDy/5q+jT2SfLF7sbrYOmn56jmaubv5jPoLOrM7P/vq/O19//7ZwDMBAwJCA2gELkTPBYWGDgZmRk4GRYYPBa5E6AQCA0MCcwEZwD/+7X3q/P/78zsLOoz6O/mauao5qfnYOnG68XuSfI09mr6y/41A4cHnwtfD6kSZRV+F+QYjBlyGZUY/Ra2FNERZA6JCl4GAgKX/T/5GvVI8ebtDuvW6E/nhOZ75jTnq+jU6p7t9PC99Nz4Mf2bAfoFKwoODoYReRTPFngYZhmSGfwYpxedFe8SsQ/7C+kHmwMy/8/6lPag8hLvBuyR6cjnt+Zn5tvmDuj36Ynsr+9R81T3mfsAAGcErAivDFEQdxMJFvIXJRmZGUkZOBhvFvoT7hBgDWwJMQXOAGX8F/gF9E/wEe1j6lnoBOdu5prmiOcx6Yfreu7y8dX1Bvpl/s8CJAdDCwwPYhIsFVUXzBiFGXwZsRgqF/IUGhK4DuYKwQZpAv79ovl39ZzxL+5K6wPpa+eO5nTmHOeC6JvqV+2h8GH0efjL/DUBlgXMCbcNOxE6FKAWWRhYGZYZERnNF9QVNBMBEFUMSwgBBJn/NPv09vjyYO9H7MTp6ufI5mfmyObq58TpR+xg7/jy9PY0+5n/AQRLCFUMARA0E9QVzRcRGZYZWBlZGKAWOhQ7EbcNzAmWBTUBy/x5+GH0ofBX7Zvqgugc53TmjuZr5wPpSusv7pzxd/Wi+f79aQLBBuYKuA4aEvIUKhexGHwZhRnMGFUXLBViEgwPQwskB88CZf4G+tX18vF67ofrMemI55rmbuYE51noY+oR7U/wBfQX+GX8zgAxBWwJYA3uEPoTbxY4GEkZmRklGfIXCRZ3E1EQrwysCGcEAACZ+1T3UfOv74ns9+kO6NvmZ+a35sjnkekG7BLvoPKU9s/6Mv+bA+kH+wuxD+8SnRWnF/wYkhlmGXgYzxZ5FIYRDg4rCvoFmwEx/dz4vfT08J7t1Oqr6DTne+aE5k/n1ugO6+btSPEa9T/5l/0CAl4GiQpkDtERthT9FpUYchmMGeQYfhdlFakSXw+fC4cHNQPL/mr6NPZJ8sXuxutg6afnqOZq5u/mM+gs6szs/++r87X3//tnAMwEDAkIDaAQuRM8FhYYOBmZGTgZFhg8FrkToBAIDQwJzARnAP/7tfer8//vzOws6jPo7+Zq5qjmp+dg6cbrxe5J8jT2avrL/jUDhwefC18PqRJlFX4X5BiMGXIZlRj9FrYU0RFkDokKXgYCApf9P/ka9Ujx5u0O69boT+eE5nvmNOer6NTqnu308L303Pgx/ZsB+gUrCg4OhhF5FM8WeBhmGZIZ/BinF50V7xKxD/sL6QebAzL/z/qU9qDyEu8G7JHpyOe35mfm2+YO6Pfpieyv71HzVPeZ+wAAZwSsCK8MURB3EwkW8hclGZkZSRk4GG8W+hPuEGANbAkxBc4AZfwX+AX0T/AR7WPqWegE527mmuaI5zHph+t67vLx1fUG+mX+zwIkB0MLDA9iEiwVVRfMGIUZfBmxGCoX8hQaErgO5grBBmkC/v2i+Xf1nPEv7krrA+lr547mdOYc54Lom+pX7aHwYfR5+Mv8NQGWBcwJtw07EToUoBZZGFgZlhkRGc0X1BU0EwEQVQxLCAEEmf80+/T2+PJg70fsxOnq58jmZ+bI5urnxOlH7GDv+PL09jT7mf8BBEsIVQwBEDQT1BXNFxEZlhlYGVkYoBY6FDsRtw3MCZYFNQHL/Hn4YfSh8Fftm+qC6BzndOaO5mvnA+lK6y/unPF39aL5/v1pAsEG5gq4DhoS8hQqF7EYfBmFGcwYVRcsFWISDA9DCyQHzwJl/gb61fXy8Xruh+sx6YjnmuZu5gTnWehj6hHtT/AF9Bf4ZfzOADEFbAlgDe4Q+hNvFjgYSRmZGSUZ8hcJFncTURCvDKwIZwQAAJn7VPdR86/viez36Q7o2+Zn5rfmyOeR6QbsEu+g8pT2z/oy/5sD6Qf7C7EP7xKdFacX/BiSGWYZeBjPFnkUhhEODisK+gWbATH93Pi99PTwnu3U6qvoNOd75oTmT+fW6A7r5u1I8Rr1P/mX/QICXgaJCmQO0RG2FP0WlRhyGYwZ5Bh+F2UVqRJfD58Lhwc1A8v+avo09knyxe7G62Dpp+eo5mrm7+Yz6CzqzOz/76vztff/+2cAzAQMCQgNoBC5EzwWFhg4GZkZOBkWGDwWuROgEAgNDAnMBGcA//u196vz/+/M7CzqM+jv5mrmqOan52DpxuvF7knyNPZq+sv+NQOHB58LXw+pEmUVfhfkGIwZchmVGP0WthTREWQOiQpeBgICl/0/+Rr1SPHm7Q7r1uhP54Tme+Y056vo1Oqe7fTwvfTc+DH9mwH6BSsKDg6GEXkUzxZ4GGYZkhn8GKcXnRXvErEP+wvpB5sDMv/P+pT2oPIS7wbskenI57fmZ+bb5g7o9+mJ7K/vUfNU95n7AABnBKwIrwxREHcTCRbyFyUZmRlJGTgYbxb6E+4QYA1sCTEFzgBl/Bf4BfRP8BHtY+pZ6ATnbuaa5ojnMemH63ru8vHV9Qb6Zf7PAiQHQwsMD2ISLBVVF8wYhRl8GbEYKhfyFBoSuA7mCsEGaQL+/aL5d/Wc8S/uSusD6WvnjuZ05hznguib6lftofBh9Hn4y/w1AZYFzAm3DTsROhSgFlkYWBmWGREZzRfUFTQTARBVDEsIAQSZ/zT79Pb48mDvR+zE6ernyOZn5sjm6ufE6UfsYO/48vT2NPuZ/wEESwhVDAEQNBPUFc0XERmWGVgZWRigFjoUOxG3DcwJlgU1Acv8efhh9KHwV+2b6oLoHOd05o7ma+cD6UrrL+6c8Xf1ovn+/WkCwQbmCrgOGhLyFCoXsRh8GYUZzBhVFywVYhIMD0MLJAfPAmX+BvrV9fLxeu6H6zHpiOea5m7mBOdZ6GPqEe1P8AX0F/hl/M4AMQVsCWAN7hD6E28WOBhJGZkZJRnyFwkWdxNREK8MrAhnBAAAmftU91Hzr++J7PfpDujb5mfmt+bI55HpBuwS76DylPbP+jL/mwPpB/sLsQ/vEp0Vpxf8GJIZZhl4GM8WeRSGEQ4OKwr6BZsBMf3c+L309PCe7dTqq+g053vmhOZP59boDuvm7UjxGvU/+Zf9AgJeBokKZA7REbYU/RaVGHIZjBnkGH4XZRWpEl8PnwuHBzUDy/5q+jT2SfLF7sbrYOmn56jmaubv5jPoLOrM7P/vq/O19//7ZwDMBAwJCA2gELkTPBYWGDgZmRk4GRYYPBa5E6AQCA0MCcwEZwD/+7X3q/P/78zsLOoz6O/mauao5qfnYOnG68XuSfI09mr6y/41A4cHnwtfD6kSZRV+F+QYjBlyGZUY/Ra2FNERZA6JCl4GAgKX/T/5GvVI8ebtDuvW6E/nhOZ75jTnq+jU6p7t9PC99Nz4Mf2bAfoFKwoODoYReRTPFngYZhmSGfwYpxedFe8SsQ/7C+kHmwMy/8/6lPag8hLvBuyR6cjnt+Zn5tvmDuj36Ynsr+9R81T3mfsAAGcErAivDFEQdxMJFvIXJRmZGUkZOBhvFvoT7hBgDWwJMQXOAGX8F/gF9E/wEe1j6lnoBOdu5prmiOcx6Yfreu7y8dX1Bvpl/s8CJAdDCwwPYhIsFVUXzBiFGXwZsRgqF/IUGhK4DuYKwQZpAv79ovl39ZzxL+5K6wPpa+eO5nTmHOeC6JvqV+2h8GH0efjL/DUBlgXMCbcNOxE6FKAWWRhYGZYZERnNF9QVNBMBEFUMSwgBBJn/NPv09vjyYO9H7MTp6ufI5mfmyObq58TpR+xg7/jy9PY0+5n/AQRLCFUMARA0E9QVzRcRGZYZWBlZGKAWOhQ7EbcNzAmWBTUBy/x5+GH0ofBX7Zvqgugc53TmjuZr5wPpSusv7pzxd/Wi+f79aQLBBuYKuA4aEvIUKhexGHwZhRnMGFUXLBViEgwPQwskB88CZf4G+tX18vF67ofrMemI55rmbuYE51noY+oR7U/wBfQX+GX8zgAxBWwJYA3uEPoTbxY4GEkZmRklGfIXCRZ3E1EQrwysCGcEAACZ+1T3UfOv74ns9+kO6NvmZ+a35sjnkekG7BLvoPKU9s/6Mv+bA+kH+wuxD+8SnRWnF/wYkhlmGXgYzxZ5FIYRDg4rCvoFmwEx/dz4vfT08J7t1Oqr6DTne+aE5k/n1ugO6+btSPEa9T/5l/0CAl4GiQpkDtERthT9FpUYchmMGeQYfhdlFakSXw+fC4cHNQPL/mr6NPZJ8sXuxutg6afnqOZq5u/mM+gs6szs/++r87X3//tnAMwEDAkIDaAQuRM8FhYYOBmZGTgZFhg8FrkToBAIDQwJzARnAP/7tfer8//vzOws6jPo7+Zq5qjmp+dg6cbrxe5J8jT2avrL/jUDhwefC18PqRJlFX4X5BiMGXIZlRj9FrYU0RFkDokKXgYCApf9P/ka9Ujx5u0O69boT+eE5nvmNOer6NTqnu308L303Pgx/ZsB+gUrCg4OhhF5FM8WeBhmGZIZ/BinF50V7xKxD/sL6QebAzL/z/qU9qDyEu8G7JHpyOe35mfm2+YO6Pfpieyv71HzVPeZ+wAAZwSsCK8MURB3EwkW8hclGZkZSRk4GG8W+hPuEGANbAkxBc4AZfwX+AX0T/AR7WPqWegE527mmuaI5zHph+t67vLx1fUG+mX+zwIkB0MLDA9iEiwVVRfMGIUZfBmxGCoX8hQaErgO5grBBmkC/v2i+Xf1nPEv7krrA+lr547mdOYc54Lom+pX7aHwYfR5+Mv8NQGWBcwJtw07EToUoBZZGFgZlhkRGc0X1BU0EwEQVQxLCAEEmf80+/T2+PJg70fsxOnq58jmZ+bI5urnxOlH7GDv+PL09jT7mf8BBEsIVQwBEDQT1BXNFxEZlhlYGVkYoBY6FDsRtw3MCZYFNQHL/Hn4YfSh8Fftm+qC6BzndOaO5mvnA+lK6y/unPF39aL5/v1pAsEG5gq4DhoS8hQqF7EYfBmFGcwYVRcsFWISDA9DCyQHzwJl/gb61fXy8Xruh+sx6YjnmuZu5gTnWehj6hHtT/AF9Bf4ZfzOADEFbAlgDe4Q+hNvFjgYSRmZGSUZ8hcJFncTURCvDKwIZwQAAJn7VPdR86/viez36Q7o2+Zn5rfmyOeR6QbsEu+g8pT2z/oy/5sD6Qf7C7EP7xKdFacX/BiSGWYZeBjPFnkUhhEODisK+gWbATH93Pi99PTwnu3U6qvoNOd75oTmT+fW6A7r5u1I8Rr1P/mX/QICXgaJCmQO0RG2FP0WlRhyGYwZ5Bh+F2UVqRJfD58Lhwc1A8v+avo09knyxe7G62Dpp+eo5mrm7+Yz6CzqzOz/76vztff/+2cAzAQMCQgNoBC5EzwWFhg4GZkZOBkWGDwWuROgEAgNDAnMBGcA//u196vz/+/M7CzqM+jv5mrmqOan52DpxuvF7knyNPZq+sv+NQOHB58LXw+pEmUVfhfkGIwZchmVGP0WthTREWQOiQpeBgICl/0/+Rr1SPHm7Q7r1uhP54Tme+Y056vo1Oqe7fTwvfTc+DH9mwH6BSsKDg6GEXkUzxZ4GGYZkhn8GKcXnRXvErEP+wvpB5sDMv/P+pT2oPIS7wbskenI57fmZ+bb5g7o9+mJ7K/vUfNU95n7AABnBKwIrwxREHcTCRbyFyUZmRlJGTgYbxb6E+4QYA1sCTEFzgBl/Bf4BfRP8BHtY+pZ6ATnbuaa5ojnMemH63ru8vHV9Qb6Zf7PAiQHQwsMD2ISLBVVF8wYhRl8GbEYKhfyFBoSuA7mCsEGaQL+/aL5d/Wc8S/uSusD6WvnjuZ05hznguib6lftofBh9Hn4y/w1AZYFzAm3DTsROhSgFlkYWBmWGREZzRfUFTQTARBVDEsIAQSZ/zT79Pb48mDvR+zE6ernyOZn5sjm6ufE6UfsYO/48vT2NPuZ/wEESwhVDAEQNBPUFc0XERmWGVgZWRigFjoUOxG3DcwJlgU1Acv8efhh9KHwV+2b6oLoHOd05o7ma+cD6UrrL+6c8Xf1ovn+/WkCwQbmCrgOGhLyFCoXsRh8GYUZzBhVFywVYhIMD0MLJAfPAmX+BvrV9fLxeu6H6zHpiOea5m7mBOdZ6GPqEe1P8AX0F/hl/M4AMQVsCWAN7hD6E28WOBhJGZkZJRnyFwkWdxNREK8MrAhnBAAAmftU91Hzr++J7PfpDujb5mfmt+bI55HpBuwS76DylPbP+jL/mwPpB/sLsQ/vEp0Vpxf8GJIZZhl4GM8WeRSGEQ4OKwr6BZsBMf3c+L309PCe7dTqq+g053vmhOZP59boDuvm7UjxGvU/+Zf9AgJeBokKZA7REbYU/RaVGHIZjBnkGH4XZRWpEl8PnwuHBzUDy/5q+jT2SfLF7sbrYOmn56jmaubv5jPoLOrM7P/vq/O19//7ZwDMBAwJCA2gELkTPBYWGDgZmRk4GRYYPBa5E6AQCA0MCcwEZwD/+7X3q/P/78zsLOoz6O/mauao5qfnYOnG68XuSfI09mr6y/41A4cHnwtfD6kSZRV+F+QYjBlyGZUY/Ra2FNERZA6JCl4GAgKX/T/5GvVI8ebtDuvW6E/nhOZ75jTnq+jU6p7t9PC99Nz4Mf2bAfoFKwoODoYReRTPFngYZhmSGfwYpxedFe8SsQ/7C+kHmwMy/8/6lPag8hLvBuyR6cjnt+Zn5tvmDuj36Ynsr+9R81T3mfsAAGcErAivDFEQdxMJFvIXJRmZGUkZOBhvFvoT7hBgDWwJMQXOAGX8F/gF9E/wEe1j6lnoBOdu5prmiOcx6Yfreu7y8dX1Bvpl/s8CJAdDCwwPYhIsFVUXzBiFGXwZsRgqF/IUGhK4DuYKwQZpAv79ovl39ZzxL+5K6wPpa+eO5nTmHOeC6JvqV+2h8GH0efjL/DUBlgXMCbcNOxE6FKAWWRhYGZYZERnNF9QVNBMBEFUMSwgBBJn/NPv09vjyYO9H7MTp6ufI5mfmyObq58TpR+xg7/jy9PY0+5n/AQRLCFUMARA0E9QVzRcRGZYZWBlZGKAWOhQ7EbcNzAmWBTUBy/x5+GH0ofBX7Zvqgugc53TmjuZr5wPpSusv7pzxd/Wi+f79aQLBBuYKuA4aEvIUKhexGHwZhRnMGFUXLBViEgwPQwskB88CZf4G+tX18vF67ofrMemI55rmbuYE51noY+oR7U/wBfQX+GX8zgAxBWwJYA3uEPoTbxY4GEkZmRklGfIXCRZ3E1EQrwysCGcEAACZ+1T3UfOv74ns9+kO6NvmZ+a35sjnkekG7BLvoPKU9s/6Mv+bA+kH+wuxD+8SnRWnF/wYkhlmGXgYzxZ5FIYRDg4rCvoFmwEx/dz4vfT08J7t1Oqr6DTne+aE5k/n1ugO6+btSPEa9T/5l/0CAl4GiQpkDtERthT9FpUYchmMGeQYfhdlFakSXw+fC4cHNQPL/mr6NPZJ8sXuxutg6afnqOZq5u/mM+gs6szs/++r87X3//tnAMwEDAkIDaAQuRM8FhYYOBmZGTgZFhg8FrkToBAIDQwJzARnAP/7tfer8//vzOws6jPo7+Zq5qjmp+dg6cbrxe5J8jT2avrL/jUDhwefC18PqRJlFX4X5BiMGXIZlRj9FrYU0RFkDokKXgYCApf9P/ka9Ujx5u0O69boT+eE5nvmNOer6NTqnu308L303Pgx/ZsB+gUrCg4OhhF5FM8WeBhmGZIZ/BinF50V7xKxD/sL6QebAzL/z/qU9qDyEu8G7JHpyOe35mfm2+YO6Pfpieyv71HzVPeZ+wAAZwSsCK8MURB3EwkW8hclGZkZSRk4GG8W+hPuEGANbAkxBc4AZfwX+AX0T/AR7WPqWegE527mmuaI5zHph+t67vLx1fUG+mX+zwIkB0MLDA9iEiwVVRfMGIUZfBmxGCoX8hQaErgO5grBBmkC/v2i+Xf1nPEv7krrA+lr547mdOYc54Lom+pX7aHwYfR5+Mv8NQGWBcwJtw07EToUoBZZGFgZlhkRGc0X1BU0EwEQVQxLCAEEmf80+/T2+PJg70fsxOnq58jmZ+bI5urnxOlH7GDv+PL09jT7mf8BBEsIVQwBEDQT1BXNFxEZlhlYGVkYoBY6FDsRtw3MCZYFNQHL/Hn4YfSh8Fftm+qC6BzndOaO5mvnA+lK6y/unPF39aL5/v1pAsEG5gq4DhoS8hQqF7EYfBmFGcwYVRcsFWISDA9DCyQHzwJl/gb61fXy8Xruh+sx6YjnmuZu5gTnWehj6hHtT/AF9Bf4ZfzOADEFbAlgDe4Q+hNvFjgYSRmZGSUZ8hcJFncTURCvDKwIZwQAAJn7VPdR86/viez36Q7o2+Zn5rfmyOeR6QbsEu+g8pT2z/oy/5sD6Qf7C7EP7xKdFacX/BiSGWYZeBjPFnkUhhEODisK+gWbATH93Pi99PTwnu3U6qvoNOd75oTmT+fW6A7r5u1I8Rr1P/mX/QICXgaJCmQO0RG2FP0WlRhyGYwZ5Bh+F2UVqRJfD58Lhwc1A8v+avo09knyxe7G62Dpp+eo5mrm7+Yz6CzqzOz/76vztff/+2cAzAQMCQgNoBC5EzwWFhg4GZkZOBkWGDwWuROgEAgNDAnMBGcA//u196vz/+/M7CzqM+jv5mrmqOan52DpxuvF7knyNPZq+sv+NQOHB58LXw+pEmUVfhfkGIwZchmVGP0WthTREWQOiQpeBgICl/0/+Rr1SPHm7Q7r1uhP54Tme+Y056vo1Oqe7fTwvfTc+DH9mwH6BSsKDg6GEXkUzxZ4GGYZkhn8GKcXnRXvErEP+wvpB5sDMv/P+pT2oPIS7wbskenI57fmZ+bb5g7o9+mJ7K/vUfNU95n7AABnBKwIrwxREHcTCRbyFyUZmRlJGTgYbxb6E+4QYA1sCTEFzgBl/Bf4BfRP8BHtY+pZ6ATnbuaa5ojnMemH63ru8vHV9Qb6Zf7PAiQHQwsMD2ISLBVVF8wYhRl8GbEYKhfyFBoSuA7mCsEGaQL+/aL5d/Wc8S/uSusD6WvnjuZ05hznguib6lftofBh9Hn4y/w1AZYFzAm3DTsROhSgFlkYWBmWGREZzRfUFTQTARBVDEsIAQSZ/zT79Pb48mDvR+zE6ernyOZn5sjm6ufE6UfsYO/48vT2NPuZ/wEESwhVDAEQNBPUFc0XERmWGVgZWRigFjoUOxG3DcwJlgU1Acv8efhh9KHwV+2b6oLoHOd05o7ma+cD6UrrL+6c8Xf1ovn+/WkCwQbmCrgOGhLyFCoXsRh8GYUZzBhVFywVYhIMD0MLJAfPAmX+BvrV9fLxeu6H6zHpiOea5m7mBOdZ6GPqEe1P8AX0F/hl/M4AMQVsCWAN7hD6E28WOBhJGZkZJRnyFwkWdxNREK8MrAhnBAAAmftU91Hzr++J7PfpDujb5mfmt+bI55HpBuwS76DylPbP+jL/mwPpB/sLsQ/vEp0Vpxf8GJIZZhl4GM8WeRSGEQ4OKwr6BZsBMf3c+L309PCe7dTqq+g053vmhOZP59boDuvm7UjxGvU/+Zf9AgJeBokKZA7REbYU/RaVGHIZjBnkGH4XZRWpEl8PnwuHBzUDy/5q+jT2SfLF7sbrYOmn56jmaubv5jPoLOrM7P/vq/O19//7ZwDMBAwJCA2gELkTPBYWGDgZmRk4GRYYPBa5E6AQCA0MCcwEZwD/+7X3q/P/78zsLOoz6O/mauao5qfnYOnG68XuSfI09mr6y/41A4cHnwtfD6kSZRV+F+QYjBlyGZUY/Ra2FNERZA6JCl4GAgKX/T/5GvVI8ebtDuvW6E/nhOZ75jTnq+jU6p7t9PC99Nz4Mf2bAfoFKwoODoYReRTPFngYZhmSGfwYpxedFe8SsQ/7C+kHmwMy/8/6lPag8hLvBuyR6cjnt+Zn5tvmDuj36Ynsr+9R81T3mfsAAGcErAivDFEQdxMJFvIXJRmZGUkZOBhvFvoT7hBgDWwJMQXOAGX8F/gF9E/wEe1j6lnoBOdu5prmiOcx6Yfreu7y8dX1Bvpl/s8CJAdDCwwPYhIsFVUXzBiFGXwZsRgqF/IUGhK4DuYKwQZpAv79ovl39ZzxL+5K6wPpa+eO5nTmHOeC6JvqV+2h8GH0efjL/DUBlgXMCbcNOxE6FKAWWRhYGZYZERnNF9QVNBMBEFUMSwgBBJn/NPv09vjyYO9H7MTp6ufI5mfmyObq58TpR+xg7/jy9PY0+5n/AQRLCFUMARA0E9QVzRcRGZYZWBlZGKAWOhQ7EbcNzAmWBTUBy/x5+GH0ofBX7Zvqgugc53TmjuZr5wPpSusv7pzxd/Wi+f79aQLBBuYKuA4aEvIUKhexGHwZhRnMGFUXLBViEgwPQwskB88CZf4G+tX18vF67ofrMemI55rmbuYE51noY+oR7U/wBfQX+GX8zgAxBWwJYA3uEPoTbxY4GEkZmRklGfIXCRZ3E1EQrwysCGcEAACZ+1T3UfOv74ns9+kO6NvmZ+a35sjnkekG7BLvoPKU9s/6Mv+bA+kH+wuxD+8SnRWnF/wYkhlmGXgYzxZ5FIYRDg4rCvoFmwEx/dz4vfT08J7t1Oqr6DTne+aE5k/n1ugO6+btSPEa9T/5l/0CAl4GiQpkDtERthT9FpUYchmMGeQYfhdlFakSXw+fC4cHNQPL/mr6NPZJ8sXuxutg6afnqOZq5u/mM+gs6szs/++r87X3//tnAMwEDAkIDaAQuRM8FhYYOBmZGTgZFhg8FrkToBAIDQwJzARnAP/7tfer8//vzOws6jPo7+Zq5qjmp+dg6cbrxe5J8jT2avrL/jUDhwefC18PqRJlFX4X5BiMGXIZlRj9FrYU0RFkDokKXgYCApf9P/ka9Ujx5u0O69boT+eE5nvmNOer6NTqnu308L303Pgx/ZsB+gUrCg4OhhF5FM8WeBhmGZIZ/BinF50V7xKxD/sL6QebAzL/z/qU9qDyEu8G7JHpyOe35mfm2+YO6Pfpieyv71HzVPeZ+wAAZwSsCK8MURB3EwkW8hclGZkZSRk4GG8W+hPuEGANbAkxBc4AZfwX+AX0T/AR7WPqWegE527mmuaI5zHph+t67vLx1fUG+mX+zwIkB0MLDA9iEiwVVRfMGIUZfBmxGCoX8hQaErgO5grBBmkC/v2i+Xf1nPEv7krrA+lr547mdOYc54Lom+pX7aHwYfR5+Mv8NQGWBcwJtw07EToUoBZZGFgZlhkRGc0X1BU0EwEQVQxLCAEEmf80+/T2+PJg70fsxOnq58jmZ+bI5urnxOlH7GDv+PL09jT7mf8BBEsIVQwBEDQT1BXNFxEZlhlYGVkYoBY6FDsRtw3MCZYFNQHL/Hn4YfSh8Fftm+qC6BzndOaO5mvnA+lK6y/unPF39aL5/v1pAsEG5gq4DhoS8hQqF7EYfBmFGcwYVRcsFWISDA9DCyQHzwJl/gb61fXy8Xruh+sx6YjnmuZu5gTnWehj6hHtT/AF9Bf4ZfzOADEFbAlgDe4Q+hNvFjgYSRmZGSUZ8hcJFncTURCvDKwIZwQAAJn7VPdR86/viez36Q7o2+Zn5rfmyOeR6QbsEu+g8pT2z/oy/5sD6Qf7C7EP7xKdFacX/BiSGWYZeBjPFnkUhhEODisK+gWbATH93Pi99PTwnu3U6qvoNOd75oTmT+fW6A7r5u1I8Rr1P/mX/QICXgaJCmQO0RG2FP0WlRhyGYwZ5Bh+F2UVqRJfD58Lhwc1A8v+avo09knyxe7G62Dpp+eo5mrm7+Yz6CzqzOz/76vztff/+2cAzAQMCQgNoBC5EzwWFhg4GZkZOBkWGDwWuROgEAgNDAnMBGcA//u196vz/+/M7CzqM+jv5mrmqOan52DpxuvF7knyNPZq+sv+NQOHB58LXw+pEmUVfhfkGIwZchmVGP0WthTREWQOiQpeBgICl/0/+Rr1SPHm7Q7r1uhP54Tme+Y056vo1Oqe7fTwvfTc+DH9mwH6BSsKDg6GEXkUzxZ4GGYZkhn8GKcXnRXvErEP+wvpB5sDMv/P+pT2oPIS7wbskenI57fmZ+bb5g7o9+mJ7K/vUfNU95n7AABnBKwIrwxREHcTCRbyFyUZmRlJGTgYbxb6E+4QYA1sCTEFzgBl/Bf4BfRP8BHtY+pZ6ATnbuaa5ojnMemH63ru8vHV9Qb6Zf7PAiQHQwsMD2ISLBVVF8wYhRl8GbEYKhfyFBoSuA7mCsEGaQL+/aL5d/Wc8S/uSusD6WvnjuZ05hznguib6lftofBh9Hn4y/w1AZYFzAm3DTsROhSgFlkYWBmWGREZzRfUFTQTARBVDEsIAQSZ/zT79Pb48mDvR+zE6ernyOZn5sjm6ufE6UfsYO/48vT2NPuZ/wEESwhVDAEQNBPUFc0XERmWGVgZWRigFjoUOxG3DcwJlgU1Acv8efhh9KHwV+2b6oLoHOd05o7ma+cD6UrrL+6c8Xf1ovn+/WkCwQbmCrgOGhLyFCoXsRh8GYUZzBhVFywVYhIMD0MLJAfPAmX+BvrV9fLxeu6H6zHpiOea5m7mBOdZ6GPqEe1P8AX0F/hl/M4AMQVsCWAN7hD6E28WOBhJGZkZJRnyFwkWdxNREK8MrAhnBAAAmftU91Hzr++J7PfpDujb5mfmt+bI55HpBuwS76DylPbP+jL/mwPpB/sLsQ/vEp0Vpxf8GJIZZhl4GM8WeRSGEQ4OKwr6BZsBMf3c+L309PCe7dTqq+g053vmhOZP59boDuvm7UjxGvU/+Zf9AgJeBokKZA7REbYU/RaVGHIZjBnkGH4XZRWpEl8PnwuHBzUDy/5q+jT2SfLF7sbrYOmn56jmaubv5jPoLOrM7P/vq/O19//7ZwDMBAwJCA2gELkTPBYWGDgZmRk4GRYYPBa5E6AQCA0MCcwEZwD/+7X3q/P/78zsLOoz6O/mauao5qfnYOnG68XuSfI09mr6y/41A4cHnwtfD6kSZRV+F+QYjBlyGZUY/Ra2FNERZA6JCl4GAgKX/T/5GvVI8ebtDuvW6E/nhOZ75jTnq+jU6p7t9PC99Nz4Mf2bAfoFKwoODoYReRTPFngYZhmSGfwYpxedFe8SsQ/7C+kHmwMy/8/6lPag8hLvBuyR6cjnt+Zn5tvmDuj36Ynsr+9R81T3mfsAAGcErAivDFEQdxMJFvIXJRmZGUkZOBhvFvoT7hBgDWwJMQXOAGX8F/gF9E/wEe1j6lnoBOdu5prmiOcx6Yfreu7y8dX1Bvpl/s8CJAdDCwwPYhIsFVUXzBiFGXwZsRgqF/IUGhK4DuYKwQZpAv79ovl39ZzxL+5K6wPpa+eO5nTmHOeC6JvqV+2h8GH0efjL/DUBlgXMCbcNOxE6FKAWWRhYGZYZERnNF9QVNBMBEFUMSwgBBJn/NPv09vjyYO9H7MTp6ufI5mfmyObq58TpR+xg7/jy9PY0+5n/AQRLCFUMARA0E9QVzRcRGZYZWBlZGKAWOhQ7EbcNzAmWBTUBy/x5+GH0ofBX7Zvqgugc53TmjuZr5wPpSusv7pzxd/Wi+f79aQLBBuYKuA4aEvIUKhexGHwZhRnMGFUXLBViEgwPQwskB88CZf4G+tX18vF67ofrMemI55rmbuYE51noY+oR7U/wBfQX+GX8zgAxBWwJYA3uEPoTbxY4GEkZmRklGfIXCRZ3E1EQrwysCGcEAACZ+1T3UfOv74ns9+kO6NvmZ+a35sjnkekG7BLvoPKU9s/6Mv+bA+kH+wuxD+8SnRWnF/wYkhlmGXgYzxZ5FIYRDg4rCvoFmwEx/dz4vfT08J7t1Oqr6DTne+aE5k/n1ugO6+btSPEa9T/5l/0CAl4GiQpkDtERthT9FpUYchmMGeQYfhdlFakSXw+fC4cHNQPL/mr6NPZJ8sXuxutg6afnqOZq5u/mM+gs6szs/++r87X3//tnAMwEDAkIDaAQuRM8FhYYOBmZGTgZFhg8FrkToBAIDQwJzARnAP/7tfer8//vzOws6jPo7+Zq5qjmp+dg6cbrxe5J8jT2avrL/jUDhwefC18PqRJlFX4X5BiMGXIZlRj9FrYU0RFkDokKXgYCApf9P/ka9Ujx5u0O69boT+eE5nvmNOer6NTqnu308L303Pgx/ZsB+gUrCg4OhhF5FM8WeBhmGZIZ/BinF50V7xKxD/sL6QebAzL/z/qU9qDyEu8G7JHpyOe35mfm2+YO6Pfpieyv71HzVPeZ+wAAZwSsCK8MURB3EwkW8hclGZkZSRk4GG8W+hPuEGANbAkxBc4AZfwX+AX0T/AR7WPqWegE527mmuaI5zHph+t67vLx1fUG+mX+zwIkB0MLDA9iEiwVVRfMGIUZfBmxGCoX8hQaErgO5grBBmkC/v2i+Xf1nPEv7krrA+lr547mdOYc54Lom+pX7aHwYfR5+Mv8NQGWBcwJtw07EToUoBZZGFgZlhkRGc0X1BU0EwEQVQxLCAEEmf80+/T2+PJg70fsxOnq58jmZ+bI5urnxOlH7GDv+PL09jT7mf8BBEsIVQwBEDQT1BXNFxEZlhlYGVkYoBY6FDsRtw3MCZYFNQHL/Hn4YfSh8Fftm+qC6BzndOaO5mvnA+lK6y/unPF39aL5/v1pAsEG5gq4DhoS8hQqF7EYfBmFGcwYVRcsFWISDA9DCyQHzwJl/gb61fXy8Xruh+sx6YjnmuZu5gTnWehj6hHtT/AF9Bf4ZfzOADEFbAlgDe4Q+hNvFjgYSRmZGSUZ8hcJFncTURCvDKwIZwQAAJn7VPdR86/viez36Q7o2+Zn5rfmyOeR6QbsEu+g8pT2z/oy/5sD6Qf7C7EP7xKdFacX/BiSGWYZeBjPFnkUhhEODisK+gWbATH93Pi99PTwnu3U6qvoNOd75oTmT+fW6A7r5u1I8Rr1P/mX/QICXgaJCmQO0RG2FP0WlRhyGYwZ5Bh+F2UVqRJfD58Lhwc1A8v+avo09knyxe7G62Dpp+eo5mrm7+Yz6CzqzOz/76vztff/+2cAzAQMCQgNoBC5EzwWFhg4GZkZOBkWGDwWuROgEAgNDAnMBGcA//u196vz/+/M7CzqM+jv5mrmqOan52DpxuvF7knyNPZq+sv+NQOHB58LXw+pEmUVfhfkGIwZchmVGP0WthTREWQOiQpeBgICl/0/+Rr1SPHm7Q7r1uhP54Tme+Y056vo1Oqe7fTwvfTc+DH9mwH6BSsKDg6GEXkUzxZ4GGYZkhn8GKcXnRXvErEP+wvpB5sDMv/P+pT2oPIS7wbskenI57fmZ+bb5g7o9+mJ7K/vUfNU95n7AABnBKwIrwxREHcTCRbyFyUZmRlJGTgYbxb6E+4QYA1sCTEFzgBl/Bf4BfRP8BHtY+pZ6ATnbuaa5ojnMemH63ru8vHV9Qb6Zf7PAiQHQwsMD2ISLBVVF8wYhRl8GbEYKhfyFBoSuA7mCsEGaQL+/aL5d/Wc8S/uSusD6WvnjuZ05hznguib6lftofBh9Hn4y/w1AZYFzAm3DTsROhSgFlkYWBmWGREZzRfUFTQTARBVDEsIAQSZ/zT79Pb48mDvR+zE6ernyOZn5sjm6ufE6UfsYO/48vT2NPuZ/wEESwhVDAEQNBPUFc0XERmWGVgZWRigFjoUOxG3DcwJlgU1Acv8efhh9KHwV+2b6oLoHOd05o7ma+cD6UrrL+6c8Xf1ovn+/WkCwQbmCrgOGhLyFCoXsRh8GYUZzBhVFywVYhIMD0MLJAfPAmX+BvrV9fLxeu6H6zHpiOea5m7mBOdZ6GPqEe1P8AX0F/hl/M4AMQVsCWAN7hD6E28WOBhJGZkZJRnyFwkWdxNREK8MrAhnBAAAmftU91Hzr++J7PfpDujb5mfmt+bI55HpBuwS76DylPbP+jL/mwPpB/sLsQ/vEp0Vpxf8GJIZZhl4GM8WeRSGEQ4OKwr6BZsBMf3c+L309PCe7dTqq+g053vmhOZP59boDuvm7UjxGvU/+Zf9AgJeBokKZA7REbYU/RaVGHIZjBnkGH4XZRWpEl8PnwuHBzUDy/5q+jT2SfLF7sbrYOmn56jmaubv5jPoLOrM7P/vq/O19//7ZwDMBAwJCA2gELkTPBYWGDgZmRk4GRYYPBa5E6AQCA0MCcwEZwD/+7X3q/P/78zsLOoz6O/mauao5qfnYOnG68XuSfI09mr6y/41A4cHnwtfD6kSZRV+F+QYjBlyGZUY/Ra2FNERZA6JCl4GAgKX/T/5GvVI8ebtDuvW6E/nhOZ75jTnq+jU6p7t9PC99Nz4Mf2bAfoFKwoODoYReRTPFngYZhmSGfwYpxedFe8SsQ/7C+kHmwMy/8/6lPag8hLvBuyR6cjnt+Zn5tvmDuj36Ynsr+9R81T3mfsAAGcErAivDFEQdxMJFvIXJRmZGUkZOBhvFvoT7hBgDWwJMQXOAGX8F/gF9E/wEe1j6lnoBOdu5prmiOcx6Yfreu7y8dX1Bvpl/s8CJAdDCwwPYhIsFVUXzBiFGXwZsRgqF/IUGhK4DuYKwQZpAv79ovl39ZzxL+5K6wPpa+eO5nTmHOeC6JvqV+2h8GH0efjL/DUBlgXMCbcNOxE6FKAWWRhYGZYZERnNF9QVNBMBEFUMSwgBBJn/NPv09vjyYO9H7MTp6ufI5mfmyObq58TpR+xg7/jy9PY0+5n/AQRLCFUMARA0E9QVzRcRGZYZWBlZGKAWOhQ7EbcNzAmWBTUBy/x5+GH0ofBX7Zvqgugc53TmjuZr5wPpSusv7pzxd/Wi+f79aQLBBuYKuA4aEvIUKhexGHwZhRnMGFUXLBViEgwPQwskB88CZf4G+tX18vF67ofrMemI55rmbuYE51noY+oR7U/wBfQX+GX8zgAxBWwJYA3uEPoTbxY4GEkZmRklGfIXCRZ3E1EQrwysCGcEAACZ+1T3UfOv74ns9+kO6NvmZ+a35sjnkekG7BLvoPKU9s/6Mv+bA+kH+wuxD+8SnRWnF/wYkhlmGXgYzxZ5FIYRDg4rCvoFmwEx/dz4vfT08J7t1Oqr6DTne+aE5k/n1ugO6+btSPEa9T/5l/0CAl4GiQpkDtERthT9FpUYchmMGeQYfhdlFakSXw+fC4cHNQPL/mr6NPZJ8sXuxutg6afnqOZq5u/mM+gs6szs/++r87X3//tnAMwEDAkIDaAQuRM8FhYYOBmZGTgZFhg8FrkToBAIDQwJzARnAP/7tfer8//vzOws6jPo7+Zq5qjmp+dg6cbrxe5J8jT2avrL/jUDhwefC18PqRJlFX4X5BiMGXIZlRj9FrYU0RFkDokKXgYCApf9P/ka9Ujx5u0O69boT+eE5nvmNOer6NTqnu308L303Pgx/ZsB+gUrCg4OhhF5FM8WeBhmGZIZ/BinF50V7xKxD/sL6QebAzL/z/qU9qDyEu8G7JHpyOe35mfm2+YO6Pfpieyv71HzVPeZ+wAAZwSsCK8MURB3EwkW8hclGZkZSRk4GG8W+hPuEGANbAkxBc4AZfwX+AX0T/AR7WPqWegE527mmuaI5zHph+t67vLx1fUG+mX+zwIkB0MLDA9iEiwVVRfMGIUZfBmxGCoX8hQaErgO5grBBmkC/v2i+Xf1nPEv7krrA+lr547mdOYc54Lom+pX7aHwYfR5+Mv8NQGWBcwJtw07EToUoBZZGFgZlhkRGc0X1BU0EwEQVQxLCAEEmf80+/T2+PJg70fsxOnq58jmZ+bI5urnxOlH7GDv+PL09jT7mf8BBEsIVQwBEDQT1BXNFxEZlhlYGVkYoBY6FDsRtw3MCZYFNQHL/Hn4YfSh8Fftm+qC6BzndOaO5mvnA+lK6y/unPF39aL5/v1pAsEG5gq4DhoS8hQqF7EYfBmFGcwYVRcsFWISDA9DCyQHzwJl/gb61fXy8Xruh+sx6YjnmuZu5gTnWehj6hHtT/AF9Bf4ZfzOADEFbAlgDe4Q+hNvFjgYSRmZGSUZ8hcJFncTURCvDKwIZwQAAJn7VPdR86/viez36Q7o2+Zn5rfmyOeR6QbsEu+g8pT2z/oy/5sD6Qf7C7EP7xKdFacX/BiSGWYZeBjPFnkUhhEODisK+gWbATH93Pi99PTwnu3U6qvoNOd75oTmT+fW6A7r5u1I8Rr1P/mX/QICXgaJCmQO0RG2FP0WlRhyGYwZ5Bh+F2UVqRJfD58Lhwc1A8v+avo09knyxe7G62Dpp+eo5mrm7+Yz6CzqzOz/76vztff/+2cAzAQMCQgNoBC5EzwWFhg4GZkZOBkWGDwWuROgEAgNDAnMBGcA//u196vz/+/M7CzqM+jv5mrmqOan52DpxuvF7knyNPZq+sv+NQOHB58LXw+pEmUVfhfkGIwZchmVGP0WthTREWQOiQpeBgICl/0/+Rr1SPHm7Q7r1uhP54Tme+Y056vo1Oqe7fTwvfTc+DH9mwH6BSsKDg6GEXkUzxZ4GGYZkhn8GKcXnRXvErEP+wvpB5sDMv/P+pT2oPIS7wbskenI57fmZ+bb5g7o9+mJ7K/vUfNU95n7AABnBKwIrwxREHcTCRbyFyUZmRlJGTgYbxb6E+4QYA1sCTEFzgBl/Bf4BfRP8BHtY+pZ6ATnbuaa5ojnMemH63ru8vHV9Qb6Zf7PAiQHQwsMD2ISLBVVF8wYhRl8GbEYKhfyFBoSuA7mCsEGaQL+/aL5d/Wc8S/uSusD6WvnjuZ05hznguib6lftofBh9Hn4y/w1AZYFzAm3DTsROhSgFlkYWBmWGREZzRfUFTQTARBVDEsIAQSZ/zT79Pb48mDvR+zE6ernyOZn5sjm6ufE6UfsYO/48vT2NPuZ/wEESwhVDAEQNBPUFc0XERmWGVgZWRigFjoUOxG3DcwJlgU1Acv8efhh9KHwV+2b6oLoHOd05o7ma+cD6UrrL+6c8Xf1ovn+/WkCwQbmCrgOGhLyFCoXsRh8GYUZzBhVFywVYhIMD0MLJAfPAmX+BvrV9fLxeu6H6zHpiOea5m7mBOdZ6GPqEe1P8AX0F/hl/M4AMQVsCWAN7hD6E28WOBhJGZkZJRnyFwkWdxNREK8MrAhnBAAAmftU91Hzr++J7PfpDujb5mfmt+bI55HpBuwS76DylPbP+jL/mwPpB/sLsQ/vEp0Vpxf8GJIZZhl4GM8WeRSGEQ4OKwr6BZsBMf3c+L309PCe7dTqq+g053vmhOZP59boDuvm7UjxGvU/+Zf9AgJeBokKZA7REbYU/RaVGHIZjBnkGH4XZRWpEl8PnwuHBzUDy/5q+jT2SfLF7sbrYOmn56jmaubv5jPoLOrM7P/vq/O19//7ZwDMBAwJCA2gELkTPBYWGDgZmRk4GRYYPBa5E6AQCA0MCcwEZwD/+7X3q/P/78zsLOoz6O/mauao5qfnYOnG68XuSfI09mr6y/41A4cHnwtfD6kSZRV+F+QYjBlyGZUY/Ra2FNERZA6JCl4GAgKX/T/5GvVI8ebtDuvW6E/nhOZ75jTnq+jU6p7t9PC99Nz4Mf2bAfoFKwoODoYReRTPFngYZhmSGfwYpxedFe8SsQ/7C+kHmwMy/8/6lPag8hLvBuyR6cjnt+Zn5tvmDuj36Ynsr+9R81T3mfsAAGcErAivDFEQdxMJFvIXJRmZGUkZOBhvFvoT7hBgDWwJMQXOAGX8F/gF9E/wEe1j6lnoBOdu5prmiOcx6Yfreu7y8dX1Bvpl/s8CJAdDCwwPYhIsFVUXzBiFGXwZsRgqF/IUGhK4DuYKwQZpAv79ovl39ZzxL+5K6wPpa+eO5nTmHOeC6JvqV+2h8GH0efjL/DUBlgXMCbcNOxE6FKAWWRhYGZYZERnNF9QVNBMBEFUMSwgBBJn/NPv09vjyYO9H7MTp6ufI5mfmyObq58TpR+xg7/jy9PY0+5n/AQRLCFUMARA0E9QVzRcRGZYZWBlZGKAWOhQ7EbcNzAmWBTUBy/x5+GH0ofBX7Zvqgugc53TmjuZr5wPpSusv7pzxd/Wi+f79aQLBBuYKuA4aEvIUKhexGHwZhRnMGFUXLBViEgwPQwskB88CZf4G+tX18vF67ofrMemI55rmbuYE51noY+oR7U/wBfQX+GX8zgAxBWwJYA3uEPoTbxY4GEkZmRklGfIXCRZ3E1EQrwysCGcEAACZ+1T3UfOv74ns9+kO6NvmZ+a35sjnkekG7BLvoPKU9s/6Mv+bA+kH+wuxD+8SnRWnF/wYkhlmGXgYzxZ5FIYRDg4rCvoFmwEx/dz4vfT08J7t1Oqr6DTne+aE5k/n1ugO6+btSPEa9T/5l/0CAl4GiQpkDtERthT9FpUYchmMGeQYfhdlFakSXw+fC4cHNQPL/mr6NPZJ8sXuxutg6afnqOZq5u/mM+gs6szs/++r87X3//tnAMwEDAkIDaAQuRM8FhYYOBmZGTgZFhg8FrkToBAIDQwJzARnAP/7tfer8//vzOws6jPo7+Zq5qjmp+dg6cbrxe5J8jT2avrL/jUDhwefC18PqRJlFX4X5BiMGXIZlRj9FrYU0RFkDokKXgYCApf9P/ka9Ujx5u0O69boT+eE5nvmNOer6NTqnu308L303Pgx/ZsB+gUrCg4OhhF5FM8WeBhmGZIZ/BinF50V7xKxD/sL6QebAzL/z/qU9qDyEu8G7JHpyOe35mfm2+YO6Pfpieyv71HzVPeZ+wAAZwSsCK8MURB3EwkW8hclGZkZSRk4GG8W+hPuEGANbAkxBc4AZfwX+AX0T/AR7WPqWegE527mmuaI5zHph+t67vLx1fUG+mX+zwIkB0MLDA9iEiwVVRfMGIUZfBmxGCoX8hQaErgO5grBBmkC/v2i+Xf1nPEv7krrA+lr547mdOYc54Lom+pX7aHwYfR5+Mv8NQGWBcwJtw07EToUoBZZGFgZlhkRGc0X1BU0EwEQVQxLCAEEmf80+/T2+PJg70fsxOnq58jmZ+bI5urnxOlH7GDv+PL09jT7mf8BBEsIVQwBEDQT1BXNFxEZlhlYGVkYoBY6FDsRtw3MCZYFNQHL/Hn4YfSh8Fftm+qC6BzndOaO5mvnA+lK6y/unPF39aL5/v1pAsEG5gq4DhoS8hQqF7EYfBmFGcwYVRcsFWISDA9DCyQHzwJl/gb61fXy8Xruh+sx6YjnmuZu5gTnWehj6hHtT/AF9Bf4ZfzOADEFbAlgDe4Q+hNvFjgYSRmZGSUZ8hcJFncTURCvDKwIZwQAAJn7VPdR86/viez36Q7o2+Zn5rfmyOeR6QbsEu+g8pT2z/oy/5sD6Qf7C7EP7xKdFacX/BiSGWYZeBjPFnkUhhEODisK+gWbATH93Pi99PTwnu3U6qvoNOd75oTmT+fW6A7r5u1I8Rr1P/mX/QICXgaJCmQO0RG2FP0WlRhyGYwZ5Bh+F2UVqRJfD58Lhwc1A8v+avo09knyxe7G62Dpp+eo5mrm7+Yz6CzqzOz/76vztff/+2cAzAQMCQgNoBC5EzwWFhg4GZkZOBkWGDwWuROgEAgNDAnMBGcA//u196vz/+/M7CzqM+jv5mrmqOan52DpxuvF7knyNPZq+sv+NQOHB58LXw+pEmUVfhfkGIwZchmVGP0WthTREWQOiQpeBgICl/0/+Rr1SPHm7Q7r1uhP54Tme+Y056vo1Oqe7fTwvfTc+DH9mwH6BSsKDg6GEXkUzxZ4GGYZkhn8GKcXnRXvErEP+wvpB5sDMv/P+pT2oPIS7wbskenI57fmZ+bb5g7o9+mJ7K/vUfNU95n7",
+                  "format": "wav"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "http_status": [
+          501
+        ],
+        "body_contains": [
+          "audio input is not available"
+        ]
+      },
+      "actual": {
+        "http_status": 501,
+        "body": "{\"error\":\"audio input is not available: no WeMM audio tower is loaded (a WeMM safetensors model directory is missing model.audio.* weights, or a WeMM GGUF text pack was started without -mm/--mmproj <audio.gguf> or --audio-mmproj <audio.gguf>); other modalities remain available\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "use-audio-in-video-true-audio-track-mp4",
+      "request": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54h_reference/videos/video_audio_track_12f_64x64.mp4",
+          "use_audio_in_video": true
+        }
+      },
+      "expected": {
+        "http_status": [
+          501
+        ],
+        "body_contains": [
+          "video audio track input is not available",
+          "no audio tower"
+        ]
+      },
+      "actual": {
+        "http_status": 501,
+        "body": "{\"error\":\"video audio track input is not available: this WeMM model directory has no audio tower weights (model.audio.* tensors); use_audio_in_video=true requires both vision and audio towers; other modalities remain available\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "use-audio-in-video-true-silent-mp4",
+      "request": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54h_reference/videos/video_gradient_12f_64x64.mp4",
+          "use_audio_in_video": true
+        }
+      },
+      "expected": {
+        "http_status": [
+          501
+        ],
+        "body_contains": [
+          "video audio track input is not available",
+          "no audio tower"
+        ]
+      },
+      "actual": {
+        "http_status": 501,
+        "body": "{\"error\":\"video audio track input is not available: this WeMM model directory has no audio tower weights (model.audio.* tensors); use_audio_in_video=true requires both vision and audio towers; other modalities remain available\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "use-audio-in-video-nonboolean",
+      "request": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54h_reference/videos/video_audio_track_12f_64x64.mp4",
+          "use_audio_in_video": "no"
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "use_audio_in_video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"'use_audio_in_video' must be a boolean\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "use-audio-in-video-without-video",
+      "request": {
+        "input": {
+          "use_audio_in_video": false
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "input object must contain"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"input object must contain 'text', 'image', 'audio' and/or 'video'\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "remote-http",
+      "request": {
+        "input": {
+          "video": "http://example.com/a.mp4"
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "remote",
+          "never downloads"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "remote-https",
+      "request": {
+        "input": {
+          "video": "https://example.com/a.mp4"
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "remote",
+          "never downloads"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"remote video URL is not supported (HTTP 400): GhostAneEmbed never downloads remote media; provide a local video file path or data:video/...;base64,... URI\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "missing-local-file",
+      "request": {
+        "input": {
+          "video": "/definitely/missing/t54i-video.mp4"
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "video file not found"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"video input rejected: video file not found: /definitely/missing/t54i-video.mp4\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "corrupt-local-file",
+      "request": {
+        "input": {
+          "video": "/Volumes/外挂/cache/ghostane-t54i-wemm-4b-video-cache/evidence-work/corrupt_video.mp4"
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "video input rejected"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"video input rejected: video file: cannot load video track: Cannot Open (AVFoundationErrorDomain code -11829)\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "corrupt-data-uri",
+      "request": {
+        "input": {
+          "video": "data:video/mp4;base64,bm90IGEgdmlkZW8="
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "video input rejected"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"video input rejected: video data URI: cannot load video track: Cannot Open (AVFoundationErrorDomain code -11829)\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "unsupported-uri-scheme",
+      "request": {
+        "input": {
+          "video": "file:///tmp/t54i.mp4"
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "scheme"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"unsupported video URI scheme: only local file paths and data:video/...;base64,... data URIs are supported (HTTP 400)\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "audio-only-container-no-video-track",
+      "request": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54h_reference/videos/audio_only_2s.m4a"
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "no decodable video track"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"video input rejected: video file: no decodable video track (audio-only, unsupported or corrupt video)\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "invalid-data-uri-base64",
+      "request": {
+        "input": {
+          "video": "data:video/mp4;base64,***"
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "base64"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"invalid video data URI base64 payload: base64 payload length must be a multiple of 4\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "unsupported-data-media-type",
+      "request": {
+        "input": {
+          "video": "data:video/webm;base64,AAAA"
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"unsupported video media type 'video/webm' in data URI; supported types are video/mp4, video/quicktime, video/mov and video/m4v\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "empty-video-reference",
+      "request": {
+        "input": {
+          "video": ""
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "empty"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"video reference is empty: provide a local video file path or data:video/...;base64,... URI\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "non-string-video",
+      "request": {
+        "input": {
+          "video": 42
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "video"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"'video' must be a string containing a local video file path or data:video/...;base64,... URI\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "array-valued-video",
+      "request": {
+        "input": {
+          "video": [
+            "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54h_reference/videos/video_gradient_12f_64x64.mp4",
+            "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54h_reference/videos/video_gradient_12f_64x64.mp4"
+          ]
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "multiple videos"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"multiple videos are not supported in this build; 'video' must be a single local video file path or data:video/...;base64,... URI string\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "multiple-videos-array",
+      "request": {
+        "input": [
+          {
+            "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54h_reference/videos/video_gradient_12f_64x64.mp4"
+          },
+          {
+            "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54h_reference/videos/video_gradient_12f_64x64.mp4"
+          }
+        ]
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "multiple videos"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"'input' contains multiple videos; only one video per flat request is supported in this build (interleaved multi-video inputs are not implemented)\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "image-and-video-object",
+      "request": {
+        "input": {
+          "image": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t50_reference/images/square_gradient_96x96.png",
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54h_reference/videos/video_gradient_12f_64x64.mp4"
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "simultaneous video and image inputs are not supported"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"simultaneous video and image inputs are not supported in this build\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "audio-and-video-object",
+      "request": {
+        "input": {
+          "audio": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/wemm_audio_reference/audio/tone440_0.8s.wav",
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54h_reference/videos/video_gradient_12f_64x64.mp4"
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "simultaneous video and separate audio inputs are not supported"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"simultaneous video and separate audio inputs are not supported in this build; omit 'audio' and use use_audio_in_video=true to encode the video's own audio track\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "non-raw-input-type-video",
+      "request": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54h_reference/videos/video_gradient_12f_64x64.mp4",
+          "input_type": "query"
+        }
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "input_type"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"'input_type' task prefixes are only supported for text-only inputs in this build; image inputs must be sent with raw/omitted 'input_type'\"}"
+      },
+      "passed": true
+    },
+    {
+      "name": "prompt-name-video",
+      "request": {
+        "input": {
+          "video": "/Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54h_reference/videos/video_gradient_12f_64x64.mp4"
+        },
+        "prompt_name": "query"
+      },
+      "expected": {
+        "http_status": [
+          400
+        ],
+        "body_contains": [
+          "prompt_name"
+        ]
+      },
+      "actual": {
+        "http_status": 400,
+        "body": "{\"error\":\"'prompt_name' task prefixes are only supported for text-only inputs in this build; image inputs must be sent without a task prefix\"}"
+      },
+      "passed": true
+    }
+  ],
+  "use_audio_in_video_false_visual_only": {
+    "status": 200,
+    "byte_identical_to_omitted_audio_track_video": true,
+    "compared_case": "video-audio-track-visual-only"
+  },
+  "recovery": {
+    "status": 200,
+    "byte_identical_to_first_cold_video_response": true
+  },
+  "text_only_after_video": {
+    "status": 200,
+    "byte_identical_to_before": true
+  },
+  "ioreg_after_exit": {
+    "pid": 75587,
+    "service_client_lines": 0
+  },
+  "warm_start": {
+    "attempt": 1,
+    "ready_ms": 20807.66954200044,
+    "loading_samples": 653,
+    "first_loading": {
+      "http_status": 503,
+      "body": "{\"status\":\"loading\"}"
+    },
+    "loading_embed_reject": {
+      "status": 503,
+      "body": "{\"error\":\"model is loading\"}",
+      "wall_ms": 0.41066699850489385
+    },
+    "pid": 77789,
+    "command": [
+      "./build/ghost-ane-embed",
+      "-m",
+      "/Volumes/外挂/cache/wemm-embedding-4B-official",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "65299",
+      "--cache-dir",
+      "/Volumes/外挂/cache/ghostane-t54i-wemm-4b-video-cache/evidence-work/cache-20261219T152638Z"
+    ],
+    "log_fields": {
+      "ane_trunk_prepared": {
+        "layers": 32,
+        "gdn": 24,
+        "full_attention": "8)",
+        "kernels": 116,
+        "profile": "ane-fp16+cpu-fp32",
+        "bucket": 64,
+        "output_dim": 2560,
+        "tokenizer_load_ms": 156.6,
+        "weight_prepare_ms": 7134.3,
+        "ane_compile_ms": 11212.0,
+        "ane_load_ms": 501.8,
+        "total_prepare_ms": 20460.1,
+        "peak_rss_mb": 2035.1,
+        "cache_hit": "true",
+        "cache_enabled": 1,
+        "cache_status": "hit",
+        "cache_key": "14553d2be6d1638c4e25540df3ca32c8699d9256a03dcebfaa56a3f1c4c5c733",
+        "cache_lookup_ms": 1.5,
+        "weights_hash_ms": 0.0,
+        "cache_read_ms": 1174.4,
+        "cache_write_ms": 0.0,
+        "source_weights_sha256": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "weight_quantization": "none",
+        "cached_weight_bytes": 6571950080,
+        "fp16_equivalent_weight_bytes": 6571950080,
+        "weight_blob_reduction_ratio": 0.0,
+        "activation_calibration": "none",
+        "activation_quant_kernels": 0,
+        "ane_models": 116
+      },
+      "ane_quant": {
+        "requested_quant": "original",
+        "source_dtype": "bf16-safetensors",
+        "effective_profile": "ane-fp16+cpu-fp32",
+        "profile": "ane-fp16+cpu-fp32",
+        "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "weight_quantization": "none",
+        "activation_calibration": "none"
+      }
+    },
+    "first_video_status": 200,
+    "first_video_wall_ms": 6362.7178330007155,
+    "first_video_byte_identical_to_cold": true,
+    "cache_hit_field": true,
+    "log_fields_after_first_video": {
+      "ane_trunk_prepared": {
+        "layers": 32,
+        "gdn": 24,
+        "full_attention": "8)",
+        "kernels": 116,
+        "profile": "ane-fp16+cpu-fp32",
+        "bucket": 64,
+        "output_dim": 2560,
+        "tokenizer_load_ms": 156.6,
+        "weight_prepare_ms": 7134.3,
+        "ane_compile_ms": 11212.0,
+        "ane_load_ms": 501.8,
+        "total_prepare_ms": 20460.1,
+        "peak_rss_mb": 2035.1,
+        "cache_hit": "true",
+        "cache_enabled": 1,
+        "cache_status": "hit",
+        "cache_key": "14553d2be6d1638c4e25540df3ca32c8699d9256a03dcebfaa56a3f1c4c5c733",
+        "cache_lookup_ms": 1.5,
+        "weights_hash_ms": 0.0,
+        "cache_read_ms": 1174.4,
+        "cache_write_ms": 0.0,
+        "source_weights_sha256": "880c33762729584656223d1235bf13d035b2a842c28eac9ae6ea50bbc3d1ac45",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "weight_quantization": "none",
+        "cached_weight_bytes": 6571950080,
+        "fp16_equivalent_weight_bytes": 6571950080,
+        "weight_blob_reduction_ratio": 0.0,
+        "activation_calibration": "none",
+        "activation_quant_kernels": 0,
+        "ane_models": 116
+      },
+      "ane_quant": {
+        "requested_quant": "original",
+        "source_dtype": "bf16-safetensors",
+        "effective_profile": "ane-fp16+cpu-fp32",
+        "profile": "ane-fp16+cpu-fp32",
+        "weight_conversion": "bf16-source-to-required-ane-fp16-no-lower-bit-requant",
+        "weight_precision": "fp16",
+        "activation_precision": "fp16",
+        "weight_storage": "fp16-row-major-ane-weight-file",
+        "weight_quantization": "none",
+        "activation_calibration": "none"
+      },
+      "last_video_ok": {
+        "device": "cpu",
+        "profile": "cpu-fp32",
+        "compute": "accelerate-cblas-sgemm+scalar-fp32",
+        "source_frames": 12,
+        "source_fps": 6.0,
+        "duration_s": 2.0,
+        "frame_indices": "[0,4,7,11]",
+        "sampled_frames": 4,
+        "padded_frames": 4,
+        "grid": "2x24x24",
+        "original": "64x64",
+        "resized": "384x384",
+        "patches": 1152,
+        "merged_tokens": 288,
+        "token_timestamps": "[0.3,1.5]",
+        "rendered_timestamps": "[0.3,1.5]",
+        "blocks": 24,
+        "decode_ms": 186.678,
+        "preprocess_ms": 3.463,
+        "patch_embed_ms": 2.791,
+        "position_embed_ms": 2.273,
+        "blocks_ms": 1688.06,
+        "merger_ms": 14.852,
+        "vision_forward_ms": 1707.976,
+        "vision_total_ms": 1711.439
+      },
+      "last_video_ok_raw": "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32 source_frames=12 source_fps=6.000000 duration_s=2.0000 frame_indices=[0,4,7,11] sampled_frames=4 padded_frames=4 grid=2x24x24 original=64x64 resized=384x384 patches=1152 merged_tokens=288 token_timestamps=[0.3,1.5] rendered_timestamps=[0.3,1.5] blocks=24 decode_ms=186.678 preprocess_ms=3.463 patch_embed_ms=2.791 position_embed_ms=2.273 blocks_ms=1688.060 merger_ms=14.852 vision_forward_ms=1707.976 vision_total_ms=1711.439",
+      "last_video_request_ok": {
+        "tokens": 310,
+        "chunks": 5,
+        "video_tokens": 288,
+        "dim": 2560,
+        "text_trunk_device": "privateANE+CPU",
+        "text_profile": "ane-fp16+cpu-fp32",
+        "vision_device": "cpu",
+        "vision_profile": "cpu-fp32",
+        "tokenize_ms": 0.273,
+        "decode_ms": 186.678,
+        "preprocess_ms": 3.463,
+        "vision_ms": 1708.275,
+        "ane_forward_ms": 3408.705,
+        "total_ms": 5307.44,
+        "ane_layers": 32,
+        "ane_kernels": 580,
+        "ane_eval_ms": 759.776,
+        "ane_pack_ms": 368.1,
+        "ane_unpack_ms": 549.732,
+        "cpu_aux_ms": 1723.303,
+        "embedding_lookup_ms": 0.208,
+        "final_norm_pool_ms": 0.099,
+        "other_ms": 7.487,
+        "peak_rss_mb": 4000.8,
+        "truncated": "false",
+        "original_tokens": 310,
+        "context_limit": 32768,
+        "text_tokens_dropped": 0,
+        "media_blocks": 3
+      },
+      "last_video_request_ok_raw": "tokens=310 chunks=5 video_tokens=288 dim=2560 text_trunk_device=privateANE+CPU text_profile=ane-fp16+cpu-fp32 vision_device=cpu vision_profile=cpu-fp32 tokenize_ms=0.273 decode_ms=186.678 preprocess_ms=3.463 vision_ms=1708.275 ane_forward_ms=3408.705 total_ms=5307.440 ane_layers=32 ane_kernels=580 ane_eval_ms=759.776 ane_pack_ms=368.100 ane_unpack_ms=549.732 cpu_aux_ms=1723.303 embedding_lookup_ms=0.208 final_norm_pool_ms=0.099 other_ms=7.487 peak_rss_mb=4000.8 truncated=false original_tokens=310 context_limit=32768 text_tokens_dropped=0 media_blocks=3",
+      "vision_tower_ready": {
+        "state": "lazy-loaded",
+        "function": "vision_280",
+        "device": "cpu",
+        "profile": "cpu-fp32",
+        "compute_units": "cpu",
+        "blocks": 24,
+        "weight_tensors": 297,
+        "weight_bytes_fp32": 1334056960,
+        "load_ms": 1049.7,
+        "peak_rss_mb": 3603.3,
+        "total_ms": 1054.2
+      }
+    },
+    "exit_code": 0
+  },
+  "source_readonly_unchanged": true
+}
