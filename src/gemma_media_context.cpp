@@ -61,7 +61,12 @@ GemmaSharedContextPlan plan_gemma_shared_context(const std::vector<GemmaTextBuck
   if (token_ids.empty()) return fail("tokenizer produced no tokens for the multimodal prompt");
 
   const GemmaMediaKind kinds[] = {GemmaMediaKind::kImage, GemmaMediaKind::kAudio, GemmaMediaKind::kVideo};
-  const GemmaMediaGeometry *geometry_by_kind[3] = {nullptr, nullptr, nullptr};
+  // T54a2: one geometry per media item in placeholder order. A sample may
+  // carry several items of the same kind (ordered multi-image documents);
+  // each kind's placeholder count must equal its geometry count, and the
+  // placeholders expand in order with the geometry list for that kind.
+  std::vector<const GemmaMediaGeometry *> geometries_by_kind[3];
+  std::size_t expanded_media_rows = 0;
   for (const GemmaMediaGeometry &geometry : media) {
     if (geometry.soft_tokens_per_block <= 0) {
       return fail("invalid " + std::string(gemma_media_kind_name(geometry.kind)) +
@@ -72,36 +77,33 @@ GemmaSharedContextPlan plan_gemma_shared_context(const std::vector<GemmaTextBuck
                   " media geometry: frame blocks must be positive");
     }
     const std::size_t index = static_cast<std::size_t>(geometry.kind);
-    if (geometry_by_kind[index] != nullptr) {
-      return fail("duplicate " + std::string(gemma_media_kind_name(geometry.kind)) +
-                  " media geometry in one shared context");
-    }
-    geometry_by_kind[index] = &geometry;
+    geometries_by_kind[index].push_back(&geometry);
+    expanded_media_rows += gemma_media_expanded_rows(geometry);
   }
 
   std::size_t placeholder_counts[3] = {0, 0, 0};
-  std::vector<int> protected_placeholder_indices;
   for (std::size_t i = 0; i < token_ids.size(); ++i) {
     for (std::size_t k = 0; k < 3; ++k) {
-      if (token_ids[i] == gemma_media_placeholder_token_id(kinds[k])) {
-        ++placeholder_counts[k];
-        protected_placeholder_indices.push_back(static_cast<int>(i));
-      }
+      if (token_ids[i] == gemma_media_placeholder_token_id(kinds[k])) ++placeholder_counts[k];
     }
   }
-  std::size_t expanded_media_rows = 0;
   for (std::size_t k = 0; k < 3; ++k) {
-    const bool present = geometry_by_kind[k] != nullptr;
-    if (present && placeholder_counts[k] != 1) {
+    const std::size_t expected_count = geometries_by_kind[k].size();
+    if (expected_count == 0 && placeholder_counts[k] != 0) {
+      return fail("multimodal prompt contains " + std::string(gemma_media_placeholder_text(kinds[k])) +
+                  " placeholder but no " + gemma_media_kind_name(kinds[k]) + " input was provided");
+    }
+    if (expected_count == 1 && placeholder_counts[k] != 1) {
       return fail("multimodal prompt must contain exactly one " + std::string(gemma_media_placeholder_text(kinds[k])) +
                   " placeholder for the provided " + gemma_media_kind_name(kinds[k]) + " input (found " +
                   std::to_string(placeholder_counts[k]) + ")");
     }
-    if (!present && placeholder_counts[k] != 0) {
-      return fail("multimodal prompt contains " + std::string(gemma_media_placeholder_text(kinds[k])) +
-                  " placeholder but no " + gemma_media_kind_name(kinds[k]) + " input was provided");
+    if (expected_count > 1 && placeholder_counts[k] != expected_count) {
+      return fail("multimodal prompt must contain exactly " + std::to_string(expected_count) + " " +
+                  std::string(gemma_media_placeholder_text(kinds[k])) + " placeholders for the provided " +
+                  std::to_string(expected_count) + " " + gemma_media_kind_name(kinds[k]) + " inputs (found " +
+                  std::to_string(placeholder_counts[k]) + ")");
     }
-    if (present) expanded_media_rows += gemma_media_expanded_rows(*geometry_by_kind[k]);
   }
 
   plan.original_rows = token_ids.size() - media.size() + expanded_media_rows;

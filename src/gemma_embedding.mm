@@ -2484,10 +2484,12 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
   }
   std::vector<GemmaMediaGeometry> geometries;
   geometries.reserve(media.size());
-  MediaWork *work_by_kind[3] = {nullptr, nullptr, nullptr};
+  // Multiple media items of the same kind (e.g. ordered multi-image
+  // documents) keep their request order; placeholders expand in that order.
+  std::vector<MediaWork *> works_by_kind[3];
   for (MediaWork &work : media) {
     geometries.push_back(GemmaMediaGeometry{work.kind, work.soft_per_block, work.blocks});
-    work_by_kind[static_cast<std::size_t>(work.kind)] = &work;
+    works_by_kind[static_cast<std::size_t>(work.kind)].push_back(&work);
   }
   const GemmaSharedContextPlan plan = plan_gemma_shared_context(
       shared_buckets, shared_context_limit, impl_->allow_truncate, token_ids, geometries);
@@ -2514,9 +2516,15 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
     std::memcpy(rows.data() + row * kHiddenSize, source, count * kHiddenSize * sizeof(float));
     row += count;
   };
+  std::size_t work_cursor[3] = {0, 0, 0};
+  auto next_work = [&](GemmaMediaKind kind) -> MediaWork * {
+    const std::size_t index = static_cast<std::size_t>(kind);
+    if (work_cursor[index] >= works_by_kind[index].size()) return nullptr;
+    return works_by_kind[index][work_cursor[index]++];
+  };
   for (const int64_t id : plan.evaluated_token_ids) {
     if (id == kGemmaImagePlaceholderTokenId) {
-      MediaWork *work = work_by_kind[static_cast<std::size_t>(GemmaMediaKind::kImage)];
+      MediaWork *work = next_work(GemmaMediaKind::kImage);
       if (work == nullptr) {
         if (error) *error = "internal shared-context image plan mismatch";
         return EmbedResultKind::kInternalError;
@@ -2525,7 +2533,7 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
       append_soft_rows(work->soft_tokens.data(), static_cast<std::size_t>(work->soft_per_block));
       append_scaled_token(kGemmaImageEndTokenId);
     } else if (id == kGemmaAudioPlaceholderTokenId) {
-      MediaWork *work = work_by_kind[static_cast<std::size_t>(GemmaMediaKind::kAudio)];
+      MediaWork *work = next_work(GemmaMediaKind::kAudio);
       if (work == nullptr) {
         if (error) *error = "internal shared-context audio plan mismatch";
         return EmbedResultKind::kInternalError;
@@ -2534,7 +2542,7 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
       append_soft_rows(work->soft_tokens.data(), static_cast<std::size_t>(work->soft_per_block));
       append_scaled_token(kGemmaAudioEndTokenId);
     } else if (id == kGemmaVideoPlaceholderTokenId) {
-      MediaWork *work = work_by_kind[static_cast<std::size_t>(GemmaMediaKind::kVideo)];
+      MediaWork *work = next_work(GemmaMediaKind::kVideo);
       if (work == nullptr) {
         if (error) *error = "internal shared-context video plan mismatch";
         return EmbedResultKind::kInternalError;
@@ -2548,6 +2556,12 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
       }
     } else {
       append_scaled_token(id);
+    }
+  }
+  for (std::size_t k = 0; k < 3; ++k) {
+    if (work_cursor[k] != works_by_kind[k].size()) {
+      if (error) *error = "internal shared-context media plan mismatch: unused media geometry";
+      return EmbedResultKind::kInternalError;
     }
   }
   if (row != plan.evaluated_rows) {
@@ -2567,7 +2581,9 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
   out->function_name = plan.bucket.function;
   out->bucket_tokens = plan.bucket.tokens;
 
-  MediaWork *video_work = work_by_kind[static_cast<std::size_t>(GemmaMediaKind::kVideo)];
+  MediaWork *video_work = works_by_kind[static_cast<std::size_t>(GemmaMediaKind::kVideo)].empty()
+                              ? nullptr
+                              : works_by_kind[static_cast<std::size_t>(GemmaMediaKind::kVideo)].front();
   if (video_work != nullptr) {
     impl_->info.video_last_text_function = plan.bucket.function;
     impl_->info.video_last_text_bucket_tokens = plan.bucket.tokens;
@@ -2959,28 +2975,26 @@ EmbedResultKind GemmaEmbeddingEngine::embed_images(const MultimodalRequest &requ
       return EmbedResultKind::kInternalError;
     }
   }
-  std::size_t total_rows = token_ids.size();
+  // T54a2: the pure multi-image path shares the T38 planner so every image
+  // block counts against the configured context limit and explicit
+  // --allow-truncate drops only ordinary text tokens, never image soft tokens
+  // or their paired <|image>..<image|> markers.
+  std::vector<GemmaMediaGeometry> geometries;
+  geometries.reserve(soft_tokens_per_image.size());
   for (const int soft_tokens : soft_tokens_per_image) {
-    const std::size_t added = static_cast<std::size_t>(soft_tokens) + 1;
-    if (total_rows > std::numeric_limits<std::size_t>::max() - added) {
-      if (error) *error = "image input is too long: evaluated token count overflows";
-      return EmbedResultKind::kRejected;
-    }
-    total_rows += added;
+    geometries.push_back(GemmaMediaGeometry{GemmaMediaKind::kImage, soft_tokens, 1});
   }
   std::size_t effective_limit = impl_->context_limit;
-  if ((impl_->info.raw_safetensors_mode || impl_->info.gguf_mode || impl_->info.mlx_mode) && impl_->configured_ctx_size == 0 &&
-      effective_limit < 512) {
+  if ((impl_->info.raw_safetensors_mode || impl_->info.gguf_mode || impl_->info.mlx_mode) && impl_->configured_ctx_size == 0 && effective_limit < 512) {
     effective_limit = 512;
   }
-  if (total_rows > effective_limit) {
-    if (error) {
-      *error = "image input is too long: " + std::to_string(total_rows) +
-               " evaluated tokens exceeds the configured " + std::to_string(effective_limit) +
-               "-token context limit (max 8192 tokens supported by this build)";
-    }
+  const GemmaSharedContextPlan plan = plan_gemma_shared_context(
+      gemma_known_text_buckets(), effective_limit, impl_->allow_truncate, token_ids, geometries);
+  if (!plan.ok) {
+    if (error) *error = plan.error;
     return EmbedResultKind::kRejected;
   }
+  const std::size_t total_rows = plan.evaluated_rows;
   const GemmaTextBucket *selected = nullptr;
   for (const GemmaTextBucket &bucket : gemma_known_text_buckets()) {
     if (bucket.tokens >= std::max(total_rows, kImageMinBucketTokens)) {
@@ -3006,7 +3020,7 @@ EmbedResultKind GemmaEmbeddingEngine::embed_images(const MultimodalRequest &requ
     ++row;
   };
   std::size_t image_index = 0;
-  for (const int64_t id : token_ids) {
+  for (const int64_t id : plan.evaluated_token_ids) {
     if (id != kImageTokenId) {
       append_scaled_token(id);
       continue;
@@ -3038,13 +3052,15 @@ EmbedResultKind GemmaEmbeddingEngine::embed_images(const MultimodalRequest &requ
   }
   std::fprintf(stderr,
                "%s: gemma image encode: images=%zu vision_function=%s soft_tokens=[%s] token_rows=%zu "
-               "text_function=%s text_bucket_tokens=%zu preprocess_ms=%.3f vision_ms=%.3f text_ms=%.3f\n",
+               "text_function=%s text_bucket_tokens=%zu preprocess_ms=%.3f vision_ms=%.3f text_ms=%.3f "
+               "truncated=%s original_tokens=%zu text_rows_dropped=%zu\n",
                "ghost-ane-embed", sources.size(), kGemmaVisionFunctionName, soft_list.c_str(), total_rows,
-               selected->function.c_str(), selected->tokens, preprocess_ms, vision_ms, text_ms);
+               selected->function.c_str(), selected->tokens, preprocess_ms, vision_ms, text_ms,
+               plan.truncated ? "true" : "false", plan.original_rows, plan.text_rows_dropped);
   out->values = std::move(values);
   out->token_count = total_rows;
-  out->original_token_count = total_rows;
-  out->truncated = false;
+  out->original_token_count = plan.original_rows;
+  out->truncated = plan.truncated;
   out->function_name = selected->function;
   out->bucket_tokens = selected->tokens;
   return EmbedResultKind::kOk;
