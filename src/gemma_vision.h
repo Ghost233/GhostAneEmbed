@@ -35,12 +35,19 @@ struct GemmaVisionOptions {
   std::string mmproj;      // explicit -mm/--mmproj package or containing directory
   std::string cache_dir;
   std::string requested_quant = "original";
+  // T45a: the model directory itself is an official read-only safetensors
+  // source with convertible vision weights. raw_source_fingerprint is the
+  // current content fingerprint (computed by the engine over the source dir);
+  // when empty the tower computes compute_gemma_raw_source_fingerprint.
+  bool raw_safetensors = false;
+  std::string raw_source_fingerprint;
   // T39a lifecycle metrics observer (nullptr in standalone unit use).
   MetricsRegistry *metrics = nullptr;
 };
 
 struct GemmaVisionResources {
   bool available = false;
+  bool needs_conversion = false;
   std::string package_path;          // .../EmbeddingGemma2Vision.mlpackage
   std::string position_embeddings_path;  // .../position_embeddings.f16
   std::string source;                // "explicit" | "auto" | "unavailable"
@@ -111,6 +118,15 @@ struct GemmaVisionInfo {
   double cache_load_ms = 0.0;
   double cache_total_ms = 0.0;
   int cache_compile_calls = 0;
+  // T45a raw safetensors auto-conversion diagnostics (not-applicable for
+  // prebuilt/explicit packages). conversion_calls counts package generation
+  // in this process (0 on cache hit); each budget's compile calls stay in
+  // cache_compile_calls.
+  std::string conversion_decision = "not-applicable";  // generated | cache-hit | not-applicable
+  int conversion_calls = 0;
+  double conversion_ms = 0.0;
+  std::string conversion_report_path;
+  std::string raw_source_fingerprint;
   std::string compute_plan_summary;
   std::size_t compute_plan_ops = 0;
   std::size_t compute_plan_neural_engine_ops = 0;
@@ -141,6 +157,11 @@ class GemmaVisionTower {
   // --preload-all is explicit). Idempotent once loaded; failures leave the
   // tower unloaded and report the ready-state error without inventing state.
   bool preload(std::string *error);
+  // T39b: release both loaded vision Core ML handles (vision_280 images and
+  // vision_140 video frames) and the cached position table while idle. Safe
+  // when already unloaded; the next encode reloads from the validated compiled
+  // cache without recompiling.
+  bool unload(std::string *error);
 
   // Encodes one decoded image into soft tokens: out_tokens has soft_tokens*512
   // float values, out_soft_tokens is the number of real image tokens. The

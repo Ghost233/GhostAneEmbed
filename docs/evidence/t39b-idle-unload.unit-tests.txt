@@ -1,0 +1,59 @@
+
+[CLI --idle-unload-seconds]
+ok   default serving startup disables idle unload (0 seconds, not explicit)
+ok   --idle-unload-seconds <positive seconds> enables idle unload
+ok   --idle-unload-seconds=<seconds> equals form is accepted
+ok   --modality-idle-timeout is accepted as a compatibility alias
+ok   --modality-idle-timeout=<seconds> equals form is accepted
+ok   disable spellings off/disabled/none/0 are accepted and select 0 seconds
+ok   negative, fractional, non-numeric, out-of-range, missing, empty and duplicate idle timeout values exit 2
+ok   --idle-unload-seconds is rejected with exit 2 outside serving mode (--self-check)
+ok   --idle-unload-seconds is rejected with exit 2 outside serving mode (--chunk-state-check)
+ok   --idle-unload-seconds is rejected with exit 2 outside serving mode (--pack-only)
+ok   alias --modality-idle-timeout is also rejected with exit 2 outside serving mode
+ok   --idle-unload-seconds composes with --metrics, --preload-all and --parallel
+ok   help documents --idle-unload-seconds as canonical, compatibility alias, disable default and reload semantics
+
+[metadata and metrics release state]
+ok   released /props keeps text tower loaded=true
+ok   released /props reports vision/audio loaded=false state=unloaded while available stays true
+ok   release state changes /props but never IndexSignature or availability; no invented memory_bytes
+ok   /v1/models shares the released modality_towers view
+ok   text loaded accepted
+ok   vision loading accepted
+ok   reload transition reports vision loading with loaded=0
+ok   vision loaded accepted
+ok   vision unloading accepted
+ok   release transition reports vision unloading with loaded=0
+ok   vision unloaded accepted
+ok   audio unloading and unloaded accepted
+ok   released /metrics keeps text loaded=1 and reports vision/audio unloaded with real RSS and no invented memory
+ok   text tower returns to loaded after reload cycle without affecting release contract
+
+[idle controller timing/cancel/reload]
+ok   timeout 0 disables automatic unload even after an arbitrarily long idle period
+ok   disabled controller keeps loaded flags unchanged
+ok   no tower is released one millisecond before the idle timeout
+ok   at the idle deadline all loaded media towers and shared embed_512 are released in order
+ok   released resources are marked unloaded and not released a second time
+ok   older idle audio tower is released alone while the shared media text bucket stays loaded for the younger tower
+ok   younger vision tower and shared text bucket are released once no media tower remains loaded
+ok   unloaded or unavailable towers are never released and absent text bucket is not invented
+ok   new media activity before the deadline cancels the pending release
+ok   release fires only after a full idle window following the latest activity
+ok   a reloaded tower can be idled and released again
+ok   media lease acquisition and completion both refresh idle deadlines
+ok   release happens a full window after the last lease ended
+
+[idle controller thread safety]
+ok   release timer does not fire while a media request lease is in flight
+ok   release fires after the in-flight media lease completes and the idle timeout elapses
+ok   background release marks tower unloaded without overlapping the earlier lease
+ok   repeated media activity below the timeout keeps the tower loaded (timer cancellation)
+ok   stopping the controller does not fabricate an unload
+ok   background worker enters release callback at the idle deadline
+ok   a new media request waits while the release callback owns the media lock (no dangling handle access)
+ok   after release completes the waiting request reloads its tower with no overlap or dangling use
+ok   controller stops and joins its worker cleanly
+
+49 checks, 0 failures

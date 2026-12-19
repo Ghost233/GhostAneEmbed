@@ -200,9 +200,9 @@ void test_validation_and_boundaries() {
   response = post(R"({"input":{"text":"hi","use_audio_in_video":false}})", &backend);
   check(response.status == 400 && contains(response.body, "requires a 'video' field"),
         "use_audio_in_video without a video field is rejected");
-  response = post(R"({"messages":[{"role":"user","content":[{"type":"image","image":"/tmp/a.png"}]}]})", &backend);
+  response = post(R"({"messages":[{"role":"user","content":[{"type":"audio","audio":"/tmp/a.wav"}]}]})", &backend);
   check(response.status == 400 && contains(response.body, "unsupported content part type"),
-        "media parts inside messages remain explicit 400 (T35/T43b boundary)");
+        "non-image media parts inside messages remain explicit 400 (T43b boundary; T35 supports messages images)");
   check(backend.calls == calls_before, "all scope-boundary rejections avoided backend dispatch");
 
   // Missing tower 501 and rejection classification propagate for mixed requests.

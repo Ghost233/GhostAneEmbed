@@ -21,9 +21,10 @@ struct GemmaEmbeddingOptions {
   std::string model_dir;
   std::string cache_dir;
   std::string mmproj;  // explicit -mm/--mmproj vision package; empty = auto-discover
-  // T28: serving request mode (--ane-quant, default original). Both implemented
-  // modes use the source fp16 ML Program; requested_quant still separates cache
-  // entries, manifests and IndexSignatures.
+  // T28/T29a: serving request mode (--ane-quant, default original). original
+  // and fp16 use the source fp16 ML Program; w8a16 is implemented only for the
+  // read-only official high-precision safetensors directory and emits int8
+  // per-output-channel affine-dequantized linear weights with fp16 activations.
   AneQuantMode quant = AneQuantMode::kOriginal;
   // T32 replayable measurement records consulted only by explicit auto; explicit
   // original/fp16 ignore them.
@@ -42,6 +43,9 @@ struct GemmaEmbeddingOptions {
   // so modality towers remain lazy unless the operator explicitly opts in.
   MetricsRegistry *metrics = nullptr;
   bool preload_all = false;
+  // T39b: idle-unload window for EmbeddingGemma 2 media towers (vision/audio
+  // and the shared multimodal text bucket). 0 disables automatic release.
+  int modality_idle_timeout_seconds = 0;
 };
 
 struct GemmaEmbeddingInfo {
@@ -137,6 +141,20 @@ struct GemmaEmbeddingInfo {
   std::size_t weight_blobs = 0;
   std::uint64_t model_bytes = 0;
   std::uint64_t raw_weight_bytes = 0;
+  // T29a W8A16 compression diagnostics parsed from conversion_report.json.
+  std::string weight_precision = "fp16";
+  std::string activation_precision = "fp16";
+  std::string weight_quantization = "none";
+  std::uint64_t quantized_source_tensors = 0;
+  std::uint64_t quantized_source_elements = 0;
+  std::uint64_t affine_dequantize_ops = 0;
+  std::uint64_t int8_weight_payload_bytes = 0;
+  std::uint64_t scale_bytes = 0;
+  std::uint64_t logical_zero_point_bytes = 0;
+  std::uint64_t zero_weight_rows = 0;
+  std::uint64_t clipped_weight_values = 0;
+  double max_abs_quantization_error = 0.0;
+  double rms_quantization_error = 0.0;
 };
 
 // Fast, read-only validation of a compatible EmbeddingGemma 2 Core ML model
@@ -156,6 +174,7 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
 
   const std::string &model_name() const override;
   const ModelMetadata &metadata() const override;
+  ModelMetadata metadata_copy() const override;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
   bool supports_text_batches() const override { return true; }
@@ -179,6 +198,8 @@ class GemmaEmbeddingEngine final : public EmbeddingBackend {
   // soft tokens and paired markers) through the planned text length bucket.
   EmbedResultKind run_media_rows(const GemmaTextBucket &bucket, const std::vector<float> &rows, std::size_t row_count,
                                  std::vector<float> *values, std::string *error) const;
+  // T35 multi-image document path: ordered <|image|> positions across 2+ images.
+  EmbedResultKind embed_images(const MultimodalRequest &request, EmbeddingVector *out, std::string *error) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

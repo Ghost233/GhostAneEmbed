@@ -47,7 +47,8 @@ struct MultimodalMediaItem {
 // for backward compatibility.
 struct MultimodalRequest {
   std::string text;
-  std::string image;
+  std::string image;                 // single-image mirror for one-image requests
+  std::vector<std::string> images;  // ordered image sources (one per <|image|>)
   std::string video;
   std::string audio;  // local audio path or data:audio/...;base64 URI (T36)
   std::vector<MultimodalMediaItem> media;
@@ -96,6 +97,10 @@ class EmbeddingBackend {
   // Capabilities, weight-source fingerprint and execution profile of the
   // loaded model; drives MRL validation and IndexSignatures.
   virtual const ModelMetadata &metadata() const = 0;
+  // Thread-safe snapshot for concurrent request/metadata handlers. Backends
+  // with mutable lifecycle-observed metadata fields override this with a
+  // synchronized copy; default preserves the simple immutable fake/backend.
+  virtual ModelMetadata metadata_copy() const { return metadata(); }
   // Encodes one raw text without adding task prefixes. Truncation is backend-owned
   // and explicit (Gemma: only when serving with --allow-truncate); usage reports
   // the actual evaluated token count.

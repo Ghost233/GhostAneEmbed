@@ -20,9 +20,11 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,6 +43,7 @@
 #include "gemma_audio.h"
 #include "gemma_audio_converter.h"
 #include "json_dom.h"
+#include "modality_idle.h"
 #include "video_decode.h"
 #include "wemm_weights.h"
 
@@ -389,6 +392,36 @@ bool read_conversion_report(const std::string &entry_dir, GemmaEmbeddingInfo *in
     info->weight_blobs = static_cast<std::size_t>(package->at("weight_blobs").as_int64());
     info->model_bytes = static_cast<std::uint64_t>(package->at("model_mlmodel_bytes").as_int64());
     info->raw_weight_bytes = static_cast<std::uint64_t>(package->at("weight_bin_bytes").as_int64());
+    auto optional_string = [&](const Json &object, const char *key, std::string *out) {
+      if (const Json *field = object.find(key); field != nullptr && field->is_string()) *out = field->as_string();
+    };
+    optional_string(document, "weight_precision", &info->weight_precision);
+    optional_string(document, "activation_precision", &info->activation_precision);
+    optional_string(document, "weight_quantization", &info->weight_quantization);
+    if (const Json *quantization = document.find("quantization");
+        quantization != nullptr && quantization->is_object()) {
+      auto optional_u64 = [&](const char *key, std::uint64_t *out) {
+        if (const Json *field = quantization->find(key); field != nullptr && field->is_number() &&
+            field->as_int64() >= 0) {
+          *out = static_cast<std::uint64_t>(field->as_int64());
+        }
+      };
+      auto optional_number = [&](const char *key, double *out) {
+        if (const Json *field = quantization->find(key); field != nullptr && field->is_number()) {
+          *out = field->as_number();
+        }
+      };
+      optional_u64("source_tensors", &info->quantized_source_tensors);
+      optional_u64("source_elements", &info->quantized_source_elements);
+      optional_u64("affine_dequantize_ops", &info->affine_dequantize_ops);
+      optional_u64("int8_payload_bytes", &info->int8_weight_payload_bytes);
+      optional_u64("scale_bytes", &info->scale_bytes);
+      optional_u64("logical_zero_point_bytes", &info->logical_zero_point_bytes);
+      optional_u64("zero_rows", &info->zero_weight_rows);
+      optional_u64("clipped_values", &info->clipped_weight_values);
+      optional_number("max_abs_dequantization_error", &info->max_abs_quantization_error);
+      optional_number("rms_dequantization_error", &info->rms_quantization_error);
+    }
     if (const Json *details = document.find("source_details"); details != nullptr && details->is_object()) {
       if (const Json *quantized = details->find("quantized_modules");
           quantized != nullptr && quantized->is_number() && quantized->as_int64() >= 0) {
@@ -515,16 +548,27 @@ struct GemmaEmbeddingEngine::Impl {
   std::size_t table_mapping_size = 0;
   GemmaEmbeddingInfo info;
   ModelMetadata metadata;
+  mutable std::mutex state_mutex;
   std::string raw_model_dir;
   std::string cache_dir;
   MetricsRegistry *metrics = nullptr;
+  std::shared_ptr<ModalityIdleController> idle;
 
   // T39a helpers: synchronize /props tower status and ensure the shared
   // 512-token multimodal text bucket is loaded (or fail explicitly).
   void sync_modality_towers();
   bool ensure_embed512_loaded(bool preload, std::string *error);
+  // T39b helpers: release idle media Core ML handles (called while the
+  // ModalityIdleController media lock is held), and lock-checked bucket map
+  // observations for concurrent text requests.
+  void release_idle_modalities(const std::vector<ModalityIdleController::Resource> &resources);
+  bool has_loaded_buckets() const;
 
   ~Impl() {
+    if (idle) {
+      idle->stop();
+      idle.reset();
+    }
     if (table_mapping != MAP_FAILED && table_mapping != nullptr) {
       ::munmap(table_mapping, table_mapping_size);
       table_mapping = nullptr;
@@ -565,6 +609,7 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
   const std::string display_name = "GhostAneEmbed Gemma " + bucket.function;
   configuration.modelDisplayName = [NSString stringWithUTF8String:display_name.c_str()];
   std::string bucket_compiled = impl.info.compiled_model_path;
+  int compile_calls = 0;
   if (bucket.function == "embed_512" && impl.info.raw_safetensors_mode) {
     const std::string source_hash = sha256_file(impl.raw_model_dir + "/model.safetensors");
     const std::string base = impl.cache_dir + "/raw_text512/" + source_hash;
@@ -588,6 +633,7 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
     if (!std::filesystem::is_directory(artifact512, ec)) {
       const std::string staging = base + "/staging-text512-" + std::to_string(::getpid());
       std::string ce;
+      ++compile_calls;
       if (!compile_package_into([NSString stringWithUTF8String:package512.c_str()], staging, &ce)) {
         if (error) *error = "cannot compile raw 512-token text package for multimodal: " + ce;
         return nullptr;
@@ -619,23 +665,112 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
   impl.bucket_handles[bucket.function] = (__bridge_retained void *)holder;
   std::fprintf(stderr,
                "%s: gemma text bucket %s: state=loaded function=%s profile=fp16 "
-               "compute_units=cpuAndNeuralEngine bucket_tokens=%zu slots=%zu artifact=%s load_ms=%.3f\n",
+               "compute_units=cpuAndNeuralEngine bucket_tokens=%zu slots=%zu artifact=%s load_ms=%.3f compile_calls=%d\n",
                "ghost-ane-embed", preload ? "preloaded" : "lazy-loaded", bucket.function.c_str(), bucket.tokens, bucket.slots,
-               bucket_compiled.c_str(), load_ms);
+               bucket_compiled.c_str(), load_ms, compile_calls);
   return holder;
 }
 
 void GemmaEmbeddingEngine::Impl::sync_modality_towers() {
-  const bool text_loaded = !bucket_handles.empty();
   const bool vision_loaded = vision_available && vision && (vision->loaded() || vision->video_loaded());
+  const bool video_loaded = vision_available && vision && vision->video_loaded();
   const bool audio_loaded = audio_available && audio && audio->loaded();
-  info.vision_state = vision_loaded ? "loaded" : (vision_available ? "unloaded" : "unavailable");
-  info.audio_state = audio_loaded ? "loaded" : (audio_available ? "unloaded" : "unavailable");
+  bool text_loaded = false;
+  {
+    std::lock_guard<std::mutex> bucket_lock(bucket_mutex);
+    text_loaded = !bucket_handles.empty();
+  }
+  const std::string vision_state = vision_loaded ? "loaded" : (vision_available ? "unloaded" : "unavailable");
+  const std::string audio_state = audio_loaded ? "loaded" : (audio_available ? "unloaded" : "unavailable");
+  std::lock_guard<std::mutex> state_lock(state_mutex);
+  info.vision_state = vision_state;
+  info.video_state = video_loaded ? "loaded" : (vision_available ? "unloaded" : "unavailable");
+  info.audio_state = audio_state;
   metadata.modality_towers = {
       {"text", true, text_loaded, text_loaded ? "loaded" : "unloaded"},
-      {"vision", vision_available, vision_loaded, info.vision_state},
-      {"audio", audio_available, audio_loaded, info.audio_state},
+      {"vision", vision_available, vision_loaded, vision_state},
+      {"audio", audio_available, audio_loaded, audio_state},
   };
+}
+
+bool GemmaEmbeddingEngine::Impl::has_loaded_buckets() const {
+  std::lock_guard<std::mutex> bucket_lock(bucket_mutex);
+  return !bucket_handles.empty();
+}
+
+void GemmaEmbeddingEngine::Impl::release_idle_modalities(
+    const std::vector<ModalityIdleController::Resource> &resources) {
+  if (resources.empty()) return;
+  std::vector<std::string> released;
+  const long long timeout_ms = idle ? static_cast<long long>(idle->timeout().count()) : 0;
+  @autoreleasepool {
+    for (const ModalityIdleController::Resource resource : resources) {
+      switch (resource) {
+        case ModalityIdleController::Resource::kVision: {
+          if (metrics != nullptr) metrics->set_modality_tower("vision", "unloading", true);
+          std::fprintf(stderr,
+                       "%s: modality idle unload: tower=vision state=loaded -> unloading (timeout_ms=%lld)\n",
+                       "ghost-ane-embed", timeout_ms);
+          if (vision && !vision->unload(nullptr)) {
+            if (metrics != nullptr) metrics->set_modality_tower("vision", "loaded", true);
+            break;
+          }
+          released.push_back("vision");
+          if (metrics != nullptr) metrics->set_modality_tower("vision", "unloaded", true);
+          std::fprintf(stderr, "%s: modality idle unload: tower=vision state=unloading -> unloaded\n",
+                       "ghost-ane-embed");
+          break;
+        }
+        case ModalityIdleController::Resource::kAudio: {
+          if (metrics != nullptr) metrics->set_modality_tower("audio", "unloading", true);
+          std::fprintf(stderr,
+                       "%s: modality idle unload: tower=audio state=loaded -> unloading (timeout_ms=%lld)\n",
+                       "ghost-ane-embed", timeout_ms);
+          if (audio && !audio->unload(nullptr)) {
+            if (metrics != nullptr) metrics->set_modality_tower("audio", "loaded", true);
+            break;
+          }
+          released.push_back("audio");
+          if (metrics != nullptr) metrics->set_modality_tower("audio", "unloaded", true);
+          std::fprintf(stderr, "%s: modality idle unload: tower=audio state=unloading -> unloaded\n",
+                       "ghost-ane-embed");
+          break;
+        }
+        case ModalityIdleController::Resource::kMultimodalText: {
+          void *handle = nullptr;
+          {
+            std::lock_guard<std::mutex> bucket_lock(bucket_mutex);
+            const auto existing = bucket_handles.find("embed_512");
+            if (existing != bucket_handles.end() && existing->second != nullptr) {
+              handle = existing->second;
+              bucket_handles.erase(existing);
+            }
+          }
+          if (handle != nullptr) {
+            GAEGemmaCoreMlHolder *holder = (__bridge_transfer GAEGemmaCoreMlHolder *)handle;
+            holder.model = nil;
+            released.push_back("embed_512");
+            std::fprintf(stderr,
+                         "%s: gemma text bucket embed_512: state=loaded -> unloaded (idle timeout_ms=%lld)\n",
+                         "ghost-ane-embed", timeout_ms);
+          }
+          break;
+        }
+      }
+    }
+  }
+  sync_modality_towers();
+  if (!released.empty()) {
+    std::string joined;
+    for (const std::string &name : released) {
+      if (!joined.empty()) joined += ",";
+      joined += name;
+    }
+    std::fprintf(stderr,
+                 "%s: modality idle unload: timeout_ms=%lld released=[%s] "
+                 "note=coreml-handles-released-text-trunk-online\n",
+                 "ghost-ane-embed", timeout_ms, joined.c_str());
+  }
 }
 
 bool GemmaEmbeddingEngine::Impl::ensure_embed512_loaded(bool preload, std::string *error) {
@@ -704,9 +839,24 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   if (!ane_quant_is_implemented(options.quant)) {
     return fail("requested --ane-quant mode is not implemented by this build");
   }
+  if (!ane_quant_supported_for_backend(AneQuantBackend::kGemmaCoreMl, options.quant)) {
+    return fail("requested --ane-quant mode is not supported by the EmbeddingGemma 2 Core ML backend");
+  }
   const bool gguf_mode = looks_like_gemma_gguf_file(options.model_dir);
   const bool mlx_mode = !gguf_mode && looks_like_gemma_mlx_directory(options.model_dir);
   const bool raw_mode = !gguf_mode && !mlx_mode && looks_like_gemma_safetensors_directory(options.model_dir);
+  const bool w8a16_mode = options.quant == AneQuantMode::kW8A16;
+  if (w8a16_mode) {
+    if (!raw_mode) {
+      const std::string source_kind = gguf_mode ? "GGUF" : (mlx_mode ? "MLX affine" : "prebuilt Core ML package");
+      return fail("option '--ane-quant w8a16' is not supported for " + source_kind +
+                  " source; W8A16 requires the read-only official high-precision EmbeddingGemma 2 safetensors "
+                  "directory (prebuilt/pre-quantized sources are rejected explicitly, never silently reported as w8a16)");
+    }
+    if (!options.mmproj.empty()) {
+      return fail("option '--mmproj' is not supported with '--ane-quant w8a16': W8A16 currently serves the text trunk only");
+    }
+  }
   const std::string root = options.model_dir;
   const bool generated_mode = raw_mode || gguf_mode || mlx_mode;
   std::string gguf_source_dtype;
@@ -718,7 +868,9 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   if (mlx_mode && !gemma_mlx_source_dtype(root, &mlx_source_dtype, &cache_error)) {
     return fail(cache_error);
   }
-  // T13a/T14/T17/T32: fingerprint the read-only input before quant selection. The
+  const bool mlx_mxfp_mode = mlx_mode && mlx_source_dtype.rfind("mlx-mxfp", 0) == 0;
+  const std::string mlx_label = mlx_mxfp_mode ? "MLX MXFP" : "MLX affine";
+  // T13a/T14/T17/T18a/T32: fingerprint the read-only input before quant selection. The
   // Gemma input_version is the source fingerprint (also persisted in the Core
   // ML cache manifest source.sha256 and printed in the cache decision log).
   CoreMlSourceFingerprint source_fingerprint;
@@ -728,7 +880,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     }
   } else if (mlx_mode) {
     if (!compute_gemma_mlx_source_fingerprint(root, &source_fingerprint, &cache_error)) {
-      return fail("cannot fingerprint read-only EmbeddingGemma 2 MLX affine source: " + cache_error);
+      return fail("cannot fingerprint read-only EmbeddingGemma 2 " + mlx_label + " source: " + cache_error);
     }
   } else if (raw_mode) {
     if (!compute_gemma_raw_source_fingerprint(root, &source_fingerprint, &cache_error)) {
@@ -754,7 +906,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     audio_resources.available = false;
     audio_resources.source = "unavailable";
     audio_resources.detail = gguf_mode ? "GGUF import serves the text trunk only (no audio package)"
-                                       : "MLX affine import serves the text trunk only (no audio package)";
+                                       : mlx_label + " import serves the text trunk only (no audio package)";
   } else if (!resolve_gemma_audio_resources(audio_options, &audio_resources, &audio_resolve_error)) {
     return fail(audio_resolve_error);
   }
@@ -765,19 +917,40 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
   vision_options.cache_dir = options.cache_dir;
   vision_options.requested_quant = quant_policy.requested_quant;
   vision_options.metrics = options.metrics;
+  vision_options.raw_safetensors = raw_mode;
+  vision_options.raw_source_fingerprint = raw_mode ? source_fingerprint.sha256 : std::string();
   GemmaVisionResources vision_resources;
   std::string vision_resolve_error;
   if (gguf_mode || mlx_mode) {
     if (!options.mmproj.empty()) {
       return fail(gguf_mode ? "option '--mmproj' is not supported for GGUF high-precision text import"
-                            : "option '--mmproj' is not supported for MLX affine text import");
+                            : "option '--mmproj' is not supported for " + mlx_label + " text import");
     }
     vision_resources.available = false;
     vision_resources.source = "unavailable";
     vision_resources.detail = gguf_mode ? "GGUF high-precision import serves the text trunk only (no vision package)"
-                                        : "MLX affine import serves the text trunk only (no vision package)";
+                                        : mlx_label + " import serves the text trunk only (no vision package)";
   } else if (!resolve_gemma_vision_resources(vision_options, &vision_resources, &vision_resolve_error)) {
     return fail(vision_resolve_error);
+  }
+  if (w8a16_mode) {
+    // W8A16 is implemented for the text trunk only in T29a. Auto-discovered
+    // raw media weights stay unadvertised and unloaded rather than being
+    // mislabeled or converted to a different precision for this profile.
+    if (audio_resources.available) {
+      audio_resources.available = false;
+      audio_resources.needs_conversion = false;
+      audio_resources.package_path.clear();
+      audio_resources.source = "unavailable";
+      audio_resources.detail = "--ane-quant w8a16 currently serves the text trunk only; media towers are not prepared";
+    }
+    if (vision_resources.available) {
+      vision_resources.available = false;
+      vision_resources.package_path.clear();
+      vision_resources.position_embeddings_path.clear();
+      vision_resources.source = "unavailable";
+      vision_resources.detail = "--ane-quant w8a16 currently serves the text trunk only; media towers are not prepared";
+    }
   }
 
   @autoreleasepool {
@@ -792,6 +965,18 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.cache_dir = options.cache_dir;
     impl.metrics = options.metrics;
     impl.configured_ctx_size = options.ctx_size;
+    {
+      ModalityIdleController::Options idle_options;
+      const int idle_seconds =
+          options.modality_idle_timeout_seconds > 0 ? options.modality_idle_timeout_seconds : 0;
+      idle_options.timeout = std::chrono::milliseconds(static_cast<long long>(idle_seconds) * 1000LL);
+      idle_options.background_thread = true;
+      Impl *const impl_ptr = &impl;
+      idle_options.on_release = [impl_ptr](const std::vector<ModalityIdleController::Resource> &resources) {
+        impl_ptr->release_idle_modalities(resources);
+      };
+      impl.idle = std::make_shared<ModalityIdleController>(std::move(idle_options));
+    }
     if (vision_resources.available) {
       std::string vision_create_error;
       impl.vision = GemmaVisionTower::create(vision_options, vision_resources, &vision_create_error);
@@ -910,10 +1095,14 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.effective_profile = quant_policy.effective_profile;
     impl.metadata.quant_selection = quant_resolution.selection;
     impl.metadata.weight_conversion =
-        gguf_mode ? gguf_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
+        w8a16_mode ? quant_policy.weight_conversion
+                   : (gguf_mode ? gguf_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
                   : (mlx_mode ? mlx_source_dtype + "-to-coreml-fp16+bf16-embedding-table"
                               : (raw_mode ? "bf16-safetensors-to-coreml-fp16-no-lower-bit-requant"
-                                          : quant_policy.weight_conversion));
+                                          : quant_policy.weight_conversion)));
+    impl.metadata.weight_precision = quant_policy.weight_precision;
+    impl.metadata.activation_precision = quant_policy.activation_precision;
+    impl.metadata.weight_quantization = quant_policy.weight_quantization;
     impl.metadata.function_name = kFunctionName;
     impl.metadata.bucket_tokens = kBucketTokens;
 
@@ -928,6 +1117,9 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.cache_profile = cache_config.profile;
     impl.info.cache_compute_units = cache_config.compute_units;
     impl.info.cache_os_version = cache_config.os_version;
+    impl.info.weight_precision = quant_policy.weight_precision;
+    impl.info.activation_precision = quant_policy.activation_precision;
+    impl.info.weight_quantization = quant_policy.weight_quantization;
     impl.info.raw_safetensors_mode = raw_mode;
     impl.info.gguf_mode = gguf_mode;
     impl.info.gguf_source_dtype = gguf_source_dtype;
@@ -1015,7 +1207,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
                       : (mlx_mode ? generate_gemma_mlx_coreml_package(root, generated_stage, &source_fingerprint,
                                                                       &package_report, &generation_error)
                                   : generate_gemma_coreml_package(root, generated_stage, &source_fingerprint,
-                                                                 &package_report, &generation_error));
+                                                                 &package_report, &generation_error, w8a16_mode));
         if (!generated) {
           cleanup_all();
           return fail(generation_error + " (cache entry '" + cache_paths.entry_dir + "')");
@@ -1231,6 +1423,27 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
       std::string preload_error;
       if (!engine->preload_all_towers(&preload_error)) return fail(preload_error);
     }
+    if (impl.idle) {
+      impl.idle->note_loaded(ModalityIdleController::Resource::kVision,
+                             impl.vision_available && impl.vision &&
+                                 (impl.vision->loaded() || impl.vision->video_loaded()));
+      impl.idle->note_loaded(ModalityIdleController::Resource::kAudio,
+                             impl.audio_available && impl.audio && impl.audio->loaded());
+      bool text_bucket_loaded = false;
+      {
+        std::lock_guard<std::mutex> bucket_lock(impl.bucket_mutex);
+        const auto existing = impl.bucket_handles.find("embed_512");
+        text_bucket_loaded = existing != impl.bucket_handles.end() && existing->second != nullptr;
+      }
+      impl.idle->note_loaded(ModalityIdleController::Resource::kMultimodalText, text_bucket_loaded);
+      if (impl.idle->enabled()) {
+        impl.idle->start();
+        std::fprintf(stderr,
+                     "%s: modality idle unload: timeout_seconds=%d enabled=yes default=disabled "
+                     "towers=[vision,audio] shared_text_bucket=embed_512 text_trunk=always-online\n",
+                     "ghost-ane-embed", static_cast<int>(impl.idle->timeout().count() / 1000));
+      }
+    }
     return engine;
   }
 }
@@ -1267,6 +1480,10 @@ bool GemmaEmbeddingEngine::preload_all_towers(std::string *error) {
 
 const std::string &GemmaEmbeddingEngine::model_name() const { return impl_->metadata.model; }
 const ModelMetadata &GemmaEmbeddingEngine::metadata() const { return impl_->metadata; }
+ModelMetadata GemmaEmbeddingEngine::metadata_copy() const {
+  std::lock_guard<std::mutex> lock(impl_->state_mutex);
+  return impl_->metadata;
+}
 
 const GemmaTokenizer *GemmaEmbeddingEngine::tokenizer() const { return impl_->tokenizer.get(); }
 const GemmaEmbeddingInfo &GemmaEmbeddingEngine::info() const { return impl_->info; }
@@ -1496,7 +1713,7 @@ EmbedResultKind run_gemma_text_bucket(ImplT &impl, const GemmaTextBucket &bucket
 
 EmbedResultKind GemmaEmbeddingEngine::embed_raw_text(const std::string &text, EmbeddingVector *out,
                                                      std::string *error) const {
-  if (impl_ == nullptr || impl_->tokenizer == nullptr || impl_->bucket_handles.empty() ||
+  if (impl_ == nullptr || impl_->tokenizer == nullptr || !impl_->has_loaded_buckets() ||
       impl_->embedding_table == nullptr) {
     if (error) *error = "embedding engine is not loaded";
     return EmbedResultKind::kInternalError;
@@ -1551,6 +1768,9 @@ EmbedResultKind GemmaEmbeddingEngine::embed_text(const TextRequest &request, Emb
 }
 EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &request, EmbeddingVector *out,
                                                        std::string *error) const {
+  if (request.images.size() > 1 && request.audio.empty() && request.video.empty() && request.media.empty()) {
+    return embed_images(request, out, error);
+  }
   if (impl_ == nullptr || impl_->tokenizer == nullptr || impl_->embedding_table == nullptr) {
     if (error) *error = "embedding engine is not loaded";
     return EmbedResultKind::kInternalError;
@@ -1596,9 +1816,15 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
   } else {
     // Backward-compatible direct fields for callers that predate request.media.
     if (!request.audio.empty()) add_media(MultimodalMediaKind::kAudio, request.audio);
-    if (!request.image.empty()) add_media(MultimodalMediaKind::kImage, request.image);
+    if (!request.images.empty()) {
+      for (const std::string &img : request.images) add_media(MultimodalMediaKind::kImage, img);
+    } else if (!request.image.empty()) {
+      add_media(MultimodalMediaKind::kImage, request.image);
+    }
     if (!request.video.empty()) add_media(MultimodalMediaKind::kVideo, request.video);
   }
+  std::optional<ModalityIdleController::Lease> media_lease;
+  if (impl_->idle) media_lease.emplace(impl_->idle->lock_media());
   if (media.empty()) {
     if (error) *error = "multimodal request contains no media input";
     return EmbedResultKind::kRejected;
@@ -1655,6 +1881,7 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
     return EmbedResultKind::kRejected;
   }
   for (const int64_t id : token_ids) {
+
     if (id < 0 || static_cast<std::uint64_t>(id) >= kVocabularySize) {
       if (error) *error = "tokenizer produced an out-of-vocabulary token id";
       return EmbedResultKind::kRejected;
@@ -1703,6 +1930,7 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
       int soft_tokens = 0;
       std::string vision_error;
       const bool vision_ok = impl_->vision->encode_image(decoded, &tokens, &soft_tokens, &vision_error);
+      if (impl_->idle) impl_->idle->note_loaded(ModalityIdleController::Resource::kVision, impl_->vision->loaded());
       impl_->sync_modality_towers();
       if (!vision_ok) {
         if (error) *error = "vision tower failed: " + vision_error;
@@ -1735,6 +1963,7 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
       int soft_tokens = 0;
       std::string audio_error;
       const bool audio_ok = impl_->audio->encode_audio(features, &tokens, &soft_tokens, &audio_error);
+      if (impl_->idle) impl_->idle->note_loaded(ModalityIdleController::Resource::kAudio, impl_->audio->loaded());
       impl_->sync_modality_towers();
       if (!audio_ok) {
         if (error) *error = "audio tower failed: " + audio_error;
@@ -1811,6 +2040,7 @@ EmbedResultKind GemmaEmbeddingEngine::embed_multimodal(const MultimodalRequest &
         return EmbedResultKind::kInternalError;
       }
       const GemmaVisionInfo &video_info = impl_->vision->video_info();
+      if (impl_->idle) impl_->idle->note_loaded(ModalityIdleController::Resource::kVision, true);
       impl_->info.video_state = "loaded";
       impl_->info.video_last_preprocess_ms = video_info.last_preprocess_ms;
       impl_->info.video_last_vision_ms = video_info.last_vision_ms;
@@ -1989,7 +2219,7 @@ EmbedResultKind GemmaEmbeddingEngine::run_media_rows(const GemmaTextBucket &buck
                                                      std::size_t row_count, std::vector<float> *values,
                                                      std::string *error) const {
   if (impl_ == nullptr || impl_->tokenizer == nullptr || impl_->embedding_table == nullptr ||
-      impl_->bucket_handles.empty()) {
+      !impl_->has_loaded_buckets()) {
     if (error) *error = "embedding engine is not loaded";
     return EmbedResultKind::kInternalError;
   }
@@ -2004,6 +2234,9 @@ EmbedResultKind GemmaEmbeddingEngine::run_media_rows(const GemmaTextBucket &buck
   @autoreleasepool {
     GAEGemmaCoreMlHolder *bucket_holder = load_gemma_bucket_handle(*impl_, bucket, error);
     if (bucket_holder == nullptr) return EmbedResultKind::kInternalError;
+    if (impl_->idle && bucket.function == "embed_512") {
+      impl_->idle->note_loaded(ModalityIdleController::Resource::kMultimodalText, true);
+    }
     MLModel *model = bucket_holder.model;
     if (model == nil) {
       if (error) *error = "Core ML text function " + bucket.function + " is no longer available";
@@ -2232,4 +2465,181 @@ EmbedResultKind GemmaEmbeddingEngine::run_media_rows(const GemmaTextBucket &buck
   }
 }
 
+
+EmbedResultKind GemmaEmbeddingEngine::embed_images(const MultimodalRequest &request, EmbeddingVector *out,
+                                                   std::string *error) const {
+  constexpr int64_t kImageTokenId = 258880;  // <|image|> placeholder
+  constexpr int64_t kBoiTokenId = 255999;    // <|image>
+  constexpr int64_t kEoiTokenId = 258882;    // <image|>
+  constexpr std::size_t kImageMinBucketTokens = 512;
+  using Clock = std::chrono::steady_clock;
+  auto elapsed_ms = [](Clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+  };
+  if (impl_ == nullptr || impl_->tokenizer == nullptr || !impl_->has_loaded_buckets() ||
+      impl_->embedding_table == nullptr) {
+    if (error) *error = "embedding engine is not loaded";
+    return EmbedResultKind::kInternalError;
+  }
+  std::vector<std::string> sources = request.images;
+  if (sources.empty() && !request.image.empty()) sources.push_back(request.image);
+  if (sources.empty()) {
+    if (error) *error = "image input rejected: request contains no image source";
+    return EmbedResultKind::kRejected;
+  }
+  std::optional<ModalityIdleController::Lease> media_lease;
+  if (impl_->idle) media_lease.emplace(impl_->idle->lock_media());
+  if (!impl_->vision_available || impl_->vision == nullptr) {
+    if (error) {
+      *error = "image input is not available: this model instance has no vision resources (EmbeddingGemma2Vision.mlpackage "
+               "and position_embeddings.f16). Start with -m <model-dir> containing the vision pack or pass -mm/--mmproj "
+               "<path>; text-only requests remain fully available";
+    }
+    return EmbedResultKind::kNotImplemented;
+  }
+  TokenizeOptions tokenize_options;
+  tokenize_options.add_special = true;
+  tokenize_options.parse_special = true;
+  const std::vector<int64_t> token_ids = impl_->tokenizer->encode(request.text, tokenize_options);
+  if (token_ids.empty()) {
+    if (error) *error = "tokenizer produced no tokens for the multimodal prompt";
+    return EmbedResultKind::kRejected;
+  }
+  int placeholders = 0;
+  for (const int64_t id : token_ids) {
+    if (id == kImageTokenId) ++placeholders;
+    if (id < 0 || static_cast<std::uint64_t>(id) >= kVocabularySize) {
+      if (error) *error = "tokenizer produced an out-of-vocabulary token id";
+      return EmbedResultKind::kRejected;
+    }
+  }
+  if (placeholders != static_cast<int>(sources.size())) {
+    if (error) {
+      *error = "multimodal prompt must contain exactly " + std::to_string(sources.size()) +
+               " <|image|> placeholder" + (sources.size() == 1 ? "" : "s") + " (found " + std::to_string(placeholders) +
+               ") so every image maps to its own position in order";
+    }
+    return EmbedResultKind::kRejected;
+  }
+  std::vector<std::vector<float>> encoded_tokens(sources.size());
+  std::vector<int> soft_tokens_per_image(sources.size(), 0);
+  double preprocess_ms = 0.0;
+  double vision_ms = 0.0;
+  for (std::size_t i = 0; i < sources.size(); ++i) {
+    DecodedImage decoded;
+    std::string decode_error;
+    if (!decode_image_source(sources[i], &decoded, &decode_error)) {
+      if (error) {
+        *error = sources.size() == 1 ? "image input rejected: " + decode_error
+                                     : "image input rejected: image at index " + std::to_string(i) + ": " + decode_error;
+      }
+      return EmbedResultKind::kRejected;
+    }
+    std::string vision_error;
+    const bool vision_ok =
+        impl_->vision->encode_image(decoded, &encoded_tokens[i], &soft_tokens_per_image[i], &vision_error);
+    if (impl_->idle) {
+      impl_->idle->note_loaded(ModalityIdleController::Resource::kVision, impl_->vision->loaded());
+    }
+    impl_->sync_modality_towers();
+    if (!vision_ok) {
+      if (error) *error = "vision tower failed: " + vision_error;
+      return EmbedResultKind::kInternalError;
+    }
+    const GemmaVisionInfo &vision_info = impl_->vision->info();
+    preprocess_ms += vision_info.last_preprocess_ms;
+    vision_ms += vision_info.last_vision_ms;
+    const int soft_tokens = soft_tokens_per_image[i];
+    if (soft_tokens <= 0 || encoded_tokens[i].size() != static_cast<std::size_t>(soft_tokens) * kHiddenSize) {
+      if (error) *error = "tower returned an inconsistent image token count";
+      return EmbedResultKind::kInternalError;
+    }
+  }
+  std::size_t total_rows = token_ids.size();
+  for (const int soft_tokens : soft_tokens_per_image) {
+    const std::size_t added = static_cast<std::size_t>(soft_tokens) + 1;
+    if (total_rows > std::numeric_limits<std::size_t>::max() - added) {
+      if (error) *error = "image input is too long: evaluated token count overflows";
+      return EmbedResultKind::kRejected;
+    }
+    total_rows += added;
+  }
+  std::size_t effective_limit = impl_->context_limit;
+  if (impl_->info.raw_safetensors_mode && impl_->configured_ctx_size == 0 && effective_limit < 512) effective_limit = 512;
+  if (total_rows > effective_limit) {
+    if (error) {
+      *error = "image input is too long: " + std::to_string(total_rows) +
+               " evaluated tokens exceeds the configured " + std::to_string(effective_limit) +
+               "-token context limit (max 8192 tokens supported by this build)";
+    }
+    return EmbedResultKind::kRejected;
+  }
+  const GemmaTextBucket *selected = nullptr;
+  for (const GemmaTextBucket &bucket : gemma_known_text_buckets()) {
+    if (bucket.tokens >= std::max(total_rows, kImageMinBucketTokens)) {
+      selected = &bucket;
+      break;
+    }
+  }
+  if (selected == nullptr) {
+    if (error) {
+      *error = "image input is too long: " + std::to_string(total_rows) +
+               " evaluated tokens exceeds the 8192-token long sequence supported by this build";
+    }
+    return EmbedResultKind::kRejected;
+  }
+  std::vector<float> input_rows(total_rows * kHiddenSize, 0.0f);
+  const std::uint16_t *table = impl_->embedding_table;
+  const float scale = std::sqrt(static_cast<float>(kHiddenSize));
+  std::size_t row = 0;
+  auto append_scaled_token = [&](int64_t id) {
+    const std::uint16_t *source = table + static_cast<std::size_t>(id) * kHiddenSize;
+    float *destination = input_rows.data() + row * kHiddenSize;
+    for (std::size_t k = 0; k < kHiddenSize; ++k) destination[k] = bf16_to_float(source[k]) * scale;
+    ++row;
+  };
+  std::size_t image_index = 0;
+  for (const int64_t id : token_ids) {
+    if (id != kImageTokenId) {
+      append_scaled_token(id);
+      continue;
+    }
+    append_scaled_token(kBoiTokenId);
+    const int soft_tokens = soft_tokens_per_image[image_index];
+    for (int r = 0; r < soft_tokens; ++r) {
+      const float *source = encoded_tokens[image_index].data() + static_cast<std::size_t>(r) * kHiddenSize;
+      float *destination = input_rows.data() + row * kHiddenSize;
+      std::memcpy(destination, source, kHiddenSize * sizeof(float));
+      ++row;
+    }
+    append_scaled_token(kEoiTokenId);
+    ++image_index;
+  }
+  if (row != total_rows || image_index != sources.size()) {
+    if (error) *error = "internal multi-image sequence assembly mismatch";
+    return EmbedResultKind::kInternalError;
+  }
+  std::vector<float> values;
+  const auto text_start = Clock::now();
+  const EmbedResultKind text_kind = run_media_rows(*selected, input_rows, total_rows, &values, error);
+  const double text_ms = elapsed_ms(text_start);
+  if (text_kind != EmbedResultKind::kOk) return text_kind;
+  std::string soft_list;
+  for (std::size_t i = 0; i < soft_tokens_per_image.size(); ++i) {
+    if (i != 0) soft_list.push_back(',');
+    soft_list += std::to_string(soft_tokens_per_image[i]);
+  }
+  std::fprintf(stderr,
+               "%s: gemma image encode: images=%zu vision_function=%s soft_tokens=[%s] token_rows=%zu "
+               "text_function=%s text_bucket_tokens=%zu preprocess_ms=%.3f vision_ms=%.3f text_ms=%.3f\n",
+               "ghost-ane-embed", sources.size(), kGemmaVisionFunctionName, soft_list.c_str(), total_rows,
+               selected->function.c_str(), selected->tokens, preprocess_ms, vision_ms, text_ms);
+  out->values = std::move(values);
+  out->token_count = total_rows;
+  out->original_token_count = total_rows;
+  out->truncated = false;
+  out->function_name = selected->function;
+  out->bucket_tokens = selected->tokens;
+  return EmbedResultKind::kOk;
+}
 }  // namespace ghostane
