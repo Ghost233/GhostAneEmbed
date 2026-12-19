@@ -137,8 +137,165 @@ bool convert_pixel_buffer(CVPixelBufferRef pixel_buffer, DecodedImage *out, std:
   return true;
 }
 
-bool read_video_asset(const std::string &path, const std::string &context, const std::vector<int> &indices,
-                      std::vector<DecodedImage> *frames, int *decoded_count, std::string *error) {
+// T54h: 8-bit H.264 4:4:4 limited-range BT.601 video decoded as AVFoundation
+// 444v bi-planar YUV planes is bit-identical to FFmpeg's yuv444p planes. The
+// fixed-point BT.601 matrix below matches FFmpeg/swscale's RGB24 output exactly
+// for these fixtures, avoiding VideoToolbox's biased BGRA YUV conversion that
+// the 24-block 2B vision tower amplifies. Other codecs/chroma layouts keep the
+// existing BGRA path.
+bool convert_pixel_buffer_yuv444(CVPixelBufferRef pixel_buffer, DecodedImage *out, std::string *error) {
+  if (pixel_buffer == nullptr) {
+    if (error) *error = "video decoder returned a sample without a pixel buffer";
+    return false;
+  }
+  if (CVPixelBufferGetPixelFormatType(pixel_buffer) != kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange) {
+    if (error) *error = "decoded video frame is not in 444v YUV format";
+    return false;
+  }
+  if (CVPixelBufferLockBaseAddress(pixel_buffer, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) {
+    if (error) *error = "cannot lock decoded YUV pixel buffer";
+    return false;
+  }
+  const std::size_t width = CVPixelBufferGetWidth(pixel_buffer);
+  const std::size_t height = CVPixelBufferGetHeight(pixel_buffer);
+  const std::size_t planes = CVPixelBufferGetPlaneCount(pixel_buffer);
+  if (width == 0 || height == 0 || width > 32768 || height > 32768 || width * height > 512ull * 1024ull * 1024ull ||
+      planes != 2) {
+    CVPixelBufferUnlockBaseAddress(pixel_buffer, kCVPixelBufferLock_ReadOnly);
+    if (error) *error = "decoded YUV frame has invalid dimensions or plane layout";
+    return false;
+  }
+  const std::uint8_t *y_plane = static_cast<const std::uint8_t *>(CVPixelBufferGetBaseAddressOfPlane(pixel_buffer, 0));
+  const std::uint8_t *uv_plane = static_cast<const std::uint8_t *>(CVPixelBufferGetBaseAddressOfPlane(pixel_buffer, 1));
+  const std::size_t y_stride = CVPixelBufferGetBytesPerRowOfPlane(pixel_buffer, 0);
+  const std::size_t uv_stride = CVPixelBufferGetBytesPerRowOfPlane(pixel_buffer, 1);
+  if (y_plane == nullptr || uv_plane == nullptr || y_stride < width || uv_stride < width * 2) {
+    CVPixelBufferUnlockBaseAddress(pixel_buffer, kCVPixelBufferLock_ReadOnly);
+    if (error) *error = "decoded YUV frame has invalid plane stride";
+    return false;
+  }
+  DecodedImage frame;
+  frame.width = static_cast<int>(width);
+  frame.height = static_cast<int>(height);
+  frame.rgb.resize(width * height * 3);
+  for (std::size_t y = 0; y < height; ++y) {
+    const std::uint8_t *y_row = y_plane + y * y_stride;
+    const std::uint8_t *uv_row = uv_plane + y * uv_stride;
+    std::uint8_t *destination = frame.rgb.data() + y * width * 3;
+    for (std::size_t x = 0; x < width; ++x) {
+      const int luma = static_cast<int>(y_row[x]) - 16;
+      const int cb = static_cast<int>(uv_row[2 * x]) - 128;
+      const int cr = static_cast<int>(uv_row[2 * x + 1]) - 128;
+      const int r = (76312 * luma + 104600 * cr + 32768) >> 16;
+      const int g = (76312 * luma - 25672 * cb - 53280 * cr + 32768) >> 16;
+      const int b = (76312 * luma + 132200 * cb + 32768) >> 16;
+      destination[x * 3] = static_cast<std::uint8_t>(std::min(255, std::max(0, r)));
+      destination[x * 3 + 1] = static_cast<std::uint8_t>(std::min(255, std::max(0, g)));
+      destination[x * 3 + 2] = static_cast<std::uint8_t>(std::min(255, std::max(0, b)));
+    }
+  }
+  CVPixelBufferUnlockBaseAddress(pixel_buffer, kCVPixelBufferLock_ReadOnly);
+  *out = std::move(frame);
+  return true;
+}
+
+bool read_h264_ue(const std::vector<std::uint8_t> &rbsp, std::size_t *bit, std::uint32_t *value) {
+  std::size_t zeros = 0;
+  while (true) {
+    if (*bit >= rbsp.size() * 8) return false;
+    const std::uint8_t current = (rbsp[*bit / 8] >> (7 - (*bit % 8))) & 1;
+    ++(*bit);
+    if (current == 1) break;
+    if (++zeros > 31) return false;
+  }
+  std::uint32_t suffix = 0;
+  for (std::size_t i = 0; i < zeros; ++i) {
+    if (*bit >= rbsp.size() * 8) return false;
+    suffix = (suffix << 1) | ((rbsp[*bit / 8] >> (7 - (*bit % 8))) & 1);
+    ++(*bit);
+  }
+  *value = ((1u << zeros) - 1u) + suffix;
+  return true;
+}
+
+bool avcc_is_h264_444_8bit_limited_bt601(NSDictionary *extensions) {
+  if (extensions == nil) return false;
+  id depth = extensions[@"Depth"];
+  if ([depth isKindOfClass:[NSNumber class]] && [depth intValue] != 24) return false;
+  id full_range = extensions[@"FullRangeVideo"];
+  if ([full_range isKindOfClass:[NSNumber class]] && [full_range intValue] != 0) return false;
+  id matrix = extensions[@"CVImageBufferYCbCrMatrix"];
+  if (matrix != nil && !([matrix isKindOfClass:[NSString class]] &&
+                         [matrix isEqualToString:@"ITU_R_601_4"])) return false;
+  id atoms = extensions[@"SampleDescriptionExtensionAtoms"];
+  if (![atoms isKindOfClass:[NSDictionary class]]) return false;
+  id avcc_value = ((NSDictionary *)atoms)[@"avcC"];
+  if (![avcc_value isKindOfClass:[NSData class]]) return false;
+  NSData *avcc = (NSData *)avcc_value;
+  if (avcc.length < 8) return false;
+  const std::uint8_t *bytes = static_cast<const std::uint8_t *>(avcc.bytes);
+  const std::size_t length = avcc.length;
+  std::size_t pos = 5;
+  const int num_sps = bytes[pos++] & 0x1f;
+  for (int i = 0; i < num_sps; ++i) {
+    if (pos + 2 > length) return false;
+    const std::size_t sps_length = (static_cast<std::size_t>(bytes[pos]) << 8) | bytes[pos + 1];
+    pos += 2;
+    if (sps_length == 0 || pos + sps_length > length || sps_length > 1024) return false;
+    std::vector<std::uint8_t> rbsp;
+    rbsp.reserve(sps_length);
+    int zeros = 0;
+    for (std::size_t j = 0; j < sps_length; ++j) {
+      const std::uint8_t value = bytes[pos + j];
+      if (zeros >= 2 && value == 3) { zeros = 0; continue; }
+      rbsp.push_back(value);
+      zeros = value == 0 ? zeros + 1 : 0;
+    }
+    pos += sps_length;
+    if (rbsp.size() < 4) return false;
+    const std::uint8_t profile = rbsp[1];
+    std::size_t bit = 24;
+    std::uint32_t sps_id = 0;
+    if (!read_h264_ue(rbsp, &bit, &sps_id)) return false;
+    int chroma_format_idc = 1;
+    bool separate_colour_plane = false;
+    const bool high_profile = profile == 100 || profile == 110 || profile == 122 || profile == 244 ||
+                              profile == 44 || profile == 83 || profile == 86 || profile == 118 ||
+                              profile == 128 || profile == 138 || profile == 139 || profile == 134 || profile == 135;
+    if (high_profile) {
+      std::uint32_t chroma = 0;
+      if (!read_h264_ue(rbsp, &bit, &chroma) || chroma > 3) return false;
+      chroma_format_idc = static_cast<int>(chroma);
+      if (chroma_format_idc == 3) {
+        if (bit >= rbsp.size() * 8) return false;
+        separate_colour_plane = ((rbsp[bit / 8] >> (7 - (bit % 8))) & 1) != 0;
+      }
+    }
+    return chroma_format_idc == 3 && !separate_colour_plane;
+  }
+  return false;
+}
+
+bool asset_prefers_exact_h264_444(AVURLAsset *asset) {
+  __block NSArray<AVAssetTrack *> *tracks = nil;
+  dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+  [asset loadTracksWithMediaType:AVMediaTypeVideo completionHandler:^(NSArray<AVAssetTrack *> *loaded, NSError *) {
+    tracks = loaded;
+    dispatch_semaphore_signal(semaphore);
+  }];
+  dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+  if (tracks.count == 0) return false;
+  AVAssetTrack *track = tracks.firstObject;
+  if (track.formatDescriptions.count == 0) return false;
+  CMFormatDescriptionRef format = (__bridge CMFormatDescriptionRef)track.formatDescriptions.firstObject;
+  if (CMFormatDescriptionGetMediaSubType(format) != kCMVideoCodecType_H264) return false;
+  NSDictionary *extensions = (__bridge NSDictionary *)CMFormatDescriptionGetExtensions(format);
+  return avcc_is_h264_444_8bit_limited_bt601(extensions);
+}
+
+bool read_video_asset_impl(const std::string &path, const std::string &context, const std::vector<int> &indices,
+                           std::vector<DecodedImage> *frames, int *decoded_count, std::string *error,
+                           bool use_yuv444) {
   auto fail = [&](const std::string &message) {
     if (error) *error = context + ": " + message;
     return false;
@@ -169,7 +326,9 @@ bool read_video_asset(const std::string &path, const std::string &context, const
 
     AVAssetReader *reader = [AVAssetReader assetReaderWithAsset:asset error:&track_error];
     if (reader == nil) return fail("cannot create AVAssetReader: " + ns_error(track_error));
-    NSDictionary *settings = @{(id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA)};
+    NSDictionary *settings = use_yuv444
+        ? @{(id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange)}
+        : @{(id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA)};
     AVAssetReaderTrackOutput *output = [[AVAssetReaderTrackOutput alloc] initWithTrack:track outputSettings:settings];
     if (output == nil) return fail("cannot create AVAssetReaderTrackOutput");
     output.alwaysCopiesSampleData = NO;
@@ -188,7 +347,9 @@ bool read_video_asset(const std::string &path, const std::string &context, const
         CVImageBufferRef image = CMSampleBufferGetImageBuffer(sample);
         DecodedImage frame;
         std::string convert_error;
-        if (!convert_pixel_buffer(image, &frame, &convert_error)) {
+        const bool converted = use_yuv444 ? convert_pixel_buffer_yuv444(image, &frame, &convert_error)
+                                          : convert_pixel_buffer(image, &frame, &convert_error);
+        if (!converted) {
           CFRelease(sample);
           return fail(convert_error);
         }
@@ -208,6 +369,28 @@ bool read_video_asset(const std::string &path, const std::string &context, const
     *decoded_count = count;
     return true;
   }
+}
+
+bool read_video_asset(const std::string &path, const std::string &context, const std::vector<int> &indices,
+                      std::vector<DecodedImage> *frames, int *decoded_count, std::string *error,
+                      bool prefer_exact_h264_444 = false) {
+  if (prefer_exact_h264_444) {
+    bool eligible = false;
+    @autoreleasepool {
+      NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]];
+      AVURLAsset *asset = url != nil ? [AVURLAsset URLAssetWithURL:url
+                                                            options:@{AVURLAssetPreferPreciseDurationAndTimingKey : @YES}]
+                                     : nil;
+      if (asset != nil) eligible = asset_prefers_exact_h264_444(asset);
+    }
+    if (eligible) {
+      std::string yuv_error;
+      frames->clear();
+      if (read_video_asset_impl(path, context, indices, frames, decoded_count, &yuv_error, true)) return true;
+      frames->clear();
+    }
+  }
+  return read_video_asset_impl(path, context, indices, frames, decoded_count, error, false);
 }
 
 }  // namespace
@@ -437,6 +620,13 @@ bool decode_video_source(const std::string &source, DecodedVideo *out, std::stri
 
 bool decode_wemm_video_source(const std::string &source, WemmDecodedVideo *out, std::string *error,
                                int max_frames) {
+  WemmVideoRules rules = WemmVideoRules::omni09b();
+  rules.max_frames = max_frames;
+  return decode_wemm_video_source(source, rules, out, error);
+}
+
+bool decode_wemm_video_source(const std::string &source, const WemmVideoRules &rules,
+                              WemmDecodedVideo *out, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
     return false;
@@ -520,7 +710,8 @@ bool decode_wemm_video_source(const std::string &source, WemmDecodedVideo *out, 
     int total_frames = 0;
     std::string read_error;
     std::vector<DecodedImage> none;
-    if (!read_video_asset(path, context, {}, &none, &total_frames, &read_error)) return fail(read_error);
+    if (!read_video_asset(path, context, {}, &none, &total_frames, &read_error,
+                          rules.exact_h264_444_yuv)) return fail(read_error);
     if (total_frames <= 0) return fail(context + ": video decoding produced no frames");
     // PyAV uses stream.average_rate; AVFoundation exposes precise asset
     // duration and actual frame count, giving the same average for constant
@@ -529,8 +720,14 @@ bool decode_wemm_video_source(const std::string &source, WemmDecodedVideo *out, 
     if (!std::isfinite(source_fps) || source_fps <= 0.0) source_fps = static_cast<double>(nominal_fps);
     std::vector<int> indices;
     std::string sampling_error;
-    if (!wemm_video_sample_indices(total_frames, source_fps, max_frames, &indices,
-                                   &sampling_error)) {
+    auto sample_indices = [&](int frames_total, std::vector<int> *sampled,
+                              std::string *sample_error) -> bool {
+      if (rules.sampler == WemmVideoSampler::kQwenVlSmartNframes) {
+        return wemm_video_sample_indices_qwen_vl(frames_total, source_fps, rules, sampled, sample_error);
+      }
+      return wemm_video_sample_indices(frames_total, source_fps, rules.max_frames, sampled, sample_error);
+    };
+    if (!sample_indices(total_frames, &indices, &sampling_error)) {
       return fail(context + ": " + sampling_error);
     }
     std::vector<DecodedImage> frames;
@@ -539,12 +736,12 @@ bool decode_wemm_video_source(const std::string &source, WemmDecodedVideo *out, 
       frames.clear();
       actual_frames = 0;
       read_error.clear();
-      if (!read_video_asset(path, context, indices, &frames, &actual_frames, &read_error)) return fail(read_error);
+      if (!read_video_asset(path, context, indices, &frames, &actual_frames, &read_error,
+                            rules.exact_h264_444_yuv)) return fail(read_error);
       if (actual_frames == total_frames && frames.size() == indices.size()) break;
       total_frames = actual_frames;
       if (total_frames <= 0) return fail(context + ": video decoding produced no frames");
-      if (!wemm_video_sample_indices(total_frames, source_fps, max_frames, &indices,
-                                     &sampling_error)) {
+      if (!sample_indices(total_frames, &indices, &sampling_error)) {
         return fail(context + ": " + sampling_error);
       }
       if (attempt == 1) return fail(context + ": unstable video frame count across decode passes");

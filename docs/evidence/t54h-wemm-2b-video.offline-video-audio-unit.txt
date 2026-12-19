@@ -1,0 +1,63 @@
+
+[joint AV common-window policy and audio/video budget]
+ok   2 s video+audio: start=0 end=2 video_end=2 duration=2 fps=1 frames=2 untruncated
+ok   2 s audio samples=32000: chunks=1 audio_tokens=150 visual=8042 groups=1 max_pixels=524288 total=8235008
+ok   66 s clip: official fps=min(1,64/66)=0.969697, frames=64 request (budget groups filled next)
+ok   66 s audio samples=1056000: chunks=3 audio_tokens=450 visual=7742 groups=32 max_pixels=247744 total=7927808
+ok   400 s tracks truncate common window to official max_audio_seconds=360
+ok   max 360 s budget: chunks=12 tokens=1800 visual=6392 groups=32 max_pixels=204544 total=6545408
+ok   offset starts: common [1,4], prefix trim 1 s, video_end=min(5,4)=4, frames=3 (odd)
+ok   audio shorter than video bounds common window at audio_end=6
+ok   video shorter than audio: duration/frames follow video_end=2, audio window remains [0,5]
+ok   disjoint video/audio tracks rejected with official no-common-window diagnostic
+ok   odd max_frames rejected (official VideoAudioPolicy requires even >=2)
+ok   non-positive max_seconds rejected
+ok   non-finite track bounds rejected
+ok   zero audio samples rejected by official AV media budget
+ok   null plan rejected
+
+[audio_pad allocation across joint video temporal blocks]
+ok   150 audio tokens, grid_t=1, fps=1 -> [150] (all pads in single video block)
+ok   150 tokens, grid_t=2, fps=1 -> official [10,140]
+ok   300 tokens, grid_t=5, fps=1 -> [10,10,10,10,260]
+ok   150 tokens, grid_t=2, fps=0.5 -> second=20 -> [20,130]
+ok   450 tokens, grid_t=32, fps=64/66 -> official float32 floor boundaries ending [...,10,131]
+ok   long split has 32 non-negative groups summing to 450 audio tokens
+ok   zero grid_t rejected
+ok   zero audio tokens rejected
+ok   zero fps rejected
+ok   NaN fps rejected
+
+[native WeMM joint <|video|> <|audio|> prompt template]
+ok   joint media-only canonical pair splits into empty sides
+ok   appended auto pair after text keeps text as prefix
+ok   explicit adjacent pair preserves surrounding text positions
+ok   ASCII whitespace between the adjacent pair is accepted as one joint marker
+ok   missing video placeholder rejected
+ok   video-only prompt lacks required audio-track placeholder
+ok   reversed audio-before-video pair rejected explicitly
+ok   non-adjacent audio marker rejected explicitly
+ok   duplicate audio placeholder rejected
+ok   2 s joint rendered template matches official decoded structure: leading vision_start, one timestamp block, 4 video pads then 150 audio pads, trailing markers
+ok   two temporal blocks place [10,140] audio pads inside each block after that block's video pads; surrounding text Python-stripped
+ok   resolved source PTS timestamps format to 0.5/2.6 seconds while audio pads stay in template block order
+ok   missing later per-block token timestamp reuses the last resolved timestamp (0.5 s) like the native video renderer
+
+[joint video_pad/audio_pad 3-D MRoPE positions]
+ok   synthetic joint prompt has 36 tokens (prefix 3 + 2*15 + trailing 3)
+ok   joint positions built for L=36: 
+ok   audio_pad tokens get sequential MRoPE positions while each video block keeps its 1x2x2 grid
+ok   joint position outputs may be partially requested
+ok   audio group token count mismatch rejected
+ok   audio_pad outside the video block's video_pad..vision_end region rejected
+ok   audio group vector length differing from grid_t rejected
+
+[joint AV path preprocessing: factor32 decode resize, factor64 video resize, odd padding]
+ok   joint 3-frame 96x64 preprocessing succeeds: 
+ok   96x64 odd 3 frames -> padded 4, resized 128x64, grid 2x4x8, 64 patches, 16 merged video tokens
+ok   512x512 joint frame stages factor32 480x480 -> factor64 448x448 under max_pixels=247744 (28x28 grid), padded/patched
+ok   empty joint frame list rejected
+ok   mixed-size joint frames rejected
+ok   max_pixels below official min_frame_pixels=4096 rejected
+
+51 checks, 0 failures

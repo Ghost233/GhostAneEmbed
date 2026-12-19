@@ -1,0 +1,15 @@
+video-mp4-only: tokens=310 grid=[2, 24, 24] frames=4 video_tokens=288 dim=2048 finite=True norm=1.00001877 cos_final=0.999809619 cos_fp32=0.999811151 max_abs=0.001587 path==data:True PASS
+video-mp4-text-leading: tokens=316 grid=[2, 24, 24] frames=4 video_tokens=288 dim=2048 finite=True norm=1.00003314 cos_final=0.999911579 cos_fp32=0.999914457 max_abs=0.001465 path==data:True PASS
+video-mp4-array-video-then-text: tokens=315 grid=[2, 24, 24] frames=4 video_tokens=288 dim=2048 finite=True norm=0.99996165 cos_final=0.999842853 cos_fp32=0.999846606 max_abs=0.001465 path==data:True PASS
+video-mp4-explicit-middle: tokens=317 grid=[2, 24, 24] frames=4 video_tokens=288 dim=2048 finite=True norm=1.00001217 cos_final=0.999839348 cos_fp32=0.999842383 max_abs=0.001740 path==data:True PASS
+video-audio-track-visual-only: tokens=310 grid=[2, 24, 24] frames=4 video_tokens=288 dim=2048 finite=True norm=1.00001877 cos_final=0.999809619 cos_fp32=0.999811151 max_abs=0.001587 path==data:True PASS
+video-mov-prores-resize: tokens=302 grid=[2, 20, 28] frames=4 video_tokens=280 dim=2048 finite=True norm=1.00000067 cos_final=0.999602658 cos_fp32=0.999605429 max_abs=0.002319 path==data:True PASS
+video-tiny-two-frames: tokens=158 grid=[1, 24, 24] frames=2 video_tokens=144 dim=2048 finite=True norm=1.00014966 cos_final=0.999945128 cos_fp32=0.999946192 max_abs=0.000977 path==data:True PASS
+video-24frames-2048-bracket: tokens=1832 grid=[12, 24, 24] frames=24 video_tokens=1728 dim=2048 finite=True norm=1.00003677 cos_final=0.999837679 cos_fp32=0.999840072 max_abs=0.001953 path==data:True PASS
+MRL video-mp4-only d=64: dim=64 norm=1.00015853 cos=0.999941598 PASS
+MRL video-mp4-only d=128: dim=128 norm=0.99950635 cos=0.999920803 PASS
+MRL video-mp4-only d=256: dim=256 norm=1.00036270 cos=0.999878688 PASS
+MRL video-mp4-only d=512: dim=512 norm=0.99991118 cos=0.999847101 PASS
+MRL video-mp4-only d=1024: dim=1024 norm=0.99990284 cos=0.999824555 PASS
+MRL video-mp4-only d=2048: dim=2048 norm=1.00001877 cos=0.999809619 PASS
+ALL_PASSED=True

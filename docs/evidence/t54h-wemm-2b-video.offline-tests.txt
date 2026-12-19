@@ -1,0 +1,73 @@
+[offline T54h: WeMM-Embedding-2B audio-less video native front end vs official FP32 reference]
+ok   checkpoint config selects VL rules (no audio tower; qwen_vl_utils fps=2/min4/max768 + processor stage 4096..234881024)
+ok   model identity remains wemm-embedding-2b
+ok   official source directory recorded read-only unchanged by reference collector
+ok   official reference manifest contains the full video case matrix
+ok   VL decode rejects audio-only container with no video track
+ok   VL decode rejects remote video URL without downloading
+ok   VL decode rejects corrupt video data URI
+ok   native CPU FP32 vision tower loads: 
+ok   honest CPU FP32 2B vision tower: 24 blocks, hidden=1024, out=2048, 297 tensors, 1325666304 bytes
+ok   video-mp4-only: native AVFoundation VL decode succeeds
+ok   video-mp4-only: source 12 frames @ 6.000000 fps -> sampled indices [0,4,7,11] match official qwen_vl_utils trace (4 frames)
+ok   video-mp4-only: VL preprocess -> 384x384 grid 2x24x24 patches=1152 video_tokens=288
+ok   video-mp4-only: temporal-pair source timestamps match official source index / source fps averages
+ok   video-mp4-only: native Qwen3VL video prompt tokenizes to official input_ids exactly (310 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-mp4-only: T/H/W 3-D MRoPE position ids match official Qwen3.5 get_rope_index [3,310]
+ok   video-mp4-only: native AVFoundation+torchvision pixels vs official PyAV+torchvision max_abs=0.007843 differing=29/1769472 cos=1.000000 slice_min_cos=1.000000
+ok   video-mp4-only: 24-block CPU FP32 vision tower output shape matches official
+ok   video-mp4-only: cross-decoder pixels -> video_embeds flat cosine=0.999998 token_min=0.999823 temporal_slices=2
+ok   video-mp4-only: isolated compute segment (official pixel_values -> native 24-block tower) flat cosine=1.000000 token_min=0.999999 max_abs=0.002598
+ok   video-mp4-text-leading: native AVFoundation VL decode succeeds
+ok   video-mp4-text-leading: source 12 frames @ 6.000000 fps -> sampled indices [0,4,7,11] match official qwen_vl_utils trace (4 frames)
+ok   video-mp4-text-leading: VL preprocess -> 384x384 grid 2x24x24 patches=1152 video_tokens=288
+ok   video-mp4-text-leading: temporal-pair source timestamps match official source index / source fps averages
+ok   video-mp4-text-leading: native Qwen3VL video prompt tokenizes to official input_ids exactly (316 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-mp4-text-leading: T/H/W 3-D MRoPE position ids match official Qwen3.5 get_rope_index [3,316]
+ok   video-mp4-array-video-then-text: native AVFoundation VL decode succeeds
+ok   video-mp4-array-video-then-text: source 12 frames @ 6.000000 fps -> sampled indices [0,4,7,11] match official qwen_vl_utils trace (4 frames)
+ok   video-mp4-array-video-then-text: VL preprocess -> 384x384 grid 2x24x24 patches=1152 video_tokens=288
+ok   video-mp4-array-video-then-text: temporal-pair source timestamps match official source index / source fps averages
+ok   video-mp4-array-video-then-text: native Qwen3VL video prompt tokenizes to official input_ids exactly (315 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-mp4-array-video-then-text: T/H/W 3-D MRoPE position ids match official Qwen3.5 get_rope_index [3,315]
+ok   video-mp4-explicit-middle: native AVFoundation VL decode succeeds
+ok   video-mp4-explicit-middle: source 12 frames @ 6.000000 fps -> sampled indices [0,4,7,11] match official qwen_vl_utils trace (4 frames)
+ok   video-mp4-explicit-middle: VL preprocess -> 384x384 grid 2x24x24 patches=1152 video_tokens=288
+ok   video-mp4-explicit-middle: temporal-pair source timestamps match official source index / source fps averages
+ok   video-mp4-explicit-middle: native Qwen3VL video prompt tokenizes to official input_ids exactly (317 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-mp4-explicit-middle: T/H/W 3-D MRoPE position ids match official Qwen3.5 get_rope_index [3,317]
+ok   video-audio-track-visual-only: native AVFoundation VL decode succeeds
+ok   video-audio-track-visual-only: source 12 frames @ 6.000000 fps -> sampled indices [0,4,7,11] match official qwen_vl_utils trace (4 frames)
+ok   video-audio-track-visual-only: VL preprocess -> 384x384 grid 2x24x24 patches=1152 video_tokens=288
+ok   video-audio-track-visual-only: temporal-pair source timestamps match official source index / source fps averages
+ok   video-audio-track-visual-only: native Qwen3VL video prompt tokenizes to official input_ids exactly (310 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-audio-track-visual-only: T/H/W 3-D MRoPE position ids match official Qwen3.5 get_rope_index [3,310]
+ok   video-mov-prores-resize: native AVFoundation VL decode succeeds
+ok   video-mov-prores-resize: source 10 frames @ 5.000000 fps -> sampled indices [0,3,6,9] match official qwen_vl_utils trace (4 frames)
+ok   video-mov-prores-resize: VL preprocess -> 448x320 grid 2x20x28 patches=1120 video_tokens=280
+ok   video-mov-prores-resize: temporal-pair source timestamps match official source index / source fps averages
+ok   video-mov-prores-resize: native Qwen3VL video prompt tokenizes to official input_ids exactly (302 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-mov-prores-resize: T/H/W 3-D MRoPE position ids match official Qwen3.5 get_rope_index [3,302]
+ok   video-mov-prores-resize: native AVFoundation+torchvision pixels vs official PyAV+torchvision max_abs=0.015686 differing=16711/1720320 cos=0.999999 slice_min_cos=0.999999
+ok   video-mov-prores-resize: 24-block CPU FP32 vision tower output shape matches official
+ok   video-mov-prores-resize: cross-decoder pixels -> video_embeds flat cosine=0.997199 token_min=0.896021 temporal_slices=2
+ok   video-mov-prores-resize: isolated compute segment (official pixel_values -> native 24-block tower) flat cosine=1.000000 token_min=0.999999 max_abs=0.001290
+ok   video-tiny-two-frames: native AVFoundation VL decode succeeds
+ok   video-tiny-two-frames: source 3 frames @ 24.000000 fps -> sampled indices [0,2] match official qwen_vl_utils trace (2 frames)
+ok   video-tiny-two-frames: VL preprocess -> 384x384 grid 1x24x24 patches=576 video_tokens=144
+ok   video-tiny-two-frames: temporal-pair source timestamps match official source index / source fps averages
+ok   video-tiny-two-frames: native Qwen3VL video prompt tokenizes to official input_ids exactly (158 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-tiny-two-frames: T/H/W 3-D MRoPE position ids match official Qwen3.5 get_rope_index [3,158]
+ok   video-tiny-two-frames: native AVFoundation+torchvision pixels vs official PyAV+torchvision max_abs=0.007843 differing=14/884736 cos=1.000000 slice_min_cos=1.000000
+ok   video-tiny-two-frames: 24-block CPU FP32 vision tower output shape matches official
+ok   video-tiny-two-frames: cross-decoder pixels -> video_embeds flat cosine=0.999999 token_min=0.999983 temporal_slices=1
+ok   video-tiny-two-frames: isolated compute segment (official pixel_values -> native 24-block tower) flat cosine=1.000000 token_min=1.000000 max_abs=0.002059
+ok   video-24frames-2048-bracket: native AVFoundation VL decode succeeds
+ok   video-24frames-2048-bracket: source 96 frames @ 8.000000 fps -> sampled indices [0,4,8,12,17,21,25,29,33,37,41,45,50,54,58,62,66,70,74,78,83,87,91,95] match official qwen_vl_utils trace (24 frames)
+ok   video-24frames-2048-bracket: VL preprocess -> 384x384 grid 12x24x24 patches=6912 video_tokens=1728
+ok   video-24frames-2048-bracket: temporal-pair source timestamps match official source index / source fps averages
+ok   video-24frames-2048-bracket: native Qwen3VL video prompt tokenizes to official input_ids exactly (1832 tokens, order + timestamps + trailing <embedding>=248077)
+ok   video-24frames-2048-bracket: T/H/W 3-D MRoPE position ids match official Qwen3.5 get_rope_index [3,1832]
+ok   video-sampling-768cap: AVFoundation decode selects 768 indices capped at max_frames=768 on 800 source frames and matches official sampling-only trace
+
+70 checks, 0 failures

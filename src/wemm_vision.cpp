@@ -438,15 +438,176 @@ bool wemm_video_smart_resize_bounds(int width, int height, int factor, int min_p
   return true;
 }
 
-bool wemm_video_smart_resize(int width, int height, int *target_width, int *target_height, std::string *error) {
-  // Official path-video _fetch_image: image_patch_size=32 * spatial_merge=2.
-  return wemm_video_smart_resize_bounds(width, height, 64, 4096, 256.0 * 32.0 * 32.0,
-                                        target_width, target_height, error);
+// qwen_vl_utils 0.0.14 fetch_video resizes each sampled frame with
+// torchvision.transforms.functional.resize(..., BICUBIC, antialias=True)
+// on the uint8 TCHW tensor, then converts to float32. PyTorch's antialias
+// bicubic kernel uses Keys a=-0.5, filter scale max(1, in/out), normalized
+// taps and float32 accumulation; the uint8 output is rounded to nearest even.
+struct FloatTap {
+  int index;
+  float weight;
+};
+
+std::vector<std::vector<FloatTap>> build_torchvision_taps(int in_size, int out_size) {
+  const double scale = static_cast<double>(in_size) / static_cast<double>(out_size);
+  const double filterscale = scale < 1.0 ? 1.0 : scale;
+  const double support = 2.0 * filterscale;
+  const double inv_filterscale = 1.0 / filterscale;
+  std::vector<std::vector<FloatTap>> taps(static_cast<std::size_t>(out_size));
+  for (int xx = 0; xx < out_size; ++xx) {
+    const double center = (static_cast<double>(xx) + 0.5) * scale - 0.5;
+    int xmin = static_cast<int>(std::floor(center - support));
+    int xmax = static_cast<int>(std::ceil(center + support));
+    if (xmin < 0) xmin = 0;
+    if (xmax >= in_size) xmax = in_size - 1;
+    if (xmin > xmax) continue;
+    std::vector<double> weights(static_cast<std::size_t>(xmax - xmin + 1), 0.0);
+    double total = 0.0;
+    for (int j = xmin; j <= xmax; ++j) {
+      const double w = bicubic_filter((static_cast<double>(j) - center) * inv_filterscale);
+      weights[static_cast<std::size_t>(j - xmin)] = w;
+      total += w;
+    }
+    for (int j = xmin; j <= xmax; ++j) {
+      const double normalized = total != 0.0 ? weights[static_cast<std::size_t>(j - xmin)] / total : 0.0;
+      if (normalized != 0.0) {
+        taps[static_cast<std::size_t>(xx)].push_back({j, static_cast<float>(normalized)});
+      }
+    }
+  }
+  return taps;
+}
+
+std::vector<std::uint8_t> resize_bicubic_torchvision(const DecodedImage &image, int target_width,
+                                                     int target_height) {
+  if (target_width == image.width && target_height == image.height) return image.rgb;
+  const int in_w = image.width;
+  const int in_h = image.height;
+  const auto x_taps = build_torchvision_taps(in_w, target_width);
+  const auto y_taps = build_torchvision_taps(in_h, target_height);
+  std::vector<float> horizontal(static_cast<std::size_t>(in_h) * target_width * 3, 0.0f);
+  for (int y = 0; y < in_h; ++y) {
+    const std::uint8_t *src_row = image.rgb.data() + static_cast<std::size_t>(y) * in_w * 3;
+    for (int x = 0; x < target_width; ++x) {
+      float *dst = horizontal.data() + (static_cast<std::size_t>(y) * target_width + x) * 3;
+      for (const FloatTap &tap : x_taps[static_cast<std::size_t>(x)]) {
+        const std::uint8_t *pixel = src_row + static_cast<std::size_t>(tap.index) * 3;
+        dst[0] += tap.weight * static_cast<float>(pixel[0]);
+        dst[1] += tap.weight * static_cast<float>(pixel[1]);
+        dst[2] += tap.weight * static_cast<float>(pixel[2]);
+      }
+    }
+  }
+  std::vector<std::uint8_t> out(static_cast<std::size_t>(target_width) * target_height * 3, 0);
+  for (int y = 0; y < target_height; ++y) {
+    for (int x = 0; x < target_width; ++x) {
+      float accum[3] = {0.0f, 0.0f, 0.0f};
+      for (const FloatTap &tap : y_taps[static_cast<std::size_t>(y)]) {
+        const float *src = horizontal.data() +
+                           (static_cast<std::size_t>(tap.index) * target_width + x) * 3;
+        accum[0] += tap.weight * src[0];
+        accum[1] += tap.weight * src[1];
+        accum[2] += tap.weight * src[2];
+      }
+      std::uint8_t *dst = out.data() + (static_cast<std::size_t>(y) * target_width + x) * 3;
+      for (int c = 0; c < 3; ++c) {
+        const float clamped = std::min(255.0f, std::max(0.0f, accum[c]));
+        dst[c] = static_cast<std::uint8_t>(std::nearbyintf(clamped));
+      }
+    }
+  }
+  return out;
+}
+
+std::vector<float> resize_bicubic_torchvision_float(const DecodedImage &image, int target_width,
+                                                    int target_height) {
+  const int in_w = image.width;
+  const int in_h = image.height;
+  const auto x_taps = build_torchvision_taps(in_w, target_width);
+  const auto y_taps = build_torchvision_taps(in_h, target_height);
+  std::vector<float> horizontal(static_cast<std::size_t>(in_h) * target_width * 3, 0.0f);
+  for (int y = 0; y < in_h; ++y) {
+    const std::uint8_t *src_row = image.rgb.data() + static_cast<std::size_t>(y) * in_w * 3;
+    for (int x = 0; x < target_width; ++x) {
+      float *dst = horizontal.data() + (static_cast<std::size_t>(y) * target_width + x) * 3;
+      for (const FloatTap &tap : x_taps[static_cast<std::size_t>(x)]) {
+        const std::uint8_t *pixel = src_row + static_cast<std::size_t>(tap.index) * 3;
+        dst[0] += tap.weight * static_cast<float>(pixel[0]);
+        dst[1] += tap.weight * static_cast<float>(pixel[1]);
+        dst[2] += tap.weight * static_cast<float>(pixel[2]);
+      }
+    }
+  }
+  std::vector<float> out(static_cast<std::size_t>(target_width) * target_height * 3, 0.0f);
+  for (int y = 0; y < target_height; ++y) {
+    for (int x = 0; x < target_width; ++x) {
+      float accum[3] = {0.0f, 0.0f, 0.0f};
+      for (const FloatTap &tap : y_taps[static_cast<std::size_t>(y)]) {
+        const float *src = horizontal.data() +
+                           (static_cast<std::size_t>(tap.index) * target_width + x) * 3;
+        accum[0] += tap.weight * src[0];
+        accum[1] += tap.weight * src[1];
+        accum[2] += tap.weight * src[2];
+      }
+      float *dst = out.data() + (static_cast<std::size_t>(y) * target_width + x) * 3;
+      dst[0] = accum[0];
+      dst[1] = accum[1];
+      dst[2] = accum[2];
+    }
+  }
+  return out;
+}
+
+// Qwen3VLVideoProcessor._preprocess smart_resize (checkpoint processor_config
+// video_processor.size) applied after qwen_vl_utils fetch_video. It counts the
+// temporal-pair padded frame budget and may only differ from identity when the
+// fetch_video total pixel budget is nearly saturated.
+bool qwen3vl_processor_resize(int num_frames, int height, int width, const WemmVideoRules &rules,
+                              int *target_width, int *target_height, std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  const int factor = rules.processor_resize_factor;
+  if (factor <= 0 || rules.processor_min_pixels <= 0 || rules.processor_max_pixels <= 0) {
+    return fail("invalid Qwen3VL video processor resize rules");
+  }
+  if (height < factor || width < factor) {
+    return fail("Qwen3VL video processor resize requires height and width at least the factor");
+  }
+  if (static_cast<double>(std::max(height, width)) / std::min(height, width) > 200.0) {
+    return fail("Qwen3VL video processor resize absolute aspect ratio must be smaller than 200");
+  }
+  const long long t_bar = ((static_cast<long long>(num_frames) + 1) / 2) * 2;
+  const double f = static_cast<double>(factor);
+  long long h_bar = static_cast<long long>(python_round(height / f)) * factor;
+  long long w_bar = static_cast<long long>(python_round(width / f)) * factor;
+  const double max_pixels = static_cast<double>(rules.processor_max_pixels);
+  const double min_pixels = static_cast<double>(rules.processor_min_pixels);
+  const double pixel_count = static_cast<double>(t_bar) * static_cast<double>(h_bar) * static_cast<double>(w_bar);
+  if (pixel_count > max_pixels) {
+    const double beta = std::sqrt((static_cast<double>(num_frames) * height * width) / max_pixels);
+    h_bar = std::max<long long>(factor, static_cast<long long>(std::floor(height / beta / f)) * factor);
+    w_bar = std::max<long long>(factor, static_cast<long long>(std::floor(width / beta / f)) * factor);
+  } else if (pixel_count < min_pixels) {
+    const double beta = std::sqrt(min_pixels / (static_cast<double>(num_frames) * height * width));
+    h_bar = static_cast<long long>(std::ceil(height * beta / f)) * factor;
+    w_bar = static_cast<long long>(std::ceil(width * beta / f)) * factor;
+  }
+  if (h_bar <= 0 || w_bar <= 0) return fail("Qwen3VL video processor resize produced invalid dimensions");
+  if (target_width) *target_width = static_cast<int>(w_bar);
+  if (target_height) *target_height = static_cast<int>(h_bar);
+  return true;
 }
 
 }  // namespace
 
 bool prepare_wemm_video_inputs(const std::vector<DecodedImage> &frames,
+                               WemmVideoPreprocessInfo *out, std::string *error) {
+  return prepare_wemm_video_inputs(frames, WemmVideoRules::omni09b(), out, error);
+}
+
+bool prepare_wemm_video_inputs(const std::vector<DecodedImage> &frames, const WemmVideoRules &rules,
                                WemmVideoPreprocessInfo *out, std::string *error) {
   auto fail = [&](const std::string &message) {
     if (error) *error = message;
@@ -465,10 +626,59 @@ bool prepare_wemm_video_inputs(const std::vector<DecodedImage> &frames,
     }
     if (frame.rgb.size() != expected_bytes) return fail("decoded video frame buffer is not RGB8 rows x cols x 3");
   }
+  const int sampled_frames = static_cast<int>(frames.size());
   int target_w = 0, target_h = 0;
   std::string resize_error;
-  if (!wemm_video_smart_resize(source_width, source_height, &target_w, &target_h, &resize_error)) {
+  double first_stage_max_pixels = rules.max_pixels;
+  if (rules.total_pixels > 0.0) {
+    const double budget = rules.total_pixels / static_cast<double>(sampled_frames) * 2.0;
+    first_stage_max_pixels = std::max(std::min(rules.max_pixels, budget),
+                                      static_cast<double>(rules.max_pixels_floor));
+  }
+  if (!wemm_video_smart_resize_bounds(source_width, source_height, rules.resize_factor,
+                                      rules.min_pixels, first_stage_max_pixels, &target_w,
+                                      &target_h, &resize_error)) {
     return fail(resize_error);
+  }
+  std::vector<std::vector<std::uint8_t>> first_stage;
+  first_stage.reserve(static_cast<std::size_t>(sampled_frames));
+  for (const DecodedImage &frame : frames) {
+    first_stage.push_back(rules.resize_kernel == WemmVideoResizeKernel::kTorchvisionAntialias
+                              ? resize_bicubic_torchvision(frame, target_w, target_h)
+                              : resize_bicubic_antialias_pillow13(frame, target_w, target_h));
+    if (first_stage.back().size() != static_cast<std::size_t>(target_w) * target_h * 3) {
+      return fail("resized video frame buffer has wrong size");
+    }
+  }
+  // Optional Qwen3VLVideoProcessor stage on the already resized frames.
+  std::vector<std::vector<float>> resized;
+  if (rules.processor_resize_factor > 0) {
+    int proc_w = target_w, proc_h = target_h;
+    std::string proc_error;
+    if (!qwen3vl_processor_resize(sampled_frames, target_h, target_w, rules, &proc_w, &proc_h,
+                                  &proc_error)) {
+      return fail(proc_error);
+    }
+    if (proc_w != target_w || proc_h != target_h) {
+      resized.reserve(static_cast<std::size_t>(sampled_frames));
+      for (int i = 0; i < sampled_frames; ++i) {
+        DecodedImage stage;
+        stage.width = target_w;
+        stage.height = target_h;
+        stage.rgb = first_stage[static_cast<std::size_t>(i)];
+        resized.push_back(resize_bicubic_torchvision_float(stage, proc_w, proc_h));
+      }
+      target_w = proc_w;
+      target_h = proc_h;
+    }
+  }
+  if (resized.empty()) {
+    resized.reserve(static_cast<std::size_t>(sampled_frames));
+    for (const auto &frame : first_stage) {
+      std::vector<float> values(frame.size());
+      for (std::size_t i = 0; i < frame.size(); ++i) values[i] = static_cast<float>(frame[i]);
+      resized.push_back(std::move(values));
+    }
   }
   if (target_w % kWemmImagePatchSize != 0 || target_h % kWemmImagePatchSize != 0) {
     return fail("resized video frame dimensions do not form a patch grid");
@@ -479,19 +689,10 @@ bool prepare_wemm_video_inputs(const std::vector<DecodedImage> &frames,
       grid_w % kWemmImageSpatialMergeSize != 0) {
     return fail("resized video frame dimensions do not form an even merged patch grid");
   }
-  const int sampled_frames = static_cast<int>(frames.size());
   const int padded_frames = sampled_frames + (sampled_frames % kWemmImageTemporalPatchSize);
   const int grid_t = padded_frames / kWemmImageTemporalPatchSize;
   const int patches = grid_t * grid_h * grid_w;
   const int merged_tokens = patches / (kWemmImageSpatialMergeSize * kWemmImageSpatialMergeSize);
-  std::vector<std::vector<std::uint8_t>> resized;
-  resized.reserve(static_cast<std::size_t>(sampled_frames));
-  for (const DecodedImage &frame : frames) {
-    resized.push_back(resize_bicubic_antialias_pillow13(frame, target_w, target_h));
-    if (resized.back().size() != static_cast<std::size_t>(target_w) * target_h * 3) {
-      return fail("resized video frame buffer has wrong size");
-    }
-  }
   WemmVideoPreprocessInfo info;
   info.original_width = source_width;
   info.original_height = source_height;
@@ -521,15 +722,15 @@ bool prepare_wemm_video_inputs(const std::vector<DecodedImage> &frames,
             for (int c = 0; c < kWemmImageChannels; ++c) {
               for (int tt = 0; tt < kWemmImageTemporalPatchSize; ++tt) {
                 const int frame_index = std::min(2 * t + tt, sampled_frames - 1);
-                const std::uint8_t *src = resized[static_cast<std::size_t>(frame_index)].data();
+                const float *src = resized[static_cast<std::size_t>(frame_index)].data();
                 float *dst = dst_base + (c * kWemmImageTemporalPatchSize + tt) * patch_pixels;
                 for (int ph = 0; ph < kWemmImagePatchSize; ++ph) {
                   const int sy = patch_y * kWemmImagePatchSize + ph;
-                  const std::uint8_t *row =
+                  const float *row =
                       src + (static_cast<std::size_t>(sy) * target_w + patch_x * kWemmImagePatchSize) * 3;
                   float *dst_row = dst + ph * kWemmImagePatchSize;
                   for (int pw = 0; pw < kWemmImagePatchSize; ++pw) {
-                    dst_row[pw] = (static_cast<float>(row[pw * 3 + c]) - normalize) / normalize;
+                    dst_row[pw] = (row[pw * 3 + c] - normalize) / normalize;
                   }
                 }
               }
