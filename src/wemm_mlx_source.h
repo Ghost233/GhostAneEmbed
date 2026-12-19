@@ -1,11 +1,12 @@
 #pragma once
 
-// T27: native read-only WeMM MLX affine text-pack importer. Parses MLX
+// T27/T53b1: native read-only WeMM MLX quantized text-pack importer. Parses MLX
 // quantization settings from config.json (default rule plus per-module
-// overrides), exposes the effective per-layer plan, and wraps the shared
-// T17 MLX affine LSB-first dequantization kernel as a logical FP32 weight
-// reader used by both WeMM static backends (private ANE FP16 preparation and
-// CPU FP32 self-check). No Python or MLX runtime is linked or invoked.
+// overrides) for affine, MXFP4 and MXFP8 modes, exposes the effective
+// per-module plan, and wraps the shared T17 affine LSB-first decoder and T18a
+// MXFP OCP E2M1/E4M3FN + UE8M0 decoder as a logical FP32 weight reader used by
+// both WeMM static backends (private ANE FP16 preparation and CPU FP32
+// self-check). No Python or MLX runtime is linked or invoked.
 
 #include <cstddef>
 #include <cstdint>
@@ -28,14 +29,21 @@ struct WemmMlxModuleQuantization {
   bool quantized = false;
   int bits = 0;
   int group_size = 0;
+  // Effective per-module mode: "affine", "mxfp4" or "mxfp8" (empty when
+  // the module is disabled by a false override).
+  std::string mode;
 };
 
 struct WemmMlxQuantizationPlan {
   int default_bits = 0;
   int default_group_size = 0;
   std::string mode = "affine";
-  // "mlx-affine-<bits>bit-g<group_size>" when every quantized module uses the
-  // same scheme, otherwise "mlx-affine-mixed".
+  // Actual source dtype derived from the effective quantized schemes:
+  //   uniform affine: "mlx-affine-<bits>bit-g<group_size>"
+  //   uniform MXFP:   "mlx-mxfp4-g32" or "mlx-mxfp8-g32"
+  //   mixed affine-only: "mlx-affine-mixed"
+  //   other mixed schemes involving MXFP: "mlx-mxfp-mixed"
+  // Disabling modules with false never changes the classification.
   std::string source_dtype;
   // Every quantizable WeMM text-trunk module in canonical layer order.
   std::vector<WemmMlxModuleQuantization> modules;
@@ -43,12 +51,17 @@ struct WemmMlxQuantizationPlan {
 };
 
 // Validates config.quantization (or its quantization_config alias, equal when
-// both exist) for the supported WeMM-Embedding-Omni-0.9B text trunk. Only
-// affine mode, bits 2/3/4/5/6/8 and group_size 32/64/128 are accepted.
+// both exist) for the supported WeMM-Embedding-Omni-0.9B text trunk. Modes:
+//   affine: bits 2/3/4/5/6/8 and group_size 32/64/128, U32 packed weights with
+//           scales/biases, w = q * scale + bias;
+//   mxfp4:  bits=4 and group_size=32, OCP E2M1 elements with U8 UE8M0 shared
+//           scales per 32 columns and no biases;
+//   mxfp8:  bits=8 and group_size=32, OCP E4M3FN elements with U8 UE8M0
+//           shared scales per 32 columns and no biases.
 // Per-module values may be false (keep high-precision weight), true (use
 // defaults) or an object with group_size/bits/mode. Unknown module keys,
-// non-affine modes and unsupported bit widths or group sizes are rejected with
-// a diagnostic naming the field.
+// nvfp4/unknown modes and unsupported bit widths or group sizes are rejected
+// with a diagnostic naming the field or module.
 bool wemm_mlx_parse_quantization(const Json &config, WemmMlxQuantizationPlan *out, std::string *error);
 
 // True when model_dir/config.json carries a quantization or quantization_config
@@ -73,7 +86,14 @@ class WemmWeightSource {
   static std::unique_ptr<WemmWeightSource> open(const std::string &model_dir, const SafetensorsFile &file,
                                                 std::string *error);
 
+  // True for any MLX quantized text package (affine, MXFP or mixed). Kept under
+  // the T27 name for existing callers; use uses_mxfp() to distinguish MXFP.
   bool is_mlx_affine() const { return mlx_; }
+  bool uses_mxfp() const;
+  // Concrete source -> private ANE conversion route recorded in /props and
+  // manifest/index. Pure affine packages keep the exact T27 route string;
+  // MXFP packages name their actual source_dtype.
+  std::string weight_conversion(bool w8a16 = false) const;
   const std::string &source_dtype() const { return source_dtype_; }
   const WemmMlxQuantizationPlan *plan() const { return mlx_ ? &plan_ : nullptr; }
 
@@ -82,8 +102,9 @@ class WemmWeightSource {
   // "F32"; high-precision tensors report their on-disk dtype and shape.
   bool describe(const std::string &name, std::string *dtype, std::vector<std::int64_t> *shape,
                 std::string *error) const;
-  // Decodes one logical tensor into row-major FP32. Quantized modules use
-  // gemma_mlx_decode_affine (T17) with the configured bits/group_size.
+  // Decodes one logical tensor into row-major FP32. Affine modules use
+  // gemma_mlx_decode_affine (T17); mxfp4/mxfp8 modules use
+  // gemma_mlx_decode_mxfp (T18a) with the configured bits/group_size.
   bool to_float32(const std::string &name, std::vector<float> *out, std::string *error) const;
   // Decodes one logical row without materializing a quantized embed table.
   bool row_to_float32(const std::string &name, std::int64_t row, std::vector<float> *out,
@@ -103,6 +124,7 @@ class WemmWeightSource {
   bool validate_dense_inventory(const WemmConfig &config, std::string *error) const;
 
  private:
+  std::string family_label() const;
   const WemmMlxModuleQuantization *find_rule(const std::string &module) const;
   bool decode_quantized(const std::string &module, const WemmMlxModuleQuantization &rule,
                         std::vector<float> *out, std::string *error) const;

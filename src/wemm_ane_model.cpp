@@ -466,7 +466,7 @@ struct WemmAneModel::Impl {
     if (source != nullptr && source->is_mlx_affine() && source->plan() != nullptr) {
       const WemmMlxQuantizationPlan &plan = *source->plan();
       Json quantization = Json::object();
-      quantization.set("format", Json("mlx-affine"));
+      quantization.set("format", Json(source->uses_mxfp() ? "mlx-mxfp" : "mlx-affine"));
       quantization.set("mode", Json(plan.mode));
       quantization.set("source_dtype", Json(source_dtype));
       quantization.set("default_bits", Json(plan.default_bits));
@@ -481,6 +481,7 @@ struct WemmAneModel::Impl {
         }
         Json item = Json::object();
         item.set("module", Json(entry.module));
+        item.set("mode", Json(entry.mode));
         item.set("bits", Json(entry.bits));
         item.set("group_size", Json(entry.group_size));
         modules.push(std::move(item));
@@ -835,9 +836,7 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
   s.prepare.source_dtype = s.source_dtype;
   s.prepare.effective_profile = s.quant_policy.effective_profile;
   s.prepare.weight_conversion = s.source->is_mlx_affine()
-                                    ? (quant == AneQuantMode::kW8A16
-                                           ? "mlx-affine-dequant-to-cpu-fp32-then-ane-w8a16"
-                                           : "mlx-affine-dequant-to-cpu-fp32-then-ane-fp16")
+                                    ? s.source->weight_conversion(quant == AneQuantMode::kW8A16)
                                     : s.quant_policy.weight_conversion;
   s.prepare.weight_precision = s.quant_policy.weight_precision;
   s.prepare.activation_precision = s.quant_policy.activation_precision;

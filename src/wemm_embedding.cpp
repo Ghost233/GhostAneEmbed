@@ -113,11 +113,12 @@ bool validate_wemm_model_directory(const std::string &model_dir, std::string *er
       WemmMlxQuantizationPlan plan;
       std::string plan_error;
       if (!wemm_mlx_load_plan(model_dir, &plan, &plan_error)) {
-        return fail("invalid WeMM MLX affine quantization config: " + plan_error);
+        return fail("invalid WeMM MLX quantization config: " + plan_error);
       }
       const WemmWeightSource source(weights, plan);
       if (!source.validate_mlx_inventory(config, &inventory_error)) {
-        return fail("invalid MLX affine WeMM source: " + inventory_error);
+        return fail(std::string("invalid ") + (source.uses_mxfp() ? "MLX MXFP" : "MLX affine") +
+                    " WeMM source: " + inventory_error);
       }
     } else {
       const WemmWeightSource source(weights);
