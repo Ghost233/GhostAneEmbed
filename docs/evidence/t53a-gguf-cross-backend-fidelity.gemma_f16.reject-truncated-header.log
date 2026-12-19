@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "coreml-gemma",
+  "model_source": "/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-truncated-header.gguf",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t53a-cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "failed to read GGUF model source '/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-truncated-header.gguf': '/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-truncated-header.gguf': unexpected end of file while reading GGUF metadata",
+  "timings_ms": {
+    "process": 1.447375
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t53a-cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: failed to read GGUF model source '/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-truncated-header.gguf': '/private/tmp/ghostane-t53a-tmp/t53a-rejects/gemma_f16-truncated-header.gguf': unexpected end of file while reading GGUF metadata

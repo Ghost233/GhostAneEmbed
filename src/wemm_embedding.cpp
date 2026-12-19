@@ -265,7 +265,19 @@ std::shared_ptr<const WemmEmbeddingEngine> WemmEmbeddingEngine::load(
   std::size_t context_limit = 0;
   std::string context_error;
   try {
-    const WemmConfig early_config = load_wemm_config(options.model_dir);
+    // T53a regression: a regular-file WeMM GGUF text pack carries its config
+    // inside GGUF metadata; only safetensors/MLX directories have config.json.
+    // Resolve the early context limit through the same source-specific loader
+    // used by the private ANE model, not load_wemm_config(dir).
+    WemmConfig early_config;
+    if (gguf_source) {
+      std::string gguf_config_error;
+      if (!wemm_gguf_load_config(options.model_dir, &early_config, &gguf_config_error)) {
+        return fail("invalid WeMM model configuration: " + gguf_config_error);
+      }
+    } else {
+      early_config = load_wemm_config(options.model_dir);
+    }
     if (!resolve_wemm_context_limit(options.ctx_size, early_config.max_tokens, &context_limit,
                                     &context_error)) {
       return fail(context_error);

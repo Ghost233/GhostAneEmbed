@@ -403,7 +403,11 @@ bool wemm_gguf_load_config(const std::string &path, WemmConfig *out, std::string
 
 bool wemm_gguf_validate_tensor(const WemmGgufTensorMapping &mapping, const gguf::TensorInfo &info,
                                std::string *error) {
-  if (mapping.auxiliary && quantized_type(info)) {
+  // T53a: auxiliary/norm tensors are always read as high precision. Check the
+  // exact type allowlist instead of only Q8_0/K-quants so shared-decoder types
+  // that WeMM does not support (for example IQ4_NL/IQ4_XS) are rejected here
+  // with the same named high-precision diagnostic, not later during decoding.
+  if (mapping.auxiliary && info.ggml_type != 0 && info.ggml_type != 1 && info.ggml_type != 30) {
     return fail(error, "tensor '" + info.name + "' (canonical '" + mapping.canonical + "') is a norm/auxiliary "
                        "tensor and must remain high precision F32/F16/BF16; found " + info.type_name);
   }

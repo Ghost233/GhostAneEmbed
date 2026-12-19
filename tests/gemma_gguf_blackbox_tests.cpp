@@ -1289,6 +1289,12 @@ int main(int argc, char **argv) {
   };
   add_source(argv[2], "F16", "f16-gguf", false);
   add_source(argv[3], "BF16", "bf16-gguf", false);
+  // T53a: optional high-precision F32 GGUF source (for example a F32 llama-quantize
+  // conversion of the read-only F16 source). It uses the official high-precision
+  // reference and the same >= 0.999 gate as F16/BF16.
+  if (const char *f32_path = std::getenv("GHOSTANE_GGUF_F32"); f32_path != nullptr && *f32_path != '\0') {
+    add_source(f32_path, "F32", "f32-gguf", false);
+  }
   const std::string q8_path = argc >= 7 ? argv[6] : "";
   const std::string q8_reference_dir = argc >= 8 ? argv[7] : "";
   add_source(q8_path, "Q8_0", "q8_0-gguf", true);
@@ -1486,10 +1492,11 @@ int main(int argc, char **argv) {
         const ghostane::Json *dtype = report_json.find("source_dtype");
         const bool f16_source = source.source_dtype == "f16-gguf";
         const bool q8_source = source.source_dtype == "q8_0-gguf";
+        const bool f32_source = source.source_dtype == "f32-gguf";
         const bool k_source = source.k_quant;
         const std::string table_dtype = k_source ? source.embedding_type
-                                                 : (q8_source ? "Q8_0" : (f16_source ? "F16" : "BF16"));
-        const char *weight_count_key = f16_source ? "f16_tensors" : "bf16_tensors";
+                                                 : (q8_source ? "Q8_0" : (f16_source ? "F16" : (f32_source ? "F32" : "BF16")));
+        const char *weight_count_key = f16_source ? "f16_tensors" : (f32_source ? "f32_tensors" : "bf16_tensors");
         bool weight_counts_ok = weights != nullptr;
         if (weight_counts_ok && k_source) {
           std::map<std::string, long long> expected = source.manifest_type_counts;
@@ -1506,6 +1513,13 @@ int main(int argc, char **argv) {
               }
             }
           }
+        } else if (weight_counts_ok && f32_source) {
+          // llama-quantize F32 keeps per_layer_model_proj.weight as F16 while
+          // widening the remaining 217 F16 tensors to F32: 411 F32 + 1 F16 graph weights.
+          weight_counts_ok = weights->at("f32_tensors").as_int64() == 411 &&
+                             weights->at("f16_tensors").as_int64() == 1 &&
+                             weights->at("bf16_tensors").as_int64() == 0 &&
+                             weights->at("q8_0_tensors").as_int64() == 0;
         } else if (weight_counts_ok && weights->at("f32_tensors").as_int64() == 194) {
           if (q8_source) {
             weight_counts_ok = weights->at("q8_0_tensors").as_int64() == 217 &&
@@ -1518,7 +1532,10 @@ int main(int argc, char **argv) {
         } else {
           weight_counts_ok = false;
         }
-        bool details_ok = details && details->at("tensor_type_counts").at("F32").as_int64() == 194 &&
+        bool details_ok = details &&
+                          ((f32_source && details->at("tensor_type_counts").at("F32").as_int64() == 412 &&
+                            details->at("tensor_type_counts").at("F16").as_int64() == 1) ||
+                           (!f32_source && details->at("tensor_type_counts").at("F32").as_int64() == 194)) &&
                           details->at("sliding_window_effective_for_embed64").as_int64() == 512;
         if (details_ok && k_source) {
           const ghostane::Json *types = details->find("tensor_type_counts");

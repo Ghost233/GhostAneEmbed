@@ -1,0 +1,18 @@
+{
+  "mode": "pack-only",
+  "status": "error",
+  "valid": false,
+  "pack_complete": false,
+  "listened": false,
+  "backend": "wemm-ane",
+  "model_source": "/private/tmp/ghostane-t53a-tmp/t53a-rejects/wemm_official_q6_k-unsupported-iq4_xs-weight.gguf",
+  "cache_root": "/Volumes/外挂/cache/ghostane-t53a-cache",
+  "cache_root_source": "cli:--cache-dir",
+  "error": "tensor 'blk.0.ssm_beta.weight' (canonical 'model.language_model.layers.0.linear_attn.in_proj_b.weight') has unsupported type IQ4_XS (expected F32, F16, BF16, Q8_0 or K-quant Q2_K..Q6_K)",
+  "timings_ms": {
+    "process": 225.42625
+  }
+}
+
+ghost-ane-embed: pack-only cache root: /Volumes/外挂/cache/ghostane-t53a-cache (source=cli:--cache-dir)
+ghost-ane-embed: pack-only failed: tensor 'blk.0.ssm_beta.weight' (canonical 'model.language_model.layers.0.linear_attn.in_proj_b.weight') has unsupported type IQ4_XS (expected F32, F16, BF16, Q8_0 or K-quant Q2_K..Q6_K)
