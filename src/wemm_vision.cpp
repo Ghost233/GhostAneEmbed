@@ -13,6 +13,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -21,6 +22,7 @@
 #include "json_dom.h"
 #include "wemm_tensor.h"
 #include "wemm_video.h"
+#include "wemm_vision_gguf.h"
 #include "wemm_weights.h"
 
 namespace ghostane {
@@ -999,13 +1001,121 @@ std::shared_ptr<const WemmVisionTower> WemmVisionTower::load(const std::string &
     s.info.state = "loaded";
     s.info.blocks = kWemmVisionDepth;
     s.info.weight_tensors = count;
+    s.info.source_tensors = count;
     s.info.weight_bytes_fp32 = bytes;
     s.info.load_ms = now_ms() - start;
     s.info.peak_rss_bytes = process_rss_bytes();
+    s.info.source_format = "safetensors";
+    s.info.source_path = model_dir + "/model.safetensors";
+    s.info.source_file = "model.safetensors";
+    s.info.source_dtype = "bf16-safetensors";
+    s.info.architecture = "qwen3_5";
+    s.info.projector_type = "qwen3vl_merger";
     s.info.detail = "Qwen3.5 vision tower (12 blocks) + spatial merger 3072->3072->1024 loaded from read-only BF16 safetensors as CPU FP32";
     return tower;
   } catch (const std::exception &e) {
     return fail(std::string("cannot load WeMM vision weights: ") + e.what());
+  }
+}
+
+std::shared_ptr<const WemmVisionTower> WemmVisionTower::load_from_gguf(const std::string &mmproj_path,
+                                                                      std::string *error) {
+  auto fail = [&](const std::string &message) -> std::shared_ptr<const WemmVisionTower> {
+    if (error) *error = message;
+    return nullptr;
+  };
+  const double start = now_ms();
+  try {
+    std::string validation_error;
+    if (!validate_wemm_vision_gguf_file(mmproj_path, &validation_error)) {
+      return fail(validation_error);
+    }
+    gguf::MappedModel model;
+    std::string read_error;
+    if (!gguf::read_model(mmproj_path, &model, &read_error)) {
+      return fail("cannot read WeMM GGUF vision mmproj: " + read_error);
+    }
+    std::shared_ptr<WemmVisionTower> tower(new WemmVisionTower());
+    Impl &s = *tower->impl_;
+    std::size_t count = 0, bytes = 0;
+    auto decode = [&](const char *canonical, std::vector<float> *dst) -> bool {
+      const WemmGgufVisionTensorMapping *mapping = wemm_vision_gguf_find_by_canonical(canonical);
+      if (mapping == nullptr) {
+        if (error) *error = "internal: unmapped canonical vision tensor '" + std::string(canonical) + "'";
+        return false;
+      }
+      std::vector<float> values;
+      std::string decode_error;
+      if (!wemm_vision_gguf_decode_tensor(model, *mapping, &values, &decode_error)) {
+        if (error) *error = "cannot decode WeMM GGUF vision mmproj tensor '" + std::string(canonical) +
+                            "': " + decode_error;
+        return false;
+      }
+      ++count;
+      bytes += values.size() * sizeof(float);
+      *dst = std::move(values);
+      return true;
+    };
+    const std::string p = "model.visual.";
+    if (!decode((p + "patch_embed.proj.weight").c_str(), &s.patch_w) ||
+        !decode((p + "patch_embed.proj.bias").c_str(), &s.patch_b) ||
+        !decode((p + "pos_embed.weight").c_str(), &s.pos_embed)) {
+      return fail(error ? *error : std::string("cannot decode GGUF vision patch/position tensors"));
+    }
+    s.blocks.resize(kWemmVisionDepth);
+    for (int li = 0; li < kWemmVisionDepth; ++li) {
+      const std::string b = p + "blocks." + std::to_string(li) + ".";
+      Impl::Block &layer = s.blocks[static_cast<std::size_t>(li)];
+      if (!decode((b + "norm1.weight").c_str(), &layer.norm1_w) ||
+          !decode((b + "norm1.bias").c_str(), &layer.norm1_b) ||
+          !decode((b + "attn.qkv.weight").c_str(), &layer.qkv_w) ||
+          !decode((b + "attn.qkv.bias").c_str(), &layer.qkv_b) ||
+          !decode((b + "attn.proj.weight").c_str(), &layer.proj_w) ||
+          !decode((b + "attn.proj.bias").c_str(), &layer.proj_b) ||
+          !decode((b + "norm2.weight").c_str(), &layer.norm2_w) ||
+          !decode((b + "norm2.bias").c_str(), &layer.norm2_b) ||
+          !decode((b + "mlp.linear_fc1.weight").c_str(), &layer.fc1_w) ||
+          !decode((b + "mlp.linear_fc1.bias").c_str(), &layer.fc1_b) ||
+          !decode((b + "mlp.linear_fc2.weight").c_str(), &layer.fc2_w) ||
+          !decode((b + "mlp.linear_fc2.bias").c_str(), &layer.fc2_b)) {
+        return fail(error ? *error : std::string("cannot decode GGUF vision block tensors"));
+      }
+    }
+    if (!decode((p + "merger.norm.weight").c_str(), &s.merger_norm_w) ||
+        !decode((p + "merger.norm.bias").c_str(), &s.merger_norm_b) ||
+        !decode((p + "merger.linear_fc1.weight").c_str(), &s.merger_fc1_w) ||
+        !decode((p + "merger.linear_fc1.bias").c_str(), &s.merger_fc1_b) ||
+        !decode((p + "merger.linear_fc2.weight").c_str(), &s.merger_fc2_w) ||
+        !decode((p + "merger.linear_fc2.bias").c_str(), &s.merger_fc2_b)) {
+      return fail(error ? *error : std::string("cannot decode GGUF vision merger tensors"));
+    }
+    const std::size_t slash = mmproj_path.find_last_of('/');
+    s.info.source_format = "gguf-mmproj";
+    s.info.source_path = mmproj_path;
+    s.info.source_file = slash == std::string::npos ? mmproj_path : mmproj_path.substr(slash + 1);
+    s.info.source_sha256 = sha256_file(mmproj_path);
+    s.info.source_dtype = wemm_vision_gguf_source_dtype(model);
+    s.info.architecture = "clip";
+    s.info.projector_type = "qwen3vl_merger";
+    std::map<std::string, std::size_t> type_counts;
+    for (const gguf::TensorInfo &tensor : model.tensors()) ++type_counts[tensor.type_name];
+    s.info.tensor_type_counts.assign(type_counts.begin(), type_counts.end());
+    s.info.available = true;
+    s.info.state = "loaded";
+    s.info.profile = "cpu-fp32";
+    s.info.compute_units = "cpu";
+    s.info.weight_source = "read-only-gguf-mmproj-clip-per-tensor-dequant-to-cpu-fp32";
+    s.info.blocks = kWemmVisionDepth;
+    s.info.weight_tensors = count;
+    s.info.source_tensors = model.tensors().size();
+    s.info.weight_bytes_fp32 = bytes;
+    s.info.load_ms = now_ms() - start;
+    s.info.peak_rss_bytes = process_rss_bytes();
+    s.info.detail = "Qwen3.5 vision tower (12 blocks) + spatial merger 3072->3072->1024 loaded from read-only "
+                    "GGUF vision mmproj (" + s.info.source_dtype + ") as CPU FP32";
+    return tower;
+  } catch (const std::exception &e) {
+    return fail(std::string("cannot load WeMM GGUF vision mmproj: ") + e.what());
   }
 }
 

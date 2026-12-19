@@ -44,15 +44,21 @@ std::string index_signature_preimage(const ModelMetadata &metadata, std::size_t 
                           "|normalization=" + metadata.normalization +
                           "|weight_source_sha256=" + metadata.weight_source_sha256 +
                           "|profile=" + metadata.profile + "|compute_units=" + metadata.compute_units;
-  // T27/T53b1/T26: legacy default sources (Gemma fp16 ML Program / WeMM BF16)
-  // keep the exact v1 preimage. Non-default sources such as MLX affine/MXFP4/
-  // MXFP8/mixed packages (mlx-*) and WeMM GGUF text packs (*-gguf) append
-  // source_dtype so each source dtype is isolated across every MRL dimension.
+  // T27/T53b1/T53b2/T26: legacy default sources (Gemma fp16 ML Program / WeMM
+  // BF16) keep the exact v1 preimage. Non-default sources such as MLX affine/
+  // MXFP4/MXFP8/NVFP4/mixed packages (mlx-*) and WeMM GGUF text packs
+  // (*-gguf) append source_dtype so each source dtype is isolated across every
+  // MRL dimension.
   const bool wemm_gguf_source =
       metadata.source_dtype.size() > 5 &&
       metadata.source_dtype.compare(metadata.source_dtype.size() - 5, 5, "-gguf") == 0;
-  if (metadata.model == "wemm-embedding-omni-0.9b" &&
-      (metadata.source_dtype.rfind("mlx-", 0) == 0 || wemm_gguf_source)) {
+  // T16c: EmbeddingGemma 2 GGUF sources (including UD mixed recipes) also
+  // append their actual per-tensor source_dtype so recipes never share an
+  // IndexSignature even when converted weight artifacts coincide.
+  const bool gemma_gguf_source = metadata.model == "embeddinggemma-2" && wemm_gguf_source;
+  if ((metadata.model == "wemm-embedding-omni-0.9b" &&
+       (metadata.source_dtype.rfind("mlx-", 0) == 0 || wemm_gguf_source)) ||
+      gemma_gguf_source) {
     preimage += "|source_dtype=" + metadata.source_dtype;
   }
   // T28: original (the default) keeps the exact v1 preimage for compatibility.
@@ -163,6 +169,20 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
     body += "}";
   }
   body += "}";
+  if (!metadata.media_sources.empty()) {
+    body += ",\"media_sources\":{";
+    for (std::size_t i = 0; i < metadata.media_sources.size(); ++i) {
+      const MediaSourceStatus &source = metadata.media_sources[i];
+      if (i != 0) body += ",";
+      body += json::quote(source.name) + ":{";
+      body += "\"available\":" + std::string(source.available ? "true" : "false");
+      body += ",\"source\":" + json::quote(source.source);
+      body += ",\"package\":" + json::quote(source.package_path);
+      body += ",\"function\":" + json::quote(source.function_name);
+      body += ",\"detail\":" + json::quote(source.detail);
+      body += "}";
+    }
+  }
   if (metadata.audio_resource.present) {
     const AudioResourceMetadata &audio = metadata.audio_resource;
     body += ",\"audio_resource\":{";
@@ -253,6 +273,37 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
     body += json::quote(sorted[i].first) + ":" + json::quote(sorted[i].second);
   }
   body += "}";
+  if (metadata.vision_source.has_value()) {
+    const VisionSourceMetadata &vision = *metadata.vision_source;
+    body += ",\"vision_source\":{";
+    body += "\"available\":" + std::string(vision.available ? "true" : "false");
+    body += ",\"state\":" + json::quote(vision.state);
+    body += ",\"format\":" + json::quote(vision.format);
+    body += ",\"file\":" + json::quote(vision.file);
+    body += ",\"sha256\":" + json::quote(vision.sha256);
+    body += ",\"source_dtype\":" + json::quote(vision.source_dtype);
+    body += ",\"architecture\":" + json::quote(vision.architecture);
+    body += ",\"projector_type\":" + json::quote(vision.projector_type);
+    body += ",\"profile\":" + json::quote(vision.profile);
+    body += ",\"compute_units\":" + json::quote(vision.compute_units);
+    body += ",\"execution\":" + json::quote(vision.execution);
+    body += ",\"blocks\":" + std::to_string(vision.blocks);
+    body += ",\"hidden\":" + std::to_string(vision.hidden);
+    body += ",\"out_hidden\":" + std::to_string(vision.out_hidden);
+    body += ",\"source_tensors\":" + std::to_string(vision.source_tensors);
+    body += ",\"weight_tensors\":" + std::to_string(vision.weight_tensors);
+    body += ",\"weight_bytes_fp32\":" + std::to_string(vision.weight_bytes_fp32);
+    std::vector<std::pair<std::string, std::size_t>> counts = vision.tensor_type_counts;
+    std::sort(counts.begin(), counts.end());
+    body += ",\"tensor_type_counts\":{";
+    for (std::size_t i = 0; i < counts.size(); ++i) {
+      if (i != 0) body += ",";
+      body += json::quote(counts[i].first) + ":" + std::to_string(counts[i].second);
+    }
+    body += "}";
+    body += ",\"detail\":" + json::quote(vision.detail);
+    body += "}";
+  }
   body += ",\"index_signature_algorithm\":\"sha256\"";
   body += ",\"index_signature_scheme\":" + json::quote(kIndexSignatureScheme);
   body += ",\"index_signature\":";
@@ -269,6 +320,24 @@ std::string render_model_metadata_json(const ModelMetadata &metadata) {
             json::quote(compute_index_signature(metadata, dimensions[i]));
   }
   body += "}";
+  if (!metadata.media_sources.empty()) {
+    body += ",\"media_sources\":{";
+    for (std::size_t i = 0; i < metadata.media_sources.size(); ++i) {
+      const MediaSourceStatus &source = metadata.media_sources[i];
+      if (i != 0) body += ",";
+      body += json::quote(source.name) + ":{";
+      body += "\"available\":" + std::string(source.available ? "true" : "false");
+      body += ",\"source\":" + json::quote(source.source);
+      body += ",\"package\":" + json::quote(source.package_path);
+      body += ",\"function\":" + json::quote(source.function_name);
+      body += ",\"detail\":" + json::quote(source.detail);
+      body += ",\"source_dtype\":" + json::quote(source.source_dtype);
+      body += ",\"quantized_modules\":" + std::to_string(source.quantized_modules);
+      body += ",\"high_precision_modules\":" + std::to_string(source.high_precision_modules);
+      body += "}";
+    }
+    body += "}";
+  }
   body += "}";
   return body;
 }
@@ -285,6 +354,7 @@ std::string render_quant_selection_json(const ModelMetadata &metadata) {
   body += ",\"reason\":" + json::quote(report.reason);
   body += ",\"detail\":" + json::quote(report.detail);
   body += ",\"input_version\":" + json::quote(report.input_version);
+  if (!report.device.empty()) body += ",\"device\":" + json::quote(report.device);
   body += ",\"records_source\":" + (report.records_provided ? json::quote(report.records_source) : "null");
   body += ",\"records_provided\":";
   body += report.records_provided ? "true" : "false";

@@ -20,6 +20,8 @@
 
 #include "json_dom.h"
 #include "wemm_weights.h"
+#include "gemma_audio_converter.h"
+#include "gemma_vision_converter.h"
 
 namespace ghostane {
 namespace {
@@ -177,12 +179,82 @@ bool parse_quantization_rule(const Json &object, const std::string &context, boo
   return true;
 }
 
-bool ignored_quantization_namespace(const std::string &key) {
-  static const char *kPrefixes[] = {"vision_tower.", "audio_tower.", "embed_vision.", "embed_audio."};
-  for (const char *prefix : kPrefixes) {
-    if (key.rfind(prefix, 0) == 0) return true;
+bool vision_namespace_key(const std::string &key) {
+  return key.rfind("vision_tower.", 0) == 0 || key.rfind("embed_vision.", 0) == 0;
+}
+
+bool audio_namespace_key(const std::string &key) {
+  return key.rfind("audio_tower.", 0) == 0 || key.rfind("embed_audio.", 0) == 0;
+}
+
+std::vector<std::string> quantizable_media_modules(const std::vector<GemmaVisionTensorSpec> &specs) {
+  std::vector<std::string> out;
+  for (const GemmaVisionTensorSpec &spec : specs) {
+    if (spec.shape.size() != 2) continue;
+    static const std::string suffix = ".weight";
+    if (spec.name.size() > suffix.size() &&
+        spec.name.compare(spec.name.size() - suffix.size(), suffix.size(), suffix) == 0) {
+      out.push_back(spec.name.substr(0, spec.name.size() - suffix.size()));
+    }
   }
-  return false;
+  return out;
+}
+
+const std::vector<std::string> &vision_quantizable_modules() {
+  static const std::vector<std::string> modules =
+      quantizable_media_modules(gemma_vision_required_tensor_specs());
+  return modules;
+}
+
+const std::vector<std::string> &audio_quantizable_modules() {
+  static const std::vector<std::string> modules = [] {
+    std::vector<std::string> out;
+    for (const GemmaAudioTensorSpec &spec : gemma_audio_required_tensor_specs()) {
+      if (spec.shape.size() != 2) continue;
+      static const std::string suffix = ".weight";
+      if (spec.name.size() > suffix.size() &&
+          spec.name.compare(spec.name.size() - suffix.size(), suffix.size(), suffix) == 0) {
+        out.push_back(spec.name.substr(0, spec.name.size() - suffix.size()));
+      }
+    }
+    return out;
+  }();
+  return modules;
+}
+
+bool apply_module_override(const std::string &key, const Json &value, const std::string &context,
+                           std::vector<GemmaMlxModuleQuantization> *modules, bool *found, std::string *error) {
+  *found = false;
+  for (GemmaMlxModuleQuantization &entry : *modules) {
+    if (entry.module != key) continue;
+    *found = true;
+    entry.listed = true;
+    if (value.is_bool()) {
+      if (!value.as_bool()) {
+        entry.quantized = false;
+        entry.bits = 0;
+        entry.group_size = 0;
+        entry.global_scale = false;
+      }
+    } else if (value.is_object()) {
+      int bits = 0;
+      int group_size = 0;
+      std::string mode;
+      bool global_scale = false;
+      if (!parse_quantization_rule(value, context, false, &bits, &group_size, &mode, &global_scale, error)) {
+        return false;
+      }
+      entry.quantized = true;
+      entry.bits = bits;
+      entry.group_size = group_size;
+      entry.mode = mode;
+      entry.global_scale = global_scale;
+    } else {
+      return fail(error, context + " must be false, true, or an object with group_size, bits and mode");
+    }
+    return true;
+  }
+  return true;
 }
 
 float float16_bits_to_float(std::uint16_t bits) {
@@ -246,8 +318,12 @@ bool float_encoding_for_dtype(const std::string &dtype, GemmaMlxFloatEncoding *o
 }
 
 const GemmaMlxModuleQuantization *find_module(const GemmaMlxQuantizationPlan &plan, const std::string &module) {
-  for (const GemmaMlxModuleQuantization &entry : plan.modules) {
-    if (entry.module == module) return &entry;
+  const std::vector<GemmaMlxModuleQuantization> *lists[] = {&plan.modules, &plan.vision_tower.modules,
+                                                           &plan.audio_tower.modules};
+  for (const std::vector<GemmaMlxModuleQuantization> *list : lists) {
+    for (const GemmaMlxModuleQuantization &entry : *list) {
+      if (entry.module == module) return &entry;
+    }
   }
   return nullptr;
 }
@@ -820,8 +896,33 @@ Json build_source_details(const GemmaMlxQuantizationPlan &plan, const Safetensor
   details.set("nvfp4_global_scale_modules", Json(nvfp4_global_scale_modules));
   details.set("unquantized_quantizable_modules", Json(static_cast<long long>(high_precision.as_array().size())));
   details.set("canonical_text_tensors", Json(413));
-  details.set("model_tensors", Json(413 + 2 * affine_quantized + mxfp_quantized + nvfp4_quantized +
-                                    nvfp4_global_scale_modules));
+  const long long text_model_tensors =
+      413 + 2 * affine_quantized + mxfp_quantized + nvfp4_quantized + nvfp4_global_scale_modules;
+  long long media_tensors = 0;
+  for (const std::string &name : file.tensor_names()) {
+    if (vision_namespace_key(name) || audio_namespace_key(name)) ++media_tensors;
+  }
+  details.set("text_model_tensors", Json(text_model_tensors));
+  details.set("media_tensors", Json(media_tensors));
+  details.set("model_tensors", Json(text_model_tensors + media_tensors));
+  if (plan.vision_tower.present || plan.audio_tower.present) {
+    Json towers = Json::object();
+    if (plan.vision_tower.present) {
+      Json t = Json::object();
+      t.set("source_dtype", Json(plan.vision_tower.source_dtype));
+      t.set("quantized_modules", Json(static_cast<long long>(plan.vision_tower.quantized_modules())));
+      t.set("high_precision_modules", Json(static_cast<long long>(plan.vision_tower.high_precision_modules())));
+      towers.set("vision", std::move(t));
+    }
+    if (plan.audio_tower.present) {
+      Json t = Json::object();
+      t.set("source_dtype", Json(plan.audio_tower.source_dtype));
+      t.set("quantized_modules", Json(static_cast<long long>(plan.audio_tower.quantized_modules())));
+      t.set("high_precision_modules", Json(static_cast<long long>(plan.audio_tower.high_precision_modules())));
+      towers.set("audio", std::move(t));
+    }
+    details.set("towers", std::move(towers));
+  }
   details.set("modules", std::move(modules));
   details.set("high_precision_modules", std::move(high_precision));
   const std::string note =
@@ -897,6 +998,14 @@ std::size_t GemmaMlxQuantizationPlan::quantized_modules() const {
   return count;
 }
 
+std::size_t GemmaMlxTowerQuantization::quantized_modules() const {
+  std::size_t count = 0;
+  for (const GemmaMlxModuleQuantization &entry : modules) {
+    if (entry.quantized) ++count;
+  }
+  return count;
+}
+
 bool gemma_mlx_parse_quantization(const Json &config, GemmaMlxQuantizationPlan *out, std::string *error) {
   if (!config.is_object()) return fail(error, "config must be a JSON object");
   const Json *quantization = config.find("quantization");
@@ -930,6 +1039,23 @@ bool gemma_mlx_parse_quantization(const Json &config, GemmaMlxQuantizationPlan *
     entry.global_scale = plan.default_global_scale;
     plan.modules.push_back(std::move(entry));
   }
+  auto initialize_tower = [&](GemmaMlxTowerQuantization *tower, const char *name,
+                              const std::vector<std::string> &modules) {
+    tower->tower = name;
+    tower->modules.clear();
+    for (const std::string &module : modules) {
+      GemmaMlxModuleQuantization entry;
+      entry.module = module;
+      entry.quantized = true;
+      entry.bits = plan.default_bits;
+      entry.group_size = plan.default_group_size;
+      entry.mode = plan.mode;
+      entry.global_scale = plan.default_global_scale;
+      tower->modules.push_back(std::move(entry));
+    }
+  };
+  initialize_tower(&plan.vision_tower, "vision", vision_quantizable_modules());
+  initialize_tower(&plan.audio_tower, "audio", audio_quantizable_modules());
   for (const auto &item : quantization->as_object()) {
     const std::string &key = item.first;
     if (key == "group_size" || key == "bits" || key == "mode" || key == "global_scale") continue;
@@ -939,39 +1065,26 @@ bool gemma_mlx_parse_quantization(const Json &config, GemmaMlxQuantizationPlan *
       }
       continue;
     }
-    bool known = false;
-    for (GemmaMlxModuleQuantization &entry : plan.modules) {
-      if (entry.module != key) continue;
-      known = true;
-      entry.listed = true;
-      const std::string context = "config.quantization." + key;
-      if (item.second.is_bool()) {
-        if (!item.second.as_bool()) {
-          entry.quantized = false;
-          entry.bits = 0;
-          entry.group_size = 0;
-          entry.global_scale = false;
-        }
-      } else if (item.second.is_object()) {
-        int bits = 0;
-        int group_size = 0;
-        std::string mode;
-        bool global_scale = false;
-        if (!parse_quantization_rule(item.second, context, false, &bits, &group_size, &mode, &global_scale, error)) {
-          return false;
-        }
-        entry.quantized = true;
-        entry.bits = bits;
-        entry.group_size = group_size;
-        entry.mode = mode;
-        entry.global_scale = global_scale;
-      } else {
-        return fail(error, context + " must be false, true, or an object with group_size, bits and mode");
-      }
-      break;
+    const std::string context = "config.quantization." + key;
+    bool found = false;
+    if (!apply_module_override(key, item.second, context, &plan.modules, &found, error)) return false;
+    if (found) continue;
+    if (!apply_module_override(key, item.second, context, &plan.vision_tower.modules, &found, error)) {
+      return false;
     }
-    if (known) continue;
-    if (ignored_quantization_namespace(key)) continue;
+    if (found) continue;
+    if (!apply_module_override(key, item.second, context, &plan.audio_tower.modules, &found, error)) {
+      return false;
+    }
+    if (found) continue;
+    if (vision_namespace_key(key)) {
+      return fail(error, "unsupported config.quantization module key '" + key +
+                             "': not an EmbeddingGemma 2 vision-tower quantizable module");
+    }
+    if (audio_namespace_key(key)) {
+      return fail(error, "unsupported config.quantization module key '" + key +
+                             "': not an EmbeddingGemma 2 audio-tower quantizable module");
+    }
     return fail(error, "unsupported config.quantization module key '" + key +
                            "': not an EmbeddingGemma 2 text-trunk quantizable module");
   }
@@ -1005,6 +1118,309 @@ bool gemma_mlx_parse_quantization(const Json &config, GemmaMlxQuantizationPlan *
   if (out != nullptr) *out = std::move(plan);
   if (error != nullptr) error->clear();
   return true;
+}
+
+namespace {
+
+std::string classify_tower_source_dtype(const SafetensorsFile &file, const GemmaMlxTowerQuantization &tower) {
+  std::set<std::tuple<std::string, int, int>> schemes;
+  bool any_mxfp = false;
+  bool any_nvfp4 = false;
+  for (const GemmaMlxModuleQuantization &entry : tower.modules) {
+    if (!entry.quantized) continue;
+    schemes.insert({entry.mode, entry.bits, entry.group_size});
+    if (entry.mode == "mxfp4" || entry.mode == "mxfp8") any_mxfp = true;
+    if (entry.mode == "nvfp4") any_nvfp4 = true;
+  }
+  if (!schemes.empty()) {
+    if (schemes.size() == 1) {
+      const auto &scheme = *schemes.begin();
+      const std::string &mode = std::get<0>(scheme);
+      const int bits = std::get<1>(scheme);
+      const int group_size = std::get<2>(scheme);
+      if (mode == "affine") {
+        return "mlx-affine-" + std::to_string(bits) + "bit-g" + std::to_string(group_size);
+      }
+      return "mlx-" + mode + "-g" + std::to_string(group_size);
+    }
+    if (any_nvfp4) return "mlx-nvfp4-mixed";
+    return any_mxfp ? "mlx-mxfp-mixed" : "mlx-affine-mixed";
+  }
+  std::set<std::string> dtypes;
+  for (const GemmaMlxModuleQuantization &entry : tower.modules) {
+    const std::string weight = entry.module + ".weight";
+    if (!file.contains(weight)) continue;
+    const SafetensorInfo &info = file.info(weight);
+    if (info.dtype == "BF16" || info.dtype == "F32" || info.dtype == "F16") dtypes.insert(info.dtype);
+  }
+  if (dtypes.size() == 1) {
+    const std::string &dtype = *dtypes.begin();
+    if (dtype == "BF16") return "mlx-bf16";
+    if (dtype == "F32") return "mlx-f32";
+    return "mlx-f16";
+  }
+  if (dtypes.size() > 1) return "mlx-high-precision-mixed";
+  return "unknown";
+}
+
+bool resolve_media_tower(const SafetensorsFile &file, const std::vector<std::string> &names,
+                         GemmaMlxTowerQuantization *tower, bool vision, std::string *error) {
+  auto is_tower_tensor = [&](const std::string &name) {
+    if (vision) return vision_namespace_key(name);
+    return audio_namespace_key(name);
+  };
+  tower->present = false;
+  tower->high_precision_observed = 0;
+  for (const std::string &name : names) {
+    if (is_tower_tensor(name)) {
+      tower->present = true;
+      break;
+    }
+  }
+  if (!tower->present) {
+    for (const GemmaMlxModuleQuantization &entry : tower->modules) {
+      if (!entry.listed) continue;
+      return fail(error, "config.quantization lists " + tower->tower + "-tower module '" + entry.module +
+                             "' but model.safetensors contains no " +
+                             (vision ? "vision_tower/embed_vision" : "audio_tower/embed_audio") + " tensors");
+    }
+    for (GemmaMlxModuleQuantization &entry : tower->modules) {
+      if (entry.listed) continue;
+      entry.quantized = false;
+      entry.bits = 0;
+      entry.group_size = 0;
+      entry.global_scale = false;
+    }
+    tower->source_dtype.clear();
+    return true;
+  }
+  for (GemmaMlxModuleQuantization &entry : tower->modules) {
+    const std::string weight = entry.module + ".weight";
+    const bool weight_exists = file.contains(weight);
+    if (!entry.listed) {
+      if (weight_exists && file.info(weight).dtype == "U32") {
+        entry.quantized = true;
+      } else {
+        entry.quantized = false;
+        entry.bits = 0;
+        entry.group_size = 0;
+        entry.global_scale = false;
+      }
+    }
+    if (weight_exists && !entry.quantized) {
+      const std::string &dtype = file.info(weight).dtype;
+      if (dtype == "BF16" || dtype == "F32" || dtype == "F16") ++tower->high_precision_observed;
+    }
+  }
+  tower->source_dtype = classify_tower_source_dtype(file, *tower);
+  return true;
+}
+
+std::size_t shape_elements(const std::vector<std::int64_t> &shape) {
+  std::size_t out = 1;
+  for (std::int64_t dim : shape) {
+    if (dim < 0) return 0;
+    out *= static_cast<std::size_t>(dim);
+  }
+  return out;
+}
+
+}  // namespace
+
+bool gemma_mlx_resolve_media_plan(const SafetensorsFile &file, GemmaMlxQuantizationPlan *plan,
+                                  std::string *error) {
+  if (plan == nullptr) return fail(error, "MLX media plan output is null");
+  try {
+    const std::vector<std::string> names = file.tensor_names();
+    if (!resolve_media_tower(file, names, &plan->vision_tower, true, error)) return false;
+    if (!resolve_media_tower(file, names, &plan->audio_tower, false, error)) return false;
+    if (error != nullptr) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    return fail(error, "cannot inspect MLX media tensors: " + std::string(e.what()));
+  }
+}
+
+bool gemma_mlx_load_media_plan(const std::string &model_dir, Json *config_out,
+                               GemmaMlxQuantizationPlan *plan_out, std::string *error) {
+  if (plan_out == nullptr) return fail(error, "MLX media plan output is null");
+  try {
+    Json config;
+    GemmaMlxQuantizationPlan plan;
+    if (!load_quantization_plan(model_dir, &config, &plan, error)) return false;
+    const std::string weights_path = model_dir + "/model.safetensors";
+    if (!regular_file(weights_path)) {
+      return fail(error, "'" + model_dir + "': MLX source is missing 'model.safetensors'");
+    }
+    const SafetensorsFile file = SafetensorsFile::open_readonly(weights_path);
+    if (!gemma_mlx_resolve_media_plan(file, &plan, error)) return false;
+    if (config_out != nullptr) *config_out = std::move(config);
+    *plan_out = std::move(plan);
+    if (error != nullptr) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    return fail(error, "cannot load MLX media plan from '" + model_dir + "': " + std::string(e.what()));
+  }
+}
+
+bool gemma_mlx_describe_tensor(const SafetensorsFile &file, const GemmaMlxQuantizationPlan &plan,
+                               const std::string &name, const std::vector<std::int64_t> &expected_shape,
+                               std::string *effective_dtype, std::string *error) {
+  try {
+    const MlxQuantizedWeightSource source(file, plan);
+    GemmaTensorDescriptor descriptor;
+    if (!source.describe(name, expected_shape, &descriptor, error)) return false;
+    if (effective_dtype != nullptr) *effective_dtype = descriptor.dtype;
+    if (error != nullptr) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    return fail(error, "cannot describe MLX tensor '" + name + "': " + std::string(e.what()));
+  }
+}
+
+bool gemma_mlx_read_tensor_fp32(const SafetensorsFile &file, const GemmaMlxQuantizationPlan &plan,
+                                const std::string &name, const std::vector<std::int64_t> &expected_shape,
+                                std::vector<float> *values, std::string *error) {
+  if (values == nullptr) return fail(error, "MLX tensor read output is null");
+  try {
+    const std::string suffix = ".weight";
+    const bool is_weight = name.size() > suffix.size() &&
+                           name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
+    const std::string module = is_weight ? name.substr(0, name.size() - suffix.size()) : std::string();
+    const GemmaMlxModuleQuantization *rule = is_weight ? find_module(plan, module) : nullptr;
+    const std::size_t expected_count = shape_elements(expected_shape);
+    if (is_weight) {
+      std::string dtype;
+      if (!gemma_mlx_describe_tensor(file, plan, name, expected_shape, &dtype, error)) return false;
+      if (rule != nullptr && rule->quantized) {
+        const MlxQuantizedWeightSource source(file, plan);
+        std::vector<std::uint8_t> bytes;
+        GemmaTensorDescriptor descriptor;
+        if (!source.read_raw(name, expected_shape, &bytes, &descriptor, error)) return false;
+        if (descriptor.dtype != "F32" || bytes.size() != expected_count * sizeof(float)) {
+          return fail(error, "MLX quantized tensor '" + name + "' produced an unexpected decoded buffer");
+        }
+        values->resize(expected_count);
+        if (expected_count != 0) std::memcpy(values->data(), bytes.data(), bytes.size());
+        if (error != nullptr) error->clear();
+        return true;
+      }
+      try {
+        *values = file.to_float32(name);
+      } catch (const std::exception &e) {
+        return fail(error, "cannot decode tensor '" + name + "': " + e.what());
+      }
+      if (values->size() != expected_count) {
+        return fail(error, "tensor '" + name + "' decoded element count mismatch");
+      }
+      if (error != nullptr) error->clear();
+      return true;
+    }
+    if (!file.contains(name)) {
+      return fail(error, "MLX model.safetensors is missing tensor '" + name + "'");
+    }
+    const SafetensorInfo &info = file.info(name);
+    if (info.dtype != "BF16" && info.dtype != "F32" && info.dtype != "F16") {
+      return fail(error, "MLX tensor '" + name + "' has unsupported dtype '" + info.dtype +
+                             "' (expected BF16, F32 or F16 high-precision tensor)");
+    }
+    if (info.shape != expected_shape) {
+      return fail(error, "MLX tensor '" + name + "' shape mismatch: found " + shape_string(info.shape) +
+                             ", expected " + shape_string(expected_shape));
+    }
+    try {
+      *values = file.to_float32(name);
+    } catch (const std::exception &e) {
+      return fail(error, "cannot decode tensor '" + name + "': " + e.what());
+    }
+    if (values->size() != expected_count) {
+      return fail(error, "tensor '" + name + "' decoded element count mismatch");
+    }
+    if (error != nullptr) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    return fail(error, "cannot read MLX tensor '" + name + "': " + std::string(e.what()));
+  }
+}
+
+bool gemma_mlx_read_tensor_fp16(const SafetensorsFile &file, const GemmaMlxQuantizationPlan &plan,
+                                const std::string &name, const std::vector<std::int64_t> &expected_shape,
+                                std::vector<std::uint16_t> *bits, GemmaWeightStats *stats, std::string *error) {
+  std::vector<float> values;
+  if (!gemma_mlx_read_tensor_fp32(file, plan, name, expected_shape, &values, error)) return false;
+  const std::string suffix = ".weight";
+  const bool is_weight = name.size() > suffix.size() &&
+                         name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
+  const std::string module = is_weight ? name.substr(0, name.size() - suffix.size()) : std::string();
+  const GemmaMlxModuleQuantization *rule = is_weight ? find_module(plan, module) : nullptr;
+  std::string source_dtype = "F32";
+  if (!(rule != nullptr && rule->quantized)) {
+    source_dtype = file.info(name).dtype;
+  }
+  return encode_gemma_fp16_tensor(name, source_dtype, values, bits, stats, error);
+}
+
+
+bool gemma_mlx_validate_media_quantization_values(const SafetensorsFile &file,
+                                                  const GemmaMlxQuantizationPlan &plan, bool vision,
+                                                  std::string *error) {
+  const GemmaMlxTowerQuantization &tower = vision ? plan.vision_tower : plan.audio_tower;
+  try {
+    for (const GemmaMlxModuleQuantization &entry : tower.modules) {
+      if (!entry.quantized) continue;
+      if (entry.mode == "affine") {
+        for (const char *suffix : {".scales", ".biases"}) {
+          const std::string name = entry.module + suffix;
+          if (!file.contains(name)) continue;
+          const SafetensorInfo &info = file.info(name);
+          const SafetensorsFile::RawTensorView view = file.raw_view(name);
+          const std::size_t element_bytes = info.dtype == "F32" ? 4 : 2;
+          if (view.bytes % element_bytes != 0) {
+            return fail(error, "MLX affine tensor '" + name + "' byte size is not a whole number of elements");
+          }
+          const std::size_t count = view.bytes / element_bytes;
+          for (std::size_t i = 0; i < count; ++i) {
+            float value = 0.0f;
+            if (info.dtype == "F32") {
+              std::memcpy(&value, view.data + i * 4, 4);
+            } else if (info.dtype == "BF16") {
+              const std::uint16_t bits = static_cast<std::uint16_t>(
+                  view.data[i * 2] | (static_cast<std::uint16_t>(view.data[i * 2 + 1]) << 8));
+              const std::uint32_t widened = static_cast<std::uint32_t>(bits) << 16;
+              std::memcpy(&value, &widened, 4);
+            } else {
+              const std::uint16_t bits = static_cast<std::uint16_t>(
+                  view.data[i * 2] | (static_cast<std::uint16_t>(view.data[i * 2 + 1]) << 8));
+              value = float16_bits_to_float(bits);
+            }
+            if (!std::isfinite(value)) {
+              return fail(error, "MLX affine tensor '" + name + "' contains non-finite value(s)");
+            }
+          }
+        }
+      } else {
+        const std::string name = entry.module + ".scales";
+        if (!file.contains(name)) continue;
+        const SafetensorsFile::RawTensorView view = file.raw_view(name);
+        for (std::size_t i = 0; i < view.bytes; ++i) {
+          const std::uint8_t code = view.data[i];
+          if (entry.mode == "nvfp4") {
+            if (code == 0x7F || code == 0xFF) {
+              return fail(error, "MLX nvfp4 tensor '" + name + "' contains invalid E4M3FN NaN scale code 0x" +
+                                     (code == 0x7F ? std::string("7F") : std::string("FF")));
+            }
+          } else if (code == 0xFF) {
+            return fail(error,
+                        "MLX " + entry.mode + " tensor '" + name + "' contains invalid E8M0 NaN scale code 0xFF");
+          }
+        }
+      }
+    }
+    if (error != nullptr) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    return fail(error, "cannot validate MLX media quantization values: " + std::string(e.what()));
+  }
 }
 
 bool gemma_mlx_decode_affine(const std::string &module, int bits, int group_size, std::int64_t rows,
@@ -1345,6 +1761,23 @@ bool validate_gemma_mlx_directory(const std::string &model_dir, std::string *err
     if (!validate_gemma_weight_source(config, source, &validation_error)) {
       return fail(error, "'" + model_dir + "/model.safetensors': " + validation_error);
     }
+    GemmaMlxQuantizationPlan resolved_plan = plan;
+    std::string media_plan_error;
+    if (!gemma_mlx_resolve_media_plan(file, &resolved_plan, &media_plan_error)) {
+      return fail(error, "'" + model_dir + "': " + media_plan_error);
+    }
+    if (resolved_plan.vision_tower.present) {
+      std::string vision_error;
+      if (!validate_gemma_vision_mlx_source(model_dir, resolved_plan, &vision_error)) {
+        return fail(error, "'" + model_dir + "': " + vision_error);
+      }
+    }
+    if (resolved_plan.audio_tower.present) {
+      std::string audio_error;
+      if (!validate_gemma_audio_mlx_source(model_dir, resolved_plan, &audio_error)) {
+        return fail(error, "'" + model_dir + "': " + audio_error);
+      }
+    }
   } catch (const std::exception &e) {
     return fail(error, "'" + model_dir + "/model.safetensors': " + e.what());
   }
@@ -1384,7 +1817,12 @@ bool generate_gemma_mlx_coreml_package(const std::string &model_dir, const std::
       }
     }
     const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
-    const MlxQuantizedWeightSource source(file, plan);
+    GemmaMlxQuantizationPlan resolved_plan = plan;
+    std::string media_plan_error;
+    if (!gemma_mlx_resolve_media_plan(file, &resolved_plan, &media_plan_error)) {
+      throw std::runtime_error(media_plan_error);
+    }
+    const MlxQuantizedWeightSource source(file, resolved_plan);
     std::string validation_error;
     if (!validate_gemma_weight_source(config, source, &validation_error)) {
       throw std::runtime_error(validation_error);
@@ -1395,7 +1833,58 @@ bool generate_gemma_mlx_coreml_package(const std::string &model_dir, const std::
                               : (plan_has_mxfp(plan) ? "mlx-mxfp-directory" : "mlx-affine-directory");
     options.source_dtype = plan.source_dtype;
     options.tokenizer_source_path = model_dir + "/tokenizer.json";
-    options.source_details = build_source_details(plan, file);
+    options.source_details = build_source_details(resolved_plan, file);
+    return generate_gemma_package_from_source(config, source, options, output_dir, source_fingerprint, report, error);
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = failure_prefix + e.what();
+    return false;
+  }
+}
+
+bool generate_gemma_mlx_text_bucket_package(const std::string &model_dir, const std::string &output_dir,
+                                            int bucket_tokens, int slots, const std::string &function_name,
+                                            const std::string &package_dir_name,
+                                            const CoreMlSourceFingerprint *source_fingerprint,
+                                            GemmaPackageReport *report, std::string *error) {
+  if (bucket_tokens <= 0 || slots <= 0 || function_name.empty() || package_dir_name.empty()) {
+    return fail(error, "invalid MLX text bucket package parameters");
+  }
+  std::string failure_prefix = "Gemma MLX affine conversion failed: ";
+  try {
+    if (!dir_exists(model_dir)) throw std::runtime_error("'" + model_dir + "' is not a directory");
+    Json config;
+    GemmaMlxQuantizationPlan plan;
+    std::string plan_error;
+    if (!load_quantization_plan(model_dir, &config, &plan, &plan_error)) throw std::runtime_error(plan_error);
+    const std::string label = plan_label(plan);
+    failure_prefix = "Gemma " + label + " conversion failed: ";
+    for (const char *name : {"model.safetensors", "tokenizer.json"}) {
+      if (!regular_file(model_dir + "/" + name)) {
+        throw std::runtime_error(label + " source is missing '" + std::string(name) + "'");
+      }
+    }
+    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    GemmaMlxQuantizationPlan resolved_plan = plan;
+    std::string media_plan_error;
+    if (!gemma_mlx_resolve_media_plan(file, &resolved_plan, &media_plan_error)) {
+      throw std::runtime_error(media_plan_error);
+    }
+    const MlxQuantizedWeightSource source(file, resolved_plan);
+    std::string validation_error;
+    if (!validate_gemma_weight_source(config, source, &validation_error)) {
+      throw std::runtime_error(validation_error);
+    }
+    GemmaPackageOptions options;
+    options.source_kind = plan_has_nvfp4(plan)
+                              ? "mlx-nvfp4-directory"
+                              : (plan_has_mxfp(plan) ? "mlx-mxfp-directory" : "mlx-affine-directory");
+    options.source_dtype = plan.source_dtype;
+    options.tokenizer_source_path = model_dir + "/tokenizer.json";
+    options.source_details = build_source_details(resolved_plan, file);
+    options.bucket_tokens = bucket_tokens;
+    options.slots = slots;
+    options.function_name = function_name;
+    options.package_dir_name = package_dir_name;
     return generate_gemma_package_from_source(config, source, options, output_dir, source_fingerprint, report, error);
   } catch (const std::exception &e) {
     if (error != nullptr) *error = failure_prefix + e.what();

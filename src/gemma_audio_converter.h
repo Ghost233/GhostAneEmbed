@@ -12,6 +12,8 @@
 
 namespace ghostane {
 
+struct GemmaMlxQuantizationPlan;
+
 inline constexpr int kGemmaAudioBucketTokens = 512;  // 20.48 s at 25 soft tokens/s
 inline constexpr int kGemmaAudioBucketFrames = kGemmaAudioBucketTokens * 4;
 inline constexpr const char *kGemmaAudioFunctionName = "audio_512";
@@ -30,6 +32,10 @@ struct GemmaAudioConversionReport {
   std::string weight_sha256;
   std::string source_safetensors_sha256;
   std::string source_config_sha256;
+  std::string source_mode = "safetensors-directory";
+  std::string source_dtype;
+  std::size_t quantized_modules = 0;
+  std::size_t high_precision_modules = 0;
   std::string report_path;
 };
 
@@ -66,6 +72,20 @@ GemmaAudioWeightInspection inspect_gemma_audio_safetensors_weights(const std::st
 // True only when config.json describes EmbeddingGemma 2 with an audio tower
 // and model.safetensors contains the complete official audio tensor inventory.
 bool looks_like_gemma_audio_safetensors_directory(const std::string &model_dir);
+
+// T54c2: read-only validation of audio tower tensors stored in an MLX
+// multi-tower model.safetensors. Accepts planned quantized linear weights
+// and high-precision BF16/F32/F16 tensors; rejects missing/mismatched or
+// malformed audio weights.
+bool validate_gemma_audio_mlx_source(const std::string &model_dir, const GemmaMlxQuantizationPlan &plan,
+                                     std::string *error);
+
+// T54c2: natively converts audio tower weights stored in an MLX multi-tower
+// model.safetensors (planned quantized linear weights or high-precision
+// tensors) into the same FP16 audio_512 ML Program package and report.
+bool generate_gemma_audio_mlx_coreml_package(const std::string &model_dir, const GemmaMlxQuantizationPlan &plan,
+                                             const std::string &output_dir, int bucket_tokens,
+                                             GemmaAudioConversionReport *report, std::string *error);
 
 // T45b MIL graph construction seam: conversion is independent from the raw
 // tensor decoder. The real converter uses the SafetensorsFile weight source;

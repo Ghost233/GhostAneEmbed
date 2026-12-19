@@ -1,0 +1,1 @@
+ghost-ane-embed: '/tmp/ghostane-t16c-rejects-6511/ud_iq4_k_xl/iq4-block-align.gguf': GGUF tensor 'blk.0.attn_q.weight' has IQ4_NL block alignment violation: ne[0]=31 is not a multiple of 32

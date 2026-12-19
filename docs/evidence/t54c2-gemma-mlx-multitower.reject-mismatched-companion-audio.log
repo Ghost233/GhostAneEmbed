@@ -1,0 +1,4 @@
+ghost-ane-embed: pooling constraint: model=embeddinggemma-2 native=mean normalization=l2 requested=omitted action=accepted-native
+ghost-ane-embed: Core ML cache root: /Volumes/外挂/cache/ghostane-t54c2-cache/cache-reject-companion (source=cli:--cache-dir)
+ghost-ane-embed listening on http://127.0.0.1:49912 (loading EmbeddingGemma 2 Core ML model; /health returns 503; read/write timeout=600s; parallelism=1)
+ghost-ane-embed: failed to load embedding model from '/Volumes/外挂/cache/gemma-mlx-affine/uniform-4bit-g64': --mmproj audio package is invalid: audio package '/Volumes/外挂/cache/ghostane-t54c2-cache/mismatched-companion-audio/EmbeddingGemma2Audio.mlpackage' model.mlmodel does not declare the audio_512 function (wrong or corrupted companion media package; expected EmbeddingGemma2Audio.mlpackage)

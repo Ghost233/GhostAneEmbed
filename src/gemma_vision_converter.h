@@ -15,6 +15,8 @@
 
 namespace ghostane {
 
+struct GemmaMlxQuantizationPlan;
+
 inline constexpr int kGemmaVisionConvHidden = 768;
 inline constexpr int kGemmaVisionConvLayers = 16;
 inline constexpr int kGemmaVisionConvHeads = 12;
@@ -72,8 +74,37 @@ struct GemmaVisionConversionReport {
   std::string source_safetensors_sha256;
   std::string source_config_sha256;
   std::string raw_source_fingerprint;
+  std::string source_mode = "safetensors-directory";
+  std::string source_dtype;
+  std::size_t quantized_modules = 0;
+  std::size_t high_precision_modules = 0;
   std::string report_path;
 };
+
+// T54c2: canonical vision tensor inventory (name + exact shape) shared by raw
+// validation/conversion and MLX multi-tower validation/conversion. Excludes
+// the position embedding table (see kPositionTensor in the converter).
+struct GemmaVisionTensorSpec {
+  std::string name;
+  std::vector<std::int64_t> shape;
+};
+std::vector<GemmaVisionTensorSpec> gemma_vision_required_tensor_specs();
+
+// T54c2: read-only validation of vision tower tensors stored in an MLX
+// multi-tower model.safetensors. Accepts planned quantized linear weights
+// (U32 weight + scales/biases or MXFP/NVFP4 layouts) and high-precision
+// BF16/F32/F16 tensors; rejects missing/mismatched tensors or layouts.
+bool validate_gemma_vision_mlx_source(const std::string &model_dir, const GemmaMlxQuantizationPlan &plan,
+                                      std::string *error);
+
+// T54c2: natively converts vision tower weights stored in an MLX multi-tower
+// model.safetensors (planned quantized linear weights or high-precision
+// tensors) into the same FP16 multi-function vision package, position table
+// and conversion report. The source directory is read-only.
+bool generate_gemma_vision_mlx_coreml_package(const std::string &model_dir, const GemmaMlxQuantizationPlan &plan,
+                                              const std::string &output_dir,
+                                              const std::string &raw_source_fingerprint,
+                                              GemmaVisionConversionReport *report_out, std::string *error);
 
 // True only when config.json describes official EmbeddingGemma 2 vision
 // (hidden 768, 16 layers, 12 heads, head_dim 64, axial rope theta 100,

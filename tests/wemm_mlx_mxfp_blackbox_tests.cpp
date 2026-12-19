@@ -1295,10 +1295,10 @@ void verify_rejection(const std::string &exe, const std::vector<ManifestSource> 
   const std::string qproj = "model.language_model.layers.3.self_attn.q_proj";
 
   cfg_case("mode-nvfp4", *m4, [](Json &q) { q.set("mode", Json("nvfp4")); },
-           {"unsupported MLX quantization mode 'nvfp4'", "supported modes: affine, mxfp4, mxfp8"},
-           "reserved nvfp4 mode rejected explicitly");
+           {"nvfp4 requires group_size=16", "got group_size=32"},
+           "mode=nvfp4 with mxfp4 group_size=32 rejected with T53b2 NVFP4 grouping diagnostic");
   cfg_case("mode-mxfp3", *m4, [](Json &q) { q.set("mode", Json("mxfp3")); },
-           {"unsupported MLX quantization mode 'mxfp3'", "supported modes: affine, mxfp4, mxfp8"},
+           {"unsupported MLX quantization mode 'mxfp3'", "supported modes: affine, mxfp4, mxfp8, nvfp4"},
            "unknown mxfp3 mode rejected explicitly");
   cfg_case("mxfp4-bits-8", *m4, [](Json &q) { q.set("bits", Json(8)); },
            {"mxfp4 requires bits=4", "got bits=8"}, "mxfp4 default bits=8 rejected");
@@ -1339,18 +1339,18 @@ void verify_rejection(const std::string &exe, const std::vector<ManifestSource> 
     check(write_config_mutated(configs.at(mixed->name), dir + "/config.json", [&](Json &q) {
       q.set(gate, rule_json(4, 16, "nvfp4"));
     }), "override-mode-nvfp4: derived config written");
-    run_reject(dir, {gate, "unsupported MLX quantization mode 'nvfp4'"},
-               "per-module nvfp4 override rejected naming module");
+    run_reject(dir, {gate + ".biases", "unexpected biases tensor", "nvfp4 mode carries no biases"},
+               "per-module nvfp4 override over affine-shaped payload rejected naming stale biases tensor");
   }
   {
     const std::string dir = make_dir("override-global-scale-field", *mixed, true);
     check(write_config_mutated(configs.at(mixed->name), dir + "/config.json", [&](Json &q) {
       Json rule = rule_json(4, 32, "mxfp4");
-      rule.set("global_scale", Json(false));
+      rule.set("global_scale", Json(true));
       q.set(gate, rule);
     }), "override-global-scale-field: derived config written");
-    run_reject(dir, {gate, "unsupported field 'global_scale'", "expected bits, group_size, mode"},
-               "per-module global_scale field rejected on MXFP override");
+    run_reject(dir, {gate + ".global_scale", "only supported for MLX nvfp4", "mode is 'mxfp4'"},
+               "per-module global_scale=true rejected on MXFP override naming module");
   }
   {
     const std::string dir = make_dir("unknown-module", *mixed, true);

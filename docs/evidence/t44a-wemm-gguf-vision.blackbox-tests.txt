@@ -1,0 +1,214 @@
+ok   all configured read-only text pack and mmproj files match manifest SHA-256 before tests
+
+[offline vision tower segment: GGUF mmproj -> CPU FP32 image_embeds vs same-source reference]
+ok   bf16-text__official-mmproj: WemmVisionTower::load_from_gguf succeeds: 
+ok   bf16-text__official-mmproj: honest load info cpu-fp32, 12 blocks, 153 canonical/154 GGUF tensors, 402371584 FP32 bytes, source_dtype=f16+f32-mmproj, sha=849e9e10dc96d2a7...
+ok   bf16-text__official-mmproj / image-square-only: 64 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   bf16-text__official-mmproj / image-wide-text-appended: 160 projected tokens, flat_cos=0.995890, token_min=0.687977 (JPEG decoder rounding vs Pillow; informational, final HTTP gate applies)
+ok   bf16-text__official-mmproj / image-portrait-array-first: 90 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   bf16-text__official-mmproj / image-asymmetric-explicit-middle: 77 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   bf16-text__official-mmproj / image-large-text-appended: 448 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   q6k-text__official-mmproj: WemmVisionTower::load_from_gguf succeeds: 
+ok   q6k-text__official-mmproj: honest load info cpu-fp32, 12 blocks, 153 canonical/154 GGUF tensors, 402371584 FP32 bytes, source_dtype=f16+f32-mmproj, sha=849e9e10dc96d2a7...
+ok   q6k-text__official-mmproj / image-square-only: 64 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   q6k-text__official-mmproj / image-wide-text-appended: 160 projected tokens, flat_cos=0.995890, token_min=0.687977 (JPEG decoder rounding vs Pillow; informational, final HTTP gate applies)
+ok   q6k-text__official-mmproj / image-portrait-array-first: 90 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   q6k-text__official-mmproj / image-asymmetric-explicit-middle: 77 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   q6k-text__official-mmproj / image-large-text-appended: 448 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   bf16-text__mmproj-Q8_0: WemmVisionTower::load_from_gguf succeeds: 
+ok   bf16-text__mmproj-Q8_0: honest load info cpu-fp32, 12 blocks, 153 canonical/154 GGUF tensors, 402371584 FP32 bytes, source_dtype=q8_0+f16+f32-mmproj, sha=3cf8910755acc55a...
+ok   bf16-text__mmproj-Q8_0 / image-square-only: 64 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   bf16-text__mmproj-Q8_0 / image-wide-text-appended: 160 projected tokens, flat_cos=0.996263, token_min=0.688999 (JPEG decoder rounding vs Pillow; informational, final HTTP gate applies)
+ok   bf16-text__mmproj-Q8_0 / image-portrait-array-first: 90 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   bf16-text__mmproj-Q8_0 / image-asymmetric-explicit-middle: 77 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   bf16-text__mmproj-Q8_0 / image-large-text-appended: 448 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   bf16-text__mmproj-Q4_K_M: WemmVisionTower::load_from_gguf succeeds: 
+ok   bf16-text__mmproj-Q4_K_M: honest load info cpu-fp32, 12 blocks, 153 canonical/154 GGUF tensors, 402371584 FP32 bytes, source_dtype=q4_k+q6_k+f16+f32-mmproj, sha=969f02e6ea811269...
+ok   bf16-text__mmproj-Q4_K_M / image-square-only: 64 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   bf16-text__mmproj-Q4_K_M / image-wide-text-appended: 160 projected tokens, flat_cos=0.999108, token_min=0.976518 (JPEG decoder rounding vs Pillow; informational, final HTTP gate applies)
+ok   bf16-text__mmproj-Q4_K_M / image-portrait-array-first: 90 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   bf16-text__mmproj-Q4_K_M / image-asymmetric-explicit-middle: 77 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+ok   bf16-text__mmproj-Q4_K_M / image-large-text-appended: 448 projected tokens, flat_cos=1.000000, token_min=1.000000 (lossless same-source gate flat>=0.9999)
+
+[real service pair bf16-text__official-mmproj]
+ok   bf16-text__official-mmproj: real ghost-ane-embed reached /health 200; log=/tmp/ghostane-t44a-tmp/ghostane-t44a-bb-ifu3tQ/service-bf16-text__official-mmproj-1.log
+ok   bf16-text__official-mmproj: observed HTTP 503 loading and loading-state embedding rejection
+ok   bf16-text__official-mmproj: startup log records 24-layer/96-kernel private ANE text trunk, CPU FP32 gguf-mmproj vision tower with source sha/dtype/counts, modalities [text,image,video] and audio unavailable
+ok   bf16-text__official-mmproj: /props 200 deterministic and /v1/models 200
+ok   bf16-text__official-mmproj: /props modalities=[text,image,video] (no audio claimed)
+ok   bf16-text__official-mmproj: modality_towers text=loaded vision=loaded audio=unavailable(false/false)
+ok   bf16-text__official-mmproj: /props vision_source reports gguf-mmproj file/sha256/source_dtype=f16+f32-mmproj clip/qwen3vl_merger cpu-fp32 12 blocks 154/153 tensors and exact per-type tensor counts
+ok   bf16-text__official-mmproj: weight_source_files pins both GGUF basenames+SHA-256 and aggregate weight_source_sha256=5d38091edd8a67f6...
+ok   bf16-text__official-mmproj: /props profile=ane-fp16+cpu-fp32 source_dtype=bf16-gguf requested_quant=original bf16_prefix last-pooling 1024-d 64-token bucket
+ok   bf16-text__official-mmproj: all 5 MRL IndexSignatures fingerprint text pack + mmproj aggregate and source_dtype=bf16-gguf
+ok   bf16-text__official-mmproj: /v1/models mirrors modalities/vision_source and two-file weight fingerprint
+ok   bf16-text__official-mmproj: text-only request HTTP 200 finite 1024-d L2-normalized while mmproj is loaded
+ok   bf16-text__official-mmproj / image-square-only: HTTP 200 tokens=70 finite 1024-d L2=1.000225 same_source_cos=0.999953 (gate>=0.999000) official_cos=0.999953 max_abs=0.001099
+ok   bf16-text__official-mmproj / image-square-only: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__official-mmproj / image-wide-text-appended: HTTP 200 tokens=177 finite 1024-d L2=0.999843 same_source_cos=0.999445 (gate>=0.999000) official_cos=0.999445 max_abs=0.003540
+ok   bf16-text__official-mmproj / image-wide-text-appended: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__official-mmproj / image-portrait-array-first: HTTP 200 tokens=102 finite 1024-d L2=1.000226 same_source_cos=0.999916 (gate>=0.999000) official_cos=0.999916 max_abs=0.001465
+ok   bf16-text__official-mmproj / image-portrait-array-first: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__official-mmproj / image-asymmetric-explicit-middle: HTTP 200 tokens=88 finite 1024-d L2=1.000082 same_source_cos=0.999804 (gate>=0.999000) official_cos=0.999804 max_abs=0.002686
+ok   bf16-text__official-mmproj / image-asymmetric-explicit-middle: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__official-mmproj / image-large-text-appended: HTTP 200 tokens=466 finite 1024-d L2=1.000382 same_source_cos=0.999837 (gate>=0.999000) official_cos=0.999837 max_abs=0.002441
+ok   bf16-text__official-mmproj / image-large-text-appended: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__official-mmproj MRL dim=64: HTTP 200 bf16_prefix bounded, signature matches, norm=0.999835 cosine_vs_reference_prefix=0.999981 (gate>=0.999000)
+ok   bf16-text__official-mmproj MRL dim=128: HTTP 200 bf16_prefix bounded, signature matches, norm=0.999854 cosine_vs_reference_prefix=0.999977 (gate>=0.999000)
+ok   bf16-text__official-mmproj MRL dim=256: HTTP 200 bf16_prefix bounded, signature matches, norm=0.999798 cosine_vs_reference_prefix=0.999969 (gate>=0.999000)
+ok   bf16-text__official-mmproj MRL dim=512: HTTP 200 bf16_prefix bounded, signature matches, norm=0.999801 cosine_vs_reference_prefix=0.999959 (gate>=0.999000)
+ok   bf16-text__official-mmproj MRL dim=1024: HTTP 200 bf16_prefix bounded, signature matches, norm=1.000225 cosine_vs_reference_prefix=0.999953 (gate>=0.999000)
+ok   bf16-text__official-mmproj / video-mp4-only: real video request through mmproj vision tower + 96-kernel ANE text trunk HTTP 200 tokens=66 L2=0.999928 official_video_cos=0.999887
+ok   bf16-text__official-mmproj / video-mp4-text-appended: real video request through mmproj vision tower + 96-kernel ANE text trunk HTTP 200 tokens=72 L2=1.001826 official_video_cos=0.999803
+ok   bf16-text__official-mmproj: video request logs CPU FP32 vision tower and private ANE text trunk
+ok   bf16-text__official-mmproj: audio request explicitly HTTP 501 (mmproj supplies vision only; audio not overclaimed)
+ok   bf16-text__official-mmproj: remote image 400 never downloads and invalid dimensions 400 rejected
+ok   bf16-text__official-mmproj: after rejections, valid first image request returns HTTP 200 byte-identical vector (recovery)
+ok   bf16-text__official-mmproj: real service shuts down cleanly on SIGTERM (exit 0)
+
+[real service pair q6k-text__official-mmproj]
+ok   q6k-text__official-mmproj: real ghost-ane-embed reached /health 200; log=/tmp/ghostane-t44a-tmp/ghostane-t44a-bb-ifu3tQ/service-q6k-text__official-mmproj-1.log
+ok   q6k-text__official-mmproj: observed HTTP 503 loading and loading-state embedding rejection
+ok   q6k-text__official-mmproj: startup log records 24-layer/96-kernel private ANE text trunk, CPU FP32 gguf-mmproj vision tower with source sha/dtype/counts, modalities [text,image,video] and audio unavailable
+ok   q6k-text__official-mmproj: /props 200 deterministic and /v1/models 200
+ok   q6k-text__official-mmproj: /props modalities=[text,image,video] (no audio claimed)
+ok   q6k-text__official-mmproj: modality_towers text=loaded vision=loaded audio=unavailable(false/false)
+ok   q6k-text__official-mmproj: /props vision_source reports gguf-mmproj file/sha256/source_dtype=f16+f32-mmproj clip/qwen3vl_merger cpu-fp32 12 blocks 154/153 tensors and exact per-type tensor counts
+ok   q6k-text__official-mmproj: weight_source_files pins both GGUF basenames+SHA-256 and aggregate weight_source_sha256=25de4d05a7feeed0...
+ok   q6k-text__official-mmproj: /props profile=ane-fp16+cpu-fp32 source_dtype=q6_k-gguf requested_quant=original bf16_prefix last-pooling 1024-d 64-token bucket
+ok   q6k-text__official-mmproj: all 5 MRL IndexSignatures fingerprint text pack + mmproj aggregate and source_dtype=q6_k-gguf
+ok   q6k-text__official-mmproj: /v1/models mirrors modalities/vision_source and two-file weight fingerprint
+ok   q6k-text__official-mmproj: text-only request HTTP 200 finite 1024-d L2-normalized while mmproj is loaded
+ok   q6k-text__official-mmproj / image-square-only: HTTP 200 tokens=70 finite 1024-d L2=1.000075 same_source_cos=0.999952 (gate>=0.995000) official_cos=0.999672 max_abs=0.001465
+ok   q6k-text__official-mmproj / image-square-only: data URI request returns HTTP 200 byte-identical response to local path
+ok   q6k-text__official-mmproj / image-wide-text-appended: HTTP 200 tokens=177 finite 1024-d L2=0.999719 same_source_cos=0.999481 (gate>=0.995000) official_cos=0.998716 max_abs=0.003906
+ok   q6k-text__official-mmproj / image-wide-text-appended: data URI request returns HTTP 200 byte-identical response to local path
+ok   q6k-text__official-mmproj / image-portrait-array-first: HTTP 200 tokens=102 finite 1024-d L2=1.000085 same_source_cos=0.999884 (gate>=0.995000) official_cos=0.999298 max_abs=0.001587
+ok   q6k-text__official-mmproj / image-portrait-array-first: data URI request returns HTTP 200 byte-identical response to local path
+ok   q6k-text__official-mmproj / image-asymmetric-explicit-middle: HTTP 200 tokens=88 finite 1024-d L2=0.999902 same_source_cos=0.999860 (gate>=0.995000) official_cos=0.999310 max_abs=0.001953
+ok   q6k-text__official-mmproj / image-asymmetric-explicit-middle: data URI request returns HTTP 200 byte-identical response to local path
+ok   q6k-text__official-mmproj / image-large-text-appended: HTTP 200 tokens=466 finite 1024-d L2=0.999832 same_source_cos=0.999765 (gate>=0.995000) official_cos=0.998885 max_abs=0.002319
+ok   q6k-text__official-mmproj / image-large-text-appended: data URI request returns HTTP 200 byte-identical response to local path
+ok   q6k-text__official-mmproj MRL dim=64: HTTP 200 bf16_prefix bounded, signature matches, norm=0.999809 cosine_vs_reference_prefix=0.999973 (gate>=0.995000)
+ok   q6k-text__official-mmproj MRL dim=128: HTTP 200 bf16_prefix bounded, signature matches, norm=1.000430 cosine_vs_reference_prefix=0.999972 (gate>=0.995000)
+ok   q6k-text__official-mmproj MRL dim=256: HTTP 200 bf16_prefix bounded, signature matches, norm=0.999894 cosine_vs_reference_prefix=0.999968 (gate>=0.995000)
+ok   q6k-text__official-mmproj MRL dim=512: HTTP 200 bf16_prefix bounded, signature matches, norm=1.000060 cosine_vs_reference_prefix=0.999958 (gate>=0.995000)
+ok   q6k-text__official-mmproj MRL dim=1024: HTTP 200 bf16_prefix bounded, signature matches, norm=1.000075 cosine_vs_reference_prefix=0.999952 (gate>=0.995000)
+ok   q6k-text__official-mmproj: audio request explicitly HTTP 501 (mmproj supplies vision only; audio not overclaimed)
+ok   q6k-text__official-mmproj: remote image 400 never downloads and invalid dimensions 400 rejected
+ok   q6k-text__official-mmproj: after rejections, valid first image request returns HTTP 200 byte-identical vector (recovery)
+ok   q6k-text__official-mmproj: real service shuts down cleanly on SIGTERM (exit 0)
+
+[real service pair bf16-text__mmproj-Q8_0]
+ok   bf16-text__mmproj-Q8_0: real ghost-ane-embed reached /health 200; log=/tmp/ghostane-t44a-tmp/ghostane-t44a-bb-ifu3tQ/service-bf16-text__mmproj-Q8_0-1.log
+ok   bf16-text__mmproj-Q8_0: observed HTTP 503 loading and loading-state embedding rejection
+ok   bf16-text__mmproj-Q8_0: startup log records 24-layer/96-kernel private ANE text trunk, CPU FP32 gguf-mmproj vision tower with source sha/dtype/counts, modalities [text,image,video] and audio unavailable
+ok   bf16-text__mmproj-Q8_0: /props 200 deterministic and /v1/models 200
+ok   bf16-text__mmproj-Q8_0: /props modalities=[text,image,video] (no audio claimed)
+ok   bf16-text__mmproj-Q8_0: modality_towers text=loaded vision=loaded audio=unavailable(false/false)
+ok   bf16-text__mmproj-Q8_0: /props vision_source reports gguf-mmproj file/sha256/source_dtype=q8_0+f16+f32-mmproj clip/qwen3vl_merger cpu-fp32 12 blocks 154/153 tensors and exact per-type tensor counts
+ok   bf16-text__mmproj-Q8_0: weight_source_files pins both GGUF basenames+SHA-256 and aggregate weight_source_sha256=ca9c4b89f7af4c12...
+ok   bf16-text__mmproj-Q8_0: /props profile=ane-fp16+cpu-fp32 source_dtype=bf16-gguf requested_quant=original bf16_prefix last-pooling 1024-d 64-token bucket
+ok   bf16-text__mmproj-Q8_0: all 5 MRL IndexSignatures fingerprint text pack + mmproj aggregate and source_dtype=bf16-gguf
+ok   bf16-text__mmproj-Q8_0: /v1/models mirrors modalities/vision_source and two-file weight fingerprint
+ok   bf16-text__mmproj-Q8_0: text-only request HTTP 200 finite 1024-d L2-normalized while mmproj is loaded
+ok   bf16-text__mmproj-Q8_0 / image-square-only: HTTP 200 tokens=70 finite 1024-d L2=1.000219 same_source_cos=0.999951 (gate>=0.995000) official_cos=0.999878 max_abs=0.001221
+ok   bf16-text__mmproj-Q8_0 / image-square-only: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__mmproj-Q8_0 / image-wide-text-appended: HTTP 200 tokens=177 finite 1024-d L2=0.999801 same_source_cos=0.999376 (gate>=0.995000) official_cos=0.999294 max_abs=0.004150
+ok   bf16-text__mmproj-Q8_0 / image-wide-text-appended: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__mmproj-Q8_0 / image-portrait-array-first: HTTP 200 tokens=102 finite 1024-d L2=1.000138 same_source_cos=0.999923 (gate>=0.995000) official_cos=0.999865 max_abs=0.001465
+ok   bf16-text__mmproj-Q8_0 / image-portrait-array-first: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__mmproj-Q8_0 / image-asymmetric-explicit-middle: HTTP 200 tokens=88 finite 1024-d L2=1.000117 same_source_cos=0.999774 (gate>=0.995000) official_cos=0.999481 max_abs=0.002441
+ok   bf16-text__mmproj-Q8_0 / image-asymmetric-explicit-middle: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__mmproj-Q8_0 / image-large-text-appended: HTTP 200 tokens=466 finite 1024-d L2=1.000294 same_source_cos=0.999816 (gate>=0.995000) official_cos=0.999546 max_abs=0.002197
+ok   bf16-text__mmproj-Q8_0 / image-large-text-appended: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__mmproj-Q8_0 MRL dim=64: HTTP 200 bf16_prefix bounded, signature matches, norm=0.999537 cosine_vs_reference_prefix=0.999986 (gate>=0.995000)
+ok   bf16-text__mmproj-Q8_0 MRL dim=128: HTTP 200 bf16_prefix bounded, signature matches, norm=0.999880 cosine_vs_reference_prefix=0.999981 (gate>=0.995000)
+ok   bf16-text__mmproj-Q8_0 MRL dim=256: HTTP 200 bf16_prefix bounded, signature matches, norm=1.000043 cosine_vs_reference_prefix=0.999971 (gate>=0.995000)
+ok   bf16-text__mmproj-Q8_0 MRL dim=512: HTTP 200 bf16_prefix bounded, signature matches, norm=0.999678 cosine_vs_reference_prefix=0.999958 (gate>=0.995000)
+ok   bf16-text__mmproj-Q8_0 MRL dim=1024: HTTP 200 bf16_prefix bounded, signature matches, norm=1.000219 cosine_vs_reference_prefix=0.999951 (gate>=0.995000)
+ok   bf16-text__mmproj-Q8_0: audio request explicitly HTTP 501 (mmproj supplies vision only; audio not overclaimed)
+ok   bf16-text__mmproj-Q8_0: remote image 400 never downloads and invalid dimensions 400 rejected
+ok   bf16-text__mmproj-Q8_0: after rejections, valid first image request returns HTTP 200 byte-identical vector (recovery)
+ok   bf16-text__mmproj-Q8_0: real service shuts down cleanly on SIGTERM (exit 0)
+
+[real service pair bf16-text__mmproj-Q4_K_M]
+ok   bf16-text__mmproj-Q4_K_M: real ghost-ane-embed reached /health 200; log=/tmp/ghostane-t44a-tmp/ghostane-t44a-bb-ifu3tQ/service-bf16-text__mmproj-Q4_K_M-1.log
+ok   bf16-text__mmproj-Q4_K_M: observed HTTP 503 loading and loading-state embedding rejection
+ok   bf16-text__mmproj-Q4_K_M: startup log records 24-layer/96-kernel private ANE text trunk, CPU FP32 gguf-mmproj vision tower with source sha/dtype/counts, modalities [text,image,video] and audio unavailable
+ok   bf16-text__mmproj-Q4_K_M: /props 200 deterministic and /v1/models 200
+ok   bf16-text__mmproj-Q4_K_M: /props modalities=[text,image,video] (no audio claimed)
+ok   bf16-text__mmproj-Q4_K_M: modality_towers text=loaded vision=loaded audio=unavailable(false/false)
+ok   bf16-text__mmproj-Q4_K_M: /props vision_source reports gguf-mmproj file/sha256/source_dtype=q4_k+q6_k+f16+f32-mmproj clip/qwen3vl_merger cpu-fp32 12 blocks 154/153 tensors and exact per-type tensor counts
+ok   bf16-text__mmproj-Q4_K_M: weight_source_files pins both GGUF basenames+SHA-256 and aggregate weight_source_sha256=f832d7733d53648f...
+ok   bf16-text__mmproj-Q4_K_M: /props profile=ane-fp16+cpu-fp32 source_dtype=bf16-gguf requested_quant=original bf16_prefix last-pooling 1024-d 64-token bucket
+ok   bf16-text__mmproj-Q4_K_M: all 5 MRL IndexSignatures fingerprint text pack + mmproj aggregate and source_dtype=bf16-gguf
+ok   bf16-text__mmproj-Q4_K_M: /v1/models mirrors modalities/vision_source and two-file weight fingerprint
+ok   bf16-text__mmproj-Q4_K_M: text-only request HTTP 200 finite 1024-d L2-normalized while mmproj is loaded
+ok   bf16-text__mmproj-Q4_K_M / image-square-only: HTTP 200 tokens=70 finite 1024-d L2=0.999946 same_source_cos=0.999950 (gate>=0.995000) official_cos=0.993763 max_abs=0.001221
+ok   bf16-text__mmproj-Q4_K_M / image-square-only: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__mmproj-Q4_K_M / image-wide-text-appended: HTTP 200 tokens=177 finite 1024-d L2=1.000243 same_source_cos=0.999438 (gate>=0.995000) official_cos=0.993012 max_abs=0.003723
+ok   bf16-text__mmproj-Q4_K_M / image-wide-text-appended: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__mmproj-Q4_K_M / image-portrait-array-first: HTTP 200 tokens=102 finite 1024-d L2=1.000195 same_source_cos=0.999891 (gate>=0.995000) official_cos=0.994373 max_abs=0.001526
+ok   bf16-text__mmproj-Q4_K_M / image-portrait-array-first: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__mmproj-Q4_K_M / image-asymmetric-explicit-middle: HTTP 200 tokens=88 finite 1024-d L2=0.999945 same_source_cos=0.999793 (gate>=0.995000) official_cos=0.991597 max_abs=0.002441
+ok   bf16-text__mmproj-Q4_K_M / image-asymmetric-explicit-middle: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__mmproj-Q4_K_M / image-large-text-appended: HTTP 200 tokens=466 finite 1024-d L2=0.999441 same_source_cos=0.999827 (gate>=0.995000) official_cos=0.992365 max_abs=0.002197
+ok   bf16-text__mmproj-Q4_K_M / image-large-text-appended: data URI request returns HTTP 200 byte-identical response to local path
+ok   bf16-text__mmproj-Q4_K_M MRL dim=64: HTTP 200 bf16_prefix bounded, signature matches, norm=0.999595 cosine_vs_reference_prefix=0.999977 (gate>=0.995000)
+ok   bf16-text__mmproj-Q4_K_M MRL dim=128: HTTP 200 bf16_prefix bounded, signature matches, norm=1.000167 cosine_vs_reference_prefix=0.999976 (gate>=0.995000)
+ok   bf16-text__mmproj-Q4_K_M MRL dim=256: HTTP 200 bf16_prefix bounded, signature matches, norm=1.000238 cosine_vs_reference_prefix=0.999969 (gate>=0.995000)
+ok   bf16-text__mmproj-Q4_K_M MRL dim=512: HTTP 200 bf16_prefix bounded, signature matches, norm=0.999958 cosine_vs_reference_prefix=0.999958 (gate>=0.995000)
+ok   bf16-text__mmproj-Q4_K_M MRL dim=1024: HTTP 200 bf16_prefix bounded, signature matches, norm=0.999946 cosine_vs_reference_prefix=0.999950 (gate>=0.995000)
+ok   bf16-text__mmproj-Q4_K_M: audio request explicitly HTTP 501 (mmproj supplies vision only; audio not overclaimed)
+ok   bf16-text__mmproj-Q4_K_M: remote image 400 never downloads and invalid dimensions 400 rejected
+ok   bf16-text__mmproj-Q4_K_M: after rejections, valid first image request returns HTTP 200 byte-identical vector (recovery)
+ok   bf16-text__mmproj-Q4_K_M: real service shuts down cleanly on SIGTERM (exit 0)
+
+[text-only GGUF control: no --mmproj, honest text-only capability]
+ok   text-only GGUF control reached /health 200
+ok   text-only GGUF control logs ANE trunk and both vision/audio towers unavailable
+ok   text-only GGUF /props declares modalities=[text], vision_source unavailable/none, single-file weight fingerprint unchanged from T26
+ok   text-only GGUF control keeps the T26 single-text-pack IndexSignatures (no phantom mmproj fingerprint)
+ok   text-only GGUF without --mmproj rejects image/video/audio with explicit HTTP 501 (no claimed capability)
+ok   text-only GGUF control text embedding is bit-identical to the same text pack served with --mmproj (max_abs_diff=0.000000)
+ok   text-only GGUF control shuts down cleanly on SIGTERM (exit 0)
+
+[mismatch/derived rejection diagnostics: exit before ANE preparation]
+ok   mmproj passed as -m (no text pack) rejected exit 1 -> exit 1
+ok   --mmproj without -m rejected as usage exit 2 -> exit 2
+ok   duplicate --mmproj option rejected as usage exit 2 -> exit 2
+ok   missing mmproj file rejected exit 1 naming path -> exit 1
+ok   qwen35 text pack passed as --mmproj rejected exit 1 naming architecture -> exit 1
+ok   --mmproj with a WeMM safetensors model directory rejected exit 1 before bind/ANE -> exit 1
+ok   non-GGUF text file written
+ok   non-GGUF file as --mmproj rejected exit 1 -> exit 1
+ok   truncated mmproj header written
+ok   truncated mmproj rejected exit 1 -> exit 1
+ok   official clip mmproj header layout readable for sparse derived rejections: 
+ok   derived bad GGUF magic rejected exit 1: sparse derived mmproj written
+ok   derived bad GGUF magic rejected exit 1 -> exit 1
+ok   derived wrong general.architecture rejected exit 1 naming value: sparse derived mmproj written
+ok   derived wrong general.architecture rejected exit 1 naming value -> exit 1
+ok   derived general.type != mmproj rejected exit 1: sparse derived mmproj written
+ok   derived general.type != mmproj rejected exit 1 -> exit 1
+ok   derived qwen2vl_merger projector rejected exit 1: sparse derived mmproj written
+ok   derived qwen2vl_merger projector rejected exit 1 -> exit 1
+ok   derived vision block_count=24 rejected exit 1: sparse derived mmproj written
+ok   derived vision block_count=24 rejected exit 1 -> exit 1
+ok   derived mmproj with tensor_count=153 (missing canonical tensor) rejected exit 1: sparse derived mmproj written
+ok   derived mmproj with tensor_count=153 (missing canonical tensor) rejected exit 1 -> exit 1
+ok   derived duplicate vision tensor name rejected exit 1: sparse derived mmproj written
+ok   derived duplicate vision tensor name rejected exit 1 -> exit 1
+ok   derived unsupported GGML type on vision tensor rejected exit 1: sparse derived mmproj written
+ok   derived unsupported GGML type on vision tensor rejected exit 1 -> exit 1
+ok   derived wrong vision tensor shape rejected exit 1 naming tensor and shapes: sparse derived mmproj written
+ok   derived wrong vision tensor shape rejected exit 1 naming tensor and shapes -> exit 1
+ok   derived quantized 1-D norm tensor rejected exit 1 naming tensor: sparse derived mmproj written
+ok   derived quantized 1-D norm tensor rejected exit 1 naming tensor -> exit 1
+ok   extra audio tensor derived mmproj written sparsely
+ok   derived extra audio vision-mmproj tensor rejected exit 1 (audio not silently accepted) -> exit 1
+ok   all read-only GGUF inputs retain inode/mtime_ns/size/SHA-256 after service, data-URI, video and rejection runs
+
+197 checks, 0 failures
+exit=0

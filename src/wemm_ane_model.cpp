@@ -499,7 +499,8 @@ struct WemmAneModel::Impl {
     // Request mode is part of the index file name, cache key and manifest: the
     // original and explicit fp16 entries are independent even when a cache root
     // is shared.
-    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode, source_dtype);
+    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode,
+                                                       source_dtype, cache_spec.requested_quant);
     std::string index_text;
     if (read_text_file(index_path, &index_text)) {
       try {
@@ -635,11 +636,15 @@ struct WemmAneModel::Impl {
     if (source != nullptr && source->is_mlx_affine() && source->plan() != nullptr) {
       const WemmMlxQuantizationPlan &plan = *source->plan();
       Json quantization = Json::object();
-      quantization.set("format", Json(source->uses_mxfp() ? "mlx-mxfp" : "mlx-affine"));
+      quantization.set("format", Json(source->uses_nvfp4() ? "mlx-nvfp4"
+                                            : (source->uses_mxfp() ? "mlx-mxfp" : "mlx-affine")));
       quantization.set("mode", Json(plan.mode));
       quantization.set("source_dtype", Json(source_dtype));
       quantization.set("default_bits", Json(plan.default_bits));
       quantization.set("default_group_size", Json(plan.default_group_size));
+      if (source->uses_nvfp4() || plan.default_global_scale) {
+        quantization.set("default_global_scale", Json(plan.default_global_scale));
+      }
       quantization.set("quantized_modules", Json(static_cast<long long>(plan.quantized_modules())));
       Json modules = Json::array();
       Json high_precision = Json::array();
@@ -653,6 +658,10 @@ struct WemmAneModel::Impl {
         item.set("mode", Json(entry.mode));
         item.set("bits", Json(entry.bits));
         item.set("group_size", Json(entry.group_size));
+        if (entry.mode == "nvfp4") {
+          item.set("scale_encoding", Json("e4m3fn"));
+          item.set("global_scale", Json(entry.global_scale));
+        }
         modules.push(std::move(item));
       }
       quantization.set("modules", std::move(modules));
@@ -734,7 +743,8 @@ struct WemmAneModel::Impl {
     index.set("kernel_count", Json(prepare.kernel_count));
     if (source != nullptr && source->is_gguf()) index.set("source_kind", Json("gguf"));
     const std::string index_text = index.dump(2);
-    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode, source_dtype);
+    const std::string index_path = wemm_ane_index_path(cache_dir_option, model_real, quant_mode,
+                                                       source_dtype, cache_spec.requested_quant);
     if (!write_bytes_atomic(index_path, index_text.data(), index_text.size())) {
       cache_enabled = false;
       cache_status = "write_index_failed";
@@ -1109,9 +1119,11 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
                              "'");
   }
   s.quant_mode = quant;
-  s.cache_spec = wemm_ane_cache_spec(quant);
   s.quant_policy = resolved_policy != nullptr ? *resolved_policy
                                               : ane_quant_policy(AneQuantBackend::kWemmAnE, quant);
+  // T53d: auto executes the resolved actual mode while requested_quant=auto
+  // remains part of the cache spec, index filename, manifest and IndexSignature.
+  s.cache_spec = wemm_ane_cache_spec(quant, s.quant_policy.requested_quant);
   s.requested_quant = s.quant_policy.requested_quant;
   s.prepare.requested_quant = s.quant_policy.requested_quant;
   s.prepare.effective_profile = s.quant_policy.effective_profile;
@@ -1190,7 +1202,7 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
     if (s.source->is_mlx_affine()) {
       std::string inventory_error;
       if (!s.source->validate_mlx_inventory(s.config, &inventory_error)) {
-        throw std::runtime_error("WeMM MLX affine source rejected: " + inventory_error);
+        throw std::runtime_error("WeMM " + s.source->family_label() + " source rejected: " + inventory_error);
       }
     }
   }
@@ -1240,7 +1252,9 @@ WemmAneModel::WemmAneModel(const std::string &model_dir, const std::string &cach
                                            ? (quant == AneQuantMode::kW8A8
                                                   ? std::string(kWemmW8A8MlxWeightConversion)
                                                   : (quant == AneQuantMode::kW4A16
-                                                         ? ((s.source->uses_mxfp() ? s.source->source_dtype() : std::string("mlx-affine")) +
+                                                         ? ((s.source->uses_mxfp() || s.source->uses_nvfp4()
+                                                                ? s.source->source_dtype()
+                                                                : std::string("mlx-affine")) +
                                                             "-dequant-to-cpu-fp32-then-ane-w4a16")
                                                          : s.source->weight_conversion(quant == AneQuantMode::kW8A16)))
                                            : s.quant_policy.weight_conversion);
