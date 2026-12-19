@@ -1,0 +1,15 @@
+video-mp4-only: L=310 grid=[2, 24, 24] video_tokens=288 frames=4 fetched=[4, 3, 384, 384] fwd=20.30s norm=1.001920 finite=True ts=[0.3, 1.5]
+video-mp4-text-leading: L=316 grid=[2, 24, 24] video_tokens=288 frames=4 fetched=[4, 3, 384, 384] fwd=10.64s norm=1.002072 finite=True ts=[0.3, 1.5]
+video-mp4-array-video-then-text: L=315 grid=[2, 24, 24] video_tokens=288 frames=4 fetched=[4, 3, 384, 384] fwd=10.31s norm=0.998539 finite=True ts=[0.3, 1.5]
+video-mp4-explicit-middle: L=317 grid=[2, 24, 24] video_tokens=288 frames=4 fetched=[4, 3, 384, 384] fwd=10.25s norm=0.998077 finite=True ts=[0.3, 1.5]
+video-audio-track-visual-only: L=310 grid=[2, 24, 24] video_tokens=288 frames=4 fetched=[4, 3, 384, 384] fwd=10.65s norm=1.001920 finite=True ts=[0.3, 1.5]
+video-mov-prores-resize: L=302 grid=[2, 20, 28] video_tokens=280 frames=4 fetched=[4, 3, 320, 448] fwd=10.68s norm=0.997458 finite=True ts=[0.3, 1.5]
+video-tiny-two-frames: L=158 grid=[1, 24, 24] video_tokens=144 frames=2 fetched=[2, 3, 384, 384] fwd=9.54s norm=0.999305 finite=True ts=[0.0]
+video-24frames-2048-bracket: L=1832 grid=[12, 24, 24] video_tokens=1728 frames=24 fetched=[24, 3, 384, 384] fwd=27.71s norm=1.001786 finite=True ts=[0.2, 1.2, 2.4, 3.4, 4.4, 5.4, 6.5, 7.5, 8.5, 9.5, 10.6, 11.6]
+smart_nframes: nframes[1600.0] > total_frames[800]
+video-sampling-768cap: total=800 fps=1.0 sampled=768 first=[0, 1, 2, 3, 4, 5, 6, 7] last=[796, 797, 798, 799]
+image-square-only: L=70 grid=[1, 16, 16] fwd=10.30s norm=0.998230 finite=True
+image-wide-text-appended: L=177 grid=[1, 16, 40] fwd=11.59s norm=1.001049 finite=True
+image-portrait-array-first: L=102 grid=[1, 30, 12] fwd=10.44s norm=1.001073 finite=True
+image-asymmetric-explicit-middle: L=88 grid=[1, 14, 22] fwd=9.64s norm=0.999379 finite=True
+wrote /Volumes/外挂/Ghost233HomeRepo/worktrees/GhostAneEmbed-t54i-wemm-4b-video/tools/t54i_reference/references/WeMM-Embedding-4B-video/manifest.json unchanged=True peak_rss_bytes=16044785664
