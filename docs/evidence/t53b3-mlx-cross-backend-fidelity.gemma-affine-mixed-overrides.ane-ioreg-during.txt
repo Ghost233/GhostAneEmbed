@@ -1,0 +1,38 @@
++-o ANEDriverRoot  <class H1xANELoadBalancer, id 0x100000392, registered, matched, active, busy 0 (435 ms), retain 8>
+  | {
+  |   "IOProbeScore" = 0
+  |   "CFBundleIdentifier" = "com.apple.driver.AppleH16ANEInterface"
+  |   "IOMatchCategory" = "H1xANELoadBalancer"
+  |   "IOClass" = "H1xANELoadBalancer"
+  |   "IOPersonalityPublisher" = "com.apple.driver.AppleH16ANEInterface"
+  |   "IOProviderClass" = "IOResources"
+  |   "CFBundleIdentifierKernel" = "com.apple.driver.AppleH16ANEInterface"
+  |   "IOMatchedAtBoot" = Yes
+  |   "DeviceProperties" = {"ANEDevicePropertyNumANEs"=1}
+  |   "IOGeneralInterest" = "IOCommand is not serializable"
+  |   "IOResourceMatch" = "IOKit"
+  | }
+  | 
+  +-o ANEClientHints  <class ANEClientHints, id 0x10000086b, registered, matched, active, busy 0 (1 ms), retain 6>
+  |   {
+  |   }
+  |   
+  +-o H1xANELoadBalancerClient  <class H1xANELoadBalancerClient, id 0x10001802e, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 37613, aned"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = Yes
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o H1xANELoadBalancerDirectPathClient  <class H1xANELoadBalancerDirectPathClient, id 0x10001802f, !registered, !matched, active, busy 0, retain 6>
+      {
+        "IOUserClientDefaultLocking" = Yes
+        "IOUserClientCreator" = "pid 80912, ghost-ane-embed"
+        "IOUserClientDefaultLockingSingleThreadExternalMethod" = Yes
+        "IOUserClientEntitlements" = No
+        "IOUserClientDefaultLockingSetProperties" = Yes
+      }
+      
+
