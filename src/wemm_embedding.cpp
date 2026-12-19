@@ -936,21 +936,59 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
     if (audio_in_video) return embed_video_audio_request(request, requested_dimension, out, error);
     return embed_video_request(request, requested_dimension, out, error);
   }
-  if (!request.audio.empty()) {
-    if (has_image) {
-      if (error) *error = "simultaneous audio and image inputs are not supported in this build";
-      return EmbedResultKind::kRejected;
+  // T43b: assemble the ordered media list in official placeholder order.
+  // The HTTP layer canonicalizes ordered flat parts / messages content parts
+  // into request.media (and mirrors the legacy single-media fields); direct
+  // callers that only populate legacy fields keep the single-modality path.
+  std::vector<WemmInterleaveMedia> interleave_media;
+  if (!request.media.empty()) {
+    interleave_media.reserve(request.media.size());
+    for (const MultimodalMediaItem &item : request.media) {
+      if (item.kind == MultimodalMediaKind::kImage) {
+        interleave_media.push_back(WemmInterleaveMedia{WemmInterleaveMediaKind::kImage, item.source});
+      } else if (item.kind == MultimodalMediaKind::kAudio) {
+        interleave_media.push_back(WemmInterleaveMedia{WemmInterleaveMediaKind::kAudio, item.source});
+      } else {
+        if (error) {
+          *error = "video inputs are not supported in the WeMM interleaved image/audio/text path; "
+                   "send a video-only or video+text request";
+        }
+        return EmbedResultKind::kRejected;
+      }
     }
-    return embed_audio_request(request, requested_dimension, out, error);
+  } else {
+    if (!request.images.empty()) {
+      for (const std::string &source : request.images) {
+        interleave_media.push_back(WemmInterleaveMedia{WemmInterleaveMediaKind::kImage, source});
+      }
+    } else if (!request.image.empty()) {
+      interleave_media.push_back(WemmInterleaveMedia{WemmInterleaveMediaKind::kImage, request.image});
+    }
+    if (!request.audio.empty()) {
+      interleave_media.push_back(WemmInterleaveMedia{WemmInterleaveMediaKind::kAudio, request.audio});
+    }
   }
-  if (request.images.size() > 1) {
-    if (error) {
-      *error = "multiple images are not supported by this WeMM backend in this build; send one image per flat sample "
-               "or use a single-image request";
-    }
+  if (interleave_media.empty()) {
+    if (error) *error = "multimodal request contains no image or audio media input";
     return EmbedResultKind::kRejected;
   }
-  const std::string &image_source = !request.images.empty() ? request.images.front() : request.image;
+  std::size_t image_count = 0, audio_count = 0;
+  for (const WemmInterleaveMedia &media : interleave_media) {
+    if (media.kind == WemmInterleaveMediaKind::kImage) ++image_count;
+    else ++audio_count;
+  }
+  if (image_count == 0 && audio_count == 1) {
+    if (request.audio == interleave_media[0].source) {
+      return embed_audio_request(request, requested_dimension, out, error);
+    }
+    MultimodalRequest audio_request = request;
+    audio_request.audio = interleave_media[0].source;
+    return embed_audio_request(audio_request, requested_dimension, out, error);
+  }
+  if (!(image_count == 1 && audio_count == 0)) {
+    return embed_interleaved_request(request, interleave_media, requested_dimension, out, error);
+  }
+  const std::string image_source = interleave_media[0].source;
   if (!s.vision || !s.info.vision_available) {
     if (error) {
       *error = "image input is not available: this WeMM model directory has no vision weights "
@@ -1093,6 +1131,301 @@ EmbedResultKind WemmEmbeddingEngine::embed_multimodal(const MultimodalRequest &r
                stats.ane_layers, stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms,
                stats.ane_unpack_ms, stats.cpu_aux_ms, stats.embedding_lookup_ms,
                stats.final_norm_pool_ms, stats.forward_ms - accounted, peak_rss_mb());
+  return EmbedResultKind::kOk;
+}
+
+EmbedResultKind WemmEmbeddingEngine::embed_interleaved_request(
+    const MultimodalRequest &request, const std::vector<WemmInterleaveMedia> &media,
+    std::size_t requested_dimension, EmbeddingVector *out, std::string *error) const {
+  Impl &s = *impl_;
+  bool need_image = false, need_audio = false;
+  std::size_t image_count = 0, audio_count = 0;
+  for (const WemmInterleaveMedia &item : media) {
+    if (item.kind == WemmInterleaveMediaKind::kImage) {
+      need_image = true;
+      ++image_count;
+    } else {
+      need_audio = true;
+      ++audio_count;
+    }
+  }
+  // Capability checks cover every requested modality before any decode or
+  // tower work, so a mixed request with a missing tower fails as an explicit
+  // 501 without partially encoding the available media.
+  if (need_image && (!s.vision || !s.info.vision_available)) {
+    if (error) {
+      *error = "image input is not available: this WeMM model directory has no vision weights "
+               "(model.visual.* tensors); text-only serving remains available";
+    }
+    return EmbedResultKind::kNotImplemented;
+  }
+  if (need_audio && (!s.audio || !s.info.audio_available)) {
+    if (error) {
+      *error = "audio input is not available: this WeMM model directory has no audio tower weights "
+               "(model.audio.* tensors); other modalities remain available";
+    }
+    return EmbedResultKind::kNotImplemented;
+  }
+  if (out == nullptr) {
+    if (error) *error = "null interleaved multimodal embedding output";
+    return EmbedResultKind::kInternalError;
+  }
+  const double request_start = now_ms();
+  std::vector<WemmInterleaveToken> tokens;
+  std::string prompt_error;
+  if (!wemm_parse_interleaved_prompt(request.text, media, &tokens, &prompt_error)) {
+    if (error) *error = "interleaved multimodal prompt rejected: " + prompt_error;
+    return EmbedResultKind::kRejected;
+  }
+  const bool standalone_audio = need_audio && !need_image;
+  std::vector<int> image_tokens;
+  std::vector<std::vector<int>> image_grids;
+  std::vector<float> all_image_embeddings;
+  std::vector<int> audio_token_counts;
+  std::vector<std::string> audio_blocks;
+  WemmAudioFeatures combined_audio;
+  double image_decode_ms = 0.0, image_preprocess_ms = 0.0, vision_forward_ms = 0.0;
+  double audio_decode_ms = 0.0, audio_features_ms = 0.0, audio_forward_ms = 0.0;
+  std::size_t image_seen = 0, audio_seen = 0;
+  for (std::size_t i = 0; i < media.size(); ++i) {
+    const WemmInterleaveMedia &item = media[i];
+    if (item.kind == WemmInterleaveMediaKind::kImage) {
+      const double decode_start = now_ms();
+      DecodedImage decoded;
+      std::string decode_error;
+      if (!decode_image_source(item.source, &decoded, &decode_error)) {
+        if (error) {
+          *error = "image input rejected (image at index " + std::to_string(image_seen) +
+                   " of " + std::to_string(image_count) + "): " + decode_error;
+        }
+        return EmbedResultKind::kRejected;
+      }
+      const double decode_ms = now_ms() - decode_start;
+      image_decode_ms += decode_ms;
+      const double preprocess_start = now_ms();
+      WemmImagePreprocessInfo prepared;
+      std::string preprocess_error;
+      if (!prepare_wemm_vision_inputs(decoded, &prepared, &preprocess_error)) {
+        if (error) {
+          *error = "image input rejected (image at index " + std::to_string(image_seen) +
+                   " of " + std::to_string(image_count) + "): " + preprocess_error;
+        }
+        return EmbedResultKind::kRejected;
+      }
+      const double preprocess_ms = now_ms() - preprocess_start;
+      image_preprocess_ms += preprocess_ms;
+      if (prepared.grid_t != 1) {
+        if (error) *error = "WeMM still-image interleaving requires image_grid_thw[0] == 1";
+        return EmbedResultKind::kInternalError;
+      }
+      const double vision_start = now_ms();
+      WemmVisionStats vision_stats;
+      std::vector<float> image_embeddings;
+      std::string vision_error;
+      if (!s.vision->project(prepared, &image_embeddings, &vision_stats, &vision_error)) {
+        if (error) *error = "WeMM vision tower failed: " + vision_error;
+        return EmbedResultKind::kInternalError;
+      }
+      const double vision_ms = now_ms() - vision_start;
+      vision_forward_ms += vision_ms;
+      if (image_embeddings.size() !=
+          static_cast<std::size_t>(prepared.merged_tokens) * s.info.output_dimension) {
+        if (error) *error = "WeMM vision tower returned an inconsistent projected embedding count";
+        return EmbedResultKind::kInternalError;
+      }
+      image_grids.push_back({prepared.grid_t, prepared.grid_h, prepared.grid_w});
+      image_tokens.push_back(prepared.merged_tokens);
+      all_image_embeddings.insert(all_image_embeddings.end(), image_embeddings.begin(),
+                                  image_embeddings.end());
+      std::fprintf(stderr,
+                   "%s: wemm interleave image ok: image_index=%zu/%zu original=%dx%d resized=%dx%d "
+                   "grid=%dx%d patches=%d merged_tokens=%d decode_ms=%.3f preprocess_ms=%.3f "
+                   "vision_forward_ms=%.3f device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32\n",
+                   kProgramName, image_seen + 1, image_count, prepared.original_width, prepared.original_height,
+                   prepared.resized_width, prepared.resized_height, prepared.grid_h, prepared.grid_w,
+                   prepared.patches, prepared.merged_tokens, decode_ms, preprocess_ms, vision_ms);
+      ++image_seen;
+      continue;
+    }
+    const double decode_start = now_ms();
+    DecodedAudio decoded;
+    std::string decode_error;
+    if (!decode_audio_source(item.source, &decoded, &decode_error)) {
+      if (error) {
+        *error = "audio input rejected (audio at index " + std::to_string(audio_seen) +
+                 " of " + std::to_string(audio_count) + "): " + decode_error;
+      }
+      return EmbedResultKind::kRejected;
+    }
+    const double decode_ms = now_ms() - decode_start;
+    audio_decode_ms += decode_ms;
+    const double features_start = now_ms();
+    WemmAudioFeatures features;
+    std::string feature_error;
+    if (!prepare_wemm_audio_features(decoded, &features, &feature_error)) {
+      if (error) {
+        *error = "audio input rejected (audio at index " + std::to_string(audio_seen) +
+                 " of " + std::to_string(audio_count) + "): " + feature_error;
+      }
+      return EmbedResultKind::kRejected;
+    }
+    const double features_ms = now_ms() - features_start;
+    audio_features_ms += features_ms;
+    int group_count = 0;
+    if (standalone_audio) {
+      WemmAudioGroups groups;
+      std::string group_error;
+      if (!wemm_build_audio_groups(features.sample_count, features.chunks, &groups, &group_error)) {
+        if (error) *error = "WeMM audio grouping failed: " + group_error;
+        return EmbedResultKind::kInternalError;
+      }
+      group_count = static_cast<int>(groups.group_tokens.size());
+      audio_blocks.push_back(wemm_audio_prompt_block(groups));
+    } else {
+      audio_blocks.push_back(wemm_audio_mixed_prompt_block(features.audio_tokens));
+    }
+    combined_audio.chunks += features.chunks;
+    combined_audio.audio_tokens += features.audio_tokens;
+    combined_audio.sample_count += features.sample_count;
+    combined_audio.duration_seconds += features.duration_seconds;
+    combined_audio.input_features.insert(combined_audio.input_features.end(),
+                                         features.input_features.begin(), features.input_features.end());
+    audio_token_counts.push_back(features.audio_tokens);
+    std::fprintf(stderr,
+                 "%s: wemm interleave audio ok: audio_index=%zu/%zu source_kind=%s chunks=%d audio_tokens=%d "
+                 "duration_s=%.4f samples=%d standalone_grouping=%s groups=%d decode_ms=%.3f features_ms=%.3f "
+                 "device=cpu profile=cpu-fp32 compute=accelerate-cblas-sgemm+scalar-fp32\n",
+                 kProgramName, audio_seen + 1, audio_count, decoded.source_kind.c_str(), features.chunks,
+                 features.audio_tokens, features.duration_seconds, features.sample_count,
+                 standalone_audio ? "true" : "false", group_count, decode_ms, features_ms);
+    ++audio_seen;
+  }
+  std::vector<float> all_audio_embeddings;
+  if (need_audio) {
+    const double audio_start = now_ms();
+    WemmAudioStats audio_stats;
+    std::string audio_error;
+    if (!s.audio->project(combined_audio, &all_audio_embeddings, &audio_stats, &audio_error)) {
+      if (error) *error = "WeMM audio tower failed: " + audio_error;
+      return EmbedResultKind::kInternalError;
+    }
+    audio_forward_ms = now_ms() - audio_start;
+    if (all_audio_embeddings.size() !=
+        static_cast<std::size_t>(combined_audio.audio_tokens) * s.info.output_dimension) {
+      if (error) *error = "WeMM audio tower returned an inconsistent projected embedding count";
+      return EmbedResultKind::kInternalError;
+    }
+  }
+
+  std::string rendered, render_error;
+  if (!wemm_render_interleaved_prompt(tokens, image_tokens, audio_blocks, &rendered, &render_error)) {
+    if (error) *error = "WeMM interleaved prompt render failed: " + render_error;
+    return EmbedResultKind::kInternalError;
+  }
+  const double tokenize_start = now_ms();
+  std::vector<int> token_ids;
+  std::string tokenize_error;
+  if (!s.tokenizer.encode_rendered_prompt(rendered, &token_ids, &tokenize_error)) {
+    if (error) *error = "WeMM interleaved multimodal tokenization failed: " + tokenize_error;
+    return EmbedResultKind::kInternalError;
+  }
+  if (token_ids.empty() || token_ids.back() != s.info.embedding_token_id) {
+    if (error) {
+      *error = "native WeMM interleaved template did not end with <embedding> token id " +
+               std::to_string(s.info.embedding_token_id);
+    }
+    return EmbedResultKind::kInternalError;
+  }
+  const int token_count = static_cast<int>(token_ids.size());
+  const int max_tokens = s.model->config().max_tokens;
+  if (token_count > max_tokens) {
+    if (error) {
+      *error = "interleaved multimodal input is too long: " + std::to_string(token_count) +
+               " tokens (native WeMM image/audio interleaved template plus trailing <embedding>) exceeds model "
+               "max_tokens " + std::to_string(max_tokens) + " (no silent truncation)";
+    }
+    return EmbedResultKind::kRejected;
+  }
+  int image_pads = 0, audio_pads = 0;
+  for (const int id : token_ids) {
+    if (id == kWemmImageTokenId) ++image_pads;
+    if (id == kWemmAudioTokenId) ++audio_pads;
+  }
+  int expected_image_pads = 0, expected_audio_pads = 0;
+  for (const int count : image_tokens) expected_image_pads += count;
+  for (const int count : audio_token_counts) expected_audio_pads += count;
+  if (image_pads != expected_image_pads || audio_pads != expected_audio_pads) {
+    if (error) {
+      *error = "native WeMM interleaved template placeholder counts do not match projected media "
+               "(image_pad " + std::to_string(image_pads) + " vs " + std::to_string(expected_image_pads) +
+               ", audio_pad " + std::to_string(audio_pads) + " vs " + std::to_string(expected_audio_pads) + ")";
+    }
+    return EmbedResultKind::kInternalError;
+  }
+  std::vector<int> pos_t, pos_h, pos_w;
+  std::string position_error;
+  if (!wemm_build_interleaved_position_ids(token_ids, image_grids, &pos_t, &pos_h, &pos_w,
+                                            &position_error)) {
+    if (error) *error = "native WeMM interleaved template positions failed: " + position_error;
+    return EmbedResultKind::kInternalError;
+  }
+  const double tokenize_ms = now_ms() - tokenize_start;
+
+  WemmSequenceInput sequence;
+  sequence.input_ids = token_ids;
+  sequence.position_t = std::move(pos_t);
+  sequence.position_h = std::move(pos_h);
+  sequence.position_w = std::move(pos_w);
+  if (need_image) {
+    sequence.image_token_id = kWemmImageTokenId;
+    sequence.image_embeddings = std::move(all_image_embeddings);
+  }
+  if (need_audio) {
+    sequence.audio_token_id = kWemmAudioTokenId;
+    sequence.audio_embeddings = std::move(all_audio_embeddings);
+  }
+  WemmRequestStats stats;
+  std::vector<float> values;
+  try {
+    s.model->forward_sequence(sequence, &values, &stats, static_cast<int>(requested_dimension));
+  } catch (const std::exception &e) {
+    if (error) *error = std::string("WeMM ANE interleaved multimodal forward failed: ") + e.what();
+    std::fprintf(stderr, "%s: wemm interleave request error: %s\n", kProgramName, e.what());
+    return EmbedResultKind::kInternalError;
+  }
+  if (values.size() != requested_dimension) {
+    if (error) *error = "WeMM forward returned a wrong-sized or non-finite embedding";
+    return EmbedResultKind::kInternalError;
+  }
+  for (const float value : values) {
+    if (!std::isfinite(value)) {
+      if (error) *error = "WeMM forward returned a non-finite embedding";
+      return EmbedResultKind::kInternalError;
+    }
+  }
+  out->values = std::move(values);
+  out->token_count = static_cast<std::size_t>(token_count);
+  const double total_ms = now_ms() - request_start;
+  const double accounted = stats.ane_eval_ms + stats.ane_pack_ms + stats.ane_unpack_ms +
+                           stats.cpu_aux_ms + stats.embedding_lookup_ms +
+                           stats.final_norm_pool_ms;
+  std::fprintf(stderr,
+               "%s: wemm interleave request ok: tokens=%d chunks=%d images=%zu audios=%zu image_tokens=%d "
+               "audio_tokens=%d standalone_audio=%s dim=%d text_trunk_device=privateANE+CPU text_profile=%s "
+               "vision_device=cpu vision_profile=cpu-fp32 audio_device=cpu audio_profile=cpu-fp32 "
+               "tokenize_ms=%.3f image_decode_ms=%.3f image_preprocess_ms=%.3f vision_forward_ms=%.3f "
+               "audio_decode_ms=%.3f audio_features_ms=%.3f audio_forward_ms=%.3f ane_forward_ms=%.3f "
+               "total_ms=%.3f ane_layers=%d ane_kernels=%d ane_eval_ms=%.3f ane_pack_ms=%.3f "
+               "ane_unpack_ms=%.3f cpu_aux_ms=%.3f embedding_lookup_ms=%.3f final_norm_pool_ms=%.3f "
+               "other_ms=%.3f peak_rss_mb=%.1f\n",
+               kProgramName, token_count, stats.sequence_chunks, image_count, audio_count,
+               stats.image_tokens, stats.audio_tokens, standalone_audio ? "true" : "false",
+               static_cast<int>(requested_dimension), s.info.effective_profile.c_str(), tokenize_ms,
+               image_decode_ms, image_preprocess_ms, vision_forward_ms, audio_decode_ms,
+               audio_features_ms, audio_forward_ms, stats.forward_ms, total_ms, stats.ane_layers,
+               stats.ane_kernel_evaluations, stats.ane_eval_ms, stats.ane_pack_ms, stats.ane_unpack_ms,
+               stats.cpu_aux_ms, stats.embedding_lookup_ms, stats.final_norm_pool_ms,
+               stats.forward_ms - accounted, peak_rss_mb());
   return EmbedResultKind::kOk;
 }
 
