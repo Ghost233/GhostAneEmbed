@@ -800,22 +800,192 @@ bool wemm_build_image_position_ids(const std::vector<int> &input_ids, int grid_t
   return true;
 }
 
+int WemmVisionGeometry::pos_grid_side() const {
+  if (num_position_embeddings <= 0) return 0;
+  const int side = static_cast<int>(std::llround(std::sqrt(static_cast<double>(num_position_embeddings))));
+  return side * side == num_position_embeddings ? side : 0;
+}
+
+std::size_t WemmVisionGeometry::weight_bytes_fp32() const {
+  const std::size_t H = static_cast<std::size_t>(std::max(0, hidden_size));
+  const std::size_t I = static_cast<std::size_t>(std::max(0, intermediate_size));
+  const std::size_t O = static_cast<std::size_t>(std::max(0, out_hidden_size));
+  const std::size_t P = static_cast<std::size_t>(std::max(0, num_position_embeddings));
+  const std::size_t PC = static_cast<std::size_t>(std::max(0, patch_channels()));
+  const std::size_t MD = static_cast<std::size_t>(std::max(0, merged_dim()));
+  const std::size_t D = static_cast<std::size_t>(std::max(0, depth));
+  const std::size_t patch = H * PC + H + P * H;
+  const std::size_t block = (H + H) + (3 * H * H + 3 * H) + (H * H + H) +
+                            (H + H) + (I * H + I) + (H * I + H);
+  const std::size_t merger = (H + H) + (MD * MD + MD) + (O * MD + O);
+  return (patch + D * block + merger) * sizeof(float);
+}
+
+namespace {
+int vision_depth_hint(const std::string &model_dir) {
+  try {
+    const Json root = Json::parse(read_text_file(model_dir + "/config.json"));
+    if (root.contains("vision_config") && root.at("vision_config").is_object()) {
+      const Json &v = root.at("vision_config");
+      if (v.contains("depth") && v.at("depth").is_number() && v.at("depth").as_int() > 0) {
+        return v.at("depth").as_int();
+      }
+    }
+  } catch (const std::exception &) {
+  }
+  return kWemmVisionDepth;
+}
+
+void resolve_vision_source_descriptor(const std::string &model_dir,
+                                      std::string *source_file,
+                                      std::string *source_path) {
+  std::string file = "model.safetensors";
+  SafetensorsLayout layout;
+  std::string layout_error;
+  if (resolve_safetensors_layout(model_dir, &layout, &layout_error)) {
+    if (!layout.is_sharded) {
+      if (!layout.shard_files.empty()) file = layout.shard_files.front();
+    } else {
+      file = layout.index_file;
+      try {
+        const Json idx = Json::parse(read_text_file(model_dir + "/" + layout.index_file));
+        if (idx.contains("weight_map") && idx.at("weight_map").is_object()) {
+          std::string common;
+          bool uniform = true;
+          for (const auto &entry : idx.at("weight_map").as_object()) {
+            if (entry.first.rfind("model.visual.", 0) != 0 || !entry.second.is_string()) continue;
+            const std::string shard = entry.second.as_string();
+            if (common.empty()) common = shard;
+            else if (common != shard) { uniform = false; break; }
+          }
+          if (uniform && !common.empty()) file = common;
+        }
+      } catch (const std::exception &) {
+      }
+    }
+  }
+  if (source_file) *source_file = file;
+  if (source_path) *source_path = model_dir + "/" + file;
+}
+
+std::string vision_detail_text(const WemmVisionGeometry &g, const std::string &suffix) {
+  const int merged = g.merged_dim();
+  return "Qwen3.5 vision tower (" + std::to_string(g.depth) + " blocks, hidden=" +
+         std::to_string(g.hidden_size) + ") + spatial merger " + std::to_string(merged) + "->" +
+         std::to_string(merged) + "->" + std::to_string(g.out_hidden_size) + " " + suffix;
+}
+}  // namespace
+
+bool parse_wemm_vision_config_json(const std::string &model_dir, WemmVisionGeometry *out,
+                                   std::string *error) {
+  auto fail = [&](const std::string &message) {
+    if (error) *error = message;
+    return false;
+  };
+  try {
+    const Json root = Json::parse(read_text_file(model_dir + "/config.json"));
+    if (!root.contains("vision_config") || !root.at("vision_config").is_object()) {
+      return fail("model config.json has no vision_config");
+    }
+    const Json &v = root.at("vision_config");
+    if (v.contains("model_type") && v.at("model_type").is_string() &&
+        v.at("model_type").as_string() != "qwen3_5") {
+      return fail("unsupported vision_config.model_type");
+    }
+    auto req_pos_int = [&](const char *key, int *dst) -> bool {
+      if (!v.contains(key) || !v.at(key).is_number()) return false;
+      const int val = v.at(key).as_int();
+      if (val <= 0) return false;
+      *dst = val;
+      return true;
+    };
+    WemmVisionGeometry g;
+    if (!req_pos_int("depth", &g.depth) ||
+        !req_pos_int("hidden_size", &g.hidden_size) ||
+        !req_pos_int("in_channels", &g.in_channels) ||
+        !req_pos_int("intermediate_size", &g.intermediate_size) ||
+        !req_pos_int("num_heads", &g.num_heads) ||
+        !req_pos_int("out_hidden_size", &g.out_hidden_size) ||
+        !req_pos_int("patch_size", &g.patch_size) ||
+        !req_pos_int("spatial_merge_size", &g.spatial_merge_size) ||
+        !req_pos_int("temporal_patch_size", &g.temporal_patch_size) ||
+        !req_pos_int("num_position_embeddings", &g.num_position_embeddings)) {
+      return fail("invalid or missing integer field in WeMM vision_config");
+    }
+    if (g.in_channels != kWemmImageChannels ||
+        g.patch_size != kWemmImagePatchSize ||
+        g.temporal_patch_size != kWemmImageTemporalPatchSize ||
+        g.spatial_merge_size != kWemmImageSpatialMergeSize) {
+      return fail("unsupported WeMM vision_config patch geometry (expected 3ch, patch=16, temporal=2, merge=2)");
+    }
+    if (g.hidden_size % g.num_heads != 0) {
+      return fail("vision_config.hidden_size must be divisible by num_heads");
+    }
+    const int head_dim = g.hidden_size / g.num_heads;
+    if (head_dim <= 0 || head_dim % 4 != 0) {
+      return fail("vision_config head_dim (hidden_size/num_heads) must be a positive multiple of 4");
+    }
+    if (g.pos_grid_side() <= 0) {
+      return fail("vision_config.num_position_embeddings must be a positive perfect square");
+    }
+    if (!v.contains("hidden_act") || !v.at("hidden_act").is_string() ||
+        v.at("hidden_act").as_string() != "gelu_pytorch_tanh") {
+      return fail("unsupported vision_config.hidden_act (expected gelu_pytorch_tanh)");
+    }
+    if (v.contains("deepstack_visual_indexes") && !v.at("deepstack_visual_indexes").as_array().empty()) {
+      return fail("vision deepstack indexes are not supported in this build");
+    }
+    if (root.contains("text_config") && root.at("text_config").is_object()) {
+      const Json &tc = root.at("text_config");
+      if (tc.contains("hidden_size") && tc.at("hidden_size").is_number() &&
+          tc.at("hidden_size").as_int() != g.out_hidden_size) {
+        return fail("vision_config.out_hidden_size (" + std::to_string(g.out_hidden_size) +
+                    ") does not match text_config.hidden_size (" +
+                    std::to_string(tc.at("hidden_size").as_int()) + ")");
+      }
+    }
+    if (root.contains("embedding_dimension") && root.at("embedding_dimension").is_number() &&
+        root.at("embedding_dimension").as_int() != g.out_hidden_size) {
+      return fail("vision_config.out_hidden_size (" + std::to_string(g.out_hidden_size) +
+                  ") does not match embedding_dimension (" +
+                  std::to_string(root.at("embedding_dimension").as_int()) + ")");
+    }
+    auto root_int = [&](const char *key, int expected) {
+      return root.contains(key) && root.at(key).is_number() && root.at(key).as_int() == expected;
+    };
+    if (!root_int("image_token_id", kWemmImageTokenId) ||
+        !root_int("vision_start_token_id", kWemmVisionStartTokenId) ||
+        !root_int("vision_end_token_id", kWemmVisionEndTokenId) ||
+        !root_int("embedding_token_id", kWemmEmbeddingTokenId)) {
+      return fail("WeMM special token ids differ from the supported native template");
+    }
+    if (out) *out = g;
+    if (error) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    return fail(std::string("cannot parse WeMM vision config.json: ") + e.what());
+  }
+}
+
 bool wemm_vision_weights_present(const std::string &model_dir, std::string *detail) {
   auto fail = [&](const std::string &message) {
     if (detail) *detail = message;
     return false;
   };
   try {
-    const SafetensorsFile weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
-    const char *required[] = {
+    const SafetensorsFile weights = SafetensorsFile::open_model_dir_readonly(model_dir);
+    const int depth = vision_depth_hint(model_dir);
+    const std::string last_block =
+        "model.visual.blocks." + std::to_string(depth - 1) + ".mlp.linear_fc2.weight";
+    const std::string required[] = {
         "model.visual.patch_embed.proj.weight",
         "model.visual.pos_embed.weight",
         "model.visual.blocks.0.attn.qkv.weight",
-        "model.visual.blocks.11.mlp.linear_fc2.weight",
+        last_block,
         "model.visual.merger.linear_fc2.weight",
     };
-    for (const char *name : required) {
-      if (!weights.contains(name)) return fail(std::string("missing vision tensor '") + name + "'");
+    for (const std::string &name : required) {
+      if (!weights.contains(name)) return fail("missing vision tensor '" + name + "'");
     }
     if (detail) *detail = "visual weights present in read-only safetensors";
     return true;
@@ -833,6 +1003,7 @@ struct WemmVisionTower::Impl {
     std::vector<float> fc1_w, fc1_b;
     std::vector<float> fc2_w, fc2_b;
   };
+  WemmVisionGeometry geom;
   WemmVisionLoadInfo info;
   std::vector<Block> blocks;
   std::vector<float> patch_w, patch_b;
@@ -873,6 +1044,45 @@ std::vector<float> read_tensor(SafetensorsFile *weights, const std::string &name
 WemmVisionTower::WemmVisionTower() : impl_(std::make_unique<Impl>()) {}
 WemmVisionTower::~WemmVisionTower() = default;
 const WemmVisionLoadInfo &WemmVisionTower::load_info() const { return impl_->info; }
+const WemmVisionGeometry &WemmVisionTower::geometry() const { return impl_->geom; }
+
+bool WemmVisionTower::probe(const std::string &model_dir, WemmVisionLoadInfo *info, std::string *error) {
+  try {
+    std::string detail;
+    if (!wemm_vision_weights_present(model_dir, &detail)) {
+      if (error) *error = detail;
+      return false;
+    }
+    WemmVisionGeometry g;
+    if (!parse_wemm_vision_config_json(model_dir, &g, error)) return false;
+    std::string source_file, source_path;
+    resolve_vision_source_descriptor(model_dir, &source_file, &source_path);
+    WemmVisionLoadInfo load_info;
+    load_info.available = true;
+    load_info.state = "unloaded";
+    load_info.detail = vision_detail_text(g, "present in read-only safetensors; CPU FP32 weights load lazily");
+    load_info.profile = "cpu-fp32";
+    load_info.compute_units = "cpu";
+    load_info.source_format = "safetensors";
+    load_info.source_file = source_file;
+    load_info.source_path = source_path;
+    load_info.source_dtype = "bf16-safetensors";
+    load_info.architecture = "qwen3_5";
+    load_info.projector_type = "qwen3vl_merger";
+    load_info.blocks = g.depth;
+    load_info.hidden = g.hidden_size;
+    load_info.out_hidden = g.out_hidden_size;
+    load_info.weight_tensors = g.weight_tensor_count();
+    load_info.source_tensors = load_info.weight_tensors;
+    load_info.weight_bytes_fp32 = g.weight_bytes_fp32();
+    if (info) *info = load_info;
+    if (error) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    if (error) *error = std::string("cannot probe WeMM vision weights: ") + e.what();
+    return false;
+  }
+}
 
 std::shared_ptr<const WemmVisionTower> WemmVisionTower::load(const std::string &model_dir,
                                                              std::string *error) {
@@ -882,95 +1092,67 @@ std::shared_ptr<const WemmVisionTower> WemmVisionTower::load(const std::string &
   };
   const double start = now_ms();
   try {
-    const Json root = Json::parse(read_text_file(model_dir + "/config.json"));
-    if (!root.contains("vision_config")) return fail("model config.json has no vision_config");
-    const Json &v = root.at("vision_config");
-    auto int_is = [&](const char *key, int expected) {
-      return v.contains(key) && v.at(key).is_number() && v.at(key).as_int() == expected;
-    };
-    if (v.contains("model_type") && v.at("model_type").as_string() != "qwen3_5") {
-      return fail("unsupported vision_config.model_type");
-    }
-    if (!int_is("depth", kWemmVisionDepth) || !int_is("hidden_size", kWemmVisionHidden) ||
-        !int_is("in_channels", kWemmImageChannels) ||
-        !int_is("intermediate_size", kWemmVisionIntermediate) ||
-        !int_is("num_heads", kWemmVisionHeads) || !int_is("out_hidden_size", kWemmVisionOutHidden) ||
-        !int_is("patch_size", kWemmImagePatchSize) ||
-        !int_is("spatial_merge_size", kWemmImageSpatialMergeSize) ||
-        !int_is("temporal_patch_size", kWemmImageTemporalPatchSize) ||
-        !int_is("num_position_embeddings", kWemmVisionPosRows)) {
-      return fail("unsupported WeMM vision_config geometry (expected Qwen3.5 0.9B vision tower)");
-    }
-    if (!v.contains("hidden_act") || v.at("hidden_act").as_string() != "gelu_pytorch_tanh") {
-      return fail("unsupported vision_config.hidden_act (expected gelu_pytorch_tanh)");
-    }
-    if (v.contains("deepstack_visual_indexes") && !v.at("deepstack_visual_indexes").as_array().empty()) {
-      return fail("vision deepstack indexes are not supported in this build");
-    }
-    auto root_int = [&](const char *key, int expected) {
-      return root.contains(key) && root.at(key).is_number() && root.at(key).as_int() == expected;
-    };
-    if (!root_int("image_token_id", kWemmImageTokenId) ||
-        !root_int("vision_start_token_id", kWemmVisionStartTokenId) ||
-        !root_int("vision_end_token_id", kWemmVisionEndTokenId) ||
-        !root_int("embedding_token_id", kWemmEmbeddingTokenId)) {
-      return fail("WeMM special token ids differ from the supported native template");
-    }
-    SafetensorsFile weights = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    WemmVisionGeometry g;
+    std::string config_error;
+    if (!parse_wemm_vision_config_json(model_dir, &g, &config_error)) return fail(config_error);
+    SafetensorsFile weights = SafetensorsFile::open_model_dir_readonly(model_dir);
     std::shared_ptr<WemmVisionTower> tower(new WemmVisionTower());
     Impl &s = *tower->impl_;
+    s.geom = g;
+    const long long H = g.hidden_size;
+    const long long I = g.intermediate_size;
+    const long long O = g.out_hidden_size;
+    const long long P = g.num_position_embeddings;
+    const long long M = g.merged_dim();
     std::size_t count = 0, bytes = 0;
     const std::string p = "model.visual.";
     s.patch_w = read_tensor(&weights, p + "patch_embed.proj.weight",
-                            {kWemmVisionHidden, kWemmImageChannels, kWemmImageTemporalPatchSize,
-                             kWemmImagePatchSize, kWemmImagePatchSize}, &count, &bytes);
-    s.patch_b = read_tensor(&weights, p + "patch_embed.proj.bias", {kWemmVisionHidden}, &count, &bytes);
-    s.pos_embed = read_tensor(&weights, p + "pos_embed.weight", {kWemmVisionPosRows, kWemmVisionHidden},
-                              &count, &bytes);
-    s.blocks.resize(kWemmVisionDepth);
-    for (int li = 0; li < kWemmVisionDepth; ++li) {
+                            {H, g.in_channels, g.temporal_patch_size, g.patch_size, g.patch_size},
+                            &count, &bytes);
+    s.patch_b = read_tensor(&weights, p + "patch_embed.proj.bias", {H}, &count, &bytes);
+    s.pos_embed = read_tensor(&weights, p + "pos_embed.weight", {P, H}, &count, &bytes);
+    s.blocks.resize(static_cast<std::size_t>(g.depth));
+    for (int li = 0; li < g.depth; ++li) {
       const std::string b = p + "blocks." + std::to_string(li) + ".";
       Impl::Block &layer = s.blocks[static_cast<std::size_t>(li)];
-      layer.norm1_w = read_tensor(&weights, b + "norm1.weight", {kWemmVisionHidden}, &count, &bytes);
-      layer.norm1_b = read_tensor(&weights, b + "norm1.bias", {kWemmVisionHidden}, &count, &bytes);
-      layer.qkv_w = read_tensor(&weights, b + "attn.qkv.weight",
-                                {3 * kWemmVisionHidden, kWemmVisionHidden}, &count, &bytes);
-      layer.qkv_b = read_tensor(&weights, b + "attn.qkv.bias", {3 * kWemmVisionHidden}, &count, &bytes);
-      layer.proj_w = read_tensor(&weights, b + "attn.proj.weight",
-                                 {kWemmVisionHidden, kWemmVisionHidden}, &count, &bytes);
-      layer.proj_b = read_tensor(&weights, b + "attn.proj.bias", {kWemmVisionHidden}, &count, &bytes);
-      layer.norm2_w = read_tensor(&weights, b + "norm2.weight", {kWemmVisionHidden}, &count, &bytes);
-      layer.norm2_b = read_tensor(&weights, b + "norm2.bias", {kWemmVisionHidden}, &count, &bytes);
-      layer.fc1_w = read_tensor(&weights, b + "mlp.linear_fc1.weight",
-                                {kWemmVisionIntermediate, kWemmVisionHidden}, &count, &bytes);
-      layer.fc1_b = read_tensor(&weights, b + "mlp.linear_fc1.bias", {kWemmVisionIntermediate}, &count, &bytes);
-      layer.fc2_w = read_tensor(&weights, b + "mlp.linear_fc2.weight",
-                                {kWemmVisionHidden, kWemmVisionIntermediate}, &count, &bytes);
-      layer.fc2_b = read_tensor(&weights, b + "mlp.linear_fc2.bias", {kWemmVisionHidden}, &count, &bytes);
+      layer.norm1_w = read_tensor(&weights, b + "norm1.weight", {H}, &count, &bytes);
+      layer.norm1_b = read_tensor(&weights, b + "norm1.bias", {H}, &count, &bytes);
+      layer.qkv_w = read_tensor(&weights, b + "attn.qkv.weight", {3 * H, H}, &count, &bytes);
+      layer.qkv_b = read_tensor(&weights, b + "attn.qkv.bias", {3 * H}, &count, &bytes);
+      layer.proj_w = read_tensor(&weights, b + "attn.proj.weight", {H, H}, &count, &bytes);
+      layer.proj_b = read_tensor(&weights, b + "attn.proj.bias", {H}, &count, &bytes);
+      layer.norm2_w = read_tensor(&weights, b + "norm2.weight", {H}, &count, &bytes);
+      layer.norm2_b = read_tensor(&weights, b + "norm2.bias", {H}, &count, &bytes);
+      layer.fc1_w = read_tensor(&weights, b + "mlp.linear_fc1.weight", {I, H}, &count, &bytes);
+      layer.fc1_b = read_tensor(&weights, b + "mlp.linear_fc1.bias", {I}, &count, &bytes);
+      layer.fc2_w = read_tensor(&weights, b + "mlp.linear_fc2.weight", {H, I}, &count, &bytes);
+      layer.fc2_b = read_tensor(&weights, b + "mlp.linear_fc2.bias", {H}, &count, &bytes);
     }
-    s.merger_norm_w = read_tensor(&weights, p + "merger.norm.weight", {kWemmVisionHidden}, &count, &bytes);
-    s.merger_norm_b = read_tensor(&weights, p + "merger.norm.bias", {kWemmVisionHidden}, &count, &bytes);
-    s.merger_fc1_w = read_tensor(&weights, p + "merger.linear_fc1.weight",
-                                 {4 * kWemmVisionHidden, 4 * kWemmVisionHidden}, &count, &bytes);
-    s.merger_fc1_b = read_tensor(&weights, p + "merger.linear_fc1.bias", {4 * kWemmVisionHidden}, &count, &bytes);
-    s.merger_fc2_w = read_tensor(&weights, p + "merger.linear_fc2.weight",
-                                 {kWemmVisionOutHidden, 4 * kWemmVisionHidden}, &count, &bytes);
-    s.merger_fc2_b = read_tensor(&weights, p + "merger.linear_fc2.bias", {kWemmVisionOutHidden}, &count, &bytes);
+    s.merger_norm_w = read_tensor(&weights, p + "merger.norm.weight", {H}, &count, &bytes);
+    s.merger_norm_b = read_tensor(&weights, p + "merger.norm.bias", {H}, &count, &bytes);
+    s.merger_fc1_w = read_tensor(&weights, p + "merger.linear_fc1.weight", {M, M}, &count, &bytes);
+    s.merger_fc1_b = read_tensor(&weights, p + "merger.linear_fc1.bias", {M}, &count, &bytes);
+    s.merger_fc2_w = read_tensor(&weights, p + "merger.linear_fc2.weight", {O, M}, &count, &bytes);
+    s.merger_fc2_b = read_tensor(&weights, p + "merger.linear_fc2.bias", {O}, &count, &bytes);
+    std::string source_file, source_path;
+    resolve_vision_source_descriptor(model_dir, &source_file, &source_path);
     s.info.available = true;
     s.info.state = "loaded";
-    s.info.blocks = kWemmVisionDepth;
+    s.info.blocks = g.depth;
+    s.info.hidden = g.hidden_size;
+    s.info.out_hidden = g.out_hidden_size;
     s.info.weight_tensors = count;
     s.info.source_tensors = count;
     s.info.weight_bytes_fp32 = bytes;
     s.info.load_ms = now_ms() - start;
     s.info.peak_rss_bytes = process_rss_bytes();
     s.info.source_format = "safetensors";
-    s.info.source_path = model_dir + "/model.safetensors";
-    s.info.source_file = "model.safetensors";
+    s.info.source_path = source_path;
+    s.info.source_file = source_file;
     s.info.source_dtype = "bf16-safetensors";
     s.info.architecture = "qwen3_5";
     s.info.projector_type = "qwen3vl_merger";
-    s.info.detail = "Qwen3.5 vision tower (12 blocks) + spatial merger 3072->3072->1024 loaded from read-only BF16 safetensors as CPU FP32";
+    s.info.detail = vision_detail_text(g, "loaded from read-only BF16 safetensors as CPU FP32");
     return tower;
   } catch (const std::exception &e) {
     return fail(std::string("cannot load WeMM vision weights: ") + e.what());
@@ -1102,24 +1284,38 @@ bool WemmVisionTower::project_grid(int grid_t, int grid_h, int grid_w, int patch
     return fail("prepared pixel_values has wrong size");
   }
   const Impl &s = *impl_;
+  const WemmVisionGeometry &g = s.geom;
+  const int H = g.hidden_size;
+  const int I = g.intermediate_size;
+  const int O = g.out_hidden_size;
+  const int depth = g.depth;
+  const int heads = g.num_heads;
+  const int head_dim = g.head_dim();
+  const int half_head = head_dim / 2;
+  const int rot_half = half_head / 2;
+  const int side = g.pos_grid_side();
+  const int merge_size = g.spatial_merge_size;
+  const int merge_unit = g.merge_unit();
+  const int merged_dim = g.merged_dim();
+  const int patch_channels = g.patch_channels();
+
   WemmVisionStats out_stats;
-  out_stats.blocks = kWemmVisionDepth;
+  out_stats.blocks = depth;
   out_stats.patches = S;
   out_stats.merged_tokens = N;
   out_stats.temporal_slices = grid_t;
   const double total_start = now_ms();
 
-  // 1. Conv3d patch embedding as a [S,1536] x [768,1536]^T linear + bias.
+  // 1. Conv3d patch embedding as a [S, patch_channels] x [H, patch_channels]^T linear + bias.
   double t0 = now_ms();
   std::vector<float> hidden;
   linear_forward(pixel_values.data(), s.patch_w.data(), s.patch_b.data(), S,
-                 kWemmVisionPatchChannels, kWemmVisionHidden, hidden);
+                 patch_channels, H, hidden);
   out_stats.patch_embed_ms = now_ms() - t0;
 
   // 2. Interpolated 2-D absolute position embedding (fast_pos_embed_interpolate)
   // followed by pixel-shuffle token reordering into merged-block order.
   t0 = now_ms();
-  const int side = kWemmVisionPosGridSide;
   const std::vector<float> h_idxs = linspace_float(0.0f, static_cast<float>(side - 1), grid_h);
   const std::vector<float> w_idxs = linspace_float(0.0f, static_cast<float>(side - 1), grid_w);
   std::vector<int> h_floor(grid_h), h_ceil(grid_h);
@@ -1135,7 +1331,7 @@ bool WemmVisionTower::project_grid(int grid_t, int grid_h, int grid_w, int patch
     w_ceil[i] = std::min(w_floor[i] + 1, side - 1);
     dw[i] = w_idxs[static_cast<std::size_t>(i)] - static_cast<float>(w_floor[i]);
   }
-  std::vector<float> pos_grid(static_cast<std::size_t>(grid_h) * grid_w * kWemmVisionHidden);
+  std::vector<float> pos_grid(static_cast<std::size_t>(grid_h) * grid_w * H);
   for (int yi = 0; yi < grid_h; ++yi) {
     const int r0 = h_floor[yi] * side, r2 = h_ceil[yi] * side;
     const float dy = dh[yi];
@@ -1143,34 +1339,29 @@ bool WemmVisionTower::project_grid(int grid_t, int grid_h, int grid_w, int patch
       const float dx = dw[xi];
       const float weights[4] = {(1.0f - dy) * (1.0f - dx), (1.0f - dy) * dx, dy * (1.0f - dx), dy * dx};
       const int rows[4] = {r0 + w_floor[xi], r0 + w_ceil[xi], r2 + w_floor[xi], r2 + w_ceil[xi]};
-      const float *p0 = s.pos_embed.data() + static_cast<std::size_t>(rows[0]) * kWemmVisionHidden;
-      const float *p1 = s.pos_embed.data() + static_cast<std::size_t>(rows[1]) * kWemmVisionHidden;
-      const float *p2 = s.pos_embed.data() + static_cast<std::size_t>(rows[2]) * kWemmVisionHidden;
-      const float *p3 = s.pos_embed.data() + static_cast<std::size_t>(rows[3]) * kWemmVisionHidden;
-      float *dst = pos_grid.data() +
-                   (static_cast<std::size_t>(yi) * grid_w + xi) * kWemmVisionHidden;
-      for (int d = 0; d < kWemmVisionHidden; ++d) {
+      const float *p0 = s.pos_embed.data() + static_cast<std::size_t>(rows[0]) * H;
+      const float *p1 = s.pos_embed.data() + static_cast<std::size_t>(rows[1]) * H;
+      const float *p2 = s.pos_embed.data() + static_cast<std::size_t>(rows[2]) * H;
+      const float *p3 = s.pos_embed.data() + static_cast<std::size_t>(rows[3]) * H;
+      float *dst = pos_grid.data() + (static_cast<std::size_t>(yi) * grid_w + xi) * H;
+      for (int d = 0; d < H; ++d) {
         dst[d] = weights[0] * p0[d] + weights[1] * p1[d] + weights[2] * p2[d] + weights[3] * p3[d];
       }
     }
   }
-  const int merged_h = grid_h / kWemmImageSpatialMergeSize;
-  const int merged_w = grid_w / kWemmImageSpatialMergeSize;
-  // Reorder one spatial frame's position grid into merged-block order, then
-  // repeat it for every temporal slice (fast_pos_embed_interpolate repeats
-  // the single spatial grid t times before pixel-shuffle reordering).
-  std::vector<float> pos_ordered(static_cast<std::size_t>(slice_patches) * kWemmVisionHidden);
+  const int merged_h = grid_h / merge_size;
+  const int merged_w = grid_w / merge_size;
+  std::vector<float> pos_ordered(static_cast<std::size_t>(slice_patches) * H);
   int token = 0;
   for (int br = 0; br < merged_h; ++br) {
     for (int bc = 0; bc < merged_w; ++bc) {
-      for (int ir = 0; ir < kWemmImageSpatialMergeSize; ++ir) {
-        for (int ic = 0; ic < kWemmImageSpatialMergeSize; ++ic) {
-          const int y = br * kWemmImageSpatialMergeSize + ir;
-          const int x = bc * kWemmImageSpatialMergeSize + ic;
-          const float *src = pos_grid.data() +
-                             (static_cast<std::size_t>(y) * grid_w + x) * kWemmVisionHidden;
-          float *dst = pos_ordered.data() + static_cast<std::size_t>(token) * kWemmVisionHidden;
-          std::copy(src, src + kWemmVisionHidden, dst);
+      for (int ir = 0; ir < merge_size; ++ir) {
+        for (int ic = 0; ic < merge_size; ++ic) {
+          const int y = br * merge_size + ir;
+          const int x = bc * merge_size + ic;
+          const float *src = pos_grid.data() + (static_cast<std::size_t>(y) * grid_w + x) * H;
+          float *dst = pos_ordered.data() + static_cast<std::size_t>(token) * H;
+          std::copy(src, src + H, dst);
           ++token;
         }
       }
@@ -1178,21 +1369,20 @@ bool WemmVisionTower::project_grid(int grid_t, int grid_h, int grid_w, int patch
   }
   for (int slice = 0; slice < grid_t; ++slice) {
     for (int p = 0; p < slice_patches; ++p) {
-      float *dst = hidden.data() + (static_cast<std::size_t>(slice) * slice_patches + p) * kWemmVisionHidden;
-      const float *src = pos_ordered.data() + static_cast<std::size_t>(p) * kWemmVisionHidden;
-      for (int d = 0; d < kWemmVisionHidden; ++d) dst[d] += src[d];
+      float *dst = hidden.data() + (static_cast<std::size_t>(slice) * slice_patches + p) * H;
+      const float *src = pos_ordered.data() + static_cast<std::size_t>(p) * H;
+      for (int d = 0; d < H; ++d) dst[d] += src[d];
     }
   }
   out_stats.position_embed_ms = now_ms() - t0;
 
   // 3. Vision rotary tables: row and column frequencies concatenated, then
-  // duplicated for rotate_half over the full 64-d head.
+  // duplicated for rotate_half over the full head_dim.
   t0 = now_ms();
-  const int rot_half = 16;  // head_dim=64 -> per-axis rotary dim = 16
   std::vector<float> inv_freq(rot_half);
   for (int i = 0; i < rot_half; ++i) {
     inv_freq[static_cast<std::size_t>(i)] =
-        static_cast<float>(1.0 / std::pow(10000.0, static_cast<double>(2 * i) / 32.0));
+        static_cast<float>(1.0 / std::pow(10000.0, static_cast<double>(2 * i) / static_cast<double>(half_head)));
   }
   const int max_hw = std::max(grid_h, grid_w);
   std::vector<float> freq_table(static_cast<std::size_t>(max_hw) * rot_half);
@@ -1202,53 +1392,51 @@ bool WemmVisionTower::project_grid(int grid_t, int grid_h, int grid_w, int patch
           static_cast<float>(p) * inv_freq[static_cast<std::size_t>(i)];
     }
   }
-  std::vector<float> cos_spatial(static_cast<std::size_t>(slice_patches) * kWemmVisionHeadDim);
-  std::vector<float> sin_spatial(static_cast<std::size_t>(slice_patches) * kWemmVisionHeadDim);
+  std::vector<float> cos_spatial(static_cast<std::size_t>(slice_patches) * head_dim);
+  std::vector<float> sin_spatial(static_cast<std::size_t>(slice_patches) * head_dim);
   token = 0;
   for (int br = 0; br < merged_h; ++br) {
     for (int bc = 0; bc < merged_w; ++bc) {
-      for (int ir = 0; ir < kWemmImageSpatialMergeSize; ++ir) {
-        for (int ic = 0; ic < kWemmImageSpatialMergeSize; ++ic) {
-          const int row = br * kWemmImageSpatialMergeSize + ir;
-          const int col = bc * kWemmImageSpatialMergeSize + ic;
+      for (int ir = 0; ir < merge_size; ++ir) {
+        for (int ic = 0; ic < merge_size; ++ic) {
+          const int row = br * merge_size + ir;
+          const int col = bc * merge_size + ic;
           const float *fr = freq_table.data() + static_cast<std::size_t>(row) * rot_half;
           const float *fc = freq_table.data() + static_cast<std::size_t>(col) * rot_half;
-          float *cdst = cos_spatial.data() + static_cast<std::size_t>(token) * kWemmVisionHeadDim;
-          float *sdst = sin_spatial.data() + static_cast<std::size_t>(token) * kWemmVisionHeadDim;
-          for (int i = 0; i < 32; ++i) {
+          float *cdst = cos_spatial.data() + static_cast<std::size_t>(token) * head_dim;
+          float *sdst = sin_spatial.data() + static_cast<std::size_t>(token) * head_dim;
+          for (int i = 0; i < half_head; ++i) {
             const float theta = i < rot_half ? fr[i] : fc[i - rot_half];
             const float c = std::cos(theta), sn = std::sin(theta);
-            cdst[i] = c; cdst[i + 32] = c;
-            sdst[i] = sn; sdst[i + 32] = sn;
+            cdst[i] = c; cdst[i + half_head] = c;
+            sdst[i] = sn; sdst[i + half_head] = sn;
           }
           ++token;
         }
       }
     }
   }
-  std::vector<float> cos_table(static_cast<std::size_t>(S) * kWemmVisionHeadDim);
-  std::vector<float> sin_table(static_cast<std::size_t>(S) * kWemmVisionHeadDim);
+  std::vector<float> cos_table(static_cast<std::size_t>(S) * head_dim);
+  std::vector<float> sin_table(static_cast<std::size_t>(S) * head_dim);
   for (int slice = 0; slice < grid_t; ++slice) {
     for (int p = 0; p < slice_patches; ++p) {
-      const std::size_t dst = (static_cast<std::size_t>(slice) * slice_patches + p) * kWemmVisionHeadDim;
-      const std::size_t src = static_cast<std::size_t>(p) * kWemmVisionHeadDim;
-      std::copy(cos_spatial.begin() + src, cos_spatial.begin() + src + kWemmVisionHeadDim, cos_table.begin() + dst);
-      std::copy(sin_spatial.begin() + src, sin_spatial.begin() + src + kWemmVisionHeadDim, sin_table.begin() + dst);
+      const std::size_t dst = (static_cast<std::size_t>(slice) * slice_patches + p) * head_dim;
+      const std::size_t src = static_cast<std::size_t>(p) * head_dim;
+      std::copy(cos_spatial.begin() + src, cos_spatial.begin() + src + head_dim, cos_table.begin() + dst);
+      std::copy(sin_spatial.begin() + src, sin_spatial.begin() + src + head_dim, sin_table.begin() + dst);
     }
   }
   out_stats.position_embed_ms += now_ms() - t0;
 
-  // 4. Twelve pre-norm bidirectional vision blocks.
+  // 4. Pre-norm bidirectional vision blocks.
   t0 = now_ms();
-  const int heads = kWemmVisionHeads;
-  const int head_dim = kWemmVisionHeadDim;
-  const int qkv_dim = 3 * kWemmVisionHidden;
+  const int qkv_dim = 3 * H;
   const float attn_scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
   std::vector<float> normed, qkv, q_head, k_head, v_head, scores, attn_concat, attn_out, tmp;
-  for (int li = 0; li < kWemmVisionDepth; ++li) {
+  for (int li = 0; li < depth; ++li) {
     const Impl::Block &w = s.blocks[static_cast<std::size_t>(li)];
-    normed = layer_norm(hidden.data(), S, kWemmVisionHidden, w.norm1_w.data(), w.norm1_b.data(), 1e-6f);
-    linear_forward(normed.data(), w.qkv_w.data(), w.qkv_b.data(), S, kWemmVisionHidden, qkv_dim, qkv);
+    normed = layer_norm(hidden.data(), S, H, w.norm1_w.data(), w.norm1_b.data(), 1e-6f);
+    linear_forward(normed.data(), w.qkv_w.data(), w.qkv_b.data(), S, H, qkv_dim, qkv);
     q_head.assign(static_cast<std::size_t>(heads) * S * head_dim, 0.0f);
     k_head.assign(q_head.size(), 0.0f);
     v_head.assign(q_head.size(), 0.0f);
@@ -1261,23 +1449,19 @@ bool WemmVisionTower::project_grid(int grid_t, int grid_h, int grid_w, int patch
         float *kd = k_head.data() + (static_cast<std::size_t>(h) * S + t) * head_dim;
         float *vd = v_head.data() + (static_cast<std::size_t>(h) * S + t) * head_dim;
         const float *qs = row + h * head_dim;
-        const float *ks = row + kWemmVisionHidden + h * head_dim;
-        const float *vs = row + 2 * kWemmVisionHidden + h * head_dim;
+        const float *ks = row + H + h * head_dim;
+        const float *vs = row + 2 * H + h * head_dim;
         for (int d = 0; d < head_dim; ++d) {
-          const float rot_q = d < 32 ? qs[d + 32] : qs[d - 32];
-          const float rot_k = d < 32 ? ks[d + 32] : ks[d - 32];
-          const float rot_sign = d < 32 ? -1.0f : 1.0f;
+          const float rot_q = d < half_head ? qs[d + half_head] : qs[d - half_head];
+          const float rot_k = d < half_head ? ks[d + half_head] : ks[d - half_head];
+          const float rot_sign = d < half_head ? -1.0f : 1.0f;
           qd[d] = qs[d] * c[d] + rot_sign * rot_q * sn[d];
           kd[d] = ks[d] * c[d] + rot_sign * rot_k * sn[d];
           vd[d] = vs[d];
         }
       }
     }
-    attn_concat.assign(static_cast<std::size_t>(S) * kWemmVisionHidden, 0.0f);
-    // Query-tiled bidirectional attention, bounded to one temporal slice
-    // (official cu_seqlens repeats grid_h*grid_w per temporal pair): each
-    // slice attends only over its own grid_h*grid_w patches. For images
-    // grid_t=1 and this is exactly the full S=grid_h*grid_w sequence.
+    attn_concat.assign(static_cast<std::size_t>(S) * H, 0.0f);
     constexpr int kQueryTile = 256;
     for (int slice = 0; slice < grid_t; ++slice) {
       const int s0 = slice * slice_patches;
@@ -1304,47 +1488,40 @@ bool WemmVisionTower::project_grid(int grid_t, int grid_h, int grid_w, int patch
             const float inv = static_cast<float>(1.0 / sum);
             for (int j = 0; j < slice_patches; ++j) row[j] *= inv;
           }
-          // Row stride of attn_concat [S, 768] is 768; columns for this head
-          // start at h * head_dim. Output rows continue at global row s0+q0.
           cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, qn, head_dim, slice_patches, 1.0f,
                       scores.data(), slice_patches, vh, head_dim, 0.0f,
-                      attn_concat.data() + static_cast<std::size_t>(s0 + q0) * kWemmVisionHidden +
+                      attn_concat.data() + static_cast<std::size_t>(s0 + q0) * H +
                           static_cast<std::size_t>(h) * head_dim,
-                      kWemmVisionHidden);
+                      H);
         }
       }
     }
-    linear_forward(attn_concat.data(), w.proj_w.data(), w.proj_b.data(), S, kWemmVisionHidden,
-                   kWemmVisionHidden, attn_out);
+    linear_forward(attn_concat.data(), w.proj_w.data(), w.proj_b.data(), S, H, H, attn_out);
     for (std::size_t i = 0; i < hidden.size(); ++i) hidden[i] += attn_out[i];
-    normed = layer_norm(hidden.data(), S, kWemmVisionHidden, w.norm2_w.data(), w.norm2_b.data(), 1e-6f);
-    linear_forward(normed.data(), w.fc1_w.data(), w.fc1_b.data(), S, kWemmVisionHidden,
-                   kWemmVisionIntermediate, tmp);
+    normed = layer_norm(hidden.data(), S, H, w.norm2_w.data(), w.norm2_b.data(), 1e-6f);
+    linear_forward(normed.data(), w.fc1_w.data(), w.fc1_b.data(), S, H, I, tmp);
     for (float &value : tmp) value = gelu_tanh(value);
-    linear_forward(tmp.data(), w.fc2_w.data(), w.fc2_b.data(), S, kWemmVisionIntermediate,
-                   kWemmVisionHidden, attn_out);
+    linear_forward(tmp.data(), w.fc2_w.data(), w.fc2_b.data(), S, I, H, attn_out);
     for (std::size_t i = 0; i < hidden.size(); ++i) hidden[i] += attn_out[i];
   }
   out_stats.blocks_ms = now_ms() - t0;
 
-  // 5. Spatial merger/projector: per-patch LayerNorm(768), 2x2 concatenation
-  // to 3072, linear 3072->3072 + exact erf GELU, linear 3072->1024.
+  // 5. Spatial merger/projector: per-patch LayerNorm(H), merge_unit concat
+  // to merged_dim, linear merged_dim->merged_dim + erf GELU, linear merged_dim->O.
   t0 = now_ms();
   const std::vector<float> normed_merge =
-      layer_norm(hidden.data(), S, kWemmVisionHidden, s.merger_norm_w.data(), s.merger_norm_b.data(), 1e-6f);
-  constexpr int kMergedDim = 4 * kWemmVisionHidden;
-  std::vector<float> merged(static_cast<std::size_t>(N) * kMergedDim);
-  for (int g = 0; g < N; ++g) {
-    for (int p = 0; p < 4; ++p) {
-      const float *src = normed_merge.data() + (static_cast<std::size_t>(g) * 4 + p) * kWemmVisionHidden;
-      std::copy(src, src + kWemmVisionHidden, merged.data() + static_cast<std::size_t>(g) * kMergedDim + p * kWemmVisionHidden);
+      layer_norm(hidden.data(), S, H, s.merger_norm_w.data(), s.merger_norm_b.data(), 1e-6f);
+  std::vector<float> merged(static_cast<std::size_t>(N) * merged_dim);
+  for (int blk = 0; blk < N; ++blk) {
+    for (int p = 0; p < merge_unit; ++p) {
+      const float *src = normed_merge.data() + (static_cast<std::size_t>(blk) * merge_unit + p) * H;
+      std::copy(src, src + H, merged.data() + static_cast<std::size_t>(blk) * merged_dim + p * H);
     }
   }
   std::vector<float> projected;
-  linear_forward(merged.data(), s.merger_fc1_w.data(), s.merger_fc1_b.data(), N, kMergedDim, kMergedDim, tmp);
+  linear_forward(merged.data(), s.merger_fc1_w.data(), s.merger_fc1_b.data(), N, merged_dim, merged_dim, tmp);
   for (float &value : tmp) value = gelu_erf(value);
-  linear_forward(tmp.data(), s.merger_fc2_w.data(), s.merger_fc2_b.data(), N, kMergedDim,
-                 kWemmVisionOutHidden, projected);
+  linear_forward(tmp.data(), s.merger_fc2_w.data(), s.merger_fc2_b.data(), N, merged_dim, O, projected);
   out_stats.merger_ms = now_ms() - t0;
   out_stats.forward_ms = now_ms() - total_start;
   out_stats.total_ms = out_stats.forward_ms;

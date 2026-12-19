@@ -27,6 +27,7 @@
 
 #include "coreml_cache.h"
 #include "gemma_vision_converter.h"
+#include "gemma_mlx_media.h"
 #include "json_dom.h"
 #include "metrics.h"
 #include "wemm_weights.h"
@@ -69,6 +70,11 @@ bool is_regular_nonempty(const fs::path &path) {
   return !ec && size > 0;
 }
 
+std::string read_small_text_file(const fs::path &path) {
+  std::ifstream in(path, std::ios::binary);
+  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
 bool validate_vision_package_dir(const fs::path &package, std::string *reason) {
   auto fail = [&](const std::string &message) {
     if (reason) *reason = message;
@@ -82,6 +88,29 @@ bool validate_vision_package_dir(const fs::path &package, std::string *reason) {
     if (!is_regular_nonempty(package / relative)) {
       return fail("vision package '" + package.string() + "' is missing or has empty '" + relative + "'");
     }
+  }
+  // T54c1: companion media packages share the same Core ML package manifest
+  // shape; identify the actual tower by the ML Program function markers in
+  // model.mlmodel so an audio/text package cannot be misread as vision.
+  try {
+    const Json manifest = Json::parse(read_small_text_file(package / "Manifest.json"));
+    if (!manifest.is_object()) {
+      return fail("vision package '" + package.string() + "' has a non-object Manifest.json");
+    }
+  } catch (const std::exception &exception) {
+    return fail("vision package '" + package.string() + "' has invalid Manifest.json: " + exception.what());
+  }
+  std::string model_bytes;
+  try {
+    model_bytes = read_small_text_file(package / "Data/com.apple.CoreML/model.mlmodel");
+  } catch (const std::exception &exception) {
+    return fail("cannot read vision package model.mlmodel '" + package.string() + "': " + exception.what());
+  }
+  if (model_bytes.find("vision_140") == std::string::npos ||
+      model_bytes.find("vision_280") == std::string::npos) {
+    return fail("vision package '" + package.string() +
+                "' model.mlmodel does not declare vision_140 and vision_280 functions (wrong or corrupted "
+                "companion media package; expected EmbeddingGemma2Vision.mlpackage)");
   }
   return true;
 }
@@ -101,11 +130,6 @@ bool validate_position_table(const fs::path &position, std::string *reason) {
     return false;
   }
   return true;
-}
-
-std::string read_small_text_file(const fs::path &path) {
-  std::ifstream in(path, std::ios::binary);
-  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
 // Validates a generated raw-safetensors vision bundle before it is reused as
@@ -535,48 +559,125 @@ bool resolve_gemma_vision_resources(const GemmaVisionOptions &options, GemmaVisi
   *out = GemmaVisionResources{};
   std::error_code ec;
   const fs::path model_dir(options.model_dir);
-  const fs::path auto_package = model_dir / kVisionPackageName;
-  const fs::path auto_position = model_dir / kPositionTableName;
+  // T54c1: a GGUF text pack is a regular file, so its companion media
+  // resources are auto-discovered in the containing directory. Directory
+  // model sources keep their existing behavior (search_dir == model_dir).
+  const fs::path search_dir = fs::is_regular_file(model_dir, ec) ? model_dir.parent_path() : model_dir;
+  const fs::path auto_package = search_dir / kVisionPackageName;
+  const fs::path auto_position = search_dir / kPositionTableName;
 
   if (!options.mmproj.empty()) {
     const fs::path input(options.mmproj);
-    fs::path package;
-    fs::path base;
+    bool audio_only_mmproj = false;
     if (fs::is_directory(input, ec)) {
-      if (fs::is_directory(input / kVisionPackageName, ec)) {
-        package = input / kVisionPackageName;
-        base = input;
+      if (!fs::is_directory(input / kVisionPackageName, ec)) {
+        const bool audio_package_dir =
+            input.filename() == "EmbeddingGemma2Audio.mlpackage" &&
+            fs::is_regular_file(input / "Data/com.apple.CoreML/model.mlmodel", ec);
+        const bool contains_audio_package =
+            fs::is_directory(input / "EmbeddingGemma2Audio.mlpackage", ec);
+        if (audio_package_dir || contains_audio_package) {
+          // An explicit --mmproj pointing at an audio-only package (or a media
+          // directory that only provides audio) is not a vision error; fall
+          // through to auto-discovery for vision and report honestly.
+          audio_only_mmproj = true;
+        }
+      }
+    } else {
+      const bool exists = fs::exists(input, ec);
+      if (error) {
+        *error = exists ? "--mmproj path '" + options.mmproj +
+                              "' is not a directory or EmbeddingGemma2Vision.mlpackage (expected a companion media "
+                              "package directory, not a plain file)"
+                        : "--mmproj path '" + options.mmproj + "' does not exist";
+      }
+      return false;
+    }
+    if (!audio_only_mmproj) {
+      fs::path package;
+      fs::path base;
+      if (fs::is_directory(input, ec)) {
+        if (fs::is_directory(input / kVisionPackageName, ec)) {
+          package = input / kVisionPackageName;
+          base = input;
+        } else {
+          package = input;
+          base = input.parent_path();
+        }
       } else {
         package = input;
         base = input.parent_path();
       }
-    } else {
-      if (error) *error = "--mmproj path '" + options.mmproj + "' does not exist";
-      return false;
+      std::string reason;
+      if (!validate_vision_package_dir(package, &reason)) {
+        if (error) *error = "--mmproj is invalid: " + reason;
+        return false;
+      }
+      fs::path position = base / kPositionTableName;
+      if (!validate_position_table(position, &reason)) {
+        if (validate_position_table(auto_position, &reason)) position = auto_position;
+      }
+      if (!validate_position_table(position, &reason)) {
+        if (error) *error = "--mmproj is missing a usable position_embeddings.f16: " + reason;
+        return false;
+      }
+      out->available = true;
+      out->package_path = package.string();
+      out->position_embeddings_path = position.string();
+      out->source = "explicit";
+      out->detail = "explicit --mmproj";
+      return true;
     }
-    std::string reason;
-    if (!validate_vision_package_dir(package, &reason)) {
-      if (error) *error = "--mmproj is invalid: " + reason;
-      return false;
-    }
-    fs::path position = base / kPositionTableName;
-    if (!validate_position_table(position, &reason)) {
-      if (validate_position_table(auto_position, &reason)) position = auto_position;
-    }
-    if (!validate_position_table(position, &reason)) {
-      if (error) *error = "--mmproj is missing a usable position_embeddings.f16: " + reason;
-      return false;
-    }
-    out->available = true;
-    out->package_path = package.string();
-    out->position_embeddings_path = position.string();
-    out->source = "explicit";
-    out->detail = "explicit --mmproj";
-    return true;
   }
 
   const bool package_present = fs::exists(auto_package, ec);
   const bool position_present = fs::exists(auto_position, ec);
+  if (options.mlx_source) {
+    GemmaMlxMediaInspection inspection;
+    std::string inspection_error;
+    if (!inspect_gemma_mlx_media(options.model_dir, &inspection, &inspection_error)) {
+      if (error) *error = "MLX vision source inspection failed: " + inspection_error;
+      return false;
+    }
+    if (package_present || position_present) {
+      std::string reason;
+      if (!validate_vision_package_dir(auto_package, &reason) || !validate_position_table(auto_position, &reason)) {
+        if (error) *error = "incomplete companion vision resources in MLX source directory: " + reason;
+        return false;
+      }
+      out->available = true;
+      out->package_path = auto_package.string();
+      out->position_embeddings_path = auto_position.string();
+      out->source = "auto";
+      out->detail = "auto-discovered companion vision package beside MLX model.safetensors";
+      return true;
+    }
+    if (inspection.vision.present) {
+      if (!inspection.vision.valid) {
+        if (error) *error = "MLX vision tower is invalid: " + inspection.vision.first_problem;
+        return false;
+      }
+      out->available = true;
+      out->needs_conversion = true;
+      out->source = "mlx-native";
+      out->detail = inspection.vision.detail;
+      out->source_dtype = inspection.vision.source_dtype;
+      out->quantized_modules = inspection.vision.quantized_modules;
+      out->high_precision_modules = inspection.vision.high_precision_modules;
+      if (!options.mlx_source_fingerprint.empty() && !options.cache_dir.empty()) {
+        const fs::path root =
+            fs::path(options.cache_dir) / "vision_generated_mlx" / options.mlx_source_fingerprint;
+        out->package_path = (root / kVisionPackageName).string();
+        out->position_embeddings_path = (root / kPositionTableName).string();
+      }
+      return true;
+    }
+    out->available = false;
+    out->source = "unavailable";
+    out->detail = "MLX source contains no vision_tower/embed_vision weights and no companion " +
+                  std::string(kVisionPackageName) + " + " + kPositionTableName;
+    return true;
+  }
   if (!package_present && !position_present) {
     if (options.raw_safetensors && looks_like_gemma_vision_safetensors_directory(options.model_dir)) {
       out->available = true;
@@ -593,6 +694,9 @@ bool resolve_gemma_vision_resources(const GemmaVisionOptions &options, GemmaVisi
     out->available = false;
     out->source = "unavailable";
     out->detail = "no " + std::string(kVisionPackageName) + " or " + kPositionTableName + " in model directory";
+    if (!options.mmproj.empty()) {
+      out->detail += " (explicit --mmproj provides no vision package; audio-only media directory)";
+    }
     if (options.raw_safetensors && looks_like_gemma_safetensors_directory(options.model_dir)) {
       std::string vision_error;
       validate_gemma_vision_safetensors_source(options.model_dir, &vision_error);
@@ -830,17 +934,24 @@ bool GemmaVisionTower::Impl::ensure_generated_locked(std::string *error) {
   auto elapsed_ms = [](Clock::time_point start) {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
   };
-  std::string fingerprint = options.raw_source_fingerprint;
+  std::string fingerprint = options.mlx_source ? options.mlx_source_fingerprint : options.raw_source_fingerprint;
   if (fingerprint.empty()) {
     CoreMlSourceFingerprint source_fingerprint;
     std::string fingerprint_error;
-    if (!compute_gemma_raw_source_fingerprint(options.model_dir, &source_fingerprint, &fingerprint_error)) {
-      return fail("cannot fingerprint read-only vision safetensors source: " + fingerprint_error);
+    const bool computed = options.mlx_source
+                              ? compute_gemma_mlx_source_fingerprint(options.model_dir, &source_fingerprint,
+                                                                     &fingerprint_error)
+                              : compute_gemma_raw_source_fingerprint(options.model_dir, &source_fingerprint,
+                                                                     &fingerprint_error);
+    if (!computed) {
+      return fail(std::string("cannot fingerprint read-only ") +
+                  (options.mlx_source ? "MLX multi-tower" : "vision safetensors") + " source: " + fingerprint_error);
     }
     fingerprint = source_fingerprint.sha256;
   }
-  if (fingerprint.empty()) return fail("vision raw safetensors source fingerprint is empty");
-  const fs::path generated_parent = fs::path(options.cache_dir) / "vision_generated";
+  if (fingerprint.empty()) return fail("vision source fingerprint is empty");
+  const fs::path generated_parent =
+      fs::path(options.cache_dir) / (options.mlx_source ? "vision_generated_mlx" : "vision_generated");
   const fs::path root = generated_parent / fingerprint;
   const fs::path final_package = root / kVisionPackageName;
   const fs::path final_position = root / kPositionTableName;
@@ -879,8 +990,9 @@ bool GemmaVisionTower::Impl::ensure_generated_locked(std::string *error) {
     apply_conversion_state();
     std::fprintf(stderr,
                  "%s: gemma vision native conversion: decision=cache-hit calls=0 raw_source_fingerprint=%s "
-                 "package=%s report=%s\n",
-                 "ghost-ane-embed", fingerprint.c_str(), final_package.string().c_str(), final_report.string().c_str());
+                 "package=%s report=%s%s\n",
+                 "ghost-ane-embed", fingerprint.c_str(), final_package.string().c_str(), final_report.string().c_str(),
+                 options.mlx_source ? " source_mode=mlx-multitower-directory" : "");
     return true;
   }
 
@@ -899,8 +1011,12 @@ bool GemmaVisionTower::Impl::ensure_generated_locked(std::string *error) {
   const auto convert_start = Clock::now();
   GemmaVisionConversionReport report;
   std::string convert_error;
-  if (!generate_gemma_vision_coreml_package(options.model_dir, staging.string(), fingerprint, &report,
-                                            &convert_error)) {
+  const bool converted =
+      options.mlx_source ? generate_gemma_mlx_vision_package(options.model_dir, staging.string(), fingerprint, &report,
+                                                             &convert_error)
+                         : generate_gemma_vision_coreml_package(options.model_dir, staging.string(), fingerprint,
+                                                               &report, &convert_error);
+  if (!converted) {
     std::error_code cleanup_ec;
     fs::remove_all(staging, cleanup_ec);
     return fail(convert_error);
@@ -950,7 +1066,7 @@ bool GemmaVisionTower::Impl::ensure_generated_locked(std::string *error) {
                "%s: gemma vision native conversion ready: decision=generated calls=1 raw_source_fingerprint=%s "
                "budgets=140,280 functions=2 layers=%d weight_tensors=%llu weight_elements=%llu overflow=%llu "
                "nonfinite=%llu max_abs=%.9g position_table_bytes=%llu ops=%zu blobs=%zu model_bytes=%llu "
-               "weight_bytes=%llu conversion_ms=%.3f package=%s report=%s\n",
+               "weight_bytes=%llu conversion_ms=%.3f package=%s report=%s%s\n",
                "ghost-ane-embed", fingerprint.c_str(), report.layers,
                static_cast<unsigned long long>(report.weights.weight_tensors),
                static_cast<unsigned long long>(report.weights.weight_elements),
@@ -959,7 +1075,12 @@ bool GemmaVisionTower::Impl::ensure_generated_locked(std::string *error) {
                static_cast<unsigned long long>(report.position_table_bytes), report.operation_count,
                report.weight_blob_count, static_cast<unsigned long long>(report.model_bytes),
                static_cast<unsigned long long>(report.weight_bytes), convert_ms, final_package.string().c_str(),
-               final_report.string().c_str());
+               final_report.string().c_str(),
+               options.mlx_source
+                   ? (" source_mode=" + report.source_mode + " source_dtype=" + report.source_dtype +
+                      " quantized_modules=" + std::to_string(report.quantized_modules) +
+                      " high_precision_modules=" + std::to_string(report.high_precision_modules)).c_str()
+                   : "");
   return true;
 }
 

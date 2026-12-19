@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "json_dom.h"
+#include "gemma_mlx_converter.h"
 #include "mlprogram_writer.h"
 #include "wemm_weights.h"
 
@@ -376,6 +377,77 @@ class SafetensorsAudioWeightProvider final : public GemmaAudioWeightProvider {
   const SafetensorsFile &file_;
 };
 
+// T54c2: MLX multi-tower audio weight provider. Planned quantized linear
+// weights are dequantized by the shared MLX decoders; remaining high-precision
+// tensors are decoded directly. Relative-key and per-dimension tensors that
+// the graph requests as float arrays use the same reader.
+class MlxAudioWeightProvider final : public GemmaAudioWeightProvider {
+ public:
+  MlxAudioWeightProvider(const SafetensorsFile &file, const GemmaMlxQuantizationPlan &plan)
+      : file_(file), plan_(plan) {}
+
+  bool tensor(const std::string &name, const std::vector<std::int64_t> &shape, GemmaAudioWeightTensor *out,
+              GemmaWeightStats *stats, std::string *error) const override {
+    if (out == nullptr) return false;
+    out->bits.clear();
+    out->placeholder = false;
+    return gemma_mlx_read_tensor_fp16(file_, plan_, name, shape, &out->bits, stats, error);
+  }
+
+  bool scalar(const std::string &name, float *out, std::string *error) const override {
+    try {
+      if (!file_.contains(name)) {
+        if (error != nullptr) *error = "missing audio scalar tensor '" + name + "'";
+        return false;
+      }
+      const std::vector<std::int64_t> shape = file_.info(name).shape;
+      std::vector<float> values;
+      if (!gemma_mlx_read_tensor_fp32(file_, plan_, name, shape, &values, error)) return false;
+      if (values.size() != 1) {
+        if (error != nullptr) *error = "audio scalar '" + name + "' is not a scalar tensor";
+        return false;
+      }
+      *out = values[0];
+      return true;
+    } catch (const std::exception &e) {
+      if (error != nullptr) *error = "audio scalar '" + name + "': " + e.what();
+      return false;
+    }
+  }
+
+  bool floats(const std::string &name, std::vector<float> *out, std::string *error) const override {
+    static const std::string kRelativeSuffix = ".self_attn.relative_k_proj.weight";
+    static const std::string kPerDimSuffix = ".per_dim_scale";
+    static const std::string kWeightSuffix = ".weight";
+    try {
+      std::vector<std::int64_t> shape;
+      if (name.size() > kRelativeSuffix.size() &&
+          name.compare(name.size() - kRelativeSuffix.size(), kRelativeSuffix.size(), kRelativeSuffix) == 0) {
+        shape = {kHidden, kHidden};
+      } else if (name.size() > kPerDimSuffix.size() &&
+                 name.compare(name.size() - kPerDimSuffix.size(), kPerDimSuffix.size(), kPerDimSuffix) == 0) {
+        shape = {kHeadDim};
+      } else if (file_.contains(name) &&
+                 (name.size() < kWeightSuffix.size() ||
+                  name.compare(name.size() - kWeightSuffix.size(), kWeightSuffix.size(), kWeightSuffix) != 0)) {
+        shape = file_.info(name).shape;
+      } else {
+        if (error != nullptr) *error = "audio float tensor '" + name + "' has an unsupported name or shape";
+        return false;
+      }
+      if (!gemma_mlx_read_tensor_fp32(file_, plan_, name, shape, out, error)) return false;
+      return true;
+    } catch (const std::exception &e) {
+      if (error != nullptr) *error = "audio tensor '" + name + "': " + e.what();
+      return false;
+    }
+  }
+
+ private:
+  const SafetensorsFile &file_;
+  const GemmaMlxQuantizationPlan &plan_;
+};
+
 }  // namespace
 
 std::vector<GemmaAudioTensorSpec> gemma_audio_required_tensor_specs() {
@@ -505,6 +577,53 @@ bool looks_like_gemma_audio_safetensors_directory(const std::string &model_dir) 
   std::string error;
   return inspect_gemma_audio_safetensors_weights(model_dir, &report, &error) == GemmaAudioWeightInspection::kPresent &&
          error.empty();
+}
+
+bool validate_gemma_audio_mlx_source(const std::string &model_dir, const GemmaMlxQuantizationPlan &plan,
+                                     std::string *error) {
+  try {
+    if (!plan.audio_tower.present) {
+      throw std::runtime_error("model.safetensors contains no audio_tower/embed_audio tensors");
+    }
+    const std::string config_path = model_dir + "/config.json";
+    const std::string weights_path = model_dir + "/model.safetensors";
+    if (!regular_file(config_path)) throw std::runtime_error("missing '" + config_path + "'");
+    const Json config = Json::parse(read_text_file(config_path));
+    const std::string &model_type = member_string(config, "model_type", "config");
+    if (model_type != "embedding_gemma2") {
+      throw std::runtime_error("config.json model_type '" + model_type + "' is not embedding_gemma2");
+    }
+    const Json *audio = config.find("audio_config");
+    if (audio == nullptr || !audio->is_object()) {
+      throw std::runtime_error("config.json declares no audio_config");
+    }
+    const int hidden = member_int(*audio, "hidden_size", "audio_config");
+    const int layers = member_int(*audio, "num_hidden_layers", "audio_config");
+    if (hidden != kHidden || layers != kLayers) {
+      throw std::runtime_error("audio_config mismatch: hidden_size=" + std::to_string(hidden) +
+                               " num_hidden_layers=" + std::to_string(layers) + " (audio_512 requires 1024/12)");
+    }
+    if (!regular_file(weights_path)) throw std::runtime_error("missing '" + weights_path + "'");
+    const SafetensorsFile file = SafetensorsFile::open_readonly(weights_path);
+    for (const GemmaAudioTensorSpec &spec : gemma_audio_required_tensor_specs()) {
+      std::string effective_dtype;
+      std::string describe_error;
+      if (!gemma_mlx_describe_tensor(file, plan, spec.name, spec.shape, &effective_dtype, &describe_error)) {
+        throw std::runtime_error(describe_error);
+      }
+    }
+    std::string value_error;
+    if (!gemma_mlx_validate_media_quantization_values(file, plan, false, &value_error)) {
+      throw std::runtime_error(value_error);
+    }
+    if (error != nullptr) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    if (error != nullptr) {
+      *error = "invalid EmbeddingGemma 2 MLX audio source: " + std::string(e.what());
+    }
+    return false;
+  }
 }
 
 bool build_gemma_audio_mlprogram(const GemmaAudioWeightProvider &weights, int bucket_tokens,
@@ -728,25 +847,21 @@ bool build_gemma_audio_mlprogram(const GemmaAudioWeightProvider &weights, int bu
   }
 }
 
-bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std::string &output_dir,
-                                         int bucket_tokens, GemmaAudioConversionReport *report_out,
-                                         std::string *error) {
+namespace {
+
+bool generate_gemma_audio_package_from_provider(const GemmaAudioWeightProvider &provider,
+                                                const std::string &model_dir, const std::string &output_dir,
+                                                int bucket_tokens, const std::string &source_mode,
+                                                const std::string &source_dtype,
+                                                const std::string &tower_source_dtype,
+                                                std::size_t quantized_modules,
+                                                std::size_t high_precision_modules,
+                                                GemmaAudioConversionReport *report_out, std::string *error) {
   try {
     if (bucket_tokens <= 0 || bucket_tokens % 32 != 0) {
       throw std::runtime_error("audio bucket tokens must be a positive multiple of 32");
     }
-    GemmaAudioWeightReport inspection;
-    std::string inspection_error;
-    const GemmaAudioWeightInspection state =
-        inspect_gemma_audio_safetensors_weights(model_dir, &inspection, &inspection_error);
-    if (state != GemmaAudioWeightInspection::kPresent) {
-      throw std::runtime_error(inspection.first_problem.empty() ?
-                                   (inspection_error.empty() ? "source has no convertible audio weights" : inspection_error)
-                                   : inspection.first_problem);
-    }
     const std::string safetensors_path = model_dir + "/model.safetensors";
-    const SafetensorsFile file = SafetensorsFile::open_readonly(safetensors_path);
-    const SafetensorsAudioWeightProvider provider(file);
     GemmaAudioProgramBuild build;
     std::string build_error;
     if (!build_gemma_audio_mlprogram(provider, bucket_tokens, &build, &build_error)) {
@@ -767,6 +882,10 @@ bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std
     report.weight_sha256 = sha256_bytes(build.weight_bytes);
     report.source_safetensors_sha256 = sha256_file(safetensors_path);
     report.source_config_sha256 = sha256_file(model_dir + "/config.json");
+    report.source_mode = source_mode;
+    report.source_dtype = source_dtype;
+    report.quantized_modules = quantized_modules;
+    report.high_precision_modules = high_precision_modules;
 
     const fs::path output(output_dir);
     const fs::path package = output / kGemmaAudioPackageName;
@@ -809,6 +928,17 @@ bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std
     doc.set("source_directory_is_read_only", Json(true));
     doc.set("source_safetensors_sha256", Json(report.source_safetensors_sha256));
     doc.set("source_config_sha256", Json(report.source_config_sha256));
+    if (!tower_source_dtype.empty()) {
+      doc.set("source_mode", Json(source_mode));
+      doc.set("source_dtype", Json(source_dtype));
+      Json multitower = Json::object();
+      multitower.set("tower", Json("audio"));
+      multitower.set("source", Json("same_mlx_model_safetensors"));
+      multitower.set("tower_source_dtype", Json(tower_source_dtype));
+      multitower.set("quantized_modules", Json(static_cast<long long>(quantized_modules)));
+      multitower.set("high_precision_modules", Json(static_cast<long long>(high_precision_modules)));
+      doc.set("multitower", std::move(multitower));
+    }
     Json weights = Json::object();
     weights.set("tensors", Json(static_cast<long long>(report.weights.weight_tensors)));
     weights.set("elements", Json(static_cast<long long>(report.weights.weight_elements)));
@@ -830,6 +960,57 @@ bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std
     if (report_out != nullptr) *report_out = report;
     if (error != nullptr) error->clear();
     return true;
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = std::string("Gemma audio conversion failed: ") + e.what();
+    return false;
+  }
+}
+
+}  // namespace
+
+bool generate_gemma_audio_coreml_package(const std::string &model_dir, const std::string &output_dir,
+                                         int bucket_tokens, GemmaAudioConversionReport *report_out,
+                                         std::string *error) {
+  try {
+    if (bucket_tokens <= 0 || bucket_tokens % 32 != 0) {
+      throw std::runtime_error("audio bucket tokens must be a positive multiple of 32");
+    }
+    GemmaAudioWeightReport inspection;
+    std::string inspection_error;
+    const GemmaAudioWeightInspection state =
+        inspect_gemma_audio_safetensors_weights(model_dir, &inspection, &inspection_error);
+    if (state != GemmaAudioWeightInspection::kPresent) {
+      throw std::runtime_error(inspection.first_problem.empty() ?
+                                   (inspection_error.empty() ? "source has no convertible audio weights" : inspection_error)
+                                   : inspection.first_problem);
+    }
+    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    const SafetensorsAudioWeightProvider provider(file);
+    return generate_gemma_audio_package_from_provider(provider, model_dir, output_dir, bucket_tokens,
+                                                      "safetensors-directory", "", "", 0, 0, report_out, error);
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = std::string("Gemma audio conversion failed: ") + e.what();
+    return false;
+  }
+}
+
+bool generate_gemma_audio_mlx_coreml_package(const std::string &model_dir, const GemmaMlxQuantizationPlan &plan,
+                                             const std::string &output_dir, int bucket_tokens,
+                                             GemmaAudioConversionReport *report_out, std::string *error) {
+  try {
+    if (bucket_tokens <= 0 || bucket_tokens % 32 != 0) {
+      throw std::runtime_error("audio bucket tokens must be a positive multiple of 32");
+    }
+    std::string validation_error;
+    if (!validate_gemma_audio_mlx_source(model_dir, plan, &validation_error)) {
+      throw std::runtime_error(validation_error);
+    }
+    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    const MlxAudioWeightProvider provider(file, plan);
+    return generate_gemma_audio_package_from_provider(
+        provider, model_dir, output_dir, bucket_tokens, "mlx-multitower-directory", plan.audio_tower.source_dtype,
+        plan.audio_tower.source_dtype, plan.audio_tower.quantized_modules(), plan.audio_tower.high_precision_modules(),
+        report_out, error);
   } catch (const std::exception &e) {
     if (error != nullptr) *error = std::string("Gemma audio conversion failed: ") + e.what();
     return false;

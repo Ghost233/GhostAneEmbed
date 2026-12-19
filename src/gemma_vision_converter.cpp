@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "coreml_cache.h"
+#include "gemma_mlx_converter.h"
 #include "json_dom.h"
 #include "mlprogram_writer.h"
 #include "wemm_weights.h"
@@ -205,6 +206,59 @@ Json load_vision_architecture(const std::string &model_dir) {
   return config;
 }
 
+// Shared position-table extraction for raw safetensors and MLX multi-tower
+// vision sources: first 1024 rows of each axis -> FP16 IEEE RNE bits.
+bool extract_vision_position_table_fp16(const SafetensorsFile &file, bool allow_f16,
+                                        const std::vector<std::int64_t> &expected_shape,
+                                        std::vector<std::uint16_t> *bits, std::string *error) {
+  try {
+    if (expected_shape != std::vector<std::int64_t>({2, kPosRows, kHidden})) {
+      throw std::runtime_error("position table expected shape must be [2,10240,768]");
+    }
+    if (!file.contains(kPositionTensor)) {
+      throw std::runtime_error("model.safetensors is missing vision tensor '" + std::string(kPositionTensor) + "'");
+    }
+    const SafetensorInfo info = file.info(kPositionTensor);
+    const bool supported = info.dtype == "BF16" || info.dtype == "F32" || (allow_f16 && info.dtype == "F16");
+    if (!supported) {
+      throw std::runtime_error("tensor '" + std::string(kPositionTensor) + "' has unsupported dtype '" + info.dtype +
+                               "' (expected " + (allow_f16 ? "BF16, F32 or F16" : "BF16 or F32") + ")");
+    }
+    if (info.shape != expected_shape) {
+      throw std::runtime_error("tensor '" + std::string(kPositionTensor) + "' shape mismatch: found " +
+                               shape_string(info.shape) + ", expected " + shape_string(expected_shape));
+    }
+    const std::vector<float> values = file.to_float32(kPositionTensor);
+    if (values.size() != static_cast<std::size_t>(2 * kPosRows * kHidden)) {
+      throw std::runtime_error("position table decoded element count mismatch");
+    }
+    bits->clear();
+    bits->reserve(static_cast<std::size_t>(2 * kTableRows * kHidden));
+    for (int axis = 0; axis < 2; ++axis) {
+      for (int row = 0; row < kTableRows; ++row) {
+        const std::size_t base = (static_cast<std::size_t>(axis) * kPosRows + row) * kHidden;
+        for (int k = 0; k < kHidden; ++k) {
+          const float value = values[base + static_cast<std::size_t>(k)];
+          if (!std::isfinite(value)) {
+            throw std::runtime_error("tensor '" + std::string(kPositionTensor) +
+                                     "' contains a non-finite value in the retained position table rows");
+          }
+          const std::uint16_t converted = float32_to_float16_bits(value);
+          if ((converted & 0x7c00u) == 0x7c00u) {
+            throw std::runtime_error("tensor '" + std::string(kPositionTensor) +
+                                     "' contains a value that overflows FP16 in the retained position table rows");
+          }
+          bits->push_back(converted);
+        }
+      }
+    }
+    return true;
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = e.what();
+    return false;
+  }
+}
+
 class SafetensorsVisionSource final : public GemmaVisionTensorSource {
  public:
   explicit SafetensorsVisionSource(const SafetensorsFile &file) : file_(file) {}
@@ -216,52 +270,35 @@ class SafetensorsVisionSource final : public GemmaVisionTensorSource {
 
   bool read_position_table_fp16(const std::vector<std::int64_t> &expected_shape,
                                 std::vector<std::uint16_t> *bits, std::string *error) const override {
-    try {
-      if (expected_shape != std::vector<std::int64_t>({2, kPosRows, kHidden})) {
-        throw std::runtime_error("position table expected shape must be [2,10240,768]");
-      }
-      const SafetensorInfo info = file_.info(kPositionTensor);
-      if (info.dtype != "BF16" && info.dtype != "F32") {
-        throw std::runtime_error("tensor '" + std::string(kPositionTensor) + "' has unsupported dtype '" + info.dtype +
-                                 "' (expected BF16 or F32)");
-      }
-      if (info.shape != expected_shape) {
-        throw std::runtime_error("tensor '" + std::string(kPositionTensor) + "' shape mismatch: found " +
-                                 shape_string(info.shape) + ", expected " + shape_string(expected_shape));
-      }
-      const std::vector<float> values = file_.to_float32(kPositionTensor);
-      if (values.size() != static_cast<std::size_t>(2 * kPosRows * kHidden)) {
-        throw std::runtime_error("position table decoded element count mismatch");
-      }
-      bits->clear();
-      bits->reserve(static_cast<std::size_t>(2 * kTableRows * kHidden));
-      for (int axis = 0; axis < 2; ++axis) {
-        for (int row = 0; row < kTableRows; ++row) {
-          const std::size_t base = (static_cast<std::size_t>(axis) * kPosRows + row) * kHidden;
-          for (int k = 0; k < kHidden; ++k) {
-            const float value = values[base + static_cast<std::size_t>(k)];
-            if (!std::isfinite(value)) {
-              throw std::runtime_error("tensor '" + std::string(kPositionTensor) +
-                                       "' contains a non-finite value in the retained position table rows");
-            }
-            const std::uint16_t converted = float32_to_float16_bits(value);
-            if ((converted & 0x7c00u) == 0x7c00u) {
-              throw std::runtime_error("tensor '" + std::string(kPositionTensor) +
-                                       "' contains a value that overflows FP16 in the retained position table rows");
-            }
-            bits->push_back(converted);
-          }
-        }
-      }
-      return true;
-    } catch (const std::exception &e) {
-      if (error != nullptr) *error = e.what();
-      return false;
-    }
+    return extract_vision_position_table_fp16(file_, false, expected_shape, bits, error);
   }
 
  private:
   const SafetensorsFile &file_;
+};
+
+// T54c2: MLX multi-tower vision tensor source. Planned quantized linear
+// weights are dequantized on CPU by the shared MLX decoders (affine/MXFP/
+// NVFP4); remaining high-precision tensors are read directly. The position
+// embedding table is always high precision.
+class MlxVisionTensorSource final : public GemmaVisionTensorSource {
+ public:
+  MlxVisionTensorSource(const SafetensorsFile &file, const GemmaMlxQuantizationPlan &plan)
+      : file_(file), plan_(plan) {}
+
+  bool read_fp16(const std::string &name, const std::vector<std::int64_t> &expected_shape,
+                 std::vector<std::uint16_t> *bits, GemmaWeightStats *stats, std::string *error) const override {
+    return gemma_mlx_read_tensor_fp16(file_, plan_, name, expected_shape, bits, stats, error);
+  }
+
+  bool read_position_table_fp16(const std::vector<std::int64_t> &expected_shape,
+                                std::vector<std::uint16_t> *bits, std::string *error) const override {
+    return extract_vision_position_table_fp16(file_, true, expected_shape, bits, error);
+  }
+
+ private:
+  const SafetensorsFile &file_;
+  const GemmaMlxQuantizationPlan &plan_;
 };
 
 // Owns the shared weight blobs so both functions reference identical blobs.
@@ -721,6 +758,55 @@ bool looks_like_gemma_vision_safetensors_directory(const std::string &model_dir)
   return validate_gemma_vision_safetensors_source(model_dir, nullptr);
 }
 
+bool validate_gemma_vision_mlx_source(const std::string &model_dir, const GemmaMlxQuantizationPlan &plan,
+                                      std::string *error) {
+  try {
+    if (!plan.vision_tower.present) {
+      throw std::runtime_error("model.safetensors contains no vision_tower/embed_vision tensors");
+    }
+    load_vision_architecture(model_dir);
+    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    for (const VisionTensorSpec &spec : vision_tensor_inventory()) {
+      std::string effective_dtype;
+      std::string describe_error;
+      if (!gemma_mlx_describe_tensor(file, plan, spec.name, spec.shape, &effective_dtype, &describe_error)) {
+        throw std::runtime_error(describe_error);
+      }
+    }
+    std::string value_error;
+    if (!gemma_mlx_validate_media_quantization_values(file, plan, true, &value_error)) {
+      throw std::runtime_error(value_error);
+    }
+    if (!file.contains(kPositionTensor)) {
+      throw std::runtime_error("model.safetensors is missing vision tensor '" + std::string(kPositionTensor) + "'");
+    }
+    const SafetensorInfo &position = file.info(kPositionTensor);
+    if (position.dtype != "BF16" && position.dtype != "F32" && position.dtype != "F16") {
+      throw std::runtime_error("vision tensor '" + std::string(kPositionTensor) + "' has unsupported dtype '" +
+                               position.dtype + "' (expected BF16, F32 or F16)");
+    }
+    if (position.shape != std::vector<std::int64_t>({2, kPosRows, kHidden})) {
+      throw std::runtime_error("vision tensor '" + std::string(kPositionTensor) + "' shape mismatch: found " +
+                               shape_string(position.shape) + ", expected [2,10240,768]");
+    }
+    if (error != nullptr) error->clear();
+    return true;
+  } catch (const std::exception &e) {
+    if (error != nullptr) {
+      *error = "invalid EmbeddingGemma 2 MLX vision source: " + std::string(e.what());
+    }
+    return false;
+  }
+}
+
+std::vector<GemmaVisionTensorSpec> gemma_vision_required_tensor_specs() {
+  std::vector<GemmaVisionTensorSpec> out;
+  for (const VisionTensorSpec &spec : vision_tensor_inventory()) {
+    out.push_back(GemmaVisionTensorSpec{spec.name, spec.shape});
+  }
+  return out;
+}
+
 bool build_gemma_vision_model_from_source(const GemmaVisionTensorSource &source, std::string *model_bytes,
                                           std::string *weight_bytes,
                                           std::vector<std::uint8_t> *position_table_bytes,
@@ -735,16 +821,18 @@ bool build_gemma_vision_model_from_source(const GemmaVisionTensorSource &source,
   }
 }
 
-bool generate_gemma_vision_coreml_package(const std::string &model_dir, const std::string &output_dir,
-                                          const std::string &raw_source_fingerprint,
-                                          GemmaVisionConversionReport *report_out, std::string *error) {
+namespace {
+
+bool generate_gemma_vision_package_from_source(const std::string &model_dir, const GemmaVisionTensorSource &source,
+                                               const std::string &output_dir,
+                                               const std::string &raw_source_fingerprint,
+                                               const std::string &source_mode,
+                                               const std::string &source_dtype_override,
+                                               const std::string &tower_source_dtype,
+                                               std::size_t quantized_modules,
+                                               std::size_t high_precision_modules,
+                                               GemmaVisionConversionReport *report_out, std::string *error) {
   try {
-    std::string validation_error;
-    if (!validate_gemma_vision_safetensors_source(model_dir, &validation_error)) {
-      throw std::runtime_error(validation_error);
-    }
-    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
-    const SafetensorsVisionSource source(file);
     std::string model_bytes;
     std::string weight_bytes;
     std::vector<std::uint8_t> position_bytes;
@@ -798,12 +886,30 @@ bool generate_gemma_vision_coreml_package(const std::string &model_dir, const st
     write_bytes_file((output / kGemmaVisionConvPositionName).string(),
                      std::string(reinterpret_cast<const char *>(position_bytes.data()), position_bytes.size()));
 
+    const std::string effective_source_dtype =
+        source_dtype_override.empty()
+            ? (report.weights.f32_tensors == 0 ? "bf16-safetensors" : "bf16-f32-safetensors")
+            : source_dtype_override;
+    report.source_mode = source_mode;
+    report.source_dtype = effective_source_dtype;
+    report.quantized_modules = quantized_modules;
+    report.high_precision_modules = high_precision_modules;
+
     Json doc = Json::object();
     doc.set("format", Json(kGemmaVisionConvReportFormat));
     doc.set("model_name", Json("embeddinggemma-2"));
     doc.set("source_directory_is_read_only", Json(true));
-    doc.set("source_mode", Json("safetensors-directory"));
-    doc.set("source_dtype", Json(report.weights.f32_tensors == 0 ? "bf16-safetensors" : "bf16-f32-safetensors"));
+    doc.set("source_mode", Json(source_mode));
+    doc.set("source_dtype", Json(effective_source_dtype));
+    if (!tower_source_dtype.empty()) {
+      Json multitower = Json::object();
+      multitower.set("tower", Json("vision"));
+      multitower.set("source", Json("same_mlx_model_safetensors"));
+      multitower.set("tower_source_dtype", Json(tower_source_dtype));
+      multitower.set("quantized_modules", Json(static_cast<long long>(quantized_modules)));
+      multitower.set("high_precision_modules", Json(static_cast<long long>(high_precision_modules)));
+      doc.set("multitower", std::move(multitower));
+    }
     doc.set("raw_source_fingerprint", Json(report.raw_source_fingerprint));
     doc.set("source_safetensors_sha256", Json(report.source_safetensors_sha256));
     doc.set("source_config_sha256", Json(report.source_config_sha256));
@@ -889,6 +995,47 @@ bool generate_gemma_vision_coreml_package(const std::string &model_dir, const st
     if (report_out != nullptr) *report_out = std::move(report);
     if (error != nullptr) error->clear();
     return true;
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = std::string("Gemma vision conversion failed: ") + e.what();
+    return false;
+  }
+}
+
+}  // namespace
+
+bool generate_gemma_vision_coreml_package(const std::string &model_dir, const std::string &output_dir,
+                                          const std::string &raw_source_fingerprint,
+                                          GemmaVisionConversionReport *report_out, std::string *error) {
+  try {
+    std::string validation_error;
+    if (!validate_gemma_vision_safetensors_source(model_dir, &validation_error)) {
+      throw std::runtime_error(validation_error);
+    }
+    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    const SafetensorsVisionSource source(file);
+    return generate_gemma_vision_package_from_source(model_dir, source, output_dir, raw_source_fingerprint,
+                                                     "safetensors-directory", "", "", 0, 0, report_out, error);
+  } catch (const std::exception &e) {
+    if (error != nullptr) *error = std::string("Gemma vision conversion failed: ") + e.what();
+    return false;
+  }
+}
+
+bool generate_gemma_vision_mlx_coreml_package(const std::string &model_dir, const GemmaMlxQuantizationPlan &plan,
+                                              const std::string &output_dir,
+                                              const std::string &raw_source_fingerprint,
+                                              GemmaVisionConversionReport *report_out, std::string *error) {
+  try {
+    std::string validation_error;
+    if (!validate_gemma_vision_mlx_source(model_dir, plan, &validation_error)) {
+      throw std::runtime_error(validation_error);
+    }
+    const SafetensorsFile file = SafetensorsFile::open_readonly(model_dir + "/model.safetensors");
+    const MlxVisionTensorSource source(file, plan);
+    return generate_gemma_vision_package_from_source(
+        model_dir, source, output_dir, raw_source_fingerprint, "mlx-multitower-directory",
+        plan.vision_tower.source_dtype, plan.vision_tower.source_dtype, plan.vision_tower.quantized_modules(),
+        plan.vision_tower.high_precision_modules(), report_out, error);
   } catch (const std::exception &e) {
     if (error != nullptr) *error = std::string("Gemma vision conversion failed: ") + e.what();
     return false;

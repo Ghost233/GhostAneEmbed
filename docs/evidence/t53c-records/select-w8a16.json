@@ -1,0 +1,81 @@
+{
+  "format": "GhostAneEmbed|quant-selection-records-v1",
+  "records": [
+    {
+      "backend": "gemma-coreml",
+      "model": "embeddinggemma-2",
+      "input_version": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+      "requested_quant": "fp16",
+      "effective_profile": "fp16",
+      "device": "Apple M5 Pro (Mac17,8; macOS 27.2.1; arm64; T29a/T30a/T31a measured)",
+      "accuracy": {
+        "min_cosine": 0.999984093537,
+        "reference": "official-pytorch-fp32",
+        "finite": true,
+        "l2_normalized": true,
+        "per_bucket_dimension_checked": true
+      },
+      "performance": {
+        "p50_latency_ms": 4.206,
+        "throughput_vectors_per_second": 265.615
+      }
+    },
+    {
+      "backend": "gemma-coreml",
+      "model": "embeddinggemma-2",
+      "input_version": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+      "requested_quant": "w8a16",
+      "effective_profile": "w8a16",
+      "device": "Apple M5 Pro (Mac17,8; macOS 27.2.1; arm64; T29a/T30a/T31a measured)",
+      "accuracy": {
+        "min_cosine": 0.999654203116,
+        "reference": "official-pytorch-fp32",
+        "finite": true,
+        "l2_normalized": true,
+        "per_bucket_dimension_checked": true
+      },
+      "performance": {
+        "p50_latency_ms": 3.986,
+        "throughput_vectors_per_second": 274.077
+      }
+    },
+    {
+      "backend": "gemma-coreml",
+      "model": "embeddinggemma-2",
+      "input_version": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+      "requested_quant": "w8a8",
+      "effective_profile": "w8a8",
+      "device": "Apple M5 Pro (Mac17,8; macOS 27.2.1; arm64; T29a/T30a/T31a measured)",
+      "accuracy": {
+        "min_cosine": 0.996606041,
+        "reference": "official-pytorch-fp32",
+        "finite": true,
+        "l2_normalized": true,
+        "per_bucket_dimension_checked": true
+      },
+      "performance": {
+        "p50_latency_ms": 4.49,
+        "throughput_vectors_per_second": 247.871
+      }
+    },
+    {
+      "backend": "gemma-coreml",
+      "model": "embeddinggemma-2",
+      "input_version": "6a18f9073dc9aa5d1cb4ed57a55d292bb14c252617761bd688b79fd89b680a80",
+      "requested_quant": "w4a16",
+      "effective_profile": "w4a16",
+      "device": "Apple M5 Pro (Mac17,8; synthetic rejection probe; not a hardware measurement)",
+      "accuracy": {
+        "min_cosine": 0.909289029189,
+        "reference": "official-pytorch-fp32",
+        "finite": true,
+        "l2_normalized": true,
+        "per_bucket_dimension_checked": true
+      },
+      "performance": {
+        "p50_latency_ms": 3.912,
+        "throughput_vectors_per_second": 293.39
+      }
+    }
+  ]
+}

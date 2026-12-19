@@ -1,7 +1,7 @@
 #pragma once
 
-// T29b/T30b/T31b: WeMM private-ANE prepared-weight cache identity for explicit
-// --ane-quant modes (original/fp16/w8a16/w8a8/w4a16), unit-testable without ANE.
+// T29b/T30b/T31b/T53d: WeMM private-ANE prepared-weight cache identity for
+// explicit and T53d auto-selected modes, unit-testable without ANE.
 
 #include <cstddef>
 #include <string>
@@ -12,7 +12,7 @@ namespace ghostane {
 
 struct WemmAnECacheSpec {
   AneQuantMode mode = AneQuantMode::kOriginal;
-  std::string requested_quant;   // original | fp16 | w8a16 | w8a8 | w4a16
+  std::string requested_quant;   // original | fp16 | auto | w8a16 | w8a8 | w4a16
   std::string cache_root_name;   // wemm-ane-fp16 | wemm-ane-w8a16 | wemm-ane-w8a8 | wemm-ane-w4a16
   std::string format_version;    // manifest/index/cache-key format identity
   std::string manifest_profile;  // ane-fp16 | ane-w8a16 | ane-w8a8 | ane-w4a16+cpu-fp32
@@ -26,16 +26,21 @@ struct WemmAnECacheSpec {
   std::string activation_calibration_id;
 };
 
-// Throws std::invalid_argument for unknown enum values.
-WemmAnECacheSpec wemm_ane_cache_spec(AneQuantMode mode);
+// Throws std::invalid_argument for unknown enum values/requested_quant.
+// requested_quant_override (optional) separates --ane-quant auto entries from
+// explicit modes while keeping the selected actual mode's cache format/root.
+WemmAnECacheSpec wemm_ane_cache_spec(AneQuantMode mode,
+                                    const std::string &requested_quant_override = "");
 
 std::string wemm_ane_cache_root(const std::string &cache_dir_option, AneQuantMode mode);
 // Original/fp16 keep the exact T28 identity string so existing cache entries
 // stay valid. W8A16/W8A8/W4A16 name their own cache format (W8A8 also calibration id).
 std::string wemm_ane_index_identity(const std::string &canonical_model_dir, AneQuantMode mode,
-                                    const std::string &source_dtype = "");
+                                    const std::string &source_dtype = "",
+                                    const std::string &requested_quant_override = "");
 std::string wemm_ane_index_path(const std::string &cache_dir_option, const std::string &canonical_model_dir,
-                                AneQuantMode mode, const std::string &source_dtype = "");
+                                AneQuantMode mode, const std::string &source_dtype = "",
+                                const std::string &requested_quant_override = "");
 std::string wemm_ane_cache_key(const WemmAnECacheSpec &spec, const std::string &config_sha256,
                                const std::string &weights_sha256, int bucket_tokens,
                                const std::string &source_dtype = "");

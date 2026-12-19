@@ -116,6 +116,11 @@ class EmbeddingBackend {
   // false the HTTP layer preserves the earlier single-image/single-audio
   // boundaries and rejects messages audio parts explicitly.
   virtual bool supports_interleaved_media() const { return false; }
+  // T54a1: true for backends that accept ordered audio content parts inside
+  // messages (single group or nested independent groups) even without the
+  // arbitrary multi-media interleaving contract above. Defaults to the
+  // interleaved capability so existing backends keep their current contract.
+  virtual bool supports_ordered_message_audio() const { return supports_interleaved_media(); }
   // Raw-string compatibility wrapper over embed_text_batch: converts each
   // string to a raw TextRequest with the homogeneous validated MRL width.
   virtual EmbedResultKind embed_raw_text_batch(const std::vector<std::string> &texts,

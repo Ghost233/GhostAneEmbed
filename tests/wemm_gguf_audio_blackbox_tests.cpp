@@ -133,9 +133,11 @@ Service spawn_service(const std::string &exe, const std::string &language_gguf, 
   const std::string home = work_dir + "/home-" + std::to_string(attempt); remove_tree(home); fs::create_directories(home);
   s.log_path = work_dir + "/service-" + std::to_string(attempt) + ".log";
   const std::string out_path = work_dir + "/service-" + std::to_string(attempt) + ".stdout";
+  // T54d: media towers are lazy by default; this T44b regression explicitly
+  // preloads the audio GGUF tower to keep its startup-loaded assertions.
   std::vector<std::string> args = {exe, "-m", language_gguf};
   if (!audio_gguf.empty()) { args.push_back("-mm"); args.push_back(audio_gguf); }
-  args.insert(args.end(), {"--host", "127.0.0.1", "--port", std::to_string(s.port), "--cache-dir", cache_dir});
+  args.insert(args.end(), {"--preload-all", "--host", "127.0.0.1", "--port", std::to_string(s.port), "--cache-dir", cache_dir});
   const pid_t pid = ::fork();
   if (pid < 0) { std::perror("fork"); std::exit(2); }
   if (pid == 0) {

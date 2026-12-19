@@ -13,8 +13,46 @@ namespace ghostane {
 
 class Json;
 
-// Validates the shared Whisper encoder + Q-Former geometry used by both the
-// read-only safetensors model directory and the T44b WeMM audio GGUF resource
+// Config-driven Whisper encoder + Q-Former + audio_proj geometry (defaults
+// match Omni-0.9B). Parsed from config.json audio_config so 0.9B, 3B, 5B, and
+// 9B checkpoints share one audio tower implementation.
+struct WemmAudioGeometry {
+  int encoder_layers = 12;
+  int d_model = 768;
+  int encoder_attention_heads = 12;
+  int encoder_ffn_dim = 3072;
+  int num_mel_bins = 80;
+  int max_source_positions = 1500;
+  double second_per_window = 0.2;
+  double second_stride = 0.2;
+  int qformer_layers = 2;
+  int qformer_hidden_size = 768;
+  int qformer_attention_heads = 12;
+  int qformer_intermediate_size = 3072;
+  int qformer_encoder_width = 768;
+  int qformer_query_length = 1;
+  int qformer_cross_attention_freq = 1;
+  int out_hidden_size = 1024;
+  double qformer_layer_norm_eps = 1e-12;
+
+  int whisper_head_dim() const { return encoder_attention_heads > 0 ? d_model / encoder_attention_heads : 0; }
+  int qformer_head_dim() const {
+    return qformer_attention_heads > 0 ? qformer_hidden_size / qformer_attention_heads : 0;
+  }
+  int mel_frames() const { return max_source_positions * 2; }
+  int window_frames() const;
+  int window_stride() const;
+  int tokens_per_chunk() const;
+  std::size_t weight_tensor_count() const {
+    return static_cast<std::size_t>(5 + encoder_layers * 15 + 2 + 1 + 2 + qformer_layers * 26 + 2);
+  }
+  std::size_t weight_bytes_fp32() const;
+};
+
+// Parses and validates arbitrary supported WeMM audio_config JSON (0.9B/3B/5B/9B).
+bool parse_wemm_audio_config_json(const Json &audio_config, WemmAudioGeometry *out, std::string *error);
+
+// Strict 0.9B validator used by the T44b WeMM audio GGUF resource contract
 // (wemm.audio.config JSON). Pure metadata check; no tensor payload is read.
 bool validate_wemm_audio_config_json(const Json &audio_config, std::string *error);
 
@@ -67,23 +105,30 @@ struct WemmAudioGroups {
 };
 
 // Official standalone audio grouping for one 16 kHz mono source. Mirrors
-// Qwen3VLOmniProcessor._build_audio_segment_groups with second_per_window=0.2,
-// sample_fps=0.2 and actual duration = sample_count / 16000.
+// Qwen3VLOmniProcessor._build_audio_segment_groups with configured
+// second_per_window/tokens_per_chunk, sample_fps=0.2 and actual duration.
+bool wemm_build_audio_groups(int sample_count, int chunks, double second_per_window,
+                             int tokens_per_chunk, WemmAudioGroups *out, std::string *error);
 bool wemm_build_audio_groups(int sample_count, int chunks, WemmAudioGroups *out, std::string *error);
 
 struct WemmAudioFeatures {
   int chunks = 0;
   int audio_tokens = 0;
   int sample_count = 0;
+  int mel_bins = kWemmAudioMelBins;
+  double second_per_window = kWemmAudioSecondsPerToken;
   double duration_seconds = 0.0;
-  // Official WhisperFeatureExtractor input_features: [chunks, 80, 3000]
+  // Official WhisperFeatureExtractor input_features: [chunks, mel_bins, 3000]
   // row-major FP32, each 30 s chunk zero-padded to 480000 samples.
   std::vector<float> input_features;
 };
 
 // Native Whisper log-mel feature extraction (16 kHz mono, n_fft=400, hop=160,
-// periodic Hann, reflect center padding, 80 Slaney mel filters, log10 with
-// max-8 floor and (x+4)/4 scaling) matching the official Torch feature path.
+// periodic Hann, reflect center padding, num_mel_bins Slaney mel filters, log10
+// with max-8 floor and (x+4)/4 scaling) matching the official Torch feature path.
+bool prepare_wemm_audio_features(const DecodedAudio &audio, int num_mel_bins,
+                                 double second_per_window, WemmAudioFeatures *out,
+                                 std::string *error);
 bool prepare_wemm_audio_features(const DecodedAudio &audio, WemmAudioFeatures *out, std::string *error);
 
 // Reads only the safetensors header and reports whether all required audio
@@ -144,7 +189,12 @@ struct WemmAudioLoadInfo {
   int whisper_layers = kWemmAudioWhisperLayers;
   int qformer_layers = kWemmAudioQFormerLayers;
   int hidden = kWemmAudioWhisperHidden;
+  int encoder_width = kWemmAudioWhisperHidden;
+  int qformer_hidden = kWemmAudioQFormerHidden;
   int out_hidden = kWemmAudioOutputHidden;
+  int mel_bins = kWemmAudioMelBins;
+  double second_per_window = kWemmAudioSecondsPerToken;
+  int tokens_per_chunk = kWemmAudioTokensPerChunk;
   std::size_t weight_tensors = 0;
   std::size_t weight_bytes_fp32 = 0;
   std::size_t peak_rss_bytes = 0;
@@ -168,20 +218,27 @@ class WemmAudioTower {
   // is read or implied.
   static std::shared_ptr<const WemmAudioTower> load_gguf(const std::string &audio_gguf_path,
                                                          std::string *error);
+  // T54d: validate config/resource identity without decoding any weights.
+  // The returned metadata has available=true, state="unloaded" and the known
+  // CPU FP32 inventory so lazy/idle tower states can be reported before load.
+  static bool probe(const std::string &model_dir, WemmAudioLoadInfo *info, std::string *error);
+  static bool probe_gguf(const std::string &audio_gguf_path, WemmAudioLoadInfo *info, std::string *error);
   ~WemmAudioTower();
 
   const WemmAudioLoadInfo &load_info() const;
+  const WemmAudioGeometry &geometry() const;
 
-  // Input features [chunks,80,3000] -> projected audio embeddings
-  // [chunks*150,1024] in official chunk/window order (ready for masked
-  // scatter over <|audio_pad|> tokens).
+  // Input features [chunks,mel_bins,3000] -> projected audio embeddings
+  // [chunks*tokens_per_chunk,out_hidden] in official chunk/window order (ready
+  // for masked scatter over <|audio_pad|> tokens).
   bool project(const WemmAudioFeatures &features, std::vector<float> *audio_embeds,
                WemmAudioStats *stats, std::string *error) const;
 
  private:
   WemmAudioTower();
   using AudioWeightReader = std::function<std::vector<float>(const std::string &, const std::vector<long long> &)>;
-  static std::shared_ptr<WemmAudioTower> build_from_reader(const AudioWeightReader &reader,
+  static std::shared_ptr<WemmAudioTower> build_from_reader(const WemmAudioGeometry &geom,
+                                                           const AudioWeightReader &reader,
                                                            std::string *error);
   struct Impl;
   std::unique_ptr<Impl> impl_;

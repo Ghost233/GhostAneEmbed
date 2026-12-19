@@ -1,0 +1,85 @@
+{
+  "task": "GhostAneEmbed #79 [T54b] Omni companion-resource combined validation",
+  "command": [
+    "./build/ghost-ane-embed",
+    "-m",
+    "/Volumes/外挂/cache/wemm-gguf/generated/language-BF16.gguf",
+    "-mm",
+    "/Volumes/外挂/cache/wemm-gguf-vision/mmproj.gguf",
+    "--audio-mmproj",
+    "/Volumes/外挂/cache/wemm-gguf-audio/audio.gguf",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "62364",
+    "--cache-dir",
+    "/Volumes/外挂/cache/ghostane-t54b-cache/evidence-bf16-20261219T072814Z"
+  ],
+  "pid": 41926,
+  "port": 62364,
+  "collected_at_utc": "2026-12-19T07:34:01.994754+00:00",
+  "ready_ms": 6717.58758299984,
+  "props_status": 200,
+  "modalities": [
+    "text",
+    "image",
+    "video",
+    "audio"
+  ],
+  "vision_source": {
+    "format": "gguf-mmproj",
+    "sha256": "849e9e10dc96d2a71e71efcc0a54fc63d6926e9a11dde028e6dff126b5eda925",
+    "file": "mmproj.gguf"
+  },
+  "audio_resource": {
+    "format": "gguf",
+    "source_dtype": "f16-gguf",
+    "sha256": "7fc0a6d5a8c1b11d533663dfa969526e0d77e8635e8245930310eb73124f54ab"
+  },
+  "weight_source_sha256": "25fc0c47eaa157b030cff1b879c5700d46085d038ef9384f71089909b0e22dd2",
+  "requests": [
+    {
+      "name": "image-square-only",
+      "status": 200,
+      "contains_embedding": true,
+      "wall_ms": 354.80566599289887
+    },
+    {
+      "name": "audio-tone-short-only",
+      "status": 200,
+      "contains_embedding": true,
+      "wall_ms": 2343.2996660121717
+    },
+    {
+      "name": "interleave-image-text-audio",
+      "status": 200,
+      "contains_embedding": true,
+      "wall_ms": 2639.26137497765
+    },
+    {
+      "name": "video-motion-tone-joint",
+      "status": 200,
+      "contains_embedding": true,
+      "wall_ms": 2529.8799170122948
+    },
+    {
+      "name": "video-chord-gradient-joint",
+      "status": 200,
+      "contains_embedding": true,
+      "wall_ms": 2465.1495830039494
+    }
+  ],
+  "ioreg_returncode": 0,
+  "ioreg_ghostane_lines": 96,
+  "ioreg_pid_lines": 96,
+  "ioreg_pid_creator": "pid 41926, ghost-ane-embed",
+  "ioreg_sample_lines": [
+    "  |     \"IOUserClientCreator\" = \"pid 41926, ghost-ane-embed\"",
+    "  |     \"IOUserClientCreator\" = \"pid 41926, ghost-ane-embed\"",
+    "  |     \"IOUserClientCreator\" = \"pid 41926, ghost-ane-embed\"",
+    "  |     \"IOUserClientCreator\" = \"pid 41926, ghost-ane-embed\""
+  ],
+  "h11_returncode": 0,
+  "h11_lines": 23,
+  "service_exit_code": 0
+}

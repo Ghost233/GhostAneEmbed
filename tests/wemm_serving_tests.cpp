@@ -1455,7 +1455,7 @@ void test_full_service(const std::string &exe, const std::string &model_dir, con
   const int status = stop_service(service);
   check(exited_ok(status), "omitted-flag service shuts down cleanly on SIGTERM (exit 0)");
   const std::string log = read_file(service.output_path);
-  check(has(log, "loading WeMM-Embedding-Omni-0.9B private ANE trunk"),
+  check(has(log, "loading WeMM-Embedding-Omni private ANE trunk"),
         "startup log records WeMM private ANE loading lifecycle");
   check(has(log, "wemm ANE trunk prepared: layers=24 (gdn=18 full_attention=6) kernels=96 profile=ane-fp16+cpu-fp32 "
                  "bucket=64 output_dim=1024"),

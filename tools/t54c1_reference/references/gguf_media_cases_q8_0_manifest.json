@@ -1,0 +1,266 @@
+{
+  "format": "gemma-t54c1-media-reference-manifest/1",
+  "generator": "tools/t54c1_reference/generate_reference.py",
+  "mode": "gguf",
+  "model": {
+    "id": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "license": "Apache-2.0"
+  },
+  "reference": {
+    "profile": "same-source-dequant-cpu-fp32",
+    "precision": "FP32 compute over GGUF weights independently dequantized to FP32; official FP32 vision/audio towers",
+    "torch": "2.14.1",
+    "transformers": "5.22.2",
+    "device": "cpu",
+    "sequence": "official AutoProcessor expands <|image|>/<|audio|> to begin marker + soft tokens + end marker with bos/eos",
+    "pooling": "mean over all real evaluated rows of last_hidden_state, then L2 normalize",
+    "mrl_rule": "keep the leading d dimensions of the pooled projected vector, then L2-normalize again",
+    "dimensions": [
+      128,
+      256,
+      512,
+      768
+    ],
+    "media_order": "vision cases then audio cases; each case is one independent single-sample request"
+  },
+  "source": {
+    "path": "/Volumes/外挂/cache/gemma-gguf/embeddinggemma-2-Q8_0.gguf",
+    "basename": "embeddinggemma-2-Q8_0.gguf",
+    "bytes": 309855520,
+    "sha256": "4e1661d3d692f2780816bea26b8975b43c68c2f739e4d0369616ae09cc25d833",
+    "gguf_version": 3,
+    "tensor_count": 413,
+    "kv_count": 48,
+    "alignment_bytes": 32,
+    "tensor_data_offset": 15790624,
+    "tensor_type_counts": {
+      "F32": 194,
+      "F16": 1,
+      "BF16": 0,
+      "Q8_0": 218
+    },
+    "q8_0_blocks": 8269824,
+    "q8_0_elements": 264634368
+  },
+  "cases_json": {
+    "path": "gguf_media_cases_q8_0.json",
+    "sha256": "bc5370761d58f9ba3b469e3280c3cc30e4b26aeffe842f1e77f03f577a872316",
+    "size": 1048389
+  },
+  "case_ids": [
+    {
+      "id": "image-png-gradient-only",
+      "modality": "image",
+      "token_count": 260,
+      "soft_tokens": 256
+    },
+    {
+      "id": "image-jpeg-landscape-only",
+      "modality": "image",
+      "token_count": 268,
+      "soft_tokens": 264
+    },
+    {
+      "id": "image-webp-shapes-only",
+      "modality": "image",
+      "token_count": 270,
+      "soft_tokens": 266
+    },
+    {
+      "id": "image-text-png-circle",
+      "modality": "image",
+      "token_count": 268,
+      "soft_tokens": 256
+    },
+    {
+      "id": "image-text-jpeg-landscape",
+      "modality": "image",
+      "token_count": 280,
+      "soft_tokens": 264
+    },
+    {
+      "id": "image-text-webp-shapes",
+      "modality": "image",
+      "token_count": 282,
+      "soft_tokens": 266
+    },
+    {
+      "id": "image-text-jpeg-explicit-placeholder",
+      "modality": "image",
+      "token_count": 280,
+      "soft_tokens": 264
+    },
+    {
+      "id": "audio-tone440-only",
+      "modality": "audio",
+      "token_count": 24,
+      "soft_tokens": 20
+    },
+    {
+      "id": "audio-chirp-only",
+      "modality": "audio",
+      "token_count": 17,
+      "soft_tokens": 13
+    },
+    {
+      "id": "audio-tone1k-text",
+      "modality": "audio",
+      "token_count": 54,
+      "soft_tokens": 40
+    },
+    {
+      "id": "audio-speech-only",
+      "modality": "audio",
+      "token_count": 71,
+      "soft_tokens": 67
+    },
+    {
+      "id": "audio-speech-text",
+      "modality": "audio",
+      "token_count": 80,
+      "soft_tokens": 67
+    },
+    {
+      "id": "audio-speech-explicit-placeholder",
+      "modality": "audio",
+      "token_count": 82,
+      "soft_tokens": 67
+    }
+  ],
+  "comparison": {
+    "image-png-gradient-only": {
+      "official_native_cosine": 0.9999656269771037,
+      "official_mrl_cosine": {
+        "128": 0.9999810069060848,
+        "256": 0.9999732282687523,
+        "512": 0.9999670651399563,
+        "768": 0.9999656269771037
+      },
+      "official_native_max_abs_diff": 0.0009633488953113556
+    },
+    "image-jpeg-landscape-only": {
+      "official_native_cosine": 0.9999532957803897,
+      "official_mrl_cosine": {
+        "128": 0.9999709736822686,
+        "256": 0.9999593404016757,
+        "512": 0.9999540477706965,
+        "768": 0.9999532957803897
+      },
+      "official_native_max_abs_diff": 0.0011391383595764637
+    },
+    "image-webp-shapes-only": {
+      "official_native_cosine": 0.9999607665845988,
+      "official_mrl_cosine": {
+        "128": 0.9999773510513399,
+        "256": 0.9999681381686842,
+        "512": 0.9999624016963717,
+        "768": 0.9999607665845988
+      },
+      "official_native_max_abs_diff": 0.0009379163384437561
+    },
+    "image-text-png-circle": {
+      "official_native_cosine": 0.9999427952361237,
+      "official_mrl_cosine": {
+        "128": 0.9999653621326362,
+        "256": 0.9999458413850321,
+        "512": 0.9999422451638404,
+        "768": 0.9999427952361237
+      },
+      "official_native_max_abs_diff": 0.0012741002428811044
+    },
+    "image-text-jpeg-landscape": {
+      "official_native_cosine": 0.9999483265186722,
+      "official_mrl_cosine": {
+        "128": 0.9999716278016406,
+        "256": 0.9999558520556847,
+        "512": 0.9999500037733344,
+        "768": 0.9999483265186722
+      },
+      "official_native_max_abs_diff": 0.0011377108749002218
+    },
+    "image-text-webp-shapes": {
+      "official_native_cosine": 0.9999392825870235,
+      "official_mrl_cosine": {
+        "128": 0.9999624661234567,
+        "256": 0.9999450126447949,
+        "512": 0.9999377656579744,
+        "768": 0.9999392825870235
+      },
+      "official_native_max_abs_diff": 0.001396367617417127
+    },
+    "image-text-jpeg-explicit-placeholder": {
+      "official_native_cosine": 0.9999379650276512,
+      "official_mrl_cosine": {
+        "128": 0.9999669540745736,
+        "256": 0.9999466246377684,
+        "512": 0.9999383857650369,
+        "768": 0.9999379650276512
+      },
+      "official_native_max_abs_diff": 0.001353805884718895
+    },
+    "audio-tone440-only": {
+      "official_native_cosine": 0.9998908202462272,
+      "official_mrl_cosine": {
+        "768": 0.9998908202462272
+      },
+      "official_native_max_abs_diff": 0.001757575199007988
+    },
+    "audio-chirp-only": {
+      "official_native_cosine": 0.9999295337658234,
+      "official_mrl_cosine": {
+        "768": 0.9999295337658234
+      },
+      "official_native_max_abs_diff": 0.00150383822619915
+    },
+    "audio-tone1k-text": {
+      "official_native_cosine": 0.9999477941942622,
+      "official_mrl_cosine": {
+        "768": 0.9999477941942622
+      },
+      "official_native_max_abs_diff": 0.001543831080198288
+    },
+    "audio-speech-only": {
+      "official_native_cosine": 0.9999579317415833,
+      "official_mrl_cosine": {
+        "768": 0.9999579317415833
+      },
+      "official_native_max_abs_diff": 0.0010775178670883179
+    },
+    "audio-speech-text": {
+      "official_native_cosine": 0.9999530731607602,
+      "official_mrl_cosine": {
+        "768": 0.9999530731607602
+      },
+      "official_native_max_abs_diff": 0.0012385696172714233
+    },
+    "audio-speech-explicit-placeholder": {
+      "official_native_cosine": 0.9999608028260343,
+      "official_mrl_cosine": {
+        "768": 0.9999608028260343
+      },
+      "official_native_max_abs_diff": 0.0012109261006116867
+    }
+  },
+  "timings_ms": {
+    "image-png-gradient-only": 1874.22,
+    "image-jpeg-landscape-only": 1509.79,
+    "image-webp-shapes-only": 1320.26,
+    "image-text-png-circle": 1207.98,
+    "image-text-jpeg-landscape": 1100.01,
+    "image-text-webp-shapes": 1088.88,
+    "image-text-jpeg-explicit-placeholder": 1416.14,
+    "audio-tone440-only": 2463.08,
+    "audio-chirp-only": 1529.39,
+    "audio-tone1k-text": 955.62,
+    "audio-speech-only": 921.81,
+    "audio-speech-text": 896.28,
+    "audio-speech-explicit-placeholder": 875.52
+  },
+  "total_seconds": 21.14,
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.12.14"
+  }
+}

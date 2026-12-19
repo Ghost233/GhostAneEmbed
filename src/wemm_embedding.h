@@ -13,11 +13,27 @@
 namespace ghostane {
 
 class WemmVisionTower;
+class MetricsRegistry;
 
 // Classifies and validates an explicit -mm/--mmproj GGUF companion resource
 // paired with a WeMM GGUF text pack: clip/mmproj -> kVision, wemm_audio -> kAudio.
 enum class WemmGgufMmprojKind { kInvalid, kVision, kAudio };
 WemmGgufMmprojKind classify_and_validate_wemm_mmproj(const std::string &path, std::string *error);
+
+// T54b: resolves the explicit WeMM GGUF companion resources before any ANE
+// work. A single -mm/--mmproj is auto-classified exactly as before (vision
+// clip mmproj -> vision tower, wemm_audio -> audio tower). --audio-mmproj
+// names the audio resource explicitly and may be paired with -mm/--mmproj
+// naming the vision clip mmproj so both towers mount on one text pack.
+// Duplicate audio resources, a vision mmproj passed as --audio-mmproj or any
+// unreadable/mismatched/corrupt resource is rejected with a diagnostic naming
+// the offending option and file.
+struct WemmGgufCompanions {
+  std::string vision_mmproj;
+  std::string audio_mmproj;
+};
+bool resolve_wemm_gguf_companions(const std::string &mmproj, const std::string &audio_mmproj,
+                                  WemmGgufCompanions *out, std::string *error);
 
 struct WemmEmbeddingOptions {
   std::string model_dir;
@@ -25,9 +41,15 @@ struct WemmEmbeddingOptions {
   // projection GGUF (wemm_audio) passed via -mm/--mmproj, valid only with a WeMM
   // GGUF language text pack. Empty keeps text-only GGUF behavior (modalities=[text]).
   std::string mmproj;
+  // T54b: optional explicit WeMM audio GGUF projection resource (audio.gguf,
+  // wemm_audio) paired with a WeMM GGUF text pack. Alone it is equivalent to
+  // mmproj=<audio.gguf>; with mmproj=<vision.gguf> both towers mount together.
+  std::string audio_mmproj;
   // Cache root for prepared WeMM weight blobs: <cache_dir>/wemm-ane-fp16 for
-  // original/fp16, <cache_dir>/wemm-ane-w8a16 for explicit w8a16 and
-  // <cache_dir>/wemm-ane-w8a8 for explicit w8a8 and <cache_dir>/wemm-ane-w4a16 for explicit w4a16.
+  // original/fp16/auto-fp16, <cache_dir>/wemm-ane-w8a16 for w8a16,
+  // <cache_dir>/wemm-ane-w8a8 for w8a8 and <cache_dir>/wemm-ane-w4a16 for w4a16
+  // (including T53d auto-selected profiles; auto has its own key/index under the
+  // actual mode root with requested_quant=auto).
   // Private ANE in-memory models are still compiled per process; the cache
   // removes BF16 source reads, widening/fusion and full-weight rehashing on a
   // validated warm hit.
@@ -46,6 +68,15 @@ struct WemmEmbeddingOptions {
   // chunks up to the model maximum; overlong input rejects by default.
   std::size_t ctx_size = 0;
   bool allow_truncate = false;
+  // T54d: media tower lifecycle policy. Default false keeps the vision/audio
+  // CPU towers unloaded until the first media request; true (--preload-all /
+  // --preload-modalities) prepares every available tower before readiness.
+  bool preload_all = false;
+  // T54d: idle-unload window in seconds for loaded WeMM media towers (0
+  // disables automatic release). The private-ANE text trunk stays resident.
+  int modality_idle_timeout_seconds = 0;
+  // Optional lifecycle observation sink (/metrics), nullptr for standalone use.
+  MetricsRegistry *metrics = nullptr;
 };
 
 struct WemmEmbeddingInfo {
@@ -82,6 +113,8 @@ struct WemmEmbeddingInfo {
   std::size_t vision_source_tensors = 0;
   std::vector<std::pair<std::string, std::size_t>> vision_tensor_type_counts;
   int vision_blocks = 0;
+  int vision_hidden = 0;
+  int vision_out_hidden = 0;
   std::size_t vision_weight_tensors = 0;
   std::size_t vision_weight_bytes_fp32 = 0;
   std::size_t vision_peak_rss_bytes = 0;
@@ -102,6 +135,9 @@ struct WemmEmbeddingInfo {
   std::size_t audio_resource_bytes = 0;
   int audio_whisper_layers = 0;
   int audio_qformer_layers = 0;
+  int audio_hidden = 0;
+  int audio_out_hidden = 0;
+  int audio_mel_bins = 0;
   std::size_t audio_weight_tensors = 0;
   std::size_t audio_weight_bytes_fp32 = 0;
   std::size_t audio_peak_rss_bytes = 0;
@@ -149,6 +185,9 @@ class WemmEmbeddingEngine final : public EmbeddingBackend {
 
   const std::string &model_name() const override;
   const ModelMetadata &metadata() const override;
+  // Thread-safe snapshot with live modality_towers / audio_resource.loaded
+  // state for /props, /v1/models and embeddings request validation.
+  ModelMetadata metadata_copy() const override;
   std::size_t embedding_dimension() const;
   EmbedResultKind embed_raw_text(const std::string &text, EmbeddingVector *out,
                                  std::string *error) const override;
