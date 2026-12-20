@@ -10,11 +10,21 @@
 #include <vector>
 
 #include "json.h"
+#include "json_dom.h"
 
 namespace ghostane {
 namespace {
 
 constexpr const char *kTowerStates[] = {"unavailable", "unloaded", "loading", "loaded", "unloading"};
+
+const char *embedding_stage_name(EmbeddingStage stage) {
+  switch (stage) {
+    case EmbeddingStage::kPreparing: return "preparing";
+    case EmbeddingStage::kEmbedding: return "embedding";
+    case EmbeddingStage::kResponding: return "responding";
+  }
+  return "embedding";
+}
 
 bool is_valid_tower_state(const std::string &state) {
   for (const char *candidate : kTowerStates) {
@@ -95,7 +105,8 @@ ProcessMemoryObservation read_process_memory() {
   return observation;
 }
 
-MetricsRegistry::MetricsRegistry(bool enabled) : enabled_(enabled) {
+MetricsRegistry::MetricsRegistry(bool enabled, int parallelism)
+    : enabled_(enabled), slots_(enabled && parallelism > 0 ? parallelism : 0) {
   request_durations_.emplace("/v1/embeddings", Histogram(duration_buckets().size() + 1));
 }
 
@@ -354,11 +365,49 @@ std::string MetricsRegistry::render_prometheus() const {
   return out;
 }
 
+void MetricsRegistry::update_slot(int slot, EmbeddingStage stage, std::chrono::steady_clock::time_point started) {
+  if (slot < 0 || static_cast<std::size_t>(slot) >= slots_.size()) return;
+  std::lock_guard<std::mutex> lock(mutex_);
+  auto &observation = slots_[slot];
+  if (!observation) {
+    observation = SlotObservation{++next_task_id_, stage, started};
+  } else {
+    observation->stage = stage;
+  }
+}
+
+void MetricsRegistry::clear_slot(int slot) {
+  if (slot < 0 || static_cast<std::size_t>(slot) >= slots_.size()) return;
+  std::lock_guard<std::mutex> lock(mutex_);
+  slots_[slot].reset();
+}
+
+std::string MetricsRegistry::render_slots() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  const auto now = std::chrono::steady_clock::now();
+  Json rows = Json::array();
+  for (std::size_t i = 0; i < slots_.size(); ++i) {
+    const auto &observation = slots_[i];
+    Json row = Json::object();
+    row.set("id", Json(static_cast<long long>(i)));
+    row.set("is_processing", Json(observation.has_value()));
+    if (observation) {
+      row.set("id_task", Json(static_cast<long long>(observation->task_id)));
+      row.set("phase", Json(embedding_stage_name(observation->stage)));
+      row.set("elapsed_ms", Json(static_cast<long long>(
+          std::chrono::duration_cast<std::chrono::milliseconds>(now - observation->started).count())));
+    }
+    rows.push(std::move(row));
+  }
+  return rows.dump(-1);
+}
+
 RequestTimer::RequestTimer(MetricsRegistry &metrics, const HttpRequest &request)
     : metrics_(metrics),
       path_(request.path()),
       method_(request.method),
-      started_(std::chrono::steady_clock::now()) {
+      started_(std::chrono::steady_clock::now()),
+      slot_(request.dispatch_slot) {
   metrics_.request_started();
 }
 
@@ -373,8 +422,13 @@ void RequestTimer::finish(const HttpResponse &response) {
   finished_ = true;
   const double seconds =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count();
-  metrics_.record_http_request(path_, method_, response.status, seconds, response.body);
+  metrics_.clear_slot(slot_);
   metrics_.request_finished();
+  metrics_.record_http_request(path_, method_, response.status, seconds, response.body);
+}
+
+void RequestTimer::embedding_stage(EmbeddingStage stage) {
+  if (!finished_) metrics_.update_slot(slot_, stage, started_);
 }
 
 std::optional<HttpResponse> handle_metrics_request(const HttpRequest &request,
@@ -388,6 +442,18 @@ std::optional<HttpResponse> handle_metrics_request(const HttpRequest &request,
                         "{\"error\":\"metrics are disabled; start the service with --metrics to enable GET /metrics\"}"};
   }
   return HttpResponse{200, kPrometheusContentType, metrics.render_prometheus()};
+}
+
+std::optional<HttpResponse> handle_slots_request(const HttpRequest &request,
+                                                 const MetricsRegistry &metrics) {
+  if (request.path() != "/slots") return std::nullopt;
+  if (request.method != "GET" && request.method != "HEAD") {
+    return HttpResponse{405, "application/json", R"({"error":"method not allowed: use GET /slots"})"};
+  }
+  if (!metrics.enabled()) {
+    return HttpResponse{404, "application/json", R"({"error":"slots are disabled; start with --metrics"})"};
+  }
+  return HttpResponse{200, "application/json", metrics.render_slots()};
 }
 
 }  // namespace ghostane

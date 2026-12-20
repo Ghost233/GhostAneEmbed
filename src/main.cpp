@@ -867,10 +867,11 @@ int main(int argc, char **argv) {
   std::shared_ptr<const ghostane::WemmEmbeddingEngine> wemm_engine;
   std::atomic<bool> load_failed{false};
   std::string load_error;
-  ghostane::MetricsRegistry metrics(parsed.options.metrics);
+  ghostane::MetricsRegistry metrics(parsed.options.metrics, parsed.options.parallelism);
 
   auto dispatch = [&readiness, &gguf_tokenizer, &engine_mutex, &gemma_engine, &wemm_engine,
-                   wemm_model_directory_mode, alias = parsed.options.alias](const ghostane::HttpRequest &request) -> ghostane::HttpResponse {
+                   wemm_model_directory_mode, alias = parsed.options.alias](
+                      const ghostane::HttpRequest &request, ghostane::RequestTimer &timer) -> ghostane::HttpResponse {
         if (request.path() == "/health") {
           if (request.method != "GET" && request.method != "HEAD") {
             return {405, "application/json", R"({"error":"method not allowed"})"};
@@ -903,7 +904,7 @@ int main(int argc, char **argv) {
         if (auto response = ghostane::handle_model_metadata_request(request, backend, readiness.state(), alias)) {
           return *response;
         }
-        if (auto response = ghostane::handle_embedding_request(request, backend, readiness.state(), alias)) {
+        if (auto response = ghostane::handle_embedding_request(request, backend, readiness.state(), alias, &timer)) {
           return *response;
         }
         return {404, "application/json", R"({"error":"not found"})"};
@@ -917,11 +918,10 @@ int main(int argc, char **argv) {
           timer.finish(*unauthorized);
           return *unauthorized;
         }
-        if (request.path() == "/metrics") {
-          if (auto response = ghostane::handle_metrics_request(request, metrics)) return *response;
-        }
+        if (auto response = ghostane::handle_metrics_request(request, metrics)) return *response;
+        if (auto response = ghostane::handle_slots_request(request, metrics)) return *response;
         ghostane::RequestTimer timer(metrics, request);
-        ghostane::HttpResponse response = dispatch(request);
+        ghostane::HttpResponse response = dispatch(request, timer);
         timer.finish(response);
         return response;
       },

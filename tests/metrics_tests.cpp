@@ -16,6 +16,7 @@
 
 #include "cli.h"
 #include "http_server.h"
+#include "json_dom.h"
 #include "metrics.h"
 
 namespace {
@@ -191,6 +192,31 @@ void test_metrics_endpoint_gating() {
     check(!ghostane::handle_metrics_request(other, enabled).has_value(),
           "non-/metrics paths are not handled by the metrics endpoint");
   }
+}
+
+void test_embedding_slots() {
+  const ghostane::HttpRequest query{"GET", "/slots", {}};
+  ghostane::MetricsRegistry disabled(false, 4);
+  check(ghostane::handle_slots_request(query, disabled)->status == 404, "slots obey --metrics");
+  ghostane::MetricsRegistry registry(true, 4);
+  auto rows = [&]() { return ghostane::Json::parse(ghostane::handle_slots_request(query, registry)->body).as_array(); };
+  check(rows().size() == 4 && !rows()[2].at("is_processing").as_bool(), "all workers start idle");
+  ghostane::HttpRequest request{"POST", "/v1/embeddings", "not-in-telemetry"};
+  request.dispatch_slot = 2;
+  {
+    ghostane::RequestTimer timer(registry, request);
+    timer.embedding_stage(ghostane::EmbeddingStage::kPreparing);
+    const auto active = rows()[2];
+    check(active.at("is_processing").as_bool() && active.at("phase").as_string() == "preparing",
+          "active observation belongs to the real worker");
+    timer.embedding_stage(ghostane::EmbeddingStage::kEmbedding);
+    const auto updated = rows()[2];
+    check(active.at("id_task").as_int64() == updated.at("id_task").as_int64() &&
+              updated.at("phase").as_string() == "embedding" && updated.at("elapsed_ms").as_int64() >= 0,
+          "phase updates preserve request identity and elapsed time");
+    check(!has(registry.render_slots(), request.body), "monitoring never exposes request data");
+  }
+  check(!rows()[2].at("is_processing").as_bool(), "aborted request releases its worker observation");
 }
 
 void test_empty_registry_format() {
@@ -541,6 +567,7 @@ int main() {
   test_cli_metrics_flag();
   test_endpoint_normalization();
   test_metrics_endpoint_gating();
+  test_embedding_slots();
   test_empty_registry_format();
   test_request_counters_tokens_and_histogram();
   test_modality_towers_and_escaping();

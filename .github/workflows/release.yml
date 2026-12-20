@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: ghostane-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check out confirmed release commit
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.[0-9]\.[0-9]$ ]]
+          # Clone lets Git discover the native object format of this repository.
+          git clone --no-tags --single-branch --branch main "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" source
+          cd source
+          git fetch origin "refs/tags/$tag:refs/tags/$tag"
+          commit="$(git rev-parse "refs/tags/$tag^{commit}")"
+          test "$commit" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+          git merge-base --is-ancestor "$commit" origin/main
+          git checkout --detach "$commit"
+          version="$(awk '$1 == "VERSION" {print $2; exit}' CMakeLists.txt)"
+          test "$tag" = "v$version"
+
+      - name: Build native macOS arm64 package
+        working-directory: source
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DBUILD_TESTING=ON
+          cmake --build build --target ghost-ane-embed metrics_tests embedding_http_tests -j 3
+          ctest --test-dir build --output-on-failure -R '^(metrics|embedding_http)$'
+          version="${GITHUB_REF_NAME#v}"
+          asset="ghost-ane-embed-${version}-arm64-macos"
+          mkdir -p dist
+          install -m 755 build/ghost-ane-embed "dist/$asset"
+          cd dist
+          test "$(lipo -archs "$asset")" = arm64
+          codesign --sign - --force "$asset"
+          codesign --verify --strict "$asset"
+          test "$("./$asset" --version)" = "ghost-ane-embed $version"
+          shasum -a 256 "$asset" > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+
+      - name: Publish verified release assets
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest --generate-notes \
+            --title "GhostAneEmbed $version" \
+            "dist/ghost-ane-embed-${version}-arm64-macos" dist/SHA256SUMS
