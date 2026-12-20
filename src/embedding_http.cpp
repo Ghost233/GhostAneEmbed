@@ -1,4 +1,5 @@
 #include "embedding_http.h"
+#include "metrics.h"
 
 #include <algorithm>
 #include <charconv>
@@ -835,7 +836,8 @@ EmbedResultKind EmbeddingBackend::embed_raw_text_batch(const std::vector<std::st
 std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
                                                      const EmbeddingBackend *backend,
                                                      ReadinessState readiness,
-                                                     const std::string &instance_alias) {
+                                                     const std::string &instance_alias,
+                                                     RequestTimer *timer) {
   const std::string path = request.path();
   if (path != "/v1/embeddings") return std::nullopt;
   if (request.method != "POST") {
@@ -845,6 +847,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     if (readiness == ReadinessState::kLoading) return json_error(503, "model is loading");
     return json_error(503, "model not loaded: start the service with -m <model-directory>");
   }
+  if (timer != nullptr) timer->embedding_stage(EmbeddingStage::kPreparing);
   // T04: per-request metadata copy carrying this instance's alias. The engine
   // metadata and canonical model id (used by IndexSignature) are unchanged.
   ModelMetadata metadata = backend->metadata_copy();
@@ -1414,6 +1417,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
 
   if (!use_general && messages == nullptr) batch_text = !multimodal && input->type == json::Value::Type::Array;
   if (!use_general) expected_samples = multimodal ? std::size_t{1} : raw_texts.size();
+  if (timer != nullptr) timer->embedding_stage(EmbeddingStage::kEmbedding);
   std::vector<EmbeddingVector> results;
   std::string backend_error;
   EmbedResultKind kind = EmbedResultKind::kInternalError;
@@ -1527,6 +1531,7 @@ std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
     return json_error(500, "embedding backend returned " + std::to_string(results.size()) +
                                " vectors for " + std::to_string(expected_results) + " samples");
   }
+  if (timer != nullptr) timer->embedding_stage(EmbeddingStage::kResponding);
 
   // T25b: bf16_prefix backends (WeMM) pool natively at the requested MRL
   // dimension (truncate to d, then bf16 L2-normalize), so their response width

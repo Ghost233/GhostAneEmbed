@@ -868,6 +868,7 @@ std::string help_text() {
           "                             same native 'pooling' value and rejects any other value\n"
           "                             with HTTP 400.\n"
         "      --metrics              Enable Prometheus runtime metrics at GET /metrics (default: disabled).\n"
+        "                             GET /slots reports each embedding worker's active request and stage.\n"
         "                             Disabled: GET /metrics returns HTTP 404 explicitly noting that\n"
         "                             --metrics is required, and inference endpoints behave identically.\n"
         "                             Enabled: GET /metrics returns Prometheus text exposition format 0.0.4\n"

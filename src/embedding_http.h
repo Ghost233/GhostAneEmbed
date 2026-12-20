@@ -172,9 +172,11 @@ class EmbeddingBackend {
 // response model and the accepted request model to this one process. A
 // request naming any other model is rejected before the backend is called;
 // this server never hot-switches or loads a different model.
+class RequestTimer;
 std::optional<HttpResponse> handle_embedding_request(const HttpRequest &request,
                                                      const EmbeddingBackend *backend,
                                                      ReadinessState readiness,
-                                                     const std::string &instance_alias = {});
+                                                     const std::string &instance_alias = {},
+                                                     RequestTimer *timer = nullptr);
 
 }  // namespace ghostane

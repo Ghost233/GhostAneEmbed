@@ -15,6 +15,7 @@ struct HttpRequest {
   // Request headers in wire order, names lowercased and values trimmed of
   // surrounding spaces/tabs. Duplicates are preserved for the auth layer.
   std::vector<std::pair<std::string, std::string>> headers;
+  int dispatch_slot = -1;  // Bypass and transport requests have no worker slot.
 
   HttpRequest() = default;
   HttpRequest(std::string method_value, std::string target_value, std::string body_value,

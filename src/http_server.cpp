@@ -498,7 +498,7 @@ void HttpServer::serve(const std::function<bool()> &stop_requested) {
 
   try {
     for (int i = 0; i < parallelism_; ++i) {
-      workers.emplace_back([this, &queue, &stop_all]() {
+      workers.emplace_back([this, &queue, &stop_all, i]() {
         for (;;) {
           std::shared_ptr<DispatchJob> job;
           {
@@ -517,6 +517,7 @@ void HttpServer::serve(const std::function<bool()> &stop_requested) {
           }
           HttpResponse response;
           try {
+            job->request.dispatch_slot = i;
             response = handler_(job->request);
           } catch (...) {
             response = {500, "application/json", json_error_body("internal error")};

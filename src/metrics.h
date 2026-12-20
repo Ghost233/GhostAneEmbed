@@ -32,6 +32,8 @@ struct ProcessMemoryObservation {
 // Reads the current process memory using mach_task_basic_info and task_vm_info.
 ProcessMemoryObservation read_process_memory();
 
+enum class EmbeddingStage { kPreparing, kEmbedding, kResponding };
+
 // Thread-safe collection and Prometheus rendering of optional runtime metrics
 // (T11, enabled only by --metrics). Counters, duration histograms, in-flight
 // and queue gauges are updated by the HTTP dispatch path through RequestTimer;
@@ -40,7 +42,7 @@ ProcessMemoryObservation read_process_memory();
 // themselves are not application traffic and are excluded from all counters.
 class MetricsRegistry {
  public:
-  explicit MetricsRegistry(bool enabled = false);
+  explicit MetricsRegistry(bool enabled = false, int parallelism = 0);
 
   bool enabled() const { return enabled_; }
 
@@ -87,8 +89,17 @@ class MetricsRegistry {
   // Renders the complete Prometheus 0.0.4 exposition text (ending in newline),
   // sampling the live process memory gauges at scrape time.
   std::string render_prometheus() const;
+  std::string render_slots() const;
 
  private:
+  friend class RequestTimer;
+  struct SlotObservation {
+    std::uint64_t task_id;
+    EmbeddingStage stage;
+    std::chrono::steady_clock::time_point started;
+  };
+  void update_slot(int slot, EmbeddingStage stage, std::chrono::steady_clock::time_point started);
+  void clear_slot(int slot);
   struct TowerObservation {
     std::string state;
     bool available = false;
@@ -112,6 +123,8 @@ class MetricsRegistry {
   std::uint64_t total_tokens_ = 0;
   std::uint64_t in_flight_ = 0;
   std::uint64_t queue_depth_ = 0;
+  std::uint64_t next_task_id_ = 0;
+  std::vector<std::optional<SlotObservation>> slots_;
   std::map<std::string, TowerObservation> towers_;
 };
 
@@ -128,12 +141,14 @@ class RequestTimer {
   RequestTimer &operator=(const RequestTimer &) = delete;
 
   void finish(const HttpResponse &response);
+  void embedding_stage(EmbeddingStage stage);
 
  private:
   MetricsRegistry &metrics_;
   std::string path_;
   std::string method_;
   std::chrono::steady_clock::time_point started_;
+  int slot_;
   bool finished_ = false;
 };
 
@@ -143,5 +158,7 @@ class RequestTimer {
 // with kPrometheusContentType. Non-GET/HEAD methods answer 405.
 std::optional<HttpResponse> handle_metrics_request(const HttpRequest &request,
                                                    const MetricsRegistry &metrics);
+std::optional<HttpResponse> handle_slots_request(const HttpRequest &request,
+                                                 const MetricsRegistry &metrics);
 
 }  // namespace ghostane
