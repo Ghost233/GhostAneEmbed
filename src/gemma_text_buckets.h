@@ -28,6 +28,10 @@ struct GemmaTextBucket {
 // package, ascending by token capacity.
 const std::vector<GemmaTextBucket> &gemma_known_text_buckets();
 
+// Standalone GGUF starts with embed_64 and can generate larger square and long-window
+// Core ML functions on demand for text and shared media input.
+std::vector<GemmaTextBucket> gemma_gguf_text_buckets();
+
 // Intersects the known buckets with function names actually present in the
 // package (order preserved, unknown names ignored).
 std::vector<GemmaTextBucket> gemma_available_text_buckets(const std::vector<std::string> &function_names);

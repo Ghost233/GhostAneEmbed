@@ -1049,6 +1049,7 @@ int main(int argc, char **argv) {
       options.preload_all = preload_all;
       options.ctx_size = ctx_size;
       options.allow_truncate = allow_truncate;
+      options.prepare_gguf_text_buckets = true;
       options.modality_idle_timeout_seconds = modality_idle_timeout_seconds;
       std::string error;
       std::shared_ptr<const ghostane::GemmaEmbeddingEngine> loaded =

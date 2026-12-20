@@ -1386,10 +1386,15 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
   try {
     const int bucket = options.bucket_tokens;
     const int slots = options.slots;
+    constexpr int block_rows = 512;
+    const bool long_window = options.function_name.starts_with("winl");
     const std::string &function_name = options.function_name;
     const std::string &package_dir_name = options.package_dir_name;
     if (bucket <= 0 || slots <= 0 || function_name.empty() || package_dir_name.empty()) {
       throw std::runtime_error("invalid text bucket package parameters");
+    }
+    if (long_window && (slots != 1 || bucket < block_rows || bucket % block_rows != 0 || bucket > 8192)) {
+      throw std::runtime_error("invalid long-window text bucket parameters");
     }
     const Architecture arch = parse_architecture(config);
     validate_inventory(arch, source);
@@ -1605,6 +1610,8 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
     const mlp::Value x0_quantized = activation_pair(x0, kGemmaW8A8X0Scales, "act_x0");
     const mlp::Value global_bias{"global_bias", mlp::kDataTypeFloat16, {1, 1, bucket, bucket}};
     const mlp::Value local_bias{"local_bias", mlp::kDataTypeFloat16, {1, 1, bucket, bucket}};
+    const mlp::Value band_bias{"band_bias", mlp::kDataTypeFloat16, {1, 1, bucket, 3 * block_rows}};
+    const mlp::Value key_bias{"key_bias", mlp::kDataTypeFloat16, {1, 1, 1, bucket}};
     const mlp::Value pool{"pool", mlp::kDataTypeFloat16, {slots, bucket}};
     mlp::Value x = x0;
     for (int i = 0; i < arch.layers; ++i) {
@@ -1645,14 +1652,43 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
       };
       const mlp::Value q_rot = rope(q);
       const mlp::Value k_rot = rope(k);
-      mlp::Value qf = graph.reshape(q_rot, {1, kvh, static_cast<std::int64_t>(gfold) * bucket, hd});
-      mlp::Value scores = graph.matmul(qf, k_rot, false, true);
-      scores = graph.reshape(scores, {1, nh, bucket, bucket});
-      scores = graph.add(scores, sliding ? local_bias : global_bias);
-      mlp::Value attn_weights = graph.softmax(scores);
-      attn_weights = graph.reshape(attn_weights, {1, kvh, static_cast<std::int64_t>(gfold) * bucket, bucket});
-      mlp::Value att = graph.matmul(attn_weights, v, false, false);
-      att = graph.reshape(att, {1, nh, bucket, hd});
+      auto attention = [&](mlp::Value queries, mlp::Value keys, mlp::Value values,
+                           const mlp::Value &bias, int query_rows, int key_rows) {
+        auto qf = graph.reshape(queries, {1, kvh, static_cast<std::int64_t>(gfold) * query_rows, hd});
+        auto scores = graph.matmul(qf, keys, false, true);
+        scores = graph.reshape(scores, {1, nh, query_rows, key_rows});
+        auto probs = graph.softmax(graph.add(scores, bias));
+        probs = graph.reshape(probs, {1, kvh, static_cast<std::int64_t>(gfold) * query_rows, key_rows});
+        return graph.reshape(graph.matmul(probs, values, false, false), {1, nh, query_rows, hd});
+      };
+      mlp::Value att;
+      if (!long_window) {
+        att = attention(q_rot, k_rot, v, sliding ? local_bias : global_bias, bucket, bucket);
+      } else {
+        // Each query block still sees all valid keys in a global layer.
+        // A local layer needs only the current block and its two neighbors.
+        std::vector<mlp::Value> outputs;
+        for (int row = 0; row < bucket; row += block_rows) {
+          const auto query = graph.slice_by_index(q_rot, {0, 0, row, 0}, {1, nh, row + block_rows, hd},
+                                                 {false, false, false, false}, nullptr);
+          if (!sliding) {
+            outputs.push_back(graph.transpose(attention(query, k_rot, v, key_bias, block_rows, bucket), {0, 1, 3, 2}));
+            continue;
+          }
+          const int band_start = row - block_rows;
+          const int key_start = std::max(0, band_start);
+          const int key_end = std::min(bucket, row + 2 * block_rows);
+          const auto keys = graph.slice_by_index(k_rot, {0, 0, key_start, 0}, {1, kvh, key_end, hd},
+                                                {false, false, false, false}, nullptr);
+          const auto values = graph.slice_by_index(v, {0, 0, key_start, 0}, {1, kvh, key_end, hd},
+                                                  {false, false, false, false}, nullptr);
+          const auto bias = graph.slice_by_index(band_bias, {0, 0, row, key_start - band_start},
+              {1, 1, row + block_rows, key_end - band_start}, {false, false, false, false}, nullptr);
+          outputs.push_back(graph.transpose(attention(query, keys, values, bias, block_rows, key_end - key_start),
+                                            {0, 1, 3, 2}));
+        }
+        att = graph.transpose(graph.concat_last(outputs), {0, 1, 3, 2});
+      }
       att = graph.transpose(att, {0, 2, 1, 3});
       att = graph.reshape(att, {1, bucket, static_cast<std::int64_t>(nh) * hd});
       const mlp::Value att_q = activation_pair(att, obe.att, "act_att");
@@ -1709,6 +1745,12 @@ bool generate_gemma_package_from_source(const Json &config, const GemmaWeightSou
                    {"global_bias", 65552, {1, 1, bucket, bucket}},
                    {"local_bias", 65552, {1, 1, bucket, bucket}},
                    {"pool", 65552, {slots, bucket}}};
+    if (long_window) {
+      spec.inputs = {{"inputs_embeds", 65552, {1, bucket, kHidden}},
+                     {"key_bias", 65552, {1, 1, 1, bucket}},
+                     {"band_bias", 65552, {1, 1, bucket, 3 * block_rows}},
+                     {"pool", 65552, {slots, bucket}}};
+    }
     spec.outputs = {{"embedding", 65568, {slots, kEmbedding}}};
     // iOS18 blockwise INT4 weight op requires the coremltools-compatible
     // single-function description form; multi-function descriptions make this

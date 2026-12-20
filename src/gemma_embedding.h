@@ -48,6 +48,7 @@ struct GemmaEmbeddingOptions {
   // text bucket present in the package) and explicit truncation policy.
   std::size_t ctx_size = 0;
   bool allow_truncate = false;
+  bool prepare_gguf_text_buckets = false;  // Serving readiness requires all reachable text graphs.
   // T39a: serving lifecycle observation and explicit preload policy.
   // metrics is optional (nullptr for standalone use); preload_all defaults false
   // so modality towers remain lazy unless the operator explicitly opts in.
