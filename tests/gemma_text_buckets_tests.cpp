@@ -81,6 +81,31 @@ void test_context_limit_resolution() {
   const auto generated = ghostane::gemma_available_text_buckets({"embed_64"});
   std::size_t limit = 0;
   std::string error;
+  const auto gguf = ghostane::gemma_gguf_text_buckets();
+  check(ghostane::resolve_gemma_context_limit(0, gguf, &limit, &error) && limit == 8192,
+        "Standalone GGUF defaults to the supported lazy 8192-token bucket");
+  const auto short_run = ghostane::plan_gemma_text_run(gguf, limit, false, 64);
+  const auto long_run = ghostane::plan_gemma_text_run(gguf, limit, false, 200);
+  check(short_run.ok && short_run.bucket.function == "embed_64" &&
+            long_run.ok && long_run.bucket.function == "embed_512" && long_run.evaluated_tokens == 200,
+        "GGUF routes short text to the primary bucket and preserves longer input");
+  for (const auto tokens : {513U, 768U}) {
+    const auto run = ghostane::plan_gemma_text_run(gguf, limit, false, tokens);
+    check(run.ok && !run.truncated && run.evaluated_tokens == tokens && run.bucket.function == "embed_768",
+          "GGUF preserves the full text in the 768-token bucket");
+  }
+  const auto full = ghostane::plan_gemma_text_run(gguf, limit, false, 8192);
+  check(full.ok && full.evaluated_tokens == 8192 && full.bucket.kind == ghostane::GemmaBucketKind::kLongWindow,
+        "GGUF plans one full 8192-token sequence without truncation");
+  check(!ghostane::plan_gemma_text_run(gguf, limit, false, 8193).ok &&
+            !ghostane::resolve_gemma_context_limit(8193, gguf, &limit, &error),
+        "GGUF rejects input and explicit context above its supported limit");
+  check(ghostane::resolve_gemma_context_limit(3000, gguf, &limit, &error) && limit == 3000,
+        "GGUF accepts a context size between compiled bucket sizes");
+  const auto custom = ghostane::plan_gemma_text_run(gguf, limit, false, 3000);
+  check(custom.ok && custom.evaluated_tokens == 3000 && custom.bucket.tokens == 3072 &&
+            !ghostane::plan_gemma_text_run(gguf, limit, false, 3001).ok,
+        "Internal bucket padding does not enlarge the configured input limit");
   check(ghostane::resolve_gemma_context_limit(0, all, &limit, &error) && limit == 8192,
         "0 selects the model default = largest available bucket (8192 for the full package)");
   check(ghostane::resolve_gemma_context_limit(0, generated, &limit, &error) && limit == 64,

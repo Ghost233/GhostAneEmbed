@@ -52,6 +52,11 @@ std::vector<GemmaTextBucket> gemma_available_text_buckets(const std::vector<std:
   return available;
 }
 
+std::vector<GemmaTextBucket> gemma_gguf_text_buckets() {
+  return gemma_available_text_buckets({"embed_64", "embed_512", "embed_768",
+                                       "winl3072_b512", "winl4096_b512", "winl6144_b512", "winl8192_b512"});
+}
+
 bool resolve_gemma_context_limit(std::size_t requested_ctx,
                                  const std::vector<GemmaTextBucket> &available,
                                  std::size_t *out_limit, std::string *error) {

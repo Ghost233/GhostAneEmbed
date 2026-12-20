@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(GhostAneEmbed
-  VERSION 0.1.0
+  VERSION 0.1.1
   DESCRIPTION "ANE-first native multimodal embedding service"
   LANGUAGES CXX OBJCXX)
 

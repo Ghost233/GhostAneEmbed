@@ -4,6 +4,7 @@
 #import <Foundation/Foundation.h>
 
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
@@ -47,6 +48,7 @@
 #include "gemma_audio_converter.h"
 #include "json_dom.h"
 #include "modality_idle.h"
+#include "signals.h"
 #include "video_decode.h"
 #include "wemm_weights.h"
 
@@ -674,6 +676,7 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
   const std::string display_name = "GhostAneEmbed Gemma " + bucket.function;
   configuration.modelDisplayName = [NSString stringWithUTF8String:display_name.c_str()];
   std::string bucket_compiled = impl.info.compiled_model_path;
+  std::unique_ptr<FILE, decltype(&std::fclose)> gguf_cache_lock(nullptr, std::fclose);
   int compile_calls = 0;
   if (bucket.function == "embed_512" && impl.info.raw_safetensors_mode) {
     const std::string source_hash = sha256_file(impl.raw_model_dir + "/model.safetensors");
@@ -781,7 +784,9 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
     }
     bucket_compiled = artifact512;
   }
-  if (bucket.function == kGemmaGgufMediaTextBucketFunction && impl.info.gguf_mode) {
+  if (impl.info.gguf_mode &&
+      (bucket.function == kGemmaGgufMediaTextBucketFunction || bucket.function == "embed_768" ||
+       bucket.kind == GemmaBucketKind::kLongWindow)) {
     namespace fs = std::filesystem;
     std::error_code ec;
     const std::string key = gemma_gguf_media_text_bucket_cache_key(
@@ -789,8 +794,10 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
         static_cast<int>(bucket.tokens), static_cast<int>(bucket.slots));
     const std::string root = impl.cache_dir + "/" + kGemmaGgufMediaTextRootName;
     const std::string base = gemma_gguf_media_text_bucket_dir(impl.cache_dir, key);
-    const std::string package512 = base + "/" + kGemmaGgufMediaTextBucketPackageName;
-    const std::string artifact512 = base + "/" + kGemmaGgufMediaTextBucketArtifactName;
+    const std::string bucket_name = "EmbeddingGemma2Text" + std::to_string(bucket.tokens);
+    const std::string package_name = bucket_name + ".mlpackage";
+    const std::string package512 = base + "/" + package_name;
+    const std::string artifact512 = base + "/" + bucket_name + ".mlmodelc";
     const std::string report512 = base + "/conversion_report.json";
     auto regular_nonempty = [](const std::string &path) {
       std::error_code size_ec;
@@ -848,9 +855,17 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
       if (error) *error = "cannot prepare GGUF text512 cache root: " + ec.message();
       return nullptr;
     }
+    // A second process must not replace the cache entry while Core ML is
+    // preparing or loading it. Keep the lock outside the replaceable directory.
+    const std::string lock_path = root + "/" + key + ".lock";
+    gguf_cache_lock.reset(std::fopen(lock_path.c_str(), "a"));
+    if (!gguf_cache_lock || ::flock(::fileno(gguf_cache_lock.get()), LOCK_EX) != 0) {
+      if (error) *error = "cannot lock GGUF text cache for " + bucket.function + ": " + std::strerror(errno);
+      return nullptr;
+    }
     std::string conversion_decision = "cache-hit";
     if (!valid_generated_bundle()) {
-      const std::string staging = root + "/.staging-package-" + key + "-" + std::to_string(::getpid());
+      const std::string staging = root + "/.staging-package-" + key;
       fs::remove_all(staging, ec);
       fs::create_directories(staging, ec);
       if (ec) {
@@ -867,7 +882,7 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
       const auto convert_start = Clock::now();
       if (!generate_gemma_gguf_text_bucket_package(impl.raw_model_dir, staging, static_cast<int>(bucket.tokens),
                                                    static_cast<int>(bucket.slots), bucket.function,
-                                                   kGemmaGgufMediaTextBucketPackageName, &impl.source_fingerprint,
+                                                    package_name, &impl.source_fingerprint,
                                                    &report, &gen_error)) {
         std::error_code cleanup_ec;
         fs::remove_all(staging, cleanup_ec);
@@ -900,7 +915,7 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
                    impl.info.gguf_source_dtype.c_str(), key.c_str(), package512.c_str(), report512.c_str());
     }
     if (!valid_artifact()) {
-      const std::string staging_artifact = base + "/.staging-artifact-" + std::to_string(::getpid());
+      const std::string staging_artifact = base + "/.staging-artifact";
       fs::remove_all(staging_artifact, ec);
       ++compile_calls;
       std::string compile_error;
@@ -1018,6 +1033,8 @@ void GemmaEmbeddingEngine::Impl::release_idle_modalities(
           break;
         }
         case ModalityIdleController::Resource::kMultimodalText: {
+          // The 512-token graph may also be required for text serving.
+          if (info.gguf_mode && context_limit > kBucketTokens) break;
           void *handle = nullptr;
           {
             std::lock_guard<std::mutex> bucket_lock(bucket_mutex);
@@ -1747,6 +1764,9 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
         impl.available_text_buckets.front().function != primary_bucket.function) {
       return fail("Core ML package does not expose a supported EmbeddingGemma 2 text length bucket (embed_64 missing)");
     }
+    if (impl.info.gguf_mode) {
+      impl.available_text_buckets = gemma_gguf_text_buckets();
+    }
     std::size_t context_limit = 0;
     std::string context_error;
     if (!resolve_gemma_context_limit(options.ctx_size, impl.available_text_buckets, &context_limit, &context_error)) {
@@ -1799,6 +1819,26 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
       }
       impl.info.pack_verified = true;
       impl.info.pack_validation_reason = verify_reason;
+    }
+    if (options.prepare_gguf_text_buckets && impl.info.gguf_mode) {
+      const auto end = std::find_if(impl.available_text_buckets.begin(), impl.available_text_buckets.end(),
+                                    [context_limit](const GemmaTextBucket &bucket) {
+                                      return bucket.tokens >= context_limit;
+                                    });
+      // The primary graph is already loaded. Keep the remaining graphs alive
+      // so serving does not depend on the system continuing to retain its cache.
+      const auto additional = std::distance(impl.available_text_buckets.begin(), end);
+      for (std::ptrdiff_t step = 1; step <= additional; ++step) {
+        if (shutdown_requested()) return fail("GGUF text preparation interrupted");
+        const GemmaTextBucket &bucket = impl.available_text_buckets[step];
+        std::fprintf(stderr, "%s: gemma gguf text preparation: bucket_tokens=%zu step=%td/%td\n",
+                     "ghost-ane-embed", bucket.tokens, step, additional);
+        std::string bucket_error;
+        if (!load_gemma_bucket_handle(impl, bucket, &bucket_error, true)) {
+          return fail("cannot prepare GGUF text function " + bucket.function + ": " + bucket_error);
+        }
+      }
+      if (shutdown_requested()) return fail("GGUF text preparation interrupted");
     }
     impl.sync_modality_towers();
     if (impl.metrics != nullptr) {
