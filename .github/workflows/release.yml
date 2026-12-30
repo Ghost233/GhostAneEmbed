@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 30
     permissions:
       contents: write
@@ -39,9 +39,10 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
+          test -d "$(xcrun --sdk macosx --show-sdk-path)/System/Library/Frameworks/CoreAI.framework"
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DBUILD_TESTING=ON
-          cmake --build build --target ghost-ane-embed metrics_tests embedding_http_tests -j 3
-          ctest --test-dir build --output-on-failure -R '^(metrics|embedding_http)$'
+          cmake --build build --target ghost-ane-embed metrics_tests embedding_http_tests coreai_cache_tests -j 3
+          ctest --test-dir build --output-on-failure -R '^(metrics|embedding_http|coreai_cache)$'
           version="${GITHUB_REF_NAME#v}"
           asset="ghost-ane-embed-${version}-arm64-macos"
           mkdir -p dist
@@ -52,7 +53,22 @@ jobs:
           codesign -dv "$asset" 2>&1 | grep -Fx "Identifier=ghost-ane-embed"
           codesign --verify --strict "$asset"
           test "$("./$asset" --version)" = "ghost-ane-embed $version"
-          shasum -a 256 "$asset" > SHA256SUMS
+          otool -L "$asset" | grep -F CoreAI.framework
+          python3 -m venv "$RUNNER_TEMP/uv-env"
+          "$RUNNER_TEMP/uv-env/bin/pip" install uv
+          export PATH="$RUNNER_TEMP/uv-env/bin:$PATH"
+          uv python install 3.12
+          bundle="$asset-coreai"
+          bash ../tools/coreai_cache_probe/bundle-converter.sh "$bundle"
+          install -m 755 "$asset" "$bundle/ghost-ane-embed"
+          # Keep PAX metadata textual for the managed installer.
+          python3 - "$bundle" <<'PY'
+          import sys, tarfile
+          name = sys.argv[1]
+          with tarfile.open(name + ".tar.gz", "w:gz", format=tarfile.PAX_FORMAT) as archive:
+              archive.add(name)
+          PY
+          shasum -a 256 "$asset" "$bundle.tar.gz" > SHA256SUMS
           shasum -a 256 -c SHA256SUMS
 
       - name: Publish verified release assets
@@ -65,4 +81,5 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest --generate-notes \
             --title "GhostAneEmbed $version" \
-            "dist/ghost-ane-embed-${version}-arm64-macos" dist/SHA256SUMS
+            "dist/ghost-ane-embed-${version}-arm64-macos" \
+            "dist/ghost-ane-embed-${version}-arm64-macos-coreai.tar.gz" dist/SHA256SUMS
