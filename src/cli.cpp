@@ -119,6 +119,28 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
       result.options.self_check = true;
     } else if (argument == "--pack-only") {
       result.options.pack_only = true;
+    } else if (argument == "--coreai-cache" || argument.rfind("--coreai-cache=", 0) == 0) {
+      if (result.options.coreai_cache) {
+        result.error = "option '--coreai-cache' cannot be given more than once";
+        return result;
+      }
+      std::string value;
+      if (argument == "--coreai-cache") {
+        if (index + 1 >= args.size() || args[index + 1].empty()) {
+          result.error = "option '--coreai-cache' requires a value (status|prepare|rebuild|clear)";
+          return result;
+        }
+        value = args[++index];
+      } else {
+        value = argument.substr(std::string("--coreai-cache=").size());
+      }
+      if (value != "status" && value != "prepare" && value != "rebuild" && value != "clear") {
+        result.error = "invalid value for '--coreai-cache': '" + value +
+                       "' (expected status, prepare, rebuild or clear)";
+        return result;
+      }
+      result.options.coreai_cache = true;
+      result.options.coreai_cache_action = value;
     } else if (argument == "--ane-segment") {
       result.options.ane_segment = true;
     } else if (argument == "--embedding" || argument == "--embeddings") {
@@ -441,11 +463,39 @@ CliParseResult parse_cli(const std::vector<std::string> &args) {
     result.error = "options '--pack-only' and '--self-check' are mutually exclusive";
     return result;
   }
+  if (result.options.coreai_cache) {
+    if (result.options.self_check || result.options.pack_only || !result.options.chunk_state_check.empty()) {
+      result.error = "option '--coreai-cache' cannot be combined with '--self-check', '--pack-only' or '--chunk-state-check'";
+      return result;
+    }
+    if (result.options.model.empty()) {
+      result.error = "option '--coreai-cache' requires '-m' / '--model <absolute-gguf-path>'";
+      return result;
+    }
+    if (result.options.model.front() != '/') {
+      result.error = "option '--coreai-cache' requires an absolute GGUF path for '--model'";
+      return result;
+    }
+    if (result.options.allow_truncate) {
+      result.error = "option '--allow-truncate' is not valid with '--coreai-cache'";
+      return result;
+    }
+    if (!result.options.api_keys.empty() || !result.options.api_key_file.empty()) {
+      result.error = "options '--api-key' / '--api-key-file' are only valid in serving mode";
+      return result;
+    }
+    if (result.options.ane_quant_explicit || result.options.ane_quant_records_explicit ||
+        result.options.pooling_explicit) {
+      result.error = "options '--ane-quant', '--ane-quant-records' and '--pooling' are only valid in serving mode";
+      return result;
+    }
+  }
   if ((result.options.ctx_size_explicit || result.options.allow_truncate) &&
       (result.options.self_check || !result.options.chunk_state_check.empty() || result.options.pack_only)) {
     result.error = "options '-c' / '--ctx-size' and '--allow-truncate' are only valid in serving mode";
     return result;
   }
+  if (result.options.coreai_cache) return result;
   const bool chunk_state_mode = !result.options.chunk_state_check.empty();
   if (result.options.pack_only && chunk_state_mode) {
     result.error = "options '--pack-only' and '--chunk-state-check' are mutually exclusive";
@@ -651,6 +701,9 @@ std::string help_text() {
          "Usage: " + kProgramName + " [options]\n"
          "\n"
          "Options:\n"
+         "  --coreai-cache <action>    Manage macOS 27+ Core AI persistent cache for EmbeddingGemma 2\n"
+         "                             F16 GGUF text buckets (status|prepare|rebuild|clear). Prints\n"
+         "                             sanitized progress to stderr and a single JSON line to stdout.\n"
          "  -m, --model <path>         Model path (read-only): EmbeddingGemma 2 GGUF file in serving\n"
          "                             mode (prepares text graphs up to -c/--ctx-size before readiness),\n"
          "                             a compatible Core ML package directory (EmbeddingGemma2Text.mlpackage,\n"

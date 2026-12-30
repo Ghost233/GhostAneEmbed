@@ -39,6 +39,7 @@ add_library(ghostane_core STATIC
   src/ane_w8a16.cpp
   src/audio_decode.mm
   src/cli.cpp
+  src/coreai_cache.cpp
   src/coreml_cache.cpp
   src/embedding_http.cpp
   src/gemma_audio.mm
@@ -107,6 +108,50 @@ set_source_files_properties(src/ane_private.mm PROPERTIES COMPILE_OPTIONS "-fobj
 target_compile_definitions(ghostane_core PUBLIC GHOSTANE_VERSION="${PROJECT_VERSION}")
 target_compile_definitions(ghostane_core PRIVATE ACCELERATE_NEW_LAPACK)
 target_compile_options(ghostane_core PRIVATE -Wall -Wextra -Wpedantic)
+execute_process(
+  COMMAND xcrun --sdk macosx --show-sdk-path
+  OUTPUT_VARIABLE GHOSTANE_MACOS_SDK_PATH
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  ERROR_QUIET)
+execute_process(
+  COMMAND xcrun --sdk macosx --find swiftc
+  OUTPUT_VARIABLE GHOSTANE_SWIFTC
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  ERROR_QUIET)
+set(GHOSTANE_HAS_COREAI OFF)
+if(GHOSTANE_MACOS_SDK_PATH AND GHOSTANE_SWIFTC AND
+   EXISTS "${GHOSTANE_MACOS_SDK_PATH}/System/Library/Frameworks/CoreAI.framework")
+  set(GHOSTANE_HAS_COREAI ON)
+  set(GHOSTANE_COREAI_BRIDGE_OBJ "${CMAKE_CURRENT_BINARY_DIR}/coreai_bridge.o")
+  if(CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(GHOSTANE_COREAI_SWIFT_TARGET "arm64-apple-macos${CMAKE_OSX_DEPLOYMENT_TARGET}")
+  else()
+    set(GHOSTANE_COREAI_SWIFT_TARGET "arm64-apple-macos15.0")
+  endif()
+  get_filename_component(GHOSTANE_SWIFTC_BIN_DIR "${GHOSTANE_SWIFTC}" DIRECTORY)
+  get_filename_component(GHOSTANE_SWIFTC_USR_DIR "${GHOSTANE_SWIFTC_BIN_DIR}" DIRECTORY)
+  set(GHOSTANE_SWIFT_LIB_DIR "${GHOSTANE_SWIFTC_USR_DIR}/lib/swift/macosx")
+  add_custom_command(
+    OUTPUT "${GHOSTANE_COREAI_BRIDGE_OBJ}"
+    COMMAND "${GHOSTANE_SWIFTC}" -O -parse-as-library -emit-object
+            -sdk "${GHOSTANE_MACOS_SDK_PATH}"
+            -target "${GHOSTANE_COREAI_SWIFT_TARGET}"
+            -o "${GHOSTANE_COREAI_BRIDGE_OBJ}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/coreai_bridge.swift"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/coreai_bridge.swift"
+    COMMENT "Compiling Swift Core AI bridge (${GHOSTANE_COREAI_SWIFT_TARGET})"
+    VERBATIM)
+  target_sources(ghostane_core PRIVATE "${GHOSTANE_COREAI_BRIDGE_OBJ}")
+  target_compile_definitions(ghostane_core PUBLIC GHOSTANE_HAS_COREAI=1)
+  target_link_options(ghostane_core PUBLIC
+    "-weak_framework" "CoreAI"
+    "-L${GHOSTANE_SWIFT_LIB_DIR}"
+    "-Wl,-rpath,/usr/lib/swift")
+  message(STATUS "Core AI bridge enabled (SDK: ${GHOSTANE_MACOS_SDK_PATH}, target: ${GHOSTANE_COREAI_SWIFT_TARGET})")
+else()
+  message(STATUS "Core AI bridge disabled (CoreAI.framework not found in macOS SDK)")
+endif()
+
 target_link_libraries(ghostane_core PUBLIC
   ${ACCELERATE_FRAMEWORK}
   ${AUDIOTOOLBOX_FRAMEWORK}
@@ -1357,5 +1402,11 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/wemm_audio_reference/audio"
             "$<IF:$<BOOL:${WEMM_INTERLEAVE_TEST_CACHE_DIR}>,${WEMM_INTERLEAVE_TEST_CACHE_DIR},$ENV{GHOSTANE_WEMM_INTERLEAVE_TEST_CACHE_DIR}>")
   set_tests_properties(interleaved_order_wemm_blackbox PROPERTIES TIMEOUT 2400 SKIP_RETURN_CODE 77)
+
+  add_executable(coreai_cache_tests tests/coreai_cache_tests.cpp)
+  target_link_libraries(coreai_cache_tests PRIVATE ghostane_core)
+  target_compile_options(coreai_cache_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME coreai_cache COMMAND coreai_cache_tests $<TARGET_FILE:ghost-ane-embed>)
+  set_tests_properties(coreai_cache PROPERTIES TIMEOUT 120)
 
 endif()

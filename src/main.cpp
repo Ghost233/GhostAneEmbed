@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "cli.h"
+#include "coreai_cache.h"
 #include "coreml_cache.h"
 #include "embedding_http.h"
 #include "gemma_audio.h"
@@ -574,6 +575,16 @@ int main(int argc, char **argv) {
     return ghostane::run_chunk_state_check(options);
   }
 
+  if (parsed.options.coreai_cache) {
+    ghostane::CoreAiCacheAction action = ghostane::CoreAiCacheAction::kStatus;
+    if (!ghostane::parse_coreai_cache_action(parsed.options.coreai_cache_action, &action)) {
+      std::fprintf(stderr, "%s: invalid --coreai-cache action '%s'\n",
+                   ghostane::kProgramName, parsed.options.coreai_cache_action.c_str());
+      return 2;
+    }
+    return ghostane::run_coreai_cache_command(action, parsed.options.model,
+                                              parsed.options.cache_dir, parsed.options.ctx_size);
+  }
   if (parsed.options.pack_only) {
     // T13b: offline preparation + integrity verification, no socket or listener.
     return run_pack_only(parsed.options);
