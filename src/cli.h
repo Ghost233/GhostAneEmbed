@@ -65,6 +65,8 @@ struct CliOptions {
   bool self_check = false;        // --self-check
   bool ane_segment = false;       // --ane-segment (with --self-check)
   bool pack_only = false;         // --pack-only (T13b offline preparation; no listener)
+  bool coreai_cache = false;      // --coreai-cache status|prepare|rebuild|clear
+  std::string coreai_cache_action;
   std::string reference_dir;      // --reference-dir <dir> (optional)
   std::string self_check_output;  // --self-check-output <path> (optional)
   int chunk_size = 0;             // --chunk-size <tokens> (optional, --self-check only)

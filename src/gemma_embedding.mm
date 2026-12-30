@@ -34,6 +34,8 @@
 #include "tokenizer.h"
 #include "ane_quant.h"
 #include "quant_selection.h"
+#include "coreai_bridge.h"
+#include "coreai_cache.h"
 #include "coreml_cache.h"
 #include "metrics.h"
 #include "gemma_safetensors_converter.h"
@@ -55,8 +57,15 @@
 // Small ARC holder keeps the Objective-C model reference out of the C++ header.
 @interface GAEGemmaCoreMlHolder : NSObject
 @property(nonatomic, strong) MLModel *model;
+@property(nonatomic, assign) void *coreaiHandle;
 @end
 @implementation GAEGemmaCoreMlHolder
+- (void)dealloc {
+  if (_coreaiHandle != nullptr) {
+    ghostane_coreai_release(_coreaiHandle);
+    _coreaiHandle = nullptr;
+  }
+}
 @end
 
 namespace ghostane {
@@ -618,6 +627,8 @@ struct GemmaEmbeddingEngine::Impl {
   std::string raw_model_dir;
   std::string cache_dir;
   CoreMlSourceFingerprint source_fingerprint;
+  bool coreai_mode = false;
+  CoreAiConverterResolution coreai_converter;
   MetricsRegistry *metrics = nullptr;
   std::shared_ptr<ModalityIdleController> idle;
 
@@ -661,7 +672,7 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
   auto existing = impl.bucket_handles.find(bucket.function);
   if (existing != impl.bucket_handles.end() && existing->second != nullptr) {
     GAEGemmaCoreMlHolder *cached = (__bridge GAEGemmaCoreMlHolder *)existing->second;
-    if (cached.model != nil) return cached;
+    if (cached.model != nil || cached.coreaiHandle != nullptr) return cached;
     if (error) *error = "Core ML function " + bucket.function + " is no longer available";
     return nullptr;
   }
@@ -670,6 +681,28 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
   };
   auto started = Clock::now();
+  if (impl.coreai_mode && impl.info.gguf_mode) {
+    CoreAiLoadResult coreai_res;
+    std::string coreai_err;
+    if (!coreai_prepare_and_load_bucket(impl.cache_dir, impl.raw_model_dir, impl.source_fingerprint,
+                                        impl.info.gguf_source_dtype, bucket, impl.coreai_converter,
+                                        false, true, &coreai_res, &coreai_err)) {
+      if (error) *error = "cannot load Core AI function " + bucket.function + ": " + coreai_err;
+      return nullptr;
+    }
+    GAEGemmaCoreMlHolder *holder = [[GAEGemmaCoreMlHolder alloc] init];
+    holder.coreaiHandle = coreai_res.handle;
+    impl.bucket_handles[bucket.function] = (__bridge_retained void *)holder;
+    std::fprintf(stderr,
+                 "%s: gemma text bucket %s: state=loaded backend=coreai decision=%s action=%s function=%s "
+                 "profile=%s compute_units=%s bucket_tokens=%zu slots=%zu artifact=%s load_ms=%.3f compile_ms=%lld\n",
+                 "ghost-ane-embed", preload ? "preloaded" : "lazy-loaded",
+                 coreai_res.decision.c_str(), coreai_res.action.c_str(), bucket.function.c_str(),
+                 kCoreAiProfile, kCoreAiComputeUnits, bucket.tokens, bucket.slots,
+                 coreai_res.paths.aimodel_path.c_str(), elapsed_ms(started),
+                 static_cast<long long>(coreai_res.compile_ms));
+    return holder;
+  }
   MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
   configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
   configuration.functionName = impl.classic_main_function ? @"main" : [NSString stringWithUTF8String:bucket.function.c_str()];
@@ -1047,6 +1080,10 @@ void GemmaEmbeddingEngine::Impl::release_idle_modalities(
           if (handle != nullptr) {
             GAEGemmaCoreMlHolder *holder = (__bridge_transfer GAEGemmaCoreMlHolder *)handle;
             holder.model = nil;
+            if (holder.coreaiHandle != nullptr) {
+              ghostane_coreai_release(holder.coreaiHandle);
+              holder.coreaiHandle = nullptr;
+            }
             released.push_back("embed_512");
             std::fprintf(stderr,
                          "%s: gemma text bucket embed_512: state=loaded -> unloaded (idle timeout_ms=%lld)\n",
@@ -1355,14 +1392,63 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     NSString *os_version = [[NSProcessInfo processInfo] operatingSystemVersionString];
     cache_config.os_version = os_version != nil ? std::string(os_version.UTF8String) : "";
 
-    const std::string cache_key = compute_coreml_cache_key(source_fingerprint, cache_config);
+    const GemmaTextBucket primary_bucket{kFunctionName, kBucketTokens, kSlots, GemmaBucketKind::kPackedSquare};
+    bool coreai_active = false;
+    CoreAiConverterResolution coreai_converter;
+    CoreAiLoadResult coreai_primary;
+    if (gguf_mode && gguf_source_dtype == kCoreAiF16GgufSourceDtype && !quantized_text_mode &&
+        !options.verify_cache_entry) {
+      if (coreai_runtime_supported()) {
+        std::string conv_err;
+        if (!resolve_coreai_converter(&coreai_converter, &conv_err)) {
+          return fail(conv_err);
+        }
+        if (coreai_converter.available) {
+          coreai_active = true;
+        } else {
+          const CoreAiBucketReport probe = coreai_inspect_bucket(
+              options.cache_dir, source_fingerprint, gguf_source_dtype, primary_bucket, coreai_converter, true);
+          if (probe.state == CoreAiBucketState::kCached) {
+            coreai_active = true;
+          } else {
+            std::fprintf(stderr,
+                         "%s: coreai fallback to Core ML: converter not found and no persistent Core AI hit for embed_64\n",
+                         "ghost-ane-embed");
+          }
+        }
+      } else {
+        std::fprintf(stderr, "%s: coreai unavailable on this macOS version; falling back to Core ML\n",
+                     "ghost-ane-embed");
+      }
+    }
+    struct CoreAiHandleReleaser {
+      void **ptr = nullptr;
+      ~CoreAiHandleReleaser() {
+        if (ptr && *ptr) {
+          ghostane_coreai_release(*ptr);
+          *ptr = nullptr;
+        }
+      }
+    } coreai_primary_guard{&coreai_primary.handle};
+    if (coreai_active) {
+      std::string coreai_err;
+      if (!coreai_prepare_and_load_bucket(options.cache_dir, root, source_fingerprint, gguf_source_dtype,
+                                          primary_bucket, coreai_converter, false, true, &coreai_primary, &coreai_err)) {
+        return fail("cannot prepare/load Core AI embed_64: " + coreai_err);
+      }
+      impl.coreai_mode = true;
+      impl.coreai_converter = coreai_converter;
+    }
+    const std::string cache_key = coreai_active ? coreai_primary.cache_key
+                                                : compute_coreml_cache_key(source_fingerprint, cache_config);
     const CoreMlCachePaths cache_paths = coreml_cache_paths(options.cache_dir, cache_key);
-    const std::string package_path = generated_mode ? cache_paths.entry_dir + "/" + kPackageDirName
+    const std::string effective_entry_dir = coreai_active ? coreai_primary.paths.entry_dir : cache_paths.entry_dir;
+    const std::string package_path = generated_mode ? effective_entry_dir + "/" + kPackageDirName
                                                     : root + "/" + kPackageDirName;
     const std::string tokenizer_path = gguf_mode ? ""
-                                                 : (generated_mode ? cache_paths.entry_dir + "/tokenizer.json"
+                                                 : (generated_mode ? effective_entry_dir + "/tokenizer.json"
                                                                    : root + "/tokenizer.json");
-    const std::string table_path = generated_mode ? cache_paths.entry_dir + "/embeddings.bf16" : root + "/embeddings.bf16";
+    const std::string table_path = generated_mode ? effective_entry_dir + "/embeddings.bf16" : root + "/embeddings.bf16";
     auto find_source_sha = [&](const std::string &relative_path) -> std::string {
       for (const CoreMlFileDigest &entry : source_fingerprint.files) {
         if (entry.path == relative_path) return entry.sha256;
@@ -1493,47 +1579,49 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.info.mlx_mode = mlx_mode;
     impl.info.mlx_source_dtype = mlx_source_dtype;
     impl.info.conversion_decision = generated_mode ? "cache-hit" : "not-applicable";
-    impl.info.conversion_report_path = generated_mode ? cache_paths.entry_dir + "/conversion_report.json" : "";
+    impl.info.conversion_report_path = generated_mode ? effective_entry_dir + "/conversion_report.json" : "";
     std::vector<std::string> generated_asset_names = {std::string(kPackageDirName), std::string("embeddings.bf16")};
     if (!gguf_mode) generated_asset_names.push_back("tokenizer.json");
     generated_asset_names.push_back("conversion_report.json");
 
-    MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
-    configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
-    if (!w8a8_mode) configuration.functionName = classic_main_function ? @"main" : @"embed_64";
-    configuration.modelDisplayName = @"GhostAneEmbed Gemma embed_64";
-    NSString *compiled_ns = [NSString stringWithUTF8String:cache_paths.artifact_dir.c_str()];
-
-    const auto validate_start = Clock::now();
-    std::string validation_reason;
-    const CoreMlCacheValidation validation =
-        validate_coreml_cache_entry(cache_paths, source_fingerprint, cache_config, &validation_reason);
-    const double validate_ms = elapsed_ms(validate_start);
-    std::string decision =
-        validation == CoreMlCacheValidation::kHit
-            ? "hit"
-            : (validation == CoreMlCacheValidation::kMiss ? "miss" : "invalid");
-    std::string action = validation == CoreMlCacheValidation::kHit ? "load" : "compile";
-    std::string reason = validation_reason;
-    // T13b: a failed or incomplete preparation must never leave a manifest
-    // that marks the cache entry valid. Remove manifest.json first, then the
-    // artifact directory, whenever validation rejects an existing entry or a
-    // post-publish check fails.
+    MLModelConfiguration *configuration = nil;
+    NSString *compiled_ns = nil;
+    double validate_ms = 0.0;
+    std::string decision = coreai_active ? coreai_primary.decision : "miss";
+    std::string action = coreai_active ? coreai_primary.action : "compile";
+    std::string reason = coreai_active ? coreai_primary.reason : std::string();
     auto invalidate_entry = [&]() {
+      if (coreai_active) return;
       std::string invalidate_error;
       if (!invalidate_coreml_cache_entry(cache_paths, &invalidate_error)) {
         std::fprintf(stderr, "%s: warning: cannot invalidate incomplete Core ML cache entry '%s': %s\n",
                      "ghost-ane-embed", cache_paths.entry_dir.c_str(), invalidate_error.c_str());
       }
     };
-    if (validation == CoreMlCacheValidation::kInvalid) invalidate_entry();
-    double compile_ms = 0.0;
+    double compile_ms = coreai_active ? static_cast<double>(coreai_primary.compile_ms) : 0.0;
     double load_ms = 0.0;
     double conversion_ms = 0.0;
-    int compile_calls = 0;
-    int conversion_calls = 0;
+    int compile_calls = coreai_active ? (coreai_primary.specialize_invoked ? 1 : 0) : 0;
+    int conversion_calls = coreai_active ? (coreai_primary.converter_invoked ? 1 : 0) : 0;
     MLModel *model = nil;
     std::string cached_error;
+    if (!coreai_active) {
+      configuration = [[MLModelConfiguration alloc] init];
+      configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
+      if (!w8a8_mode) configuration.functionName = classic_main_function ? @"main" : @"embed_64";
+      configuration.modelDisplayName = @"GhostAneEmbed Gemma embed_64";
+      compiled_ns = [NSString stringWithUTF8String:cache_paths.artifact_dir.c_str()];
+      const auto validate_start = Clock::now();
+      std::string validation_reason;
+      const CoreMlCacheValidation validation =
+          validate_coreml_cache_entry(cache_paths, source_fingerprint, cache_config, &validation_reason);
+      validate_ms = elapsed_ms(validate_start);
+      decision = validation == CoreMlCacheValidation::kHit
+                     ? "hit"
+                     : (validation == CoreMlCacheValidation::kMiss ? "miss" : "invalid");
+      action = validation == CoreMlCacheValidation::kHit ? "load" : "compile";
+      reason = validation_reason;
+      if (validation == CoreMlCacheValidation::kInvalid) invalidate_entry();
     if (generated_mode) {
       if (validation == CoreMlCacheValidation::kHit) {
         const auto load_start = Clock::now();
@@ -1669,6 +1757,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
       }
     }
 
+    }  // end if (!coreai_active)
     if (generated_mode && !load_tokenizer_and_table()) {
       invalidate_entry();
       return fail(backend_error);
@@ -1683,7 +1772,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
         std::string("embeddings.bf16")};
     if (!gguf_mode) weight_source_names.push_back("tokenizer.json");
     for (const std::string &relative : weight_source_names) {
-      const std::string digest = generated_mode ? sha256_file(cache_paths.entry_dir + "/" + relative)
+      const std::string digest = generated_mode ? sha256_file(effective_entry_dir + "/" + relative)
                                                 : find_source_sha(relative);
       impl.metadata.weight_source_files.emplace_back(relative, digest);
     }
@@ -1704,7 +1793,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
     impl.metadata.weight_source_sha256 = compute_weight_source_sha256(impl.metadata.weight_source_files);
     if (generated_mode) {
       std::string report_error;
-      if (!read_conversion_report(cache_paths.entry_dir, &impl.info, &report_error)) {
+      if (!read_conversion_report(effective_entry_dir, &impl.info, &report_error)) {
         invalidate_entry();
         return fail(report_error);
       }
@@ -1724,28 +1813,39 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
       }
     }
 
-    const GemmaTextBucket primary_bucket{kFunctionName, kBucketTokens, kSlots, GemmaBucketKind::kPackedSquare};
     GAEGemmaCoreMlHolder *holder = [[GAEGemmaCoreMlHolder alloc] init];
-    holder.model = model;
-    impl.bucket_handles[primary_bucket.function] = (__bridge_retained void *)holder;
-
-    std::string description_error;
-    if (!validate_gemma_bucket_description(model.modelDescription, primary_bucket, &description_error)) {
-      invalidate_entry();
-      return fail(description_error);
-    }
-
-    const auto plan_start = Clock::now();
     ComputePlanInfo plan;
-    std::string plan_error;
-    const std::string plan_function_name = classic_main_function ? std::string("main") : primary_bucket.function;
-    if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, plan_function_name, &plan,
-                              &plan_error)) {
-      invalidate_entry();
-      return fail(plan_error);
+    if (coreai_active) {
+      holder.coreaiHandle = coreai_primary.handle;
+      coreai_primary.handle = nullptr;
+      impl.bucket_handles[primary_bucket.function] = (__bridge_retained void *)holder;
+      impl.metadata.compute_units = "coreai-neuralEngine";
+      impl.info.cache_compute_units = "coreai-neuralEngine";
+      impl.info.cache_profile = kCoreAiProfile;
+      impl.info.compiled_model_path = coreai_primary.paths.aimodel_path;
+      impl.info.cache_manifest_path = coreai_primary.paths.manifest_path;
+      impl.info.conversion_decision = coreai_primary.converter_invoked ? "generated" : "cache-hit";
+      plan.program_functions = {primary_bucket.function};
+      plan.summary = "coreai persistent cache (preferredComputeUnitKind=neuralEngine, function=main)";
+    } else {
+      holder.model = model;
+      impl.bucket_handles[primary_bucket.function] = (__bridge_retained void *)holder;
+      std::string description_error;
+      if (!validate_gemma_bucket_description(model.modelDescription, primary_bucket, &description_error)) {
+        invalidate_entry();
+        return fail(description_error);
+      }
+      const auto plan_start = Clock::now();
+      std::string plan_error;
+      const std::string plan_function_name = classic_main_function ? std::string("main") : primary_bucket.function;
+      if (!inspect_compute_plan([NSURL fileURLWithPath:compiled_ns], configuration, plan_function_name, &plan,
+                                &plan_error)) {
+        invalidate_entry();
+        return fail(plan_error);
+      }
+      const double plan_ms = elapsed_ms(plan_start);
+      (void)plan_ms;
     }
-    const double plan_ms = elapsed_ms(plan_start);
-    (void)plan_ms;
     // Classic single-function W4A16 packages expose the sole ML Program
     // function under Core ML's required "main" key; map it to the public
     // EmbeddingGemma 2 bucket name for the existing bucket discovery contract.
@@ -1925,6 +2025,125 @@ const std::string &GemmaEmbeddingEngine::compute_plan_summary() const { return i
 //   packed square: inputs_embeds + global_bias + local_bias + pool [K,S]
 //   packed window: inputs_embeds + global_bias + band_bias + pool [K,S]
 //   long window:   inputs_embeds + band_bias + key_bias + pool [1,S] (2^-10)
+EmbedResultKind run_coreai_bucket_rows(void *coreai_handle,
+                                       const GemmaTextBucket &bucket,
+                                       const std::vector<__fp16> &inputs_embeds,
+                                       std::size_t row_count,
+                                       bool self_diag_allowed,
+                                       std::vector<float> *out_values,
+                                       std::string *error) {
+  const std::size_t S = bucket.tokens;
+  const std::size_t K = bucket.slots;
+  const std::size_t n = row_count;
+  const int64_t Si = static_cast<int64_t>(S);
+  const int64_t Ki = static_cast<int64_t>(K);
+  std::vector<__fp16> pool(K * S, static_cast<__fp16>(0.0f));
+  const float pool_weight = bucket.kind == GemmaBucketKind::kLongWindow
+                                ? (1.0f / 1024.0f)
+                                : (1.0f / static_cast<float>(n));
+  for (std::size_t j = 0; j < n; ++j) pool[j] = static_cast<__fp16>(pool_weight);
+
+  std::vector<__fp16> global_bias;
+  std::vector<__fp16> local_bias;
+  std::vector<__fp16> band_bias;
+  std::vector<__fp16> key_bias;
+  auto fill_square = [&](std::vector<__fp16> &buf, bool local) {
+    buf.assign(S * S, static_cast<__fp16>(-10000.0f));
+    for (std::size_t i = 0; i < S; ++i) {
+      for (std::size_t j = 0; j < S; ++j) {
+        bool allow = i < n && j < n;
+        if (allow && local) {
+          const long long diff = static_cast<long long>(i) - static_cast<long long>(j);
+          allow = (diff < 0 ? -diff : diff) <= 512;
+        }
+        if (self_diag_allowed && i == j) allow = true;
+        if (allow) buf[i * S + j] = static_cast<__fp16>(0.0f);
+      }
+    }
+  };
+  auto fill_band = [&](std::vector<__fp16> &buf) {
+    buf.assign(S * 1536, static_cast<__fp16>(-10000.0f));
+    for (std::size_t r = 0; r < S; ++r) {
+      const long long block_base = (static_cast<long long>(r) / 512) * 512 - 512;
+      for (std::size_t c = 0; c < 1536; ++c) {
+        const long long k = block_base + static_cast<long long>(c);
+        bool allow = false;
+        if (k >= 0 && static_cast<std::size_t>(k) < S) {
+          if (r < n && static_cast<std::size_t>(k) < n) {
+            const long long diff = static_cast<long long>(r) - k;
+            allow = (diff < 0 ? -diff : diff) <= 512;
+          }
+          if (self_diag_allowed && k == static_cast<long long>(r)) allow = true;
+        }
+        if (allow) buf[r * 1536 + c] = static_cast<__fp16>(0.0f);
+      }
+    }
+  };
+
+  GhostaneCoreAiTensorInput inputs[4] = {};
+  inputs[0] = {"inputs_embeds", 3, {1, Si, static_cast<int64_t>(kHiddenSize), 0},
+               reinterpret_cast<const uint16_t *>(inputs_embeds.data()), inputs_embeds.size()};
+  if (bucket.kind == GemmaBucketKind::kPackedSquare) {
+    fill_square(global_bias, false);
+    fill_square(local_bias, true);
+    inputs[1] = {"global_bias", 4, {1, 1, Si, Si},
+                 reinterpret_cast<const uint16_t *>(global_bias.data()), global_bias.size()};
+    inputs[2] = {"local_bias", 4, {1, 1, Si, Si},
+                 reinterpret_cast<const uint16_t *>(local_bias.data()), local_bias.size()};
+    inputs[3] = {"pool", 2, {Ki, Si, 0, 0},
+                 reinterpret_cast<const uint16_t *>(pool.data()), pool.size()};
+  } else if (bucket.kind == GemmaBucketKind::kPackedWindow) {
+    fill_square(global_bias, false);
+    fill_band(band_bias);
+    inputs[1] = {"global_bias", 4, {1, 1, Si, Si},
+                 reinterpret_cast<const uint16_t *>(global_bias.data()), global_bias.size()};
+    inputs[2] = {"band_bias", 4, {1, 1, Si, 1536},
+                 reinterpret_cast<const uint16_t *>(band_bias.data()), band_bias.size()};
+    inputs[3] = {"pool", 2, {Ki, Si, 0, 0},
+                 reinterpret_cast<const uint16_t *>(pool.data()), pool.size()};
+  } else {
+    fill_band(band_bias);
+    key_bias.assign(S, static_cast<__fp16>(-10000.0f));
+    for (std::size_t j = 0; j < n; ++j) key_bias[j] = static_cast<__fp16>(0.0f);
+    inputs[1] = {"band_bias", 4, {1, 1, Si, 1536},
+                 reinterpret_cast<const uint16_t *>(band_bias.data()), band_bias.size()};
+    inputs[2] = {"key_bias", 4, {1, 1, 1, Si},
+                 reinterpret_cast<const uint16_t *>(key_bias.data()), key_bias.size()};
+    inputs[3] = {"pool", 2, {1, Si, 0, 0},
+                 reinterpret_cast<const uint16_t *>(pool.data()), pool.size()};
+  }
+
+  std::vector<float> values(kEmbeddingDim, 0.0f);
+  char err_buf[512] = {};
+  const int32_t rc = ghostane_coreai_run_f16_to_f32(
+      coreai_handle, inputs, 4, "embedding", K * kEmbeddingDim,
+      values.data(), kEmbeddingDim, err_buf, static_cast<int32_t>(sizeof(err_buf)));
+  if (rc != GHOSTANE_COREAI_OK) {
+    if (error) *error = "Core AI " + bucket.function + " prediction failed: " +
+                        (err_buf[0] ? std::string(err_buf) : "unknown error");
+    return EmbedResultKind::kInternalError;
+  }
+  double norm_squared = 0.0;
+  for (const float value : values) {
+    if (!std::isfinite(value)) {
+      if (error) *error = "Core AI " + bucket.function + " returned a non-finite embedding value";
+      return EmbedResultKind::kInternalError;
+    }
+    norm_squared += static_cast<double>(value) * static_cast<double>(value);
+  }
+  const double norm = std::sqrt(norm_squared);
+  if (!(norm >= 0.9 && norm <= 1.1)) {
+    if (error) {
+      char buffer[128];
+      std::snprintf(buffer, sizeof(buffer), "Core AI %s output is not L2-normalized (norm %.6f)",
+                    bucket.function.c_str(), norm);
+      *error = buffer;
+    }
+    return EmbedResultKind::kInternalError;
+  }
+  if (out_values) *out_values = std::move(values);
+  return EmbedResultKind::kOk;
+}
 template <typename ImplT>
 EmbedResultKind run_gemma_text_bucket(ImplT &impl, const GemmaTextBucket &bucket,
                                      const std::vector<int64_t> &token_ids,
@@ -1941,6 +2160,27 @@ EmbedResultKind run_gemma_text_bucket(ImplT &impl, const GemmaTextBucket &bucket
     // truthful so it can be released again on a later idle window.
     if (bucket.function == "embed_512" && impl.idle) {
       impl.idle->note_loaded(ModalityIdleController::Resource::kMultimodalText, true);
+    }
+    if (holder.coreaiHandle != nullptr) {
+      const std::size_t S = bucket.tokens;
+      const std::size_t n = token_ids.size();
+      const std::uint16_t *table = impl.embedding_table;
+      const float scale = std::sqrt(static_cast<float>(kHiddenSize));
+      std::vector<__fp16> embeds(S * kHiddenSize, static_cast<__fp16>(0.0f));
+      for (std::size_t row = 0; row < n; ++row) {
+        const std::uint16_t *source = table + static_cast<std::size_t>(token_ids[row]) * kHiddenSize;
+        for (std::size_t k = 0; k < kHiddenSize; ++k) {
+          embeds[row * kHiddenSize + k] = static_cast<__fp16>(bf16_to_float(source[k]) * scale);
+        }
+      }
+      std::vector<float> values;
+      const EmbedResultKind rk = run_coreai_bucket_rows(holder.coreaiHandle, bucket, embeds, n, false, &values, error);
+      if (rk != EmbedResultKind::kOk) return rk;
+      out->values = std::move(values);
+      out->token_count = n;
+      out->function_name = bucket.function;
+      out->bucket_tokens = bucket.tokens;
+      return EmbedResultKind::kOk;
     }
     MLModel *model = holder.model;
     if (model == nil) {
@@ -2696,6 +2936,15 @@ EmbedResultKind GemmaEmbeddingEngine::run_media_rows(const GemmaTextBucket &buck
     if (bucket_holder == nullptr) return EmbedResultKind::kInternalError;
     if (impl_->idle && bucket.function == "embed_512") {
       impl_->idle->note_loaded(ModalityIdleController::Resource::kMultimodalText, true);
+    }
+    if (bucket_holder.coreaiHandle != nullptr) {
+      std::vector<__fp16> embeds(bucket.tokens * kHiddenSize, static_cast<__fp16>(0.0f));
+      for (std::size_t r = 0; r < row_count; ++r) {
+        for (std::size_t c = 0; c < kHiddenSize; ++c) {
+          embeds[r * kHiddenSize + c] = static_cast<__fp16>(rows[r * kHiddenSize + c]);
+        }
+      }
+      return run_coreai_bucket_rows(bucket_holder.coreaiHandle, bucket, embeds, row_count, true, values, error);
     }
     MLModel *model = bucket_holder.model;
     if (model == nil) {
