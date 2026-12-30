@@ -1,3 +1,5 @@
+"""Lower only the single-function F16 text packages emitted by GhostAneEmbed."""
+
 import struct
 import sys
 from pathlib import Path
@@ -7,12 +9,33 @@ import numpy as np
 from coreai import authoring as a
 from coremltools.proto import Model_pb2
 
+if len(sys.argv) != 3 or Path(sys.argv[2]).exists():
+    raise SystemExit("Expected an input package and a new .aimodel destination")
 p = Path(sys.argv[1]) / "Data/com.apple.CoreML"
 m = Model_pb2.Model.FromString((p / "model.mlmodel").read_bytes())
-f = m.mlProgram.functions["winl8192_b512"]
+if len(m.mlProgram.functions) != 1:
+    raise ValueError("Expected one text function per package")
+name, f = next(iter(m.mlProgram.functions.items()))
+if name not in {
+    "embed_64",
+    "embed_512",
+    "embed_768",
+    "winl3072_b512",
+    "winl4096_b512",
+    "winl6144_b512",
+    "winl8192_b512",
+}:
+    raise ValueError("Unsupported text function")
+if len(f.block_specializations) != 1:
+    raise ValueError("Expected one specialization")
 ops = next(iter(f.block_specializations.values())).operations
 weights = (p / "weights/weight.bin").read_bytes()
-shape = lambda v: tuple(d.constant.size for d in v.type.tensorType.dimensions)
+
+
+def shape(v):
+    return tuple(d.constant.size for d in v.type.tensorType.dimensions)
+
+
 shapes = {v.name: shape(v) for v in list(f.inputs) + [o.outputs[0] for o in ops]}
 
 
@@ -23,7 +46,8 @@ def const(o):
     if v.HasField("blobFileValue"):
         ptr = v.blobFileValue.offset
         magic, ty, size, off = struct.unpack_from("<IIQQ", weights, ptr)
-        assert magic == 0xDEADBEEF and ty == 1 and size == 2 * np.prod(s)
+        if magic != 0xDEADBEEF or ty != 1 or size != 2 * np.prod(s):
+            raise ValueError("Expected an F16 weight blob of the declared size")
         return a.constant.constant(
             np.frombuffer(weights, np.float16, size // 2, off).reshape(s)
         )
@@ -38,7 +62,7 @@ def const(o):
         vals = getattr(t, k).values
         if vals:
             return np.array(vals, dtype).reshape(s)
-    raise ValueError(o)
+    raise ValueError("Unsupported constant encoding")
 
 
 def swap(x, shape):
@@ -56,7 +80,10 @@ def lower(o, env):
     args = {k: env[v.arguments[0].name] for k, v in o.inputs.items()}
     x = args.get("x")
     y = args.get("y")
-    size = lambda k: shapes[o.inputs[k].arguments[0].name]
+
+    def size(k):
+        return shapes[o.inputs[k].arguments[0].name]
+
     if op in ("mul", "add", "maximum", "real_div"):
         return getattr(a, "broadcasting_" + ("divide" if op == "real_div" else op))(
             x, y
@@ -86,7 +113,8 @@ def lower(o, env):
     if op == "softmax":
         return a.softmax(x, np.int32(int(args["axis"]) % len(out)))
     if op == "concat":
-        assert not args["interleave"]
+        if args["interleave"]:
+            raise ValueError("Interleaved concat is unsupported")
         return a.concat(
             np.int32(int(args["axis"]) % len(out)),
             [env[v.name] for v in o.inputs["values"].arguments],
@@ -100,20 +128,29 @@ def lower(o, env):
     raise ValueError(op)
 
 
-def main(inputs_embeds, key_bias, band_bias, pool):
-    env = locals().copy()
+def translate(env):
     for i, o in enumerate(ops):
         v = o.outputs[0]
         try:
             value = lower(o, env)
-            if isinstance(value, a.Value):
-                assert tuple(value.type.shape) == shape(v), (value.type, shape(v))
+            if isinstance(value, a.Value) and tuple(value.type.shape) != shape(v):
+                raise ValueError((value.type, shape(v)))
             env[v.name] = value
         except Exception:
-            print(i, v.name, o.type, flush=True)
+            print(i, v.name, o.type, file=sys.stderr, flush=True)
             raise
-    print("verified", len(ops), "ops", flush=True)
+    print("verified", name, len(ops), "ops", file=sys.stderr, flush=True)
     return env["embedding"]
+
+
+if name.startswith("winl"):
+
+    def main(inputs_embeds, key_bias, band_bias, pool):
+        return translate(locals())
+else:
+
+    def main(inputs_embeds, global_bias, local_bias, pool):
+        return translate(locals())
 
 
 main.__annotations__ = {
@@ -121,7 +158,7 @@ main.__annotations__ = {
     for v in f.inputs
 }
 main.__annotations__["return"] = Annotated[
-    a.Value, a.TensorSpec([1, 768], a.float32, name="embedding")
+    a.Value, a.TensorSpec(shapes["embedding"], a.float32, name="embedding")
 ]
 with a.Module.create() as module:
     g = a.graph(main)
