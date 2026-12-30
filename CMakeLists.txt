@@ -171,6 +171,13 @@ target_link_libraries(ghostane_core PUBLIC
 add_executable(ghost-ane-embed src/main.cpp)
 target_link_libraries(ghost-ane-embed PRIVATE ghostane_core)
 target_compile_options(ghost-ane-embed PRIVATE -Wall -Wextra -Wpedantic)
+# Core AI scopes specializations by the code signing identifier. An ad-hoc
+# signature derived from the build UUID would lose all hits on every rebuild.
+if(APPLE)
+  add_custom_command(TARGET ghost-ane-embed POST_BUILD
+    COMMAND /usr/bin/codesign --force --sign - --identifier ghost-ane-embed "$<TARGET_FILE:ghost-ane-embed>"
+    VERBATIM)
+endif()
 
 add_executable(ane_trace tools/ane_trace/ane_trace.cpp)
 target_link_libraries(ane_trace PRIVATE ${COREFOUNDATION_FRAMEWORK})

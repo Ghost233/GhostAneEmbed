@@ -48,7 +48,8 @@ jobs:
           install -m 755 build/ghost-ane-embed "dist/$asset"
           cd dist
           test "$(lipo -archs "$asset")" = arm64
-          codesign --sign - --force "$asset"
+          codesign --sign - --force --identifier ghost-ane-embed "$asset"
+          codesign -dv "$asset" 2>&1 | grep -Fx "Identifier=ghost-ane-embed"
           codesign --verify --strict "$asset"
           test "$("./$asset" --version)" = "ghost-ane-embed $version"
           shasum -a 256 "$asset" > SHA256SUMS

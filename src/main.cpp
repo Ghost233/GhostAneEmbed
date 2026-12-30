@@ -1118,14 +1118,15 @@ int main(int argc, char **argv) {
                    info.gguf_mode ? "embedded-gguf-metadata" : "tokenizer.json",
                    loaded->tokenizer()->vocabulary_size(),
                    loaded->tokenizer()->merge_count(), loaded->tokenizer()->added_token_count());
-      std::fprintf(stderr, "%s: compiled Core ML model cache: %s\n", ghostane::kProgramName,
+      const bool using_coreai = info.cache_compute_units == "coreai-neuralEngine";
+      std::fprintf(stderr, "%s: compiled %s model cache: %s\n", ghostane::kProgramName, using_coreai ? "Core AI" : "Core ML",
                    info.compiled_model_path.c_str());
       const std::string quoted_reason = ghostane::json_escape(info.cache_reason);
       std::fprintf(stderr,
-                   "%s: coreml cache decision=%s action=%s key=%s source_fingerprint=%s profile=%s "
+                   "%s: %s cache decision=%s action=%s key=%s source_fingerprint=%s profile=%s "
                    "compute_units=%s bucket_tokens=%zu manifest=%s artifact=%s validate_ms=%.3f compile_ms=%.3f "
                    "load_ms=%.3f total_ms=%.3f compile_calls=%d reason=%s\n",
-                   ghostane::kProgramName, info.cache_decision.c_str(), info.cache_action.c_str(),
+                   ghostane::kProgramName, using_coreai ? "coreai" : "coreml", info.cache_decision.c_str(), info.cache_action.c_str(),
                    info.cache_key.c_str(), info.cache_source_fingerprint.c_str(), info.cache_profile.c_str(),
                    info.cache_compute_units.c_str(), info.bucket_tokens, info.cache_manifest_path.c_str(),
                    info.compiled_model_path.c_str(), info.cache_validate_ms, info.cache_compile_ms,

@@ -152,6 +152,10 @@ struct CoreAiLoadResult {
   std::uint64_t aimodel_bytes = 0;
   std::string compiled_at;
   std::int64_t compile_ms = 0;
+  // Per-attempt timings. compile_ms above describes the saved artifact.
+  double validation_ms = 0;
+  double conversion_ms = 0;
+  double load_ms = 0;
   bool converter_invoked = false;
   bool specialize_invoked = false;
 };

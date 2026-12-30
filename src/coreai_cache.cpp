@@ -182,10 +182,8 @@ std::string hash_converter_bundle(const fs::path &converter_exe, std::string *er
       std::error_code st_ec;
       const fs::file_status st = it->symlink_status(st_ec);
       if (st_ec || !fs::is_regular_file(st)) continue;
-      const fs::path rel = fs::relative(it->path(), companion, st_ec);
-      if (st_ec) continue;
-      const std::string ext = rel.extension().string();
-      if (ext == ".py" || rel.filename() == "convert.py") {
+      if (it->path().extension() == ".py") {
+        const fs::path rel = it->path().lexically_relative(companion);
         items.emplace_back("coreai-converter/" + rel.generic_string(), it->path());
       }
     }
@@ -254,33 +252,24 @@ bool measure_aimodel_artifact(const std::string &aimodel_path,
   return true;
 }
 
-bool verify_aimodel_bytes_only(const std::string &aimodel_path, std::uint64_t *out_bytes) {
+// Sum only ordinary files owned by this entry. Never present an incomplete
+// traversal or the system-private specialization as verified disk usage.
+bool entry_bytes(const std::string &entry, std::uint64_t *out) {
   std::error_code ec;
-  const fs::file_status st = fs::symlink_status(aimodel_path, ec);
+  if (!fs::is_directory(fs::symlink_status(entry, ec)) || ec) return false;
+  std::uint64_t total = 0;
+  fs::recursive_directory_iterator it(entry, ec), end;
+  for (; !ec && it != end; it.increment(ec)) {
+    const auto status = it->symlink_status(ec);
+    if (ec || fs::is_symlink(status)) return false;
+    if (!fs::is_regular_file(status)) continue;
+    const auto bytes = it->file_size(ec);
+    if (ec) return false;
+    total += bytes;
+  }
   if (ec) return false;
-  if (fs::is_regular_file(st)) {
-    const std::uint64_t sz = static_cast<std::uint64_t>(fs::file_size(aimodel_path, ec));
-    if (ec) return false;
-    if (out_bytes) *out_bytes = sz;
-    return true;
-  }
-  if (fs::is_directory(st)) {
-    std::uint64_t total = 0;
-    fs::recursive_directory_iterator it(aimodel_path, fs::directory_options::skip_permission_denied, ec);
-    const fs::recursive_directory_iterator end;
-    if (ec) return false;
-    for (; !ec && it != end; it.increment(ec)) {
-      std::error_code st_ec;
-      if (fs::is_regular_file(it->symlink_status(st_ec)) && !st_ec) {
-        const std::uint64_t sz = static_cast<std::uint64_t>(fs::file_size(it->path(), st_ec));
-        if (!st_ec) total += sz;
-      }
-    }
-    if (ec) return false;
-    if (out_bytes) *out_bytes = total;
-    return true;
-  }
-  return false;
+  *out = total;
+  return true;
 }
 
 class ScopedFileLock {
@@ -863,7 +852,7 @@ CoreAiBucketReport coreai_inspect_bucket(const std::string &cache_dir,
   const bool has_aimodel = fs::exists(paths.aimodel_path, ec) && !ec;
   if (has_aimodel) {
     std::uint64_t bytes = 0;
-    if (verify_aimodel_bytes_only(paths.aimodel_path, &bytes)) {
+    if (entry_bytes(paths.entry_dir, &bytes)) {
       out.has_bytes = true;
       out.bytes = bytes;
     }
@@ -999,6 +988,11 @@ bool coreai_prepare_and_load_bucket(const std::string &cache_dir,
   const std::string os_version = coreai_current_os_version();
   const std::string arch = coreai_device_architecture();
 
+  using Clock = std::chrono::steady_clock;
+  auto elapsed_ms = [](Clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+  };
+  const auto validation_start = Clock::now();
   auto try_hit = [&](CoreAiBucketState *out_state, std::string *out_reason) -> bool {
     if (out_state) *out_state = CoreAiBucketState::kMissing;
     std::error_code st_ec;
@@ -1040,6 +1034,8 @@ bool coreai_prepare_and_load_bucket(const std::string &cache_dir,
     }
     void *handle = nullptr;
     char err_buf[512] = {};
+    if (out) out->validation_ms = elapsed_ms(validation_start);
+    const auto load_start = Clock::now();
     const int32_t rc = ghostane_coreai_probe_and_load(
         paths.aimodel_path.c_str(), kCoreAiFunctionName, expected_inputs, 4, &expected_output,
         keep_handle ? &handle : nullptr, err_buf, static_cast<int32_t>(sizeof(err_buf)));
@@ -1049,6 +1045,7 @@ bool coreai_prepare_and_load_bucket(const std::string &cache_dir,
       if (out) {
         out->handle = handle;
         out->initial_state = CoreAiBucketState::kCached;
+        out->load_ms = elapsed_ms(load_start);
         out->decision = "hit";
         out->action = "load";
         out->reason = "persistent cache hit and loadFunction(main) succeeded";
@@ -1081,6 +1078,7 @@ bool coreai_prepare_and_load_bucket(const std::string &cache_dir,
     return false;
   }
 
+  const auto conversion_start = Clock::now();
   // Remove old system cache entry before replacing the stable .aimodel file.
   if (fs::exists(paths.aimodel_path, ec)) {
     char del_err[512] = {};
@@ -1181,7 +1179,8 @@ bool coreai_prepare_and_load_bucket(const std::string &cache_dir,
   fs::remove_all(paths.aimodel_path, ec);
   ec.clear();
   fs::rename(staged_aimodel, paths.aimodel_path, ec);
-  fs::remove_all(ai_stage_dir, ec);
+  std::error_code cleanup_ec;
+  fs::remove_all(ai_stage_dir, cleanup_ec);
   if (ec) {
     if (error) *error = "cannot publish aimodel to stable path '" + paths.aimodel_path + "': " + ec.message();
     return false;
@@ -1197,9 +1196,12 @@ bool coreai_prepare_and_load_bucket(const std::string &cache_dir,
   void *handle = nullptr;
   int64_t compile_ms = 0;
   char spec_err[512] = {};
+  if (out) out->conversion_ms = elapsed_ms(conversion_start);
+  const auto load_start = Clock::now();
   const int32_t spec_rc = ghostane_coreai_specialize_and_load(
       paths.aimodel_path.c_str(), kCoreAiFunctionName, expected_inputs, 4, &expected_output,
       keep_handle ? &handle : nullptr, &compile_ms, spec_err, static_cast<int32_t>(sizeof(spec_err)));
+  if (out) out->load_ms = std::max(0.0, elapsed_ms(load_start) - compile_ms);
   if (spec_rc != GHOSTANE_COREAI_OK) {
     if (error) {
       *error = "Core AI specialize/load failed for bucket " + std::to_string(bucket.tokens) + ": " +
@@ -1381,8 +1383,7 @@ int run_coreai_cache_command(CoreAiCacheAction action,
       CoreAiBucketReport br;
       br.tokens = bucket.tokens;
       br.state = CoreAiBucketState::kCached;
-      br.has_bytes = true;
-      br.bytes = res.aimodel_bytes;
+      br.has_bytes = entry_bytes(res.paths.entry_dir, &br.bytes);
       br.compiled_at = res.compiled_at;
       br.has_compile_ms = true;
       br.compile_ms = res.compile_ms;

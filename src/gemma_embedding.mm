@@ -695,12 +695,13 @@ GAEGemmaCoreMlHolder *load_gemma_bucket_handle(ImplT &impl, const GemmaTextBucke
     impl.bucket_handles[bucket.function] = (__bridge_retained void *)holder;
     std::fprintf(stderr,
                  "%s: gemma text bucket %s: state=loaded backend=coreai decision=%s action=%s function=%s "
-                 "profile=%s compute_units=%s bucket_tokens=%zu slots=%zu artifact=%s load_ms=%.3f compile_ms=%lld\n",
+                 "profile=%s compute_units=%s bucket_tokens=%zu slots=%zu artifact=%s load_ms=%.3f compile_ms=%lld conversion_ms=%.3f validate_ms=%.3f function_load_ms=%.3f\n",
                  "ghost-ane-embed", preload ? "preloaded" : "lazy-loaded",
                  coreai_res.decision.c_str(), coreai_res.action.c_str(), bucket.function.c_str(),
                  kCoreAiProfile, kCoreAiComputeUnits, bucket.tokens, bucket.slots,
                  coreai_res.paths.aimodel_path.c_str(), elapsed_ms(started),
-                 static_cast<long long>(coreai_res.compile_ms));
+                 static_cast<long long>(coreai_res.specialize_invoked ? coreai_res.compile_ms : 0),
+                 coreai_res.conversion_ms, coreai_res.validation_ms, coreai_res.load_ms);
     return holder;
   }
   MLModelConfiguration *configuration = [[MLModelConfiguration alloc] init];
@@ -1586,7 +1587,7 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
 
     MLModelConfiguration *configuration = nil;
     NSString *compiled_ns = nil;
-    double validate_ms = 0.0;
+    double validate_ms = coreai_primary.validation_ms;
     std::string decision = coreai_active ? coreai_primary.decision : "miss";
     std::string action = coreai_active ? coreai_primary.action : "compile";
     std::string reason = coreai_active ? coreai_primary.reason : std::string();
@@ -1598,9 +1599,9 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
                      "ghost-ane-embed", cache_paths.entry_dir.c_str(), invalidate_error.c_str());
       }
     };
-    double compile_ms = coreai_active ? static_cast<double>(coreai_primary.compile_ms) : 0.0;
-    double load_ms = 0.0;
-    double conversion_ms = 0.0;
+    double compile_ms = coreai_primary.specialize_invoked ? static_cast<double>(coreai_primary.compile_ms) : 0.0;
+    double load_ms = coreai_primary.load_ms;
+    double conversion_ms = coreai_primary.conversion_ms;
     int compile_calls = coreai_active ? (coreai_primary.specialize_invoked ? 1 : 0) : 0;
     int conversion_calls = coreai_active ? (coreai_primary.converter_invoked ? 1 : 0) : 0;
     MLModel *model = nil;
