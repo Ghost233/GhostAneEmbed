@@ -365,7 +365,15 @@ bool run_converter_process(const std::string &converter_path,
   argv.push_back(const_cast<char *>(target_aimodel_path.c_str()));
   argv.push_back(nullptr);
   pid_t pid = -1;
-  const int spawn_err = ::posix_spawn(&pid, converter_path.c_str(), nullptr, nullptr, argv.data(), environ);
+  posix_spawn_file_actions_t actions;
+  int spawn_err = posix_spawn_file_actions_init(&actions);
+  if (spawn_err == 0) {
+    spawn_err = posix_spawn_file_actions_adddup2(&actions, STDERR_FILENO, STDOUT_FILENO);
+    if (spawn_err == 0) {
+      spawn_err = ::posix_spawn(&pid, converter_path.c_str(), &actions, nullptr, argv.data(), environ);
+    }
+    posix_spawn_file_actions_destroy(&actions);
+  }
   if (spawn_err != 0) {
     if (error) *error = "cannot spawn Core AI converter '" + converter_path + "': " + std::strerror(spawn_err);
     return false;
@@ -1298,12 +1306,15 @@ int run_coreai_cache_command(CoreAiCacheAction action,
                              const std::string &model_path,
                              const std::string &cli_cache_dir,
                              std::size_t requested_ctx) {
+  const auto public_error = [](const std::string &message) {
+    return message.find('/') == std::string::npos ? message.c_str() : "operation failed (local path omitted)";
+  };
   const bool supported = coreai_runtime_supported();
   std::vector<GemmaTextBucket> buckets;
   std::size_t ctx_limit = 0;
   std::string err;
   if (!select_coreai_buckets(requested_ctx, &buckets, &ctx_limit, &err)) {
-    std::fprintf(stderr, "ghost-ane-embed: coreai-cache: %s\n", err.c_str());
+    std::fprintf(stderr, "ghost-ane-embed: coreai-cache: %s\n", public_error(err));
     return 2;
   }
   if (model_path.empty() || model_path.front() != '/') {
@@ -1315,12 +1326,12 @@ int run_coreai_cache_command(CoreAiCacheAction action,
     return 1;
   }
   if (!validate_gemma_gguf_file(model_path, &err)) {
-    std::fprintf(stderr, "ghost-ane-embed: coreai-cache: %s\n", err.c_str());
+    std::fprintf(stderr, "ghost-ane-embed: coreai-cache: %s\n", public_error(err));
     return 1;
   }
   std::string source_dtype;
   if (!gemma_gguf_source_dtype(model_path, &source_dtype, &err)) {
-    std::fprintf(stderr, "ghost-ane-embed: coreai-cache: %s\n", err.c_str());
+    std::fprintf(stderr, "ghost-ane-embed: coreai-cache: %s\n", public_error(err));
     return 1;
   }
   CoreAiCacheCommandReport report;
@@ -1342,7 +1353,7 @@ int run_coreai_cache_command(CoreAiCacheAction action,
   // Compute source fingerprint ONCE across all buckets.
   CoreMlSourceFingerprint source_fingerprint;
   if (!compute_gemma_gguf_source_fingerprint(model_path, &source_fingerprint, &err)) {
-    std::fprintf(stderr, "ghost-ane-embed: coreai-cache: %s\n", err.c_str());
+    std::fprintf(stderr, "ghost-ane-embed: coreai-cache: %s\n", public_error(err));
     return 1;
   }
   const std::string cache_dir = cache_dir_from_env_or_default(cli_cache_dir);
@@ -1350,10 +1361,10 @@ int run_coreai_cache_command(CoreAiCacheAction action,
   std::string conv_err;
   if (!resolve_coreai_converter(&converter, &conv_err)) {
     if (action == CoreAiCacheAction::kPrepare || action == CoreAiCacheAction::kRebuild) {
-      std::fprintf(stderr, "ghost-ane-embed: coreai-cache: %s\n", conv_err.c_str());
+      std::fprintf(stderr, "ghost-ane-embed: coreai-cache: %s\n", public_error(conv_err));
       return 1;
     }
-    std::fprintf(stderr, "ghost-ane-embed: coreai-cache: warning: %s\n", conv_err.c_str());
+    std::fprintf(stderr, "ghost-ane-embed: coreai-cache: warning: %s\n", public_error(conv_err));
   }
 
   report.supported = true;
@@ -1373,9 +1384,8 @@ int run_coreai_cache_command(CoreAiCacheAction action,
                                           bucket, converter, action == CoreAiCacheAction::kRebuild,
                                           false, &res, &bucket_err)) {
         std::fprintf(stderr, "ghost-ane-embed: coreai-cache: bucket=%zu failed: %s\n",
-                     bucket.tokens, bucket_err.c_str());
+                     bucket.tokens, public_error(bucket_err));
         CoreAiBucketReport br = coreai_inspect_bucket(cache_dir, source_fingerprint, source_dtype, bucket, converter, false);
-        if (br.state == CoreAiBucketState::kUnknown) br.state = CoreAiBucketState::kInvalid;
         report.buckets.push_back(std::move(br));
         failed = true;
         break;
@@ -1393,7 +1403,7 @@ int run_coreai_cache_command(CoreAiCacheAction action,
       std::string clear_err;
       if (!coreai_clear_bucket(cache_dir, source_fingerprint, source_dtype, bucket, &br, &clear_err)) {
         std::fprintf(stderr, "ghost-ane-embed: coreai-cache: bucket=%zu clear failed: %s\n",
-                     bucket.tokens, clear_err.c_str());
+                     bucket.tokens, public_error(clear_err));
         br.tokens = bucket.tokens;
         br.state = CoreAiBucketState::kUnknown;
         failed = true;

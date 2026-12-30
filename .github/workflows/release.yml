@@ -68,6 +68,15 @@ jobs:
           with tarfile.open(name + ".tar.gz", "w:gz", format=tarfile.PAX_FORMAT) as archive:
               archive.add(name)
           PY
+          verify_dir="$(mktemp -d)"
+          tar -xzf "$bundle.tar.gz" -C "$verify_dir"
+          runtime="$verify_dir/$bundle"
+          cmp "$asset" "$runtime/ghost-ane-embed"
+          test -x "$runtime/ghost-ane-coreai-convert"
+          test -f "$runtime/coreai-converter/convert.py"
+          py="$runtime/coreai-converter/bin/python3.12"
+          test "$(lipo -archs "$py")" = arm64
+          env -i PATH=/usr/bin:/bin "$py" -I -B -c 'import sys, pathlib, coreai, coremltools; assert pathlib.Path(sys.executable).resolve().parents[1] == pathlib.Path(sys.prefix).resolve()'
           shasum -a 256 "$asset" "$bundle.tar.gz" > SHA256SUMS
           shasum -a 256 -c SHA256SUMS
 

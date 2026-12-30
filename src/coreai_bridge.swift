@@ -288,7 +288,7 @@ public func ghostane_coreai_specialize_and_load(_ aimodelPath: UnsafePointer<CCh
     }
   }
   let expectedOutput = expectedOutputPtr.map { parseTensorSpec(at: $0) }
-  let started = Date()
+  let started = DispatchTime.now().uptimeNanoseconds
   let model: AIModel
   do {
     model = try runBlocking {
@@ -301,7 +301,7 @@ public func ghostane_coreai_specialize_and_load(_ aimodelPath: UnsafePointer<CCh
     writeCString("AIModel.specialize failed: \(describeError(error))", to: errBuf, capacity: errCap)
     return -1
   }
-  let compileMs = Int64(max(0.0, (Date().timeIntervalSince(started) * 1000.0).rounded()))
+  let compileMs = Int64((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
   if let outCompileMs {
     outCompileMs.pointee = compileMs
   }

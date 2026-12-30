@@ -1404,18 +1404,10 @@ std::shared_ptr<const GemmaEmbeddingEngine> GemmaEmbeddingEngine::load(const Gem
         if (!resolve_coreai_converter(&coreai_converter, &conv_err)) {
           return fail(conv_err);
         }
-        if (coreai_converter.available) {
-          coreai_active = true;
-        } else {
-          const CoreAiBucketReport probe = coreai_inspect_bucket(
-              options.cache_dir, source_fingerprint, gguf_source_dtype, primary_bucket, coreai_converter, true);
-          if (probe.state == CoreAiBucketState::kCached) {
-            coreai_active = true;
-          } else {
-            std::fprintf(stderr,
-                         "%s: coreai fallback to Core ML: converter not found and no persistent Core AI hit for embed_64\n",
-                         "ghost-ane-embed");
-          }
+        // A standalone client cannot repair a later missing bucket. Select one backend for the entire run.
+        coreai_active = coreai_converter.available;
+        if (!coreai_active) {
+          std::fprintf(stderr, "ghost-ane-embed: coreai fallback to Core ML: converter not found\n");
         }
       } else {
         std::fprintf(stderr, "%s: coreai unavailable on this macOS version; falling back to Core ML\n",
